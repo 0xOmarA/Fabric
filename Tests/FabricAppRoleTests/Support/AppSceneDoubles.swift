@@ -973,6 +973,18 @@ final class ScriptedPrompts: WindowPrompting {
         answer(confirmation)
     }
 
+    /// The answer to a question's checkbox; nil answers its default.
+    var optionAnswer: Bool?
+    /// The checkboxes offered with questions, in order.
+    private(set) var options: [ConfirmationOption] = []
+
+    /// Records the question and its checkbox and answers both.
+    func confirm(_ question: FabricAppRole.Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void) {
+        confirmations.append(question)
+        options.append(option)
+        answer(confirmation, optionAnswer ?? option.isOn)
+    }
+
     /// Records the offer and answers it.
     func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
         reactionChoices.append(choices)

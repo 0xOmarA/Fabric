@@ -146,9 +146,9 @@ struct IncreaseContrastAndPrefsRowTests {
         #expect(draft.text == "Noor Haddad" && draft.stored == "Noor Haddad")
     }
 
-    /// C69's radio group: one `NSButton` radio per choice at regular size, the chosen one on and the rest off, titled
-    /// in `prefsBody`, 8 pt between radios that carry no help line.
-    @Test func radioGroupDrawsOneRadioPerChoiceEightPointsApart() throws {
+    /// C69's radio group: one `NSButton` radio per choice drawing Slack's 13 pt radio and no title of its own, titled for
+    /// VoiceOver, the chosen one on and the rest off, the radios 26 pt apart as Slack's (`preferences/040`).
+    @Test func radioGroupDrawsOneSlackRadioPerChoiceTwentySixPointsApart() throws {
         // Arrange
         let group = PrefsRadioGroup(options: [PrefsRadioOption("Compact"), PrefsRadioOption("Standard"), PrefsRadioOption("Roomy")], selection: .constant(1))
 
@@ -161,13 +161,66 @@ struct IncreaseContrastAndPrefsRowTests {
 
         // Assert
         try #require(radios.count == 3)
-        #expect(radios.map(\.title) == ["Compact", "Standard", "Roomy"])
+        #expect(radios.map { $0.accessibilityLabel() } == ["Compact", "Standard", "Roomy"] && radios.allSatisfy(\.title.isEmpty))
         #expect(radios.map(\.state) == [.off, .on, .off])
-        #expect(radios.allSatisfy { $0.controlSize == .regular })
-        #expect(radios.allSatisfy { ($0.attributedTitle.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont) == FabricFont.font(.prefsBody) })
+        #expect(
+            radios.allSatisfy { $0.image?.size == NSSize(width: 13, height: 13) && $0.alternateImage?.size == NSSize(width: 13, height: 13) },
+            "\(radios.map { "\($0.imagePosition.rawValue) \(String(describing: $0.image?.size)) \(String(describing: $0.alternateImage?.size))" })")
+        #expect(frames.allSatisfy { abs($0.width - PrefsChoiceMark.side) < 0.5 && abs($0.height - PrefsChoiceMark.side) < 0.5 }, "\(frames)")
         for (upper, lower) in zip(frames, frames.dropFirst()) {
-            #expect(abs(lower.minY - upper.maxY - 8) < 0.5, "\(upper) then \(lower)")
+            #expect(abs(lower.minY - upper.minY - 26) < 0.5, "\(upper) then \(lower)")
         }
+    }
+
+    /// C69's checkbox rows: Slack's 13 pt checkbox, rows 26 pt apart, and a help line under a title in 15 pt
+    /// `prefsDescriptionText`, as Slack's "Includes external people…" (`preferences/057`); the checked mark fills with
+    /// `prefsChoiceFill`, Slack's magenta, never the system accent.
+    @Test func checkboxRowsAreSlacksMarksTwentySixPointsApart() throws {
+        // Arrange
+        let rows = VStack(alignment: .leading, spacing: 0) {
+            PrefsCheckboxRow("Desktop notifications", isOn: .constant(true))
+            PrefsCheckboxRow("Mobile notifications", isOn: .constant(false))
+        }
+        let mark = PrefsChoiceMark.image(.checkbox, on: true, contrast: .standard)
+
+        // Act
+        let hosted = Self.host(rows, in: .light)
+        let host = hosted.view
+        let boxes = Self.descendants(of: host).compactMap { $0 as? NSButton }.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
+        let frames = boxes.map { host.convert($0.bounds, from: $0) }
+        hosted.window.close()
+        let corner = Self.pixel(of: mark, at: CGPoint(x: 6.5, y: 1.5), in: .light)
+
+        // Assert
+        try #require(boxes.count == 2)
+        #expect(boxes.map(\.state) == [.on, .off])
+        #expect(boxes.map { $0.accessibilityLabel() } == ["Desktop notifications", "Mobile notifications"] && boxes.allSatisfy(\.title.isEmpty))
+        #expect(abs(frames[1].minY - frames[0].minY - PrefsCheckboxRow.pitch) < 0.5, "\(frames)")
+        #expect(PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.metaText))
+        #expect(corner.map { Self.near($0, FabricColor.resolved(.prefsChoiceFill, in: .light).hex) } == true, "\(String(describing: corner))")
+    }
+
+    /// Whether two `0xRRGGBB` colours are within 40 levels in each channel: a colour space's rounding apart, never the
+    /// system accent's blue apart from Slack's magenta.
+    static func near(_ one: UInt32, _ other: UInt32) -> Bool {
+        [16, 8, 0].allSatisfy { shift in abs(Int((one >> UInt32(shift)) & 0xFF) - Int((other >> UInt32(shift)) & 0xFF)) <= 40 }
+    }
+
+    /// The colour of `image`'s pixel at `point` (points from the top left) as an image view draws it in `appearance`,
+    /// as `0xRRGGBB`; nil when the view cannot be cached.
+    static func pixel(of image: NSImage, at point: CGPoint, in appearance: DesignAppearance) -> UInt32? {
+        let view = NSImageView(image: image)
+        view.frame = NSRect(origin: .zero, size: image.size)
+        view.appearance = appearance.appearance
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            return nil
+        }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / image.size.width
+        guard let colour = bitmap.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB) else {
+            return nil
+        }
+        return FabricColor.components(of: colour, in: appearance).hex
     }
 
     /// C69's slider row (3.24, [D36]): an `NSSlider` with seven tick marks that takes tick values only, on the step of
@@ -189,26 +242,24 @@ struct IncreaseContrastAndPrefsRowTests {
         #expect(PrefsSliderRow.letterSizes == [11, 17])
     }
 
-    /// C69's button row: push buttons at the large control size and their natural width, 8 pt apart: the row is as
-    /// wide as its two large buttons alone plus 8, never full width, and as tall as one large button plus the row's
-    /// 10 pt under it.
-    @Test func buttonRowSetsLargeButtonsEightPointsApart() {
+    /// C69's button row: Slack's Preferences buttons (`preferences/045`) at their natural width, 8 pt apart: the row is
+    /// as wide as its two buttons alone plus 8, never full width, and as tall as one 36 pt button plus the row's 10 pt
+    /// under it.
+    @Test func buttonRowSetsSlacksButtonsEightPointsApart() {
         // Arrange
         let titles = ["Export Keys…", "Import Keys…"]
 
         // Act
         let row = Self.host(PrefsButtonRow(titles.map { PrefsButton($0) {} }), in: .light)
-        let alone = titles.map { title in Self.host(Button(title) {}.controlSize(.large).fixedSize(), in: .light) }
-        let regular = Self.host(Button(titles[0]) {}.controlSize(.regular).fixedSize(), in: .light)
+        let alone = titles.map { title in Self.host(Button(title) {}.buttonStyle(PrefsButtonStyle()).fixedSize(), in: .light) }
         let rowSize = row.view.fittingSize
         let sizes = alone.map(\.view.fittingSize)
-        let regularSize = regular.view.fittingSize
-        ([row, regular] + alone).forEach { $0.window.close() }
+        ([row] + alone).forEach { $0.window.close() }
 
         // Assert
         #expect(abs(rowSize.width - (sizes[0].width + sizes[1].width + 8)) < 0.5, "\(rowSize) from \(sizes)")
-        #expect(abs(rowSize.height - (sizes[0].height + 10)) < 0.5, "\(rowSize) from \(sizes)")
-        #expect(sizes[0].height > regularSize.height, "large \(sizes[0].height), regular \(regularSize.height)")
+        #expect(abs(rowSize.height - (PrefsButtonStyle.height + 10)) < 0.5, "\(rowSize) from \(sizes)")
+        #expect(sizes.allSatisfy { abs($0.height - PrefsButtonStyle.height) < 0.5 }, "\(sizes)")
     }
 
     /// C69's banner row: a C37 banner card as wide as the measure and as tall as its words need there, made in the

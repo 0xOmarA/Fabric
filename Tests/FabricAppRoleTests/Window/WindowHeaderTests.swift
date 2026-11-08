@@ -386,8 +386,9 @@ struct WindowHeaderTests {
         #expect(create.items.allSatisfy { $0.image != nil })
     }
 
-    /// The own avatar's menu: the user's header line, Status…, Show When I'm Online, View Profile, Settings…, and Sign
-    /// Out… for a member or Remove Guest Account… for a guest; View Profile shows the user's own profile.
+    /// The own avatar's menu: the user's header line, Status… (a member's only: a guest has no Status field), Show When
+    /// I'm Online, View Profile, Settings…, and Sign Out… for a member or Remove Guest Account… for a guest; View Profile
+    /// shows the user's own profile.
     @Test(arguments: [TokenAccess.member, .guest])
     func profileMenuMirrorsAccountSettings(_ access: TokenAccess) async throws {
         // Arrange
@@ -405,7 +406,8 @@ struct WindowHeaderTests {
 
         // Assert
         let leave = access == .guest ? "Remove Guest Account…" : "Sign Out…"
-        #expect(titles == [AppScene.me.rawValue, "-", "Status…", "Show When I'm Online", "View Profile", "Settings…", "-", leave])
+        let status = access == .guest ? [] : ["Status…"]
+        #expect(titles == [AppScene.me.rawValue, "-"] + status + ["Show When I'm Online", "View Profile", "Settings…", "-", leave])
         #expect(menu.items.first?.isEnabled == false)
         #expect(shown == .profile(AppScene.me))
     }
@@ -622,7 +624,7 @@ struct WindowHeaderTests {
         #expect(member.star == .off)
         #expect(member.alerts == .alerting)
         #expect(member.members?.count == 120)
-        #expect(member.members?.faces == others.map { AvatarContent.personMonogram(userID: $0.rawValue, name: nil) })
+        #expect(member.members?.faces == others.map { AvatarContent.defaultAvatar(userID: $0.rawValue) })
         #expect(member.tabs == .all && member.details == .offered && member.find)
         #expect(held.star == .absent && held.alerts == .absent)
         #expect(held.members?.count == 120)

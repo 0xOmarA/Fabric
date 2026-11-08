@@ -180,7 +180,7 @@ enum RingMirrorBackdrop {
         let root = ListPaneSwatch(frame: NSRect(x: 0, y: 0, width: size.width, height: size.height))
         window.contentView = root
         let mirror = RingMirrorView(
-            content: content, name: UserText("Ava Chen"), face: .personMonogram(userID: "@ava:example.org", name: "Ava Chen")) { _ in }
+            content: content, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org")) { _ in }
         mirror.frame = NSRect(origin: NSPoint(x: 8, y: 8), size: RingMirrorView.size)
         mirror.appearance = NSAppearance(named: .darkAqua)
         root.addSubview(mirror)

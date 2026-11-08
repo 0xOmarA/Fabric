@@ -143,7 +143,9 @@ package final class TimelineModel: Observable {
             room: room, thread: thread, account: context.ownUser, readers: context.reader, feed: context.feed, start: .whenAsked)
         intro =
             thread == .main
-            ? TranscriptIntroModel(room: room, locale: context.formatter.locale, reader: context.reader, feed: context.feed, start: .whenAsked) : nil
+            ? TranscriptIntroModel(
+                room: room, own: context.ownUser, locale: context.formatter.locale, reader: context.reader, feed: context.feed, start: .whenAsked)
+            : nil
         echoClock = context.clock
         ownUser = context.ownUser
         reader = context.reader

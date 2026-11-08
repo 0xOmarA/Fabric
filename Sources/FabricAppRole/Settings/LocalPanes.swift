@@ -5,7 +5,7 @@ package import FabricCallMedia
 package import FabricCore
 package import FabricMedia
 internal import FabricNotify
-internal import FabricRuntime
+package import FabricRuntime
 internal import FabricStore
 package import FabricPresentation
 package import FabricUI
@@ -25,18 +25,18 @@ package final class SettingsAccountModels {
     private let storedNotifications = ObservedValue<NotificationSettingsModel?>(nil)
     /// The notification pane's line while it is read or after it failed.
     private let storedLine = ObservedValue(AppCopy.notificationsLoading)
-    /// The ignore list as last read.
-    private var blockedRead = BlockedRead.reading
-    /// Unblocks recorded that no read has shown yet: hidden from the card until the list echoes them.
-    private var unblocking: Set<String> = []
-    /// Blocks recorded that no read has shown yet: shown on the card until the list echoes them.
-    private var blocking: Set<String> = []
+    /// The ignore list as last read, with the blocks and unblocks no read has shown yet.
+    private var blocked = BlockedList()
     /// The last block or unblock that failed.
     private var blockFailure: BlockFailure?
     /// The last write of the form that failed.
     private var formFailure: AccountFormFailure?
     /// The form's failures so far, so each one redraws its row from the stored value.
     private var formFailures = 0
+    /// The validation of the address the add sheet is adding, once the server opened one.
+    private var pendingContact: ContactValidation?
+    /// Whether a guest's upgrade attempt runs now, as last read, which disables Remove Guest Account….
+    private var upgradeRunning = false
     /// The form, once built.
     private var builtForm: AccountFormModel?
     /// Privacy & Security, once built.
@@ -126,6 +126,27 @@ package final class SettingsAccountModels {
         form.show(formFacts())
     }
 
+    /// Reads again whether a guest's upgrade attempt runs (Account Information draws, Create Account… was pressed, the
+    /// accounts changed), so Remove Guest Account… is disabled while it does and offered again once it ended.
+    package func readUpgradeState() {
+        guard isGuest else {
+            return
+        }
+        let removal = parts.guestRemoval
+        let key = session.surface.key
+        tasks.spawn { [weak self] in
+            let confirmation = await removal(key)
+            guard let self else {
+                return
+            }
+            let running = confirmation == .unavailable
+            if running != upgradeRunning {
+                upgradeRunning = running
+                refreshForm()
+            }
+        }
+    }
+
     /// Follows the account's capabilities: when its access changes (a guest's upgrade), the form, Privacy & Security and
     /// the pane list draw a member's rows at once, and the blocked people are read.
     private func followAccess(renamed: @escaping @MainActor () -> Void) {
@@ -180,15 +201,16 @@ package final class SettingsAccountModels {
         guard !isGuest else {
             return
         }
+        let read = blocked.beginRead()
         do throws(StoreFailure) {
             let ids = try await session.surface.ignoredUsers.list().map(\.rawValue)
-            blockedRead = .read(ids)
-            unblocking = unblocking.filter { ids.contains($0) }
-            blocking = blocking.filter { !ids.contains($0) }
+            guard blocked.finish(read, with: ids) else {
+                return
+            }
         } catch {
             Log.ui.error("the blocked people could not be read: \(String(describing: error), privacy: .public)")
-            if case .reading = blockedRead {
-                blockedRead = .failed
+            guard blocked.fail(read) else {
+                return
             }
         }
         privacy.show(privacyFacts())
@@ -196,15 +218,7 @@ package final class SettingsAccountModels {
 
     /// The Blocked people card now.
     private var blockedCard: BlockedCard {
-        switch blockedRead {
-        case .reading:
-            return .loading
-        case .failed:
-            return .failed
-        case .read(let ids):
-            let shown = Set(ids).subtracting(unblocking).union(blocking)
-            return .listed(shown.sorted().map { BlockedPerson(userId: $0, name: nil) })
-        }
+        blocked.card
     }
 
     /// The account's row.
@@ -257,7 +271,8 @@ package final class SettingsAccountModels {
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
-            status: guest ? nil : settings.presence.statusMessage, failure: formFailure)
+            status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning)
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -376,9 +391,9 @@ package final class SettingsAccountModels {
             form.showPasswordSheet(.editing(newPassword: nil, other: nil))
         case .submitPassword(let current, let new, let signOutOthers):
             form.showPasswordSheet(.sending)
+            let request = PasswordChangeRequest(current: current, signOutOthers: signOutOthers)
             tasks.spawn { [weak self] in
-                let outcome = await settings.accountSecurity.changePassword(
-                    current: current.isEmpty ? nil : current, new: new, otherSessions: signOutOthers ? .signOut : .keep)
+                let outcome = await settings.accountSecurity.changePassword(current: request.current, new: new, otherSessions: request.otherSessions)
                 self?.form.showPasswordSheet(Self.passwordSheet(after: outcome, server: server))
             }
         case .closePasswordSheet:
@@ -387,6 +402,7 @@ package final class SettingsAccountModels {
             parts.leaveAccount(session.surface.key, isGuest)
         case .createAccount:
             parts.guestUpgrades.present(for: session.surface.key)
+            readUpgradeState()
         case .manageAccount:
             if case .accountPage(let url) = settings.accountSecurity.actions.password {
                 parts.openURL(url)
@@ -398,6 +414,156 @@ package final class SettingsAccountModels {
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
+        case .addContact(let kind):
+            pendingContact = nil
+            form.showContactSheet(.entering(kind, problem: nil))
+        case .submitContact(let entry):
+            submitContact(entry, server: server)
+        case .submitContactCode(let typed):
+            guard let pending = pendingContact, let sheet = form.contactSheet else {
+                return
+            }
+            let shown = Self.shown(pending.address)
+            form.showContactSheet(.finishing(sheet.kind, address: shown))
+            tasks.spawn { [weak self] in
+                let outcome = await settings.contacts.enterCode(typed, for: pending)
+                self?.codeEntered(outcome, kind: sheet.kind, shown: shown, server: server)
+            }
+        case .resendContact:
+            guard let pending = pendingContact, let sheet = form.contactSheet else {
+                return
+            }
+            tasks.spawn { [weak self] in
+                let start = await settings.contacts.resend(pending)
+                self?.started(start, kind: sheet.kind, shown: Self.shown(pending.address), server: server)
+            }
+        case .finishContact:
+            guard let pending = pendingContact, let sheet = form.contactSheet else {
+                return
+            }
+            finishContact(pending, kind: sheet.kind, server: server)
+        case .closeContactSheet:
+            pendingContact = nil
+            form.showContactSheet(nil)
+        }
+    }
+
+    /// The add sheet's first Continue: asks the server to validate the typed address.
+    private func submitContact(_ entry: ContactEntry, server: String) {
+        let settings = session.settings
+        let kind: ContactKind
+        let address: ContactAddress
+        switch entry {
+        case .email(let text):
+            kind = .email
+            address = .email(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        case .phone(let country, let number):
+            kind = .phone
+            do throws(PhoneNumberError) {
+                address = .phone(try PhoneNumber(country: country, number: number))
+            } catch {
+                form.showContactSheet(.entering(.phone, problem: AccountFormCopy.addressFailed))
+                return
+            }
+        }
+        form.showContactSheet(.sending(kind))
+        tasks.spawn { [weak self] in
+            let start = await settings.contacts.add(address)
+            self?.started(start, kind: kind, shown: Self.shown(address), server: server)
+        }
+    }
+
+    /// The page after a validation request: the code page, the confirmation page, or the first page with why it was
+    /// refused; an account page opened instead closes the sheet.
+    private func started(_ start: ContactStart, kind: ContactKind, shown: String, server: String) {
+        guard form.contactSheet != nil else {
+            return
+        }
+        switch start {
+        case .enterCode(let pending):
+            pendingContact = pending
+            form.showContactSheet(.enterCode(kind, address: shown, problem: nil))
+        case .followTheLink(let pending):
+            pendingContact = pending
+            form.showContactSheet(.confirming(kind, address: shown, problem: nil))
+        case .refused(let refusal):
+            form.showContactSheet(.entering(kind, problem: Self.sentence(refusal, server: server)))
+        case .openedAccountPage:
+            pendingContact = nil
+            form.showContactSheet(nil)
+        case .notPermittedByServer, .serverFactsUnknown, .needsFullAccount:
+            form.showContactSheet(.entering(kind, problem: AccountFormCopy.addressFailed))
+        }
+    }
+
+    /// The code page's Verify answered: a validated code adds the address; otherwise the code page says why.
+    private func codeEntered(_ outcome: ContactCodeOutcome, kind: ContactKind, shown: String, server: String) {
+        guard let pending = pendingContact, form.contactSheet != nil else {
+            return
+        }
+        let problem: String
+        switch outcome {
+        case .submitted(.validated):
+            finishContact(pending, kind: kind, server: server)
+            return
+        case .submitted(.wrongCode), .invalid:
+            problem = AccountFormCopy.wrongCode
+        case .submitted(.sessionExpired):
+            problem = AccountFormCopy.codeExpired
+        case .submitted(.validatesByLink):
+            form.showContactSheet(.confirming(kind, address: shown, problem: nil))
+            return
+        case .submitted:
+            problem = AccountFormCopy.addressFailed
+        case .failed(let refusal):
+            problem = Self.sentence(refusal, server: server)
+        }
+        form.showContactSheet(.enterCode(kind, address: shown, problem: problem))
+    }
+
+    /// Adds `pending`'s validated address: the sheet closes and the card lists it, or the page says why.
+    private func finishContact(_ pending: ContactValidation, kind: ContactKind, server: String) {
+        let settings = session.settings
+        let shown = Self.shown(pending.address)
+        let codePage = if case .enterCode = form.contactSheet { true } else { false }
+        form.showContactSheet(.finishing(kind, address: shown))
+        tasks.spawn { [weak self] in
+            let outcome = await settings.contacts.finishAdding(pending)
+            guard let self, form.contactSheet != nil else {
+                return
+            }
+            let problem: String?
+            switch outcome {
+            case .done:
+                pendingContact = nil
+                form.showContactSheet(nil)
+                refreshForm()
+                return
+            case .notValidatedYet: problem = AccountFormCopy.linkNotOpened
+            case .refused(let refusal): problem = Self.sentence(refusal, server: server)
+            case .cancelled: problem = nil
+            case .openedAccountPage, .notPermittedByServer, .serverFactsUnknown, .needsFullAccount, .ended: problem = AccountFormCopy.addressFailed
+            }
+            form.showContactSheet(
+                codePage && outcome != .notValidatedYet
+                    ? .enterCode(kind, address: shown, problem: problem) : .confirming(kind, address: shown, problem: problem))
+        }
+    }
+
+    /// The address as the sheet names it.
+    private static func shown(_ address: ContactAddress) -> String {
+        switch address {
+        case .email(let text): text
+        case .phone(let number): number.number
+        }
+    }
+
+    /// The inline error line of a refused address.
+    private static func sentence(_ refusal: ContactRefusal, server: String) -> String {
+        switch refusal {
+        case .inUse: AccountFormCopy.addressInUse
+        case .denied, .mediumNotSupported: AccountFormCopy.addressDenied(server)
+        case .failed: AccountFormCopy.addressFailed
         }
     }
 
@@ -410,8 +576,7 @@ package final class SettingsAccountModels {
             guard let user = try? UserId(id) else {
                 return
             }
-            unblocking.insert(id)
-            blocking.remove(id)
+            blocked.unblockRecorded(id)
             blockFailure = nil
             privacy.show(privacyFacts())
             tasks.spawn { [weak self] in
@@ -420,7 +585,7 @@ package final class SettingsAccountModels {
                     return
                 }
                 if let failure = Self.blockFailure(of: outcome, action: action, sentence: PrivacyCopy.unblockFailed(id)) {
-                    unblocking.remove(id)
+                    blocked.unblockFailed(id)
                     blockFailure = failure
                 }
                 await readBlocked()
@@ -439,8 +604,7 @@ package final class SettingsAccountModels {
                 if let failure = Self.blockFailure(of: outcome, action: action, sentence: PrivacyCopy.blockFailed(id)) {
                     blockFailure = failure
                 } else {
-                    unblocking.remove(id)
-                    blocking.insert(id)
+                    blocked.blockRecorded(id)
                 }
                 await readBlocked()
             }
@@ -464,13 +628,94 @@ package final class SettingsAccountModels {
 }
 
 /// The ignore list as Settings last read it.
-enum BlockedRead {
+nonisolated package enum BlockedRead: Sendable, Equatable {
     /// The first read has not answered.
     case reading
     /// The user IDs.
     case read([String])
     /// The first read failed.
     case failed
+}
+
+/// The Blocked people card's bookkeeping (3.24.6): the ignore list as last read, the reads in flight, and the blocks
+/// and unblocks recorded that no read has shown yet. Reads can finish out of order (the account-data watcher and every
+/// block or unblock start one), so an older read's answer or failure never replaces a newer one; an unblock is hidden
+/// and a block shown until a read echoes it, and a failed unblock shows the person again.
+///
+/// ```swift
+/// let read = list.beginRead()
+/// if list.finish(read, with: ids) { show(list.card) }
+/// ```
+nonisolated package struct BlockedList: Sendable, Equatable {
+    /// The ignore list as last read.
+    package private(set) var read = BlockedRead.reading
+    /// The reads, in the order they started.
+    private var reads = ReadOrder()
+    /// Unblocks recorded that no read has shown yet: hidden from the card until the list echoes them.
+    package private(set) var unblocking: Set<String> = []
+    /// Blocks recorded that no read has shown yet: shown on the card until the list echoes them.
+    package private(set) var blocking: Set<String> = []
+
+    /// Nothing read yet.
+    package init() {}
+
+    /// Starts a read: its number.
+    package mutating func beginRead() -> Int {
+        reads.begin()
+    }
+
+    /// Read `number` answered `ids`: answers whether it was taken (no later read had answered); a taken answer drops
+    /// the unblocks it no longer lists and the blocks it lists.
+    package mutating func finish(_ number: Int, with ids: [String]) -> Bool {
+        guard reads.admits(number) else {
+            return false
+        }
+        read = .read(ids)
+        unblocking = unblocking.filter { ids.contains($0) }
+        blocking = blocking.filter { !ids.contains($0) }
+        return true
+    }
+
+    /// Read `number` failed: answers whether it was taken; a first read's failure says so, a later one keeps the list.
+    package mutating func fail(_ number: Int) -> Bool {
+        guard reads.admits(number) else {
+            return false
+        }
+        if case .reading = read {
+            read = .failed
+        }
+        return true
+    }
+
+    /// An unblock of `id` was asked for: the card hides the person at once.
+    package mutating func unblockRecorded(_ id: String) {
+        unblocking.insert(id)
+        blocking.remove(id)
+    }
+
+    /// The unblock of `id` failed: the card shows the person again.
+    package mutating func unblockFailed(_ id: String) {
+        unblocking.remove(id)
+    }
+
+    /// A block of `id` was recorded: the card shows the person until a read lists them.
+    package mutating func blockRecorded(_ id: String) {
+        unblocking.remove(id)
+        blocking.insert(id)
+    }
+
+    /// The card: loading, failed, or the listed people with the recorded blocks and without the recorded unblocks, by
+    /// user ID.
+    package var card: BlockedCard {
+        switch read {
+        case .reading:
+            .loading
+        case .failed:
+            .failed
+        case .read(let ids):
+            .listed(Set(ids).subtracting(unblocking).union(blocking).sorted().map { BlockedPerson(userId: $0, name: nil) })
+        }
+    }
 }
 
 /// What the Settings panes act through: the registry's signed-in accounts and their open sessions, the window's
@@ -533,17 +778,69 @@ package struct SettingsWindowParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet.
     package let guestUpgrades: GuestUpgradeSlot
+    /// What a guest's removal question would say now: `unavailable` while its upgrade attempt runs, when Remove Guest
+    /// Account… is disabled with "Creating your account…" (3.24.2).
+    package let guestRemoval: (AccountKey) async -> GuestRemovalConfirmation
+}
+
+/// Orders the answers of reads that can finish out of order (the ignore list is read at every account-data change and
+/// after every block or unblock): a read's answer is admitted only when no read that started after it was admitted, so
+/// an older answer never shows a person just unblocked as blocked again.
+///
+/// ```swift
+/// let read = order.begin()
+/// let answer = await list()
+/// if order.admits(read) { show(answer) }
+/// ```
+nonisolated package struct ReadOrder: Sendable, Equatable {
+    /// The reads started so far.
+    private var started = 0
+    /// The newest read admitted.
+    private var admitted = 0
+
+    /// No read yet.
+    package init() {}
+
+    /// Starts a read: its number.
+    package mutating func begin() -> Int {
+        started += 1
+        return started
+    }
+
+    /// Whether read `read`'s answer may be shown: no later read's answer was shown. Admitting it makes it the newest.
+    package mutating func admits(_ read: Int) -> Bool {
+        guard read > admitted else {
+            return false
+        }
+        admitted = read
+        return true
+    }
+}
+
+/// What Change Password's Continue sends (3.24.2): an empty Current Password as none, so the server's own stage asks
+/// for it, and "Sign out of your other devices" as signing them out (`logout_devices` true), unchecked as keeping them.
+nonisolated package struct PasswordChangeRequest: Sendable, Equatable {
+    /// The current password, nil when the field was left empty.
+    package let current: String?
+    /// What happens to the account's other sessions.
+    package let otherSessions: OtherSessions
+
+    /// The request of the sheet's fields.
+    package init(current: String, signOutOthers: Bool) {
+        self.current = current.isEmpty ? nil : current
+        otherSessions = signOutOthers ? .signOut : .keep
+    }
 }
 
 /// Sign Out… and Remove Guest Account… once the person confirmed them in Settings (3.24.2, 3.22.11): only that
 /// confirmation constructs the consent the departure takes (BB 5.4).
 enum SettingsDeparture {
-    /// Signs `account` out of this Mac through the logout journal, or removes the guest `account` and leaves its
-    /// conversations; whether the departure started.
-    static func leave(_ account: AccountKey, guest: Bool, runtime: ProcessRuntime) async -> Bool {
-        guard !guest else {
+    /// Signs `account` out of this Mac through the logout journal, or removes the guest `account`, leaving its
+    /// conversations when the person kept "Leave conversations" checked; whether the departure started.
+    static func leave(_ account: AccountKey, as departure: LeaveKind, runtime: ProcessRuntime) async -> Bool {
+        if case .removeGuest(let leaveConversations) = departure {
             let consent = DestructiveConsent(confirming: .account(account))
-            switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: true) {
+            switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: leaveConversations) {
             case .removalStarted, .upgradeFinished:
                 return true
             case .unavailable, .notAGuest, .failed:

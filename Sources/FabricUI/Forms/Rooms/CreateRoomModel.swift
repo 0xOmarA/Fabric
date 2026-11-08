@@ -127,6 +127,9 @@ nonisolated package enum CreateRoomProblem: Sendable, Equatable {
     case addressMissing
     /// The address has characters an address cannot have.
     case addressInvalid
+    /// The address is longer than an alias may be: the whole alias, `#`, the local part, `:` and the server, has at
+    /// most 255 bytes (the spec's room alias grammar), so the local part has at most `maximum`.
+    case addressTooLong(maximum: Int)
     /// This entry of the invitation list is not a Matrix ID.
     case inviteeInvalid(String)
     /// The topic is longer than `RoomTopicLimit.maximum` characters.
@@ -295,16 +298,23 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
         move(to: .editing([], nil))
     }
 
-    /// What is wrong with `address` (the local part) for a room of `visibility`: a public room needs one, and none may
-    /// hold `#`, `:`, spaces or control characters; nil when it will do. New Group or Room's step 2 asks this before Next.
-    package static func addressProblem(_ address: String, visibility: RoomVisibility) -> CreateRoomProblem? {
+    /// What is wrong with `address` (the local part) for a room of `visibility` on `server`: a public room needs one,
+    /// none may hold `#`, `:`, spaces or control characters, and the whole alias may have at most 255 bytes; nil when it
+    /// will do. New Group or Room's step 2 asks this before Next, with the account's server; the model, which does not
+    /// know the server, holds the local part to what an alias with no server could take.
+    package static func addressProblem(_ address: String, visibility: RoomVisibility, server: String = "") -> CreateRoomProblem? {
         let trimmed = address.trimmingCharacters(in: .whitespaces)
+        let maximum = aliasMaximum - 2 - server.utf8.count
         switch (visibility, trimmed.isEmpty) {
         case (.publicRoom, true): return .addressMissing
         case (_, false) where !isValidAddress(trimmed): return .addressInvalid
+        case (_, false) where trimmed.utf8.count > maximum: return .addressTooLong(maximum: maximum)
         case (.publicRoom, false), (.privateRoom, _): return nil
         }
     }
+
+    /// The most bytes a room alias may have, its sigil and server included (the spec's room alias grammar).
+    package static let aliasMaximum = 255
 
     /// Whether `text` can be the local part of an alias: no `#`, `:`, spaces or control characters.
     private static func isValidAddress(_ text: String) -> Bool {

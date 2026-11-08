@@ -111,7 +111,8 @@ struct SkeletonTintAndRowTests {
         #expect(frame.contains(bezel.frame) && bezel.frame.height < frame.height + 0.01 && bezel.frame.height > frame.height * 0.6, "\(bezel.frame) in \(frame)")
     }
 
-    /// C69: a dependent checkbox row is indented 20 pt under its parent and, while the parent is off, cannot change and
+    /// C69: a dependent checkbox row is indented 24 pt under its parent (Slack's nested option, `preferences/045`) and,
+    /// while the parent is off, cannot change and
     /// draws its title and help in the system's disabled ink; with the parent on, or at the top level, it is enabled
     /// in `bodyText` and `metaText`.
     @Test func dependentCheckboxIsIndentedAndDisabledWhileItsParentIsOff() {
@@ -125,7 +126,7 @@ struct SkeletonTintAndRowTests {
         let allowed = [off.placementAllowsChanges, on.placementAllowsChanges, top.placementAllowsChanges]
 
         // Assert
-        #expect(indents == [20, 20, 0])
+        #expect(indents == [24, 24, 0])
         #expect(allowed == [false, true, true])
         #expect(PrefsCheckboxRow.titleColour(enabled: false) == .fixed(.disabledGlyph) && PrefsCheckboxRow.helpColour(enabled: false) == .fixed(.disabledGlyph))
         #expect(PrefsCheckboxRow.titleColour(enabled: true) == .fixed(.bodyText) && PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.metaText))

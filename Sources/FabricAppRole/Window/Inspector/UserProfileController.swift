@@ -57,7 +57,7 @@ package final class UserProfileController: NSViewController {
         container.setAccessibilityRole(.group)
         container.setAccessibilityLabel(AppCopy.profileLabel)
         let name = nameField
-        name.font = .boldSystemFont(ofSize: NSFont.systemFontSize + 2)
+        name.font = FabricFont.font(.profileCardName)
         name.setAccessibilityRole(.staticText)
         name.frame = NSRect(x: 16, y: 556, width: 248, height: 24)
         name.autoresizingMask = [.width, .minYMargin]

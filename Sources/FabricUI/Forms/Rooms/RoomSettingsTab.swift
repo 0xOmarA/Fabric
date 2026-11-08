@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricAccount
 package import Foundation
 
@@ -9,7 +10,7 @@ package enum SettingsRow {
     /// A label row: a 13 pt Bold label over a 14 pt value (`metaText` for a placeholder), an optional 12.5 pt line
     /// under it, a leading avatar or symbol, and a trailing link ("Edit", "Copy") on the label's baseline.
     case label(label: String, value: String, placeholder: Bool, line: String?, leading: NSView?, link: (String, Selector)?, monospaced: Bool)
-    /// A switch row: the title in 14 pt, an optional line under it, and a small `NSSwitch` trailing.
+    /// A switch row: the title in 15 pt, an optional line under it, and Slack's toggle (`FormToggle`) trailing.
     case toggle(title: String, line: String?, isOn: Bool, action: Selector?)
     /// An action row: an optional 15 pt leading symbol and the title in 14 pt `link`.
     case action(symbol: SymbolName?, title: String, action: Selector)
@@ -74,7 +75,7 @@ package final class SettingsCardView: FormSurfaceView {
         view.translatesAutoresizingMaskIntoConstraints = false
         switch row {
         case .label(let label, let value, let placeholder, let line, let leading, let link, let monospaced):
-            let title = FormKit.label(label, font: FabricFont.font(size: 13, weight: .bold, design: .standard), ink: .bodyText)
+            let title = FormKit.label(label, font: FormKit.fieldLabelFont, ink: .bodyText)
             let valueFont = monospaced ? FabricFont.font(size: 12.5, weight: .regular, design: .monospaced) : FormKit.bodyFont
             let shown = FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3)
             var lines: [NSView] = [title, shown]
@@ -117,8 +118,7 @@ package final class SettingsCardView: FormSurfaceView {
             view.setAccessibilityElement(true)
             view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
         case .toggle(let title, let line, let isOn, let action):
-            let toggle = NSSwitch()
-            toggle.controlSize = .small
+            let toggle = FormToggle()
             toggle.state = isOn ? .on : .off
             toggle.target = target
             toggle.action = action
@@ -162,7 +162,7 @@ package final class SettingsCardView: FormSurfaceView {
 /// A text link drawn as Slack's "Edit": 13 pt Semibold in `link`, no bezel.
 package final class LinkButton: NSButton {
     /// A link reading `title`.
-    package init(title: String, size: CGFloat = 13, weight: FontWeight = .semibold) {
+    package init(title: String, size: CGFloat = 13, weight: FontWeight = .bold) {
         super.init(frame: .zero)
         isBordered = false
         bezelStyle = .regularSquare
@@ -230,7 +230,8 @@ nonisolated package enum SettingsWords {
 
 /// The Settings tab of a room's details (DESIGN.md 3.18, Slack's channel details Settings tab
 /// `channel-management/022`, `028`): the groups General, Access, History, Encryption and Advanced as white (light) or
-/// graphite (dark) cards on the sheet's grey body, each row a Bold label over its value with Edit at the trailing end;
+/// graphite (dark) cards on the sheet's grey body with no heading over them, each row a 15 pt Bold label over its
+/// value in 15 pt with a 13 pt Bold Edit at the trailing end;
 /// an Edit opens a stacked sheet with Cancel and Save Changes. An account not offered room settings sees every value
 /// with no Edit, and each card ends "Only admins can change this.".
 ///
@@ -407,17 +408,18 @@ package final class RoomSettingsTabController: NSViewController {
             (FormsCopy.settingsGroups[3], encryption, readOnly && !settings.encrypted), (FormsCopy.settingsGroups[7], advanced, false),
         ]
         for (index, (title, rows, cardReadOnly)) in groups.enumerated() {
-            let label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText)
+            /* Slack's details cards carry no heading above them (`channel-management/022`): the group's name is the
+               card's accessibility label, which VoiceOver reads, and never drawn. */
             let card = SettingsCardView(rows: rows, target: self, readOnly: cardReadOnly)
+            card.setAccessibilityElement(true)
+            card.setAccessibilityRole(.group)
             card.setAccessibilityLabel(title)
-            var views: [NSView] = [label, card]
+            var views: [NSView] = [card]
             if index == 0, let failure {
                 views.append(FormWeatherLine(failure))
             }
             let group = FormKit.column(views, spacing: 6)
-            for view in [label, card] {
-                view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
-            }
+            card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
             column.addArrangedSubview(group)
             group.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
@@ -465,7 +467,7 @@ package final class RoomSettingsTabController: NSViewController {
     }
 
     /// The Allow Guests switch changed: the change is saved at once (a guest is asked first).
-    @objc private func guestsToggled(_ sender: NSSwitch) {
+    @objc private func guestsToggled(_ sender: NSButton) {
         model.dismiss()
         var draft = model.settingsShown
         draft = draft.with(guests: sender.state == .on ? .allowed : .notAllowed)
@@ -573,10 +575,20 @@ package final class SettingsEditSheet: FormSheetController {
     package var showMenu: (NSMenu, NSView) -> Void = { menu, anchor in
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
-    /// Chooses the photo's image: the system's open panel for one file, nil when cancelled or when the file is not an
-    /// image AppKit can read (FabricUI does not import UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by
-    /// type); tests answer with a file.
+    /// Chooses the photo's file: the system's open panel for one file, nil when cancelled (FabricUI does not import
+    /// UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by type); tests answer with a file.
     package var choosePhotoFile: @MainActor () -> URL? = SettingsEditSheet.photoFromPanel
+    /// Decodes a chosen file's picture once, when it is chosen, away from the main actor, so a large file never stalls
+    /// the sheet; nil when the file is not a picture Image I/O can read. Tests answer with a picture or with none.
+    package var readPhoto: @Sendable (URL) async -> CGImage? = { url in await SettingsEditSheet.picture(at: url) }
+    /// The read of the chosen file while it runs.
+    private let photoReads = ModelTasks(census: .standalone())
+    /// The newest read's number: a read a newer choice replaced is dropped when it ends.
+    private var photoAttempt = 0
+    /// The chosen file's picture, decoded once when it was chosen, so drawing the sheet again reads nothing.
+    private var chosenPicture: CGImage?
+    /// Why the last chosen file was not taken, shown under the photo until another file is chosen.
+    package private(set) var photoProblem: String?
 
     /// A sheet editing `kind` of `model`'s settings.
     package init(model: RoomSettingsModel, kind: Kind) {
@@ -599,10 +611,10 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// Builds the sheet for the draft.
     private func build() {
-        let cancel = FormKit.button(FormsCopy.cancel, style: .outlined, height: 32, minimumWidth: 72)
+        let cancel = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
-        let save = FormKit.button(FormsCopy.saveChanges, style: .green, height: 32)
+        let save = FormKit.dialogButton(FormsCopy.saveChanges, style: .green)
         save.target = self
         save.action = #selector(savePressed)
         save.keyEquivalent = "\r"
@@ -641,7 +653,7 @@ package final class SettingsEditSheet: FormSheetController {
             first = field.field
             let column = FormKit.column([FormKit.label(FormsCopy.nameLabel, font: FormKit.fieldLabelFont, ink: .bodyText), field], spacing: 8)
             FormKit.fillWidth(column)
-            body = [photo, column]
+            body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
             title = "Edit Topic"
             width = 420
@@ -692,18 +704,33 @@ package final class SettingsEditSheet: FormSheetController {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url, NSImage(contentsOf: url) != nil else {
+        guard panel.runModal() == .OK else {
             return nil
         }
-        return url
+        return panel.url
     }
 
-    /// The image of the chosen photo, nil while none is chosen or it cannot be read.
-    private func chosenImage() -> CGImage? {
-        guard case .choose(let choice) = photo, let data = try? Data(contentsOf: choice.file), let image = NSBitmapImageRep(data: data) else {
+    /// The picture of the file at `url`, read and decoded on the concurrent pool, nil when it is not a picture AppKit
+    /// can read.
+    @concurrent
+    package nonisolated static func picture(at url: URL) async -> CGImage? {
+        guard let data = try? Data(contentsOf: url) else {
             return nil
         }
-        return image.cgImage
+        return NSBitmapImageRep(data: data)?.cgImage
+    }
+
+    /// Waits for the chosen file's read, when one runs.
+    package func photoSettled() async {
+        await photoReads.settled()
+    }
+
+    /// The picture of the chosen photo, nil while none is chosen.
+    private func chosenImage() -> CGImage? {
+        guard case .choose = photo else {
+            return nil
+        }
+        return chosenPicture
     }
 
     /// The photo's Edit menu (3.18.2): Choose Photo…, which opens the image panel.
@@ -726,6 +753,30 @@ package final class SettingsEditSheet: FormSheetController {
             return
         }
         keepTypedName()
+        photoAttempt += 1
+        let attempt = photoAttempt
+        let read = readPhoto
+        photoReads.cancelAll()
+        photoReads.spawn { [weak self] in
+            let picture = await read(file)
+            guard let self, self.photoAttempt == attempt else {
+                return
+            }
+            self.take(picture, from: file)
+        }
+    }
+
+    /// The chosen file's read ended: its picture shows in the avatar and Save Changes saves it, or the sheet says why it
+    /// was not taken.
+    private func take(_ picture: CGImage?, from file: URL) {
+        keepTypedName()
+        guard let picture else {
+            photoProblem = FormsCopy.notAPicture(file.lastPathComponent)
+            build()
+            return
+        }
+        photoProblem = nil
+        chosenPicture = picture
         photo = .choose(RoomPhotoChoice(file: file))
         build()
     }

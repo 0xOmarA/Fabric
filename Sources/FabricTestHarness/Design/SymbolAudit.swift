@@ -50,7 +50,7 @@ package enum SymbolAudit {
         "info.circle", "info.circle.fill", "internaldrive", "iphone", "italic", "key.fill", "laptopcomputer",
         "laptopcomputer.and.iphone", "leaf", "lightbulb", "line.3.horizontal.decrease",
         "line.3.horizontal.decrease.circle.fill", "link", "list.bullet", "list.number", "location", "location.fill",
-        "lock", "magnifyingglass", "megaphone", "message", "message.badge", "message.badge.filled.fill",
+        "lock", "lock.fill", "magnifyingglass", "megaphone", "message", "message.badge", "message.badge.filled.fill",
         "message.fill", "mic.fill", "mic.slash.fill", "music.note", "nosign", "number", "paintbrush", "paperplane.fill", "pencil",
         "person.2", "person.badge.minus", "person.badge.plus", "person.badge.shield.checkmark", "person.crop.circle",
         "person.crop.circle.badge.exclamationmark", "person.crop.circle.badge.plus", "person.fill", "phone",

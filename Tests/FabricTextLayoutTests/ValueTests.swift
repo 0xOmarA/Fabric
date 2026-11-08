@@ -45,6 +45,6 @@ struct ValueTests {
         // Assert
         #expect(failures.allSatisfy { if case .failure(.textSizeOutOfRange) = $0 { true } else { false } })
         #expect(ends.map(\.points) == [9, 40])
-        #expect(TextSize.standard.points == 13)
+        #expect(TextSize.standard.points == 15)
     }
 }

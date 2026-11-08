@@ -24,6 +24,22 @@ struct SettingsPaneRowsTests {
         SecurityOverview(identity: identity, recovery: recovery, keyStorage: keyStorage, flows: [], serverBackup: backup)
     }
 
+    /// Storage words an account's encrypted share in figures, also when it holds none ("Encrypted conversations use
+    /// 0 bytes of it.", never "Zero kB"), and its help names the account's server and the store budget (3.24.11).
+    @Test func storageWordsAnEmptyShareInFigures() {
+        // Arrange
+        let empty = StorageCopy.encryptedShare(0)
+
+        // Act
+        let help = StorageCopy.keepAllHelp(budget: 4_000_000_000, server: StorageCopy.server(of: "@ava:example.org"))
+
+        // Assert
+        #expect(!empty.contains("Zero"), "\(empty)")
+        #expect(empty.contains("0"), "\(empty)")
+        #expect(help.hasPrefix("When Fabric's storage passes 4 GB,"), "\(help)")
+        #expect(help.contains("from example.org when you scroll back"), "\(help)")
+    }
+
     /// An unverified Mac is offered Verify This Mac… only while another device can verify it; with recovery set up and no
     /// other device it is offered the recovery key instead, and with neither only Reset Identity…, so no button starts a
     /// verification nothing can answer.

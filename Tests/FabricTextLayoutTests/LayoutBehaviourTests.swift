@@ -99,7 +99,7 @@ struct LayoutBehaviourTests {
         let second = try #require(prepared.selectionRects(for: prepared.snapped(3..<4)).first)
         let third = try #require(prepared.selectionRects(for: prepared.snapped(6..<7)).first)
         let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: prepared))
-        let bold = LayoutResources.font(for: FontKey(family: .text, weight: .bold, slant: .upright, size: 13))
+        let bold = LayoutResources.font(for: FontKey(family: .text, weight: .bold, slant: .upright, size: StyleMetrics(sheet: .standard).base))
         #expect(prepared.lines.count == 1)
         #expect(abs(second.x - 200) < 0.5)
         #expect(abs(third.x - 400) < 0.5)
@@ -166,7 +166,7 @@ struct LayoutBehaviourTests {
         let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: largeText))
         let emoji = LayoutResources.font(for: FontKey(family: .emoji, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).largeEmojiSize))
         #expect(CFEqual(font as AnyObject, emoji))
-        #expect(largeText.size.height > 2 * inlineText.size.height)
+        #expect((largeText.lines.first?.metrics.height ?? 0) > 2 * (inlineText.lines.first?.metrics.height ?? .infinity))
         #expect(largeText.lines.count == 1)
     }
 

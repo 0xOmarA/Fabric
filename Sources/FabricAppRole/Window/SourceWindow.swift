@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricUI
 
 /// A timeline row's View Source (ES 1.8.5): the event's JSON exactly as the store holds it, in a read-only text view of
 /// its own window, so the text can be selected and copied while the room stays usable.
@@ -31,7 +32,7 @@ package final class SourceWindowController: NSWindowController {
         view.isEditable = false
         view.isSelectable = true
         view.isRichText = false
-        view.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        view.font = FabricFont.font(.viewSource)
         view.autoresizingMask = [.width]
         view.string = text
         view.setAccessibilityLabel(AppCopy.sourceTitle(event))

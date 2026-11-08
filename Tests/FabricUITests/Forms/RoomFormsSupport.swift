@@ -30,6 +30,10 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         var children: @Sendable (String?) async -> SpaceChildrenAnswer = { _ in .page(SpaceChildrenPage(children: [], nextBatch: nil)) }
         /// Sending a report.
         var report: @Sendable (ReportTarget, String) async -> ReportOutcome = { _, _ in .sent }
+        /// Withdrawing a request to join a directory room.
+        var cancel: @Sendable (RoomId) async -> DirectoryJoinAnswer = { _ in .queued }
+        /// The account's standing in listed rooms.
+        var standing: @Sendable ([RoomId]) async -> [RoomId: DirectoryStanding] = { _ in [:] }
 
         /// A script answering every call by its default.
         init() {}
@@ -108,6 +112,19 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         let answer = await script.enter(room.id, action)
         answers.record()
         return answer
+    }
+
+    /// Withdraws a request to join a directory room.
+    func cancelRequest(_ room: PublicRoomSummary) async -> DirectoryJoinAnswer {
+        record("cancel \(room.id.rawValue)")
+        let answer = await script.cancel(room.id)
+        answers.record()
+        return answer
+    }
+
+    /// The account's standing in `rooms`, as the script says.
+    func standing(in rooms: [RoomId]) async -> [RoomId: DirectoryStanding] {
+        await script.standing(rooms)
     }
 
     /// The word the log uses for a directory action.

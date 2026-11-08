@@ -102,15 +102,32 @@ package struct PreparedLine {
     package let range: TextRange
     /// Ascent, descent, leading and width.
     package let metrics: LineMetrics
+    /// The space the line's minimum height adds to its glyphs' height (Slack's 22 pt line for a 15 pt body), split
+    /// evenly above and below them; 0 for a line at least that tall.
+    package let padding: Double
 
-    /// The top of the line box.
+    /// A line at `origin` whose box is its glyphs' height plus `padding`.
+    package init(line: CTLine, origin: LayoutPoint, range: TextRange, metrics: LineMetrics, padding: Double = 0) {
+        self.line = line
+        self.origin = origin
+        self.range = range
+        self.metrics = metrics
+        self.padding = padding
+    }
+
+    /// The top of the line box, its padding included: hit-testing reads it, so the lines tile the text with no gaps.
     package var top: Double {
+        glyphTop - padding / 2
+    }
+
+    /// The top of the glyphs' box: the baseline less the ascent.
+    package var glyphTop: Double {
         origin.y - metrics.ascent
     }
 
-    /// The bottom of the line box.
+    /// The bottom of the line box, its padding included.
     package var bottom: Double {
-        top + metrics.height
+        top + metrics.height + padding
     }
 }
 

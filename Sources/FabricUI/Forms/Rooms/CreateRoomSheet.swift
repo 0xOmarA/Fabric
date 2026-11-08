@@ -89,6 +89,10 @@ package final class CreateRoomSheetController: FormSheetController {
     package private(set) var draft = NewRoomDraft()
     /// The people search behind step 3's suggestions; nil: only typed Matrix IDs.
     private let people: PeopleSuggestionsModel?
+    /// Whether step 3 suggests people from a people search (tests and diagnostics).
+    package var suggestsPeople: Bool {
+        people != nil
+    }
     /// The people field's picker on step 3.
     package private(set) var picker: PeoplePicker?
     /// The address field on step 2, while Anyone is chosen.
@@ -98,7 +102,7 @@ package final class CreateRoomSheetController: FormSheetController {
     /// What is wrong with the address, shown under its field once Next found it.
     private var addressProblem: CreateRoomProblem?
     /// The name field on step 1.
-    private var nameBox: FormTextBox?
+    package private(set) var nameBox: FormTextBox?
     /// The topic field on step 1.
     private var topicBox: FormTextBox?
     /// Follows the model.
@@ -240,7 +244,7 @@ package final class CreateRoomSheetController: FormSheetController {
         name.onReturn = { [weak self] in self?.next() }
         nameBox = name
         topicBox = topic
-        let next = FormKit.button(FormsCopy.next, style: .green, height: 32, minimumWidth: 72)
+        let next = FormKit.dialogButton(FormsCopy.next, style: .green)
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
@@ -267,7 +271,8 @@ package final class CreateRoomSheetController: FormSheetController {
         for (index, choice) in choices.enumerated() {
             choice.radio.tag = index
         }
-        let list = FormKit.column(choices, spacing: 10)
+        /* Slack's visibility choices sit 24 pt apart (`channel-management/006`): 4 pt under each choice's last line. */
+        let list = FormKit.column(choices, spacing: 4)
         var body: [NSView] = [FormKit.column([FormKit.label(FormsCopy.whoCanJoin, font: FormKit.fieldLabelFont, ink: .bodyText), list], spacing: 10)]
         if draft.rule.asks {
             body.append(FormKit.label(FormsCopy.requestsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
@@ -289,10 +294,10 @@ package final class CreateRoomSheetController: FormSheetController {
             add.toggle.action = #selector(addToSpaceToggled(_:))
             body.append(add)
         }
-        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 32, minimumWidth: 72)
+        let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
         back.target = self
         back.action = #selector(backPressed)
-        let next = FormKit.button(FormsCopy.next, style: .green, height: 32, minimumWidth: 72)
+        let next = FormKit.dialogButton(FormsCopy.next, style: .green)
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
@@ -329,6 +334,12 @@ package final class CreateRoomSheetController: FormSheetController {
         draft.typedAddress = text
         addressProblem = nil
         addressLine?.stringValue = addressHelp
+        forgetRefusal()
+    }
+
+    /// A new address, name or rule makes what the last Create was refused for stale: the form goes back to editing
+    /// without it, so step 3 never shows a refusal of an address it no longer sends.
+    private func forgetRefusal() {
         if case .editing(let problems, let failure) = model.state, !problems.isEmpty || failure != nil {
             model.reset()
         }
@@ -352,11 +363,11 @@ package final class CreateRoomSheetController: FormSheetController {
         FormKit.fillWidth(field)
         let state = model.state
         let busy = state == .creating
-        let back = FormKit.button(FormsCopy.back, style: .outlined, height: 32, minimumWidth: 72)
+        let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
         back.target = self
         back.action = #selector(backPressed)
         back.isEnabled = !busy
-        let create = FormKit.button(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green, height: 32, minimumWidth: 80)
+        let create = FormKit.dialogButton(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
         create.target = self
         create.action = #selector(createPressedButton)
         create.keyEquivalent = "\r"
@@ -404,7 +415,7 @@ package final class CreateRoomSheetController: FormSheetController {
             guard let problem = problems.first else {
                 return nil
             }
-            if problem == .addressMissing || problem == .addressInvalid {
+            if Self.isAddressProblem(problem) {
                 return FormWeatherLine(RoomCopy.problem(problem), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
             }
             return FormWeatherLine(RoomCopy.problem(problem))
@@ -415,15 +426,27 @@ package final class CreateRoomSheetController: FormSheetController {
         }
     }
 
-    /// Keeps the fields of the step shown in the draft.
+    /// Keeps the fields of the step shown in the draft; a new name, which the address follows, makes an earlier refusal
+    /// stale.
     private func keepFields() {
         if stepShown == 1 {
             if let nameBox {
+                if draft.name != nameBox.text {
+                    forgetRefusal()
+                }
                 draft.name = nameBox.text
             }
             if let topicBox {
                 draft.topic = topicBox.text
             }
+        }
+    }
+
+    /// Whether `problem` is about the address, which Change Address fixes.
+    private static func isAddressProblem(_ problem: CreateRoomProblem) -> Bool {
+        switch problem {
+        case .addressMissing, .addressInvalid, .addressTooLong: true
+        default: false
         }
     }
 
@@ -437,7 +460,9 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Moves to the next step; step 2 stays while Anyone's address is missing or not valid, saying so under the field.
     package func next() {
-        if stepShown == 2, let problem = CreateRoomModel.addressProblem(draft.rule == .public ? draft.address : "", visibility: visibility(of: draft.rule)) {
+        if stepShown == 2,
+            let problem = CreateRoomModel.addressProblem(draft.rule == .public ? draft.address : "", visibility: visibility(of: draft.rule), server: context.server)
+        {
             addressProblem = problem
             showStep(2)
             return
@@ -471,18 +496,21 @@ package final class CreateRoomSheetController: FormSheetController {
         guard rules.indices.contains(sender.tag) else {
             return
         }
+        if draft.rule != rules[sender.tag] {
+            forgetRefusal()
+        }
         draft.rule = rules[sender.tag]
         addressProblem = nil
         showStep(2)
     }
 
     /// The encryption switch changed.
-    @objc private func encryptionToggled(_ sender: NSSwitch) {
+    @objc private func encryptionToggled(_ sender: NSButton) {
         draft.encrypted = sender.state == .on
     }
 
     /// The space switch changed.
-    @objc private func addToSpaceToggled(_ sender: NSSwitch) {
+    @objc private func addToSpaceToggled(_ sender: NSButton) {
         draft.addToSpace = sender.state == .on
     }
 

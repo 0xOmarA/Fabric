@@ -42,6 +42,10 @@ enum GlassEmulation {
         // A glass container draws its own offscreen fallback, in the window's appearance, under its glass: the
         // backdrop leaves it out too, or dark glass in a light render (the ring mirror over the list pane) blurs it in.
         let containers = glassContainers(in: contentView)
+        // Hiding a view resigns the first responder inside it (a focused message box sits on glass), so the backdrop
+        // pass keeps the responder and gives it back once the glass shows again.
+        let window = ViewTreeIsland.window(of: contentView)
+        let responder = window?.firstResponder
         for glass in contentGlass {
             glass.isHidden = true
         }
@@ -67,6 +71,9 @@ enum GlassEmulation {
         }
         for container in containers {
             container.isHidden = false
+        }
+        if let responder, window?.firstResponder !== responder {
+            window?.makeFirstResponder(responder)
         }
         frameView.needsDisplay = true
         frameView.displayIfNeeded()

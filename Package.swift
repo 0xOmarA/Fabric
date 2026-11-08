@@ -189,8 +189,11 @@ func implicitImportSettings(_ modules: [String]) -> [SwiftSetting] {
     modules.map { .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", $0]) }
 }
 
-/// Resources a library processes: FabricUI's asset catalogue of DESIGN.md 2.8's custom symbols (W14.16).
-let resourcesByTarget: [String: [Resource]] = ["FabricUI": [.process("Design/Symbols.xcassets")]]
+/// Resources a library processes: FabricUI's asset catalogue of DESIGN.md 2.8's custom symbols (W14.16), and
+/// FabricTextLayout's Lato faces with their licence (DESIGN.md principle 19), copied as they are.
+let resourcesByTarget: [String: [Resource]] = [
+    "FabricUI": [.process("Design/Symbols.xcassets")], "FabricTextLayout": [.copy("Resources/Fonts")],
+]
 
 /// The package target a node becomes.
 func target(of node: Node) -> Target {

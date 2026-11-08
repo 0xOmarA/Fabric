@@ -132,23 +132,24 @@ struct SpecimenAndNoticeTests {
         #expect(edit.accessibilityRole() == .link)
     }
 
-    /// C69: a pop-up row's `NSPopUpButton` is at `controlSize = .large` and as tall as a large pop-up, inside SwiftUI's
-    /// hosting, which would otherwise hand it the environment's regular size.
-    @Test func popUpRowKeepsTheLargeControlSize() throws {
+    /// C69: a pop-up row's select is Slack's (`preferences/003`'s "Everything"): an `NSPopUpButton` that draws its own
+    /// 36 pt bordered box, at least 240 pt wide and as wide as its widest item with the insets and chevron.
+    @Test func popUpRowIsSlacksThirtySixPointSelect() throws {
         // Arrange
-        let host = NSHostingView(rootView: PrefsPopUpRow("Text size", items: ["Small", "Default", "Large"], selection: .constant(1)))
-        let reference = NSPopUpButton(frame: .zero, pullsDown: false)
-        reference.controlSize = .large
-        reference.addItems(withTitles: ["Small", "Default", "Large"])
+        let host = NSHostingView(rootView: PrefsPopUpRow("Text size", items: ["Small", "Default", "Much larger than default"], selection: .constant(1)))
 
         // Act
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let button = try #require(Self.descendants(of: host).compactMap { $0 as? NSPopUpButton }.first)
+        let button = try #require(Self.descendants(of: host).compactMap { $0 as? PrefsSelectButton }.first)
 
         // Assert
-        #expect(button.controlSize == .large)
-        #expect(abs(button.frame.height - reference.intrinsicContentSize.height) < 0.5, "\(button.frame.height) against \(reference.intrinsicContentSize.height)")
+        #expect(!button.isBordered)
+        let box = button.alignmentRect(forFrame: button.frame)
+        #expect(abs(box.height - PrefsSelectButton.height) < 0.5, "\(box)")
+        #expect(abs(box.width - max(PrefsSelectButton.minimumWidth, button.intrinsicContentSize.width)) < 0.5, "\(box) against \(button.intrinsicContentSize)")
+        #expect(abs(button.frame.height - box.height - 2 * SlackFocus.halo) < 0.5, "the frame leaves room for the focus halo: \(button.frame)")
+        #expect(button.titleOfSelectedItem == "Default")
     }
 
     /// C28: corner badges go only on rooms (one letter), never on a person's monogram, which carries presence; every

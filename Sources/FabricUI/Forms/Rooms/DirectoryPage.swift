@@ -46,6 +46,9 @@ package final class DirectoryPageController: NSViewController {
     package var openPreview: ((PublicRoomSummary) -> Void)?
     /// Opens the room the address band names: its preview, or the conversation once the account is in it (3.16.1).
     package var openRoom: ((RoomLink) -> Void)?
+    /// Opens a guest's Create an Account sheet (the guest captions' Create Account…); nil while nothing can open it,
+    /// and the button is absent.
+    package var createAccount: (() -> Void)?
     /// Shows Ask to Join's popover under a row's button; tests replace it to hold the popover instead.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
     /// Closes the page.
@@ -376,6 +379,8 @@ package final class DirectoryPageController: NSViewController {
         case .join: model.join(room)
         case .askToJoin: showAsk(AskToJoinPopoverController { [weak self] message in self?.model.knock(room, message: message) }, sender)
         case .view: openPreview?(room)
+        case .cancelRequest: model.cancelRequest(room)
+        case .createAccount: createAccount?()
         }
     }
 
@@ -430,6 +435,10 @@ fileprivate final class DirectoryRowButton: FormButton {
         case askToJoin
         /// View.
         case view
+        /// Cancel Request.
+        case cancelRequest
+        /// Create Account….
+        case createAccount
     }
 
     /// What it does.
@@ -475,8 +484,12 @@ package struct RoomRowContent {
 /// `metaText` line with Joined, the member count and the topic, a 12.5 pt caption line when the outcome has one, and
 /// the buttons at the trailing end; `rowHover` while hovered. 64 pt, 82 pt with a caption.
 package final class RoomRowView: FormSurfaceView {
+    /// The titles of the row's trailing buttons, leading first (tests and diagnostics).
+    package let trailingTitles: [String]
+
     /// A row showing `content`.
     package init(_ content: RoomRowContent) {
+        trailingTitles = content.trailing.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty }
         super.init(fill: nil, edge: nil, radius: 0)
         let glyph = FormKit.symbol(content.glyph, size: 12.5, weight: .semibold, ink: .metaText)
         let title = FormKit.label(content.name, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: .bodyText)
@@ -545,6 +558,20 @@ package final class RoomRowView: FormSurfaceView {
     }
 }
 
+/// What a directory row says and offers, as words (tests and diagnostics): its line 3 and its buttons' titles.
+@MainActor
+package enum DirectoryRowsText {
+    /// The caption of line 3 for `offer`, nil where it has none.
+    package static func caption(_ offer: DirectoryOffer) -> String? {
+        DirectoryRows.caption(offer)
+    }
+
+    /// The titles of the buttons `room`'s row shows for `offer` on `page`, leading first.
+    package static func buttons(of room: PublicRoomSummary, offer: DirectoryOffer, page: DirectoryPageController) -> [String] {
+        DirectoryRows.row(room: room, offer: offer, joining: false, page: page).trailingTitles
+    }
+}
+
 /// Builds the directory's rows.
 @MainActor
 private enum DirectoryRows {
@@ -565,7 +592,12 @@ private enum DirectoryRows {
             switch offer {
             case .join: trailing.append(button(FormsCopy.join, kind: .join, room: room, page: page))
             case .askToJoin: trailing.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room, page: page))
-            case .joined, .requestSent, .needsInvitation, .needsFullAccount: break
+            case .requestSent: trailing.append(button(FormsCopy.cancelRequest, kind: .cancelRequest, room: room, page: page))
+            case .needsFullAccount(.knock), .guestsNotAllowed:
+                if page.createAccount != nil {
+                    trailing.append(button(FormsCopy.createAccount, kind: .createAccount, room: room, page: page))
+                }
+            case .joined, .needsInvitation, .needsFullAccount, .banned: break
             }
         }
         return RoomRowView(
@@ -581,6 +613,8 @@ private enum DirectoryRows {
         case .needsInvitation: FormsCopy.needsInvitation
         case .needsFullAccount(.knock): FormsCopy.guestsCantAsk
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
+        case .guestsNotAllowed: FormsCopy.guestsNotAllowed
+        case .banned: FormsCopy.banned
         case .join, .askToJoin, .joined: nil
         }
     }

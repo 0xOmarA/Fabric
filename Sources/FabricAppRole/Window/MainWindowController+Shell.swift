@@ -222,17 +222,17 @@ extension MainWindowController: MenuBarFacts {
         let joinedMembers = stored?.joinedMembers ?? []
         let direct = directPeer(of: facts, me: me)
         let guest = capabilities.tokenAccess == .guest
-        func face(_ member: StoredHeaderMember, fallback: String?) -> AvatarContent {
+        func face(_ member: StoredHeaderMember) -> AvatarContent {
             if let uri = member.avatar, let image = images[uri] {
                 return .photo(image)
             }
-            return .personMonogram(userID: member.user.rawValue, name: member.name ?? fallback)
+            return .defaultAvatar(userID: member.user.rawValue)
         }
         let kind: HeaderKind
         var kindPresence: PresenceMark?
         let topic: String?
         if let direct {
-            kind = .person(face(direct, fallback: name))
+            kind = .person(face(direct))
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
             topic = guest ? nil : presence?.status.flatMap { $0.isEmpty ? nil : $0 }
         } else {
@@ -264,7 +264,7 @@ extension MainWindowController: MenuBarFacts {
         if direct != nil || !present {
             members = nil
         } else if let stored {
-            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0), fallback: nil) }
+            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0)) }
             members = HeaderMembers(faces: faces, count: stored.joinedCount, asked: stored.asked)
         } else {
             members = nil
@@ -479,7 +479,7 @@ extension MainWindowController: MenuBarFacts {
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user, name: name)
+            item.image = menuAvatar(of: user)
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
@@ -515,10 +515,9 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// A menu item's 28 pt monogram of the person `user` named `name` (3.19, C28).
-    private func menuAvatar(of user: String, name: String?) -> NSImage {
-        MonogramRenderer.image(
-            MonogramInitials.person(name: name, userID: user, side: 28, locale: parts.locale), hue: MonogramPalette.hue(for: user), side: 28)
+    /// A menu item's 28 pt default avatar of the person `user` (3.19, C28).
+    private func menuAvatar(of user: String) -> NSImage {
+        DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: 28)
     }
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
@@ -585,7 +584,8 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The own avatar's profile menu (3.3.4): a disabled header with the display name (or the user ID), the user ID as
-    /// subtitle and the presence line; Status…, Show When I'm Online (a checkmark item sending what the Settings checkbox
+    /// subtitle and the presence line; Status… (full accounts only: a guest has no Status field, 3.24.1), Show When I'm
+    /// Online (a checkmark item sending what the Settings checkbox
     /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
     /// Settings > Accounts, where 3.24's departure flow starts.
     package func profileMenu() -> NSMenu {
@@ -601,12 +601,15 @@ extension MainWindowController: MenuBarFacts {
         let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
-        head.image = menuAvatar(of: user, name: name)
+        head.image = menuAvatar(of: user)
         menu.addItem(head)
         menu.addItem(.separator())
-        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
-        status.target = self
-        menu.addItem(status)
+        let guest = session.capabilities.current.tokenAccess == .guest
+        if !guest {
+            let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
+            status.target = self
+            menu.addItem(status)
+        }
         let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
         show.target = self
         show.state = presence.checked ? .on : .off
@@ -619,7 +622,6 @@ extension MainWindowController: MenuBarFacts {
         settings.target = self
         menu.addItem(settings)
         menu.addItem(.separator())
-        let guest = session.capabilities.current.tokenAccess == .guest
         let leave = NSMenuItem(
             title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
             keyEquivalent: "")

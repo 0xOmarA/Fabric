@@ -150,6 +150,17 @@ package final class SettingsModel: Observable {
         choose(account)
     }
 
+    /// A pane's row asks whether to take `row`'s focus: true when a destination asked for it and the row can take it.
+    /// The request ends either way, so a request the row cannot take (the Status field while Show when I'm online is
+    /// off) never lands on the same row of another account's form shown later.
+    package func claimFocus(_ row: SettingsFocus, available: Bool) -> Bool {
+        guard focus == row else {
+            return false
+        }
+        focusHandled()
+        return available
+    }
+
     /// The pane focused the row a destination named.
     package func focusHandled() {
         registrar.withMutation(of: self, keyPath: \.focus) {

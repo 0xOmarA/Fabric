@@ -16,7 +16,7 @@ nonisolated package enum PrivacyCopy {
     /// Its description.
     package static let blockedDescription = "You don't see messages, invitations or calls from people you block."
     /// The empty well.
-    package static let noBlocked = "No Blocked People"
+    package static let noBlocked = "You haven't blocked anyone yet."
     /// Block Someone….
     package static let blockSomeone = "Block Someone…"
     /// The block sheet's title.
@@ -230,17 +230,25 @@ package final class PrivacyPaneModel: Observable {
     package let securityActions: SecurityActionModel?
     /// What the account may do (ES 1.4.7), which every encryption control is gated by; it follows a guest's upgrade.
     package let capabilities: LiveCapabilities
+    /// A read of the overview the card shows in place of `security`'s (the gallery and the renders' states).
+    private let fixedRead: EncryptionRead?
 
-    /// A model over `facts`.
+    /// A model over `facts`; `encryptionRead` fixes the encryption card's read (renders only).
     package init(
         facts: PrivacyFacts, security: SecurityModel?, securityActions: SecurityActionModel?, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        perform: @escaping (PrivacyAction) -> Void
+        encryptionRead: EncryptionRead? = nil, perform: @escaping (PrivacyAction) -> Void
     ) {
         storedFacts = facts
+        fixedRead = encryptionRead
         self.security = security
         self.securityActions = securityActions
         self.capabilities = capabilities
         self.perform = perform
+    }
+
+    /// Where the encryption card's read stands.
+    package var encryptionRead: EncryptionRead {
+        fixedRead ?? EncryptionRead(security?.content)
     }
 
     /// The facts shown.
@@ -315,7 +323,7 @@ struct PrivacyPane: View {
                 PrefsSectionDivider()
             }
             if guest {
-                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 12)
+                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 12)
             }
             PrefsSection(PrivacyCopy.encryption) {
                 EncryptionCard(model: model, guest: guest) { opened in
@@ -357,15 +365,13 @@ private struct BlockedRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(
-                nsImage: MonogramRenderer.image(
-                    MonogramInitials.person(name: person.name, userID: person.userId, side: 28, locale: .current), hue: MonogramPalette.hue(for: person.userId),
-                    side: 28)
+                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: person.userId), side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
             if person.name != nil {
-                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
         .accessibilityElement(children: .combine)
@@ -381,17 +387,14 @@ private struct BlockSheet: View {
 
     /// The sheet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(PrivacyCopy.blockTitle, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-            TextField(PrivacyCopy.blockField, text: $text).textFieldStyle(.roundedBorder).controlSize(.large).accessibilityLabel(PrivacyCopy.blockField)
-            HStack {
-                Spacer()
-                Button(PrivacyCopy.cancel) { finish(nil) }.keyboardShortcut(.cancelAction).accessibilityLabel(PrivacyCopy.cancel)
-                Button(PrivacyCopy.block) { finish(text) }.keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block)
-                    .disabled(!(text.hasPrefix("@") && text.contains(":")))
-            }
+        PrefsSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
+            PrefsTextInput(PrivacyCopy.blockField, text: $text)
+        } footer: {
+            Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(PrivacyCopy.cancel)
+            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(PrivacyCopy.block).disabled(!(text.hasPrefix("@") && text.contains(":")))
         }
-        .padding(20).frame(width: 420)
     }
 }
 
@@ -661,7 +664,7 @@ private struct EncryptionCard: View {
 
     /// The card's rows.
     private var card: some View {
-        let read = EncryptionRead(model.security?.content)
+        let read = model.encryptionRead
         let overview = read.overview
         return VStack(alignment: .leading, spacing: 0) {
             if !guest {
@@ -718,14 +721,14 @@ private struct EncryptionCard: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         if let button = content.button {
                             Spacer(minLength: 8)
                             control(button)
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         if let button = content.button {
                             control(button)
                         }
@@ -743,7 +746,7 @@ private struct EncryptionCard: View {
 
     /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
     private func control(_ control: EncryptionControl) -> some View {
-        Button(control.title) { run(control) }.accessibilityLabel(control.title)
+        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(control.title)
             .gated(availability(of: control.accountAction), control.accountAction)
     }
 
@@ -794,7 +797,7 @@ private struct EncryptionStatusStrip: View {
             .padding(.bottom, 12)
         case .running:
             HStack(spacing: 8) {
-                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.metaText))
+                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 ProgressView().controlSize(.small)
             }
             .padding(.bottom, 12)
@@ -835,23 +838,19 @@ private struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(SecurityCopy.enterRecovery, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-            SecureField(SecurityCopy.recoveryKeyField, text: $secret).textFieldStyle(.roundedBorder).controlSize(.large)
-                .accessibilityLabel(SecurityCopy.recoveryKeyField)
-            HStack {
-                Spacer()
-                Button(SecurityCopy.decline) { close() }.keyboardShortcut(.cancelAction).accessibilityLabel(SecurityCopy.decline)
-                Button(SecurityCopy.confirm) {
-                    if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
-                        actions.begin(action)
-                    }
-                    close()
+        PrefsSheet(SecurityCopy.enterRecovery, close: close) {
+            PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
+        } footer: {
+            Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(SecurityCopy.decline)
+            Button(SecurityCopy.confirm) {
+                if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
+                    actions.begin(action)
                 }
-                .keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
+                close()
             }
+            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
         }
-        .padding(20).frame(width: 420)
     }
 }
 
