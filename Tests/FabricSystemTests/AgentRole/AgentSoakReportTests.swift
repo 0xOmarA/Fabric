@@ -50,7 +50,7 @@ enum AgentSoakReportRun {
             var generation = first
             for handover in 0..<plan.handovers {
                 let newest = try await traffic.send(perRoom: plan.perRoomPerHandover, label: "batch \(handover)")
-                try await scenario.waitForPlaced(newest, account: account, through: agent, timeout: .seconds(600))
+                try await scenario.waitForPlaced(newest, account: account, through: agent)
                 footprints.append(try await agent.footprintReading().bytes)
                 let app = try await scenario.launch(.app)
                 _ = try await app.waitForOwning(account.key)
@@ -62,8 +62,8 @@ enum AgentSoakReportRun {
                 generation = try await agent.waitForOwning(account.key, after: generation)
             }
             let settle = try await traffic.send(perRoom: 1, label: "settle")
-            try await scenario.waitForPlaced(settle, account: account, through: agent, timeout: .seconds(600))
-            try await CenterRecords(file: scenario.center).waitForEvents(traffic.rooms.indices.map { "settle room \($0) message 0" }, timeout: .seconds(120))
+            try await scenario.waitForPlaced(settle, account: account, through: agent)
+            try await CenterRecords(file: scenario.center).waitForEvents(traffic.rooms.indices.map { "settle room \($0) message 0" }, postedBy: agent)
             let idle = try await IdleMeasurement.measure(agent.pid, proxy: scenario.proxy, for: plan.idle)
             return AgentSoakReport(footprints: footprints, idleCpuPartsPerMillion: Int64(idle.cpuShare * 1_000_000))
         }
@@ -181,9 +181,7 @@ enum SoakCatchUp {
     /// Grows the state while `app` owns the account and quits `app`; the agent's next `/sync` carries the growth.
     static func handBack(from app: SystemHost, traffic: SoakTraffic, plan: SoakPlan, scenario: SystemScenario) async throws {
         let rule = try await scenario.proxy.addRule(SystemSync.longPoll, .hold(name: hold, until: .release))
-        try await eventually("the app's long poll is held", timeout: .seconds(90), interval: .milliseconds(200)) {
-            try await scenario.proxy.pending().holds.contains(hold)
-        }
+        try await scenario.proxy.awaitPending(.holdsNamed(hold), .atLeast(1))
         try await traffic.fillState(count: plan.catchUpStateEvents, scenario: scenario)
         try await app.quit()
         try await scenario.proxy.removeRule(rule)
@@ -348,8 +346,8 @@ final class LeaseFaultCapture: Sendable {
                     "process == \"Fabric\" AND eventMessage CONTAINS \"outlived their lease\"",
                 ],
                 logFile: folder.appending(path: "lease-faults.log", directoryHint: .notDirectory), input: .lifeline, output: .lines))
-        try await eventually("log stream starts", timeout: .seconds(30)) {
-            !process.output.lines.isEmpty
+        guard case .found = await process.output.firstLine(where: { _ in true }) else {
+            throw AgentRigError.tool("log stream ended before it streamed its first line")
         }
         return LeaseFaultCapture(process: process)
     }
