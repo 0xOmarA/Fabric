@@ -12,6 +12,11 @@ internal import FabricSync
 /// precedes the first item of each day and is named by that item, so it keeps its identity when pages are prepended. The
 /// read marker follows the last item at or before the read position, and only when someone else's message comes after
 /// it.
+///
+/// The creator's setup of a new room folds into its creation row, as Slack shows a new conversation by one row (the
+/// 2026 gallery's "joined #social.") and a direct one by none: the settings, name, topic, picture, encryption and the
+/// creator's own join that the creator sends right after `m.room.create`, before anything else happens, show nothing of
+/// their own; the intro above states the name, the topic and the encryption once. A later change shows as itself.
 nonisolated struct TimelineBuilder {
     /// The event classifier.
     let classifier: EventClassifier
@@ -25,7 +30,20 @@ nonisolated struct TimelineBuilder {
         let entries = page.rows.map(entry)
         var placed: [PlacedItem] = []
         var run = PendingRun()
+        var setup = CreationSetup.none
         for entry in entries {
+            if case .folding(let creator) = setup {
+                if case .hidden = entry.kind {
+                    continue
+                }
+                if Self.isSetup(entry.kind, by: creator) {
+                    continue
+                }
+                setup = .none
+            }
+            if case .visible(.stateChange(let change), _) = entry.kind, change.change == .created {
+                setup = .folding(creator: change.header.sender)
+            }
             switch entry.kind {
             case .membership(let change):
                 switch churn {
@@ -41,6 +59,28 @@ nonisolated struct TimelineBuilder {
         }
         placed.append(contentsOf: run.flush())
         return withReadMarker(withDays(placed), position: page.readPosition)
+    }
+
+    /// Whether `kind` is part of `creator`'s setup of a new room: a settings, name, topic, picture or encryption change
+    /// the creator made, or the creator's own join.
+    private static func isSetup(_ kind: EntryKind, by creator: UserId) -> Bool {
+        switch kind {
+        case .visible(.stateChange(let change), _):
+            guard change.header.sender == creator else {
+                return false
+            }
+            switch change.change {
+            case .joinRules, .historyVisibility, .powerLevels, .canonicalAlias, .encryptionEnabled, .roomName(.some), .topic(.some), .avatar: return true
+            default: return false
+            }
+        case .membership(let change):
+            guard change.header.sender == creator, case .membership(let membership) = change.change else {
+                return false
+            }
+            return membership.subject == creator && membership.kind == .joined
+        case .visible, .hidden:
+            return false
+        }
     }
 
     /// The row `event` shows as on its own (a thread's root over the thread's rows): nil when it shows nothing of its
@@ -120,6 +160,14 @@ nonisolated struct TimelineBuilder {
         case .collapsedRun, .gap, .boundary, .daySeparator, .readMarker, .outgoing: nil
         }
     }
+}
+
+/// Whether the rows after a room's creation are its creator's setup, which folds into the creation row.
+nonisolated private enum CreationSetup {
+    /// They are not, or the setup ended.
+    case none
+    /// They are, while `creator` keeps setting the room up.
+    case folding(creator: UserId)
 }
 
 /// One row before collapsing.
