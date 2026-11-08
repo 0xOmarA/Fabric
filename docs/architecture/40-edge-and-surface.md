@@ -4915,8 +4915,7 @@ others. `PeerHost` reads the host's output once and hands each line to the
 inbox of the peer it names; when the host's output ends, every peer's waits
 fail with the host's exit and log tail. A test that ends a peer's process
 opens it on a host of its own (`PeerHost.launch()`), never on the shared one.
-The design corpus does the same, since a design run stops every process it
-started. The aiortc call peer's Matrix transport is the one other home of a
+The aiortc call peer's Matrix transport is the one other home of a
 nio `Peer`: `call_peer.py --transport matrix` builds its single peer in its
 own process with its own output (`MatrixCallPeer`), so the base peer's
 commands and events reach the call test unchanged. Nothing in a nio peer waits on real time: nio is configured with no
