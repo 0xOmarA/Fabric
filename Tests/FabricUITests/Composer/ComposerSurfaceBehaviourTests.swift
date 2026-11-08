@@ -82,6 +82,68 @@ struct ComposerSurfaceBehaviourTests {
         #expect(surface.replyRow.accessibilityLabel()?.contains("Can we settle the rail order?") == true)
     }
 
+    /// A reply row that named its original keeps it once the transcript's window no longer holds the message (a reply
+    /// started from a search result followed by the jump to the latest, or scrolling far back): the host's waiting
+    /// answer and the keystrokes after it leave the sender and the quote in place.
+    @Test func replyRowKeepsTheOriginalItNamed() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let shown = TranscriptBox()
+        surface.replyPreview = { event in shown.previews[event] ?? .waiting }
+        let event = try EventId("$far")
+        let named = ComposerReplyPreview(sender: UserText("Ava Chen"), quote: "Can we settle the rail order?")
+        shown.previews[event] = named
+        fixture.controller.beginReply(to: event, thread: .main)
+        let before = surface.replyRow.preview
+
+        // Act
+        shown.previews[event] = nil
+        surface.replyPreviewMayHaveChanged()
+        let afterWindowMoved = surface.replyRow.preview
+        fixture.type("ok")
+
+        // Assert
+        #expect(before == named)
+        #expect(afterWindowMoved == named)
+        #expect(surface.replyRow.preview == named)
+    }
+
+    /// Reply in Thread from the conversation's composer (whose timeline is the main one) names where Return sends: the
+    /// placeholder reads "Reply…" and the reply row reads "Replying in thread to Ava Chen" over the thread's first
+    /// message; the row's ✕ ends the thread, back to a new message in the conversation, and keeps the text.
+    @Test func replyInThreadFromTheConversationNamesTheThread() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let root = try EventId("$root")
+        let ava = UserText("Ava Chen")
+        surface.replyPreview = { event in event == root ? ComposerReplyPreview(sender: ava, quote: "Can we settle the rail order?") : .waiting }
+
+        // Act
+        let began = fixture.controller.beginThread(root: root, rooting: .mayRoot)
+        ComposerSurfaceTests.lay(surface)
+        let threading = (
+            mode: fixture.controller.model.mode, lead: surface.placeholder.lead, rows: surface.fillRows, inThread: surface.replyRow.inThread,
+            shown: !surface.replyRow.isHidden, label: surface.replyRow.accessibilityLabel() ?? ""
+        )
+        fixture.type("kept")
+        surface.replyRow.close.performClick(nil)
+        ComposerSurfaceTests.lay(surface)
+
+        // Assert
+        #expect(began)
+        #expect(threading.mode == .thread(root: root))
+        #expect(threading.lead == L10n.composerPlaceholderReply())
+        #expect(threading.rows == [.reply])
+        #expect(threading.inThread && threading.shown)
+        #expect(threading.label == L10n.composerReplyingInThread(name: ava) + ": Can we settle the rail order?")
+        #expect(fixture.controller.model.mode == .new)
+        #expect(surface.fillRows.isEmpty)
+        #expect(surface.replyRow.isHidden)
+        #expect(fixture.controller.textView.string == "kept")
+    }
+
     /// A video chip shows the video glyph at once (never a blank square) and its first frame with a play badge once
     /// read; a video whose frame can't be read keeps its glyph. Photos and videos are both visual, only videos are
     /// videos.
@@ -89,10 +151,9 @@ struct ComposerSurfaceBehaviourTests {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
-        surface.chipImage = { _ in nil }
         let frame = try #require(Self.frameImage())
         let readable = URL(fileURLWithPath: "/Volumes/Design/clip.mov")
-        surface.videoFrame = { url in url == readable ? frame : nil }
+        surface.thumbnail = { attachment in attachment == .file(readable) ? frame : nil }
 
         // Act
         fixture.controller.attach([.file(readable), .file(URL(fileURLWithPath: "/Volumes/Design/broken.mp4"))])
@@ -219,7 +280,7 @@ struct ComposerSurfaceBehaviourTests {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
-        surface.chipImage = { _ in nil }
+        surface.thumbnail = { _ in nil }
         let chooser = ChooserRecord()
         let photo = URL(fileURLWithPath: "/Volumes/Design/shot.png")
         let file = URL(fileURLWithPath: "/Volumes/Design/spec.pdf")
@@ -254,7 +315,7 @@ struct ComposerSurfaceBehaviourTests {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
-        surface.chipImage = { _ in nil }
+        surface.thumbnail = { _ in nil }
         let files = ["a.pdf", "b.pdf", "c.pdf"].map { URL(fileURLWithPath: "/Volumes/Design/\($0)") }
         fixture.controller.attach(files.map { .file($0) })
 
@@ -380,13 +441,60 @@ struct ComposerReplyPreviewTests {
         // Assert
         let sender = previews[0].sender
         #expect(sender != nil)
-        #expect(previews[0] == ComposerReplyPreview(sender: sender, quote: "Can we settle the rail order?"))
+        #expect(previews[0] == ComposerReplyPreview(sender: sender, quote: "Can we settle the rail order? Then ship."))
         #expect(previews[1] == ComposerReplyPreview(sender: sender, quote: L10n.composerReplyPhoto()))
         #expect(previews[2] == ComposerReplyPreview(sender: sender, quote: L10n.previewLocation()))
         #expect(previews[3] == ComposerReplyPreview(sender: sender, quote: L10n.previewPoll(question: UserText("Where?"))))
         #expect(previews[4].sender == sender)
         #expect([L10n.timelineAwaitingDecryption(), L10n.timelineUndecryptable()].contains(previews[4].quote))
         #expect(previews[5] == .waiting)
+    }
+}
+
+/// The reply row's quote of formatted originals, from the card's transcript (DESIGN.md 3.11.8).
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ComposerReplyQuoteTests {
+    /// A spoiler, a code block, a quote followed by a paragraph, and a list from Alice in `room`.
+    static func transcript(in room: RoomId) -> [ListsMessage] {
+        [
+            Self.formatted("$spoiler", in: room, body: "The answer is forty-two", html: "The answer is <span data-mx-spoiler>forty-two</span>", at: 1),
+            Self.formatted(
+                "$code", in: room, body: "```swift\\nlet x = 1\\nlet y = 2\\n```", html: "<pre><code>let x = 1\\nlet y = 2\\n</code></pre>", at: 2),
+            Self.formatted("$quote", in: room, body: "> Ship it\\n\\nAgreed", html: "<blockquote><p>Ship it</p></blockquote><p>Agreed</p>", at: 3),
+            Self.formatted("$list", in: room, body: "- One\\n- Two", html: "<ul><li>One</li><li>Two</li></ul>", at: 4),
+        ]
+    }
+
+    /// An HTML message `id` from Alice in `room` with `body` and `html`, `offset` seconds into the transcript.
+    static func formatted(_ id: String, in room: RoomId, body: String, html: String, at offset: Int64) -> ListsMessage {
+        ListsMessage(
+            id, in: room, from: ListsStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"\#(body)","format":"org.matrix.custom.html","formatted_body":"\#(html)"}"#,
+            at: 1_700_000_100_000 + offset * 1_000)
+    }
+
+    /// The quote keeps a spoiler hidden, as the transcript does, behind the word the conversation list's preview uses,
+    /// and writes no Markdown: a code block quotes its code without the fence, a quote its words without "> ", a list
+    /// its items without "- ".
+    @Test func replyQuoteHidesSpoilersAndWritesNoMarkup() async throws {
+        // Arrange
+        let room = try RoomId("!quotes:example.org")
+        let store = try await ListsStore.make()
+        try await store.join(room, name: "Quotes", members: [ListsStore.alice])
+        try await store.sync(Self.transcript(in: room))
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        let items = window.timeline.displayed
+
+        // Act
+        let quotes = try ["$spoiler", "$code", "$quote", "$list"].map { ComposerReplyPreview.of(try EventId($0), in: items).quote }
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(quotes == ["The answer is \(L10n.a11ySpoiler())", "let x = 1 let y = 2", "Ship it Agreed", "One Two"])
+        #expect(!quotes[0].contains("forty-two"))
     }
 }
 
