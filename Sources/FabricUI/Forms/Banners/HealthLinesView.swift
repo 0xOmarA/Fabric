@@ -443,7 +443,7 @@ package final class HealthLineRowView: NSView {
             textEnd = button.frame.minX - 8
         } else if let button {
             let size = button.fittingSize
-            button.frame = CGRect(x: 42 - 2, y: ((lineHeight - size.height) / 2).rounded(), width: min(size.width, max(bounds.width - 58, 0)), height: size.height)
+            button.frame = CGRect(x: 42, y: ((lineHeight - size.height) / 2).rounded(), width: min(size.width, max(bounds.width - 58, 0)), height: size.height)
         }
         let textHeight = FabricFont.font(.healthLine).boundingRectForFont.height.rounded(.up)
         label.frame = CGRect(x: 42, y: ((lineHeight - textHeight) / 2).rounded(), width: max(textEnd - 42, 0), height: textHeight)
