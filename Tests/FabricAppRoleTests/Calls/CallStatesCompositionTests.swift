@@ -179,8 +179,9 @@ struct CallStatesCompositionTests {
     }
 
     /// The header's Join, the toolbar's Join and the ring mirror's Accept are one action (3.25.1): each answers its ring
-    /// with exactly one `m.call.answer` sent through the production registry, counted once the scene is at rest, so a
-    /// second answer would be counted too. While the call is under way the header's in-call button and the in-call item
+    /// with exactly one `m.call.answer` sent through the production registry: each Join is pressed, its gathering
+    /// completes so the answer goes out, and the answers are counted once the scene is at rest, so a second answer would
+    /// be counted too. While the call is under way the header's in-call button and the in-call item
     /// both bring the hidden call window back.
     @Test func headerJoinAndInCallItemShareOneAction() async throws {
         // Arrange
@@ -197,8 +198,6 @@ struct CallStatesCompositionTests {
                 try CallShellCompositionTests.aliceInvite(call: call), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
             await open.scene.settle { window.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled)) && calls.coordinator.ringPanel(for: room) != nil }
         }
-        // Presses Join, lets the answer's gathering complete so the answer is sent, and counts the answers sent once the
-        // scene rests.
         @MainActor func answer(_ press: @MainActor () -> Void) async throws -> Int {
             let before = answers()
             let prepared = engine.prepared.count
