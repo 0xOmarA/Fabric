@@ -85,7 +85,7 @@ package final class TimelineRowView: NSTableRowView {
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
         messageText.onActivate = { [weak self] target in
-            self?.configuration?.handler.open(target)
+            self?.configuration?.handler?.open(target)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -350,7 +350,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return
         }
-        configuration.handler.accessibilityFocusChanged(configuration.item.id, focus: accessibilityFocus)
+        configuration.handler?.accessibilityFocusChanged(configuration.item.id, focus: accessibilityFocus)
     }
 
     /// Performs one of the row's actions.
@@ -358,7 +358,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return
         }
-        configuration.handler.perform(action, on: configuration.item)
+        configuration.handler?.perform(action, on: configuration.item)
     }
 
     /// The gap row's button and spinner.
@@ -411,8 +411,13 @@ package struct TimelineRowConfiguration {
     package let image: CGImage?
     /// History-request state, freshness, names and locale.
     package let context: TimelineRowContext
-    /// Where actions, link activations and focus changes go.
-    package let handler: any TimelineRowHandling
+    /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
+    /// the table, the table owns its row views (the shown ones and those waiting in AppKit's reuse queue, which keep
+    /// their configuration until they are reused) and each view owns its configuration, so a strong reference here
+    /// closed a cycle that kept a closed window's controller alive with the last timeline it showed and that timeline's
+    /// listeners (C77, CR-W13-170). Nil once the controller is gone: a row view something else still holds then sends
+    /// nothing.
+    package weak let handler: (any TimelineRowHandling)?
 
     /// A configuration from its parts.
     package init(
@@ -427,18 +432,29 @@ package struct TimelineRowConfiguration {
         self.handler = handler
     }
 
+    /// `base` with `prepared` lines and `image`, sending to `base`'s handler while it lives.
+    private init(_ base: TimelineRowConfiguration, prepared: PreparedText?, image: CGImage?) {
+        item = base.item
+        self.prepared = prepared
+        textHeight = base.textHeight
+        self.image = image
+        context = base.context
+        handler = base.handler
+    }
+
     /// The configuration with other prepared lines.
     func with(prepared: PreparedText?) -> TimelineRowConfiguration {
-        TimelineRowConfiguration(item: item, prepared: prepared, textHeight: textHeight, image: image, context: context, handler: handler)
+        TimelineRowConfiguration(self, prepared: prepared, image: image)
     }
 
     /// The configuration with another image.
     func with(image: CGImage?) -> TimelineRowConfiguration {
-        TimelineRowConfiguration(item: item, prepared: prepared, textHeight: textHeight, image: image, context: context, handler: handler)
+        TimelineRowConfiguration(self, prepared: prepared, image: image)
     }
 }
 
-/// Where a row's actions go: the timeline controller, which forwards them to the composer, menus and sheets.
+/// Where a row's actions go: the timeline controller, which forwards them to the composer, menus and sheets. Class-bound,
+/// so a row's configuration holds it weakly and a row never owns its controller (CR-W13-170).
 package protocol TimelineRowHandling: AnyObject {
     /// Performs `action` on `item`.
     func perform(_ action: TimelineRowAction, on item: TimelineItem)

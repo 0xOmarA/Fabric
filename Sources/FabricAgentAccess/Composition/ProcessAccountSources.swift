@@ -76,10 +76,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         } catch {
             throw ToolError(store: error)
         }
-        guard let membership = reading.membership, memberships.contains(membership) else {
-            throw .conversationNotFound
-        }
-        if case .unencryptedOnly = grant.rooms, reading.encrypted {
+        guard reading.shown(in: memberships, under: grant.rooms) else {
             throw .conversationNotFound
         }
         return VisibleRoom(resolvedByGrant: room)
@@ -147,16 +144,30 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 }
 
 /// What the resolver reads of one room in one snapshot (agent access 4.10): the account's own membership and whether
-/// encryption is on, from current state or, for an invitation, the stripped state.
-private struct RoomVisibilityReading: Sendable {
+/// encryption is on, from current state or, for an invitation, the stripped state. The resolver and an account-wide
+/// read model that lists rooms (the fixtures' `FixtureRoomTally`) decide with the same rule, `shown(in:under:)`, so a
+/// model never lists a room the resolver would answer `conversation_not_found` for.
+package struct RoomVisibilityReading: Sendable {
     /// The membership as a room gate names it; absent for a room the store does not hold or holds as knocked, left or
     /// banned, which no tool may name.
     let membership: OwnMembership?
     /// Whether the room's state, or an invitation's stripped state, has `m.room.encryption`.
     let encrypted: Bool
 
+    /// Whether the grant shows the room: held in one of `memberships`, and not encrypted when `rooms` leaves encrypted
+    /// conversations out.
+    package func shown(in memberships: Set<OwnMembership>, under rooms: GrantRoomFilter) -> Bool {
+        guard let membership, memberships.contains(membership) else {
+            return false
+        }
+        if case .unencryptedOnly = rooms, encrypted {
+            return false
+        }
+        return true
+    }
+
     /// Reads `room` in `snapshot`.
-    static func read(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomVisibilityReading {
+    package static func read(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomVisibilityReading {
         guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
             return RoomVisibilityReading(membership: nil, encrypted: false)
         }

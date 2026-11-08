@@ -36,6 +36,8 @@ package actor AccessServer: MCPHandler {
     private let events: EventHub
     /// Where each read of the catalog is counted (`accessWork`, 17.3).
     private let work: AccessWork
+    /// How many entries a page of `tools/list` and `resources/list` holds (7.1).
+    private let listPageSize: ListPageSize
     /// Calls in flight per connection.
     private var inFlight: [Int: Int] = [:]
     /// Calls in flight in the process.
@@ -45,12 +47,15 @@ package actor AccessServer: MCPHandler {
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
     /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
     /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
-    /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`.
+    /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`, and the list
+    /// methods answer pages of `listPageSize` entries (7.1), which every caller states, so no composition pages a
+    /// catalog at a size it did not choose.
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
-        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork()
+        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork(), listPageSize: ListPageSize
     ) {
+        self.listPageSize = listPageSize
         self.records = records
         self.events = events
         self.work = work
@@ -71,25 +76,46 @@ package actor AccessServer: MCPHandler {
 
     /// The listing (5.6): before approval every tool, ungated; after it, the tools whose scope and classes a grant
     /// holds and whose account gate holds on at least one granted account, each `account` narrowed to those accounts.
-    /// A function of the principal and its grants only, so every connection of a principal gets identical bytes.
+    /// A function of the principal and its grants only, so every connection of a principal gets identical bytes. It
+    /// pages at `listPageSize` (7.1); a cursor of another client, another list, or a listing that changed since is
+    /// `-32602`.
     package func listTools(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ToolListing {
-        guard page.cursor == nil else {
-            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
-        }
         work.catalogRead()
-        guard case .approved(let client) = await grants.standing(of: peer.principal) else {
-            return ToolListing(tools: catalog.descriptors.map { $0.listed(narrowingAccountTo: nil) }, next: nil)
-        }
-        var listed: [ToolDescriptor] = []
-        for tool in catalog.tools {
-            let offering = await CallGrants.offering(
-                readsFacts: tool.descriptor.listingReadsAccountFacts, among: Self.holding(tool.descriptor, among: client.grants), facts: facts,
-                gate: tool.listingGate)
-            if !offering.isEmpty {
-                listed.append(tool.descriptor.listed(narrowingAccountTo: offering.map(\.user.rawValue)))
+        let standing = await grants.standing(of: peer.principal)
+        let tools: [ToolDescriptor]
+        if case .approved(let client) = standing {
+            var listed: [ToolDescriptor] = []
+            for tool in catalog.tools {
+                let offering = await CallGrants.offering(
+                    readsFacts: tool.descriptor.listingReadsAccountFacts, among: Self.holding(tool.descriptor, among: client.grants), facts: facts,
+                    gate: tool.listingGate)
+                if !offering.isEmpty {
+                    listed.append(tool.descriptor.listed(narrowingAccountTo: offering.map(\.user.rawValue)))
+                }
             }
+            tools = listed
+        } else {
+            tools = catalog.descriptors.map { $0.listed(narrowingAccountTo: nil) }
         }
-        return ToolListing(tools: listed, next: nil)
+        let slice = try ListPaging.page(
+            tools, identities: tools.map { Self.identity(of: $0.jsonValue) }, list: .tools, viewer: Self.viewer(standing), size: listPageSize,
+            cursor: page.cursor)
+        return ToolListing(tools: slice.entries, next: slice.next)
+    }
+
+    /// The client a listing is for, as a list cursor binds it (7.1): its key, so another client's cursor does not page.
+    private static func viewer(_ standing: ClientStanding) -> String {
+        switch standing {
+        case .unidentifiable: "unidentifiable"
+        case .notApproved(let key), .denied(let key): key.hex
+        case .approved(let client): client.key.hex
+        }
+    }
+
+    /// A listed entry's identity for a list cursor: its whole wire object, so a cursor into a listing whose entries
+    /// changed in any way (a grant narrowed an `account` enum) no longer pages it.
+    private static func identity(of entry: JSONValue) -> String {
+        String(decoding: entry.encoded(), as: UTF8.self)
     }
 
     /// A call: steps 1 to 5 here, the typed steps in the tool's pipeline, and step 16's activity row.
@@ -272,12 +298,12 @@ package actor AccessServer: MCPHandler {
     /// The resource listing (9): only account-level resources, once or per granted account, each named only by the
     /// user's own account; nothing before approval, since the listing would name the accounts.
     package func listResources(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceListing {
-        guard page.cursor == nil else {
-            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
-        }
         work.catalogRead()
-        guard case .approved(let client) = await grants.standing(of: peer.principal) else {
-            return ResourceListing(resources: [], next: nil)
+        let standing = await grants.standing(of: peer.principal)
+        guard case .approved(let client) = standing else {
+            let slice = try ListPaging.page(
+                [JSONValue](), identities: [], list: .resources, viewer: Self.viewer(standing), size: listPageSize, cursor: page.cursor)
+            return ResourceListing(resources: slice.entries, next: slice.next)
         }
         var listed: [JSONValue] = []
         for entry in catalog.resources {
@@ -296,16 +322,21 @@ package actor AccessServer: MCPHandler {
                 }
             }
         }
-        return ResourceListing(resources: listed, next: nil)
+        let slice = try ListPaging.page(
+            listed, identities: listed.map(Self.identity(of:)), list: .resources, viewer: Self.viewer(standing), size: listPageSize, cursor: page.cursor)
+        return ResourceListing(resources: slice.entries, next: slice.next)
     }
 
-    /// The resource templates (9): every resource's template, whatever the standing, so the listing reveals nothing.
+    /// The resource templates (9): every resource's template, whatever the standing, so the listing reveals nothing. It
+    /// pages at `listPageSize` like the other lists, its cursors bound to no client since every client reads the same
+    /// templates.
     package func listResourceTemplates(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceTemplateListing {
-        guard page.cursor == nil else {
-            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
-        }
         work.catalogRead()
-        return ResourceTemplateListing(templates: catalog.resources.map(\.templateObject), next: nil)
+        let templates = catalog.resources.map(\.templateObject)
+        let slice = try ListPaging.page(
+            templates, identities: templates.map(Self.identity(of:)), list: .resourceTemplates, viewer: "every client", size: listPageSize,
+            cursor: page.cursor)
+        return ResourceTemplateListing(templates: slice.entries, next: slice.next)
     }
 
     /// A resource read (9, 10.1): the mirrored tool's dispatch with the template's parameters as its arguments, so the

@@ -14,7 +14,9 @@ import Foundation
 ///
 /// The bundled agent runs on the system clocks (no test-suite setting changes its timing), so the scenario serves the
 /// launch and registration tests of the opt-in `gui` suite and its report suite only; its waits are on the real process
-/// launchd started and on tuwunel, which no manual clock reaches.
+/// launchd started and on tuwunel, which no manual clock reaches. The agent's state reaches the test only through files
+/// no event announces (`agent.sqlite`, the account store), so those waits poll them with this file's own helper
+/// (`agentPoll`), which is private, so no test that gates can call it.
 struct BundledAgentScenario: Sendable {
     /// The system scenario.
     let scenario: SystemScenario
@@ -57,7 +59,7 @@ struct BundledAgentScenario: Sendable {
     /// Waits until `agent.sqlite` shows the account owned by the agent.
     func waitUntilOwning(timeout: Duration = .seconds(120)) async throws {
         let database = root.root.appending(path: "agent.sqlite").path(percentEncoded: false)
-        try await eventually("the bundled agent owns the account", timeout: timeout, interval: .milliseconds(250)) {
+        try await agentPoll("the bundled agent owns the account", timeout: timeout, interval: .milliseconds(250)) {
             let outcome = try ToolRun.run("/usr/bin/sqlite3", ["-readonly", database, "SELECT ownership FROM agent_account"])
             return outcome.standardOutput.split(separator: "\n").contains { $0 == "\(OwnershipCode.owning.rawValue)" }
         }
@@ -66,7 +68,7 @@ struct BundledAgentScenario: Sendable {
     /// Waits until the agent has nothing left to fetch: its newest `/sync` through the proxy has been waiting for 3 s
     /// (tuwunel answers a long poll at once while events are pending, so a waiting one means the catch-up is applied).
     func waitUntilCaughtUp(timeout: Duration = .seconds(600)) async throws {
-        try await eventually("the bundled agent's catch-up is applied", timeout: timeout, interval: .seconds(1)) {
+        try await agentPoll("the bundled agent's catch-up is applied", timeout: timeout, interval: .seconds(1)) {
             let syncs = try await scenario.proxy.log().filter { $0.path.hasSuffix("/sync") }
             guard let newest = syncs.last, newest.progress == .inFlight else {
                 return false
@@ -89,14 +91,14 @@ struct BundledAgentScenario: Sendable {
     /// Waits until the account's store holds `count` `m.room.encrypted` events: the agent placed every message sent so
     /// far.
     func waitUntilStored(encryptedEvents count: Int, timeout: Duration = .seconds(120)) async throws {
-        try await eventually("the bundled agent stores \(count) encrypted events", timeout: timeout, interval: .milliseconds(100)) {
+        try await agentPoll("the bundled agent stores \(count) encrypted events", timeout: timeout, interval: .milliseconds(100)) {
             try encryptedEventCount() >= count
         }
     }
 
     /// Waits until the suite fixture job's `migration_job` row is gone: the chunk that finishes the job deletes it.
     func waitUntilDataJobEnds(timeout: Duration = .seconds(600)) async throws {
-        try await eventually("the bundled agent finishes the fixture job", timeout: timeout, interval: .milliseconds(500)) {
+        try await agentPoll("the bundled agent finishes the fixture job", timeout: timeout, interval: .milliseconds(500)) {
             try !DataJobProbe.isRunning(storePath)
         }
     }
@@ -116,11 +118,36 @@ struct BundledAgentScenario: Sendable {
 extension AgentRoot {
     /// Waits until the agent reports `phase` with `build` in `agent.sqlite`; returns its pid.
     func waitForPhase(_ phase: AgentPhaseCode, build: BuildStamp, timeout: Duration = .seconds(60)) async throws -> Int32 {
-        try await eventuallyFinds("the agent reports phase \(phase)", timeout: timeout, interval: .milliseconds(200)) { () async throws -> Int32? in
+        try await agentPollValue("the agent reports phase \(phase)", timeout: timeout, interval: .milliseconds(200)) { () async throws -> Int32? in
             guard case .reported(let row) = try await status(), row.phase == .known(phase), row.build == build else {
                 return nil
             }
             return row.pid
         }
+    }
+}
+
+/// Polls `condition` until it holds, failing with `HarnessFailure.timedOut` naming `what` once `timeout` has passed on
+/// the continuous clock; `agentPollValue` for a condition.
+private func agentPoll(_ what: String, timeout: Duration, interval: Duration, _ condition: () async throws -> Bool) async throws {
+    let _: Void = try await agentPollValue(what, timeout: timeout, interval: interval) { () async throws -> Void? in
+        try await condition() ? () : nil
+    }
+}
+
+/// Reads `produce` until it returns a value and returns it, pausing `interval` on the continuous clock between reads and
+/// failing with `HarnessFailure.timedOut` naming `what` once `timeout` has passed: the wait on the bundled agent's
+/// files, which only this opt-in support reads.
+private func agentPollValue<Value>(_ what: String, timeout: Duration, interval: Duration, _ produce: () async throws -> Value?) async throws -> Value {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    while true {
+        if let value = try await produce() {
+            return value
+        }
+        guard clock.now < deadline else {
+            throw HarnessFailure.timedOut(what: what)
+        }
+        try await clock.sleep(for: interval)
     }
 }

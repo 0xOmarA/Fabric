@@ -10,7 +10,7 @@ internal import Foundation
 internal import os
 
 /// Everything agent access needs from its process (agent access 2.6). The agent role and the test host build one;
-/// nothing else constructs the server's parts (lint AA-L5), so the system suites test the composition that ships.
+/// nothing else constructs the server's parts (lint L35, AA-L5), so the system suites test the composition that ships.
 package struct AgentAccessParts: Sendable {
     /// The catalog's entries: production's (`AccessCatalog.productionEntries`), or production's plus the fixtures' in
     /// the test host. `compose` builds and checks the catalog (5.8).
@@ -46,13 +46,17 @@ package struct AgentAccessParts: Sendable {
     package let kinds: RegisteredKinds
     /// The rate limits: `standard`, or `lifted` for the counted benchmark only (`--rate-limits lifted`, AA-B8).
     package let rates: RateLimitMode
+    /// The entries of one page of the list methods: `standard` (50) as the agent ships, `fixtureCatalog` (8) in the
+    /// test host serving the fixtures (7.1).
+    package let listPageSize: ListPageSize
 
     /// Parts from their values.
     package init(
         catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry,
         devicePreferences: DevicePreferences, agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices,
         demand: any AccessDemandSink, signals: any ProcessSignals,
-        clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode
+        clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode,
+        listPageSize: ListPageSize
     ) {
         self.catalog = catalog
         self.listener = listener
@@ -69,6 +73,7 @@ package struct AgentAccessParts: Sendable {
         self.build = build
         self.kinds = kinds
         self.rates = rates
+        self.listPageSize = listPageSize
     }
 }
 
@@ -128,7 +133,8 @@ package enum AgentAccess {
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
             commands: gateway, activity: parts.activity, demand: demand, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: time), time: time),
-            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work)
+            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work,
+            listPageSize: parts.listPageSize)
         let approvals = ApprovalEventRecorder(
             store: parts.agentStore,
             serverTime: { account in
@@ -148,13 +154,20 @@ package enum AgentAccess {
     }
 
     /// The keyrings of the accounts registered now (4.3, 11): what request rows and control requests are MAC'd under.
+    /// Each account's sealing key is made available first, since the agent owns no account while the app runs and a
+    /// request signed under no key would read as damaged to the app.
     static func keyrings(of access: ProcessAccess, keys: ProcessAccessKeys) async -> [AccessKeyring] {
+        let accounts: [AccountKey]
         do {
-            return try await access.registry.accounts().map { AccessKeyring(account: $0.key, source: keys) }
+            accounts = try await access.registry.accounts().map(\.key)
         } catch {
             Log.agentAccess.error("the registry could not be read for the accounts' keys: \(String(describing: error), privacy: .public)")
             return []
         }
+        for account in accounts {
+            await access.ensureSealingKey(of: account)
+        }
+        return accounts.map { AccessKeyring(account: $0, source: keys) }
     }
 }
 
@@ -164,9 +177,10 @@ package enum AgentAccess {
 /// At start, in this order: the catalog summary is published in `agent.sqlite` in one transaction (4.3), the activity
 /// log is started for the registered accounts (11) and the pending control requests are applied; then the listener's
 /// connections are served, each account's change source relayed to the event hub and the operation follow-ups, and
-/// every `agentAccessChanged` re-reads the grants, records approval events, applies control requests, withdraws steps
-/// the new grants refuse, refollows the granted accounts' demand, attention and send notices and tells listening clients
-/// their listing changed. An
+/// every `agentAccessChanged` makes the registered accounts' sealing keys available (the agent may own none of them),
+/// re-reads the grants, records approval events, applies control requests, withdraws steps the new grants refuse,
+/// settles every open step against its answer (an Allow the app recorded submits the step's command), refollows the
+/// granted accounts' demand, attention and send notices and tells listening clients their listing changed. An
 /// `accountsChanged` re-signs the request rows for the accounts registered now.
 ///
 /// ```swift
@@ -296,8 +310,12 @@ package actor AgentAccessService {
         }
     }
 
-    /// A change of agent access (4.4 step 6, 4.6, 11).
+    /// A change of agent access (4.4 step 6, 4.6, 4.7, 11). The registered accounts' sealing keys are made available
+    /// first, so the grants verify while the app owns every account. After the steps the new grants refuse are
+    /// withdrawn, the step runner settles every open step against its answer: the app's step sheet records an answer
+    /// and posts `agentAccessChanged`, so an Allow given while no call waits submits the step's command here.
     private func accessChanged() async {
+        _ = await AgentAccess.keyrings(of: parts.accounts, keys: keys)
         await grants.noteChanged()
         let reading = await grants.current()
         _ = await approvals.observe(reading)
@@ -309,6 +327,11 @@ package actor AgentAccessService {
             try await server.accessChanged()
         } catch {
             Log.agentAccess.error("the steps could not be withdrawn after a change of access: \(String(describing: error), privacy: .public)")
+        }
+        do {
+            try await server.settleSteps()
+        } catch {
+            Log.agentAccess.error("the open steps could not be settled after a change of access: \(String(describing: error), privacy: .public)")
         }
         let granted: Set<AccountKey>
         if case .verified(let set) = reading {
