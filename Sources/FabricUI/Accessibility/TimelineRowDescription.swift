@@ -238,6 +238,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case learnMore
     /// Write to the administrator a resource-limit refusal names (DESIGN 3.12.2).
     case contactAdministrator
+    /// Show the people whose changed identity holds a message back, so the user can verify them (DESIGN 3.12.2, C69).
+    case reviewDevices
+    /// Accept the changed identities that hold a message back, which sends it (DESIGN 3.12.2, EI 1.18).
+    case sendAnyway
     /// Remove a message that never left this Mac (Delete Message, DESIGN 3.12.3).
     case deleteUnsent
 
@@ -257,6 +261,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
+        case .reviewDevices: L10n.timelineFixReviewDevices()
+        case .sendAnyway: L10n.timelineFixSendAnyway()
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
         }
     }
@@ -303,7 +309,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .replyInThread: .account(.replyInThread)
         case .edit: .account(.edit)
         case .delete: .account(.redact)
-        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent: .local
+        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+            .deleteUnsent:
+            .local
         }
     }
 
@@ -376,7 +384,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.delete, .notRead): false
         case (.delete, .read(let capabilities)): capabilities.redact(.own) == .allowed
         case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.viewSource, _), (.loadMissing, _), (.tryAgain, _),
-            (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.deleteUnsent, _):
+            (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _), (.sendAnyway, _), (.deleteUnsent, _):
             true
         }
     }

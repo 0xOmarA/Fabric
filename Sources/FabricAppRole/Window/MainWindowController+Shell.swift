@@ -533,7 +533,15 @@ extension MainWindowController: MenuBarFacts {
         }
         let opener = openAccount
         tasks.spawn { [weak self] in
-            guard let opened = await opener(row.key) else {
+            let opened: AccountSession
+            switch await opener(row.key) {
+            case .opened(let session):
+                opened = session
+            case .notSignedIn:
+                self?.refuseSignedOut(row.key)
+                self?.statistics.accountSwitches += 1
+                return
+            case .unreadable:
                 Log.ui.notice("the account chosen in the account menu could not be opened")
                 self?.showStorePage(of: row.key)
                 self?.statistics.accountSwitches += 1

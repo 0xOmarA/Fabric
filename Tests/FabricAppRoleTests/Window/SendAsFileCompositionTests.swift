@@ -69,6 +69,62 @@ struct SendAsFileCompositionTests {
         #expect(open.window.statistics.filesSent == 0)
     }
 
+    /// Send as File happens once per message: clicked again before the first file was recorded (the inline fix, then
+    /// the fix menu's item), the second click is ignored, so one file is sent and the message goes once.
+    @Test func sendAsFileClickedTwiceSendsOneFile() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch { transport in
+            transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        }
+        let (send, row) = try await Self.refusedReply(in: open)
+        let key = TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main)
+
+        // Act
+        open.window.pane.perform(.sendAsFile, on: row, in: key)
+        open.window.pane.perform(.sendAsFile, on: row, in: key)
+        let gone = await SendQueueCompositionTests.settledItem(send.transaction, in: open) { _ in false }
+        await open.commandsSettled()
+        let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
+        await open.close()
+
+        // Assert
+        #expect(gone == .gone)
+        #expect(items.filter { $0.transaction != send.transaction }.count == 1)
+        #expect(open.window.statistics.filesSent == 1)
+        #expect(open.window.statistics.repeatedSendsAsFile == 1)
+        #expect(open.scene.prompts.informations.isEmpty)
+    }
+
+    /// A file that was sent while the message it replaces could not be dropped (the inbox refuses the drop as a full disk
+    /// would) is said, so the user knows why the room shows both; the message stays with its fixes, and Send as File on
+    /// it again sends no second file.
+    @Test func fileSentButMessageNotDroppedIsSaidAndNotSentAgain() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch { transport in
+            transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        }
+        let (send, row) = try await Self.refusedReply(in: open)
+        let key = TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main)
+        open.window.dropReplacedMessage = { _, _, _ in throw CommandSubmitFailure.diskFull }
+
+        // Act
+        open.window.pane.perform(.sendAsFile, on: row, in: key)
+        await open.commandsSettled()
+        let told = open.scene.prompts.informations
+        open.window.pane.perform(.sendAsFile, on: row, in: key)
+        await open.commandsSettled()
+        let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
+        await open.close()
+
+        // Assert
+        #expect(told == [AppCopy.replacedMessageNotDropped])
+        #expect(items.contains { $0.transaction == send.transaction })
+        #expect(items.filter { $0.transaction != send.transaction }.count == 1)
+        #expect(open.window.statistics.filesSent == 1)
+        #expect(open.window.statistics.repeatedSendsAsFile == 1)
+        #expect(open.scene.prompts.informations == [AppCopy.replacedMessageNotDropped])
+    }
+
     /// Submits a reply to alice's message that the server refuses, opens the room and returns the send and its row once
     /// the row shows it failed.
     static func refusedReply(in open: OpenWindow) async throws -> (SendRoomEventCommand, TimelineItem) {

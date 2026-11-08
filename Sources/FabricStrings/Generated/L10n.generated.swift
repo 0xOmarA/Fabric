@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "afec09a3459084cf49d5091c5f179f11b0fb3daf08bea96506b92c22a35eaae7"
+    package static let baseDigest = "42c942a2bfb780a5179fe4d93ad06a435e00e9b357010d341d74f3fd702b85cb"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1321,6 +1321,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The fix menu's item that writes to the administrator the server's limit error named (DESIGN 3.12.2).
     case timelineFixContactAdministrator
+
+    /// The failure line's inline fix and the fix menu's item that shows the person whose new device holds a message back (DESIGN 3.12.2).
+    case timelineFixReviewDevices
+
+    /// The fix menu's item that accepts the changed identities holding a message back, so it is sent (DESIGN 3.12.2).
+    case timelineFixSendAnyway
 
     /// The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5).
     case timelineFixOptions
@@ -4107,6 +4113,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineFixContactAdministrator:
             L10nTemplate(segments: [
                 .literal("Contact Administrator…"),
+            ])
+        case .timelineFixReviewDevices:
+            L10nTemplate(segments: [
+                .literal("Review Devices…"),
+            ])
+        case .timelineFixSendAnyway:
+            L10nTemplate(segments: [
+                .literal("Send Anyway"),
             ])
         case .timelineFixOptions:
             L10nTemplate(segments: [
@@ -9086,6 +9100,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineFixContactAdministrator(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineFixContactAdministrator, arguments: [])
+    }
+
+    /// The failure line's inline fix and the fix menu's item that shows the person whose new device holds a message back (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixReviewDevices(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixReviewDevices, arguments: [])
+    }
+
+    /// The fix menu's item that accepts the changed identities holding a message back, so it is sent (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixSendAnyway(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixSendAnyway, arguments: [])
     }
 
     /// The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5).

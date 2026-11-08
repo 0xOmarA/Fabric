@@ -66,6 +66,12 @@ package final class RoomPaneController: NSViewController {
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
     /// 3.12.3).
     package var sendAsFile: (FileToSend, MessagePlacement, TransactionId, TimelineKey) -> Void = { _, _, _, _ in }
+    /// Review Devices… on a message the trust policy holds back: the window shows the person whose changed identity
+    /// holds it, so the user can verify them (DESIGN 3.12.2, C69).
+    package var reviewDevices: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Send Anyway on a message the trust policy holds back: the window accepts the changed identities holding it, which
+    /// sends it (DESIGN 3.12.2, EI 1.18).
+    package var sendAnyway: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Carries out a composer's room command (`/invite`, `/topic`, `/join`, `/leave`, `/ban`, `/kick`, `/myroomnick`; ES 1.8.6
     /// rule 10) for the room that composer writes to: the composer has already emptied itself, so the window does it.
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
@@ -347,7 +353,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent:
+        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             fix(action, on: item, in: timeline)
             return
         case .reply, .replyInThread, .edit, .copyLink, .react, .delete, .viewSource:
@@ -382,14 +388,15 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .deleteUnsent:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             break
         }
     }
 
     /// A fix of an unsent message (DESIGN 3.12.2, 3.12.3), acting on its transaction: Try Again sends it again, Delete
-    /// Message drops it, Send as File sends its text as a text file in its timeline and drops the message, and Learn More
-    /// and Contact Administrator open the page or address the server's refusal named.
+    /// Message drops it, Send as File sends its text as a text file in its timeline and drops the message, Learn More
+    /// and Contact Administrator open the page or address the server's refusal named, and on a message the trust policy
+    /// holds back Review Devices… shows the person holding it and Send Anyway accepts their changed identity.
     private func fix(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
         guard case .outgoing(let echo) = item.content else {
             return
@@ -412,6 +419,10 @@ extension RoomPaneController: TimelineActionHandling {
             if let url = SendingFixes.administratorURL(of: echo), let link = try? LinkURL(url.absoluteString) {
                 navigate(.external(link))
             }
+        case .reviewDevices:
+            reviewDevices(echo.transaction, timeline)
+        case .sendAnyway:
+            sendAnyway(echo.transaction, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .loadMissing:
             break
         }
