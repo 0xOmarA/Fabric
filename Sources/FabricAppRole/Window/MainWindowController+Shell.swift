@@ -423,7 +423,7 @@ extension MainWindowController: MenuBarFacts {
         let opened = openedSessions()
         for row in signedInAccounts {
             let user = row.userId.rawValue
-            let name = opened.first { $0.surface.key == row.key }?.ownName
+            let name = opened.first { $0.surface.key == row.key }?.ownName.map(MenuText.name)
             let item = NSMenuItem(title: name ?? user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = row.key.rawValue
@@ -499,10 +499,12 @@ extension MainWindowController: MenuBarFacts {
         }
         let user = session.surface.account.userId.rawValue
         let presence = Self.profilePresence(session.settings.presence.showOnline)
-        let head = NSMenuItem(title: session.ownName ?? user, action: nil, keyEquivalent: "")
-        head.subtitle = [session.ownName == nil ? nil : user, presence.line].compactMap(\.self).joined(separator: "\n").nilIfEmpty
+        let name = session.ownName.map(MenuText.name)
+        let head = NSMenuItem(title: name ?? user, action: nil, keyEquivalent: "")
+        let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
+        head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
-        head.image = menuAvatar(of: user, name: session.ownName)
+        head.image = menuAvatar(of: user, name: name)
         menu.addItem(head)
         menu.addItem(.separator())
         let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
@@ -564,13 +566,15 @@ extension MainWindowController: MenuBarFacts {
     /// the session reads.
     func showRail(of session: AccountSession) {
         let user = session.surface.account.userId
-        shell.rail.show(account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: session.ownName, locale: parts.locale))
+        shell.rail.show(
+            account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: parts.locale))
         session.ownNameChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
             }
             self.shell.rail.show(
-                account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: session.ownName, locale: self.parts.locale))
+                account: RailAccount(
+                    user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: self.parts.locale))
         }
         let spaces = session.rail
         shell.rail.showSpaces(spaces.view)
@@ -962,12 +966,5 @@ nonisolated package struct ProfileMenuPresence: Sendable, Equatable {
         self.line = line
         self.checked = checked
         self.isKnown = isKnown
-    }
-}
-
-extension String {
-    /// Nil when empty.
-    fileprivate var nilIfEmpty: String? {
-        isEmpty ? nil : self
     }
 }
