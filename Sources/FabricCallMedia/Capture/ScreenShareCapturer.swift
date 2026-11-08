@@ -194,9 +194,7 @@ enum ScreenCaptureStreams {
 
     /// ScreenCaptureKit's stream, delivering its frames on the main queue.
     static let system: Maker = { filter, configuration, capturer in
-        let stream = SCStream(filter: filter, configuration: configuration, delegate: capturer)
-        try stream.addStreamOutput(capturer, type: .screen, sampleHandlerQueue: .main)
-        return SystemCaptureStream(stream)
+        try SystemCaptureStream(SCStream(filter: filter, configuration: configuration, delegate: capturer), output: capturer)
     }
 }
 
@@ -206,9 +204,10 @@ private final class SystemCaptureStream: ScreenCaptureStream {
     /// The stream.
     private let stream: SCStream
 
-    /// A wrapper of `stream`.
-    init(_ stream: SCStream) {
+    /// A wrapper of `stream`, its frames going to `output` on the main queue.
+    init(_ stream: SCStream, output: ScreenShareCapturer) throws {
         self.stream = stream
+        try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: .main)
     }
 
     /// The stream's own identity, which the picker's observer and the stop callback name.

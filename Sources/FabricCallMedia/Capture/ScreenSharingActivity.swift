@@ -1,4 +1,3 @@
-internal import CoreGraphics
 package import ScreenCaptureKit
 
 /// The system's screen and window picker as Fabric drives it: `SCContentSharingPicker.shared` in the app, a recording

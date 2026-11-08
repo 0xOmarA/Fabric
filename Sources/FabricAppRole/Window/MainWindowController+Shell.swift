@@ -13,7 +13,6 @@ package import FabricUI
 internal import FabricJSON
 internal import FabricVoIP
 internal import os
-internal import QuartzCore
 
 /// The window shell's state (DESIGN.md 3.3, 3.29, CR-W14-24): the title, the conversation header and the toolbar follow
 /// the shown conversation, and the Conversation and Help menus ask the window, as they open, which gated items to draw.

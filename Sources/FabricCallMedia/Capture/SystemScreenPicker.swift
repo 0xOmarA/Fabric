@@ -104,13 +104,13 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
 
     /// The user chose content for a new share, or changed the running share's content from the system's menu bar item.
     nonisolated package func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
-        let named = stream.map(ObjectIdentifier.init)
-        let choice = PickerChoice(filter: filter, stream: named)
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                self.chose(choice.filter, for: choice.stream)
-            }
-        }
+        let choice = PickerChoice(filter: filter, stream: stream.map(ObjectIdentifier.init))
+        performSelector(onMainThread: #selector(chose(_:)), with: choice, waitUntilDone: false)
+    }
+
+    /// A choice handed to the main thread.
+    @objc private func chose(_ choice: PickerChoice) {
+        chose(choice.filter, for: choice.stream)
     }
 
     /// The system could not show the picker.
@@ -129,10 +129,16 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
     }
 }
 
-/// One choice of the picker's observer, carried to the main actor.
-private struct PickerChoice: @unchecked Sendable {
+/// One choice of the picker's observer, carried to the main thread.
+private final class PickerChoice: NSObject {
     /// The chosen content.
     let filter: SCContentFilter
     /// The running stream it is for, if any.
     let stream: ObjectIdentifier?
+
+    /// A choice of `filter` for `stream`.
+    init(filter: SCContentFilter, stream: ObjectIdentifier?) {
+        self.filter = filter
+        self.stream = stream
+    }
 }

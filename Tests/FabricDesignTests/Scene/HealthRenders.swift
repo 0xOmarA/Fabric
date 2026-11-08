@@ -58,7 +58,6 @@ struct HealthRenders {
             lines.append(health.footer.lines.map(\.text))
             outputs += try await Self.renders("suspended-with-lines", in: scene, into: folder)
 
-            // A chosen space, so the locked render shows its tile drawn disabled and without its ring (3.20.6).
             let space = try #require(manifest.rooms[.fabricDesign])
             let spaces = try #require(window.session?.rail)
             try await scene.settle("the spaces in the rail") { spaces.displayed.contains { $0.id == space } }
