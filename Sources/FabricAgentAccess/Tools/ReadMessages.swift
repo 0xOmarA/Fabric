@@ -127,11 +127,20 @@ enum ReadMessages: QueryTool {
         guard var window = read else {
             throw .eventNotFound
         }
-        if await fill(window.fillable, of: room, limit: Int(input.limit), context) {
-            do throws(StoreFailure) {
-                window = try await messages.window(anchor, limit: Int(input.limit), events: events) ?? window
-            } catch {
-                throw ToolError(store: error)
+        if !window.fillable.isEmpty {
+            let filled = await fill(window.fillable, of: room, limit: Int(input.limit), context)
+            // The fill wait can outlast the grant the call was resolved under (4.6): a room the client's grant hides
+            // now ("Include encrypted conversations" turned off), or one of an account it no longer covers, answers
+            // like an unknown one, and none of the page read before the wait or placed during it is returned.
+            guard await context.events.visibleNow(room.id, on: account.grant.account) else {
+                throw .conversationNotFound
+            }
+            if filled {
+                do throws(StoreFailure) {
+                    window = try await messages.window(anchor, limit: Int(input.limit), events: events) ?? window
+                } catch {
+                    throw ToolError(store: error)
+                }
             }
         }
         let name: UntrustedText =

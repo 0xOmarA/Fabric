@@ -13,7 +13,8 @@ import Testing
 /// The read tools as they ship (agent access 15.2 to 15.4, 6.4), called over a connection of an approved client against
 /// a composed host whose runtime owns Alice's account, its store filled by scripted `/sync` answers:
 /// `list_conversations` pages every conversation without gaps or repeats, `read_messages` at a gap asks the owner once
-/// to fill it, waits up to 4 seconds and reads the history the fill placed, a conversation Alice left is read and
+/// to fill it, waits up to 4 seconds and reads the history the fill placed unless the grant hid the room meanwhile, a
+/// conversation Alice left is read and
 /// described as left, and one she was banned from or only knocked on is neither (15.3, 15.4).
 @Suite(.scratchDirectory)
 struct ReadToolsCompositionTests {
@@ -121,6 +122,51 @@ struct ReadToolsCompositionTests {
         // Assert
         #expect(beforeTheFill == nil)
         #expect(ReadToolsSyncs.ids(page?[member: "messages"] ?? .null) == ["$m1", "$m2", "$m3"])
+    }
+
+    /// The same gap in an encrypted room, the client's grant including encrypted conversations: a read asks for the
+    /// fill and waits; the user then turns "Include encrypted conversations" off, and the server answers the fill with
+    /// m1, m2 and the start of the room. The read applies the grant as it is after its wait and answers
+    /// `conversation_not_found`, as a new call would (4.6, 4.10; the breach: the read checked the grant only when it
+    /// began, and answered the encrypted room's messages, with the history its fill placed, after the grant hid it).
+    @Test func readMessagesAppliesAGrantNarrowedDuringItsFillWait() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-narrowed")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        world.host.server.hold(ReadToolsSyncs.history)
+        try await world.syncs.answerNext(
+            with: ReadToolsSyncs.room(
+                joined: true, messages: [ReadToolsSyncs.encryption, ReadToolsSyncs.message("$m3", at: 3, from: "@alice:fabric.test")], limitedAfter: "p-gap",
+                next: "s2"))
+        try await world.settle()
+        let answered = Mutex<JSONValue?>(nil)
+        let call = world.manual.activity.root("test.read") {
+            let answer = await connection.call(5, "read_messages", #"{"conversation":"!room:fabric.test"}"#)
+            answered.withLock { $0 = answer }
+        }
+        try await world.settle()
+        let beforeTheNarrowing = answered.withLock { $0 }
+
+        // Act
+        let narrowed = await world.send(
+            "setAgentGrantOptions",
+            ["client": .string(CompositionWorld.client), "account": .string(world.account.rawValue), "options": ["encrypted": "excluded"]])
+        try await world.settle()
+        let older: JSONValue = ["chunk": [ReadToolsSyncs.paged("$m2", at: 2), ReadToolsSyncs.paged("$m1", at: 1)], "start": "p-gap"]
+        world.host.server.enqueue(.response(.json(status: 200, older)), for: ReadToolsSyncs.history)
+        world.host.server.release(ReadToolsSyncs.history)
+        try await world.settle()
+        let answer = answered.withLock { $0 }?[member: "result"] ?? .null
+        await connection.connection.close(.clientExited)
+        await call.value
+        await world.stop(serving)
+
+        // Assert
+        #expect(narrowed[member: "ok"] == true)
+        #expect(beforeTheNarrowing == nil)
+        #expect(ReadToolsSyncs.errorCode(answer) == "conversation_not_found")
+        #expect(ReadToolsSyncs.ids(answer[member: "structuredContent"][member: "messages"]).isEmpty)
     }
 
     /// Calls `read_messages` for the latest page of `!room` as request `id` in a tracked task, settles the host, notes
@@ -246,6 +292,12 @@ enum ReadToolsSyncs {
         let section = joinedRoom(room, timeline: messages, limited: previous != nil, previous: previous)
         return ["next_batch": .string(next), "rooms": ["join": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(room), value: section)]))]]
     }
+
+    /// Bob's `m.room.encryption`, as a timeline state event of `!room`.
+    static let encryption: JSONValue = [
+        "type": "m.room.encryption", "state_key": "", "sender": "@bob:fabric.test", "event_id": "$encryption", "origin_server_ts": 1_793_005_260_000,
+        "content": ["algorithm": "m.megolm.v1.aes-sha2"],
+    ]
 
     /// A `/sync` in which Bob writes `$m2` in `!room` and Alice then leaves it.
     static func left(next: String) -> JSONValue {

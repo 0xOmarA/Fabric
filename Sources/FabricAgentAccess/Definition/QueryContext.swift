@@ -404,6 +404,13 @@ package struct EventReads: Sendable {
         await reapproval.refusal()
     }
 
+    /// Whether `room` on `account` is visible to the client's grant now (4.6, 4.10): the grant view the hub applies
+    /// after every wait, for a body that waited and must not answer from a room the grant hid, or an account it
+    /// stopped covering, while it waited.
+    package func visibleNow(_ room: RoomId, on account: AccountKey) async -> Bool {
+        await hub.visible(room, to: client, on: account)
+    }
+
     /// Waits for events of `kinds` after the cursor `after` (from now when `nil`) on every covered account, at most
     /// `timeout` of the injected clock (8.5).
     package func wait(kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration) async throws(ToolError) -> EventWaitResult {
