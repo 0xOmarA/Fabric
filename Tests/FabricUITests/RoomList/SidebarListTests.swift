@@ -319,7 +319,8 @@ struct SidebarListTests {
     /// label's 2 pt cell padding before it), the 18 pt count pill ending 16 pt from the trailing edge; a direct
     /// conversation's 20 pt avatar in the same column. C33's header: the caret centred at x 30, the name's text at x 48,
     /// 28 pt tall, 38 with the gap above. C32's header: 50 pt, the name's text at x 20, New Message ending 12 pt from
-    /// the trailing edge with Filter 4 pt before it, 26 x 24 pt each.
+    /// the trailing edge with Filter 4 pt before it, 26 x 24 pt each. The standard row with no preview: 68 pt, its 36 pt
+    /// avatar at (16, 16) and its name and count centred on the avatar; 73 pt with one preview line.
     @Test func sidebarRowGeometryMatchesSpec() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
@@ -327,7 +328,7 @@ struct SidebarListTests {
         let direct = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
         let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 38))
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
-        let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 92))
+        let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 68))
 
         // Act
         standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
@@ -359,13 +360,13 @@ struct SidebarListTests {
         #expect(header.newMessage.frame == NSRect(x: 222, y: header.newMessage.frame.minY, width: 26, height: 24))
         #expect(header.filter.frame.maxX == header.newMessage.frame.minX - 4)
         #expect(room.pillRadius == 6)
-        #expect(RoomListDensity.standard.rowHeight() == 92)
-        #expect(standard.partFrames.selection == NSRect(x: 0, y: 0, width: 260, height: 92))
+        #expect(RoomListDensity.standard.rowHeight() == 68 && RoomListDensity.standard.rowHeight(previewLines: 1) == 73)
+        #expect(standard.partFrames.selection == NSRect(x: 0, y: 0, width: 260, height: 68))
         #expect(standard.pillRadius == 0)
-        #expect(standard.separatorRect == NSRect(x: 0, y: 91, width: 260, height: 1) && room.separatorRect == nil)
-        #expect(standard.partFrames.avatar == NSRect(x: 16, y: 14, width: 36, height: 36))
-        #expect(abs(standard.partFrames.name.minX + 2 - 60) <= 0.5 && abs(standard.partFrames.name.midY - 24) <= 1)
-        #expect(abs((standard.partFrames.pill?.maxX ?? 0) - 244) <= 0.5 && abs((standard.partFrames.pill?.midY ?? 0) - 24) <= 1)
+        #expect(standard.separatorRect == NSRect(x: 0, y: 67, width: 260, height: 1) && room.separatorRect == nil)
+        #expect(standard.partFrames.avatar == NSRect(x: 16, y: 16, width: 36, height: 36))
+        #expect(abs(standard.partFrames.name.minX + 2 - 60) <= 0.5 && abs(standard.partFrames.name.midY - 34) <= 1)
+        #expect(abs((standard.partFrames.pill?.maxX ?? 0) - 244) <= 0.5 && abs((standard.partFrames.pill?.midY ?? 0) - 34) <= 1)
     }
 
     /// Slack's section headers (sidebar/039, sidebar/046, the owner's dark capture): an expanded section's caret points
@@ -495,7 +496,8 @@ struct SidebarListTests {
     /// A standard row is as tall as its preview, as Slack's list with previews (sidebar/011 at 1.5 px/pt: a row with one
     /// line is 110 px): 68 pt with none, its name centred on the 36 pt avatar at (16, 16); 73 pt with one line; 94 pt with
     /// two, at most; the list asks the table for each row's height by its measured lines, so a room with no preview keeps
-    /// no empty band.
+    /// no empty band. A list update measures only the previews that changed: the rest keep the lines measured before at
+    /// the same width.
     @Test func standardRowsAreAsTallAsTheirPreview() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
@@ -509,6 +511,8 @@ struct SidebarListTests {
         let counts = PreviewLineCounts(measuring: [bare, one, two].map { SidebarRow.room($0, in: .rooms) }, density: .standard, width: width)
         let heights = [bare, one, two].map { cache.height(of: .room, density: .standard, listSize: .medium, previewLines: counts.lines(of: $0.id) ?? -1) }
         let compact = PreviewLineCounts(measuring: [SidebarRow.room(two, in: .rooms)], density: .compact, width: width)
+        let changed = try Self.item("Ava", direct: true, preview: .text(UserText("Sounds good, talk soon, and bring the extra rope for the second pitch")))
+        let update = PreviewLineCounts(measuring: [bare, changed, two].map { SidebarRow.room($0, in: .rooms) }, density: .standard, width: width, earlier: counts)
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: heights[0]))
         row.configure(bare, density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
         row.layoutSubtreeIfNeeded()
@@ -516,6 +520,7 @@ struct SidebarListTests {
         // Assert
         #expect(heights == [68, 73, 94])
         #expect(compact.lines(of: two.id) == nil)
+        #expect(counts.typeset == 3 && update.typeset == 1 && update.lines(of: changed.id) == 2)
         #expect(row.partFrames.avatar == NSRect(x: 16, y: 16, width: 36, height: 36))
         #expect(abs(row.nameFrame.midY - 34) <= 1)
         #expect(abs(row.timeFrame.midY - 34) <= 1)

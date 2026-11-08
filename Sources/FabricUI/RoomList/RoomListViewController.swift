@@ -439,7 +439,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
         let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
         let linesBefore = previewLines
-        previewLines = PreviewLineCounts(measuring: next, density: rowDensity, width: previewWidth)
+        previewLines = PreviewLineCounts(measuring: next, density: rowDensity, width: previewWidth, earlier: linesBefore)
         rows = next
         restoringSelection = .restoring
         table.beginUpdates()
@@ -944,40 +944,61 @@ nonisolated package struct RowHeightCache: Sendable {
 }
 
 /// The lines each standard row's preview lays out on at one width (`StandardRowGeometry.previewLines`), by room; empty
-/// for compact rows, which have no preview.
+/// for compact rows, which have no preview. A preview measured before at the same width is not measured again.
 nonisolated package struct PreviewLineCounts: Sendable, Equatable {
     /// The width the first line was measured at.
     package let width: CGFloat
-    /// The lines by room.
-    private let counts: [RoomId: Int]
+    /// The lines by room, with the preview text they were measured for.
+    private let counts: [RoomId: MeasuredPreview]
+    /// How many previews this build typeset rather than took from the earlier one (tests read it back).
+    package let typeset: Int
 
     /// No rows measured.
     package init() {
         width = -1
         counts = [:]
+        typeset = 0
     }
 
-    /// The conversation rows of `rows` measured at `width` when `density` is standard; nothing at compact density.
-    package init(measuring rows: [SidebarRow], density: RoomListDensity, width: CGFloat) {
+    /// The conversation rows of `rows` measured at `width` when `density` is standard, reusing `earlier`'s lines for a
+    /// preview it measured at this width; nothing at compact density.
+    package init(measuring rows: [SidebarRow], density: RoomListDensity, width: CGFloat, earlier: PreviewLineCounts = PreviewLineCounts()) {
         self.width = width
         guard density == .standard else {
             counts = [:]
+            typeset = 0
             return
         }
         let font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-        var counts: [RoomId: Int] = [:]
+        var counts: [RoomId: MeasuredPreview] = [:]
+        var typeset = 0
         for row in rows {
             guard let item = row.item, counts[item.id] == nil else {
                 continue
             }
-            counts[item.id] = StandardRowGeometry.previewLines(RoomListText.preview(item.preview), font: font, width: width)
+            let text = RoomListText.preview(item.preview)
+            if earlier.width == width, let known = earlier.counts[item.id], known.text == text {
+                counts[item.id] = known
+            } else {
+                counts[item.id] = MeasuredPreview(text: text, lines: StandardRowGeometry.previewLines(text, font: font, width: width))
+                typeset += 1
+            }
         }
         self.counts = counts
+        self.typeset = typeset
     }
 
     /// The lines `room`'s preview takes, nil when the room was not measured.
     package func lines(of room: RoomId) -> Int? {
-        counts[room]
+        counts[room]?.lines
+    }
+
+    /// A preview and the lines it takes.
+    private struct MeasuredPreview: Sendable, Equatable {
+        /// The preview's text.
+        let text: String
+        /// Its lines.
+        let lines: Int
     }
 }
 
