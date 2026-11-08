@@ -52,10 +52,14 @@ nonisolated package struct TimeFormatter: Sendable, Equatable {
             Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
     }
 
-    /// The calendar day `instant` falls on in this formatter's time zone; a calendar that names no year, month or
-    /// day for it is `outOfRange`.
+    /// The Gregorian date of the calendar day `instant` falls on in this formatter's time zone, whatever calendar the
+    /// user reads dates in: every calendar's day starts at local midnight, and a stamp names that day in one calendar
+    /// so day dividers can turn it back into a date and show it in the user's own (Persian, Buddhist, Hebrew…). A date
+    /// the Gregorian calendar names no year, month or day for is `outOfRange`.
     package func dayStamp(of instant: ServerInstant) throws(DayStampError) -> DayStamp {
-        let parts = calendar.dateComponents([.year, .month, .day], from: Self.date(of: instant))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: Self.date(of: instant))
         guard let year = parts.year, let month = parts.month, let day = parts.day else {
             throw .outOfRange
         }

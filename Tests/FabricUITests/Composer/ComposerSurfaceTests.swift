@@ -225,6 +225,26 @@ struct ComposerPlaceholderTests {
         #expect(measure(thread) <= 288 - 24)
         #expect(tiny == ComposerPlaceholder(lead: "Message", glyph: nil, name: nil, suffix: "(not encrypted)"))
     }
+
+    /// Opening the conversation already shown again binds a new composer to the surface with the same subject, purpose
+    /// and width: the new text view is still named for VoiceOver by the placeholder (3.11.12), as the first one was.
+    @MainActor
+    @Test func newComposerForTheSameConversationIsNamed() {
+        // Arrange
+        let first = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(first)
+        let second = ComposerControllerFixture()
+
+        // Act
+        surface.bind(second.controller)
+        surface.show(subject: ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: false))
+        ComposerSurfaceTests.lay(surface)
+
+        // Assert
+        #expect(Self.plain(first.controller.textView.accessibilityLabel() ?? "") == "Message design-review")
+        #expect(Self.plain(second.controller.textView.accessibilityLabel() ?? "") == "Message design-review")
+        #expect(Self.plain(second.controller.textView.accessibilityPlaceholderValue() ?? "") == "Message design-review")
+    }
 }
 
 /// Send's tint and the Return hint (DESIGN.md 3.11.7, 3.11.11).

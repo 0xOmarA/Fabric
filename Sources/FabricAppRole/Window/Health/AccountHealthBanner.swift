@@ -1,7 +1,7 @@
 package import FabricStore
 package import FabricAPI
 package import FabricAccount
-package import AppKit
+internal import AppKit
 package import FabricCore
 internal import FabricE2EE
 package import FabricPresentation
@@ -30,10 +30,8 @@ internal import os
 package final class AccountHealthBanner {
     /// The banner's model.
     package let model: HealthBannerModel
-    /// The banner's view controller, built with the first banner (no SwiftUI view precedes the first frame, C83).
-    private var hosted: NSViewController?
-    /// Carries out the banner's button.
-    private let actions: any BannerActions
+    /// Carries out the banner's buttons.
+    package let actions: any BannerActions
     /// The account.
     private let account: AccountKey
     /// Where the facts come from.
@@ -46,6 +44,10 @@ package final class AccountHealthBanner {
     private var security: SecurityModel?
     /// The facts as last read.
     private var delivery = DeliveryHealth.healthy
+    /// Every delivery problem as last read, the ones `delivery` hides included.
+    private var problems: [DeliveryProblem] = []
+    /// The catch-up's progress as last read.
+    private var catchingUp: CatchUpProgress?
     /// The network path as last reported.
     private var connectivity = ConnectivityFact.online
     /// The listeners.
@@ -54,28 +56,19 @@ package final class AccountHealthBanner {
     private var started = false
     /// Called when the selected banner changed.
     package var changed: () -> Void = {}
-    /// The account's session as last read (`active` until read), which the window's locked state follows.
-    package private(set) var presentation = SessionPresentation.active
-    /// Called when `presentation` changed.
-    package var presentationChanged: (SessionPresentation) -> Void = { _ in }
     /// The selection last shown.
     package private(set) var selection = BannerSelection.none
+    /// The card and the footer's lines last shown (DESIGN.md 3.20.1).
+    package private(set) var tiers = HealthTiers.none
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
-    ///
-    /// The presentation starts from the lock the composition's restriction board holds for the account, which it reads
-    /// from the registry before the first frame, so a window showing a locked account after a relaunch is locked from
-    /// its first frame ([S20], DESIGN.md 3.3.5) rather than once the session's registry read lands.
     package init(account: AccountKey, inputs: HealthInputs, security: @escaping () -> SecurityModel, actions: any BannerActions) {
         self.account = account
         self.inputs = inputs
         securitySource = security
         self.actions = actions
         model = HealthBannerModel(time: inputs.time)
-        if case .restricted(.locked, _) = inputs.restrictions.report(of: account) {
-            presentation = .restricted(.locked)
-        }
     }
 
     /// Starts following the account's facts.
@@ -93,18 +86,26 @@ package final class AccountHealthBanner {
         observeModels()
         let board = inputs.board
         let account = account
-        let changes = board.changes()
+        let changes = board.detailChanges()
         let agents = inputs.agent.changes()
         let events = inputs.systemEvents.events()
+        let restrictions = inputs.restrictions.changes()
         tasks.spawn { [weak self] in
             await self?.readDelivery()
-            for await snapshot in changes where snapshot.account == account {
+            for await changed in changes where changed == account {
                 await self?.readDelivery()
             }
         }
         tasks.spawn { [weak self] in
             for await _ in agents {
                 await self?.readDelivery()
+            }
+        }
+        // The window's locked state follows the board itself: a lock reported while another state shows over it (a soft
+        // logout, credentials that need the user) changes neither the session's state nor the card.
+        tasks.spawn { [weak self] in
+            for await changed in restrictions where changed == account {
+                self?.changed()
             }
         }
         tasks.spawn { [weak self] in
@@ -117,29 +118,43 @@ package final class AccountHealthBanner {
         }
     }
 
-    /// The banner's view while a banner is selected.
-    package var view: NSView? {
-        guard case .banner = selection else {
-            return nil
-        }
-        if let hosted {
-            return hosted.view
-        }
-        let made = FormHosting.healthBanner(model, actions: actions)
-        hosted = made
-        return made.view
+    /// What the restriction board knows of the account: the lock or suspension and the server's reason.
+    package var restriction: RestrictionFact {
+        inputs.restrictions.restriction(of: account)
     }
 
-    /// Reads the account's delivery health, with the agent's registration problems while background delivery is on.
+    /// The user closed the card of `banner`: it no longer ranks this launch (3.20.4).
+    package func dismiss(_ banner: HealthBanner) {
+        model.dismiss(banner)
+    }
+
+    /// Reads the account's delivery health and every problem beside it, with the agent's registration problems while
+    /// background delivery is on.
     private func readDelivery() async {
         let health = await inputs.board.health(of: account)
+        let boardProblems = await inputs.board.problems(of: account)
+        let progress = await inputs.board.catchUp(of: account)
         let preference: BackgroundDeliveryPreference
         switch try? await inputs.preferences.backgroundDelivery() {
         case .some(.known(let known)): preference = known
         case .some(.unrecognized), .none: preference = .off
         }
         delivery = Self.delivery(health, agent: inputs.agent.reading, preference: preference)
+        problems = Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference)
+        catchingUp = progress
         refresh()
+    }
+
+    /// Every delivery problem: the board's, and the agent's registration problem while background delivery is on and
+    /// the registrar found the agent unable to run (PN 1.10.1), whatever else the board holds.
+    package static func problems(_ board: [DeliveryProblem], agent: AgentStatusReading, preference: BackgroundDeliveryPreference) -> [DeliveryProblem] {
+        guard case .on = preference, case .state(let state) = agent, case .unavailable(let problem) = state.availability, !board.contains(problem) else {
+            return board
+        }
+        switch state {
+        case .needsApproval, .notRunning: return board + [problem]
+        default: return board
+        }
     }
 
     /// The delivery fact: the board's problem first; a healthy board with background delivery on and an agent the
@@ -186,12 +201,19 @@ package final class AccountHealthBanner {
         refresh()
     }
 
+    /// The session's fact before its first registry read: the lock the composition's restriction board holds for the
+    /// account, which it reads from the registry before the first frame, so a locked account is locked from the first
+    /// frame after a relaunch ([S20], DESIGN.md 3.3.5, 3.20.6), and active otherwise.
+    private var loadingFact: SessionPresentation {
+        if case .restricted(.locked, _) = inputs.restrictions.report(of: account) { .restricted(.locked) } else { .active }
+    }
+
     /// Hands the current facts to the model and tells the session when the selected banner changed.
     private func refresh() {
         let sessionFact: SessionPresentation =
             switch session?.state {
             case .some(.account(let presentation)): presentation
-            case .some(.loading), .none: presentation
+            case .some(.loading), .none: loadingFact
             case .some(.notRegistered), .some(.registryUnreadable): .active
             }
         let identity: OwnIdentityState =
@@ -199,19 +221,18 @@ package final class AccountHealthBanner {
             case .some(.loaded(let overview)), .some(.failedKeeping(let overview, _)): overview.identity
             case .some(.loading), .some(.failed), .none: .loading
             }
-        model.update(BannerFacts(session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow))
-        if sessionFact != presentation {
-            presentation = sessionFact
-            presentationChanged(sessionFact)
-        }
+        model.update(
+            BannerFacts(
+                session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
+                catchingUp: catchingUp))
         followSelection()
     }
 
-    /// Tells the session when the model's selection changed (the model also re-selects by itself after the offline
-    /// grace period).
+    /// Tells the session when the model's selection or tiers changed (the model also re-selects by itself after the
+    /// offline grace period).
     private func followSelection() {
-        let next = withObservationTracking {
-            model.state
+        let (next, nextTiers) = withObservationTracking {
+            (model.state, model.tiers)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self] in
@@ -219,10 +240,11 @@ package final class AccountHealthBanner {
                 }
             }
         }
-        guard next != selection else {
+        guard next != selection || nextTiers != tiers else {
             return
         }
         selection = next
+        tiers = nextTiers
         changed()
     }
 }

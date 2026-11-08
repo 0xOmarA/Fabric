@@ -103,6 +103,6 @@ nonisolated extension OutgoingEchoItem {
     func showing(_ figure: UploadBytes) -> OutgoingEchoItem {
         OutgoingEchoItem(
             transaction: transaction, kind: kind, body: body, phase: .uploading(done: figure.done, total: figure.total), queue: queue, stamp: stamp, heldBy: heldBy,
-            pendingLook: pendingLook, media: media)
+            pendingLook: pendingLook, media: media, placement: placement)
     }
 }

@@ -19,9 +19,9 @@ internal import os
 ///
 /// | Command | Enabled when | Effect |
 /// |---------|--------------|--------|
-/// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown (and not locked, but for Details) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
-/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
-/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it (the thread card's rows offer no Reply in Thread) | that card's composer's reply; a reaction chosen from the quick reactions |
+/// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked (and, for Details, the conversation shown has details or they are open) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
+/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown (and, for the three that open the right card, the account is not locked; for Room Info, the conversation has details) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
+/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it (the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the quick reactions |
 /// | Back, Forward | the history has a room that way | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way | that room, focus kept in the list |
 /// | Space 1 to 9 | the rail has that many spaces | the list filtered to the space |
@@ -48,10 +48,12 @@ extension MainWindowController: MenuCommandHandling {
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
         case .toggleInspector:
-            offersDetails
+            offersDetails && lockedSlots.state == .active
         case .roomInfo:
-            showsConversationWithDetails
-        case .threads, .members, .markAsRead, .leaveRoom, .jumpToFirstUnread:
+            showsConversationWithDetails && lockedSlots.state == .active
+        case .threads, .members:
+            session?.shownRoom != nil && lockedSlots.state == .active
+        case .markAsRead, .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil
         case .bigger:
             TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
@@ -74,11 +76,11 @@ extension MainWindowController: MenuCommandHandling {
         case .space(let slot):
             (session?.rail.displayed.count ?? 0) >= slot.rawValue
         case .reply:
-            selectedRowOffers(.reply)
+            lockedSlots.state == .active && selectedRowOffers(.reply)
         case .replyInThread:
-            selectedRowOffers(.replyInThread)
+            lockedSlots.state == .active && selectedRowOffers(.replyInThread)
         case .react:
-            selectedRowOffers(.react)
+            lockedSlots.state == .active && selectedRowOffers(.react)
         case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow:
             canPerformCall(command)
         case .togglePin, .toggleLowPriority, .toggleAlerts:
@@ -343,13 +345,26 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Inspector
 
-    /// Shows `controller` as `content` in the right card under the card's title, and the card itself.
+    /// Shows `controller` as `content` in the right card under the card's title, and the card itself; nothing while the
+    /// account is locked, which draws no right card (DESIGN.md 3.20.6), so a read that ends after the lock opens nothing.
     func inspect(_ content: InspectorContent, controller: NSViewController) {
+        guard lockedSlots.state == .active else {
+            return
+        }
         yieldProfilePanel()
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
         split.showRightCard(true)
+    }
+
+    /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
+    /// locked account draws no conversation content and no right card (DESIGN.md 3.20.6).
+    func closeRightCardForLock() {
+        closeDetails()
+        releaseThreadForOtherContent()
+        split.showRightCard(false)
+        inspector.clear()
     }
 
     /// The right card's title for `content`.
@@ -620,6 +635,7 @@ extension MainWindowController: MenuCommandHandling {
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
         textLayout.restyle(StyleSheet(textSize: size, appearance: textLayout.style.appearance))
+        settingsValuesChanged()
         guard let model = timeline.model, let session else {
             return
         }

@@ -59,12 +59,12 @@ package final class ContactSettings {
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
         homeserver: HomeserverURL, identity: AccountIdentity, stages: any UIAResponder, opener: any BrowserPageOpener,
-        hosts: @escaping @Sendable () async -> ValidationHosts, open: @escaping (URL) -> Void
+        hosts: @escaping @Sendable () async -> ValidationHosts, open: @escaping (URL) -> Void, currentAccess: (() -> AccountAccess)? = nil
     ) -> ContactSettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return ContactSettings(
             parts: ContactParts(
-                homeserver: homeserver, access: access,
+                homeserver: homeserver, access: currentAccess ?? { access },
                 operations: OwnerOperations(
                     owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)),
@@ -234,7 +234,7 @@ package final class ContactSettings {
 
     /// Reads the list again.
     private func reload() async {
-        guard case .member = parts.access else {
+        guard case .member = parts.access() else {
             contacts = .notLoaded
             changed()
             return
@@ -273,7 +273,7 @@ package final class ContactSettings {
     /// What the account is offered now, published when it changed.
     private func currentOffers() async -> ContactOffers {
         let policy = await parts.permissions.policy(trace: TraceID.random())
-        let offers = ContactOffers(policy: policy, access: parts.access, selection: await selection())
+        let offers = ContactOffers(policy: policy, access: parts.access(), selection: await selection())
         if offers.changes != changes || offers.findMe != findMe {
             changes = offers.changes
             findMe = offers.findMe
@@ -287,8 +287,8 @@ package final class ContactSettings {
 package struct ContactParts {
     /// The account's homeserver, which validates an address being added.
     package let homeserver: HomeserverURL
-    /// Its access: a guest has no addresses.
-    package let access: AccountAccess
+    /// Its access now: a guest has no addresses, and a guest's upgrade gives the account its addresses without a relaunch.
+    package let access: () -> AccountAccess
     /// Its operations in the owner.
     package let operations: OwnerOperations
     /// What its server allows.
@@ -308,7 +308,7 @@ package struct ContactParts {
 
     /// Parts of one account.
     package init(
-        homeserver: HomeserverURL, access: AccountAccess, operations: OwnerOperations, permissions: ServerAccountPermissions, reads: AccountReads,
+        homeserver: HomeserverURL, access: @escaping () -> AccountAccess, operations: OwnerOperations, permissions: ServerAccountPermissions, reads: AccountReads,
         tokens: ValidationTokens, identity: AccountIdentity, stages: any UIAResponder, hosts: @escaping @Sendable () async -> ValidationHosts,
         open: @escaping (URL) -> Void
     ) {

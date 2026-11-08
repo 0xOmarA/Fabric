@@ -1,0 +1,250 @@
+internal import AppKit
+internal import FabricAPI
+package import FabricCore
+package import FabricPresentation
+internal import FabricRuntime
+package import FabricSync
+package import FabricUI
+
+/// The shown account's trouble in the window (DESIGN.md 3.20): the one tier-3 card [C37] in the conversation card's
+/// status slot, the tier-1 and tier-2 footer lines [C36] in the list pane's bottom accessory, and the locked account's
+/// two views (3.20.6) in the shell's `LockedAccountSlots`.
+///
+/// The card is the highest of 3.20.4's ranking: the health cards in severity order, the suspension, the resource limit,
+/// then the active server notices (a pinned usage-limit notice stands for a resource limit, in its place). Every other
+/// card becomes a tier-2 line on top of the footer; the catch-up's and the migration's progress are tier-1 lines at its
+/// foot. A locked account shows no card: the window's locked state instead.
+///
+/// ```swift
+/// window.windowHealth.show(session)
+/// ```
+@MainActor
+package final class WindowHealth {
+    /// The card's host in the status slot.
+    package let card: HealthBannerView
+    /// The footer in the list pane's bottom accessory.
+    package let footer: HealthLinesView
+    /// The status slot's controller.
+    private let cardController: HealthCardController
+    /// The list pane's bottom accessory.
+    private let footerController: HealthLinesViewController
+    /// Where the buttons of the card and the lines lead: the shown session's fixes.
+    private let relay = BannerActionRelay()
+    /// The window.
+    private weak var window: MainWindowController?
+    /// The shown session.
+    private weak var session: AccountSession?
+    /// The announcements the user closed this launch, by event (3.20.5).
+    private var dismissedNotices: Set<EventId> = []
+    /// Whether the card and the footer are in the window.
+    private var installed = false
+    /// The notices' re-reads, each on the main actor's next turn.
+    private let tasks = ModelTasks()
+    /// The locked state last applied to the shown session, with the reason its views show; none until applied.
+    private var locked: LockedViewsState?
+    /// Where the card's and the locked page's announcements go (3.20.7).
+    private let poster: any AccessibilityPosting
+
+    /// The window's health over `window`.
+    package init(window: MainWindowController) {
+        self.window = window
+        poster = window.parts.poster
+        card = HealthBannerView(actions: relay, poster: poster)
+        footer = HealthLinesView(actions: relay, options: window.shell.options)
+        cardController = HealthCardController(host: card)
+        footerController = HealthLinesViewController(footer: footer)
+        card.dismissed = { [weak self] card in
+            self?.dismiss(card)
+        }
+    }
+
+    /// Shows `session`'s trouble, or none when no account shows.
+    package func show(_ session: AccountSession?) {
+        install()
+        if self.session !== session {
+            self.session = session
+            locked = nil
+            follow(session)
+        }
+        refresh()
+    }
+
+    /// Puts the card in the status slot and the footer under the list pane, once.
+    private func install() {
+        guard !installed, let window else {
+            return
+        }
+        installed = true
+        window.slots.fill(.statusCard, with: cardController)
+        window.split.listItem.addBottomAlignedAccessoryViewController(footerController)
+    }
+
+    /// Follows `session`'s server notices, which are not a health fact (its health and migration call `changed`).
+    private func follow(_ session: AccountSession?) {
+        guard let session else {
+            return
+        }
+        withObservationTracking {
+            _ = session.serverNotices.current
+        } onChange: { [weak self, weak session] in
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self, weak session] in
+                    guard let self, let session, self.session === session else {
+                        return
+                    }
+                    self.follow(session)
+                    self.refresh()
+                }
+            }
+        }
+    }
+
+    /// Draws the card, the footer and the locked state from the shown session's facts.
+    package func refresh() {
+        guard let session else {
+            relay.target = nil
+            card.show(nil)
+            footer.show([])
+            apply(.active)
+            return
+        }
+        relay.target = session.health.actions
+        let drawn = Self.drawn(
+            tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
+            dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId))
+        card.show(drawn.card)
+        footer.show(drawn.lines)
+        switch session.health.restriction {
+        case .restricted(.locked, let reason):
+            apply(.locked(reason: reason, wording: HealthWording(user: session.surface.account.userId)))
+        case .restricted(.suspended, _), .unrestricted:
+            apply(.active)
+        }
+    }
+
+    /// The card and the lines of the facts (3.20.4's ranking and merge).
+    package static func drawn(
+        tiers: HealthTiers, restriction: RestrictionFact, notices: [ActiveServerNotice], dismissedNotices: Set<EventId>, migration: MigrationProgress,
+        wording: HealthWording
+    ) -> (card: HealthCard?, lines: [HealthLine]) {
+        let reason: ServerMessage? = if case .restricted(_, let reason) = restriction { reason } else { nil }
+        let cards = [tiers.card].compactMap { $0 } + tiers.lines.filter { $0.tier == .card }
+        let others = tiers.lines.filter { $0.tier != .card }
+        let limit: ResourceLimit? = cards.lazy.compactMap { banner -> ResourceLimit? in
+            if case .delivery(.resourceLimited(let limit, _)) = banner { limit } else { nil }
+        }.first
+        var ranked: [RankedCard] = cards.map { .health($0) }
+        if case .restricted(.locked, _) = restriction {
+            // The board's lock is the account's restriction now: a restriction card the session's facts have not caught
+            // up with yet (the suspension the lock replaced) draws no line.
+            let current = cards.filter { if case .session(.restricted) = $0 { false } else { true } }
+            return (nil, current.map { HealthLine.of($0, wording: wording, reason: reason) }
+                + Self.lines(others: others, tiers: tiers, migration: migration, wording: wording, reason: reason))
+        }
+        if let notice = HealthCard.notices(notices, wording: wording, limit: limit, dismissed: dismissedNotices) {
+            let usage = notice.kind == .warning
+            if usage, let index = ranked.firstIndex(where: { if case .health(.delivery(.resourceLimited)) = $0 { true } else { false } }) {
+                ranked[index] = .notice(notice)
+            } else {
+                ranked.append(.notice(notice))
+            }
+        }
+        let card: HealthCard? = ranked.first.map { entry in
+            switch entry {
+            case .health(let banner): HealthCard.of(banner, wording: wording, reason: reason)
+            case .notice(let notice): notice
+            }
+        }
+        let ranks: [HealthLine] = ranked.dropFirst().map { entry in
+            switch entry {
+            case .health(let banner): HealthLine.of(banner, wording: wording, reason: reason)
+            case .notice(let notice): HealthLine.notice(of: notice)
+            }
+        }
+        let lines = ranks + Self.lines(others: others, tiers: tiers, migration: migration, wording: wording, reason: reason)
+        return (card, lines)
+    }
+
+    /// The tier-2 and tier-1 lines, then the catch-up's and the migration's progress.
+    private static func lines(others: [HealthBanner], tiers: HealthTiers, migration: MigrationProgress, wording: HealthWording, reason: ServerMessage?)
+        -> [HealthLine]
+    {
+        var lines = others.map { HealthLine.of($0, wording: wording, reason: reason) }
+        if let progress = tiers.catchingUp {
+            lines.append(HealthLine.catchingUp(progress))
+        }
+        if case .running = migration {
+            lines.append(HealthLine.migration(fraction: migration.fraction))
+        }
+        return lines
+    }
+
+    /// The user closed `card`: a health fact stops ranking, an announcement stays closed until another is pinned.
+    private func dismiss(_ card: HealthCard) {
+        switch card.fact {
+        case .health(let banner): session?.health.dismiss(banner)
+        case .notice(let event): dismissedNotices.insert(event)
+        }
+        refresh()
+    }
+
+    /// Shows or takes away the locked views (3.20.6), and the shell's controls the lock disables, from the restriction
+    /// board's fact: once for each state of each shown session.
+    ///
+    /// A lock that arrives is announced once, with the page's title (3.20.7): the list and the conversation vanish for a
+    /// VoiceOver user too, and no card speaks, since a locked account shows none. A new reason for the same lock redraws
+    /// the page and says nothing more; a lock that lifts and comes back is a new lock and is announced again.
+    private func apply(_ state: LockedViewsState) {
+        guard state != locked, let window else {
+            return
+        }
+        let arriving = if case .some(.locked) = locked { false } else { true }
+        locked = state
+        switch state {
+        case .active:
+            window.applyLock(.active)
+            window.refreshShell()
+        case .locked(let reason, let wording):
+            let appearance = DesignAppearance(window.window?.effectiveAppearance ?? NSAppearance.currentDrawing())
+            let list = ListStateView(
+                symbol: .personCropCircleBadgeExclamationmark, title: "Account Locked", body: "Ask your server's administrator to unlock it.",
+                appearance: appearance)
+            let page = HealthCard.lockedPage(wording: wording, reason: reason, appearance: appearance)
+            window.lockedSlots.register(LockedAccountViews(sidebar: list, pane: page))
+            window.applyLock(.locked)
+            window.closeRightCardForLock()
+            window.refreshShell()
+            if arriving {
+                poster.announce(page.headlineLabel.stringValue, from: page)
+            }
+        }
+    }
+}
+
+/// A card candidate in 3.20.4's ranking.
+private enum RankedCard {
+    /// A health fact's card.
+    case health(HealthBanner)
+    /// The server notices' card.
+    case notice(HealthCard)
+}
+
+/// Whether the locked views show, and with what.
+private enum LockedViewsState: Equatable {
+    /// Not locked.
+    case active
+    /// Locked, with the server's reason.
+    case locked(reason: ServerMessage?, wording: HealthWording)
+}
+
+/// Hands the card's and the lines' buttons to the shown session's fixes.
+@MainActor
+private final class BannerActionRelay: BannerActions {
+    /// The shown session's fixes.
+    var target: (any BannerActions)?
+
+    /// Carries out `button` through the target.
+    func perform(_ button: BannerButton) {
+        target?.perform(button)
+    }
+}

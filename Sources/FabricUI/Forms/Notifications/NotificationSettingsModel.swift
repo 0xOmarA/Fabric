@@ -172,6 +172,8 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     private let runner: AttemptRunner<NotificationSettingsOutcome>
     /// What the account may do: a guest changes only this Mac's preferences (ES 1.4.7, PN 1.3.7).
     private let capabilities: LiveCapabilities
+    /// The keyword edits waiting for the change in flight, in the order they were made.
+    private var waitingKeywords: [NotificationSettingChoice] = []
 
     /// A pane showing `snapshot`, applying changes through `controller`, for an account of `capabilities` (a full
     /// account's unless said otherwise), its change counted in `census` (the account's composition's when the
@@ -223,6 +225,26 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
         capabilities.availability(of: action)
     }
 
+    /// Applies the keyword field's edits in order (3.24.5): an edit made while another change is in flight waits for it
+    /// instead of being dropped, so pasting two keywords or deleting two tokens keeps every edit.
+    package func applyKeywords(_ edits: [NotificationSettingChoice]) {
+        waitingKeywords.append(contentsOf: edits)
+        startWaitingKeywords()
+    }
+
+    /// The number of keyword edits still waiting (tests and diagnostics).
+    package var waitingKeywordEdits: Int {
+        waitingKeywords.count
+    }
+
+    /// Starts the next waiting keyword edit while nothing is in flight; an edit the account is not offered ends at once
+    /// with its notice, and the next one follows.
+    private func startWaitingKeywords() {
+        while state.pending == nil, !waitingKeywords.isEmpty {
+            apply(.rule(waitingKeywords.removeFirst()))
+        }
+    }
+
     /// Applies `change`, unless another is in flight or the account is not offered it.
     package func apply(_ change: NotificationSettingsChange) {
         guard state.pending == nil else {
@@ -248,5 +270,6 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
             case .timedOut: .timedOut(change)
             }
         move(to: NotificationSettingsState(snapshot: state.snapshot, pending: nil, notice: notice))
+        startWaitingKeywords()
     }
 }

@@ -31,6 +31,10 @@ package final class RoomPaneController: NSViewController {
     package let composerSurface = ComposerSurfaceView()
     /// The status line shown instead of a room.
     private let status = NSTextField(wrappingLabelWithString: "")
+    /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
+    /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
+    /// the lock holds stays out of sight, and the pane never hides it itself.
+    package let body = NSView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
     /// What the shown room's bottom area shows.
@@ -58,6 +62,10 @@ package final class RoomPaneController: NSViewController {
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
     /// thread or as a reply as the composer's placement says.
     package var sendFiles: ([FileToSend], MessagePlacement) -> Void = { _, _ in }
+    /// Send as File on a message too long to send as text: the window sends the file where the message was going and
+    /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
+    /// 3.12.3).
+    package var sendAsFile: (FileToSend, MessagePlacement, TransactionId, TimelineKey) -> Void = { _, _, _, _ in }
     /// Carries out a composer's room command (`/invite`, `/topic`, `/join`, `/leave`, `/ban`, `/kick`, `/myroomnick`; ES 1.8.6
     /// rule 10) for the room that composer writes to: the composer has already emptied itself, so the window does it.
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
@@ -98,13 +106,15 @@ package final class RoomPaneController: NSViewController {
         return composer
     }
 
-    /// Builds the views: the timeline, the composer area and the status line.
+    /// Builds the views: the body, and in it the timeline, the composer area and the status line.
     package override func loadView() {
         let container = NSView()
+        body.autoresizingMask = [.width, .height]
+        container.addSubview(body)
         timeline.table.target = self
         timeline.table.doubleAction = #selector(openClickedRow(_:))
         addChild(timeline)
-        container.addSubview(timeline.view)
+        body.addSubview(timeline.view)
         composerSurface.replyPreview = { [weak self] event in
             ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
         }
@@ -120,21 +130,22 @@ package final class RoomPaneController: NSViewController {
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
         }
-        container.addSubview(composerSurface)
+        body.addSubview(composerSurface)
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
         status.setAccessibilityRole(.staticText)
-        container.addSubview(status)
+        body.addSubview(status)
         view = container
         apply(content)
     }
 
-    /// Frames the banner, the timeline, the composer's surface, the status line and the call capsule: the list ends
-    /// 10 pt above the composer's glass (DESIGN.md 3.11.1).
+    /// Frames the body, and in it the banner, the timeline, the composer's surface and the status line; and the call
+    /// capsule over them: the list ends 10 pt above the composer's glass (DESIGN.md 3.11.1).
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let bounds = view.bounds
+        body.frame = view.bounds
+        let bounds = body.bounds
         var top = bounds.height
         if let banner {
             let height = max(banner.fittingSize.height, 28)
@@ -157,10 +168,10 @@ package final class RoomPaneController: NSViewController {
         callCapsule?.frame = CallCapsuleView.frame(in: bounds, accessoryTop: accessoryTop)
     }
 
-    /// Gives the composer's upload row the own uploads among all the shown timeline's echoes, and again at their next
-    /// change (DESIGN.md 3.11.8: the row stays while any upload from the card runs). It reads the echoes rather than the
-    /// rows the table shows, which leave them out while the window is away from the live end (scrolled far back, a
-    /// search result, a permalink).
+    /// Gives the composer's upload row the own uploads sent from this card, and again at their next change (DESIGN.md
+    /// 3.11.8: the row stays while any upload from the card runs): the shown timeline's uploading echoes and those the
+    /// composer sent into a thread (Reply in Thread). It reads the model's uploads rather than the rows the table shows,
+    /// which leave them out while the window is away from the live end (scrolled far back, a search result, a permalink).
     private func followUploads() {
         guard let model = timeline.model else {
             uploadsFollowed = nil
@@ -169,7 +180,7 @@ package final class RoomPaneController: NSViewController {
         }
         uploadsFollowed = model
         let echoes = withObservationTracking {
-            model.echoes
+            model.cardUploads
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
                 self?.uploadReads.onNextTurn { [weak self, weak model] in
@@ -263,7 +274,7 @@ package final class RoomPaneController: NSViewController {
         banner?.removeFromSuperview()
         banner = view
         if let view {
-            self.view.addSubview(view)
+            body.addSubview(view)
         }
         self.view.needsLayout = true
     }
@@ -321,7 +332,14 @@ extension RoomPaneController: TimelineActionHandling {
     /// Copy puts the message's text on the pasteboard and Copy Link the event's matrix.to link; React, Delete and View
     /// Source go to the window, which asks or reads the store first; Load Missing goes back to the timeline, which loads
     /// a gap's history itself.
+    ///
+    /// A row the window does not draw takes no action: under a locked account's page (DESIGN.md 3.20.6) the timeline
+    /// keeps its rows and its selection, and a reply begun or a reaction chosen there would be queued from the locked
+    /// page and sent once the lock lifts.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        guard !self.timeline.view.isHiddenOrHasHiddenAncestor else {
+            return
+        }
         switch action {
         case .loadMissing:
             self.timeline.perform(.loadMissing, on: item)
@@ -385,13 +403,7 @@ extension RoomPaneController: TimelineActionHandling {
             guard let bytes = SendingFixes.fileBytes(of: echo) else {
                 return
             }
-            let placement: MessagePlacement =
-                switch timeline.thread {
-                case .main: .main
-                case .thread(let root): .thread(root: root)
-                }
-            sendFiles([.bytes(bytes, name: MediaSends.pastedTextName)], placement)
-            discardOutgoing(echo.transaction, timeline)
+            sendAsFile(.bytes(bytes, name: MediaSends.pastedTextName), echo.placement, echo.transaction, timeline)
         case .learnMore:
             if let url = SendingFixes.learnMoreURL(of: echo), let link = try? LinkURL(url.absoluteString) {
                 navigate(.external(link))

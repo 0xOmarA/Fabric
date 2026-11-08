@@ -209,6 +209,16 @@ extension ValueRule where Value: SchemaText {
     }
 }
 
+extension ValueRule {
+    /// An optional text's length when present, as `length(_:)` bounds a required one; absent is accepted.
+    package static func length<Wrapped: SchemaText>(_ bounds: ClosedRange<Int>) -> ValueRule where Value == Wrapped? {
+        ValueRule(
+            kind: .length,
+            schemaMembers: ["minLength": .number(JSONNumber(bounds.lowerBound)), "maxLength": .number(JSONNumber(bounds.upperBound))]
+        ) { value in value.map { bounds.contains($0.scalarCount) } ?? true }
+    }
+}
+
 /// A text wrapper whose length a rule can bound (the text values of FabricAgentAccess conform).
 package protocol SchemaText: SchemaValue {
     /// The length in Unicode scalars.

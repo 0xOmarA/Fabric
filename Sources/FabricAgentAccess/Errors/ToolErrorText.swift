@@ -36,6 +36,10 @@ extension ToolError {
             "The account has no invitation to this conversation."
         case .notInConversation(.left):
             "The account is no longer in this conversation."
+        case .notInConversation(.knocked):
+            "The account has asked to join this conversation and is not in it yet."
+        case .notInConversation(.banned):
+            "The account is banned from this conversation."
         case .eventNotFound:
             "No event by that ID is available in this conversation."
         case .personNotFound:

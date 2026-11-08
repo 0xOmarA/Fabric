@@ -196,6 +196,10 @@ package struct ToolInvocation: Sendable {
     let services: CallServices
     /// What the steps resolve for step 16's activity row (11).
     let audit: CallAudit
+    /// Step 2 run again, for a wait whose client's access changed while it waited (4.6).
+    let reapproval: CallReapproval
+    /// Step 12's activity assertion, which a query body's wait lets go (5.9 step 12, 12.2).
+    let assertion = CallAssertion()
 }
 
 /// The framework services a call's steps use.
@@ -216,6 +220,8 @@ struct CallServices: Sendable {
     let device: DeviceReads
     /// The event hub, for `QueryContext.events` (5.4, 8.5).
     let events: EventHub
+    /// The catalog's gates, for `QueryContext.offers` (15.1, 15.3).
+    let offers: ToolOffers
 }
 
 /// The grants a tool is offered on (agent access 5.6).

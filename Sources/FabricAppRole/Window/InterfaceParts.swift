@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
 package import Foundation
@@ -31,6 +32,9 @@ package struct InterfaceParts {
     package let time: TimeSource
     /// The continuous clock of the attention facts and pointer holds: `TimeSourceInstantClock(time)` in production.
     package let clock: any InstantClock
+    /// The wall clock echo stamps and the transcript's day are read from (DESIGN C40, C45): the Mac's clock
+    /// (`WallEchoClock`) in production; by default the wall time at build moved on by `clock`, so a manual clock drives it.
+    package let echoClock: any EchoClock
     /// The locale texts are formatted in.
     package let locale: Locale
     /// Opens the system browser sheet of OAuth and single sign-on.
@@ -49,15 +53,32 @@ package struct InterfaceParts {
     package let conversations: ConversationPreferences
     /// Whether Fabric is the active application, which the ring mirror follows (DESIGN.md 3.25.3).
     package let appActivity: any AppActivitySource
+    /// Where the window's VoiceOver notifications and announcements go (ES 1.8.9): the system's accessibility clients in
+    /// production, a recorder in tests, which count what a screen reader would have spoken (DESIGN.md 3.20.7).
+    package let poster: any AccessibilityPosting
 
-    /// Parts from their values.
+    /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
+    /// in the running app, a fixed path in renders.
+    package let agentHelperPath: String
+
+    /// The helper of the bundle the process runs from.
+    package static var bundledAgentHelper: String {
+        Bundle.main.bundleURL.appending(path: "Contents/Helpers/fabric-mcp").path(percentEncoded: false)
+    }
+
+    /// Parts from their values; the window posts to the system's accessibility clients unless `poster` says otherwise.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
-        conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity()
+        conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(),
+        agentHelperPath: String = InterfaceParts.bundledAgentHelper,
+        echoClock: (any EchoClock)? = nil
     ) {
+        self.agentHelperPath = agentHelperPath
+        self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.frames = frames
         self.presentation = presentation
         self.exporter = exporter
@@ -75,6 +96,7 @@ package struct InterfaceParts {
         self.timeZone = timeZone
         self.conversations = conversations
         self.appActivity = appActivity
+        self.poster = poster
     }
 
     /// Whether call windows and ring panels go on screen.
@@ -93,7 +115,7 @@ package struct InterfaceParts {
             activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time), systemSettings: WorkspaceSettingsOpener(),
-            timeZone: .system, conversations: .standardDefaults())
+            timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)))
     }
 }
 

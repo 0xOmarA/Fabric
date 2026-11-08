@@ -373,6 +373,16 @@ struct NoStoreReads: AccountReadSource {
         throw .eventNotFound
     }
 
+    /// No server.
+    func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads {
+        throw .internalFault(FaultReference.logged("a framework test's tool read a directory"))
+    }
+
+    /// An account the registry does not hold.
+    func standing(under grant: AccessGrant) async -> AccountStanding? {
+        nil
+    }
+
     /// No alias.
     func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
         throw .conversationNotFound

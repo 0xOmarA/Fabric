@@ -13,7 +13,7 @@ package import FabricUI
 internal import os
 
 /// The shown account of the main window (ES 1.8.2 to 1.8.7): its room list, the room shown in the timeline with its
-/// composer, the migration banner, and the selection kept in `ui.sqlite`.
+/// composer, the migration line, and the selection kept in `ui.sqlite`.
 ///
 /// Every model reads the account's UI reader pool and change feed (`AccountSurface`), which outlive handovers, so the
 /// window drawn at launch from the last owner's store keeps updating when this process or the agent owns. A room
@@ -91,8 +91,6 @@ package final class AccountSession {
     package let listView = SessionListView()
     /// The migration progress of the account.
     private var migration: MigrationProgressModel?
-    /// The banner of a running migration.
-    package let migrationBanner = MigrationBannerView()
     /// The room shown.
     package private(set) var shown = ShownRoom.none {
         didSet { shownChanged() }
@@ -352,6 +350,12 @@ package final class AccountSession {
         return true
     }
 
+    /// The combined progress of the running data migrations, which the footer shows as its migration line (DESIGN.md
+    /// 3.20.2).
+    package var migrationProgress: MigrationProgress {
+        migration?.progress ?? .none
+    }
+
     /// A space tile, Go › Space or the View menu's space chose `scope` (a space, or the whole account when the chosen
     /// tile is clicked again): it becomes the Home view's scope and the Home view shows (3.5.1).
     package func chooseScope(_ scope: RoomListFilter) {
@@ -376,18 +380,6 @@ package final class AccountSession {
             rail.mark(nil)
         }
         filterChanged()
-    }
-
-    /// The banner above the timeline: the health banner while one is selected (it names something wrong), else the
-    /// running migration's progress, else none (ES 1.8.11: one banner at a time).
-    package var banner: NSView? {
-        if let view = health.view {
-            return view
-        }
-        guard let migration, case .running = migration.progress else {
-            return nil
-        }
-        return migrationBanner
     }
 
     /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current
@@ -600,10 +592,9 @@ package final class AccountSession {
         watch.arm()
     }
 
-    /// Puts the migration banner up or down.
+    /// The migration's progress changed: the window draws the footer again.
     private func migrationChanged(_ progress: MigrationProgress) {
-        migrationBanner.show(progress)
-        services.pane.showBanner(banner)
+        health.changed()
     }
 
     /// Whether `room` of `account` sends typing notifications: as its Send Read Receipts switch reads, the conversation's
@@ -661,7 +652,8 @@ package struct SessionServices {
     package let poster: any AccessibilityPosting
     /// The continuous clock of pointer holds.
     package let clock: any InstantClock
-    /// The clock the timelines stamp echoes with and wake their pending look on: the wall time moved on by `clock`.
+    /// The clock the timelines stamp echoes with and wake their pending look on: the window's (the Mac's wall clock in the
+    /// running app), or the wall time moved on by `clock` when none is given.
     package let echoClock: any EchoClock
     /// The locale texts are formatted in.
     package let locale: Locale
@@ -692,7 +684,7 @@ package struct SessionServices {
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void,
-        conversations: ConversationPreferences = .memory()
+        conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -700,7 +692,7 @@ package struct SessionServices {
         self.focus = focus
         self.poster = poster
         self.clock = clock
-        echoClock = InstantEchoClock(clock: clock)
+        self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.locale = locale
         self.freshness = freshness
         self.warm = warm

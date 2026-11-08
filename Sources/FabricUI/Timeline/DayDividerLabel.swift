@@ -31,8 +31,8 @@ nonisolated package struct UnknownTranscriptDay: TranscriptDayReading {
 }
 
 /// The composition's day reader (DESIGN C45): the local day of the clock's wall time in the calendar, read at every
-/// frame that asks, and observable: when the system says the calendar day or the time zone changed
-/// (`NSCalendarDayChanged`, `NSSystemTimeZoneDidChange`) it reads the day again and tells observers, so the timeline
+/// frame that asks, and observable: when the system says the calendar day, the time zone or the clock changed
+/// (`NSCalendarDayChanged`, `NSSystemTimeZoneDidChange`, `NSSystemClockDidChange`) it reads the day again and tells observers, so the timeline
 /// asks for a frame and its dividers turn "Today" into "Yesterday" at midnight without a timer of their own.
 ///
 /// ```swift
@@ -50,7 +50,7 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
     /// The observation of the system's day and time-zone changes, ended with the reader.
     private var observation: NotificationObservation?
 
-    /// A reader of `clock`'s day in `calendar`, refreshed by `center`'s day and time-zone changes as `delivery` hands
+    /// A reader of `clock`'s day in `calendar`, refreshed by `center`'s day, time-zone and clock changes as `delivery` hands
     /// them over: the system's wall clock, the user's calendar and the default centre on the main queue unless a test
     /// gives its own.
     package init(
@@ -61,7 +61,7 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
         self.calendar = calendar
         current = Self.day(of: clock, in: calendar)
         observation = NotificationObservation(
-            center: center, names: [.NSCalendarDayChanged, .NSSystemTimeZoneDidChange], object: nil, delivery: delivery
+            center: center, names: [.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange], object: nil, delivery: delivery
         ) { [weak self] in
             self?.refresh()
         }
@@ -95,7 +95,8 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
 }
 
 /// The words of a day divider's pill (DESIGN C45, D18): "Today", "Yesterday", the weekday, month and day within the
-/// current year, and the month, day and year before it. Without a known day it is the separator's full date.
+/// current year, and the month, day and year before it, in the locale's calendar (a Persian or Buddhist calendar names
+/// its own months and years). Without a known day it is the separator's full date.
 ///
 /// ```swift
 /// DayDividerLabel.text(of: separator, today: .known(try DayStamp(year: 2026, month: 10, day: 28)), locale: locale)
@@ -110,26 +111,40 @@ nonisolated package enum DayDividerLabel {
         if separator.day == current {
             return L10n.timelineToday()
         }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(yesterday, inSameDayAs: day) {
+        if let yesterday = gregorian.date(byAdding: .day, value: -1, to: now), gregorian.isDate(yesterday, inSameDayAs: day) {
             return L10n.timelineYesterday()
         }
+        let calendar = shown(in: locale)
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-        if separator.day.year == current.year {
+        if calendar.component(.year, from: day) == calendar.component(.year, from: now) {
             return day.formatted(style.weekday(.wide).month(.wide).day())
         }
         return day.formatted(style.month(.wide).day().year())
     }
 
-    /// The Gregorian calendar in UTC that day stamps are turned into dates in, so the label never depends on the Mac's
-    /// time zone: the stamp is already the local day.
-    private static var calendar: Calendar {
+    /// The Gregorian calendar in UTC that day stamps (Gregorian dates of the local day) are turned into dates in, so
+    /// the label never depends on the Mac's time zone: the stamp is already the local day.
+    private static var gregorian: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        calendar.timeZone = utc
         return calendar
     }
 
-    /// Noon of `stamp` in the label's calendar.
+    /// The calendar the label names days in: the locale's own, in UTC like the stamp's date.
+    private static func shown(in locale: Locale) -> Calendar {
+        var calendar = locale.calendar
+        calendar.locale = locale
+        calendar.timeZone = utc
+        return calendar
+    }
+
+    /// Coordinated universal time.
+    private static var utc: TimeZone {
+        TimeZone(identifier: "UTC") ?? TimeZone(secondsFromGMT: 0) ?? .current
+    }
+
+    /// Noon of `stamp` in the Gregorian calendar.
     private static func date(of stamp: DayStamp) -> Date? {
-        calendar.date(from: DateComponents(year: stamp.year, month: stamp.month, day: stamp.day, hour: 12))
+        gregorian.date(from: DateComponents(year: stamp.year, month: stamp.month, day: stamp.day, hour: 12))
     }
 }

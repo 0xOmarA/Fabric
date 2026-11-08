@@ -104,6 +104,12 @@ package enum RoomListStanding: Sendable, Hashable {
 package struct RoomListCursor: Sendable, Hashable {
     /// The sort key bytes.
     package let sortKey: [UInt8]
+
+    /// The position of the row whose sort key is `sortKey` (a cursor a caller kept, such as agent access's sealed page
+    /// cursor, 7.1).
+    package init(sortKey: [UInt8]) {
+        self.sortKey = sortKey
+    }
 }
 
 /// The bytes of an encoded `RoomDisplayName` (`room_summary.display_name`, never empty, DC 10.2).
