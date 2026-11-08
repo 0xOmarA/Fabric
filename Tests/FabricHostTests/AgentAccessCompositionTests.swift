@@ -26,7 +26,8 @@ import Testing
 /// on the account's homeserver clock, and the approved call's row carries that clock too; an account added later gets
 /// the request row signed for it; connections past the unapproved bound are closed and a closed one gives its slot
 /// back; an agent command on a granted account is demanded through the host's sink; episodes switch with each
-/// registering its own clock estimate; and the fixture catalog's listings page at the size it names.
+/// registering its own clock estimate; and an agent `HostMember` serving the fixture catalog lists it in pages of the
+/// size that catalog names.
 @Suite(.scratchDirectory)
 struct AgentAccessCompositionTests {
     /// The client every test plays.
@@ -352,19 +353,22 @@ struct AgentAccessCompositionTests {
         #expect(refused[member: "result"][member: "_meta"][member: "app.fabric/error"][member: "retry_after_seconds"] == 1)
     }
 
-    /// The fixture catalog's list methods page at the size its `HostAccessCatalog` names (agent access 7.1,
-    /// CR-W12-112), checked through the host's parts: `HostAgentAccessServer.parts` given `HostAccessCatalog.withFixtures`'
-    /// entries and page size answers a client's `tools/list` with the catalog's first eight tools and a cursor, and each
-    /// cursor with the next eight, the last page with the rest and none. A `withFixtures` that named production's 50, or
-    /// parts that dropped the size they are given, list every tool on the first page and fail here. The test passes the
-    /// size to the parts itself, as `HostMember` does, so it does not cover `HostMember` passing it:
-    /// `FixtureNumbersToolTests/toolsListItselfPagesAtEight` does, over a running `FabricHost --agent-access fixtures`.
+    /// The fixture host's list methods page at the size its catalog names (agent access 7.1, CR-W12-112), through the
+    /// host's own composition: an agent `HostMember` started with `--agent-access fixtures` serves over the listener its
+    /// in-process platform supplies, and a client's `tools/list` answers the fixture catalog's first eight tools and a
+    /// cursor, each cursor the next eight, and the last page the rest and none. A `HostMember` that passed production's
+    /// 50, a `withFixtures` that named it, or parts that dropped the size they are given list every tool on the first
+    /// page and fail here.
     @Test func fixtureCatalogListsToolsInPagesOfItsConfiguredSize() async throws {
         // Arrange
-        let world = try await CompositionWorld.start(named: "composition-paging")
+        let rig = try MemberRig(named: "composition-paging")
+        let listener = TrackedAccessListener()
+        let member = try await rig.start(
+            .agent, as: ProcessIdentity(pid: 90_051, instance: .drawn()), options: ["--agent-access", "fixtures", "--access-port", "any"],
+            accessListening: .supplied(listener))
+        let run = member.time.activity.root("test.member") { await member.member.run() }
         let names = try AccessCatalog(entries: HostAccessCatalog.withFixtures.entries).descriptors.map(\.name.rawValue)
-        let serving = try await world.serve(catalog: .withFixtures)
-        let connection = serving.listener.open(clientNamed: Self.client)
+        let connection = listener.open(clientNamed: Self.client)
         _ = await connection.initialize()
 
         // Act
@@ -373,16 +377,20 @@ struct AgentAccessCompositionTests {
             let id = pages.count + 2
             pages.append(await connection.request(id, #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/list","params":{"cursor":"\#(cursor)"}}"#))
         }
-        await world.stop(serving)
+        await member.member.quit()
+        let ending = await run.value
+        await member.settleAfterQuit()
 
         // Assert
         let listed = pages.map(Self.toolNames)
+        #expect(member.lines.events(named: "accessListening").map { $0[member: "port"] } == [.null])
         #expect(names.count > 8)
         #expect(listed.count == (names.count + 7) / 8)
         #expect(listed.first == Array(names.prefix(8)))
         #expect(listed.dropLast().allSatisfy { $0.count == 8 })
         #expect(listed.flatMap { $0 } == names)
         #expect(pages.last?[member: "result"][member: "nextCursor"] == .null)
+        #expect(ending == .quit)
     }
 
     /// The names of the tools a `tools/list` answer lists, in its order.
@@ -464,12 +472,13 @@ struct CompositionWorld {
         return world
     }
 
-    /// Composes agent access over a fresh tracked listener from the host's parts for `catalog` (its entries, its list
-    /// methods paging at the size it names, as `HostMember` passes them) as `adjust` changes them (the host's own by
-    /// default), attaches it to the controller's handle as `HostAgentAccessServer.run` does, and runs it as the agent's
-    /// `agent.access` task runs it, answering once its start-up work is done.
-    func serve(catalog: HostAccessCatalog = .production, adjusting adjust: (AgentAccessParts) -> AgentAccessParts = { $0 }) async throws -> AccessServing {
+    /// Composes agent access over a fresh tracked listener from the host's parts for the production catalog, its list
+    /// methods paging at the size it names, as `adjust` changes them (the host's own by default), attaches it to the
+    /// controller's handle as `HostAgentAccessServer.run` does, and runs it as the agent's `agent.access` task runs it,
+    /// answering once its start-up work is done.
+    func serve(adjusting adjust: (AgentAccessParts) -> AgentAccessParts = { $0 }) async throws -> AccessServing {
         let listener = TrackedAccessListener()
+        let catalog = HostAccessCatalog.production
         let parts = try await HostAgentAccessServer.parts(
             listener: listener, rates: .standard, catalog: catalog.entries, listPageSize: catalog.listPageSize, environment: host.environment, access: access,
             demand: demand)

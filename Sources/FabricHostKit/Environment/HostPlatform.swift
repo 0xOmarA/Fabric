@@ -1,3 +1,4 @@
+internal import FabricMCP
 internal import FabricRuntime
 internal import FabricStore
 
@@ -11,6 +12,7 @@ internal import FabricStore
 /// | `signals` | `HostSignals`: `DistributedNotificationCenter` or the relay of `--signals` | the rig's signal bus |
 /// | `probe` | `HostHolderProbe` (app, the process table) or `NoHolderProbe` (agent) | the rig's probe, which maps a pid to a member |
 /// | `lifeline` | `standardStreams`: standard input and `SIGTERM`, and the process exits when the host ends | `inProcess`: the rig hands lines and stops to the member, whose run returns |
+/// | `accessListening` | `loopback`: `HostAccessListener` on `--access-port`, where the relay connects | `loopback`, or `supplied`: a listener the rig opens connections on in process |
 ///
 /// ```swift
 /// let platform = HostPlatform.process(options, output: output)
@@ -25,13 +27,19 @@ struct HostPlatform: Sendable {
     let probe: any HolderProbe
     /// What carries the host's control lines and stop request, and how its end ends the run.
     let lifeline: HostLifeline
+    /// Where an agent-access host's server takes its connections (`--agent-access on` or `fixtures`).
+    let accessListening: HostAccessListening
 
-    /// A platform from its parts: a rig's.
-    init(process: ProcessIdentity, signals: any HostSignalPort, probe: any HolderProbe, lifeline: HostLifeline) {
+    /// A platform from its parts: a rig's, its agent-access server on the loopback port unless `accessListening` says.
+    init(
+        process: ProcessIdentity, signals: any HostSignalPort, probe: any HolderProbe, lifeline: HostLifeline,
+        accessListening: HostAccessListening = .loopback
+    ) {
         self.process = process
         self.signals = signals
         self.probe = probe
         self.lifeline = lifeline
+        self.accessListening = accessListening
     }
 
     /// The platform of a `FabricHost` process run with `options`, reporting relayed signals and probe answers to `output`.
@@ -60,4 +68,13 @@ enum HostLifeline: Sendable, Equatable {
     /// A member of an in-process rig: its composer hands it control lines (`HostMember.controller`) and stops
     /// (`HostMember.terminate()`), and `HostMember.run()` returns once the host ended and every task of it ended too.
     case inProcess
+}
+
+/// Where a host's agent-access server takes its connections (agent access 3.10, 17.3).
+enum HostAccessListening: Sendable {
+    /// Loopback TCP on the `--access-port` (`HostAccessListener`): a `FabricHost` process's, which the relay reaches.
+    case loopback
+    /// A listener the rig hands an in-process member and opens connections on itself; nothing is bound, so
+    /// `accessListening` names no port.
+    case supplied(any MCPListener)
 }

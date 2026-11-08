@@ -43,4 +43,3 @@ Sources/FabricTestHarness/Process/ProcessExitWatch.swift  # test harness: waits 
 Sources/FabricTestHarness/Process/ProcessForkWatch.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
 Sources/FabricTestHarness/Proxy/CannedUpstream.swift  # test harness: an in-process upstream whose socket callbacks are the outside world the proxy self-tests wait on (ES 1.13.3)
 Sources/FabricTestHarness/Support/CommandRunner.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
-Sources/FabricTestHarness/Support/WithinDeadline.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)

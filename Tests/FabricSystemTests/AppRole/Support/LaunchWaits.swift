@@ -1,5 +1,6 @@
 import AppKit
 import FabricJSON
+import FabricTestHarness
 import Foundation
 
 /// Event-driven waits on a launched suite bundle (docs/TESTING.md section 2, "Waiting"): the report file's writes and
@@ -45,17 +46,34 @@ extension AppBundleRig {
     /// deadline and no forced end: an app that never quits leaves the wait to the runner's watchdog.
     @MainActor
     static func quitAwaitingExit(_ application: NSRunningApplication) async {
+        await awaitExit(application, after: { application.terminate() })
+    }
+
+    /// Returns once `application` has terminated by itself, woken by KVO on `isTerminated`: the wait for an instance
+    /// that ends on its own, such as a second instance that hands its activation to the first. It never asks the app
+    /// to quit and has no deadline; the wait is registered with `PendingWaits`, so a hang names it.
+    @MainActor
+    static func awaitExit(_ application: NSRunningApplication) async {
+        await awaitExit(application, after: {})
+    }
+
+    /// Arms the termination observation, runs `start` and returns once `application` has terminated; one wake-up is
+    /// pending from the start, so an app that ended before the observation was armed is seen at once.
+    @MainActor
+    private static func awaitExit(_ application: NSRunningApplication, after start: () -> Void) async {
         let (ended, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let observation = LaunchWakeups.observeTermination(of: application, continuation)
         defer { observation.invalidate() }
-        application.terminate()
+        start()
         continuation.yield()
-        await withTaskCancellationHandler {
-            for await _ in ended where application.isTerminated {
-                return
+        await PendingWaits.shared.awaiting("\(application.bundleIdentifier ?? "the app") (pid \(application.processIdentifier)) to exit") {
+            await withTaskCancellationHandler {
+                for await _ in ended where application.isTerminated {
+                    return
+                }
+            } onCancel: {
+                continuation.finish()
             }
-        } onCancel: {
-            continuation.finish()
         }
     }
 }
