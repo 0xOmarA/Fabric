@@ -308,11 +308,16 @@ nonisolated struct EventClassifier {
             case .noReplies: .none
             case .summary(let summary): .root(replies: summary.replies, participation: summary.participation)
             }
-        return EventHeader(
+        var header = EventHeader(
             event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
             reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
+        if case .root = thread, let repliers = event.repliers {
+            let moment = LastReplyText.moment(of: repliers.latest, formatter: formatter)
+            header.replies = RepliesSummary(repliers: repliers.repliers, day: moment.day, time: moment.time)
+        }
+        return header
     }
 
     /// The authenticity of the content the row shows: a decrypted edit's when its replacement applies, the event's

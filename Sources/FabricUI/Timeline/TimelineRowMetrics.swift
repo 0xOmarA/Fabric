@@ -18,10 +18,6 @@ nonisolated package enum TimelineRowMetrics {
     package static let verticalPadding: CGFloat = 6
     /// The sender and time line.
     package static let headerHeight: CGFloat = 18
-    /// The reactions line.
-    package static let reactionsHeight: CGFloat = 22
-    /// The thread summary line.
-    package static let threadHeight: CGFloat = 18
     /// A one-line row: state changes, placeholders, calls, collapsed runs.
     package static let compactHeight: CGFloat = 26
     /// A gap row with its button.
@@ -53,25 +49,30 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
-    /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall.
-    package static func height(of item: TimelineItem, textHeight: Double) -> CGFloat {
+    /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column `textWidth`
+    /// wide: a rich reply's quote, the reaction pills (wrapping in the column) and the replies bar add their lines
+    /// (`RowInteractionsLayout`, DESIGN.md C49, C52, C53).
+    package static func height(of item: TimelineItem, textHeight: Double, textWidth: CGFloat) -> CGFloat {
         switch kind(of: item) {
-        case .message, .echo:
-            let header = TimelineRowHeader.header(of: item.content)
-            let reactions: CGFloat = header.map { $0.reactions.isEmpty ? 0 : reactionsHeight } ?? 0
-            let thread: CGFloat =
-                switch header?.thread {
-                case .root: threadHeight
-                case .none?, nil: 0
-                }
-            return verticalPadding * 2 + headerHeight + CGFloat(textHeight) + reactions + thread
+        case .message:
+            return verticalPadding * 2 + headerHeight + CGFloat(textHeight) + interactions(of: item, textWidth: textWidth)
+        case .echo:
+            return verticalPadding * 2 + headerHeight + CGFloat(textHeight)
         case .media(let box):
-            return verticalPadding * 2 + headerHeight + CGFloat(box.height)
+            return verticalPadding * 2 + headerHeight + CGFloat(box.height) + interactions(of: item, textWidth: textWidth)
         case .compact: return compactHeight
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
         case .readMarker: return readMarkerHeight
         }
+    }
+
+    /// The height of a message or media row's reply quote, reaction line and replies bar.
+    private static func interactions(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
+        guard let header = TimelineRowHeader.header(of: item.content) else {
+            return 0
+        }
+        return RowInteractionsLayout.quoteHeight(of: item.content.reply) + RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
     }
 }
 

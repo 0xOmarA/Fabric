@@ -1,0 +1,328 @@
+package import AppKit
+package import FabricPresentation
+internal import FabricCore
+internal import FabricStrings
+package import FabricSync
+
+/// A rich reply's context in its name row (DESIGN.md C52, Slack's "replied to"): `arrowshape.turn.up.left` at 11 pt and
+/// "replied to Ava Chen" in 12.5 pt `metaText`, the name in Semibold body ink. It is part of the reply's button that
+/// scrolls to the original.
+package final class ReplyContextView: NSView {
+    /// The words shown.
+    private(set) var words: ReplyQuoteText?
+    /// Where a click goes.
+    package var onActivate: () -> Void = {}
+
+    /// An empty context.
+    package init() {
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Drawn from the top.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Shows `words`.
+    package func show(_ words: ReplyQuoteText?) {
+        guard words != self.words else {
+            return
+        }
+        self.words = words
+        isHidden = words == nil
+        needsDisplay = true
+    }
+
+    /// The width the context needs.
+    package var fittingWidth: CGFloat {
+        guard let words else {
+            return 0
+        }
+        return ceil(Self.symbolSide + 4 + Self.attributed(words).size().width)
+    }
+
+    /// The symbol's side.
+    static let symbolSide: CGFloat = 13
+
+    /// The context's attributed words: the name in Semibold body ink.
+    static func attributed(_ words: ReplyQuoteText) -> NSAttributedString {
+        let text = words.context
+        let result = NSMutableAttributedString(
+            string: text, attributes: [.font: FabricFont.font(.replyContext), .foregroundColor: FabricColor.color(.metaText)])
+        if let name = words.name?.revealForDisplay(), let range = text.range(of: name, options: .backwards) {
+            result.addAttributes(
+                [.font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.bodyText)],
+                range: NSRange(range, in: text))
+        }
+        return result
+    }
+
+    /// The symbol and the words, centred on the name row.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let words else {
+            return
+        }
+        let text = Self.attributed(words)
+        let size = text.size()
+        if let image = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, 11)) {
+            let tinted = InteractionInk.tinted(image, FabricColor.color(.metaText))
+            let symbolSize = tinted.size
+            tinted.draw(in: CGRect(x: 0, y: (bounds.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height))
+        }
+        text.draw(at: CGPoint(x: Self.symbolSide + 4, y: (bounds.height - size.height) / 2))
+    }
+
+    /// A click opens the original.
+    override package func mouseDown(with event: NSEvent) {
+        onActivate()
+    }
+
+    /// Redraws in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// A rich reply's one-line quote under the name row (DESIGN.md C52): a 4 pt `quoteBar`, an 8 pt gap and the original's
+/// first line in 13/18 `metaText`, tail-truncated; a state's sentence in italic with its symbol.
+package final class ReplyQuoteView: NSView {
+    /// The words shown.
+    private(set) var words: ReplyQuoteText?
+    /// Where a click goes.
+    package var onActivate: () -> Void = {}
+
+    /// An empty quote.
+    package init() {
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Drawn from the top.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The quoted line (tests read it back).
+    package var shownLine: String? {
+        words?.line
+    }
+
+    /// Shows `words`.
+    package func show(_ words: ReplyQuoteText?) {
+        guard words != self.words else {
+            return
+        }
+        self.words = words
+        isHidden = words == nil
+        needsDisplay = true
+    }
+
+    /// The bar, the symbol and the line.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let words else {
+            return
+        }
+        let bar = MetricToken.quoteBar.numbers[0]
+        FabricColor.color(.quoteBar).setFill()
+        NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: bar, height: bounds.height), xRadius: bar / 2, yRadius: bar / 2).fill()
+        var x = bar + FabricMetric[.quoteBarGap]
+        let colour = FabricColor.color(.metaText)
+        if let symbol = words.symbol, let image = FabricSymbol.image(SymbolUse(symbol, 11)) {
+            let tinted = InteractionInk.tinted(image, colour)
+            tinted.draw(in: CGRect(x: x, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height))
+            x += tinted.size.width + 4
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        var font = FabricFont.font(.replyQuote)
+        if words.style == .state {
+            font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+        }
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colour, .paragraphStyle: paragraph]
+        let height = (words.line as NSString).size(withAttributes: attributes).height
+        (words.line as NSString).draw(
+            with: CGRect(x: x, y: (bounds.height - height) / 2, width: max(bounds.width - x, 0), height: height),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+    }
+
+    /// A click opens the original.
+    override package func mouseDown(with event: NSEvent) {
+        onActivate()
+    }
+
+    /// Redraws in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary): up to three 20 pt repliers, the count in
+/// 13 pt Bold `link` and "Last reply Oct 28 at 9:46 AM" in 13 pt `metaText`, all one button that opens the thread card.
+/// Hovered, it takes a `cardBackground` fill with a `hairline` edge reaching the text column's end or 520 pt, and
+/// "View thread ›" at its trailing end.
+package final class RepliesBarView: NSView {
+    /// Where a click goes.
+    package var onActivate: () -> Void = {}
+    /// The count's words (tests read them back).
+    package private(set) var countText = ""
+    /// The last reply's words.
+    package private(set) var lastReplyText = ""
+    /// The repliers' avatars.
+    private var avatars: [AvatarView] = []
+    /// Whether the pointer is over the bar.
+    package private(set) var hovered = false
+    /// The hover tracking area.
+    private var tracking: NSTrackingArea?
+
+    /// The widest the hover fill reaches.
+    static let hoverLimit: CGFloat = 520
+
+    /// An empty bar.
+    package init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Drawn from the top.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Shows the bar of `replies` with the repliers and last reply of `summary`.
+    package func show(replies: ThreadReplyCount, summary: RepliesSummary?) {
+        countText = RowInteractionsLayout.repliesText(replies)
+        lastReplyText = summary.map { L10n.actionsLastReply(day: $0.day, time: $0.time) } ?? ""
+        let repliers = summary?.repliers ?? []
+        if avatars.count != repliers.count {
+            avatars.forEach { $0.removeFromSuperview() }
+            avatars = repliers.map { _ in AvatarView(side: RowInteractionsLayout.replierSide, surface: .card) }
+            avatars.forEach(addSubview)
+        }
+        for (avatar, replier) in zip(avatars, repliers) {
+            avatar.show(.personMonogram(userID: replier.user.rawValue, name: replier.name?.revealForDisplay()))
+        }
+        setAccessibilityLabel(lastReplyText.isEmpty ? countText : "\(countText), \(lastReplyText)")
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// Places the avatars.
+    override package func layout() {
+        super.layout()
+        let side = RowInteractionsLayout.replierSide
+        var x: CGFloat = 3
+        for avatar in avatars {
+            avatar.frame = CGRect(x: x, y: (bounds.height - side) / 2, width: side, height: side)
+            x += side + FabricMetric[.repliersGap]
+        }
+    }
+
+    /// Where the count starts.
+    private var countStart: CGFloat {
+        guard !avatars.isEmpty else {
+            return 3
+        }
+        let side = RowInteractionsLayout.replierSide
+        return 3 + CGFloat(avatars.count) * side + CGFloat(avatars.count - 1) * FabricMetric[.repliersGap] + FabricMetric[.repliesGap]
+    }
+
+    /// The hover fill, the count, the last reply and, hovered, "View thread ›".
+    override package func draw(_ dirtyRect: NSRect) {
+        if hovered {
+            let fill = CGRect(x: 0, y: 0, width: min(bounds.width, Self.hoverLimit), height: bounds.height).insetBy(dx: 0.5, dy: 0.5)
+            let shape = NSBezierPath(roundedRect: fill, xRadius: 6, yRadius: 6)
+            FabricColor.color(.cardBackground).setFill()
+            shape.fill()
+            FabricColor.color(.hairline).setStroke()
+            shape.lineWidth = 1
+            shape.stroke()
+        }
+        let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: FabricColor.color(.link)])
+        let countSize = count.size()
+        let x = countStart
+        count.draw(at: CGPoint(x: x, y: (bounds.height - countSize.height) / 2))
+        let last = NSAttributedString(string: lastReplyText, attributes: [.font: FabricFont.font(.lastReply), .foregroundColor: FabricColor.color(.metaText)])
+        let lastSize = last.size()
+        last.draw(at: CGPoint(x: x + countSize.width + FabricMetric[.repliesGap], y: (bounds.height - lastSize.height) / 2))
+        if hovered {
+            let view = NSAttributedString(
+                string: L10n.actionsViewThread(), attributes: [.font: FabricFont.font(.viewThread), .foregroundColor: FabricColor.color(.metaText)])
+            let viewSize = view.size()
+            let end = min(bounds.width, Self.hoverLimit) - 10
+            var chevronWidth: CGFloat = 0
+            if let image = FabricSymbol.image(SymbolUse(.chevronRight, 10)) {
+                let tinted = InteractionInk.tinted(image, FabricColor.color(.metaText))
+                chevronWidth = tinted.size.width + 4
+                tinted.draw(in: CGRect(x: end - tinted.size.width, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height))
+            }
+            view.draw(at: CGPoint(x: end - chevronWidth - viewSize.width, y: (bounds.height - viewSize.height) / 2))
+        }
+    }
+
+    /// Shows or hides the hover state (the row also calls this for a keyboard-selected root).
+    package func setHovered(_ hovered: Bool) {
+        guard hovered != self.hovered else {
+            return
+        }
+        self.hovered = hovered
+        needsDisplay = true
+    }
+
+    /// Tracks the pointer for the hover fill.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer entered.
+    override package func mouseEntered(with event: NSEvent) {
+        setHovered(true)
+    }
+
+    /// The pointer left.
+    override package func mouseExited(with event: NSEvent) {
+        setHovered(false)
+    }
+
+    /// A click opens the thread.
+    override package func mouseDown(with event: NSEvent) {
+        onActivate()
+    }
+
+    /// VoiceOver and Full Keyboard Access open the thread.
+    override package func accessibilityPerformPress() -> Bool {
+        onActivate()
+        return true
+    }
+
+    /// Redraws in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}

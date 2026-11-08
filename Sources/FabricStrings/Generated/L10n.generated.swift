@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "47e7c9d5ed506cd4efa291f90dba059281929c08467cd736226433de01570760"
+    package static let baseDigest = "6d5e90f89ef142b37c6ec1e2c5666e2b596b38a5da98608579900fc25ccb717d"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1147,6 +1147,84 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The thread part of a message's label: how many replies its thread has.
     case a11yThreadReplies
+
+    /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
+    case actionsRepliedTo
+
+    /// The reply context of a reply to a message from someone the account blocked (DESIGN.md C52).
+    case actionsRepliedToMessage
+
+    /// The replies bar's count when a thread has one reply (DESIGN.md C53).
+    case actionsRepliesOne
+
+    /// The replies bar's count of a thread's replies (DESIGN.md C53).
+    case actionsReplies
+
+    /// The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53).
+    case actionsRepliesAtLeast
+
+    /// The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53).
+    case actionsLastReply
+
+    /// The replies bar's trailing words while it is hovered (DESIGN.md C53).
+    case actionsViewThread
+
+    /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
+    case actionsAddReaction
+
+    /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
+    case actionsForward
+
+    /// The hover bar's More button, which opens the message menu (DESIGN.md C51).
+    case actionsMoreActions
+
+    /// The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51).
+    case actionsReactWith
+
+    /// A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51).
+    case actionsTooltipWithKeys
+
+    /// A reply quote whose original is waiting for its keys (DESIGN.md C52).
+    case actionsQuoteWaiting
+
+    /// A reply quote whose original is not loaded (DESIGN.md C52).
+    case actionsQuoteNotLoaded
+
+    /// A reply quote whose original was removed (DESIGN.md C52).
+    case actionsQuoteRemoved
+
+    /// A reply quote whose original Fabric has no words for (DESIGN.md C52).
+    case actionsQuoteMessage
+
+    /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).
+    case actionsQuoteUnverified
+
+    /// A reaction pill's tooltip: who reacted with which reaction (DESIGN.md C49).
+    case actionsReactedWith
+
+    /// The name a reaction pill's tooltip gives the account itself (DESIGN.md C49).
+    case actionsReactorYou
+
+    /// A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49).
+    case actionsClickToRemove
+
+    /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).
+    case actionsPeopleReactedWith
+
+    /// The thread card's title (DESIGN.md C54).
+    case threadCardTitle
+
+    /// The thread card's close button (DESIGN.md C54).
+    case threadCardClose
+
+    /// The thread card's more button, which opens the root's message menu (DESIGN.md C54).
+    case threadCardMore
+
+    /// The thread card composer's placeholder (DESIGN.md C54).
+    case threadCardReplyPlaceholder
+
+    /// The thread card's VoiceOver landmark label (DESIGN.md C54).
+    case threadCardLabel
 
     /// Message action: reply.
     case actionReply
@@ -2955,6 +3033,126 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies in thread"),
+            ])
+        case .actionsRepliedTo:
+            L10nTemplate(segments: [
+                .literal("replied to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsRepliedToMessage:
+            L10nTemplate(segments: [
+                .literal("replied to a message"),
+            ])
+        case .actionsRepliesOne:
+            L10nTemplate(segments: [
+                .literal("1 reply"),
+            ])
+        case .actionsReplies:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" replies"),
+            ])
+        case .actionsRepliesAtLeast:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal("+ replies"),
+            ])
+        case .actionsLastReply:
+            L10nTemplate(segments: [
+                .literal("Last reply "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" at "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsViewThread:
+            L10nTemplate(segments: [
+                .literal("View thread"),
+            ])
+        case .actionsAddReaction:
+            L10nTemplate(segments: [
+                .literal("Add Reaction"),
+            ])
+        case .actionsForward:
+            L10nTemplate(segments: [
+                .literal("Forward"),
+            ])
+        case .actionsMoreActions:
+            L10nTemplate(segments: [
+                .literal("More Actions"),
+            ])
+        case .actionsReactWith:
+            L10nTemplate(segments: [
+                .literal("React with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsTooltipWithKeys:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("  "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsQuoteWaiting:
+            L10nTemplate(segments: [
+                .literal("Waiting for this message…"),
+            ])
+        case .actionsQuoteNotLoaded:
+            L10nTemplate(segments: [
+                .literal("Original message not loaded"),
+            ])
+        case .actionsQuoteRemoved:
+            L10nTemplate(segments: [
+                .literal("Message removed"),
+            ])
+        case .actionsQuoteMessage:
+            L10nTemplate(segments: [
+                .literal("Message"),
+            ])
+        case .actionsQuoteUnverified:
+            L10nTemplate(segments: [
+                .literal("Sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified"),
+            ])
+        case .actionsReactedWith:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" reacted with "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsReactorYou:
+            L10nTemplate(segments: [
+                .literal("You"),
+            ])
+        case .actionsClickToRemove:
+            L10nTemplate(segments: [
+                .literal("Click to remove your reaction"),
+            ])
+        case .actionsPeopleReactedWith:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people reacted with "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .threadCardTitle:
+            L10nTemplate(segments: [
+                .literal("Thread"),
+            ])
+        case .threadCardClose:
+            L10nTemplate(segments: [
+                .literal("Close Thread"),
+            ])
+        case .threadCardMore:
+            L10nTemplate(segments: [
+                .literal("Thread Actions"),
+            ])
+        case .threadCardReplyPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Reply…"),
+            ])
+        case .threadCardLabel:
+            L10nTemplate(segments: [
+                .literal("Thread, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .actionReply:
             L10nTemplate(segments: [
@@ -6326,6 +6524,228 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yThreadReplies(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yThreadReplies, arguments: [.integer(count)])
+    }
+
+    /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliedTo(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliedTo, arguments: [.user(name)])
+    }
+
+    /// The reply context of a reply to a message from someone the account blocked (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliedToMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliedToMessage, arguments: [])
+    }
+
+    /// The replies bar's count when a thread has one reply (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliesOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliesOne, arguments: [])
+    }
+
+    /// The replies bar's count of a thread's replies (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReplies(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReplies, arguments: [.integer(count)])
+    }
+
+    /// The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliesAtLeast(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliesAtLeast, arguments: [.integer(count)])
+    }
+
+    /// The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReply(day: String, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReply, arguments: [.plain(day), .plain(time)])
+    }
+
+    /// The replies bar's trailing words while it is hovered (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsViewThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsViewThread, arguments: [])
+    }
+
+    /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsAddReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsAddReaction, arguments: [])
+    }
+
+    /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsForward(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsForward, arguments: [])
+    }
+
+    /// The hover bar's More button, which opens the message menu (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMoreActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMoreActions, arguments: [])
+    }
+
+    /// The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactWith(key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactWith, arguments: [.plain(key)])
+    }
+
+    /// A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - action: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - keys: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsTooltipWithKeys(action: String, keys: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsTooltipWithKeys, arguments: [.plain(action), .plain(keys)])
+    }
+
+    /// A reply quote whose original is waiting for its keys (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteWaiting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteWaiting, arguments: [])
+    }
+
+    /// A reply quote whose original is not loaded (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteNotLoaded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteNotLoaded, arguments: [])
+    }
+
+    /// A reply quote whose original was removed (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteRemoved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteRemoved, arguments: [])
+    }
+
+    /// A reply quote whose original Fabric has no words for (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteMessage, arguments: [])
+    }
+
+    /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteUnverified(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteUnverified, arguments: [.user(name)])
+    }
+
+    /// A reaction pill's tooltip: who reacted with which reaction (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reaction: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactedWith(names: String, reaction: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactedWith, arguments: [.plain(names), .plain(reaction)])
+    }
+
+    /// The name a reaction pill's tooltip gives the account itself (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactorYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactorYou, arguments: [])
+    }
+
+    /// A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsClickToRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsClickToRemove, arguments: [])
+    }
+
+    /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - reaction: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsPeopleReactedWith(count: Int, reaction: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsPeopleReactedWith, arguments: [.integer(count), .plain(reaction)])
+    }
+
+    /// The thread card's title (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardTitle, arguments: [])
+    }
+
+    /// The thread card's close button (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardClose, arguments: [])
+    }
+
+    /// The thread card's more button, which opens the root's message menu (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardMore, arguments: [])
+    }
+
+    /// The thread card composer's placeholder (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardReplyPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardReplyPlaceholder, arguments: [])
+    }
+
+    /// The thread card's VoiceOver landmark label (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - replies: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardLabel(replies: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardLabel, arguments: [.plain(replies)])
     }
 
     /// Message action: reply.

@@ -38,6 +38,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let table = TimelineTableView()
     /// The "new messages" pill.
     let newMessagesPill = NSButton()
+    /// The card's one hover bar (DESIGN.md C51), over the hovered or keyboard-selected message.
+    let hoverBar = TimelineHoverBar()
+    /// The row the hover bar shows over.
+    weak var hoveredRow: TimelineRowView?
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
@@ -128,6 +132,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         container.addSubview(scrollView)
         container.addSubview(newMessagesPill)
+        installHoverBar(in: container)
         view = container
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
@@ -310,7 +315,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The height of `item`'s row at `width`.
     func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey) -> CGFloat {
         let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
-        return TimelineRowMetrics.height(of: item, textHeight: text)
+        return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
     }
 
     /// The configuration of the row at `index`.
@@ -360,6 +365,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if isPinnedToLiveEdge {
             newMessagesPill.isHidden = true
         }
+        placeHoverBar()
         viewportChanged()
     }
 }

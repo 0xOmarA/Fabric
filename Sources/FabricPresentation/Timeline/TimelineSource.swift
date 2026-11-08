@@ -108,6 +108,8 @@ nonisolated package struct SourceEvent: Sendable {
     package var pendingRedaction: PendingRedactionMark
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
+    /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
+    package var repliers: ThreadRepliers? = nil
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -454,16 +456,21 @@ nonisolated struct SourceEventReader {
         if Self.isCallInvite(columns, decryption: decryption.source) {
             ignoredRing = try IgnoredRings.reason(of: nid, in: snapshot)
         }
+        let thread = rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies
+        var repliers: ThreadRepliers?
+        if case .summary = thread {
+            repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)
+        }
         let event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
             edit: relational ? try edit(of: columns.id, in: snapshot) : .unedited,
             reactions: rowRelations ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
-            thread: rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
+            thread: thread,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: try Self.replacement(of: columns, relation: relation, in: snapshot), authenticity: decryption.authenticity,
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
-            rooting: Self.rooting(of: columns))
+            rooting: Self.rooting(of: columns), repliers: repliers)
         return SourceEventRead(event: event, names: names)
     }
 

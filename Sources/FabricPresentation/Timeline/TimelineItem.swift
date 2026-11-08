@@ -138,6 +138,27 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// classifier read it. A header built without that read (a test's row) may root none, so Reply in Thread is never
     /// offered on a relation nobody read.
     package var rooting: ThreadRooting = .related
+    /// The replies bar's repliers and last-reply words when the event roots a thread (DESIGN.md C53); a header built
+    /// without the timeline's read has none, and its bar shows the count alone.
+    package var replies: RepliesSummary? = nil
+}
+
+/// What the replies bar shows beside the count (DESIGN.md C53): up to three repliers, the latest first, and the day and
+/// time of the latest reply.
+nonisolated package struct RepliesSummary: Sendable, Hashable {
+    /// The repliers, the latest first.
+    package let repliers: [ThreadReplier]
+    /// The latest reply's day ("Oct 28").
+    package let day: String
+    /// The latest reply's time of day.
+    package let time: String
+
+    /// A summary from its parts.
+    package init(repliers: [ThreadReplier], day: String, time: String) {
+        self.repliers = repliers
+        self.day = day
+        self.time = time
+    }
 }
 
 /// Whether a redaction of an event is on its way (CR-W14-20): an Undo Send… or Remove… that is queued or sending. It is
