@@ -2,13 +2,15 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
 internal import FabricStrings
+internal import FabricSync
 
 /// What the composer's reply row shows of the message replied to (DESIGN.md 3.11.8): "Replying to Ava Chen" over a
-/// one-line quote, or "Photo", "Video" or the file's name for media, or the waiting state when the original is not
-/// shown.
+/// one-line quote, or "Photo", "Video" or the file's name for media, "Location", "Poll: <question>", the transcript's
+/// words for a message it can't show ("Message deleted", "Unable to decrypt this message"), or the waiting state when
+/// the original is not shown.
 ///
 /// ```swift
-/// let preview = ComposerReplyPreview(item: item) ?? .waiting
+/// let preview = ComposerReplyPreview.of(event, in: timeline.displayed)
 /// ```
 nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     /// The sender's name as the transcript shows it, if known.
@@ -40,10 +42,27 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
                 case .audio, .file: Self.oneLine(media.body.revealForDisplay())
                 }
             self.init(sender: TimelineText.sender(media.header.senderLabel), quote: quote)
-        case .outgoing, .location, .call, .verificationRequest, .poll, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable,
-            .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+        case .location(let location):
+            self.init(sender: TimelineText.sender(location.header.senderLabel), quote: L10n.previewLocation())
+        case .poll(let poll):
+            self.init(sender: TimelineText.sender(poll.header.senderLabel), quote: Self.oneLine(L10n.previewPoll(question: poll.question)))
+        case .redacted(let header):
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineRedacted())
+        case .awaitingDecryption(let header):
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineAwaitingDecryption())
+        case .undecryptable(let header, _):
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineUndecryptable())
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
             return nil
         }
+    }
+
+    /// The preview of `event` as `items` (the card's transcript) show it, or the waiting state while they don't.
+    package static func of(_ event: EventId, in items: [TimelineItem]) -> ComposerReplyPreview {
+        guard let item = items.first(where: { $0.id == .item(.event(event)) }) else {
+            return .waiting
+        }
+        return ComposerReplyPreview(item: item) ?? .waiting
     }
 
     /// The first line of `text`.

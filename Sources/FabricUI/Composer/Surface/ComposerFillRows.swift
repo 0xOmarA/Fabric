@@ -67,6 +67,8 @@ package final class ComposerReplyRow: ComposerFillView {
     private let quote = NSTextField(labelWithString: "")
     /// The ✕.
     package let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .glassSecondary, label: L10n.composerCancelReply())
+    /// The preview shown, if any.
+    package private(set) var preview: ComposerReplyPreview?
 
     /// An empty reply row.
     package init() {
@@ -92,6 +94,10 @@ package final class ComposerReplyRow: ComposerFillView {
 
     /// Shows `preview`.
     package func show(_ preview: ComposerReplyPreview) {
+        guard preview != self.preview else {
+            return
+        }
+        self.preview = preview
         let font = FabricFont.font(.composerFillRow)
         let bold = FabricFont.font(size: font.pointSize, weight: .semibold, design: .standard)
         let text: NSMutableAttributedString
@@ -130,10 +136,16 @@ package final class ComposerReplyRow: ComposerFillView {
 }
 
 /// The formatting row (DESIGN.md 3.11.8, `composer/016`): the Format menu's items as 26 x 24 pt cells with 15 pt
-/// symbols, grouped by 1 x 16 pt hairlines, on `glassFill`.
+/// symbols, grouped by 1 x 16 pt hairlines, on `glassFill`. A format covering the selection shows its cell pressed with
+/// its symbol in `glassLabel`; while the text field doesn't have the keyboard focus every symbol dims to
+/// `disabledGlyph`.
 package final class ComposerFormattingRow: ComposerFillView {
     /// The cells, in order.
     package private(set) var cells: [ComposerSymbolButton] = []
+    /// The formats shown pressed.
+    package private(set) var active: Set<ComposerFormat> = []
+    /// Whether the text field has the keyboard focus.
+    package private(set) var focused = true
     /// The hairlines between groups.
     private var separators: [ComposerFillView] = []
     /// Where each group starts in `cells`.
@@ -163,6 +175,18 @@ package final class ComposerFormattingRow: ComposerFillView {
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Shows `active` pressed, and every cell dimmed unless the text field is `focused`.
+    package func show(active: Set<ComposerFormat>, focused: Bool) {
+        self.active = active
+        self.focused = focused
+        for (index, cell) in cells.enumerated() {
+            let on = active.contains(Self.items[index])
+            cell.isOn = on
+            cell.tint = focused ? (on ? .glassLabel : .glassSecondary) : .disabledGlyph
+            cell.setAccessibilityValue(on ? "on" : "off")
+        }
     }
 
     /// The cells from 6 pt in, a hairline with 4 pt either side between groups.

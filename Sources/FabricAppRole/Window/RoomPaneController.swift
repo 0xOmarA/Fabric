@@ -90,18 +90,14 @@ package final class RoomPaneController: NSViewController {
         addChild(timeline)
         container.addSubview(timeline.view)
         composerSurface.replyPreview = { [weak self] event in
-            self?.timeline.displayed.lazy.compactMap { item -> ComposerReplyPreview? in
-                guard case .item(.event(event)) = item.id else {
-                    return nil
-                }
-                return ComposerReplyPreview(item: item)
-            }.first ?? .waiting
+            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
         }
         timeline.displayedChanged = { [weak self] in
             guard let self else {
                 return
             }
             self.composerSurface.uploads = ComposerUploads(items: self.timeline.displayed)
+            self.composerSurface.replyPreviewMayHaveChanged()
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true

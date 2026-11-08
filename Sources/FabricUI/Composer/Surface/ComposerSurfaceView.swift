@@ -1,4 +1,5 @@
 package import AppKit
+internal import AVFoundation
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -36,10 +37,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var keyState = WindowKeyState.key {
         didSet { refresh() }
     }
-    /// The message replied to, as the host finds it in the card's transcript.
+    /// The message replied to, as the host finds it in the card's transcript; the host calls
+    /// `replyPreviewMayHaveChanged()` whenever the transcript changes.
     package var replyPreview: (EventId) -> ComposerReplyPreview = { _ in .waiting }
-    /// The image of a visual chip, as the host reads it.
+    /// The image of a visual chip, as the host reads it at once: pasted data or a photo file; a video has none.
     package var chipImage: @MainActor (ComposerAttachment) -> NSImage? = ComposerSurfaceView.defaultImage
+    /// A video chip's first frame, read off the main actor while the chip shows the video glyph.
+    package var videoFrame: @Sendable (URL) async -> CGImage? = ComposerSurfaceView.firstFrame
     /// The byte count of a file chip, as the host reads it.
     package var fileSize: @MainActor (URL) -> Int64? = ComposerSurfaceView.defaultSize
     /// Opens the panel that chooses files for Photos… and Files…; tests answer it.
@@ -109,6 +113,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var cardHeight: CGFloat = 700
     /// The window's key notifications.
     private var keyObservers: [NotificationObservation] = []
+    /// The reads of video chips' first frames.
+    private let thumbnailTasks = ModelTasks()
+    /// The text view's change and selection notifications.
+    private var textObservers: [NotificationObservation] = []
+    /// Whether the text view has the keyboard focus.
+    private var textFocused = false
 
     /// An empty composer surface.
     package init() {
@@ -198,8 +208,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             if previous.textView.enclosingScrollView === textScroll {
                 textScroll.documentView = nil
             }
+            previous.textView.focusChanged = { _ in }
         }
         self.composer = composer
+        textObservers.forEach { $0.cancel() }
+        textObservers = []
         guard let composer else {
             textScroll.documentView = nil
             refresh()
@@ -217,6 +230,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         view.insertionPointColor = FabricColor.color(.glassLabel)
         textScroll.documentView = view
         observeKeyState(of: composer.window)
+        observeText(of: view)
         refresh()
     }
 
@@ -245,6 +259,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package func showTyping(_ text: NSAttributedString?) {
         typingLine.attributedStringValue = text ?? NSAttributedString()
         needsLayout = true
+    }
+
+    /// The card's transcript changed: a reply row waiting for its original, or showing one that changed (deleted,
+    /// decrypted), reads it again.
+    package func replyPreviewMayHaveChanged() {
+        guard let composer, case .reply(let event, _) = composer.model.mode else {
+            return
+        }
+        let preview = replyPreview(event)
+        guard preview != replyRow.preview else {
+            return
+        }
+        replyRow.show(preview)
     }
 
     /// Shows or hides the formatting row (Aa).
@@ -325,6 +352,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let sends = sendability.sends
         sendButton.isTinted = sends
         sendButton.toolTip = L10n.composerSendTooltip(key: ReturnHint(setting: composer.textView.returnSetting).sendKey)
+        refreshFormatting()
         formattingButton.isOn = formattingShown
         formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         formattingButton.setAccessibilityValue(formattingShown ? "shown" : "hidden")
@@ -340,6 +368,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         heightChanged()
     }
 
+    /// The formatting row's pressed cells for the selection, dimmed while the text field lacks the focus.
+    private func refreshFormatting() {
+        guard formattingShown, let view = composer?.textView else {
+            return
+        }
+        formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused)
+    }
+
+    /// The placeholder hides as soon as the storage holds anything, a composition's marked text included.
+    private func refreshPlaceholderVisibility() {
+        placeholderField.isHidden = !(composer?.textView.string.isEmpty ?? true)
+    }
+
     /// Rebuilds the chips when the attachments changed.
     private func rebuildChips(_ attachments: [ComposerAttachment]) {
         let contents = attachments.map { ComposerChipContent(attachment: $0, size: fileSize) }
@@ -348,7 +389,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         chips.forEach { $0.removeFromSuperview() }
         chips = zip(contents, attachments).enumerated().map { index, pair in
-            let chip = ComposerChipView(content: pair.0, image: pair.0.isVisual ? chipImage(pair.1) : nil)
+            let image = pair.0.isVisual ? chipImage(pair.1) : nil
+            let chip = ComposerChipView(content: pair.0, image: image)
+            if image == nil, pair.0.isVideo, case .file(let url) = pair.1 {
+                let read = videoFrame
+                thumbnailTasks.spawn { [weak chip] in
+                    let frame = await read(url)
+                    chip?.showImage(frame.map { NSImage(cgImage: $0, size: .zero) })
+                }
+            }
             chip.remove.tag = index
             chip.remove.target = self
             chip.remove.action = #selector(removeChip(_:))
@@ -588,8 +637,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: Actions
 
-    /// + opens the Add menu from the circle.
-    @objc private func openAddMenu(_ sender: Any?) {
+    /// The Add menu: Photos… (photos and videos) and Files….
+    package func addMenu() -> NSMenu {
         let menu = NSMenu()
         for (title, symbol, visual) in [(L10n.composerAddPhotos(), SymbolName.photoOnRectangle, true), (L10n.composerAddFiles(), .doc, false)] {
             let item = NSMenuItem(title: title, action: #selector(addChosen(_:)), keyEquivalent: "")
@@ -598,7 +647,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             item.tag = visual ? 1 : 0
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: plusButton.bounds.height + 4), in: plusButton)
+        return menu
+    }
+
+    /// + opens the Add menu from the circle.
+    @objc private func openAddMenu(_ sender: Any?) {
+        addMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: plusButton.bounds.height + 4), in: plusButton)
     }
 
     /// Photos… or Files…: the chosen files become chips; an account that may not upload is told why instead.
@@ -679,9 +733,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         composer?.window?.makeFirstResponder(view)
         switch ComposerFormattingRow.items[sender.tag] {
-        case .bold: Self.fontTrait(.boldFontMask)
-        case .italic: Self.fontTrait(.italicFontMask)
-        case .underline: view.underline(sender)
+        case .bold: view.toggleComposerBold(sender)
+        case .italic: view.toggleComposerItalic(sender)
+        case .underline: view.toggleComposerUnderline(sender)
         case .strikethrough: view.toggleComposerStrikethrough(sender)
         case .link: view.insertComposerLink(sender)
         case .bulletedList: view.toggleComposerBulletedList(sender)
@@ -690,16 +744,29 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         case .inlineCode: view.toggleComposerInlineCode(sender)
         case .codeBlock: view.toggleComposerCodeBlock(sender)
         }
-    }
-
-    /// Bold or Italic, as the Format menu sends them: `addFontTrait:` through the font manager to the first responder.
-    private static func fontTrait(_ trait: NSFontTraitMask) {
-        let item = NSMenuItem()
-        item.tag = Int(trait.rawValue)
-        NSFontManager.shared.addFontTrait(item)
+        refreshFormatting()
     }
 
     // MARK: Window
+
+    /// Follows the text view's every change (marked text included, which the controller never hears of), its selection
+    /// and its focus.
+    private func observeText(of view: ComposerTextView) {
+        textFocused = composer?.window?.firstResponder === view
+        view.focusChanged = { [weak self] focused in
+            self?.textFocused = focused
+            self?.refreshFormatting()
+        }
+        textObservers = [
+            NotificationObservation(center: .default, names: [NSText.didChangeNotification], object: view, delivery: .duringPost) { [weak self] in
+                self?.refreshPlaceholderVisibility()
+                self?.refreshFormatting()
+            },
+            NotificationObservation(center: .default, names: [NSTextView.didChangeSelectionNotification], object: view, delivery: .duringPost) { [weak self] in
+                self?.refreshFormatting()
+            },
+        ]
+    }
 
     /// Follows `window`'s key state.
     private func observeKeyState(of window: NSWindow?) {
@@ -718,12 +785,26 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         ]
     }
 
-    /// The default reading of a visual chip's image: the pasted data, or the file's image.
+    /// Returns once every video chip's first frame has been read and shown, or found unreadable.
+    package func thumbnailsSettled() async {
+        await thumbnailTasks.settled()
+    }
+
+    /// The default reading of a visual chip's image: the pasted data, or a photo file's image; a video's frame is read
+    /// by `videoFrame`.
     private static func defaultImage(_ attachment: ComposerAttachment) -> NSImage? {
         switch attachment {
         case .image(let data, _): NSImage(data: data)
-        case .file(let url): NSImage(contentsOf: url)
+        case .file(let url): ComposerChipContent.isVideo(url) ? nil : NSImage(contentsOf: url)
         }
+    }
+
+    /// A video's first frame within 180 pt, with its track's transform applied, or `nil` when it can't be read.
+    nonisolated private static func firstFrame(_ url: URL) async -> CGImage? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 180, height: 180)
+        return try? await generator.image(at: .zero).image
     }
 
     /// The default reading of a file's byte count.

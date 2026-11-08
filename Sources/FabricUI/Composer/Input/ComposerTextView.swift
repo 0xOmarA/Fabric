@@ -43,6 +43,8 @@ package final class ComposerTextView: NSTextView {
     /// Counts of the keystroke path, so tests check rule 5 (one reaction per committed change, no layout beyond the
     /// caret's) with numbers instead of a stopwatch.
     package internal(set) var statistics = ComposerTypingStatistics()
+    /// Hears the view gaining (`true`) or losing the keyboard focus (the formatting row dims without it).
+    package var focusChanged: @MainActor (Bool) -> Void = { _ in }
 
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {
@@ -87,6 +89,24 @@ package final class ComposerTextView: NSTextView {
         case .moveFocus(let direction): actions?.composer(self, moveFocus: direction)
         case .popup(let command): actions?.composer(self, popupCommand: command)
         }
+    }
+
+    /// Takes the keyboard focus and says so.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            focusChanged(true)
+        }
+        return became
+    }
+
+    /// Gives the keyboard focus up and says so.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            focusChanged(false)
+        }
+        return resigned
     }
 
     /// Inserts text, then, once the text system has finished with the insertion and when nothing is marked, reacts

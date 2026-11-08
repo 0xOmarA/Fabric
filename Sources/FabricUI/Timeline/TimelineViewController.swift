@@ -140,10 +140,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Frames the scroll view and the pill, and re-measures when the width changed.
+    /// Frames the scroll view and the pill, and re-measures when the width changed. A list pinned to the newest message
+    /// stays pinned when its height changes (the composer below it grows or shrinks, the window resizes), so the last
+    /// message stays in view above the composer and new messages keep being followed.
     package override func viewDidLayout() {
         super.viewDidLayout()
+        let resized = scrollView.frame.size != view.bounds.size
+        let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = view.bounds
+        if pinned {
+            scrollView.tile()
+            scrollToLiveEdge()
+        }
         let size = newMessagesPill.fittingSize
         newMessagesPill.frame = NSRect(x: (view.bounds.width - size.width) / 2, y: 12, width: size.width, height: size.height)
         if displayed.isEmpty, model != nil {

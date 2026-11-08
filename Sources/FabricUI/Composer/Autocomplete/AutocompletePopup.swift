@@ -2,12 +2,17 @@ package import AppKit
 
 /// The autocomplete popup: a borderless, non-activating panel with a list that never becomes key, so every key
 /// keeps going to the composer, which forwards the popup's keys through `doCommand(by:)` (I18N-03). Off screen
-/// (`SurfacePresentation.offscreen`) the panel is filled but never ordered, and the recorder notes each show and close.
+/// (`SurfacePresentation.offscreen`) the panel is filled and sized but never ordered, and the recorder notes each show
+/// and close.
 final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The panel.
     let panel: SuggestionPanel
     /// The list.
     private let table = NSTableView()
+    /// The list's scroll view, inside the panel's 6 pt top and bottom padding.
+    private let list = NSScrollView()
+    /// The panel's rounded surface.
+    private let surface = ComposerFillView(fill: .floatingPillOpaque, radius: SuggestionPlacement.radius, edge: .hairline)
     /// The titles shown.
     private(set) var titles: [String] = []
     /// Whether the panel is ordered on screen or recorded.
@@ -30,17 +35,17 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         table.style = .plain
         table.intercellSpacing = .zero
         table.backgroundColor = .clear
-        let scroll = NSScrollView(frame: panel.contentLayoutRect)
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
-        scroll.autoresizingMask = [.width, .height]
-        let surface = ComposerFillView(fill: .floatingPillOpaque, radius: SuggestionPlacement.radius, edge: .hairline)
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        column.resizingMask = .autoresizingMask
+        list.documentView = table
+        list.hasVerticalScroller = true
+        list.autohidesScrollers = true
+        list.drawsBackground = false
+        list.autoresizingMask = [.width, .height]
         surface.layer?.masksToBounds = true
-        scroll.frame = surface.bounds.insetBy(dx: 0, dy: SuggestionPlacement.padding)
-        surface.addSubview(scroll)
+        surface.addSubview(list)
         panel.contentView = surface
+        layOutList()
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -51,17 +56,25 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
     /// Shows `titles` with `selected` highlighted, at `placement` (screen coordinates) when one is known.
     func show(_ titles: [String], selected: Int, at placement: SuggestionPlacement) {
         self.titles = titles
+        if let frame = placement.frame {
+            panel.setFrame(frame, display: true)
+        }
+        layOutList()
         table.reloadData()
         select(selected)
         switch presentation {
         case .onScreen:
-            if let frame = placement.frame {
-                panel.setFrame(frame, display: true)
-            }
             panel.orderFront(nil)
         case .offscreen(let recorder):
             recorder.recordShown(.autocompletePopup)
         }
+    }
+
+    /// The list fills the panel's surface inside the padding, its one column as wide as the list.
+    private func layOutList() {
+        let bounds = surface.bounds
+        list.frame = bounds.insetBy(dx: 0, dy: min(SuggestionPlacement.padding, bounds.height / 2))
+        table.sizeLastColumnToFit()
     }
 
     /// Highlights the row at `index`.
