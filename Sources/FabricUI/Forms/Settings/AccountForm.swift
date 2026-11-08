@@ -588,9 +588,14 @@ private struct StatusFieldRow: View {
 /// the server's own stage then asks), New Password with the strength help, Verify Password,
 /// "Sign out of your other devices" (off by default), Cancel and Continue, enabled once the fields are filled and New
 /// and Verify match; then "Your password was changed." and Done.
-private struct ChangePasswordSheet: View {
+package struct ChangePasswordSheet: View {
     /// The form.
     let model: AccountFormModel
+
+    /// The sheet over `model`.
+    package init(model: AccountFormModel) {
+        self.model = model
+    }
     /// Current Password.
     @State private var current = ""
     /// New Password.
@@ -601,7 +606,7 @@ private struct ChangePasswordSheet: View {
     @State private var signOutOthers = false
 
     /// The sheet.
-    var body: some View {
+    package var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
         let sending = state == .sending
         PrefsSheet(AccountFormCopy.changePasswordTitle) {

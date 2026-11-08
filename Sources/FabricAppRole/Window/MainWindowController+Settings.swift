@@ -50,7 +50,7 @@ extension MainWindowController {
     /// signs the account out of this Mac (or removes the guest) through the process; a departure that could not start
     /// says so on the Settings window (3.24.2, 3.22.11). Sign Out… first reads from the account's store the message keys
     /// the sign-out loses, which the question names (EI 1.11): the wipe deletes every key this Mac holds.
-    func askToLeave(_ account: AccountKey, guest: Bool) {
+    package func askToLeave(_ account: AccountKey, guest: Bool) {
         guard let process = processParts else {
             return
         }
@@ -59,7 +59,7 @@ extension MainWindowController {
                 return
             }
         }
-        let user = signedInAccounts.first { $0.key == account }?.userId.rawValue ?? account.rawValue
+        let user = (signedInAccounts.first { $0.key == account }?.userId ?? settings?.model.accounts.first { $0.key == account }?.userId)?.rawValue ?? account.rawValue
         guard !guest else {
             ask(AppCopy.removeGuestQuestion, toLeave: account, guest: true, user: user, process: process)
             return

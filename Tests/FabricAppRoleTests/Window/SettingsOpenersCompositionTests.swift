@@ -276,6 +276,35 @@ struct SettingsOpenersCompositionTests {
         #expect(asked == Array(repeating: AppCopy.signOutQuestion(open.account.userId.rawValue, risk: risk), count: 2))
     }
 
+    /// Signing out the second account (Ben) asks about Ben's own keys, never the shown account's: with no session of
+    /// Ben's open, the question says Fabric couldn't check Ben's keys, although the shown account's store answers that
+    /// it holds none; and it names Ben by the user ID the Settings rows know.
+    @Test func signingOutAnotherAccountAsksAboutThatAccountsKeys() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
+        let calls = SettingsCalls()
+        open.window.processParts = Self.parts(parts, listing: listing, leaveAccount: { key, _ in
+            calls.left.append(key.rawValue)
+            return true
+        })
+        open.window.openSettings(.account(open.account.key, tab: .accountInformation))
+        let model = try #require(open.window.settings?.model)
+        await open.scene.settle { model.accounts.count == 2 }
+        let shownRisk = try #require(await SignOutRisk.read(from: open.session.surface.readers))
+        open.scene.prompts.confirmation = .confirmed
+
+        // Act
+        open.window.askToLeave(Self.ben, guest: false)
+        await open.commandsSettled()
+        let asked = open.scene.prompts.confirmations
+        await open.close()
+
+        // Assert
+        #expect(asked == [AppCopy.signOutQuestion("@ben:fabric.test", risk: nil)])
+        #expect(asked != [AppCopy.signOutQuestion("@ben:fabric.test", risk: shownRisk)])
+        #expect(calls.left == [Self.ben.rawValue])
+    }
+
     /// Two clicks on Sign Out… before the question shows (the keys at risk are read from the store between the click
     /// and the question) ask once and sign out once; once that departure has run, Sign Out… asks again.
     @Test func signOutClickedTwiceAsksOnce() async throws {
