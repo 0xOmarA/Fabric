@@ -13,17 +13,20 @@ extension OwnerParts {
     /// The owner's helpers: the watchdog, the stream freshness's following of the process's path (CR-W13-164) and of the
     /// coordinator's connectivity of the account's homeserver (CR-W13-169), the custody mirror (a lag inherited from the
     /// previous lease is written at once, then after every commit) and its state, the conditions, the credential store's
-    /// follow-ups, the refresh timer, the wakeup forwarders, the cross-process commit signal, and in the agent the
-    /// `app.lock` check at every commit.
+    /// follow-ups, the refresh timer, the announcement of the first segment of the lease and of every wake, the wakeup
+    /// forwarders, the cross-process commit signal, and in the agent the `app.lock` check at every commit.
     ///
-    /// Building the helpers takes their subscriptions: the commit follower's and the poster's to the feed, and the
-    /// refresh timer's to the lease's moments. The lease builds the helpers before its sync loop starts, and that loop's
-    /// first request asks the server not to wait (`timeout = 0`), so a subscription taken inside a helper's task could
-    /// miss the first commit. The timer would then never hear that the first segment committed, and would not refresh
-    /// the token at half its lifetime until a path change or a wake.
+    /// Building the helpers takes the subscriptions of every helper that follows a source which replays nothing: the
+    /// feed's for the commit follower, the poster, the custody mirror and the credential store, the lease's moments for
+    /// the refresh timer, the mirror's state for the custody, and the process's conditions and the account's credential
+    /// generations for the work conditions. The lease's first `/sync` asks the server not to wait (`timeout = 0`), so a
+    /// subscription taken inside a helper's task could miss the first commit or event of the lease. (The freshness's
+    /// path and connectivity followers and the sealing-key follower subscribe in their own tasks: each reads its
+    /// source's current value after subscribing, which loses nothing.) The lease builds the helpers before it starts
+    /// its sync loop, which takes the returned `built` and cannot be made without it.
     func helpers(
         teardown: @escaping @Sendable (TeardownRequest) -> Void, requested: @escaping @Sendable () -> TeardownRequest?
-    ) -> [@Sendable () async -> Void] {
+    ) -> LeaseHelpers {
         let owner = self
         let account = context.key
         let credentials = environment.credentials
@@ -31,16 +34,21 @@ extension OwnerParts {
         let poster = CommitSignalPoster(
             feed: feed, signals: environment.signals, account: account, clock: .continuous(of: environment.time))
         let commits = feed.subscribeToEveryCommit()
+        let mirrorCommits = feed.subscribeToEveryCommit()
+        let credentialCommits = feed.subscribeToEveryCommit()
+        let mirrorStates = mirror.stateChanges()
+        let processEvents = processConditions.subscribe()
+        let generations = credentials.generationChanges(account)
         var helpers: [@Sendable () async -> Void] = [
             { await owner.watchdog.watch() },
             { await owner.freshness.follow(owner.processConditions) },
             { await owner.freshness.follow(owner.environment.network.connectivity, of: owner.context.account.homeserver) },
-            { await owner.mirror.follow(owner.feed) },
+            { await owner.mirror.follow(mirrorCommits) },
             { await owner.mirror.commitObserved() },
-            { await owner.custody.followMirror() },
-            { await owner.conditions.follow(process: owner.processConditions) },
-            { await owner.conditions.follow(credentials.generationChanges(account)) },
-            { await credentials.follow(account, feed: owner.feed) },
+            { await owner.custody.followMirror(mirrorStates) },
+            { await owner.conditions.follow(processEvents) },
+            { await owner.conditions.follow(generations, of: account, in: credentials) },
+            { await credentials.follow(account, commits: credentialCommits) },
             { await credentials.follow(account, sealingKey: custodian.sealingKey(for: account)) },
             {
                 for await _ in owner.importTrigger.wakeups {
@@ -48,6 +56,7 @@ extension OwnerParts {
                 }
             },
             { await owner.followCommits(commits, teardown: teardown) },
+            { await owner.firstSegments.run() },
             { await poster.run() },
         ]
         if case .agent(let store, _) = crashLoop {
@@ -58,14 +67,15 @@ extension OwnerParts {
             let moments = refreshMoments.subscribe()
             helpers.append { await timer.run(moments) }
         }
-        return helpers
+        return LeaseHelpers(tasks: helpers, built: HelpersBuilt())
     }
 
-    /// Follows commits for the lease: every commit wakes the drain; the first committed final segment is a refresh
-    /// moment and clears the agent's crash-loop count; in the agent a UI role holding `app.lock` at a commit boundary
-    /// is handled like `yieldRequested` (backbone 3.3: a lost signal costs at most the response in flight), unless the
-    /// environment's owner never yields at its boundaries (the test host that ignores yields). `subscription` is the
-    /// feed's subscription to every commit, taken when the helpers were built.
+    /// Follows commits for the lease: every commit wakes the drain; the first committed final segment clears the agent's
+    /// crash-loop count; in the agent a UI role holding `app.lock` at a commit boundary is handled like `yieldRequested`
+    /// (backbone 3.3: a lost signal costs at most the response in flight), unless the environment's owner never yields
+    /// at its boundaries (the test host that ignores yields). `subscription` is the feed's subscription to every commit,
+    /// taken when the helpers were built. The refresh timer hears of the first segment of the lease and of every wake
+    /// from `firstSegments`, not from here.
     func followCommits(_ subscription: ChangeSubscription, teardown: @escaping @Sendable (TeardownRequest) -> Void) async {
         var firstSegment = FirstSegment.awaiting
         for await _ in subscription.wakeups {
@@ -73,7 +83,6 @@ extension OwnerParts {
             drainWakeups.publish(())
             if case .awaiting = firstSegment, records.contains(where: Self.isFinalSegment) {
                 firstSegment = .committed
-                refreshMoments.publish(.firstSegmentCommitted)
                 await crashLoop.finalSegmentCommitted(context.key)
             }
             if case .agent = context.role.behaviour, case .atBoundaries = environment.boundaryYield,
@@ -125,11 +134,26 @@ extension OwnerParts {
             refreshMoments.publish(.pathChanged)
         case .didWake:
             reconciler.wake(.wake)
-            refreshMoments.publish(.didWake)
+            firstSegments.woke()
         case .willSleep:
             refreshMoments.publish(.willSleep)
         case .sessionActive, .sessionInactive, .displaysAsleep, .displaysAwake:
             break
         }
     }
+}
+
+/// A lease's helper tasks, built with every subscription they follow, and the proof that they were built.
+struct LeaseHelpers: Sendable {
+    /// The tasks, which the lease runs until it stops them.
+    let tasks: [@Sendable () async -> Void]
+    /// What the sync loop takes (`OwnerParts.syncLoop(_:after:)`).
+    let built: HelpersBuilt
+}
+
+/// Proof that a lease built its helpers, so their subscriptions exist: only `OwnerParts.helpers(teardown:requested:)`
+/// makes one, and the sync loop cannot be made without one, so the lease cannot start its loop first.
+struct HelpersBuilt: Sendable {
+    /// Made by `helpers(teardown:requested:)` only.
+    fileprivate init() {}
 }

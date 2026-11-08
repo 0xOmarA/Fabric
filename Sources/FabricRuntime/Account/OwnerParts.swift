@@ -58,6 +58,9 @@ struct OwnerParts: Sendable {
     let drainWakeups: TrackedFanOut<Void>
     /// The proactive refresh timer's moments.
     let refreshMoments: TrackedFanOut<RefreshMoment>
+    /// The watch that announces the first sync segment of the lease and of every wake into `refreshMoments`; its first
+    /// wait starts when the lease is built, before any sync request.
+    let firstSegments: FirstSegmentWatch
     /// The intent engine's conditions.
     let conditions: AccountWorkConditions
     /// The process's path and wakes.
@@ -146,6 +149,7 @@ struct OwnerParts: Sendable {
         case .absent: await environment.credentials.attach(context.key, readers: readers, route: .nonOwner(PassiveRefreshRequests()))
         }
         let trigger = ImportTrigger()
+        let moments = TrackedFanOut<RefreshMoment>(buffering: .bufferingNewest(64))
         await environment.network.control.ownershipAcquired()
         let ephemeral = environment.ephemeral.relay(for: context.key).beginLease()
         let presenceReads: PresenceReadStanding =
@@ -170,7 +174,8 @@ struct OwnerParts: Sendable {
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
                 context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: TrackedFanOut(buffering: .bufferingNewest(1)),
-            drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), refreshMoments: TrackedFanOut(buffering: .bufferingNewest(64)),
+            drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), refreshMoments: moments,
+            firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
             conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
             processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads)
     }
@@ -263,8 +268,10 @@ struct OwnerParts: Sendable {
         }
     }
 
-    /// The sync loop of one supervised run.
-    func syncLoop(_ liveness: LivenessReporter) -> SyncLoop {
+    /// The sync loop of one supervised run. It takes the proof that the lease built its helpers, which only
+    /// `helpers(teardown:requested:)` hands out, so the lease cannot start the loop first: the loop's first request asks
+    /// the server not to wait, and every subscription a helper follows must exist before that request's commit.
+    func syncLoop(_ liveness: LivenessReporter, after _: HelpersBuilt) -> SyncLoop {
         SyncLoop(parts: { liveness in syncParts(liveness) }, stop: stop, stops: stops)
     }
 

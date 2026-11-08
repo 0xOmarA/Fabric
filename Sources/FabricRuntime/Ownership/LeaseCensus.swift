@@ -112,7 +112,8 @@ extension AccountRuntime {
             CensusComponent("ledgerDeadlines", owner.ledgerDeadlines), CensusComponent("verificationDeadlines", owner.verificationDeadlines),
             CensusComponent("importer", owner.importer), CensusComponent("importTrigger", owner.importTrigger),
             CensusComponent("importWakeups", owner.importWakeups), CensusComponent("drainWakeups", owner.drainWakeups),
-            CensusComponent("refreshMoments", owner.refreshMoments), CensusComponent("workConditions", owner.conditions),
+            CensusComponent("refreshMoments", owner.refreshMoments), CensusComponent("firstSegments", owner.firstSegments),
+            CensusComponent("workConditions", owner.conditions),
         ]
         if case .running(let refresher) = owner.refresher {
             components.append(CensusComponent("tokenRefresher", refresher))
