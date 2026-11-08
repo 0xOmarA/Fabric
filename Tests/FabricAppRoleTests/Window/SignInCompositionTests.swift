@@ -22,7 +22,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SignInCompositionTests {
-    /// A Mac with no account launches to the sign-in page over the whole window; a password sign-in creates the account,
+    /// A Mac with no account launches to the sign-in page over the window's whole content with the toolbar hidden, as
+    /// Slack shows its sign-in page; a password sign-in creates the account,
     /// whose store custody finds usable and whose creation transaction seeded the bootstrap checklist, and the window
     /// shows its room list and its toolbar in place of the page.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
@@ -35,6 +36,9 @@ struct SignInCompositionTests {
         await scene.milestones.waitFor("runtimeStarted")
         let signIn = try #require(composition.signIn)
         let formShown = composition.window?.signInPage === signIn.controller
+        let shell = try #require(composition.window?.shell.view)
+        let pageOver = (inShell: shell.subviews.contains { $0 === signIn.controller.view }, frame: signIn.controller.view.frame, last: shell.subviews.last)
+        let toolbarOverPage = composition.window?.toolbar.state
 
         // Act
         signIn.model.submitServer(Self.server)
@@ -53,6 +57,9 @@ struct SignInCompositionTests {
 
         // Assert
         #expect(formShown)
+        #expect(pageOver.inShell && pageOver.last === signIn.controller.view, "the page is not over the window's content")
+        #expect(pageOver.frame == shell.bounds, "the page covers \(pageOver.frame) of \(shell.bounds)")
+        #expect(toolbarOverPage.map { if case .hidden = $0 { true } else { false } } == true, "the toolbar shows over the sign-in page")
         #expect(pageAfterSignIn == nil, "the sign-in page stayed over the account's window")
         #expect(toolbarAfterSignIn.map { if case .hidden = $0 { false } else { true } } == true, "the toolbar stayed hidden")
         #expect(Self.isChoosing(methods), "\(methods)")

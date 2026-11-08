@@ -592,7 +592,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsNavAccount: .role(.fixed(.bodyText))
         case .prefsNavAccountDetail: .role(.fixed(.metaText))
         case .setupTitle: .role(.fixed(.bodyText))
-        case .setupBody: .role(.fixed(.metaText))
+        case .setupBody: .role(.fixed(.signInSecondaryText))
         case .sasEmoji: .inherent
         case .sasEmojiName: .role(.fixed(.metaText))
         case .sasNumber: .role(.fixed(.bodyText))

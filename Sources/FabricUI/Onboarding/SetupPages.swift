@@ -99,7 +99,8 @@ nonisolated package enum SetupPages {
 
     // MARK: Step 1
 
-    /// Step 1 (3.22.4): the app icon, the server field and Continue; busy while discovery runs.
+    /// Step 1 (3.22.4): the app icon, the server field and Continue, which, as Slack's sign-in button, stays pressable
+    /// over an empty field (an empty entry gets its notice); busy while discovery runs.
     static func serverPage(context: SetupContext, notice: SetupNotice?, busy: Bool = false) -> SetupPage {
         var parts: [SetupPart] = [.field(SetupField(.server, placeholder: SetupCopy.serverPlaceholder))]
         if let notice {
@@ -109,7 +110,7 @@ nonisolated package enum SetupPages {
             busy
             ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel)
             : context.openedByAddAccount ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel) : nil
-        let continues = SetupFooterButton(SetupCopy.continueButton, action: .submitServer, isEnabled: !busy && context.holdsText(.server))
+        let continues = SetupFooterButton(SetupCopy.continueButton, action: .submitServer, isEnabled: !busy)
         return SetupPage(
             header: .appIcon, title: SetupCopy.signInTitle, body: .plain(SetupCopy.serverBody), parts: parts,
             footer: SetupFooter(leading: leading, trailing: continues), isBusy: busy)

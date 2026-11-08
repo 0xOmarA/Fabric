@@ -38,8 +38,8 @@ struct SignInReplicaRenders {
 
         // Assert
         #expect(render.focused == .focused, "the server field's box draws \(render.focused)")
-        #expect(render.primary == CGRect(x: 100, y: render.field.maxY + 20, width: 400, height: 44))
-        #expect(render.field.width == 400 && render.field.height == 44)
+        #expect(render.primary == CGRect(x: 100, y: render.field.maxY + 19, width: 400, height: 44))
+        #expect(render.field.width == 400 && render.field.height == 46)
         #expect(render.sideBySide.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? true)
     }
 
@@ -56,8 +56,10 @@ struct SignInReplicaRenders {
             values: [.server: "example.org"], into: folder)
 
         // Assert
-        #expect(render.primary.minY > render.field.maxY)
-        #expect(render.field.width == 400)
+        let note = try #require(render.callout)
+        #expect(note.minY - render.field.maxY == 20, "the note sits \(note.minY - render.field.maxY) pt under the field")
+        #expect(render.primary.minY - note.maxY == 18, "the note sits \(render.primary.minY - note.maxY) pt over Continue")
+        #expect(note.width == 400 && render.field.width == 400)
     }
 
     /// `preferences/072`: the method page with the password and two providers.
@@ -113,6 +115,7 @@ struct SignInReplicaRenders {
         let replica = SignInReplica(
             output: output, sideBySide: sideBySide, field: fieldBox?.boxFrame ?? .zero, focused: fieldBox?.look ?? .rest,
             primary: view.trailingButton?.frame ?? .zero,
+            callout: view.column.subviews.lazy.compactMap { $0 as? SetupCalloutPlate }.first.map { $0.convert($0.plateRect, to: view.column) },
             methods: view.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.frame).sorted { $0.minY < $1.minY })
         window.close()
         return replica
@@ -131,6 +134,8 @@ struct SignInReplica {
     let focused: SetupFieldBox.Look
     /// The primary.
     let primary: CGRect
+    /// The callout's plate, under its pointer, when the page has one.
+    let callout: CGRect?
     /// The provider buttons, top to bottom.
     let methods: [CGRect]
 }

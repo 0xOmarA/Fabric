@@ -1294,7 +1294,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsNavAccount` (an account row's display name) | 15 semibold, one line, line height 19.5 | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `prefsNavAccountDetail` (an account row's user ID, or "Guest") | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
-| `setupBody` | 18 regular, line height 26, centred | no | `metaText` | revision 2 [S22]; Slack's sign-in lead (`states/002`) |
+| `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
 | `sasEmojiName` | 11 regular, one line | no | `metaText` | revision 2 |
 | `sasNumber` | 28 semibold, rounded | no | `bodyText` | [Dir 11.4] |
@@ -1918,7 +1918,10 @@ exemption for code.
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
 | `primaryGreen` | #007A5A | #007A5A | #006249 | #006249 | glass as `bezelColor` with `tintProminence = .primary`; card | white glyph 5.34 m, IC 7.39 | C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it |
-| `signInPrimary` | #611F69 | #611F69 | #4A154B | #4A154B | the sign-in window's `cardBackground` | `onPrimary` L 11.0, D 11.0, L IC 14.0, D IC 14.0 | 3.22 and 3.23: the sign-in and first-run pages' primary, Slack's aubergine sign-in button (`states/002`, gallery `02-desktop-onboarding/01`) |
+| `signInPrimary` | #4A154B | #611F69 | #3F0E40 | #4A154B | the sign-in window's `cardBackground` | `onPrimary` L 14.0, D 11.0, L IC 15.6, D IC 14.0 | 3.22 and 3.23: the sign-in and first-run pages' primary, Slack's aubergine sign-in button (`states/001`: #4A154B) |
+| `signInPrimaryDisabled` | #DDDDDD | white 16%, renders #3F4145 | #C8C8C8 | white 20% | the sign-in window's `cardBackground` | `signInSecondaryText` L 7.30, D 6.75, L IC 8.51, D IC 6.98 | 3.22 and 3.23: the primary while it cannot be pressed, Slack's disabled button (gallery `02-desktop-onboarding/04`: #DDDDDD under a dark title) |
+| `signInSecondaryText` | #454245 | #D1D2D3 | #2C2A2C | #E3E4E5 | card, `signInPrimaryDisabled` | L 9.91, D 11.2, L IC 14.2 | 3.22 and 3.23: the pages' lead (`setupBody`) and the disabled primary's title, Slack's sign-in lead (`states/002`, `states/004`: #454245) |
+| `signInNoteFill` | #FAEBBE | #F2B634 12%, renders #342F23 | #F7E1A1 | #F2B634 16% | card | `bodyText` L 14.5, D 8.80; `link` L 5.24, D 4.68, L IC 6.59, D IC 5.85 | 3.22's callout, Slack's yellow note under its email field (gallery `02-desktop-onboarding/01`: #FAEBBE) |
 | `destructive` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, menu glass | 4.5:1. L 6.16; D 6.00, menu glass 4.61 m; menus L 5.75, L IC 7.21, D IC 6.47 | red titles: C38, C65 destructive menu items |
 | `destructiveFill` | #BE1E2B | #C4363B | #A3121F | #B0141F | card | `onPrimary` L 6.16, D 5.33, L IC 7.88, D IC 7.08 | C67 destructive button (new role, 2.6.15) |
 | `failure` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover` | 4.5:1. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | C40, C48; 2.2 `failureLine`; C28 and C31 audit against it |
@@ -14098,10 +14101,11 @@ logos.
   in dark), under the transparent title bar. The window draws no field: only main windows do (2.9.4). The page, its
   fields, method buttons, notices and footer are content (2.9.3), so nothing in the window is glass; the system draws
   the window's frame and the sheets and menus that open from it.
-- Column: 360 pt wide, centred horizontally. It is centred vertically in the space between the title bar and the
-  footer (equal flexible space above the header and below the last control), never pinned to the top, with at least 24
-  pt above and below. When a page is taller than that space (the fullest method page), the column scrolls in an
-  `NSScrollView` with the system's overlay scroller, and the footer stays.
+- Column: 400 pt wide, centred horizontally, running down from the page's top as Slack's sign-in pages do
+  (`states/001`, gallery `02-desktop-onboarding/01`): the header, Slack's brand mark, centred 38 pt under the page's
+  top, the title's line 90 pt down (its capitals about 95 pt down), the rest under it, with at least 32 pt under the
+  last control. When a page is taller than the window (the fullest method page in the main window at its least size),
+  the column scrolls in an `NSScrollView` with the system's overlay scroller, and the page opens at its top.
 - Footer: a 1 pt `hairline` across the window, then a 64 pt bar on `cardBackground`, as Slack's modal footer places
   Back and the primary (`states/026`). The leading button sits 20 pt from the leading edge, the trailing one 20 pt
   from the trailing edge, at least 96 pt wide. They are [C67]'s sheet buttons, drawn by Fabric on borderless
@@ -14125,18 +14129,19 @@ glass view or glass bezel in the sign-in window, the footer's buttons included);
 Every page of the window, the stage pages of registration and the reset pages are built from these parts, top to
 bottom, each present only where its page says.
 
-- Header. Step 1: the app icon at 64 pt (`NSApp.applicationIconImage`). Every later page that concerns a server: that
-  server's tile, the rail's account tile ([C31], 3.19) scaled from 36 to 48 pt (radius 13, the initial 25 pt
-  Heavy), so the page names the server the way the rail will (`states/009`). First-run pages: their symbol (3.23). 16
-  pt under the header: the title.
+- Header, at the size of Slack's brand mark (`states/001`: 30 pt tall). Step 1: the app icon at 36 pt
+  (`NSApp.applicationIconImage`; its tile, inside the icon's margin, 30 pt). Every later page that concerns a server:
+  that server's tile, the rail's account tile ([C31], 3.19) at 30 pt (radius and Heavy initial scaled from the 48 pt
+  tile's 13 and 25 pt), so the page names the server the way the rail will (`states/009`). First-run pages: their
+  symbol at 28 pt, or the 32 pt avatar (3.23).
 - Title: `setupTitle` (26 pt Bold, `labelColor`), centred, at most two lines.
 - Body: 8 pt under the title, `setupBody` (13 pt Regular, `metaText`), centred, at most three lines. A server name, an
   address or a number the user typed that the body names is Semibold `labelColor` ("Enter the code sent to **+44 7700
   900123**."), as Slack bolds the address on its pages (`states/001`).
 - Controls start 24 pt under the body.
-- Text field: the system's `NSTextField` (`NSSecureTextField` for passwords) at `.controlSize(.extraLarge)` (36 pt),
-  the column's width, with the system's bezel, font and focus ring, which reads as Slack's bordered field with its
-  blue focus halo (`states/002`). The placeholder is the field's label and its accessibility label, as on Slack's and
+- Text field: a borderless `NSTextField` (`NSSecureTextField` for passwords) in Slack's bordered box (`states/002`
+  at 2x: edge rows 326 and 417, so 46 pt), the column's width, radius 12, a 1 pt `controlEdge`; being edited, a `link`
+  edge with a 4 pt halo of it at 30 percent; under a refusal of what was typed into it, both in `inputError`. The placeholder is the field's label and its accessibility label, as on Slack's and
   Apple's sign-in pages. Fields are 12 pt apart.
 - Region pop-up: an `NSPopUpButton` at `.controlSize(.extraLarge)`, the column's width, showing the region's name with
   its calling code ("United Kingdom (+44)"); the menu is the system's.
@@ -14153,8 +14158,10 @@ bottom, each present only where its page says.
 - Notice slot: 12 pt under the field or method it concerns, the column's width, holding at most one of: a status line
   (a 12 pt spinning `NSProgressIndicator`, 6 pt, then 13 pt Regular `metaText`, such as "Looking up example.org…"); a
   refusal of input (the outline `exclamationmark.triangle` at 13 pt and the sentence in 13 pt Regular, both
-  `inputError`); a weather line (3.21.1); or an inline callout (a compact [C37]: the warning kind, 8 pt radius, 12 pt
-  padding, a 16 pt glyph, the sentence in `bannerText`, its buttons as [C37]'s push buttons on a row under it). A new
+  `inputError`); a weather line (3.21.1); or the callout, Slack's yellow note (gallery `02-desktop-onboarding/01`): `signInNoteFill`,
+  radius 4, a 20 × 10 pt pointer on its top edge 36 pt in, pointing up at the field, 20 pt under the field and 18 pt
+  over Continue, the sentence in 15 pt `bodyText` and its links in 15 pt `link` on the next line, both starting 16 pt
+  in. A new
   notice replaces the old one.
 - Busy state: while a request the page sent is running, the page's inputs and method buttons are disabled (a temporary
   state), the notice slot shows its status line, the footer's primary is disabled, and the leading button reads
@@ -14183,8 +14190,9 @@ the states 3.22.13 lists as refusals of input).
 #### 3.22.4 Step 1: the server
 
 - Header: the app icon. Title "Sign in to Matrix". Body "Use your Matrix ID, or the address of your server." One text
-  field, placeholder "@you:example.org or example.org", `.textContentType(.username)`. Footer: Continue, enabled when
-  the field holds text other than spaces. Step 1 never offers account creation, because the server is not known yet.
+  field, placeholder "@you:example.org or example.org", `.textContentType(.username)`. Continue under it stays
+  pressable over an empty field, as Slack's sign-in button does (`states/001`, `states/002`); pressing it there looks
+  nothing up and shows "Enter a server name, a Matrix ID or an address." in the notice slot. Step 1 never offers account creation, because the server is not known yet.
 - Continue sends discovery: the notice slot shows "Looking up example.org…" with the spinner, and the page stays until
   the method page can be drawn complete (the probes of 3.22.5 included).
 - `confirmingServer`: an inline callout in the notice slot with its sentence and Use Anyway and Change; an insecure

@@ -31,6 +31,8 @@ enum SetupRowKind: Equatable {
     case line
     /// The notice slot.
     case notice
+    /// The callout, Slack's yellow note, with its pointer up at the field.
+    case callout
     /// The device grant's QR code.
     case qrCode
     /// The device grant's code.
@@ -47,7 +49,7 @@ enum SetupRowKind: Equatable {
     case leading
 
     /// The space above a row of this kind under a row of `previous`, measured on Slack's sign-in page (`states/002` at
-    /// 2x): 20 pt from a field to the primary, 16 pt between stacked fields and between provider buttons, the "OR"
+    /// 2x): 19 pt from a field's 46 pt box to the primary, 20 pt from a link, 16 pt between stacked fields and between provider buttons, the "OR"
     /// divider's hairline 31 pt under the primary and 35 pt over the first provider.
     func gap(after previous: SetupRowKind?) -> CGFloat {
         switch (previous, self) {
@@ -58,6 +60,9 @@ enum SetupRowKind: Equatable {
         case (.title, .spinner), (.body, .spinner): 24
         case (.title, .centredLink), (.body, .centredLink): 16
         case (.body, .field): 34
+        case (.field, .callout): 20 - SetupCalloutPlate.pointerHeight
+        case (.callout, .primary): 18
+        case (.field, .primary): 19
         case (.title, _), (.body, _), (.kicker, _): 32
         case (.field, .popUp): 12
         case (_, .trailingLink): 8
@@ -173,12 +178,18 @@ struct SetupRowBuilder {
             rows[index].gap = rows[index].kind.gap(after: previous)
             previous = rows[index].kind
         }
+        if rows.count > 1, rows[0].kind == .header {
+            let headerBottom = (SetupPageView.headerCentre - rows[0].height / 2).rounded() + rows[0].height
+            rows[1].gap = max(rows[1].gap, SetupPageView.titleTop - headerBottom)
+        }
         return rows
     }
 
     // MARK: Header and text
 
-    /// The header: the app icon, the server's tile, a symbol, the success mark or the avatar, centred.
+    /// The header, Slack's brand mark at the page's top (`states/001`: 30 pt tall, centred 38 pt down): the app icon at
+    /// 36 pt (its tile, inside the icon's margin, 30 pt), the server's 30 pt tile, a symbol, the success mark or the 32 pt
+    /// avatar, centred.
     private var header: SetupRow {
         let view: NSView
         let side: CGFloat
@@ -188,10 +199,10 @@ struct SetupRowBuilder {
             image.image = appIcon
             image.imageScaling = .scaleProportionallyUpOrDown
             view = image
-            side = 64
+            side = 36
         case .serverTile(let server):
-            view = SetupTileView(server: server, side: 48)
-            side = 48
+            view = SetupTileView(server: server, side: SetupTileView.headerSide)
+            side = SetupTileView.headerSide
         case .symbol(let name):
             let image = NSImageView()
             image.image = SetupText.headerSymbol(name, colour: FabricColor.color(.accent))
@@ -206,10 +217,10 @@ struct SetupRowBuilder {
             view = image
             side = SetupText.headerSymbolSide
         case .avatar(let user, _):
-            let avatar = AvatarView(side: 64, surface: .card, contrast: contrast)
+            let avatar = AvatarView(side: 32, surface: .card, contrast: contrast)
             avatar.show(.defaultAvatar(userID: user))
             view = avatar
-            side = 64
+            side = 32
         }
         view.setAccessibilityElement(page.header.isNamed)
         if case .serverTile(let server) = page.header {

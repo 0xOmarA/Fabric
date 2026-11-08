@@ -1,12 +1,14 @@
 package import AppKit
 internal import FabricMedia
 
-/// The sign-in and setup page (DESIGN 3.22.1, 3.22.2), drawn as Slack's sign-in page (`states/002`, gallery
+/// The sign-in and setup page (DESIGN 3.22.1, 3.22.2), drawn as Slack's sign-in page (`states/001`, `states/002`, gallery
 /// `02-desktop-onboarding/01`): one `cardBackground` page under the transparent title bar with a 400 pt column centred
-/// in it, its title free to run 600 pt wide as Slack's headline does. The page's primary is the aubergine button under
+/// across it and running down from the top as Slack's does, its header centred 38 pt from the page's top as Slack's
+/// brand mark, its title free to run 600 pt wide as Slack's headline does. The page's primary is the aubergine button under
 /// its fields, the window's default button, and its leading button (Back, Cancel, Skip for Now) is Slack's quiet text
 /// button at the column's foot, which Escape presses; there is no footer bar. It draws exactly what its `SetupPage`
-/// holds; the column scrolls only when the page is taller than its space. Nothing in it is glass. The main window shows
+/// holds; the column scrolls only when the page is taller than the window, and then opens at its top. Nothing in it is
+/// glass. The main window shows
 /// the page over its whole content while no account is signed in; a narrower page keeps 20 pt beside the column.
 ///
 /// A page change keeps the text fields and the region pop-up the window made: the one being edited stays in the window
@@ -33,7 +35,12 @@ package final class SetupPageView: NSView {
     package static let columnWidth: CGFloat = 400
     /// The widest the title runs: Slack's headline overhangs the column.
     package static let titleWidth: CGFloat = 600
-    /// The least space above and below the column.
+    /// Where the header's centre sits under the page's top: Slack's brand mark (`states/001`: rows 24 to 53 at 1x).
+    package static let headerCentre: CGFloat = 38
+    /// Where the title's line starts under the page's top, so its capitals start 95 pt down as Slack's headline does
+    /// (`states/001`, gallery `02-desktop-onboarding/01`).
+    package static let titleTop: CGFloat = 90
+    /// The least space under the column's last row.
     package static let columnMargin: CGFloat = 32
     /// The least space beside the column on a page narrower than the column and these margins.
     package static let sideMargin: CGFloat = 20
@@ -54,9 +61,12 @@ package final class SetupPageView: NSView {
     }
     /// The display options' motion: under Reduce Motion a refused field does not shake.
     package var motion: MotionSetting = DisplayOptions.reading(NSWorkspace.shared).motion
+    /// Whether Keyboard Navigation (System Settings > Keyboard) is on, read when Tab moves: with it off, Tab stops only at
+    /// the page's text fields.
+    package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
     /// The app icon step 1 shows.
     private let appIcon: NSImage?
-    /// The column's views, centred or in the scroll view.
+    /// The column's views, on the page or in the scroll view.
     package let column = SetupColumnView()
     /// The scroll view, present only while the page overflows its space.
     private(set) var scrollView: NSScrollView?
@@ -86,6 +96,9 @@ package final class SetupPageView: NSView {
     private var targets: [ClosureButtonTarget] = []
     /// Whether the column is the scroll view's document rather than a subview of the page.
     private var columnScrolls = false
+    /// Whether the next layout scrolls an overflowing page to its top: the column just moved into the scroll view, or a
+    /// page with another title is shown.
+    private var scrollsToTop = false
     /// Whether the next layout moves focus to the page's first empty field or method button: a page with another
     /// title is shown, or the page is new.
     private var focusesPage = true
@@ -136,6 +149,7 @@ package final class SetupPageView: NSView {
         }
         if page.title != shown.title {
             focusesPage = true
+            scrollsToTop = true
             returnsFocus = false
         } else if !page.isBusy, shown.isBusy || (page.refusedField != nil && page.notice != shown.notice) {
             returnsFocus = true
@@ -254,7 +268,8 @@ package final class SetupPageView: NSView {
     /// so Tab moves between the text fields only (3.22.5).
     @discardableResult
     package func moveFocus(from control: NSView, forward: Bool) -> Bool {
-        let order = keyViewOrder.filter { $0 === control || Self.takesTab($0) }
+        let buttons = keyboardNavigation()
+        let order = keyViewOrder.filter { $0 === control || Self.takesTab($0, buttons: buttons) }
         guard let window = hostWindow, let index = order.firstIndex(where: { $0 === control }), order.count > 1 else {
             return false
         }
@@ -262,16 +277,16 @@ package final class SetupPageView: NSView {
         return window.makeFirstResponder(next)
     }
 
-    /// Whether Tab stops at `view`: an enabled, shown text field, or another control that can become key (a button
-    /// only while Keyboard Navigation is on).
-    private static func takesTab(_ view: NSView) -> Bool {
+    /// Whether Tab stops at `view`: an enabled, shown, editable text field, or, when `buttons` says Keyboard Navigation is
+    /// on, another enabled, shown control that accepts the focus.
+    private static func takesTab(_ view: NSView, buttons: Bool) -> Bool {
         guard !view.isHiddenOrHasHiddenAncestor, (view as? NSControl)?.isEnabled != false else {
             return false
         }
         if let field = view as? NSTextField {
             return field.isEditable
         }
-        return view.canBecomeKeyView
+        return buttons && view.acceptsFirstResponder
     }
 
     /// Tab and Shift-Tab on a button of the page move to the next or previous control of the page; other keys go on.
@@ -411,14 +426,19 @@ package final class SetupPageView: NSView {
 
     // MARK: Layout
 
-    /// The space under the title bar.
-    private var columnSpace: CGRect {
-        CGRect(x: 0, y: Self.titleBarHeight, width: bounds.width, height: bounds.height - Self.titleBarHeight)
-    }
-
     /// The column's height: its rows and the gaps between them.
     var columnHeight: CGFloat {
         rows.reduce(0) { $0 + $1.gap + $1.height }
+    }
+
+    /// Where the column's first row, the header, starts: its centre `headerCentre` under the page's top.
+    var columnTop: CGFloat {
+        (Self.headerCentre - (rows.first?.height ?? 0) / 2).rounded()
+    }
+
+    /// The height the column needs from the page's top: its top, its rows and the margin under them.
+    var neededHeight: CGFloat {
+        columnTop + columnHeight + Self.columnMargin
     }
 
     /// The column's width at the page's width: 400 pt, or the page's width less 20 pt on each side when that is less.
@@ -431,31 +451,34 @@ package final class SetupPageView: NSView {
         min(Self.titleWidth, max(0, bounds.width - 2 * Self.sideMargin))
     }
 
-    /// Frames the column, centring it vertically or scrolling it when it overflows; rebuilds the rows first when the
-    /// page's width changed the column's.
+    /// Frames the column from the page's top, in the scroll view when it overflows the page, which then opens at its top;
+    /// rebuilds the rows first when the page's width changed the column's.
     override package func layout() {
         super.layout()
         if fittedColumnWidth != rowWidth || fittedTitleWidth != builtTitleWidth {
             rebuild(marksLayout: false)
         }
-        let space = columnSpace
-        let height = columnHeight
-        let overflows = height + 2 * Self.columnMargin > space.height
+        let needed = neededHeight
+        let overflows = needed > bounds.height
         if overflows != columnScrolls {
             let editing = editingField()
             moveColumn(scrolling: overflows)
+            scrollsToTop = overflows
             restoreEditing(editing)
         }
+        column.contentTop = columnTop
         if overflows, let scrollView {
-            scrollView.frame = space
-            column.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height + 2 * Self.columnMargin)
-            column.contentTop = Self.columnMargin
+            scrollView.frame = bounds
+            column.frame = CGRect(x: 0, y: 0, width: bounds.width, height: needed)
         } else {
-            column.contentTop = 0
-            column.frame = CGRect(x: 0, y: (space.minY + (space.height - height) / 2).rounded(), width: bounds.width, height: height)
+            column.frame = bounds
         }
         placeRows(originX: ((bounds.width - rowWidth) / 2).rounded())
         focusIfPending()
+        if scrollsToTop {
+            scrollsToTop = false
+            scrollToTop()
+        }
         returnFocusIfPending()
         updateLooks()
         shakeIfPending()
@@ -523,6 +546,16 @@ package final class SetupPageView: NSView {
         }
         focusesPage = false
         focusPage(in: hostWindow)
+        scrollToTop()
+    }
+
+    /// Scrolls an overflowing page to its top, where a page opens.
+    private func scrollToTop() {
+        guard let scrollView else {
+            return
+        }
+        scrollView.contentView.scroll(to: .zero)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
     /// Keeps the window the page goes into, for focus, and follows its first responder so the box being edited draws
@@ -598,9 +631,13 @@ package final class SetupPageView: NSView {
         }
     }
 
-    /// The scroll view of an overflowing page, with the system's overlay scroller and no background of its own.
+    /// The scroll view of an overflowing page, with the system's overlay scroller and no background of its own. It covers
+    /// the whole page and keeps no inset for the transparent title bar, so the column sits where it sits on a page that
+    /// does not scroll, its header under the title bar as Slack's brand mark.
     private func makeScrollView() -> NSScrollView {
         let scroll = NSScrollView()
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsetsZero
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = .overlay
@@ -649,7 +686,7 @@ extension SetupPageView: NSTextFieldDelegate {
 
 /// The column's container: top-down, transparent, as wide as the window so its rows centre in it.
 package final class SetupColumnView: NSView {
-    /// Where the first row starts: the margin inside the scroll view, zero when the column is centred.
+    /// Where the first row starts.
     var contentTop: CGFloat = 0
 
     /// Top-down coordinates.
@@ -682,6 +719,11 @@ package final class SetupLabel: NSTextField {
     /// Never in the key view loop.
     override package var acceptsFirstResponder: Bool {
         false
+    }
+
+    /// How far the cell draws the text in from the label's leading edge.
+    var textInset: CGFloat {
+        cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0
     }
 
     /// The width the label takes on one line.

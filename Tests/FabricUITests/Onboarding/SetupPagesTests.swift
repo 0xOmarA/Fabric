@@ -172,9 +172,10 @@ struct SetupPagesTests {
         #expect(accounts == [.passwordWeak(shortfall), .passwordsDiffer, .failed(.weakPassword)])
     }
 
-    /// The window's frames (3.22.1) with Slack's sign-in page in it (`states/002`): content 1280 × 800 pt, transparent
-    /// title bar, not resizable, zoom disabled, no footer bar; the 400 pt column centred horizontally and vertically
-    /// (within 1 pt) under the title bar, with no scroll view, the title free to run wider than the column; the primary
+    /// The window's frames (3.22.1) with Slack's sign-in page in it (`states/001`, `states/002`): content 1280 × 800 pt,
+    /// transparent title bar, not resizable, zoom disabled, no footer bar; the 400 pt column centred horizontally and
+    /// running down from the page's top as Slack's does, its header centred 38 pt down as Slack's brand mark and its
+    /// title's line starting 90 pt down, with no scroll view, the title free to run wider than the column; the primary
     /// the column's width and 44 pt tall, 20 pt under the password's Forgot Password? and above the "OR" divider, and
     /// Back centred at the column's foot; a page taller than its space scrolls.
     @Test func setupWindowGeometry() throws {
@@ -189,8 +190,8 @@ struct SetupPagesTests {
         let window = try #require(controller.window)
         let view = controller.pageView
         view.layoutSubtreeIfNeeded()
-        let space = 800 - SetupPageView.titleBarHeight
-        let fitted = (column: view.column.frame, scrolls: view.scrollView != nil, height: view.columnHeight)
+        let fitted = (column: view.column.frame, scrolls: view.scrollView != nil)
+        let header = try #require(view.column.subviews.first { $0 is SetupTileView }).frame
         let primary = try #require(view.trailingButton).frame
         let leading = try #require(view.leadingButton).frame
         let forgot = try #require(view.column.subviews.first { ($0 as? NSButton)?.title == SetupCopy.forgotPassword }).frame
@@ -209,10 +210,144 @@ struct SetupPagesTests {
         #expect(primary.maxY < divider.minY)
         #expect(abs(leading.midX - 640) <= 0.5)
         #expect(!fitted.scrolls)
-        #expect(abs((fitted.column.minY - SetupPageView.titleBarHeight) - (space - fitted.height) / 2) <= 1)
+        #expect(fitted.column.minY == 0)
+        #expect(header.midY == 38 && header.height == 30, "\(header)")
+        #expect(title.frame.minY == 90, "\(title.frame)")
         #expect(view.column.subviews.filter { $0 !== title }.map { ($0 as? SetupFieldBox)?.boxFrame ?? $0.frame }.allSatisfy { $0.minX >= 440 && $0.maxX <= 840 })
         #expect(title.frame.minX >= 340 && title.frame.maxX <= 940)
         #expect(tallController.pageView.scrollView != nil)
+    }
+
+    /// A field's box (3.22.2, 3.22.13) is Slack's 46 pt bordered box (`states/002`: edge rows 326 and 417 at 2x): at rest
+    /// its edge is `controlEdge` with no halo; being edited, Slack's blue `link` edge with a halo of it at 30 percent;
+    /// under a refusal of what was typed into it, the edge and the halo are `inputError`.
+    @Test func fieldBoxDrawsEachLookInItsColour() throws {
+        // Arrange
+        let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
+        let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
+        let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
+        let view = SetupPageView(page: refused, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        window.appearance = NSAppearance(named: .aqua)
+        let account = try #require(view.field(.account))
+
+        // Act
+        window.makeFirstResponder(account)
+        let password = try #require(view.box(of: .password))
+        let edited = try #require(view.box(of: .account))
+        let looks = (refused: password.look, edited: edited.look)
+        let refusedColours = (edge: password.edgeColour, halo: password.haloColour)
+        let editedColours = (edge: edited.edgeColour, halo: edited.haloColour)
+        window.makeFirstResponder(nil)
+        let rest = (look: edited.look, edge: edited.edgeColour, halo: edited.haloColour)
+
+        // Assert
+        let light = DesignAppearance.light
+        let error = FabricColor.resolved(.inputError, in: light).color
+        let link = FabricColor.resolved(.link, in: light).color
+        #expect(looks.refused == .refused && looks.edited == .focused && rest.look == .rest)
+        #expect(Self.same(refusedColours.edge, error) && Self.same(refusedColours.halo, error.withAlphaComponent(0.3)), "\(refusedColours)")
+        #expect(Self.same(editedColours.edge, link) && Self.same(editedColours.halo, link.withAlphaComponent(0.3)), "\(editedColours)")
+        #expect(Self.same(rest.edge, FabricColor.resolved(.controlEdge, in: light).color) && rest.halo == nil, "\(rest)")
+        #expect(password.boxFrame.height == 46 && edited.boxFrame.height == 46)
+        window.close()
+    }
+
+    /// Whether `colour` is `expected` in sRGB, within rounding.
+    static func same(_ colour: CGColor?, _ expected: NSColor) -> Bool {
+        guard let colour, let drawn = NSColor(cgColor: colour)?.usingColorSpace(.sRGB), let wanted = expected.usingColorSpace(.sRGB) else {
+            return false
+        }
+        return [drawn.redComponent - wanted.redComponent, drawn.greenComponent - wanted.greenComponent, drawn.blueComponent - wanted.blueComponent,
+            drawn.alphaComponent - wanted.alphaComponent].allSatisfy { abs($0) < 0.01 }
+    }
+
+    /// The primary (3.22.1) is Slack's sign-in button: #4A154B with a white title; while it cannot be pressed, Slack's
+    /// disabled button (gallery `02-desktop-onboarding/04`), #DDDDDD under a dark #454245 title, not AppKit's dimmed
+    /// title. Drawn at 2x and read pixel by pixel.
+    @Test func primaryIsSlacksButtonEnabledAndDisabled() throws {
+        // Arrange
+        let enabled = SetupPrimaryButton(title: SetupCopy.continueButton, contrast: .standard)
+        let disabled = SetupPrimaryButton(title: SetupCopy.continueButton, contrast: .standard)
+        disabled.isEnabled = false
+
+        // Act
+        let on = try Self.pixels(of: enabled)
+        let off = try Self.pixels(of: disabled)
+
+        // Assert
+        #expect(Self.near(on.fill, 0x4A154B), "\(String(on.fill, radix: 16))")
+        #expect(on.lightest > 0xF0, "the enabled title's lightest channel is \(on.lightest)")
+        #expect(Self.near(off.fill, 0xDDDDDD), "\(String(off.fill, radix: 16))")
+        #expect(off.darkest < 0x50, "the disabled title's darkest channel is \(off.darkest), AppKit's dimmed grey")
+    }
+
+    /// Whether two colours are within 2 of each other in every channel.
+    static func near(_ colour: Int, _ expected: Int) -> Bool {
+        [16, 8, 0].allSatisfy { abs((colour >> $0) & 0xFF - (expected >> $0) & 0xFF) <= 2 }
+    }
+
+    /// `button` drawn light in a window, in sRGB: the colour 8 pt in from its leading edge on its middle row, and the
+    /// darkest and lightest channel over its title's middle (the middle 260 pt, the middle 20 pt of the height).
+    static func pixels(of button: NSButton) throws -> (fill: Int, darkest: Int, lightest: Int) {
+        let window = SetupFlowHarness.window(showing: NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 44)))
+        window.appearance = NSAppearance(named: .aqua)
+        button.frame = NSRect(x: 0, y: 0, width: 400, height: 44)
+        window.contentView?.addSubview(button)
+        let cached = try #require(button.bitmapImageRepForCachingDisplay(in: button.bounds))
+        button.cacheDisplay(in: button.bounds, to: cached)
+        window.close()
+        let bitmap = try #require(cached.converting(to: .sRGB, renderingIntent: .default))
+        let scale = CGFloat(bitmap.pixelsWide) / button.bounds.width
+        func rgb(_ x: CGFloat, _ y: CGFloat) -> [Int] {
+            let colour = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale)) ?? .clear
+            return [colour.redComponent, colour.greenComponent, colour.blueComponent].map { Int(($0 * 255).rounded()) }
+        }
+        let fill = rgb(8, 22)
+        var darkest = 255
+        var lightest = 0
+        for x in stride(from: CGFloat(70), to: 330, by: 1 / scale) {
+            for y in stride(from: CGFloat(12), to: 32, by: 1 / scale) {
+                let channels = rgb(x, y)
+                darkest = min(darkest, channels.max() ?? 255)
+                lightest = max(lightest, channels.min() ?? 0)
+            }
+        }
+        return ((fill[0] << 16) | (fill[1] << 8) | fill[2], darkest, lightest)
+    }
+
+    /// A page taller than the window (3.22.1), as the method page in the main window at its least size, 760 × 480 pt,
+    /// scrolls and opens at its top, its header and title whole under the title bar, also after the window shrank to
+    /// that size from its default.
+    @Test func overflowingPageOpensAtItsTop() throws {
+        // Arrange
+        let options = Self.everyMethod()
+        var context = Self.named
+        context.values[.account] = "07700 900123"
+        context.values[.password] = "x"
+        context.region = PhoneRegion(code: "GB")
+        let page = SetupPages.page(for: .choosing(options, nil), context: context)
+        let controller = SetupWindowController(page: page, appIcon: nil)
+        controller.pageView.apply(context.values)
+        let window = try #require(controller.window)
+        controller.pageView.layoutSubtreeIfNeeded()
+
+        // Act
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 760, height: 480)), display: false)
+        controller.pageView.layoutSubtreeIfNeeded()
+        let view = controller.pageView
+        let scroll = view.scrollView
+        let title = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == page.title })
+        let titleOnPage = view.convert(title.bounds, from: title)
+        let header = try #require(view.column.subviews.first { $0 is SetupTileView })
+        let headerOnPage = view.convert(header.bounds, from: header)
+
+        // Assert
+        #expect(scroll != nil, "the page did not overflow the window")
+        #expect(scroll?.contentView.bounds.origin.y == 0, "the page opened scrolled by \(scroll?.contentView.bounds.origin.y ?? 0) pt")
+        #expect(headerOnPage.midY == SetupPageView.headerCentre, "\(headerOnPage)")
+        #expect(titleOnPage.minY == SetupPageView.titleTop, "\(titleOnPage)")
+        window.close()
     }
 
     /// The page fits its column wherever Fabric shows it: the setup window's 560 pt and the main window from its least
