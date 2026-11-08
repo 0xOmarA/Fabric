@@ -69,17 +69,19 @@ extension MainWindowController: MenuBarFacts {
 
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
     /// The menu's facts are cleared at once, so no item acts on the conversation shown before with its facts; the header
-    /// and the title keep what they show until the new conversation's facts are read.
+    /// and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
+    /// lasts only while its conversation is shown: another conversation, none, or another account (whose session
+    /// `show(session:)` starts at the account's scope) puts the search field back on the whole account (3.6.1).
     func followShownConversation() {
         conversationWatch = nil
         conversation = .none
+        if case .conversation(let scoped, _) = toolbar.searchScope, scoped != session?.shownRoom?.rawValue {
+            toolbar.scopeSearch(.account)
+        }
         guard let session, let room = session.shownRoom else {
             shownFacts = nil
             refreshShell()
             return
-        }
-        if shownFacts?.room != room {
-            toolbar.scopeSearch(.account)
         }
         conversationWatch = ConversationWatch(session: session, room: room) { [weak self, weak session] facts in
             guard let self, let session, self.session === session, session.shownRoom == room else {
@@ -108,6 +110,7 @@ extension MainWindowController: MenuBarFacts {
         guard let session, let room = session.shownRoom else {
             window.title = AppCopy.windowTitle
             conversationCard.showsHeader = false
+            peerPresenceWatch = nil
             return
         }
         guard let facts = shownFacts, facts.room == room else {
@@ -115,36 +118,77 @@ extension MainWindowController: MenuBarFacts {
         }
         let name = conversationName(of: room, facts: facts, in: session)
         window.title = name
+        let me = session.surface.account.userId
+        let direct = Self.directPeer(of: facts, me: me)
+        followPeerPresence(direct?.user, of: session)
+        let presence = direct.flatMap { session.surface.ephemeral.snapshot().presence[$0.user] }.map {
+            PeerPresence(state: $0.state.map(PresenceState.init(wireValue:)), status: $0.statusMessage)
+        }
+        headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
         header.show(
             Self.headerContent(
-                name: name, room: room, me: session.surface.account.userId, facts: facts, capabilities: session.capabilities.current,
-                call: menuRules.callItem))
+                name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
+                images: headerImages.images))
         conversationCard.showsHeader = true
     }
 
+    /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot and
+    /// status message follow each report (3.7.1 items 2 and 6); with none, stops following.
+    private func followPeerPresence(_ peer: UserId?, of session: AccountSession) {
+        guard let peer else {
+            peerPresenceWatch = nil
+            return
+        }
+        if let watch = peerPresenceWatch, watch.peer == peer, watch.account == session.surface.key {
+            return
+        }
+        peerPresenceWatch = PeerPresenceWatch(peer: peer, session: session) { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.refreshShell()
+        }
+    }
+
     /// The header's parts for a conversation `room` named `name`, as `facts` read it, for the account `me` with
-    /// `capabilities` (3.7.4's states), its call split button in `call`.
+    /// `capabilities` (3.7.4's states), its call split button in `call`, the one-to-one person's presence in `peer` and
+    /// the members' pictures decoded so far in `images`.
     ///
-    /// - The kind follows the join rule, never encryption; a one-to-one conversation shows the person's avatar.
+    /// - The kind follows the join rule, never encryption; a one-to-one conversation shows the person's avatar (their
+    ///   picture once decoded, else their monogram) with their presence dot, and their status message in the topic's
+    ///   place; a guest receives no presence, so shows neither.
     /// - The star, the bell, the facepile, Find, the details and all four tabs follow the membership: joined shows them
     ///   (the star and the bell where the account may tag rooms and set alerts); held keeps the facepile, Find, the
     ///   details and the tabs; an invite or a preview shows the name as plain text and the Messages tab only.
-    /// - The facepile's faces are the first three joined members, the user left out while three others exist, and its
-    ///   count is the room's joined count.
+    /// - The facepile's faces are the first three joined members, the user left out while three others exist, each with
+    ///   their picture or named monogram; its count is the room's joined count and its requests the members asking to
+    ///   join.
     /// - The call split button follows `call`, 3.29's placing fact (exactly two joined members, the power to send the
     ///   invite, `placeCall`), not the room's directness.
     package static func headerContent(
-        name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem
+        name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem,
+        peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:]
     ) -> ConversationHeaderContent {
         let stored = facts.header
         let joinedMembers = stored?.joinedMembers ?? []
-        let peer = joinedMembers.first { $0 != me }
-        let isDirect = facts.directness == .direct && peer != nil && joinedMembers.count <= 2
+        let direct = directPeer(of: facts, me: me)
+        let guest = capabilities.tokenAccess == .guest
+        func face(_ member: StoredHeaderMember, fallback: String?) -> AvatarContent {
+            if let uri = member.avatar, let image = images[uri] {
+                return .photo(image)
+            }
+            return .personMonogram(userID: member.user.rawValue, name: member.name ?? fallback)
+        }
         let kind: HeaderKind
-        if isDirect, let peer {
-            kind = .person(.personMonogram(userID: peer.rawValue, name: name))
+        var kindPresence: PresenceMark?
+        let topic: String?
+        if let direct {
+            kind = .person(face(direct, fallback: name))
+            kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
+            topic = guest ? nil : presence?.status.flatMap { $0.isEmpty ? nil : $0 }
         } else {
             kind = stored?.access == .anyone ? .publicRoom : .privateRoom
+            topic = stored?.topic
         }
         let star: HeaderStar
         let alerts: HeaderAlerts
@@ -168,19 +212,47 @@ extension MainWindowController: MenuBarFacts {
             alerts = .absent
         }
         let members: HeaderMembers?
-        if isDirect || !present {
+        if direct != nil || !present {
             members = nil
         } else if let stored {
-            let others = joinedMembers.filter { $0 != me }
-            let faces = others.count >= 3 ? Array(others.prefix(3)) : Array(joinedMembers.prefix(3))
-            members = HeaderMembers(faces: faces.map { .personMonogram(userID: $0.rawValue, name: nil) }, count: stored.joinedCount)
+            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0), fallback: nil) }
+            members = HeaderMembers(faces: faces, count: stored.joinedCount, asked: stored.asked)
         } else {
             members = nil
         }
+        let peer = joinedMembers.first { $0 != me }
         return ConversationHeaderContent(
-            name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: stored?.topic, members: members,
+            name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
-            call: call, callPeer: isDirect ? name : peer?.rawValue)
+            call: call, callPeer: direct != nil ? name : peer?.rawValue, kindPresence: kindPresence)
+    }
+
+    /// The facepile's members: the first three joined, the user left out while three others are joined.
+    static func facepileMembers(of stored: StoredHeaderFacts, me: UserId) -> [UserId] {
+        let others = stored.joinedMembers.filter { $0 != me }
+        return others.count >= 3 ? Array(others.prefix(3)) : Array(stored.joinedMembers.prefix(3))
+    }
+
+    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its joined members are the
+    /// user and at most one other, who is the person.
+    static func directPeer(of facts: ShownConversationFacts, me: UserId) -> StoredHeaderMember? {
+        guard facts.directness == .direct, let stored = facts.header, stored.joinedMembers.count <= 2,
+            let peer = stored.joinedMembers.first(where: { $0 != me })
+        else {
+            return nil
+        }
+        return stored.profile(of: peer)
+    }
+
+    /// The pictures the header draws for `facts`: the one-to-one person's, or the facepile's faces'.
+    static func headerPictures(of facts: ShownConversationFacts, me: UserId) -> Set<MxcUri> {
+        if let direct = directPeer(of: facts, me: me) {
+            return Set([direct.avatar].compactMap(\.self))
+        }
+        guard let stored = facts.header else {
+            return []
+        }
+        return Set(facepileMembers(of: stored, me: me).compactMap { stored.profile(of: $0).avatar })
     }
 
     /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
@@ -217,6 +289,9 @@ extension MainWindowController: MenuBarFacts {
         header.onCall = { [weak self] in
             self?.pressCall()
         }
+        headerImages.delivered = { [weak self] in
+            self?.refreshShell()
+        }
         toolbar.onSearch = { [weak self] text, scope in
             self?.runSearch(text, scope: scope)
         }
@@ -239,8 +314,10 @@ extension MainWindowController: MenuBarFacts {
     /// Priority, Tags › | Copy Link to Conversation, Find in Conversation ⌥⌘F, Jump to Date… | Verify… | Leave
     /// Conversation…, Forget Conversation… or Remove from List…, in `destructive`. Each item borrowed from the
     /// Conversation menu is shown exactly when that menu shows it, with its title, key, symbol and action, so its gate is
-    /// the menu's; it adds only View › Show Details (titled Conversation Details… since it only opens) and Edit › Find ›
-    /// Find in Conversation. Symbols show, as in the message menu.
+    /// the menu's; it adds only View › Show Details, titled Conversation Details… since it only opens (it opens what the
+    /// header's title opens, and never closes the right card), and Edit › Find › Find in Conversation. Over an invite or a
+    /// preview, where the header offers no details and no Find (3.7.1 item 4, 3.7.4), those two are hidden. Symbols
+    /// show, as in the message menu.
     package func headerMenu() -> NSMenu? {
         guard let conversation = menuBar.menu(.conversation) else {
             return nil
@@ -260,11 +337,13 @@ extension MainWindowController: MenuBarFacts {
             copy.target = router
             return copy
         }
-        func own(_ title: String, _ action: FabricMenuAction, _ key: String, _ symbol: SymbolName) -> NSMenuItem {
-            let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: key)
+        let offersDetails = Self.offersDetails(conversation: self.conversation)
+        func own(_ title: String, _ action: Selector, target: AnyObject, _ key: String, _ symbol: SymbolName) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
             item.keyEquivalentModifierMask = [.command, .option]
             item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
-            item.target = router
+            item.target = target
+            item.isHidden = !offersDetails
             return item
         }
         var tags: NSMenuItem?
@@ -278,10 +357,13 @@ extension MainWindowController: MenuBarFacts {
         let leaving = [FabricMenuAction.leaveConversation, .forgetConversation, .removeFromList].compactMap(borrowed)
         leaving.forEach { $0.drawsAsDestructive() }
         let groups: [[NSMenuItem]] = [
-            [own(L10n.headerConversationDetails(), .toggleDetails, "i", .infoCircle)],
+            [own(L10n.headerConversationDetails(), #selector(MainWindowController.openConversationDetails(_:)), target: self, "i", .infoCircle)],
             [borrowed(.togglePin), borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
-            [borrowed(.copyConversationLink), own(L10n.menuFindInConversation(), .findInConversation, "f", .magnifyingglass), borrowed(.jumpToDate)]
-                .compactMap(\.self),
+            [
+                borrowed(.copyConversationLink),
+                own(L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router, "f", .magnifyingglass),
+                borrowed(.jumpToDate),
+            ].compactMap(\.self),
             [borrowed(.verifyPerson)].compactMap(\.self),
             leaving,
         ]
@@ -330,20 +412,24 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name
-    /// or user ID as title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's
-    /// account; choosing another switches the window. Then a separator, Add Account… and Settings….
+    /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name as
+    /// title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's account; an
+    /// account whose display name is not known (no stored member event names it, or its session is not open yet) is
+    /// titled with its user ID and has no subtitle but " Guest" for a guest, so no item names the user ID twice.
+    /// Choosing another switches the window. Then a separator, Add Account… and Settings….
     package func accountMenu() -> NSMenu {
         let menu = NSMenu()
         let shown = session?.surface.key
+        let opened = openedSessions()
         for row in signedInAccounts {
             let user = row.userId.rawValue
-            let item = NSMenuItem(title: user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
+            let name = opened.first { $0.surface.key == row.key }?.ownName
+            let item = NSMenuItem(title: name ?? user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = row.key.rawValue
-            item.subtitle = row.access == .guest ? L10n.accountMenuGuestSubtitle(user: user) : user
+            item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user)
+            item.image = menuAvatar(of: user, name: name)
             menu.addItem(item)
         }
         if !signedInAccounts.isEmpty {
@@ -358,13 +444,25 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// A menu item's 28 pt monogram of the person `user` (3.19, C28).
-    private func menuAvatar(of user: String) -> NSImage {
-        MonogramRenderer.image(
-            MonogramInitials.person(name: nil, userID: user, side: 28, locale: parts.locale), hue: MonogramPalette.hue(for: user), side: 28)
+    /// An account item's subtitle: the user ID under a display name, " · Guest" after it for a guest; under the user ID
+    /// itself, nothing, or "Guest" for a guest.
+    static func accountSubtitle(user: String, named: Bool, guest: Bool) -> String? {
+        switch (named, guest) {
+        case (true, false): user
+        case (true, true): L10n.accountMenuGuestSubtitle(user: user)
+        case (false, false): nil
+        case (false, true): L10n.accountMenuGuest()
+        }
     }
 
-    /// An account menu item was chosen: the window shows that account (no history entry, 3.19).
+    /// A menu item's 28 pt monogram of the person `user` named `name` (3.19, C28).
+    private func menuAvatar(of user: String, name: String?) -> NSImage {
+        MonogramRenderer.image(
+            MonogramInitials.person(name: name, userID: user, side: 28, locale: parts.locale), hue: MonogramPalette.hue(for: user), side: 28)
+    }
+
+    /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
+    /// them, with the right card closed (no history entry, 3.19).
     @objc func switchAccount(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
             return
@@ -380,6 +478,7 @@ extension MainWindowController: MenuBarFacts {
             }
             self?.split.showRightCard(false)
             self?.show(session: opened)
+            self?.statistics.accountSwitches += 1
         }
     }
 
@@ -388,7 +487,7 @@ extension MainWindowController: MenuBarFacts {
         openSettings(.accounts)
     }
 
-    /// The own avatar's profile menu (3.3.4): a disabled header with the display name or user ID, the user ID as
+    /// The own avatar's profile menu (3.3.4): a disabled header with the display name (or the user ID), the user ID as
     /// subtitle and the presence line; Status…, Show When I'm Online (a checkmark item sending what the Settings checkbox
     /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
     /// Settings > Accounts, where 3.24's departure flow starts.
@@ -399,20 +498,20 @@ extension MainWindowController: MenuBarFacts {
             return menu
         }
         let user = session.surface.account.userId.rawValue
-        let presence = session.settings.presence
-        let online = presence.showOnline != .hidden
-        let head = NSMenuItem(title: user, action: nil, keyEquivalent: "")
-        head.subtitle = online ? L10n.profileMenuOnline() : L10n.profileMenuOffline()
+        let presence = Self.profilePresence(session.settings.presence.showOnline)
+        let head = NSMenuItem(title: session.ownName ?? user, action: nil, keyEquivalent: "")
+        head.subtitle = [session.ownName == nil ? nil : user, presence.line].compactMap(\.self).joined(separator: "\n").nilIfEmpty
         head.isEnabled = false
-        head.image = menuAvatar(of: user)
+        head.image = menuAvatar(of: user, name: session.ownName)
         menu.addItem(head)
         menu.addItem(.separator())
         let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
         status.target = self
         menu.addItem(status)
-        let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: #selector(MainWindowController.toggleShowOnline(_:)), keyEquivalent: "")
+        let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
         show.target = self
-        show.state = online ? .on : .off
+        show.state = presence.checked ? .on : .off
+        show.isEnabled = presence.isKnown
         menu.addItem(show)
         let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
@@ -428,12 +527,24 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// Show When I'm Online: the presence the Settings checkbox sets, flipped.
+    /// What the profile menu shows of the Show When I'm Online choice as last read: shown is "Online" and checked,
+    /// hidden "Offline" and unchecked; a choice not read yet or unreadable claims neither, and its item is disabled (a
+    /// fact not yet known, 3.29.2) and unchecked.
+    static func profilePresence(_ visibility: OnlineVisibility) -> ProfileMenuPresence {
+        switch visibility {
+        case .shown: ProfileMenuPresence(line: L10n.profileMenuOnline(), checked: true, isKnown: true)
+        case .hidden: ProfileMenuPresence(line: L10n.profileMenuOffline(), checked: false, isKnown: true)
+        case .notRead, .unreadable: ProfileMenuPresence(line: nil, checked: false, isKnown: false)
+        }
+    }
+
+    /// Show When I'm Online: sends what the Settings checkbox sends when clicked as the item showed it, the opposite of
+    /// its checkmark, whatever was read since the menu opened.
     @objc func toggleShowOnline(_ sender: Any?) {
-        guard let presence = session?.settings.presence else {
+        guard let presence = session?.settings.presence, let item = sender as? NSMenuItem else {
             return
         }
-        let show = presence.showOnline == .hidden
+        let show = item.state != .on
         tasks.spawn {
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
                 Log.ui.error("the presence choice could not be recorded: \(String(describing: failure), privacy: .public)")
@@ -453,7 +564,14 @@ extension MainWindowController: MenuBarFacts {
     /// the session reads.
     func showRail(of session: AccountSession) {
         let user = session.surface.account.userId
-        shell.rail.show(account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: nil, locale: parts.locale))
+        shell.rail.show(account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: session.ownName, locale: parts.locale))
+        session.ownNameChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.shell.rail.show(
+                account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: session.ownName, locale: self.parts.locale))
+        }
         let spaces = session.rail
         shell.rail.showSpaces(spaces.view)
         shell.rail.hasSpaces = !spaces.displayed.isEmpty
@@ -594,17 +712,32 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// The header's title: the conversation's details, the person's profile for a one-to-one conversation and the room's
-    /// details otherwise; it opens them and never closes the right card (3.7.1 item 4).
+    /// The header's title and its ⋯ menu's Conversation Details…: the conversation's details, the person's profile for a
+    /// one-to-one conversation and the room's details otherwise; it opens them, replacing whatever the right card holds,
+    /// and never closes the card (3.7.1 item 4, 3.29.3). An invite or a preview offers no details, so nothing opens.
     func showDetails() {
-        guard let session, session.shownRoom != nil else {
+        guard let session, let room = session.shownRoom, Self.offersDetails(conversation: conversation) else {
             return
         }
-        if case .person(let avatar) = header.content?.kind, case .personMonogram(let id, _) = avatar, let user = try? UserId(id) {
-            showProfile(user, of: session.surface.key)
+        if let facts = shownFacts, facts.room == room, let peer = Self.directPeer(of: facts, me: session.surface.account.userId) {
+            showProfile(peer.user, of: session.surface.key)
             return
         }
         showRoomInfo()
+    }
+
+    /// The header's ⋯ menu's Conversation Details… (3.29.3): opens the details the header's title opens.
+    @objc func openConversationDetails(_ sender: Any?) {
+        showDetails()
+    }
+
+    /// Whether the shown conversation offers its details: a joined or held one does; an invite, a preview or one whose
+    /// facts are not read yet does not (3.7.1 item 4).
+    static func offersDetails(conversation: MenuConversation) -> Bool {
+        switch conversation {
+        case .joined, .held: true
+        case .invited, .none: false
+        }
     }
 
     /// Conversation › Add to Favourites or Remove from Favourites on the shown conversation, as the list row's item does
@@ -809,5 +942,22 @@ final class HeaderSlotController: NSViewController {
     /// The header is the view.
     override func loadView() {
         view = header
+    }
+}
+
+/// What the profile menu shows of the Show When I'm Online choice.
+nonisolated struct ProfileMenuPresence: Sendable, Equatable {
+    /// The header's presence line, when the choice is known.
+    let line: String?
+    /// Whether Show When I'm Online is checked.
+    let checked: Bool
+    /// Whether the choice was read, so the item acts.
+    let isKnown: Bool
+}
+
+extension String {
+    /// Nil when empty.
+    fileprivate var nilIfEmpty: String? {
+        isEmpty ? nil : self
     }
 }
