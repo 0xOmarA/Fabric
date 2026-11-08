@@ -209,7 +209,8 @@ struct RoomFormSheetsTests {
 
         // Assert
         let groups = ["General", "Access", "History", "Encryption", "Advanced"]
-        #expect(adminWords.filter(groups.contains).reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } } == groups)
+        #expect(Self.cardLabels(in: admin.view) == groups)
+        #expect(adminWords.filter(groups.contains) == ["Encryption"])
         #expect(adminWords.contains("Edit") && adminWords.contains(FormsCopy.turnOnEncryption))
         #expect(!adminWords.contains(FormsCopy.onlyAdmins))
         #expect(!memberWords.contains("Edit") && !memberWords.contains(FormsCopy.turnOnEncryption))
@@ -256,6 +257,20 @@ struct RoomFormSheetsTests {
     }
 
     /// The texts of the labels and buttons under `root`, after layout.
+    /// The accessibility labels of the cards that are groups, in order: the groups' names, which Slack never draws.
+    private static func cardLabels(in root: NSView) -> [String] {
+        root.layoutSubtreeIfNeeded()
+        var labels: [String] = []
+        func walk(_ view: NSView) {
+            if view.accessibilityRole() == .group, let label = view.accessibilityLabel(), !label.isEmpty {
+                labels.append(label)
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return labels
+    }
+
     private static func words(in root: NSView) -> [String] {
         root.layoutSubtreeIfNeeded()
         var words: [String] = []

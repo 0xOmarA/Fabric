@@ -67,7 +67,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsNavSelected
     /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
     case prefsNavSelectedText
-    /// 2.6.7; used by C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's Preferences choices (`preferences/003`, `040`)
+    /// 2.6.7; used by C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices (`preferences/005`, `013`, `056`, `057`; `channel-management/006`)
     case prefsChoiceFill
     /// 2.6.7; used by C69 an unchecked checkbox's and an unchosen radio's 1 pt edge
     case prefsChoiceEdge
@@ -139,6 +139,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pollShareFill
     /// 2.6.10; used by C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it
     case primaryGreen
+    /// 2.6.10; used by C67, C69 a disabled primary button's fill, Slack's greyed-blue disabled Next
+    /// (`gallery-2026-11/03…/02-create-channel/02`); new role
+    case primaryDisabledFill
+    /// 2.6.10; used by C67, C69 a disabled primary button's title on `primaryDisabledFill`; new role
+    case primaryDisabledText
     /// 2.6.10; used by red titles: C38, C65 destructive menu items
     case destructive
     /// 2.6.10; used by C67 destructive button (new role, 2.6.15)
@@ -222,7 +227,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
         case .prefsNavSelected: ColourDefinition(.hex(0x1264A3), .hex(0x004E76), .hex(0x0B4F84), .hex(0x0A5F8C))
         case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
-        case .prefsChoiceFill: ColourDefinition(.hex(0xE0038C), .hex(0xE0038C), .hex(0xB0006C), .hex(0xF04BAE))
+        case .prefsChoiceFill: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x0B6A96))
         case .prefsChoiceEdge: ColourDefinition(.hex(0x767676), .hex(0x848589), .hex(0x4F4F4F), .hex(0xA9AAAE))
         case .prefsChoiceWell: ColourDefinition(.hex(0xFFFFFF), .hex(0x3B3B3D), .hex(0xFFFFFF), .hex(0x3B3B3D))
         case .prefsDescriptionText: ColourDefinition(.hex(0x393839), .hex(0xC4C7CC), .hex(0x1D1A20), .hex(0xE3E4E5))
@@ -258,6 +263,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .quoteBar: ColourDefinition(.hex(0xD9D3DC), .white(0.22), .hex(0x8E8794), .white(0.5))
         case .pollShareFill: ColourDefinition(.hex(0x1264A3, alpha: 0.12), .hex(0x1D9BD1, alpha: 0.18), .hex(0x1264A3, alpha: 0.16), .hex(0x1D9BD1, alpha: 0.22))
         case .primaryGreen: ColourDefinition(.hex(0x007A5A), .hex(0x007A5A), .hex(0x006249), .hex(0x006249))
+        case .primaryDisabledFill: ColourDefinition(.hex(0xD1DFE8), .hex(0x1B3644), .hex(0xC2D3E0), .hex(0x24485A))
+        case .primaryDisabledText: ColourDefinition(.hex(0x4F4D4B), .hex(0xABABAD), .hex(0x2E2C2B), .hex(0xE3E4E5))
         case .destructive: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
         case .destructiveFill: ColourDefinition(.hex(0xBE1E2B), .hex(0xC4363B), .hex(0xA3121F), .hex(0xB0141F))
         case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))

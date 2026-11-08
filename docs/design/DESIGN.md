@@ -1289,9 +1289,9 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsDescription` (section descriptions, status lines, empty list cards) | 15 regular, line height 22 | no | `metaText` | [C69]; 3.24 pane layout; Slack's Preferences descriptions (`preferences/003`) |
 | `prefsBody` (checkbox and radio titles, read-only values) | 15 regular, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout |
 | `prefsHelp` (help under a control, "Here's an example:") | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
-| `prefsLabel` (the label line over a pop-up, field or value, a radio group's label) | 15 semibold, one line, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout |
-| `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
-| `prefsNavAccount` (an account row's display name) | 15 semibold, one line, line height 19.5 | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
+| `prefsLabel` (the label line over a pop-up, field or value, a radio group's label) | 15 bold, one line, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout; Slack's "What to notify you about" (`preferences/003`) |
+| `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list; Slack's dark labels measure #F8F8F8 (`preferences/004`) |
+| `prefsNavAccount` (an account row's display name) | 15 semibold, one line, line height 19.5 | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `prefsNavAccountDetail` (an account row's user ID, or "Guest") | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `setupTitle` (sign-in, first run) | 26 bold, two lines | no | `bodyText` | revision 2 [S22] |
 | `setupBody` | 13 regular, centred | no | `metaText` | revision 2 [S22] |
@@ -1855,7 +1855,7 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
 | `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's sidebar | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
 | `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, and the IC inner edge (new role, 2.6.15) |
-| `prefsChoiceFill` | #E0038C | #E0038C | #B0006C | #F04BAE | card | white check and dot 3:1: L 4.60, D 4.60, L IC 6.86, D IC 3.32 | C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's Preferences choices in its default theme (`preferences/003`, `004`, `040`) |
+| `prefsChoiceFill` | #1264A3 | #1D9BD1 | #0B4F84 | #0B6A96 | card | white check and dot 3:1: L 6.22, D 3.15, L IC 8.52, D IC 5.97 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices (`preferences/005`, `013`, `056`, `057`; `channel-management/006`, `007`, `009`); the magenta of the older `003`, `040` captures is not used |
 | `prefsChoiceEdge` | #767676 | #848589 | #4F4F4F | #A9AAAE | card | 3:1 for the control's edge: L 4.54, D 4.59, L IC 8.19, D IC 7.29 | C69 an unchecked checkbox's and an unchosen radio's 1 pt edge (`preferences/003`, `004`) |
 | `prefsChoiceWell` | #FFFFFF | #3B3B3D | #FFFFFF | #3B3B3D | card | decorative; the edge carries the control | C69 the inside of an unchecked checkbox and an unchosen radio (`preferences/004`) |
 | `prefsDescriptionText` | #393839 | #C4C7CC | #1D1A20 | #E3E4E5 | card | 4.5:1. L 11.67, D 9.98, L IC 17.20, D IC 13.28 | C69 section descriptions and status lines: Slack's Preferences descriptions measure #383838 and #C4C7CC at their darkest and brightest (`preferences/003`, `004`) |
@@ -1922,6 +1922,8 @@ exemption for code.
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
 | `primaryGreen` | #007A5A | #007A5A | #006249 | #006249 | glass as `bezelColor` with `tintProminence = .primary`; card | white glyph 5.34 m, IC 7.39 | C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it |
+| `primaryDisabledFill` | #D1DFE8 | #1B3644 | #C2D3E0 | #24485A | card | decorative; the title carries the button | C67, C69 a disabled primary button's fill, Slack's disabled Next (`gallery-2026-11/03…/02-create-channel/02`) |
+| `primaryDisabledText` | #4F4D4B | #ABABAD | #2E2C2B | #E3E4E5 | `primaryDisabledFill` | 4.5:1. L 6.18, D 5.56 | C67, C69 a disabled primary button's title |
 | `destructive` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, menu glass | 4.5:1. L 6.16; D 6.00, menu glass 4.61 m; menus L 5.75, L IC 7.21, D IC 6.47 | red titles: C38, C65 destructive menu items |
 | `destructiveFill` | #BE1E2B | #C4363B | #A3121F | #B0141F | card | `onPrimary` L 6.16, D 5.33, L IC 7.88, D IC 7.08 | C67 destructive button (new role, 2.6.15) |
 | `failure` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover` | 4.5:1. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | C40, C48; 2.2 `failureLine`; C28 and C31 audit against it |

@@ -609,7 +609,7 @@ package struct ChangePasswordSheet: View {
     package var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
         let sending = state == .sending
-        PrefsSheet(AccountFormCopy.changePasswordTitle) {
+        PrefsSheet(AccountFormCopy.changePasswordTitle, close: { model.perform(.closePasswordSheet) }) {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
             } else {

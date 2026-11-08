@@ -42,7 +42,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         split = SettingsSplitController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
-        let window = NSWindow(contentViewController: split)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        window.contentViewController = SettingsModalController(split: split) { [weak window] in window?.close() }
         Self.configure(window)
         super.init(window: window)
         followTitle()
@@ -72,7 +74,8 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     }
 
     /// 3.24's window: titled, closable, resizable in height only, the full-size content under a transparent titlebar,
-    /// no toolbar, minimise and zoom disabled, 780 by 640 pt, its frame autosaved.
+    /// no toolbar, and no window buttons: the content's modal header draws Slack's close × (⌘W and Escape close too),
+    /// 780 by 640 pt, its frame autosaved.
     static func configure(_ window: NSWindow) {
         window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
@@ -86,6 +89,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         window.contentMaxSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         window.setContentSize(NSSize(width: width, height: SettingsColumnMetrics.windowHeight))
         window.setFrameAutosaveName("FabricSettingsWindow")
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
         window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
         window.standardWindowButton(.zoomButton)?.isEnabled = false
     }

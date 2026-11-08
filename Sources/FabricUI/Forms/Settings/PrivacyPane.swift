@@ -379,7 +379,7 @@ private struct BlockSheet: View {
 
     /// The sheet.
     var body: some View {
-        PrefsSheet(PrivacyCopy.blockTitle) {
+        PrefsSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
             PrefsTextInput(PrivacyCopy.blockField, text: $text)
         } footer: {
             Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
@@ -830,7 +830,7 @@ private struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        PrefsSheet(SecurityCopy.enterRecovery) {
+        PrefsSheet(SecurityCopy.enterRecovery, close: close) {
             PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)

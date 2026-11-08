@@ -42,8 +42,9 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
 nonisolated package enum SettingsListMetrics {
     /// The sidebar's width.
     package static let width: CGFloat = 220
-    /// The space above the first row, clear of the traffic lights.
-    package static let top: CGFloat = 52
+    /// The space between the modal header's hairline and the first row: Slack's first selection starts 16.5 pt under
+    /// it (`preferences/003`), and a row's selection sits 2 pt inside the row.
+    package static let top: CGFloat = 14
     /// The selection's inset from the sidebar's sides.
     package static let selectionInset: CGFloat = 10
     /// The contents' inset inside the selection: Slack's glyphs sit 9 pt inside its Preferences selection
@@ -375,7 +376,7 @@ class SettingsRowCell: NSTableCellView {
         switch chosen {
         case .none: FabricColor.color(role)
         case .key: FabricColor.color(.prefsNavSelectedText)
-        case .notKey: FabricColor.color(.bodyText)
+        case .notKey: FabricColor.color(.nameText)
         }
     }
 }
@@ -429,7 +430,7 @@ final class SettingsPaneCell: SettingsRowCell {
         symbol.contentTintColor = ink(.metaText)
         symbol.frame = NSRect(x: left, y: (bounds.height - size) / 2, width: size, height: size)
         var attributes = FabricFont.attributes(.prefsNavRow)
-        attributes[.foregroundColor] = ink(.bodyText)
+        attributes[.foregroundColor] = ink(.nameText)
         title.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
         var right = bounds.width - SettingsListMetrics.selectionInset - 8
         if let badge {
@@ -487,7 +488,7 @@ final class SettingsAccountCell: SettingsRowCell {
         let side = SettingsListMetrics.avatarSize
         avatar.frame = NSRect(x: left, y: (bounds.height - side) / 2, width: side, height: side)
         var nameAttributes = FabricFont.attributes(.prefsNavAccount)
-        nameAttributes[.foregroundColor] = ink(.bodyText)
+        nameAttributes[.foregroundColor] = ink(.nameText)
         name.attributedStringValue = NSAttributedString(string: SettingsCopy.name(of: account), attributes: nameAttributes)
         var detailAttributes = FabricFont.attributes(.prefsNavAccountDetail)
         detailAttributes[.foregroundColor] = ink(.metaText)

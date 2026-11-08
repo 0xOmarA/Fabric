@@ -218,7 +218,8 @@ nonisolated package enum PrefsButtonKind: Sendable, Hashable {
 
 /// Slack's button (`preferences/045`'s Get a Forwarding Address, its dialogs' footers): 36 pt tall, 12 pt padding,
 /// radius 8, the title in 15 pt Bold; bordered (`standard`), green (`primary`) or red (`destructive`); `rowHover` over the
-/// bordered fill or 10% darker while pressed, dimmed while disabled. Content, never glass.
+/// bordered fill or 10% darker while pressed; disabled, the primary is Slack's `primaryDisabledFill` under a
+/// `primaryDisabledText` title and the others dim. Content, never glass.
 package struct PrefsButtonStyle: ButtonStyle {
     /// The button's height.
     package static let height: CGFloat = 36
@@ -241,22 +242,24 @@ package struct PrefsButtonStyle: ButtonStyle {
     /// The button.
     package func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
+        let disabledPrimary = !isEnabled && kind == .primary
         configuration.label
             .font(Font(FabricFont.font(.prefsSectionTitle)))
-            .foregroundStyle(colour(kind == .standard ? .bodyText : .onPrimary))
+            .foregroundStyle(colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .bodyText : .onPrimary))
             .lineLimit(1)
             .padding(.horizontal, Self.padding)
             .frame(height: Self.height)
             .background(shape.fill(fill(pressed: configuration.isPressed)))
             .overlay(shape.strokeBorder(kind == .standard ? colour(.controlEdge) : .clear, lineWidth: 1))
             .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.5)
+            .opacity(isEnabled || disabledPrimary ? 1 : 0.5)
     }
 
     /// The fill, darker while pressed.
     private func fill(pressed: Bool) -> Color {
         switch kind {
         case .standard: colour(pressed ? .rowHover : .cardBackground)
+        case .primary where !isEnabled: colour(.primaryDisabledFill)
         case .primary: colour(.primaryGreen).opacity(pressed ? 0.85 : 1)
         case .destructive: colour(.destructiveFill).opacity(pressed ? 0.85 : 1)
         }

@@ -122,7 +122,7 @@ package final class InviteSheetController: FormSheetController {
         self.box = box
         let hints = FormKit.column([], spacing: 4)
         self.hints = hints
-        let add = FormKit.button(FormsCopy.add, style: .green, height: 36, minimumWidth: 64)
+        let add = FormKit.dialogButton(FormsCopy.add, style: .green)
         add.target = self
         add.action = #selector(addPressed)
         add.keyEquivalent = "\r"
@@ -145,7 +145,7 @@ package final class InviteSheetController: FormSheetController {
         for user in model.invitees.dropFirst(results.count).prefix(remaining) {
             rows.append(InviteResultRow(pending: user, name: name(of: user)))
         }
-        let done = FormKit.button(FormsCopy.done, style: .green, height: 36, minimumWidth: 64)
+        let done = FormKit.dialogButton(FormsCopy.done, style: .green)
         done.target = self
         done.action = #selector(cancelPressed)
         done.keyEquivalent = "\r"

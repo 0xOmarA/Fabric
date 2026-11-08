@@ -184,7 +184,8 @@ struct PrefsChoiceLine: View {
 
 /// Slack's select (C69, `preferences/003`'s "Everything"): 36 pt tall, radius 8, a 1 pt `controlEdge` on
 /// `cardBackground`, the chosen item in 15 pt `prefsBody` 12 pt in, a `chevron.down` 12 pt from the trailing edge;
-/// focused, a 1 pt `link` edge. An `NSPopUpButton` underneath, so the menu, the keyboard and VoiceOver are AppKit's.
+/// focused, Slack's focus look (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo). An `NSPopUpButton` underneath, so the
+/// menu, the keyboard and VoiceOver are AppKit's.
 package final class PrefsSelectButton: NSPopUpButton {
     /// The select's height.
     package static let height: CGFloat = 36
@@ -201,12 +202,18 @@ package final class PrefsSelectButton: NSPopUpButton {
         didSet { needsDisplay = true }
     }
 
+    /// Slack's focus halo outside the box while focused.
+    private let halo = FocusHaloLayer()
+
     /// A select.
     package init() {
         super.init(frame: .zero, pullsDown: false)
         isBordered = false
         focusRingType = .none
         font = FabricFont.font(.prefsBody)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        layer?.addSublayer(halo)
     }
 
     /// Not used.
@@ -229,10 +236,12 @@ package final class PrefsSelectButton: NSPopUpButton {
         return NSSize(width: (widest + 3 * Self.inset + Self.chevron.pointSize).rounded(.up), height: Self.height)
     }
 
-    /// Whether the select has keyboard focus.
-    private var isFocused = false
+    /// Whether the select draws the focus look: it has keyboard focus, or a render shows the look.
+    package private(set) var isFocused = false {
+        didSet { placeHalo() }
+    }
 
-    /// Takes focus and draws the focus edge.
+    /// Takes focus and draws the focus look.
     override package func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
         isFocused = took
@@ -240,7 +249,7 @@ package final class PrefsSelectButton: NSPopUpButton {
         return took
     }
 
-    /// Gives focus up and drops the focus edge.
+    /// Gives focus up and drops the focus look.
     override package func resignFirstResponder() -> Bool {
         let gave = super.resignFirstResponder()
         if gave {
@@ -248,6 +257,32 @@ package final class PrefsSelectButton: NSPopUpButton {
         }
         needsDisplay = true
         return gave
+    }
+
+    /// Draws the select as focused without taking focus, so a render shows the look a person sees while it has focus.
+    package func showFocusLook(_ focused: Bool) {
+        isFocused = focused
+        needsDisplay = true
+    }
+
+    /// Places the halo along the new bounds.
+    override package func layout() {
+        super.layout()
+        placeHalo()
+    }
+
+    /// Re-resolves the halo's colour.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        placeHalo()
+    }
+
+    /// The halo around the box, shown while focused.
+    private func placeHalo() {
+        let link = FabricColor.color(.fixed(.link), contrast: contrast)
+        var cgLink: CGColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance { cgLink = link.cgColor }
+        halo.place(around: bounds, radius: Self.radius, link: cgLink, shown: isFocused)
     }
 
     /// The box, the chosen title and the chevron, in place of the system's pop-up.
@@ -288,8 +323,8 @@ package final class PrefsSelectButton: NSPopUpButton {
 }
 
 /// Slack's input chrome (C69, `preferences/003`'s keyword field): 36 pt tall, radius 8, a 1 pt `controlEdge` on
-/// `cardBackground`, the text in 15 pt `prefsBody` 12 pt in; focused, a 1 pt `link` edge with a 3 pt `link` halo at
-/// 30%, as Slack's focused field is, never the system's focus ring.
+/// `cardBackground`, the text in 15 pt `prefsBody` 12 pt in; focused, Slack's focus look (`SlackFocus`: a 1 pt `link`
+/// edge in a 4 pt halo of `link` at 30%), never the system's focus ring.
 package struct PrefsFieldChrome: ViewModifier {
     /// Whether the field has focus.
     let focused: Bool
@@ -303,7 +338,7 @@ package struct PrefsFieldChrome: ViewModifier {
     /// The radius.
     package static let radius: CGFloat = 8
     /// The focus halo's width.
-    package static let halo: CGFloat = 3
+    package static var halo: CGFloat { SlackFocus.halo }
 
     /// The chrome around `content`.
     package func body(content: Content) -> some View {
@@ -314,7 +349,7 @@ package struct PrefsFieldChrome: ViewModifier {
             .background(shape.fill(colour(.cardBackground)))
             .overlay(shape.strokeBorder(colour(focused ? .link : .controlEdge), lineWidth: 1))
             .background(
-                RoundedRectangle(cornerRadius: Self.radius + Self.halo, style: .circular).fill(colour(.link).opacity(focused ? 0.3 : 0))
+                RoundedRectangle(cornerRadius: Self.radius + Self.halo, style: .circular).fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0))
                     .padding(-Self.halo))
     }
 
@@ -402,31 +437,54 @@ package struct PrefsSecureInput: View {
     }
 }
 
-/// A Settings sheet in Slack's dialog idiom (`channel-management/005`, `033`): 520 pt wide, 28 pt in at the sides and
-/// 24 pt at the top and bottom, the title in 22/28 Black, 20 pt to the body, and the footer's buttons trailing, 12 pt
-/// apart, 24 pt under the body: Slack's 36 pt bordered button, then its green primary.
+/// A Settings sheet in Slack's dialog idiom (`channel-management/005`, `010`, `033`): Slack's opaque dialog surface
+/// (`cardBackground`, #1A1D21 in dark), 520 pt wide, 28 pt in at the sides and 24 pt at the top and bottom, the title in
+/// 22/28 Black with the close × at the top trailing corner (`xmark` 15 pt Medium in `metaText` on a 28 pt target, its
+/// trailing edge 22 pt in, centred on the title), 20 pt to the body, and the footer's buttons trailing, 12 pt apart,
+/// 24 pt under the body: Slack's 36 pt bordered button, then its green primary. It ignores the safe area, so the title
+/// sits 24 pt under the sheet's top in a window with a titlebar as in a sheet.
 package struct PrefsSheet<Body: View, Footer: View>: View {
     /// The title.
     let title: String
+    /// The close ×'s action: the sheet's cancel.
+    let close: () -> Void
     /// The body.
     let content: Body
     /// The footer's buttons.
     let footer: Footer
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
-    /// A sheet titled `title`.
-    package init(_ title: String, @ViewBuilder content: () -> Body, @ViewBuilder footer: () -> Footer) {
+    /// A sheet titled `title` whose close × runs `close`.
+    package init(_ title: String, close: @escaping () -> Void, @ViewBuilder content: () -> Body, @ViewBuilder footer: () -> Footer) {
         self.title = title
+        self.close = close
         self.content = content()
         self.footer = footer()
     }
 
     /// The sheet's width (Slack's dialog).
     package static var width: CGFloat { 520 }
+    /// The close ×.
+    package static var closeSymbol: SymbolUse { SymbolUse(.xmark, 15, .medium) }
+    /// The close ×'s target side.
+    package static var closeTarget: CGFloat { 28 }
+    /// The close ×'s trailing inset.
+    package static var closeInset: CGFloat { 22 }
 
     /// The sheet.
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center, spacing: 12) {
+                PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button(action: close) {
+                    Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
+                        .foregroundStyle(colour(.metaText)).frame(width: Self.closeTarget, height: Self.closeTarget).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(PrefsSheetCopy.close).help(PrefsSheetCopy.close)
+                .padding(.trailing, Self.closeInset - 28)
+            }
             VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 20)
             HStack(spacing: 12) {
                 Spacer(minLength: 0)
@@ -435,5 +493,18 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
             .padding(.top, 24)
         }
         .padding(.horizontal, 28).padding(.vertical, 24).frame(width: Self.width)
+        .background(colour(.cardBackground))
+        .ignoresSafeArea()
     }
+
+    /// `role` in the display options' contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+}
+
+/// The words of `PrefsSheet`.
+nonisolated package enum PrefsSheetCopy {
+    /// The close ×'s label and tooltip.
+    package static let close = "Close"
 }

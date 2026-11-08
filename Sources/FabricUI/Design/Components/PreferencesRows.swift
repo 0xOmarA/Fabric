@@ -303,7 +303,9 @@ package struct PrefsValueRow: View {
     }
 }
 
-/// A status line (C69): one sentence in `prefsDescription` ending with a period, with at most one push button.
+/// A status line (C69): one sentence in `prefsDescription` ending with a period, with at most one push button, which
+/// sits on its own line 12 pt under the sentence as Slack's Preferences buttons do (`preferences/012`'s Set Email
+/// Notifications, `045`'s Get a Forwarding Address).
 package struct PrefsStatusLine: View {
     /// The sentence.
     let sentence: String
@@ -316,12 +318,12 @@ package struct PrefsStatusLine: View {
         self.button = button
     }
 
+    /// The gap between the sentence and the button under it.
+    package static let buttonGap: CGFloat = 12
+
     /// The line.
     package var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { content }
-            VStack(alignment: .leading, spacing: 6) { content }
-        }
+        VStack(alignment: .leading, spacing: Self.buttonGap) { content }
     }
 
     /// The sentence and the button.

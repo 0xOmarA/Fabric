@@ -87,9 +87,25 @@ package enum FormKit {
         return view
     }
 
-    /// A content button of `style` ([C67]) at `height`, wide enough for its title and at least `minimumWidth`.
-    package static func button(_ title: String, style: ContentButtonStyle, height: CGFloat = 28, minimumWidth: CGFloat = 0) -> FormButton {
-        let button = FormButton(title: title, style: style)
+    /// A dialog's footer button (Next, Back, Create, Add, Save Changes, Join, Ask to Join, Join All): Slack's medium
+    /// button, 36 pt tall, its title in 15 pt Bold 12 pt in, at least 80 pt wide (`channel-management/005`, `006`, `016`).
+    package static func dialogButton(_ title: String, style: ContentButtonStyle) -> FormButton {
+        button(title, style: style, height: dialogButtonHeight, minimumWidth: dialogButtonMinimumWidth, font: dialogButtonFont)
+    }
+
+    /// A dialog footer button's height.
+    package static let dialogButtonHeight: CGFloat = 36
+    /// A dialog footer button's least width.
+    package static let dialogButtonMinimumWidth: CGFloat = 80
+    /// A dialog footer button's title: 15 pt Bold.
+    package static var dialogButtonFont: NSFont {
+        FabricFont.font(size: 15, weight: .bold, design: .standard)
+    }
+
+    /// A content button of `style` ([C67]) at `height`, wide enough for its title and at least `minimumWidth`, its title
+    /// in `font` (the style's when nil).
+    package static func button(_ title: String, style: ContentButtonStyle, height: CGFloat = 28, minimumWidth: CGFloat = 0, font: NSFont? = nil) -> FormButton {
+        let button = FormButton(title: title, style: style, font: font)
         button.translatesAutoresizingMaskIntoConstraints = false
         let width = max(minimumWidth, button.intrinsicContentSize.width)
         NSLayoutConstraint.activate([
@@ -145,10 +161,13 @@ package enum FormKit {
 
 /// A content button of [C67] for autolayout forms: the look of `ContentButton` (the style's fill, 1 pt `controlEdge`,
 /// radius and Semibold title, `rowHover` while hovered), applied when the appearance, the hover or the size changes and
-/// never from a frame change alone, so a layout pass that sets its frame does not start another.
+/// never from a frame change alone, so a layout pass that sets its frame does not start another. A disabled green
+/// button is Slack's disabled primary, `primaryDisabledFill` under a `primaryDisabledText` title; others dim.
 package class FormButton: NSButton {
     /// The style.
     package let style: ContentButtonStyle
+    /// The title's font.
+    package let titleFont: NSFont
     /// The title's or symbol's role.
     package let ink: ColourRole
     /// Whether the pointer is over the button.
@@ -158,10 +177,11 @@ package class FormButton: NSButton {
     /// The 1 pt edge.
     private let edgeLayer = InsideEdgeLayer()
 
-    /// A text button of `style`.
-    package init(title: String, style: ContentButtonStyle) {
+    /// A text button of `style`, its title in `font` (the style's when nil).
+    package init(title: String, style: ContentButtonStyle, font: NSFont? = nil) {
         self.style = style
         ink = style.ink
+        titleFont = font ?? style.font
         super.init(frame: .zero)
         self.title = title
         configure()
@@ -171,6 +191,7 @@ package class FormButton: NSButton {
     package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
         style = .plain
         self.ink = ink
+        titleFont = style.font
         super.init(frame: .zero)
         title = ""
         image = FabricSymbol.image(symbol)
@@ -191,7 +212,7 @@ package class FormButton: NSButton {
         bezelStyle = .regularSquare
         wantsLayer = true
         layer?.addSublayer(edgeLayer)
-        font = style.font
+        font = titleFont
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         applyLook()
     }
@@ -201,7 +222,7 @@ package class FormButton: NSButton {
         guard style != .plain else {
             return NSSize(width: style.height, height: style.height)
         }
-        return NSSize(width: (NSAttributedString(string: title, attributes: [.font: style.font]).size().width + 2 * style.padding).rounded(.up), height: style.height)
+        return NSSize(width: (NSAttributedString(string: title, attributes: [.font: titleFont]).size().width + 2 * style.padding).rounded(.up), height: style.height)
     }
 
     /// Places the edge along the new bounds.
@@ -247,14 +268,15 @@ package class FormButton: NSButton {
         let appearance = designAppearance
         layer?.cornerRadius = style.radius
         layer?.cornerCurve = .continuous
-        let fill: ColourRole? = isHovered && (style.hasEdge || style == .plain) ? .rowHover : style.fill
+        let disabledPrimary = !isEnabled && style == .green
+        let fill: ColourRole? = disabledPrimary ? .primaryDisabledFill : isHovered && (style.hasEdge || style == .plain) ? .rowHover : style.fill
         layer?.backgroundColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
-        alphaValue = isEnabled ? 1 : 0.45
+        alphaValue = isEnabled || disabledPrimary ? 1 : 0.45
         placeEdge()
-        let colour = FabricColor.resolved(ink, in: appearance).color
+        let colour = FabricColor.resolved(disabledPrimary ? .primaryDisabledText : ink, in: appearance).color
         contentTintColor = colour
         if !title.isEmpty {
-            attributedTitle = NSAttributedString(string: title, attributes: [.font: style.font, .foregroundColor: colour, .paragraphStyle: Self.centred])
+            attributedTitle = NSAttributedString(string: title, attributes: [.font: titleFont, .foregroundColor: colour, .paragraphStyle: Self.centred])
         }
     }
 
@@ -352,7 +374,7 @@ package class FormSurfaceView: NSView {
 }
 
 /// Slack's bordered field ([C69], `channel-management/005`): 44 pt tall, radius 8, a 1 pt `controlEdge`, and while
-/// editing Slack's blue `link` edge with a soft halo, never the system accent; an optional leading glyph (the join
+/// editing Slack's focus look (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo), never the system accent; an optional leading glyph (the join
 /// rule's `number` or `lock`), the text in Slack's 18 pt input text (15 pt in a page's 28 pt search or address field)
 /// and a placeholder in `placeholder`. `lines` above 1 makes a wrapping field that many lines tall, 24 pt a line.
 package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
@@ -362,6 +384,8 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     package var onChange: ((String) -> Void)?
     /// Called on Return.
     package var onReturn: (() -> Void)?
+    /// Slack's focus halo outside the box while editing (`SlackFocus`).
+    private let halo = FocusHaloLayer()
     /// Whether the field is being edited (draws the focus look).
     package private(set) var isEditing = false {
         didSet {
@@ -400,6 +424,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
             field.cell?.usesSingleLineMode = true
         }
         layer?.masksToBounds = false
+        layer?.addSublayer(halo)
         addSubview(field)
         var leading = leadingAnchor
         var inset: CGFloat = 12
@@ -475,24 +500,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// Paints the halo with the surface.
     override package func updateLayer() {
         super.updateLayer()
-        applyHalo()
-    }
-
-    /// The soft halo outside the focus edge while editing: the layer's shadow, a solid ring 3 pt wide.
-    private func applyHalo() {
-        guard let layer else {
-            return
-        }
-        let appearance = designAppearance
-        guard isEditing else {
-            layer.shadowOpacity = 0
-            return
-        }
-        layer.shadowPath = Shapes.continuousRoundedRect(bounds.insetBy(dx: -3, dy: -3), radius: radius + 3)
-        layer.shadowColor = FabricColor.resolved(.link, in: appearance).color.withAlphaComponent(0.3).cgColor
-        layer.shadowOpacity = 1
-        layer.shadowRadius = 0
-        layer.shadowOffset = .zero
+        halo.place(around: bounds, radius: radius, link: FabricColor.resolved(.link, in: designAppearance).color.cgColor, shown: isEditing)
     }
 }
 
@@ -600,12 +608,12 @@ package final class FormSwitchRow: NSView {
     }
 }
 
-/// Slack's toggle (`channel-management/012`'s Make private): a 56 by 30 pt pill. Off, a 1.5 pt `prefsChoiceEdge` edge
+/// Slack's toggle (`channel-management/012`'s Make private): a 54 by 30 pt pill. Off, a 1.5 pt `prefsChoiceEdge` edge
 /// on `prefsChoiceWell` with a 22 pt knob of the edge's colour at the leading end; on, `primaryGreen` with a white knob
-/// at the trailing end. A `.switch` `NSButton` underneath, so a click, Space and VoiceOver ("switch") are AppKit's.
+/// at the trailing end and a white check left of it. A `.switch` `NSButton` underneath, so a click, Space and VoiceOver ("switch") are AppKit's.
 package final class FormToggle: NSButton {
-    /// The pill's size.
-    package static let size = NSSize(width: 56, height: 30)
+    /// The pill's size (Slack's 54 by 30 pt, `gallery-2026-11/03…/02-create-channel/05`).
+    package static let size = NSSize(width: 54, height: 30)
     /// The knob's side.
     package static let knob: CGFloat = 22
 
@@ -652,10 +660,32 @@ package final class FormToggle: NSButton {
         let x = on ? Self.size.width - inset - Self.knob : inset
         (on ? FabricColor.color(.onPrimary) : edge).setFill()
         NSBezierPath(ovalIn: NSRect(x: x, y: inset, width: Self.knob, height: Self.knob)).fill()
+        if on {
+            checkMark().stroke()
+        }
         if !isEnabled {
             FabricColor.color(.cardBackground).withAlphaComponent(0.5).setFill()
             path.fill()
         }
+    }
+}
+
+extension FormToggle {
+    /// The white check Slack draws inside the on pill, left of the knob: 2 pt round strokes from (10.5, 14.5) down to
+    /// (13.8, 17.8) and up to (19.6, 11) from the pill's top leading corner (`02-create-channel/05`), set in
+    /// `onPrimary`.
+    func checkMark() -> NSBezierPath {
+        let height = Self.size.height
+        let point = { (x: CGFloat, y: CGFloat) in NSPoint(x: x, y: self.isFlipped ? y : height - y) }
+        let check = NSBezierPath()
+        check.move(to: point(10.5, 14.5))
+        check.line(to: point(13.8, 17.8))
+        check.line(to: point(19.6, 11))
+        check.lineWidth = 2
+        check.lineCapStyle = .round
+        check.lineJoinStyle = .round
+        FabricColor.color(.onPrimary).setStroke()
+        return check
     }
 }
 

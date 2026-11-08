@@ -27,7 +27,7 @@ package final class SpaceBrowserPageController: NSViewController {
     /// The footer band.
     private let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
     /// Join All.
-    private let joinAll = FormKit.button(FormsCopy.joinAll, style: .green)
+    private let joinAll = FormKit.dialogButton(FormsCopy.joinAll, style: .green)
     /// Whether the group is collapsed.
     private var collapsed = false
     /// Follows the model.

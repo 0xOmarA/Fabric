@@ -75,7 +75,7 @@ package final class SettingsCardView: FormSurfaceView {
         view.translatesAutoresizingMaskIntoConstraints = false
         switch row {
         case .label(let label, let value, let placeholder, let line, let leading, let link, let monospaced):
-            let title = FormKit.label(label, font: FabricFont.font(size: 13, weight: .bold, design: .standard), ink: .bodyText)
+            let title = FormKit.label(label, font: FormKit.fieldLabelFont, ink: .bodyText)
             let valueFont = monospaced ? FabricFont.font(size: 12.5, weight: .regular, design: .monospaced) : FormKit.bodyFont
             let shown = FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3)
             var lines: [NSView] = [title, shown]
@@ -162,7 +162,7 @@ package final class SettingsCardView: FormSurfaceView {
 /// A text link drawn as Slack's "Edit": 13 pt Semibold in `link`, no bezel.
 package final class LinkButton: NSButton {
     /// A link reading `title`.
-    package init(title: String, size: CGFloat = 13, weight: FontWeight = .semibold) {
+    package init(title: String, size: CGFloat = 13, weight: FontWeight = .bold) {
         super.init(frame: .zero)
         isBordered = false
         bezelStyle = .regularSquare
@@ -230,7 +230,8 @@ nonisolated package enum SettingsWords {
 
 /// The Settings tab of a room's details (DESIGN.md 3.18, Slack's channel details Settings tab
 /// `channel-management/022`, `028`): the groups General, Access, History, Encryption and Advanced as white (light) or
-/// graphite (dark) cards on the sheet's grey body, each row a Bold label over its value with Edit at the trailing end;
+/// graphite (dark) cards on the sheet's grey body with no heading over them, each row a 15 pt Bold label over its
+/// value in 15 pt with a 13 pt Bold Edit at the trailing end;
 /// an Edit opens a stacked sheet with Cancel and Save Changes. An account not offered room settings sees every value
 /// with no Edit, and each card ends "Only admins can change this.".
 ///
@@ -407,17 +408,18 @@ package final class RoomSettingsTabController: NSViewController {
             (FormsCopy.settingsGroups[3], encryption, readOnly && !settings.encrypted), (FormsCopy.settingsGroups[7], advanced, false),
         ]
         for (index, (title, rows, cardReadOnly)) in groups.enumerated() {
-            let label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText)
+            /* Slack's details cards carry no heading above them (`channel-management/022`): the group's name is the
+               card's accessibility label, which VoiceOver reads, and never drawn. */
             let card = SettingsCardView(rows: rows, target: self, readOnly: cardReadOnly)
+            card.setAccessibilityElement(true)
+            card.setAccessibilityRole(.group)
             card.setAccessibilityLabel(title)
-            var views: [NSView] = [label, card]
+            var views: [NSView] = [card]
             if index == 0, let failure {
                 views.append(FormWeatherLine(failure))
             }
             let group = FormKit.column(views, spacing: 6)
-            for view in [label, card] {
-                view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
-            }
+            card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
             column.addArrangedSubview(group)
             group.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
@@ -609,10 +611,10 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// Builds the sheet for the draft.
     private func build() {
-        let cancel = FormKit.button(FormsCopy.cancel, style: .outlined, height: 36, minimumWidth: 72)
+        let cancel = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
-        let save = FormKit.button(FormsCopy.saveChanges, style: .green, height: 36)
+        let save = FormKit.dialogButton(FormsCopy.saveChanges, style: .green)
         save.target = self
         save.action = #selector(savePressed)
         save.keyEquivalent = "\r"
