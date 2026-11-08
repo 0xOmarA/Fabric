@@ -1284,13 +1284,13 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `emptyBody` | 13 regular, two lines, line height 18 | no | `metaText` | [C38] |
 | `fullPageHeadline` (locked account, store that cannot open) | 22 bold, two lines | no | `bodyText` | [C38] |
 | `fullPageBody` | 15 regular, three lines, line height 22 | no | `metaText` | [C38] |
-| `prefsPaneTitle` (a Settings pane's name in its header) | 22 bold, one line, line height 28 | no | `bodyText` | [C69]; 3.24 pane layout |
+| `prefsPaneTitle` (a Settings pane's name in its header) | 22 black, one line, line height 28 | no | `bodyText` | [C69]; 3.24 pane layout; Slack's Preferences title (`preferences/003`) |
 | `prefsSectionTitle` | 15 bold, one line, line height 20 | no | `bodyText` | [C69]; 3.24 pane layout |
-| `prefsDescription` (section descriptions, status lines, empty list cards) | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout |
+| `prefsDescription` (section descriptions, status lines, empty list cards) | 15 regular, line height 22 | no | `metaText` | [C69]; 3.24 pane layout; Slack's Preferences descriptions (`preferences/003`) |
 | `prefsBody` (checkbox and radio titles, read-only values) | 15 regular, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout |
-| `prefsHelp` (help under a control, "Here's an example:") | 12.5 regular, line height 17 | no | `metaText` | [C69]; 3.24 pane layout |
+| `prefsHelp` (help under a control, "Here's an example:") | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
 | `prefsLabel` (the label line over a pop-up, field or value, a radio group's label) | 15 semibold, one line, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout |
-| `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5; semibold when selected | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
+| `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `prefsNavAccount` (an account row's display name) | 15 semibold, one line, line height 19.5 | no | `bodyText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `prefsNavAccountDetail` (an account row's user ID, or "Guest") | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `setupTitle` (sign-in, first run) | 26 bold, two lines | no | `bodyText` | revision 2 [S22] |
@@ -6924,16 +6924,17 @@ Additions of CR-W14-22:
   decision 4) and gives the window, the pane list and the 496 pt measure;
   the row metrics below are the same as 3.24's.
 - Section: the title in 15/20 Bold `labelColor` (`prefsSectionTitle`); an
-  optional description 4 pt under it in 13/18 `metaText`
-  (`prefsDescription`); 12 pt to the first control. Sections are separated by
+  optional description 4 pt under it in 15/22 `metaText`
+  (`prefsDescription`, Slack's description size); 12 pt to the first control. Sections are separated by
   a 1 pt `hairline` across the measure with 24 pt above and below. A section
   whose every row is absent (owner decision 15) is absent with its title and
   hairline.
 - Rows:
   - Checkbox row: an `NSButton` checkbox at regular size, its title in
-    14/20 `labelColor` (`prefsBody`), help 2 pt under the title in 12.5/17
-    `metaText` (`prefsHelp`), indented to the title; 10 pt between rows. A
-    dependent row is indented 20 pt under its parent and disabled while the
+    15/22 `labelColor` (`prefsBody`), help 2 pt under the title in 13/18
+    `metaText` (`prefsHelp`), indented to the title; rows 26 pt apart as
+    Slack's (4 pt under a row without help, 8 pt under one with help). A
+    dependent row is indented 24 pt under its parent and disabled while the
     parent is off, as Slack's nested options are (`preferences/045`).
   - Radio group: `NSButton` radios at regular size, titles in `prefsBody`,
     8 pt apart, each with an optional help line; the group's label is the
@@ -6952,8 +6953,9 @@ Additions of CR-W14-22:
     `exclamationmark.triangle`.
   - Value row: a `prefsLabel` line over a read-only, selectable value in
     `prefsBody`.
-  - Button row: `NSButton` push buttons at `.large` (28 pt), natural width,
-    8 pt apart, never full width.
+  - Button row: Slack's Preferences buttons (`PrefsButtonStyle`, 36 pt,
+    radius 8, 1 pt `controlEdge`, 15 pt Bold title), natural width, 8 pt
+    apart, never full width.
   - Slider row: the text size's seven steps (D36), an `NSSlider` with tick
     marks and a small and a large "A" at its ends, then the example card.
   - List card: a bordered list as wide as the measure, `cardBackground`, a 1
@@ -14872,7 +14874,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   edge is automatic. Check: `GlassAudit` rule `settingsWindowCarriesNoFabricGlass` (no `NSGlassEffectView` and no
   glass bezel anywhere in the window; the sidebar material is the system's).
 - The first row starts 52 pt below the window's top edge, clear of the traffic lights. Rows sit 10 pt from the
-  sidebar's sides (the selection's inset), contents 10 pt inside the selection.
+  sidebar's sides (the selection's inset), contents 9 pt inside the selection, as Slack's glyphs are (`preferences/003`).
 - Account rows come first: one per signed-in account, in the order the accounts were added (the account menu's order,
   [S19]). Each is 44 pt: [C28 Avatar and monogram] at 28 pt (the account's photo, or its monogram), 10 pt, the display name in
   `prefsNavAccount` (14/18 Semibold, `bodyText`) over the user ID in `prefsNavAccountDetail` (12/16 Regular,
@@ -14884,8 +14886,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   `bodyText`). It is a command row, never selected: a click or Return opens the sign-in window [S22] and the list keeps
   its selection. Check: `addAccountRowOpensSignIn`.
 - A 1 pt `hairline` across the list, inset 16 pt at each end, 8 pt above and below.
-- Pane rows, 32 pt each: a 16 pt SF Symbol in `metaText` (monochrome, as Slack's outline glyphs are and as Fabric's own
-  sidebar glyphs are, 3.4), 10 pt, the pane's name in `prefsNavRow`. In order:
+- Pane rows, 32 pt each: a 14 pt SF Symbol (Slack's glyphs are 13 to 14 pt across) in `metaText` (monochrome, as
+  Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4), 8 pt, the pane's name in `prefsNavRow`, which
+  starts 31 pt inside the selection as Slack's does. In order:
 
   | Row | Symbol | `SettingsPane` | Section |
   |-----|--------|----------------|---------|
@@ -14905,7 +14908,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   2.8's table and exists on this Mac); `settingsPaneListOrderIsFixed`.
 - Selection: the chosen row is a rounded rectangle (radius 6) in `prefsNavSelected`, the accent family (Slack's blue
   Preferences selection, `preferences/003` and `preferences/004`), never the theme's plum; its symbol and text turn
-  `prefsNavSelectedText` and the label turns Semibold. While the window is not key the fill is the system's
+  `prefsNavSelectedText` and the label keeps its regular weight, as Slack's does. While the window is not key the fill is the system's
   `unemphasizedSelectedContentBackgroundColor` with `labelColor` text. Hover is `rowHover` with the same radius. When
   the person picks a system accent colour, `prefsNavSelected` follows it (2.6). Check: `ColourAudit` (the selection
   resolves to `prefsNavSelected` in a key window and to the unemphasised fill in a non-key one, in all four
@@ -14927,7 +14930,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   3.24.9, which draw the real components. Check: `ColourAudit` rule `settingsCarriesNoThemeColourOutsideExamples`.
 - Header: a top accessory of the content item (`NSSplitViewItemAccessoryViewController`,
   `preferredScrollEdgeEffectStyle = .hard`, `automaticallyAppliesContentInsets = false`), 52 pt from the window's top
-  edge, so the header is also the window's drag region. The pane's name in `prefsPaneTitle` (22/28 Bold, `bodyText`)
+  edge, so the header is also the window's drag region. The pane's name in `prefsPaneTitle` (22/28 Black, `bodyText`)
   at 32 pt from the column's leading edge, its baseline 34 pt below the window top; the help button trailing. A 1 pt
   `hairline` across the column closes the header in every scroll position, as Slack's Preferences header does. An
   account's header is taller (3.24.2). Check: `everyPaneUsesThePreferencesLayout` (header height, title position and
@@ -14956,7 +14959,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   - Field row: a `prefsLabel` line, 6 pt, an `NSTextField` at `.large` (28 pt) as wide as the measure (or the width a
     row states), help under it. Fields commit on Return or when they lose focus and revert on Escape.
   - Value row: a `prefsLabel` line over a read-only value in `prefsBody`, selectable.
-  - Button row: `NSButton` push buttons at `.large` (28 pt), natural width, 8 pt apart; never full width.
+  - Button row: Slack's Preferences buttons (`preferences/045`): 36 pt tall, 12 pt padding, radius 8, a 1 pt
+    `controlEdge` on `cardBackground`, the title in 15 pt Bold `bodyText` (`PrefsButtonStyle`), natural width, 8 pt
+    apart; never full width.
   - List card: a bordered list as wide as the measure (or the width a row states), `cardBackground` fill, 1 pt
     `hairline` edge, radius 12, rows separated by hairlines inset to the row's text; each row may end with a remove
     button (`xmark` at 13 pt in `metaText`, 24 pt hit target, a tooltip naming the action) that is always visible.
