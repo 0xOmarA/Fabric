@@ -34,14 +34,17 @@ package struct EventKindName: Sendable, Hashable, Comparable, ExpressibleByStrin
     }
 }
 
-/// What changed in an `m.room.member` event (agent access 8.3): the closed set two member kinds discriminate on.
+/// What changed in an `m.room.member` event (agent access 8.3): the closed set the member kinds discriminate on.
 package enum MemberChange: String, Sendable, Hashable, CaseIterable {
     /// The display name changed and the membership stayed `join`.
     case displayName
-    /// The membership changed.
+    /// The membership changed, other than to an invitation of the user.
     case membership
     /// The avatar changed.
     case avatar
+    /// The user's own membership became an invitation: established only for an own membership row, so `invite` and
+    /// `membership_changed` (the user's own leave, kick or ban) read that source with disjoint discriminators.
+    case invitation
 }
 
 /// An event's relation (agent access 8.3): `m.relates_to.rel_type`, or none.
@@ -204,14 +207,18 @@ package struct ArrivalFacts: Sendable, Hashable {
     /// Nothing established.
     package static let unknown = ArrivalFacts()
 
-    /// The facts of a journal row of `source` whose stored event read as `parts`: the event's facts, or for an own
-    /// membership row with no event (an invitation the ledger recorded from its stripped state, 8.2) a membership
-    /// change, so the kinds that tell own membership changes apart still claim it; nothing for any other row.
+    /// The facts of a journal row of `source` whose stored event read as `parts`: the event's facts, an own
+    /// membership row's change to `invite` being an `invitation`; for an own membership row with no event (an
+    /// invitation the ledger recorded from its stripped state, 8.2) an invitation; nothing for any other row.
     package static func of(_ parts: ArrivalEventParts?, source: ArrivalSource?) -> ArrivalFacts {
-        if let parts {
-            return ArrivalFacts(parts: parts)
+        guard let parts else {
+            return source == .ownMembership ? ArrivalFacts(memberChange: .invitation) : .unknown
         }
-        return source == .ownMembership ? ArrivalFacts(memberChange: .membership) : .unknown
+        let facts = ArrivalFacts(parts: parts)
+        guard source == .ownMembership, facts.memberChange == .membership, parts.contentText("membership") == "invite" else {
+            return facts
+        }
+        return ArrivalFacts(memberChange: .invitation, relation: facts.relation, msgtype: facts.msgtype)
     }
 
     /// The facts of a stored event's parts: what an `m.room.member` event changed against the content it replaced

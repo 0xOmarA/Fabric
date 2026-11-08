@@ -171,6 +171,8 @@ package enum OwnMembership: String, Sendable, Hashable, CaseIterable {
     case joined
     /// Invited.
     case invited
+    /// Left, or removed: a room whose last known state a tool may read (`read_messages`, `get_conversation`, 15).
+    case left
 }
 
 /// The actions on other people no event type expresses, governed by `m.room.power_levels`' own keys (5.6).
@@ -210,13 +212,17 @@ package enum RoomGate: Sendable, Hashable {
         }
     }
 
-    /// Membership: joined or invited as allowed; another known membership is `notInConversation`; unknown is unknown.
+    /// Membership: joined, invited or left as allowed; another known membership is `notInConversation`; unknown is
+    /// unknown.
     private static func membershipVerdict(_ membership: CapabilityMembership, allowed: Set<OwnMembership>) -> GateVerdict {
         switch membership {
         case .joined:
             return allowed.contains(.joined) ? .holds : .fails(.notInConversation(.joined))
         case .notJoined(let fact):
             if case .invited = fact, allowed.contains(.invited) {
+                return .holds
+            }
+            if case .left = fact, allowed.contains(.left) {
                 return .holds
             }
             return .fails(.notInConversation(allowed.contains(.joined) ? .joined : .invited))

@@ -9,7 +9,8 @@ internal import FabricSync
 /// answer, in the order Fabric's sidebar shows them (invitations first), with unread counts and the latest message's
 /// preview, through `ConversationListing`, which applies the grant's room filter inside its read (4.10). A `query` is
 /// matched on this Mac against conversation and member names and never sent to a server. Spaces are listed only with
-/// `filter: all`, with no preview. A preview the store holds sealed or undecryptable is absent, with `decryption` set.
+/// `filter: all`, with no preview. The latest message names its sender and time; a preview the store holds sealed or
+/// undecryptable, or one sent from a device its owner has not cross-signed, is absent, with `decryption` set.
 enum ListConversations: PagedTool {
     /// The listing's filters.
     struct Input: ToolInput {
@@ -75,11 +76,16 @@ enum ListConversations: PagedTool {
         let kind: ConversationKindValue = facts.isSpace ? .space : facts.direct ? .direct : .group
         var last: LastMessage?
         if preview, !facts.isSpace {
+            let sender = facts.latestSent?.sender
+            let at = facts.latestSent?.at.milliseconds
+            let unverified = facts.latestSent?.unverifiedDevice == true
             switch facts.preview {
+            case .text where unverified, .media where unverified:
+                last = LastMessage(event: facts.latestEvent, sender: sender, textPreview: nil, at: at, decryption: .unverifiedDevice)
             case .text(let text):
-                last = LastMessage(event: facts.latestEvent, textPreview: UntrustedText.cut(text, to: previewCharacters).text, decryption: nil)
+                last = LastMessage(event: facts.latestEvent, sender: sender, textPreview: UntrustedText.cut(text, to: previewCharacters).text, at: at, decryption: nil)
             case .undecryptable:
-                last = LastMessage(event: facts.latestEvent, textPreview: nil, decryption: .pending)
+                last = LastMessage(event: facts.latestEvent, sender: sender, textPreview: nil, at: at, decryption: .pending)
             case .media, .redacted, .none:
                 last = nil
             }
@@ -169,16 +175,23 @@ struct UnreadCounts: ToolOutput, Hashable {
 struct LastMessage: ToolOutput, Hashable {
     /// The message.
     let event: EventId?
+    /// Who sent it.
+    let sender: UserId?
     /// Its text, cut at 140 characters.
     let textPreview: UntrustedText?
+    /// When it was sent, in milliseconds since 1970 on its server's clock.
+    let at: Int64?
     /// Why there is no text.
     let decryption: DecryptionValue?
 
     /// The shape.
     static let shape = ObjectShape(
-        LastMessage.init(event:textPreview:decryption:), Field("event_id", \.event, doc: "The message's event ID."),
-        Field("text_preview", \.textPreview, doc: "The message's text, cut at 140 characters."),
-        Field("decryption", \.decryption, doc: "pending while the message cannot be decrypted yet; it then has no text."))
+        LastMessage.init(event:sender:textPreview:at:decryption:), Field("event_id", \.event, doc: "The message's event ID."),
+        Field("sender", \.sender, doc: "Who sent it."), Field("text_preview", \.textPreview, doc: "The message's text, cut at 140 characters."),
+        Field("at", \.at, doc: "When it was sent, in milliseconds since 1970."),
+        Field(
+            "decryption", \.decryption,
+            doc: "pending while the message cannot be decrypted yet, unverified_device when it was sent from a device its owner has not verified; it then has no text."))
 }
 
 /// Why a message carries no text (agent access 15.4).

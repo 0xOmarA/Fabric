@@ -63,6 +63,9 @@ package struct ArrivedMessage: ToolOutput, Hashable {
     static let types: Set<String> = ["m.room.message", "m.sticker", "m.room.encrypted", "m.poll.start", "org.matrix.msc3381.poll.start"]
     /// The longest preview.
     static let previewCharacters = 280
+    /// The cleartext relations of an encrypted event that decrypts to no message: a reaction, and a reference (a poll
+    /// response or end, a verification step).
+    static let relationsOfNoMessage: Set<String> = ["m.annotation", "m.reference"]
 
     /// The shape.
     package static let shape = ObjectShape(
@@ -70,10 +73,16 @@ package struct ArrivedMessage: ToolOutput, Hashable {
         Field("kind", \.kind, doc: "text, emote, notice, image, video, audio, file, location, sticker, poll or unsupported."),
         Field("text_preview", \.textPreview, doc: "The first 280 characters of its text; read the rest with read_messages."),
         Field("reply_to", \.replyTo, doc: "The message it replies to."), Field("thread_root", \.threadRoot, doc: "The thread it belongs to."),
-        Field("decryption", \.decryption, doc: "pending or failed when it cannot be read yet; it then has no text."))
+        Field(
+            "decryption", \.decryption,
+            doc: "pending or failed when it cannot be read yet, unverified_device when it was sent from a device its owner has not verified; it then has no text."))
 
     /// The message `arrival` is: from the stored event's parts (its decryption as stored), or from the row alone when
-    /// the store does not hold the event; `nil` for a redacted event or an encrypted one that decrypted to no message.
+    /// the store does not hold the event; `nil` for a redacted event, an encrypted one that decrypted to no message, and
+    /// an encrypted reaction or reference (a poll response or end, a verification step) still waiting for its key, which
+    /// its cleartext relation names: it would decrypt to no message, so its settle row would derive nothing and a
+    /// `message` built from it now would never be resolved. A message from a device its owner has not cross-signed is
+    /// `unverified_device` with no preview.
     static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async -> ArrivedMessage? {
         guard let event = arrival.event else {
             return nil
@@ -89,6 +98,7 @@ package struct ArrivedMessage: ToolOutput, Hashable {
         switch parts.decryption {
         case .pending: decryption = .pending
         case .failed: decryption = .failed
+        case .unverifiedDevice: decryption = .unverifiedDevice
         case .clear, .decrypted: decryption = nil
         }
         let kind: MessageKindValueWire
@@ -96,12 +106,11 @@ package struct ArrivedMessage: ToolOutput, Hashable {
         case "m.room.message": kind = MessageKindValueWire(msgtype: parts.msgtype)
         case "m.sticker": kind = .sticker
         case "m.poll.start", "org.matrix.msc3381.poll.start": kind = .poll
-        case "m.room.encrypted" where decryption != nil: kind = .text
+        case "m.room.encrypted" where decryption != nil && !Self.relationsOfNoMessage.contains(parts.relation ?? ""): kind = .text
         default: return nil
         }
-        return ArrivedMessage(
-            eventID: event, kind: kind, textPreview: parts.text.map { UntrustedText.cut($0, to: previewCharacters).text }, replyTo: parts.replyTo,
-            threadRoot: parts.threadRoot, decryption: decryption)
+        let preview = decryption == nil ? parts.text.map { UntrustedText.cut($0, to: previewCharacters).text } : nil
+        return ArrivedMessage(eventID: event, kind: kind, textPreview: preview, replyTo: parts.replyTo, threadRoot: parts.threadRoot, decryption: decryption)
     }
 }
 

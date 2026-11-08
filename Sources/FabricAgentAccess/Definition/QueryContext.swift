@@ -339,13 +339,23 @@ package struct EventReads: Sendable {
     private let connection: Int
     /// The grants of the accounts the call covers.
     private let accounts: [AccessGrant]
+    /// Step 2 run again.
+    private let reapproval: CallReapproval
 
-    /// Reads of `hub` for `client`'s call on `connection` covering `accounts`; only the dispatcher builds them.
-    init(hub: EventHub, client: ClientKey, connection: Int, accounts: [AccessGrant]) {
+    /// Reads of `hub` for `client`'s call on `connection` covering `accounts`, with step 2 run again by `reapproval`;
+    /// only the dispatcher builds them.
+    init(hub: EventHub, client: ClientKey, connection: Int, accounts: [AccessGrant], reapproval: CallReapproval) {
         self.hub = hub
         self.client = client
         self.connection = connection
         self.accounts = accounts
+        self.reapproval = reapproval
+    }
+
+    /// The error a wait answers when a change of access left its client's grant none of its accounts (4.6, 15.5):
+    /// step 2's refusal of the call's client now, `client_not_approved` after a revocation.
+    package func refusalAfterAccessChange() async -> ToolError {
+        await reapproval.refusal()
     }
 
     /// Waits for events of `kinds` after the cursor `after` (from now when `nil`) on every covered account, at most
@@ -362,6 +372,19 @@ package struct EventReads: Sendable {
             EventWaitRequest(
                 client: client, connection: connection, accounts: covered, kinds: filter.kinds, includeMyOwn: filter.includeMyOwn, after: after,
                 timeout: timeout, conversations: filter.conversations, people: filter.people, maxEvents: filter.maxEvents))
+    }
+}
+
+/// Step 2 run again for a call whose client's access changed while it waited (agent access 4.6, 15.5): the refusal the
+/// call would get if it came now. The server builds it, since only the server knows the connection's measured client and
+/// records an unapproved client's request.
+package struct CallReapproval: Sendable {
+    /// The refusal now.
+    let refusal: @Sendable () async -> ToolError
+
+    /// Step 2 run again by `refusal`.
+    init(_ refusal: @escaping @Sendable () async -> ToolError) {
+        self.refusal = refusal
     }
 }
 

@@ -7,10 +7,12 @@ package import FabricSync
 
 /// The account-wide read model `list_conversations` and the conversations resource read (agent access 15.2, 6.0, 6.5):
 /// the account's room list in the sidebar's order (invitations first, then favourites, rooms and low priority, as
-/// `room_list_entry`'s sort key orders them), each room with the facts its row shows. The grant's room filter is applied
-/// inside the read with the resolver's own rule (`RoomVisibilityReading`), so a room the grant hides never reaches an
-/// output and no count includes it; rooms the list holds after a removal or a ban, and knocks, are not conversations a
-/// tool may name, so they are left out too.
+/// `room_list_entry`'s sort key orders them), each room with the facts its row shows and who sent its latest message
+/// and when, that message's sending device read through EI's trust graph (`SenderDeviceTrust`) so a preview from a
+/// device its owner has not cross-signed is never shown (owner decision 16, answer 5). The grant's room filter is
+/// applied inside the read with the resolver's own rule (`RoomVisibilityReading`), so a room the grant hides never
+/// reaches an output and no count includes it; rooms the list holds after a removal or a ban, and knocks, are not
+/// conversations a listing names, so they are left out too.
 ///
 /// ```swift
 /// let page = try await context.account().read(ConversationListing.self).page(after: nil, limit: 30, filter: .all, matching: nil)
@@ -26,7 +28,8 @@ package struct ConversationListing: AgentReadable {
 
     /// Up to `limit` conversations after `position` (the start when `nil`) that `filter` keeps and, with `matching`,
     /// whose name or members match the text on this Mac (the quick switcher's local directory; the text is never sent
-    /// to a server); `more` when the list goes on after the last one.
+    /// to a server); `more` when the list goes on after the last one, which includes a conversation the last room-list
+    /// page read but the limit left out, so the next page, starting after the last one returned, reaches it.
     package func page(after position: ListingPosition?, limit: Int, filter: ConversationFilter, matching text: UserText?) async throws(StoreFailure)
         -> ListingPage
     {
@@ -41,6 +44,7 @@ package struct ConversationListing: AgentReadable {
         var cursor = position.map { RoomListCursor(sortKey: $0.sortKey) }
         var kept: [ListedConversationFacts] = []
         let filterRule = scope.rooms
+        let account = scope.account
         let user = try await ownUser()
         while kept.count < limit {
             let read: ValuePage<RoomListRow, RoomListCursor>
@@ -50,24 +54,30 @@ package struct ConversationListing: AgentReadable {
                 read = try await pages.firstPage(limit: probe).value
             }
             let shown = try await scope.readers.read { snapshot throws(StoreFailure) -> [ListedConversationFacts] in
+                let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
                 var shown: [ListedConversationFacts] = []
                 for row in read.items {
                     if let matched, !matched.contains(row.room) {
                         continue
                     }
-                    guard let facts = try Self.facts(of: row, user: user, rule: filterRule, in: snapshot), filter.keeps(facts) else {
+                    guard let facts = try Self.facts(of: row, user: user, rule: filterRule, trust: trust, in: snapshot), filter.keeps(facts) else {
                         continue
                     }
                     shown.append(facts)
                 }
                 return shown
             }.value
-            for facts in shown where kept.count < limit {
-                kept.append(facts)
+            var left = false
+            for facts in shown {
+                if kept.count < limit {
+                    kept.append(facts)
+                } else {
+                    left = true
+                }
             }
             switch read.continuation {
             case .end:
-                return ListingPage(conversations: kept, more: false)
+                return ListingPage(conversations: kept, more: left)
             case .more(let after):
                 if kept.count >= limit {
                     return ListingPage(conversations: kept, more: true)
@@ -89,14 +99,14 @@ package struct ConversationListing: AgentReadable {
     }
 
     /// One list row's facts, or `nil` for a row that is no conversation a tool may name or that the grant hides.
-    private static func facts(of row: RoomListRow, user: UserId?, rule: GrantRoomFilter, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> ListedConversationFacts?
-    {
+    private static func facts(
+        of row: RoomListRow, user: UserId?, rule: GrantRoomFilter, trust: SenderDeviceTrust, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ListedConversationFacts? {
         guard case .member = row.standing, let user else {
             return nil
         }
         let visibility = try RoomVisibilityReading.read(row.room, in: snapshot)
-        guard visibility.shown(in: Set(OwnMembership.allCases), under: rule), let membership = visibility.membership else {
+        guard visibility.shown(in: [.joined, .invited], under: rule), let membership = visibility.membership else {
             return nil
         }
         guard case .summarised(let summary) = try RoomSummaryRead.summary(of: row.room, in: snapshot) else {
@@ -122,11 +132,12 @@ package struct ConversationListing: AgentReadable {
         case .event(let event): latest = event
         case .none, .outgoing: latest = nil
         }
+        let sent = try latest.flatMap { event throws(StoreFailure) in try trust.latest(event, in: snapshot) }
         return ListedConversationFacts(
             room: row.room, position: ListingPosition(sortKey: row.cursor.sortKey), name: summary.displayName, isSpace: summary.kind == .space,
             direct: summary.directness == .direct, membership: membership, encrypted: visibility.encrypted || summary.encryption != .unencrypted && summary.encryption != .unknown,
             section: row.section, unread: unread, activity: summary.activity.timestamp > 0 ? ServerInstant(milliseconds: summary.activity.timestamp) : nil,
-            preview: summary.preview, latestEvent: latest, tags: summary.tags.entries.map(\.name), invitedBy: inviter, directWith: directWith)
+            preview: summary.preview, latestEvent: latest, latestSent: sent, tags: summary.tags.entries.map(\.name), invitedBy: inviter, directWith: directWith)
     }
 }
 
@@ -185,6 +196,8 @@ package struct ListedConversationFacts: Sendable {
     package let preview: SummaryPreview
     /// The event the preview shows.
     package let latestEvent: EventId?
+    /// Who sent that event and when, and whether its sending device is one its owner has not cross-signed.
+    package let latestSent: SentEventFacts?
     /// Its tags.
     package let tags: [TagName]
     /// Who invited the account, for an invitation.

@@ -196,6 +196,8 @@ package struct ToolInvocation: Sendable {
     let services: CallServices
     /// What the steps resolve for step 16's activity row (11).
     let audit: CallAudit
+    /// Step 2 run again, for a wait whose client's access changed while it waited (4.6).
+    let reapproval: CallReapproval
 }
 
 /// The framework services a call's steps use.

@@ -194,7 +194,8 @@ package actor AccessServer: MCPHandler {
         let invocation = ToolInvocation(
             arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress, peer: call.peer,
             line: .line(call.lineIdentity(on: peer)), inputResponses: call.inputResponses, requestState: call.requestState,
-            connection: peer.connection, services: services, audit: audit)
+            connection: peer.connection, services: services, audit: audit,
+            reapproval: CallReapproval { [self] in await self.refusalAfterAccessChange(declaredName: call.peer.declaredClient?.name, peer: peer) })
         let outcome = await tool.invoke(invocation)
         // Step 16: one activity row, or one more in the hour's count, in one write.
         let recorded = ActivityOutcomes.of(outcome)
@@ -205,6 +206,30 @@ package actor AccessServer: MCPHandler {
         }
         await record(tool, client: client.key, counting: counting, outcome: counting == .counted ? .counted : recorded, audit: audit)
         return outcome
+    }
+
+    /// The refusal step 2 gives a call of `peer` now, for a wait whose client's grant no longer covers any of its accounts
+    /// (4.6, 15.5): a client whose access was revoked, or with agent access turned off, is not approved and its request
+    /// is recorded as step 2 records it (`client_not_approved` with the request's code, or the unapproved bucket's
+    /// `rate_limited`); a denied or unidentifiable client gets its own refusal; a client still approved for other
+    /// accounts no longer holds the wait's accounts, `account_not_found`.
+    private func refusalAfterAccessChange(declaredName: String?, peer: PeerContext) async -> ToolError {
+        switch await grants.standing(of: peer.principal) {
+        case .unidentifiable:
+            return .clientUnidentifiable
+        case .notApproved:
+            guard let measured = ClientMeasurement.measured(peer.principal) else {
+                return .clientUnidentifiable
+            }
+            switch await records.unapproved.admit(measured, declaredName: declaredName, connection: peer.connection) {
+            case .rateLimited(let delay): return .rateLimited(retryAfter: delay)
+            case .notApproved(let code): return .clientNotApproved(code)
+            }
+        case .denied:
+            return .clientDenied
+        case .approved:
+            return .accountNotFound
+        }
     }
 
     /// A refusal at steps 3 to 5: its listed activity row, then its error.

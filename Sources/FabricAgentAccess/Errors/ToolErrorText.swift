@@ -34,6 +34,8 @@ extension ToolError {
             "The account has not joined this conversation. Join it first."
         case .notInConversation(.invited):
             "The account has no invitation to this conversation."
+        case .notInConversation(.left):
+            "The account is still in this conversation, so it has not left it."
         case .eventNotFound:
             "No event by that ID is available in this conversation."
         case .personNotFound:

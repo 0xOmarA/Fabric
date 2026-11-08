@@ -8,9 +8,12 @@ package import FabricStore
 /// The messages of one room as agent access reads them (agent access 15.4, 6.0, 6.5): a window of the room's main
 /// timeline (`TimelineWindows`) assembled into messages, oldest first. An encrypted event shows its decryption
 /// (`DecryptedPayloadReader`, which only reads stored results) or, when it has none, `pending` or `failed` and never
-/// any text; an edited message shows its confirmed edit's content (`RelationsRead.effectiveContent`); a redacted one is
-/// `deleted` with no text; edits, reactions and redactions themselves are not messages; senders the account ignores
-/// are left out, as the interface's timeline leaves them out. Text is the export projection of the rich-text pipeline
+/// any text; one decrypted from a device its owner has not cross-signed (`SenderDeviceTrust`), or edited from one, is
+/// `unverifiedDevice` with no text or attachment (owner decision 16, answer 5); an edited message shows its confirmed
+/// edit's content (`RelationsRead.effectiveContent`); a redacted one is `deleted` with no text; edits, reactions and
+/// redactions themselves are not messages; senders the account ignores are left out, as the interface's timeline
+/// leaves them out. Whether a message mentions the user is the push rules' highlight (`EventHighlights`), the decision
+/// the timeline's mention mark and the counts use. Text is the export projection of the rich-text pipeline
 /// (`PlainProjection`, `.export`), the Markdown a copy of the message gives.
 ///
 /// Built only for a room the grant's resolver returned (`AgentRoomReadable`).
@@ -49,17 +52,22 @@ package struct ConversationMessages: AgentRoomReadable {
         guard case .window(let window) = read else {
             return nil
         }
+        let account = scope.account
+        let roomID = room.id
         let assembled = try await scope.readers.read { snapshot throws(StoreFailure) -> [AssembledRow] in
             let own: UserId? =
                 if case .bound(let user) = try IdentityBindingStore.user(in: snapshot) { user } else { nil }
             let ignored = Set(try IgnoredUsersReading.list(in: snapshot))
+            let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
+            let highlights = try own.map { user throws(StoreFailure) in try EventHighlights.prepare(room: roomID, account: user, in: snapshot) }
             return try window.items.map { row throws(StoreFailure) -> AssembledRow in
                 switch row.content {
                 case .event(let event):
                     guard !ignored.contains(event.sender) else {
                         return AssembledRow(cursor: row.cursor, event: event.id, message: nil, mark: .event)
                     }
-                    let message = try MessageAssembler(cursor: row.cursor, own: own, events: events).message(event, in: snapshot)
+                    let assembler = MessageAssembler(cursor: row.cursor, own: own, events: events, trust: trust, highlights: highlights)
+                    let message = try assembler.message(event, in: snapshot)
                     return AssembledRow(cursor: row.cursor, event: event.id, message: message, mark: .event)
                 case .gap(let gap):
                     return AssembledRow(cursor: row.cursor, event: nil, message: nil, mark: .gap(gap))
@@ -71,11 +79,40 @@ package struct ConversationMessages: AgentRoomReadable {
         return Self.cut(assembled, anchor: anchor, limit: limit, liveEdge: window.liveEdge)
     }
 
+    /// Who sent the room's newest messages, newest first and each once, among the latest `rows` rows of its main
+    /// timeline (agent access 15.3: a conversation's members are listed admins first, then by who spoke last); redacted
+    /// events and state are not messages.
+    package func recentSenders(rows: Int) async throws(StoreFailure) -> [UserId] {
+        guard let count = try? WindowRows(min(TimelineWindow.maximumRows, max(rows, 1))) else {
+            return []
+        }
+        let read = try await TimelineWindows(reader: RepositoryReader(readers: scope.readers, area: .timeline, migrations: scope.migrations))
+            .window(room: room.id, .latest(count)).value
+        guard case .window(let window) = read else {
+            return []
+        }
+        var senders: [UserId] = []
+        var seen: Set<UserId> = []
+        for row in window.items.reversed() {
+            guard case .event(let event) = row.content, event.redaction == .none, Self.messageTypes.contains(event.type.rawValue),
+                seen.insert(event.sender).inserted
+            else {
+                continue
+            }
+            senders.append(event.sender)
+        }
+        return senders
+    }
+
+    /// The event types a message is built from.
+    static let messageTypes: Set<String> = ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
+
     /// The `limit` messages a window answers, never across a gap (agent access 15.4: a gap going older returns what is
     /// stored and `older: loading`): the newest of them for the latest window and for one before a cursor, the oldest
     /// for one after a cursor, and those nearest the event for one around it. The cursors are the rows of the first and
     /// last message returned; a page that a gap next to its anchor leaves empty keeps its position, so the same call
-    /// reads the messages once Fabric fills the gap.
+    /// reads the messages once Fabric fills the gap. The gaps a walk stopped at that the server can still fill are
+    /// named (`fillable`), for the reader to have them filled (6.4).
     static func cut(_ rows: [AssembledRow], anchor: MessageAnchor, limit: Int, liveEdge: LiveEdgeState) -> ConversationMessageWindow {
         let last = rows.count - 1
         switch anchor {
@@ -91,16 +128,18 @@ package struct ConversationMessages: AgentRoomReadable {
             let newerCursor = kept.last?.cursor ?? anchorCursor ?? rows.last?.cursor
             return ConversationMessageWindow(
                 messages: kept.compactMap(\.message), older: older.olderValue(rows), newer: Self.newer(after: nil, liveEdge: liveEdge),
-                olderCursor: olderCursor, newerCursor: newerCursor)
+                olderCursor: olderCursor, newerCursor: newerCursor, fillable: [older.fillableGap].compactMap { $0 })
         case .after(let cursor):
             let newer = MessageWalk(rows, from: 0, by: 1, limit: limit, passing: nil)
             let kept = newer.messages.map { rows[$0] }
             return ConversationMessageWindow(
                 messages: kept.compactMap(\.message), older: .more, newer: Self.newer(after: newer, liveEdge: liveEdge),
-                olderCursor: kept.first?.cursor ?? rows.first?.cursor ?? cursor, newerCursor: kept.last?.cursor ?? newer.resume(in: rows) ?? cursor)
+                olderCursor: kept.first?.cursor ?? rows.first?.cursor ?? cursor, newerCursor: kept.last?.cursor ?? newer.resume(in: rows) ?? cursor,
+                fillable: [newer.fillableGap].compactMap { $0 })
         case .around(let event):
             guard let focus = rows.firstIndex(where: { $0.event == event }) else {
-                return ConversationMessageWindow(messages: [], older: .more, newer: .more, olderCursor: rows.first?.cursor, newerCursor: rows.last?.cursor)
+                return ConversationMessageWindow(
+                    messages: [], older: .more, newer: .more, olderCursor: rows.first?.cursor, newerCursor: rows.last?.cursor, fillable: [])
             }
             // The focus and the messages before it walk older, those after it walk newer; each side gets half the
             // limit and whatever the other side cannot use.
@@ -112,9 +151,10 @@ package struct ConversationMessages: AgentRoomReadable {
             let kept = (older.messages.prefix(takeOlder).reversed() + newer.messages.prefix(takeNewer)).map { rows[$0] }
             let olderValue: OlderMessages = takeOlder < older.messages.count ? .more : older.olderValue(rows)
             let newerValue: NewerMessages = takeNewer < newer.messages.count ? .more : Self.newer(after: newer, liveEdge: liveEdge)
+            let fillable = (takeOlder < older.messages.count ? [] : [older.fillableGap]) + (takeNewer < newer.messages.count ? [] : [newer.fillableGap])
             return ConversationMessageWindow(
                 messages: kept.compactMap(\.message), older: olderValue, newer: newerValue, olderCursor: kept.first?.cursor ?? rows[focus].cursor,
-                newerCursor: kept.last?.cursor ?? rows[focus].cursor)
+                newerCursor: kept.last?.cursor ?? rows[focus].cursor, fillable: fillable.compactMap { $0 })
         }
     }
 
@@ -143,12 +183,15 @@ struct MessageWalk {
     let stoppedAt: Int?
     /// The direction: -1 towards the oldest row, 1 towards the newest.
     let step: Int
+    /// The gap that stopped it, for a gap.
+    let stoppedGap: GapID?
 
     /// Walks `rows` from `start` by `step`; the gap `passing` names is walked over.
     init(_ rows: [AssembledRow], from start: Int, by step: Int, limit: Int, passing: GapID?) {
         var messages: [Int] = []
         var stop = MessageWalkStop.edge
         var stoppedAt: Int?
+        var stoppedGap: GapID?
         var index = start
         walking: while rows.indices.contains(index) {
             switch rows[index].mark {
@@ -164,6 +207,7 @@ struct MessageWalk {
                 if gap.id != passing {
                     stop = .gap(gap.fill)
                     stoppedAt = index
+                    stoppedGap = gap.id
                     break walking
                 }
             case .start:
@@ -177,6 +221,15 @@ struct MessageWalk {
         self.stop = stop
         self.stoppedAt = stoppedAt
         self.step = step
+        self.stoppedGap = stoppedGap
+    }
+
+    /// The gap that stopped the walk when the server can still fill it.
+    var fillableGap: GapID? {
+        guard case .gap(let fill) = stop, fill != .unavailable else {
+            return nil
+        }
+        return stoppedGap
     }
 
     /// Where a page that kept no message resumes: the row next to the gap or boundary that stopped the walk, on the
@@ -239,6 +292,8 @@ package struct ConversationMessageWindow: Sendable {
     package let olderCursor: WindowCursor?
     /// The row the next newer window starts after.
     package let newerCursor: WindowCursor?
+    /// The gaps the window stopped at that the server can still fill, which the reader asks Fabric to fill (6.4).
+    package let fillable: [GapID]
 }
 
 /// What lies before a window's first message.
@@ -327,6 +382,8 @@ package enum MessageDecryption: Sendable, Hashable {
     case pending
     /// It cannot be decrypted.
     case failed
+    /// It decrypted from a device its owner has not cross-signed, or its edit did: its text is never shown.
+    case unverifiedDevice
 }
 
 /// One reaction key of a message.
@@ -379,6 +436,10 @@ private struct MessageAssembler {
     let own: UserId?
     /// Whether membership, name and topic changes are messages.
     let events: Bool
+    /// The trust of the senders' devices.
+    let trust: SenderDeviceTrust
+    /// The push rules' highlights of the room, absent for a store bound to no one.
+    let highlights: EventHighlights?
 
     /// The message `event` is, or `nil` for an event that is not one.
     func message(_ event: TimelineEventRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationMessage? {
@@ -404,8 +465,12 @@ private struct MessageAssembler {
             }
             return try base(event, kind: .deleted, text: nil, replyTo: nil, threadRoot: nil, decryption: nil, media: nil, mentions: false, in: snapshot)
         }
+        let highlighted = try highlights?.highlight(
+            of: HighlightCandidate(nid: event.nid, sender: event.sender, type: event.type, redaction: event.redaction, decode: event.decode, raw: event.raw),
+            in: snapshot) == .highlighted
         var type = event.type.rawValue
         var content = outerContent
+        var unverified = false
         if type == "m.room.encrypted" {
             let decryption = try DecryptedPayloadReader().read(event.nid, in: snapshot)
             // An encrypted reaction or reference (a poll response or end, a verification step) is no message once
@@ -422,6 +487,7 @@ private struct MessageAssembler {
                 }
                 type = contents.type.rawValue
                 content = try? contents.content.document().root
+                unverified = try trust.unverifiedDevice(of: decrypted, sentBy: event.sender, in: snapshot)
             case .undecryptable:
                 return try base(event, kind: .text, text: nil, replyTo: replyTo, threadRoot: threadRoot, decryption: .failed, media: nil, mentions: false, in: snapshot)
             case .noRecord:
@@ -430,21 +496,36 @@ private struct MessageAssembler {
         }
         switch type {
         case "m.room.message":
-            let shown = try editedContent(of: event.id, in: snapshot) ?? content
+            var shown = content
+            switch try editedContent(of: event.id, in: snapshot) {
+            case .unedited: break
+            case .edited(let edited): shown = edited
+            case .fromUnverifiedDevice: unverified = true
+            }
             guard let shown, let message = try? RoomMessageContent(json: shown) else {
-                return try base(event, kind: .unsupported, text: nil, replyTo: replyTo, threadRoot: threadRoot, decryption: nil, media: nil, mentions: false, in: snapshot)
+                return try base(
+                    event, kind: .unsupported, text: nil, replyTo: replyTo, threadRoot: threadRoot, decryption: unverified ? .unverifiedDevice : nil, media: nil,
+                    mentions: highlighted, in: snapshot)
+            }
+            guard !unverified else {
+                return try base(
+                    event, kind: Self.kind(of: message.kind), text: nil, replyTo: replyTo, threadRoot: threadRoot, decryption: .unverifiedDevice, media: nil,
+                    mentions: highlighted, in: snapshot)
             }
             let text = PlainProjection.text(of: RichContent.document(for: message), for: .export, names: NoMentionNames())
-            let mentions = own.map { message.mentions?.userIds?.contains($0) ?? false } ?? false
             return try base(
                 event, kind: Self.kind(of: message.kind), text: text, replyTo: replyTo, threadRoot: threadRoot, decryption: nil, media: Self.media(of: message.kind),
-                mentions: mentions, in: snapshot)
+                mentions: highlighted, in: snapshot)
         case "m.sticker":
-            let body = try? content?.decode(String.self, at: "body")
-            return try base(event, kind: .sticker, text: body.map(UserText.init), replyTo: replyTo, threadRoot: threadRoot, decryption: nil, media: nil, mentions: false, in: snapshot)
+            let body = unverified ? nil : try? content?.decode(String.self, at: "body")
+            return try base(
+                event, kind: .sticker, text: body.map(UserText.init), replyTo: replyTo, threadRoot: threadRoot, decryption: unverified ? .unverifiedDevice : nil,
+                media: nil, mentions: highlighted, in: snapshot)
         case "m.poll.start", "org.matrix.msc3381.poll.start":
-            let question = (content.flatMap { try? PollStartContent(json: $0) })?.poll.question.plainText
-            return try base(event, kind: .poll, text: question.map(UserText.init), replyTo: replyTo, threadRoot: threadRoot, decryption: nil, media: nil, mentions: false, in: snapshot)
+            let question = unverified ? nil : (content.flatMap { try? PollStartContent(json: $0) })?.poll.question.plainText
+            return try base(
+                event, kind: .poll, text: question.map(UserText.init), replyTo: replyTo, threadRoot: threadRoot, decryption: unverified ? .unverifiedDevice : nil,
+                media: nil, mentions: highlighted, in: snapshot)
         default:
             return nil
         }
@@ -496,22 +577,26 @@ private struct MessageAssembler {
             threadReplies: replies, edited: edited, reactions: reactions, mentionsYou: mentions, decryption: decryption, media: media)
     }
 
-    /// The `m.new_content` of the confirmed edit of `event`, decrypted when the edit is encrypted; `nil` when it has none
-    /// or the edit cannot be read.
-    private func editedContent(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONView? {
+    /// The `m.new_content` of the confirmed edit of `event`, decrypted when the edit is encrypted; `unedited` when it has
+    /// none or the edit cannot be read, and `fromUnverifiedDevice` when the edit decrypted from a device its owner has
+    /// not cross-signed, whose text is never shown.
+    private func editedContent(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EditedContent {
         guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot), case .edited(let editing) = effective.edit,
             case .interned(let reference) = try snapshot.lookup(editing), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first
         else {
-            return nil
+            return .unedited
         }
         guard stored.type == "m.room.encrypted" else {
-            return (try? JSONDocument.parse(stored.raw).root)?["content"]?["m.new_content"]
+            return (try? JSONDocument.parse(stored.raw).root)?["content"]?["m.new_content"].map(EditedContent.edited) ?? .unedited
         }
         guard case .decrypted(let decrypted) = try DecryptedPayloadReader().read(reference.nid, in: snapshot), let contents = try? decrypted.payload.contents()
         else {
-            return nil
+            return .unedited
         }
-        return (try? contents.content.document().root)?["m.new_content"]
+        if case .interned(let sender) = try snapshot.identifier(of: stored.sender), try trust.unverifiedDevice(of: decrypted, sentBy: sender, in: snapshot) {
+            return .fromUnverifiedDevice
+        }
+        return (try? contents.content.document().root)?["m.new_content"].map(EditedContent.edited) ?? .unedited
     }
 
     /// The kind of a message's `msgtype`.
@@ -538,6 +623,16 @@ private struct MessageAssembler {
             return nil
         }
     }
+}
+
+/// The content a message shows after its confirmed edit.
+private enum EditedContent {
+    /// Not edited, or the edit cannot be read: the message's own content.
+    case unedited
+    /// The edit's `m.new_content`.
+    case edited(JSONView)
+    /// The edit decrypted from a device its owner has not cross-signed.
+    case fromUnverifiedDevice
 }
 
 /// The sentence of an `m.room.member` change (agent access 15.4), from the membership it replaced

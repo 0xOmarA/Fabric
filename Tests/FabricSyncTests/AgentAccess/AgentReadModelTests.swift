@@ -50,7 +50,7 @@ struct AgentReadModelTests {
         try await Self.place(first, [UnreadEvent.message("$first"), UnreadEvent.reaction("$first-like", to: try EventId("$first"))], in: harness)
         try await Self.place(second, [UnreadEvent.message("$second"), UnreadEvent.reaction("$second-like", to: try EventId("$second"))], in: harness)
         try await harness.write { txn throws(StoreFailure) in try SharingPolicyStore.setOverride(.verifiedUsersOnly, room: second, in: &txn) }
-        let scope = AccountReadScope(readers: harness.readers, migrations: .empty, rooms: .everyRoom)
+        let scope = AccountReadScope(account: harness.schema.store.account, readers: harness.readers, migrations: .empty, rooms: .everyRoom)
         let visible = VisibleRoom(resolvedByGrant: first)
         let unjoined = VisibleRoom(resolvedByGrant: try RoomId("!never:example.org"))
 
@@ -272,7 +272,7 @@ struct AgentReadModelTests {
 
     /// The read scope agent access builds over `harness`'s readers, showing every room.
     static func scope(_ harness: SendHarness) -> AccountReadScope {
-        AccountReadScope(readers: harness.readers, migrations: .empty, rooms: .everyRoom)
+        AccountReadScope(account: harness.schema.store.account, readers: harness.readers, migrations: .empty, rooms: .everyRoom)
     }
 
     /// A complete snapshot of `room` that differs from `UnreadFixture.baseState` in every fact the facts repository reads:

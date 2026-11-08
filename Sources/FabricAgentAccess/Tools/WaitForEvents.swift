@@ -8,7 +8,9 @@ internal import FabricRuntime
 /// `timeout_seconds: 0` it answers at once with what is pending and a cursor; without `after` it starts from now. The
 /// timeout is clamped at call time to the client's bound (110 seconds for every client in this version) and the result
 /// reports what it applied. Events of conversations the grant hides are never returned; the user's own events only
-/// with `include_my_own`.
+/// with `include_my_own`. `more_available` says the answer was full and more events were already waiting; a wait whose
+/// client loses access to every account it watches ends with step 2's refusal, `client_not_approved` after a
+/// revocation (4.6).
 enum WaitForEvents: QueryTool {
     /// The filter.
     struct Input: ToolInput {
@@ -103,10 +105,10 @@ enum WaitForEvents: QueryTool {
             people: input.fromPeople.isEmpty ? nil : Set(input.fromPeople), maxEvents: Int(input.maxEvents))
         let result = try await context.events.wait(filter, after: input.after?.text, timeout: .seconds(applied))
         guard case .answered = result.end else {
-            throw .scopeInsufficient(.read)
+            throw await context.events.refusalAfterAccessChange()
         }
         let events = result.events.map { WaitEvent(value: input.includePreview ? $0.jsonValue : Self.withoutPreview($0.jsonValue)) }
-        let outcome: WaitOutcome = events.isEmpty ? .timeout : events.count >= Int(input.maxEvents) ? .moreAvailable : .events
+        let outcome: WaitOutcome = result.more ? .moreAvailable : events.isEmpty ? .timeout : .events
         return Output(
             events: events, cursor: EventCursorText(text: result.cursor), outcome: outcome, appliedTimeoutSeconds: applied,
             skippedEvents: result.skippedEvents > 0 ? result.skippedEvents : nil)

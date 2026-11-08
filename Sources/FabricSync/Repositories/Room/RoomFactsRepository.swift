@@ -67,6 +67,18 @@ package struct RoomFactsRepository: AgentRoomReadable {
         }
     }
 
+    /// The room's counts as the room list shows them (DC 10.6, 11.3); `notCounted` for a room the user is not joined to
+    /// or the store has not counted.
+    package func unread() async throws(StoreFailure) -> RoomCountsReading {
+        let room = room.id
+        return try await readers.read { snapshot throws(StoreFailure) -> RoomCountsReading in
+            guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
+                return .notCounted
+            }
+            return try UnreadRead.counts(of: room, account: user, in: snapshot)
+        }.value
+    }
+
     /// What the user may do in the room (DC 9.7).
     package func capabilities() async throws(StoreFailure) -> RoomCapabilities {
         try await read { facts, room, snapshot throws(StoreFailure) in try facts.capabilities(of: room, in: snapshot) }

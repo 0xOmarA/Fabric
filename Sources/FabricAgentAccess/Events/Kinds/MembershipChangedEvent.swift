@@ -3,7 +3,8 @@ package import FabricMCP
 internal import FabricSync
 
 /// `membership_changed` (agent access 8.3): any other `m.room.member` change in a joined conversation (someone joined,
-/// left, was invited, removed or banned), with who made it.
+/// left, was invited, removed or banned), with who made it, and the user's own leave, kick or ban, which the journal
+/// records as an own membership row.
 package enum MembershipChangedEvent: AccessEventKind {
     /// The payload.
     package struct Payload: ToolOutput {
@@ -30,16 +31,20 @@ package enum MembershipChangedEvent: AccessEventKind {
     package static let summary: StaticString = "Someone joined, left, was invited, removed or banned."
     /// It refines nothing.
     package static let refines: EventKindName? = nil
-    /// Member events whose membership changed.
-    package static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.membership]))
-    /// Others' membership leaves the conversation list as it is.
+    /// Member events whose membership changed, the user's own among them (an invitation of the user is `invite`'s).
+    package static let arrivals = ArrivalFilter(sources: [.roomEvent, .settle, .ownMembership], types: ["m.room.member"], discriminator: .memberChange([.membership]))
+    /// Others' membership leaves the conversation list as it is; the user's own leave reaches it through the conversation
+    /// list resource every membership change touches.
     package static let changesConversationList = false
 
-    /// The person and the memberships, from the stored event.
+    /// The person and the memberships, from the stored event; of the user's own changes only a leave, a kick or a ban.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
         guard let event = arrival.event, let parts = await reads.event(event), let person = parts.stateKey.flatMap({ try? UserId($0) }),
             let membership = parts.contentText("membership").flatMap(MembershipValue.init(rawValue:))
         else {
+            return nil
+        }
+        if arrival.source == .ownMembership, membership != .leave, membership != .ban {
             return nil
         }
         return Payload(

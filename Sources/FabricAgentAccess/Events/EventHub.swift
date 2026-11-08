@@ -127,13 +127,17 @@ package struct EventWaitResult: Sendable, Hashable {
     /// tool answers `client_not_approved` through the call's step 2, the only place that knows the connection's measured
     /// client and records its request.
     package let end: EventWaitEnd
+    /// Whether the answer was full and more events of the wait were already waiting after its cursor (`more_available`),
+    /// decided by the events found, before any fold: a fold that counts several arrivals as one event never hides them.
+    package let more: Bool
 
     /// A result from its parts.
-    package init(events: [AccessEvent], cursor: String, skippedEvents: Int64, end: EventWaitEnd = .answered) {
+    package init(events: [AccessEvent], cursor: String, skippedEvents: Int64, end: EventWaitEnd = .answered, more: Bool = false) {
         self.events = events
         self.cursor = cursor
         self.skippedEvents = skippedEvents
         self.end = end
+        self.more = more
     }
 }
 
@@ -281,6 +285,7 @@ package actor EventHub {
         }
         let deadline = clock.now.advanced(by: request.timeout)
         var found: [CollectedEvent] = []
+        var more = false
         while true {
             let generation = changed.generation
             guard let narrowed = await narrow(request, positions: positions, found: found) else {
@@ -292,12 +297,13 @@ package actor EventHub {
             let pass = try await collect(request, expanded: expanded, from: positions, room: request.maxEvents &- found.count)
             positions = pass.positions
             found += pass.events
+            more = pass.more
             if !found.isEmpty || clock.now >= deadline {
-                return try await answer(request, positions: positions, found: found, tokens: tokens, skipped: skipped)
+                return try await answer(request, positions: positions, found: found, tokens: tokens, skipped: skipped, more: more)
             }
             switch await clock.wait(until: deadline, or: changed, since: generation) {
             case .cancelled:
-                return try await answer(request, positions: positions, found: found, tokens: tokens, skipped: skipped)
+                return try await answer(request, positions: positions, found: found, tokens: tokens, skipped: skipped, more: more)
             case .deadline:
                 continue
             case .signalled:
@@ -311,11 +317,13 @@ package actor EventHub {
                 let next = try await collect(request, expanded: expanded, from: positions, room: request.maxEvents &- found.count)
                 positions = next.positions
                 found += next.events
+                more = next.more
                 if !found.isEmpty, found.count < request.maxEvents {
                     try? await clock.sleep(until: min(clock.now.advanced(by: Self.gather), deadline))
                     let gathered = try await collect(request, expanded: expanded, from: positions, room: request.maxEvents &- found.count)
                     positions = gathered.positions
                     found += gathered.events
+                    more = gathered.more
                 }
             }
         }
@@ -370,13 +378,14 @@ package actor EventHub {
     /// The answer of a wait: `found` folded under the client's current grant, or `noGrantLeft` when the grant covers
     /// none of its accounts any more.
     private func answer(
-        _ request: EventWaitRequest, positions: [AccountKey: EventPosition], found: [CollectedEvent], tokens: [AccountKey: AccessTokens], skipped: Int64
+        _ request: EventWaitRequest, positions: [AccountKey: EventPosition], found: [CollectedEvent], tokens: [AccountKey: AccessTokens], skipped: Int64,
+        more: Bool
     ) async throws(ToolError) -> EventWaitResult {
         guard let narrowed = await narrow(request, positions: positions, found: found) else {
             return try EventWaitResult(events: [], cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped, end: .noGrantLeft)
         }
         return try EventWaitResult(
-            events: Self.folded(narrowed.found), cursor: EventCursor.seal(narrowed.positions, tokens: tokens), skippedEvents: skipped)
+            events: Self.folded(narrowed.found), cursor: EventCursor.seal(narrowed.positions, tokens: tokens), skippedEvents: skipped, more: more)
     }
 
     /// `request` under its client's current grant (4.6): the accounts the grant still covers, their positions, and the
@@ -422,25 +431,44 @@ package actor EventHub {
     }
 
     /// One pass over the request's accounts after `positions`: at most `room` events, the cursor stopping at the last
-    /// event returned when the answer is full.
+    /// event returned when the answer is full. Once it is full the pass looks on, without moving the cursor, for one
+    /// more event the wait would return (`more`), reading at most one more journal page per account; rows it could not
+    /// look at count as more, so `more_available` is never missed, only rarely said of rows that hold nothing for the
+    /// wait.
     private func collect(
         _ request: EventWaitRequest, expanded: Set<EventKindName>, from positions: [AccountKey: EventPosition], room: Int
     ) async throws(ToolError) -> CollectedPass {
         var positions = positions
         var events: [CollectedEvent] = []
+        var more = false
         for grant in request.accounts.sorted(by: { $0.account.rawValue < $1.account.rawValue }) {
-            guard var position = positions[grant.account] else {
+            guard !more, var position = positions[grant.account] else {
                 continue
             }
             let ignoredSenders = await ignored.ignored(on: grant.account)
-            reading: while events.count < room {
-                let page = try await journal.arrivals(of: grant.account, after: position.seq, limit: AccessLimits.journalRead)
+            var readAfter = position.seq
+            var pagesAfterFull = 0
+            reading: while true {
+                if events.count >= room {
+                    guard pagesAfterFull < 1 else {
+                        more = true
+                        break
+                    }
+                    pagesAfterFull += 1
+                }
+                let page = try await journal.arrivals(of: grant.account, after: readAfter, limit: AccessLimits.journalRead)
                 for arrival in page.arrivals {
+                    readAfter = arrival.seq
+                    let event = try await event(of: arrival, for: request, grant: grant, expanded: expanded, ignored: ignoredSenders)
                     guard events.count < room else {
-                        break reading
+                        if event != nil {
+                            more = true
+                            break reading
+                        }
+                        continue
                     }
                     position = EventPosition(epoch: position.epoch, seq: arrival.seq)
-                    if let event = try await event(of: arrival, for: request, grant: grant, expanded: expanded, ignored: ignoredSenders) {
+                    if let event {
                         events.append(event)
                     }
                 }
@@ -450,7 +478,7 @@ package actor EventHub {
             }
             positions[grant.account] = position
         }
-        return CollectedPass(events: events, positions: positions)
+        return CollectedPass(events: events, positions: positions, more: more)
     }
 
     /// The event `arrival` gives this request, if any, with its fold: an ignored sender and a room the grant cannot see
@@ -587,4 +615,6 @@ private struct CollectedPass: Sendable {
     let events: [CollectedEvent]
     /// The positions.
     let positions: [AccountKey: EventPosition]
+    /// Whether the pass filled its room and more events of the wait were waiting after it.
+    let more: Bool
 }

@@ -155,7 +155,7 @@ struct ConversationMessagesTests {
 
     /// The messages of `room` in `harness`'s store, every room shown.
     static func messages(_ room: RoomId, _ harness: SendHarness) -> ConversationMessages {
-        ConversationMessages(scope: AccountReadScope(readers: harness.readers, migrations: .empty, rooms: .everyRoom), room: VisibleRoom(resolvedByGrant: room))
+        ConversationMessages(scope: AccountReadScope(account: harness.schema.store.account, readers: harness.readers, migrations: .empty, rooms: .everyRoom), room: VisibleRoom(resolvedByGrant: room))
     }
 
     /// `sender`'s member event for `target` with `content`, replacing `previous`.

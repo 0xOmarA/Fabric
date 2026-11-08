@@ -29,7 +29,7 @@ package struct ProcessArrivalJournals: ArrivalJournalSource {
             let rows = try ArrivalJournalRead.rows(after: seq, upTo: watermark, limit: Int64(limit), in: snapshot)
             var arrivals: [JournalArrival] = []
             for row in rows {
-                let parts = try row.event.flatMap { event throws(StoreFailure) in try ArrivalEventReading.event(event, in: snapshot) }
+                let parts = try row.event.flatMap { event throws(StoreFailure) in try ArrivalEventReading.event(event, account: account, in: snapshot) }
                 arrivals.append(JournalArrival(account: account, record: row, facts: ArrivalFacts.of(parts, source: row.source)))
             }
             return ArrivalPage(arrivals: arrivals, watermark: watermark)
@@ -101,7 +101,7 @@ package struct AccountDerivationReads: DerivationReads {
             return nil
         }
         do {
-            return try await readers.read { snapshot throws(StoreFailure) in try ArrivalEventReading.event(id, in: snapshot) }.value
+            return try await readers.read { snapshot throws(StoreFailure) in try ArrivalEventReading.event(id, account: account, in: snapshot) }.value
         } catch {
             Log.agentAccess.error("an arrival's event could not be read: \(String(describing: error), privacy: .public)")
             return nil

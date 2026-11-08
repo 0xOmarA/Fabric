@@ -25,7 +25,7 @@ package struct DirectChatReads: AgentReadable {
         return try await scope.readers.read { snapshot throws(StoreFailure) -> RoomId? in
             guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot),
                 case .existing(let room) = try DirectRooms.existing(with: person, account: user, presence: .joinedOrInvited, in: snapshot),
-                try RoomVisibilityReading.read(room, in: snapshot).shown(in: Set(OwnMembership.allCases), under: rule)
+                try RoomVisibilityReading.read(room, in: snapshot).shown(in: [.joined, .invited], under: rule)
             else {
                 return nil
             }

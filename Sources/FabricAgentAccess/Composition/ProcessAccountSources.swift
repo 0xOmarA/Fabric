@@ -57,7 +57,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 
     /// The scope of `grant`'s account: its readers, the build's migrations and the grant's room filter.
     package func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope {
-        AccountReadScope(readers: try await readers(of: grant.account), migrations: migrations, rooms: grant.rooms)
+        AccountReadScope(account: grant.account, readers: try await readers(of: grant.account), migrations: migrations, rooms: grant.rooms)
     }
 
     /// The grant's one resolver (4.10).
@@ -206,9 +206,10 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 /// What the resolver reads of one room in one snapshot (agent access 4.10): the account's own membership and whether
 /// encryption is on, from current state or, for an invitation, the stripped state. The resolver and an account-wide
 /// read model that lists rooms (the fixtures' `FixtureRoomTally`) decide with the same rule, `shown(in:under:)`, so a
-/// model never lists a room the resolver would answer `conversation_not_found` for.
+/// model never lists a room the resolver would answer `conversation_not_found` for. A room the user left is one a tool
+/// may name when it asks for left rooms (`read_messages`, `get_conversation`, 15.3, 15.4): its last known state.
 package struct RoomVisibilityReading: Sendable {
-    /// The membership as a room gate names it; absent for a room the store does not hold or holds as knocked, left or
+    /// The membership as a room gate names it; absent for a room the store does not hold or holds as knocked or
     /// banned, which no tool may name.
     let membership: OwnMembership?
     /// Whether the room's state, or an invitation's stripped state, has `m.room.encryption`.
@@ -236,7 +237,8 @@ package struct RoomVisibilityReading: Sendable {
         switch try facts.ownMembership(of: room, in: snapshot) {
         case .known(.joined): membership = .joined
         case .known(.invited): membership = .invited
-        case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: membership = nil
+        case .known(.left): membership = .left
+        case .known(.knocked), .known(.banned), .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
         switch try facts.encryption(of: room, in: snapshot) {
         case .encrypted: return RoomVisibilityReading(membership: membership, encrypted: true)

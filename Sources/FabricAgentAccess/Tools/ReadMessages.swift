@@ -3,12 +3,16 @@ internal import FabricJSON
 internal import FabricMCP
 internal import FabricStore
 package import FabricSync
+internal import os
 
-/// `read_messages` (agent access 15.4): messages of a joined conversation, oldest first within the page, through
+/// `read_messages` (agent access 15.4): messages of a joined or left conversation, oldest first within the page, through
 /// `ConversationMessages`: the latest without a cursor, older ones with `before`, newer ones with `after`, or an event's
 /// context with `around`. Its cursors are sealed to this client, the account and the conversation, so a cursor of
-/// another conversation is `cursor_invalid`. Undecryptable messages never carry text, ciphertext or a placeholder
-/// sentence; text is Markdown cut at 8,000 characters; a page shrinks to the result budget from the end away from its anchor.
+/// another conversation is `cursor_invalid`. Undecryptable messages, and messages from a device its owner has not
+/// cross-signed, never carry text, ciphertext or a placeholder sentence; text is Markdown cut at 8,000 characters; a
+/// page shrinks to the result budget from the end away from its anchor. A page that stops at a gap Fabric can fill
+/// asks for it to be filled (`sync.fillHistory` through `context.local`, 6.4) and answers what is stored at once, so the
+/// same call made again reads the history the fill placed.
 enum ReadMessages: QueryTool {
     /// The window.
     struct Input: ToolInput {
@@ -60,8 +64,12 @@ enum ReadMessages: QueryTool {
             Field("messages", \.messages, doc: "The messages, oldest first."),
             Field("older_cursor", \.olderCursor, doc: "Pass as before to read older messages."),
             Field("newer_cursor", \.newerCursor, doc: "Pass as after to read newer messages."),
-            Field("older", \.older, doc: "more, loading (Fabric is still fetching older history; try again later) or start_of_conversation."),
-            Field("newer", \.newer, doc: "more, or latest when the last message is the newest."))
+            Field(
+                "older", \.older,
+                doc: "more, loading (Fabric has started fetching older history from the server; call again with the same cursor) or start_of_conversation."),
+            Field(
+                "newer", \.newer,
+                doc: "more (when no message came back, Fabric has started fetching them; call again with the same cursor), or latest when the last message is the newest."))
     }
 
     /// The wire name.
@@ -75,8 +83,8 @@ enum ReadMessages: QueryTool {
     static let scope = ScopeRule<Input>.read
     /// Reads a conversation's messages.
     static let effect = ToolEffect.reads
-    /// Only a joined conversation's messages.
-    static let gate = ToolGate<Input>.room(.membership([.joined]), at: \.conversation)
+    /// A joined or left conversation's messages (15's table).
+    static let gate = ToolGate<Input>.room(.membership([.joined, .left]), at: \.conversation)
     /// Reads stored decryptions.
     static let latency = LatencyClass.storeReadDecrypting
 
@@ -92,7 +100,7 @@ enum ReadMessages: QueryTool {
             throw .invalidArgument(.invalid(JSONPointer.root.appending(.member("around")), .exclusive))
         }
         let account = try context.account()
-        let room = try await account.visibleRoom(input.conversation, in: [.joined])
+        let room = try await account.visibleRoom(input.conversation, in: [.joined, .left])
         let tokens = try await context.tokens()
         let anchor: MessageAnchor
         if let before = input.before {
@@ -117,6 +125,7 @@ enum ReadMessages: QueryTool {
         guard let window = read else {
             throw .eventNotFound
         }
+        await fill(window.fillable, of: room, limit: Int(input.limit), context)
         let name: UntrustedText =
             if case .summarised(let record) = summary { UntrustedText(roomName: record.displayName) } else { UntrustedText(UserText(room.id.rawValue)) }
         let label = ConversationLabel(id: room.id, name: name)
@@ -131,6 +140,22 @@ enum ReadMessages: QueryTool {
             return String(decoding: Output.shape.encode(page).encoded(), as: UTF8.self).count <= ResultBudget.maximumCharacters
         }
         return try Self.output(label, fitted.messages, window: window, olderTrimmed: fitted.olderTrimmed, newerTrimmed: fitted.newerTrimmed, room: room.id, tokens: tokens)
+    }
+
+    /// Asks for each of `gaps` to be filled (6.4), placing up to `limit` rendered rows: whichever process owns the account
+    /// fills it with its pagination controller, which joins a fill of the same gap already running. A fill that cannot
+    /// be submitted leaves the page as it is: the next call at the gap asks again.
+    static func fill(_ gaps: [GapID], of room: VisibleRoom, limit: Int, _ context: QueryContext) async {
+        guard let rows = try? HistoryFillLimit(min(max(limit, 1), HistoryFillLimit.maximum)) else {
+            return
+        }
+        for gap in Set(gaps).sorted() {
+            do {
+                _ = try await context.local.submit(FillHistoryCommand(room: room.id, before: gap, limit: rows), in: room)
+            } catch {
+                Log.agentAccess.error("a history fill could not be submitted: \(error.code, privacy: .public)")
+            }
+        }
     }
 
     /// The page of `messages`, its cursors at its first and last message (the window's when it has none) and an end
@@ -191,7 +216,7 @@ enum ReadMessages: QueryTool {
             textTruncated: cut?.cut == true ? true : nil, media: message.media.map { MediaFacts(name: UntrustedText.nonEmpty($0.name)) },
             replyTo: message.replyTo, threadRoot: message.threadRoot, threadReplyCount: message.threadReplies, edited: message.edited,
             reactions: message.reactions.map { ReactionItem(key: UntrustedText($0.key), count: $0.count, includesYou: $0.includesYou) },
-            mentionsYou: message.mentionsYou, decryption: message.decryption.map { $0 == .pending ? .pending : .failed })
+            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init))
     }
 
     /// `cursor` sealed to this client, the account and `room`.
@@ -296,8 +321,11 @@ struct MessageItem: ToolOutput, Hashable {
         Field("reply_to", \.replyTo, doc: "The message this one replies to."), Field("thread_root", \.threadRoot, doc: "The thread this message belongs to."),
         Field("thread_reply_count", \.threadReplyCount, doc: "How many replies this message's thread has."),
         Field("edited", \.edited, doc: "Whether the message was edited; the text is the edited one."),
-        Field("reactions", \.reactions, doc: "The reactions to it."), Field("mentions_you", \.mentionsYou, doc: "Whether it mentions the user."),
-        Field("decryption", \.decryption, doc: "pending or failed when the message cannot be read; it then has no text."))
+        Field("reactions", \.reactions, doc: "The reactions to it."),
+        Field("mentions_you", \.mentionsYou, doc: "Whether it mentions the user, as Fabric marks a mention: by name, @room or a keyword."),
+        Field(
+            "decryption", \.decryption,
+            doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."))
 }
 
 /// A message's kind on the wire.
@@ -357,6 +385,17 @@ struct ReactionItem: ToolOutput, Hashable {
     static let shape = ObjectShape(
         ReactionItem.init(key:count:includesYou:), Field("key", \.key, doc: "The reaction."), Field("count", \.count, doc: "How many people reacted."),
         Field("includes_you", \.includesYou, doc: "Whether the user reacted with it."))
+}
+
+extension DecryptionValue {
+    /// The wire value of a message's decryption.
+    init(_ decryption: MessageDecryption) {
+        switch decryption {
+        case .pending: self = .pending
+        case .failed: self = .failed
+        case .unverifiedDevice: self = .unverifiedDevice
+        }
+    }
 }
 
 /// What lies before a page's first message.

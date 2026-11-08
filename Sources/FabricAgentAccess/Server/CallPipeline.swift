@@ -393,7 +393,9 @@ enum CallPipeline {
             client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
             accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,
             progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter), raised: raisedCommands,
-            events: EventReads(hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants),
+            events: EventReads(
+                hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
+                reapproval: invocation.reapproval),
             keys: invocation.services.gateway.keys, offers: invocation.services.offers)
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }

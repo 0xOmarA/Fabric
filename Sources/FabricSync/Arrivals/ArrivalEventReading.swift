@@ -8,15 +8,17 @@ package import FabricStore
 /// What agent access reads of a journal row's event beyond the row (agent access 8.2, 8.3): its readable type and
 /// content, decrypted when it is encrypted and its decryption is stored (`DecryptedPayloadReader`, which never
 /// decrypts), the content it replaced (`unsigned.prev_content`) for a state event, its relation, and a message's export
-/// text. The journal's reader computes the closed discriminators from it, and the event kinds derive their payloads
-/// from it, so a kind reads no SQL.
+/// text. A message decrypted from a device its owner has not cross-signed (`SenderDeviceTrust`) keeps its type and
+/// `msgtype` but no content or text, so no event built from it carries a preview (owner decision 16, answer 5). The
+/// journal's reader computes the closed discriminators from it, and the event kinds derive their payloads from it, so a
+/// kind reads no SQL.
 ///
 /// ```swift
-/// let parts = try ArrivalEventReading.event(id, in: snapshot)
+/// let parts = try ArrivalEventReading.event(id, account: account, in: snapshot)
 /// ```
 package enum ArrivalEventReading {
-    /// The stored event `id`'s readable parts, `nil` when the store does not hold it.
-    package static func event(_ id: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ArrivalEventParts? {
+    /// The stored event `id`'s readable parts in `account`'s store, `nil` when the store does not hold it.
+    package static func event(_ id: EventId, account: AccountKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ArrivalEventParts? {
         guard case .interned(let reference) = try snapshot.lookup(id), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first else {
             return nil
         }
@@ -35,6 +37,11 @@ package enum ArrivalEventReading {
                     type = contents.type.rawValue
                     content = try? contents.content.document().root
                     decryption = .decrypted
+                    if case .interned(let sender) = try snapshot.identifier(of: stored.sender),
+                        try SenderDeviceTrust.read(account: account, in: snapshot).unverifiedDevice(of: decrypted, sentBy: sender, in: snapshot)
+                    {
+                        decryption = .unverifiedDevice
+                    }
                 } else {
                     content = nil
                     decryption = .failed
@@ -54,6 +61,10 @@ package enum ArrivalEventReading {
             text = PlainProjection.text(of: RichContent.document(for: shown), for: .export, names: NoMentionNames())
             msgtype = message.kind.msgtype
         }
+        if decryption == .unverifiedDevice {
+            text = nil
+            content = nil
+        }
         let replyTo = try? outerContent?["m.relates_to"]?["m.in_reply_to"]?.decode(EventId.self, at: "event_id")
         let threadRoot = relation == "m.thread" ? try? outerContent?["m.relates_to"]?.decode(EventId.self, at: "event_id") : nil
         return ArrivalEventParts(
@@ -68,7 +79,7 @@ package struct ArrivalEventParts: Sendable, Hashable {
     package let type: String
     /// The state key, for a state event.
     package let stateKey: String?
-    /// The readable content, absent while it cannot be decrypted.
+    /// The readable content, absent while it cannot be decrypted or when it came from an unverified device.
     package let content: JSONValue?
     /// The content a state event replaced.
     package let previousContent: JSONValue?
@@ -76,7 +87,7 @@ package struct ArrivalEventParts: Sendable, Hashable {
     package let relation: String?
     /// A message's `msgtype`.
     package let msgtype: String?
-    /// A message's export text, its edit's new content for an edit.
+    /// A message's export text, its edit's new content for an edit; absent for one from an unverified device.
     package let text: UserText?
     /// The message it replies to.
     package let replyTo: EventId?
@@ -128,6 +139,8 @@ package enum ArrivalDecryption: Sendable, Hashable {
     case clear
     /// It decrypted.
     case decrypted
+    /// It decrypted from a device its owner has not cross-signed: its text is never shown.
+    case unverifiedDevice
     /// Its key has not arrived.
     case pending
     /// It cannot be decrypted.
