@@ -224,6 +224,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         widthMayHaveChanged()
         placeHoverBar()
+        if resized, !displayed.isEmpty {
+            // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
+            // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.
+            viewportChanged()
+        }
     }
 
     /// Lays the scroll view out again for a new bottom inset; a view pinned to the newest row stays pinned.

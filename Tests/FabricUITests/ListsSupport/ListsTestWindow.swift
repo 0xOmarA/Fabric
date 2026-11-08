@@ -55,11 +55,12 @@ final class TimelineWindow {
 
     /// A window over `store` whose publisher publishes into `sink`, timed by `time`, with media interest registered
     /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
-    /// `reader` when given and the store's readers otherwise, and whose text layout counts its work on `meter`.
+    /// `reader` when given and the store's readers otherwise, whose text layout counts its work on `meter`, and whose
+    /// timeline counts its tasks in `census`.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
-        today: any TranscriptDayReading = UnknownTranscriptDay()
+        today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone()
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -75,7 +76,8 @@ final class TimelineWindow {
         let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled }, today: today)
+            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled },
+            census: census, today: today)
         timeline = TimelineViewController(environment: environment)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
