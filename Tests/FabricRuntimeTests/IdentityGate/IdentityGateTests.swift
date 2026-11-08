@@ -5,6 +5,7 @@ import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricWork
+import Synchronization
 import Testing
 
 /// The identity gate's acquisition step (EI 1.7): a boot-session change pends the gate, marks every outbound
@@ -225,5 +226,68 @@ struct IdentityGateObserverTests {
         // Assert
         #expect(cancelled == .ended)
         #expect(confirmed == .confirmed)
+    }
+
+    /// The gate is confirmed, and the commit that confirmed it (marking `trust`) is published, while the wait's first
+    /// read is still answering `pending`. The wait reads again and returns `confirmed`: each round subscribes to the
+    /// feed before it reads. A round that read first and subscribed after would hear nothing of that commit and wait
+    /// for the next `trust` commit, which, the gate being confirmed for the boot session, may never come; the test's
+    /// cancellation after settling then ends it as `ended`.
+    @Test func aConfirmationCommittedDuringAPendingReadEndsTheWait() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let feed = ChangeFeed()
+        let gate = ConfirmedDuringFirstRead(
+            feed: feed,
+            confirmation: CommitRecord(
+                commitSeq: try CommitSeq(1), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: DirtySet([.trust: [.account]])))
+        let observer = IdentityGateObserver(feed: feed, time: time.timeSource) { () async throws(StoreFailure) -> IdentityGateState in
+            gate.read()
+        }
+
+        // Act
+        let waiting = time.activity.root("test.gateWait") { await observer.awaitConfirmed() }
+        await time.settle()
+        waiting.cancel()
+        let answer = await waiting.value
+
+        // Assert
+        #expect(answer == .confirmed)
+        #expect(gate.reads == 2)
+    }
+}
+
+/// An identity gate whose first read answers `pending` after it has marked the gate confirmed and published the
+/// confirming commit on the feed; every later read answers `confirmed`.
+private final class ConfirmedDuringFirstRead: Sendable {
+    /// The feed the confirming commit is published on.
+    private let feed: ChangeFeed
+    /// The commit that confirms the gate.
+    private let confirmation: CommitRecord
+    /// The reads so far.
+    private let count = Mutex(0)
+
+    /// A gate publishing `confirmation` on `feed` during its first read.
+    init(feed: ChangeFeed, confirmation: CommitRecord) {
+        self.feed = feed
+        self.confirmation = confirmation
+    }
+
+    /// The reads so far.
+    var reads: Int {
+        count.withLock { $0 }
+    }
+
+    /// `pending` the first time, after the confirming commit is published; `confirmed` after.
+    func read() -> IdentityGateState {
+        let reads = count.withLock { reads -> Int in
+            reads += 1
+            return reads
+        }
+        guard reads == 1 else {
+            return .confirmed
+        }
+        feed.publish(confirmation)
+        return .pending
     }
 }
