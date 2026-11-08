@@ -101,6 +101,7 @@
         "ListsSupport": ["FabricUI/RoomList", "FabricPresentation/RoomList"],
         "Media": ["FabricUI/Media", "FabricMedia"],
         "Menus": ["FabricUI/Menus", "FabricStrings"],
+        "Onboarding": ["FabricUI/Onboarding"],
         "RoomList": ["FabricUI/RoomList", "FabricPresentation/RoomList", "FabricPresentation/Search"],
         "Support": [],
         "Timeline": ["FabricUI/Timeline", "FabricPresentation/Timeline", "FabricTextLayout"]
