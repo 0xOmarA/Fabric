@@ -455,8 +455,6 @@ extension MainWindowController: MenuBarFacts {
     func showRail(of session: AccountSession) {
         let user = session.surface.account.userId
         shell.rail.show(account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: nil, locale: parts.locale))
-        let presence = session.settings.presence.showOnline == .hidden ? L10n.profileMenuOffline() : L10n.profileMenuOnline()
-        shell.rail.profileTile.setAccessibilityLabel(L10n.railProfileLabel(name: UserText(user.rawValue), presence: presence))
         let spaces = session.rail
         shell.rail.showSpaces(spaces.view)
         shell.rail.hasSpaces = !spaces.displayed.isEmpty

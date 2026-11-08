@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "ff5c92c5e984bc9d86cade0115f18f2fe084f06b4ad881ad552234402df5bb41"
+    package static let baseDigest = "a989526776f98e9175f404b8806b2174e2ceb3a5e2e913624b232b3d3e51448f"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -859,9 +859,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The profile menu's presence line while the user does not show as online.
     case profileMenuOffline
-
-    /// Accessibility label of the rail's own avatar, which opens the profile menu.
-    case railProfileLabel
 
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
     case accountMenuGuestSubtitle
@@ -2847,12 +2844,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .profileMenuOffline:
             L10nTemplate(segments: [
                 .literal("Offline"),
-            ])
-        case .railProfileLabel:
-            L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .accountMenuGuestSubtitle:
             L10nTemplate(segments: [
@@ -6365,16 +6356,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func profileMenuOffline(resolver: L10nResolver = .main) -> String {
         resolver.render(.profileMenuOffline, arguments: [])
-    }
-
-    /// Accessibility label of the rail's own avatar, which opens the profile menu.
-    ///
-    /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - presence: Text for `%2$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func railProfileLabel(name: UserText, presence: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.railProfileLabel, arguments: [.user(name), .plain(presence)])
     }
 
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
