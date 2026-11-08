@@ -359,7 +359,7 @@ struct ExampleListRows: View {
         HStack(alignment: density == .compact ? .center : .top, spacing: 8) {
             if let glyph {
                 Image(nsImage: FabricSymbol.image(SymbolUse(glyph, 14)) ?? NSImage()).renderingMode(.template).foregroundStyle(colour(.theme(.listText)))
-                    .frame(width: 20, height: 20)
+                    .frame(width: 20, height: 20).accessibilityHidden(true)
             } else {
                 Image(
                     nsImage: MonogramRenderer.image(
@@ -367,6 +367,7 @@ struct ExampleListRows: View {
                         hue: MonogramPalette.hue(for: "@ben:matrix.example.net"), side: 20)
                 )
                 .resizable().frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 20), style: .continuous))
+                .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(Font(FabricFont.font(count == nil ? .listRow : .listRowUnread))).foregroundStyle(colour(.theme(count == nil ? .listText : .listTextUnread)))

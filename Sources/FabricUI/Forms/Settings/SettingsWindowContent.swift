@@ -25,6 +25,9 @@ nonisolated package enum SettingsColumnMetrics {
     package static let tabGap: CGFloat = 24
 }
 
+/// A pane's rows as the composition hands them to the column.
+package typealias SettingsPaneBody = AnyView
+
 /// What the content column draws for a pane: the composition supplies each pane's rows.
 @MainActor
 package struct SettingsColumnContent {

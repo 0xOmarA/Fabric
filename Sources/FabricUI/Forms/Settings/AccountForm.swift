@@ -2,7 +2,6 @@ internal import FabricCore
 package import FabricPresentation
 internal import AppKit
 package import Foundation
-internal import Observation
 package import SwiftUI
 
 /// The sentences of an account's form (3.24.2 to 3.24.4).

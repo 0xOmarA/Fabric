@@ -1,5 +1,4 @@
 internal import AppKit
-internal import Observation
 package import SwiftUI
 
 /// The sentences of Settings › Agents (3.24.13).

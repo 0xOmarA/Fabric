@@ -2,7 +2,6 @@ internal import FabricCore
 internal import AppKit
 internal import FabricE2EE
 package import FabricPresentation
-internal import Observation
 package import SwiftUI
 
 /// The sentences of Privacy & Security (3.24.6).

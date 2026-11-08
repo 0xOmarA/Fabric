@@ -1,4 +1,4 @@
-internal import Observation
+internal import SwiftUI
 
 /// The conversation list's density (ES 1.8.4, 3.24.9): the same value as View › Use Compact Rows.
 nonisolated package enum ConversationListDensity: Sendable, Hashable, CaseIterable {

@@ -355,3 +355,35 @@ nonisolated package enum SettingsMemoryCode {
         }
     }
 }
+
+/// One value that views observe: the Settings composition keeps what it reads (an account's notification pane, the
+/// space its store uses) in boxes, so a pane drawn from them follows each change.
+///
+/// ```swift
+/// let used = ObservedValue<Int64?>(nil)
+/// used.value = 1_048_576
+/// ```
+package final class ObservedValue<Value>: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The value.
+    private var stored: Value
+
+    /// A box holding `value`.
+    package init(_ value: Value) {
+        stored = value
+    }
+
+    /// The value; setting it tells the views that read it.
+    package var value: Value {
+        get {
+            registrar.access(self, keyPath: \.value)
+            return stored
+        }
+        set {
+            registrar.withMutation(of: self, keyPath: \.value) {
+                stored = newValue
+            }
+        }
+    }
+}

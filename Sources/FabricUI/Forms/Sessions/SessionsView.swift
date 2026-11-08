@@ -141,7 +141,7 @@ struct SessionsView: View {
     /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled.
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         HStack(spacing: 10) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(session.isCurrent ? .laptopcomputer : .desktopcomputer, 18)) ?? NSImage()).renderingMode(.template)
+            Image(nsImage: FabricSymbol.image(SymbolUse(session.isCurrent ? .laptopcomputer : .laptopcomputerAndIphone, 18)) ?? NSImage()).renderingMode(.template)
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 if renaming == session.id {
@@ -155,6 +155,10 @@ struct SessionsView: View {
             Spacer(minLength: 0)
         }
         .frame(minHeight: 44)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(isChosen ? Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast)) : .clear)
+                .padding(.horizontal, -6).padding(.vertical, 2)
+        )
         .contentShape(Rectangle())
         .onTapGesture { chosen = session.id }
         .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)

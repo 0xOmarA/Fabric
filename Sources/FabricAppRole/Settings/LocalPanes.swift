@@ -7,15 +7,12 @@ internal import FabricNotify
 internal import FabricStore
 package import FabricPresentation
 package import FabricUI
-internal import Observation
 internal import os
 
 /// One account's Settings models (3.24): its form (Account Information and Server Settings), Privacy & Security, its
 /// notification pane once the account's facts were read, and the space its store uses on this Mac. The form and the
 /// privacy pane follow the account's profile, presence, contacts and ignore list as they change.
-package final class SettingsAccountModels: Observable {
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
+package final class SettingsAccountModels {
     /// The account's session.
     package let session: AccountSession
     /// The window parts.
@@ -23,21 +20,42 @@ package final class SettingsAccountModels: Observable {
     /// The background reads, counted in the account's census so a scene's rest waits for them.
     private let tasks: ModelTasks
     /// The notification pane, once read.
-    private var storedNotifications: NotificationSettingsModel?
+    private let storedNotifications = ObservedValue<NotificationSettingsModel?>(nil)
     /// The notification pane's line while it is read or after it failed.
-    private var storedLine = AppCopy.notificationsLoading
+    private let storedLine = ObservedValue(AppCopy.notificationsLoading)
     /// The bytes the account's store uses, once measured.
-    private var storedUsed: Int64?
+    private let storedUsed = ObservedValue<Int64?>(nil)
     /// The blocked people, once read.
     private var blocked: [BlockedPerson] = []
+    /// The form, once built.
+    private var builtForm: AccountFormModel?
+    /// Privacy & Security, once built.
+    private var builtPrivacy: PrivacyPaneModel?
 
     /// The form of Account Information and Server Settings.
-    package private(set) lazy var form = AccountFormModel(facts: formFacts()) { [weak self] action in self?.perform(action) }
+    package var form: AccountFormModel {
+        if let builtForm {
+            return builtForm
+        }
+        let made = AccountFormModel(facts: formFacts()) { [weak self] action in
+            self?.perform(action)
+        }
+        builtForm = made
+        return made
+    }
+
     /// Privacy & Security.
-    package private(set) lazy var privacy = PrivacyPaneModel(
-        facts: privacyFacts(), security: session.surface.account.access == .guest ? nil : session.settings.security,
-        securityActions: session.settings.securityActions
-    ) { [weak self] action in self?.perform(action) }
+    package var privacy: PrivacyPaneModel {
+        if let builtPrivacy {
+            return builtPrivacy
+        }
+        let guest = session.surface.account.access == .guest
+        let made = PrivacyPaneModel(facts: privacyFacts(), security: guest ? nil : session.settings.security, securityActions: session.settings.securityActions) {
+            [weak self] action in self?.perform(action)
+        }
+        builtPrivacy = made
+        return made
+    }
 
     /// The models of `session`'s account acting through `parts`.
     init(session: AccountSession, parts: SettingsWindowParts) {
@@ -48,20 +66,17 @@ package final class SettingsAccountModels: Observable {
 
     /// The notification pane, once read.
     package var notifications: NotificationSettingsModel? {
-        registrar.access(self, keyPath: \.notifications)
-        return storedNotifications
+        storedNotifications.value
     }
 
     /// The notification pane's line while it is read or after it failed.
     package var notificationsLine: String {
-        registrar.access(self, keyPath: \.notificationsLine)
-        return storedLine
+        storedLine.value
     }
 
     /// The bytes the account's store uses, once measured.
     package var used: Int64? {
-        registrar.access(self, keyPath: \.used)
-        return storedUsed
+        storedUsed.value
     }
 
     /// Starts following the account's settings; `renamed` runs when the display name changes, so the pane list follows.
@@ -101,12 +116,8 @@ package final class SettingsAccountModels: Observable {
             case .unreadable: (nil, AppCopy.notificationsUnreadable)
             case .ready(let model): (model, "")
             }
-        registrar.withMutation(of: self, keyPath: \.notifications) {
-            storedNotifications = model
-        }
-        registrar.withMutation(of: self, keyPath: \.notificationsLine) {
-            storedLine = line
-        }
+        storedNotifications.value = model
+        storedLine.value = line
     }
 
     /// Reads the ignore list.
@@ -123,10 +134,7 @@ package final class SettingsAccountModels: Observable {
         guard let folder = parts.accountFolder(session.surface.key) else {
             return
         }
-        let bytes = await Self.size(of: folder)
-        registrar.withMutation(of: self, keyPath: \.used) {
-            storedUsed = bytes
-        }
+        storedUsed.value = await Self.size(of: folder)
     }
 
     /// The bytes the files under `folder` take.

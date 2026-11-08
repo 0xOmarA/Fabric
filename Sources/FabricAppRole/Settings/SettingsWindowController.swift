@@ -5,8 +5,6 @@ internal import FabricMedia
 package import FabricPresentation
 package import FabricUI
 internal import FabricVoIP
-internal import Observation
-package import SwiftUI
 
 /// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the system
 /// sidebar with the account rows and the eight panes beside an opaque content column, 780 pt wide, its height kept.
@@ -22,7 +20,7 @@ package import SwiftUI
 ///
 /// Each account's models are built once and kept while the window lives, so a pane keeps its state while the person
 /// switches rows.
-package final class SettingsWindowController: NSWindowController {
+package final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// The settings model: the chosen row and whether the window is open.
     package let model: SettingsModel
     /// Builds the panes.
@@ -43,13 +41,22 @@ package final class SettingsWindowController: NSWindowController {
         Self.configure(window)
         super.init(window: window)
         followTitle()
-        let list = split.list
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in
-            MainActor.assumeIsolated { list.keyState = .key }
-        }
-        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { _ in
-            MainActor.assumeIsolated { list.keyState = .notKey }
-        }
+        window.delegate = self
+    }
+
+    /// The window became key: the pane list's selection takes `prefsNavSelected`.
+    package func windowDidBecomeKey(_ notification: Notification) {
+        split.list.keyState = .key
+    }
+
+    /// The window resigned key: the selection takes the unemphasised fill.
+    package func windowDidResignKey(_ notification: Notification) {
+        split.list.keyState = .notKey
+    }
+
+    /// The window closed.
+    package func windowWillClose(_ notification: Notification) {
+        model.close()
     }
 
     /// Controllers are built in code only.
@@ -100,16 +107,10 @@ package final class SettingsPanes {
     private let window: SettingsWindowParts
     /// The window's navigation.
     private let settings: SettingsModel
-    /// The app-wide rows.
-    package private(set) lazy var local = SettingsLocalModel(
-        values: window.preferences(),
-        actions: SettingsLocalActions(
-            write: { [weak self] values in self?.write(values) }, clearMediaCache: { [weak self] in self?.clearMediaCache() },
-            openPrivacySettings: { [weak self] pane in self?.openPrivacySettings(pane) }))
-    /// The agents pane.
-    package private(set) lazy var agents = AgentsPaneModel(facts: AgentsFacts(enabled: window.agentAccess(), apps: [], helperPath: window.helperPath)) {
-        [weak self] action in self?.perform(action)
-    }
+    /// The app-wide rows, once built.
+    private var builtLocal: SettingsLocalModel?
+    /// The agents pane, once built.
+    private var builtAgents: AgentsPaneModel?
     /// The storage pane's damaged files, once the pane was built.
     package private(set) var storageModel: StorageSettingsModel?
     /// The log export of Advanced, once built.
@@ -125,6 +126,31 @@ package final class SettingsPanes {
         self.settings = settings
         showAccounts()
         measure()
+    }
+
+    /// The app-wide rows.
+    package var local: SettingsLocalModel {
+        if let builtLocal {
+            return builtLocal
+        }
+        let actions = SettingsLocalActions(
+            write: { [weak self] values in self?.write(values) }, clearMediaCache: { [weak self] in self?.clearMediaCache() },
+            openPrivacySettings: { [weak self] pane in self?.openPrivacySettings(pane) })
+        let made = SettingsLocalModel(values: window.preferences(), actions: actions)
+        builtLocal = made
+        return made
+    }
+
+    /// The agents pane.
+    package var agents: AgentsPaneModel {
+        if let builtAgents {
+            return builtAgents
+        }
+        let made = AgentsPaneModel(facts: AgentsFacts(enabled: window.agentAccess(), apps: [], helperPath: window.helperPath)) { [weak self] action in
+            self?.perform(action)
+        }
+        builtAgents = made
+        return made
     }
 
     /// Runs `work` after the current change of the model has landed.
@@ -148,7 +174,7 @@ package final class SettingsPanes {
     }
 
     /// The rows of `pane`, read inside the column's body so the column follows every model it reads.
-    package func view(for pane: SettingsPane) -> AnyView {
+    package func view(for pane: SettingsPane) -> SettingsPaneBody {
         switch pane {
         case .account(let key, let tab):
             guard let models = models(of: key) else {

@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
-internal import Observation
+internal import SwiftUI
 
 /// A row of the Settings pane list (DESIGN.md 3.24): the account rows, Add Account…, the hairline, then the eight panes.
 nonisolated package enum SettingsListRow: Sendable, Hashable {
@@ -558,8 +558,7 @@ final class SettingsBadgeView: NSView {
     override var fittingSize: NSSize {
         switch badge {
         case .count:
-            let text = digits.intrinsicContentSize
-            return NSSize(width: max(18, text.width + 10), height: 18)
+            return NSSize(width: max(18, digits.intrinsicContentSize.width + 10), height: 18)
         case .dot: return NSSize(width: 8, height: 8)
         case nil: return .zero
         }
