@@ -41,6 +41,12 @@ final class CountingReader: SnapshotReading {
         state.withLock { $0.armed = true }
     }
 
+    /// Lets the next hop read, then holds its result back until `releaseHeld()`: a read that saw the store as it was
+    /// before a commit the test makes while it is held.
+    func holdNextResult() {
+        state.withLock { $0.armedAfterReading = true }
+    }
+
     /// Suspends until a held hop is waiting.
     func untilHeld() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -73,25 +79,37 @@ final class CountingReader: SnapshotReading {
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
     ) async throws(StoreFailure) -> Versioned<Value> {
         let onMain = Self.isOnMainThread()
-        let hold = state.withLock { state -> Bool in
+        let (hold, holdResult) = state.withLock { state -> (Bool, Bool) in
             state.reads += 1
             state.readsOnMainThread += onMain ? 1 : 0
-            defer { state.armed = false }
-            return state.armed
+            defer {
+                state.armed = false
+                state.armedAfterReading = false
+            }
+            return (state.armed, state.armedAfterReading)
         }
         if hold {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let watchers = state.withLock { state in
-                    state.held.append(continuation)
-                    defer { state.heldWatchers.removeAll() }
-                    return state.heldWatchers
-                }
-                for watcher in watchers {
-                    watcher.resume()
-                }
+            await waitForRelease()
+        }
+        let result = try await pool.read(body)
+        if holdResult {
+            await waitForRelease()
+        }
+        return result
+    }
+
+    /// Parks the hop among the held ones until `releaseHeld()`, waking the tests waiting for a held hop.
+    private func waitForRelease() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let watchers = state.withLock { state in
+                state.held.append(continuation)
+                defer { state.heldWatchers.removeAll() }
+                return state.heldWatchers
+            }
+            for watcher in watchers {
+                watcher.resume()
             }
         }
-        return try await pool.read(body)
     }
 }
 
@@ -103,6 +121,8 @@ private struct CountingState {
     var readsOnMainThread = 0
     /// Whether the next hop is held.
     var armed = false
+    /// Whether the next hop's result is held once it has read.
+    var armedAfterReading = false
     /// Held hops.
     var held: [CheckedContinuation<Void, Never>] = []
     /// Tests waiting for a held hop.

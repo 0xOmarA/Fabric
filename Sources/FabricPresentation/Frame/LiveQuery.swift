@@ -104,6 +104,15 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         requestFrame()
     }
 
+    /// Reads again in a new generation with the same parameters: a read that started before this call is discarded
+    /// when it ends, so the next application reflects every commit made before the call (an owner that must know what
+    /// a commit it was told of brought, not what an earlier read still in flight saw).
+    package func rereadFromNow() {
+        generation &+= 1
+        demand = .needed
+        requestFrame()
+    }
+
     /// The number of tasks the query still owns (its listener and running jobs; tests check it returns to zero).
     package var runningTasks: Int {
         tasks.count

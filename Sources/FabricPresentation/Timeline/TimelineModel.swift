@@ -671,7 +671,7 @@ package final class TimelineModel: Observable {
             query.refresh()
         case .paged, .nothingToFill, .focused, .focusedDate:
             threadStart = .answered
-            query.refresh()
+            query.rereadFromNow()
         }
     }
 
