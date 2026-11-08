@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "032f96d2588f7d631d7d7c62fb69a11307e69cb55c6b1efaf95df56fcfa0ace2"
+    package static let baseDigest = "9a968426baa06208b23aeed40b8be651ee7eee0f7cc56796483f161f7ad4d9fa"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -806,6 +806,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The "Not encrypted" badge after a conversation's name in its header.
     case headerNotEncrypted
 
+    /// The header menu's first item, which opens the conversation's details (View > Show Details).
+    case headerConversationDetails
+
     /// Tooltip of the conversation header's star while the conversation is not a favourite.
     case headerAddToFavourites
 
@@ -856,9 +859,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The profile menu's presence line while the user does not show as online.
     case profileMenuOffline
-
-    /// Accessibility label of the rail's own avatar, which opens the profile menu.
-    case railProfileLabel
 
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
     case accountMenuGuestSubtitle
@@ -2534,6 +2534,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not encrypted"),
             ])
+        case .headerConversationDetails:
+            L10nTemplate(segments: [
+                .literal("Conversation Details…"),
+            ])
         case .headerAddToFavourites:
             L10nTemplate(segments: [
                 .literal("Add to Favourites"),
@@ -2606,12 +2610,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .profileMenuOffline:
             L10nTemplate(segments: [
                 .literal("Offline"),
-            ])
-        case .railProfileLabel:
-            L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .accountMenuGuestSubtitle:
             L10nTemplate(segments: [
@@ -5654,6 +5652,14 @@ package enum L10n {
         resolver.render(.headerNotEncrypted, arguments: [])
     }
 
+    /// The header menu's first item, which opens the conversation's details (View > Show Details).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerConversationDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerConversationDetails, arguments: [])
+    }
+
     /// Tooltip of the conversation header's star while the conversation is not a favourite.
     ///
     /// - Parameters:
@@ -5792,16 +5798,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func profileMenuOffline(resolver: L10nResolver = .main) -> String {
         resolver.render(.profileMenuOffline, arguments: [])
-    }
-
-    /// Accessibility label of the rail's own avatar, which opens the profile menu.
-    ///
-    /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - presence: Text for `%2$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func railProfileLabel(name: UserText, presence: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.railProfileLabel, arguments: [.user(name), .plain(presence)])
     }
 
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.

@@ -203,11 +203,7 @@ extension MainWindowController: MenuBarFacts {
             button.target = router
         }
         header.headerMenu = { [weak self] in
-            guard let self, let conversation = self.menuBar.menu(.conversation) else {
-                return nil
-            }
-            self.menuBar.menuNeedsUpdate(conversation)
-            return conversation.copy() as? NSMenu
+            self?.headerMenu()
         }
         header.callMenu = { [weak self] in
             self?.callMenu()
@@ -237,6 +233,69 @@ extension MainWindowController: MenuBarFacts {
         rail.profileMenu = { [weak self] in
             self?.profileMenu()
         }
+    }
+
+    /// The header's ⋯ menu (3.7.2, 3.29.3): Conversation Details… ⌥⌘I | Add to Favourites, Mark as Read, Move to Low
+    /// Priority, Tags › | Copy Link to Conversation, Find in Conversation ⌥⌘F, Jump to Date… | Verify… | Leave
+    /// Conversation…, Forget Conversation… or Remove from List…, in `destructive`. Each item borrowed from the
+    /// Conversation menu is shown exactly when that menu shows it, with its title, key, symbol and action, so its gate is
+    /// the menu's; it adds only View › Show Details (titled Conversation Details… since it only opens) and Edit › Find ›
+    /// Find in Conversation. Symbols show, as in the message menu.
+    package func headerMenu() -> NSMenu? {
+        guard let conversation = menuBar.menu(.conversation) else {
+            return nil
+        }
+        menuBar.menuNeedsUpdate(conversation)
+        let source = conversation.items
+        let router = router
+        func borrowed(_ action: FabricMenuAction) -> NSMenuItem? {
+            guard let item = source.first(where: { $0.action == action.selector }) else {
+                return nil
+            }
+            let copy = NSMenuItem(title: item.title, action: item.action, keyEquivalent: item.keyEquivalent)
+            copy.keyEquivalentModifierMask = item.keyEquivalentModifierMask
+            copy.isHidden = item.isHidden
+            copy.image = item.image
+            copy.tag = item.tag
+            copy.target = router
+            return copy
+        }
+        func own(_ title: String, _ action: FabricMenuAction, _ key: String, _ symbol: SymbolName) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: key)
+            item.keyEquivalentModifierMask = [.command, .option]
+            item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
+            item.target = router
+            return item
+        }
+        var tags: NSMenuItem?
+        if let holder = source.first(where: { $0.identifier == FabricMenuBar.tagsIdentifier }) {
+            let copy = NSMenuItem(title: holder.title, action: nil, keyEquivalent: "")
+            copy.submenu = holder.submenu?.copy() as? NSMenu
+            copy.isHidden = holder.isHidden
+            copy.image = holder.image
+            tags = copy
+        }
+        let leaving = [FabricMenuAction.leaveConversation, .forgetConversation, .removeFromList].compactMap(borrowed)
+        leaving.forEach { $0.drawsAsDestructive() }
+        let groups: [[NSMenuItem]] = [
+            [own(L10n.headerConversationDetails(), .toggleDetails, "i", .infoCircle)],
+            [borrowed(.togglePin), borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
+            [borrowed(.copyConversationLink), own(L10n.menuFindInConversation(), .findInConversation, "f", .magnifyingglass), borrowed(.jumpToDate)]
+                .compactMap(\.self),
+            [borrowed(.verifyPerson)].compactMap(\.self),
+            leaving,
+        ]
+        let menu = NSMenu()
+        for group in groups where group.contains(where: { !$0.isHidden }) {
+            if !menu.items.isEmpty {
+                menu.addItem(.separator())
+            }
+            group.forEach(menu.addItem)
+        }
+        if #available(macOS 27.0, *) {
+            menu.items.forEach { $0.preferredImageVisibility = .visible }
+        }
+        return menu
     }
 
     /// The header call chevron's menu (3.25.1): Video Call, Voice Call, a separator and Share My Screen…, sending the
