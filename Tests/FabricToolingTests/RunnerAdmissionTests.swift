@@ -195,12 +195,7 @@ struct RunnerAdmissionTests {
     @Test func parallelPassRunsUnitPerBundleAndFindsTheTestInItsOwnBundle() async throws {
         // Arrange
         let fixture = try await AdmissionFixture.make(change: .newTest)
-        let bin = try UnitBundles.folder(
-            in: fixture.standIns, named: ["FabricCoreTests", "RecorderBetaTests", "FabricIntegrationTests"])
-        var environment = try fixture.streams(parallel: .fast, serial: .fast)
-            .merging(["FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "4"]) { _, new in new }
-        environment["FAKE_HELPER_EVENTS_RecorderBetaTests"] = environment["FAKE_SWIFT_EVENTS"]
-        environment["FAKE_SWIFT_EVENTS"] = "none"
+        let environment = try fixture.perBundle(fixture.streams(parallel: .fast, serial: .fast))
 
         // Act
         let run = try await fixture.runner(["admit"], environment: environment)
@@ -210,8 +205,7 @@ struct RunnerAdmissionTests {
         // Assert
         #expect(run.status == 0, "\(run.standardError)")
         #expect(report.admission?.verdict == "admitted")
-        #expect(try Set(fixture.standIns.lines(of: fixture.standIns.helperLog).map { $0.split(separator: "\t").first.map(String.init) ?? "" })
-            == ["FabricCoreTests", "RecorderBetaTests"])
+        #expect(try fixture.bundlesRun() == AdmissionUnitWidth.perBundle.expectedBundles)
         #expect(calls.map(\.eventStreamLabel) == ["admit-serial-unit"])
         #expect(calls.map(\.repetitionArguments) == [["--no-parallel"]])
     }
@@ -259,12 +253,15 @@ struct RunnerAdmissionTests {
     }
 
     /// A changed test that scripts/allow/L21.txt names, skipped in the serial pass after passing the parallel pass,
-    /// has an outcome that depends on the pass: refused as differing, never listed as not run.
-    @Test func allowListedTestSkippedInOnePassAndPassedInAnotherIsRefused() async throws {
+    /// has an outcome that depends on the pass: refused as differing, never listed as not run. Per bundle, the
+    /// parallel pass's call is `admit-parallel-unit-RecorderBetaTests` and the serial pass's `admit-serial-unit`, and
+    /// the two still compare as `unit`.
+    @Test(arguments: AdmissionUnitWidth.allCases)
+    func allowListedTestSkippedInOnePassAndPassedInAnotherIsRefused(width: AdmissionUnitWidth) async throws {
         // Arrange
         let fixture = try await AdmissionFixture.make(
             changing: AdmissionFixture.changed(.newTest), base: ["scripts/allow/L21.txt": AdmissionAllowance.function.allowlist])
-        let environment = try fixture.streams(parallel: .fast, serial: .skipped)
+        let environment = try width.applied(to: fixture.streams(parallel: .fast, serial: .skipped), in: fixture)
 
         // Act
         let run = try await fixture.runner(["admit"], environment: environment)
@@ -277,6 +274,8 @@ struct RunnerAdmissionTests {
             "\(AdmissionFixture.beta): skipped in the serial pass and passed in the parallel pass of unit",
         ])
         #expect(report.admission?.notRun.isEmpty == true)
+        #expect(try fixture.swiftTestCalls().map(\.eventStreamLabel) == width.expectedTestCalls)
+        #expect(try fixture.bundlesRun() == width.expectedBundles)
     }
 
     /// A changed test that scripts/allow/L21.txt names and that runs is judged like any other: missing from the serial
@@ -301,11 +300,14 @@ struct RunnerAdmissionTests {
 
     /// A new test that passes the parallel pass and fails its serial run has an outcome that depends on the width or
     /// order: refused, naming both passes, and FLAKY, since the history now holds a pass and a failure of it on one
-    /// tree. No run is repeated to find this; the two passes' single runs are what the history compares.
-    @Test func outcomeThatDiffersBetweenTheParallelAndSerialPassesIsRefusedAndFlaky() async throws {
+    /// tree. No run is repeated to find this; the two passes' single runs are what the history compares. Per bundle,
+    /// the parallel pass's pass in `admit-parallel-unit-RecorderBetaTests` and the serial pass's failure in
+    /// `admit-serial-unit` still compare as `unit`.
+    @Test(arguments: AdmissionUnitWidth.allCases)
+    func outcomeThatDiffersBetweenTheParallelAndSerialPassesIsRefusedAndFlaky(width: AdmissionUnitWidth) async throws {
         // Arrange
         let fixture = try await AdmissionFixture.make(change: .newTest)
-        let environment = try fixture.streams(parallel: .fast, serial: .failing)
+        let environment = try width.applied(to: fixture.streams(parallel: .fast, serial: .failing), in: fixture)
 
         // Act
         let run = try await fixture.runner(["admit"], environment: environment)
@@ -316,7 +318,8 @@ struct RunnerAdmissionTests {
         #expect(report.admission?.refusals.contains(
             "\(AdmissionFixture.beta): passed in the parallel pass and failed in the serial pass of unit") == true)
         #expect(run.standardError.contains("FLAKY \(AdmissionFixture.beta) (unit: passed 1 and failed 1 times)"))
-        #expect(try fixture.swiftTestCalls().count == 2)
+        #expect(try fixture.swiftTestCalls().map(\.eventStreamLabel) == width.expectedTestCalls)
+        #expect(try fixture.bundlesRun() == width.expectedBundles)
     }
 
     /// A changed file declaring a Budget suite is refused before anything is built.
@@ -621,6 +624,43 @@ enum AdmissionGap: String, CaseIterable, Sendable, CustomTestStringConvertible {
                 + "outside the suite's selection)"
         case .slowInTheSerialPass:
             "\(AdmissionFixture.beta): new test took 2.000 s, over the unit target 1 s (serial pass of unit)"
+        }
+    }
+}
+
+/// The width `unit` runs at in the parallel pass, which names its calls: one `swift test` call labelled
+/// `admit-parallel-unit`, or one test process per bundle labelled `admit-parallel-unit-<Bundle>`, the runner's
+/// default. The serial pass is one `admit-serial-unit` call at either width.
+enum AdmissionUnitWidth: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// The stand-ins' default: `FABRIC_UNIT_BUNDLE_WIDTH` 1.
+    case oneCall
+    /// `FABRIC_UNIT_BUNDLE_WIDTH` 4, with a build folder of the fixture's unit bundles and an integration bundle.
+    case perBundle
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// `environment` (the stand-ins' with each pass's stream) at this width.
+    func applied(to environment: [String: String], in fixture: AdmissionFixture) throws -> [String: String] {
+        switch self {
+        case .oneCall: environment
+        case .perBundle: try fixture.perBundle(environment)
+        }
+    }
+
+    /// The `swift test` calls of the admission: the per-bundle parallel pass makes none.
+    var expectedTestCalls: [String] {
+        switch self {
+        case .oneCall: ["admit-parallel-unit", "admit-serial-unit"]
+        case .perBundle: ["admit-serial-unit"]
+        }
+    }
+
+    /// The bundles the testing helper ran.
+    var expectedBundles: Set<String> {
+        switch self {
+        case .oneCall: []
+        case .perBundle: ["FabricCoreTests", "RecorderBetaTests"]
         }
     }
 }
@@ -960,6 +1000,22 @@ struct AdmissionFixture {
             environment[status] = pass.fails ? "1" : "0"
         }
         return environment
+    }
+
+    /// `environment` with the parallel pass running `unit` per bundle (``AdmissionUnitWidth/perBundle``): a build
+    /// folder of FabricCoreTests, RecorderBetaTests and FabricIntegrationTests, and the parallel pass's stream written
+    /// by RecorderBetaTests' test process, so FabricCoreTests' process and a parallel `swift test` call write none.
+    func perBundle(_ environment: [String: String]) throws -> [String: String] {
+        let bin = try UnitBundles.folder(in: standIns, named: ["FabricCoreTests", "RecorderBetaTests", "FabricIntegrationTests"])
+        var environment = environment.merging(["FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "4"]) { _, new in new }
+        environment["FAKE_HELPER_EVENTS_RecorderBetaTests"] = environment["FAKE_SWIFT_EVENTS"]
+        environment["FAKE_SWIFT_EVENTS"] = "none"
+        return environment
+    }
+
+    /// The bundles the stand-in testing helper ran, none when no pass ran `unit` per bundle.
+    func bundlesRun() throws -> Set<String> {
+        try Set(standIns.lines(of: standIns.helperLog).map { $0.split(separator: "\t").first.map(String.init) ?? "" })
     }
 
     /// The recorded Beta bundle's stream: the suite `SharedNameTests` and its one test `same()` (``beta``).
