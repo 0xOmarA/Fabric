@@ -116,7 +116,7 @@ struct WindowShellTests {
         #expect(abs(closedCard.minX - list.maxX - 8) < 0.5)
         #expect(abs(1440 - closedCard.maxX - 8) < 0.5)
         #expect(abs(closedCard.minY - 8) < 0.5)
-        #expect(abs(rightCard.minX - openCard.maxX - 8) < 0.5)
+        #expect(abs(rightCard.minX - openCard.maxX - 8) < 0.5, "\(openCard) \(rightCard)")
         #expect(abs(1440 - rightCard.maxX - 8) < 0.5)
         #expect(controller.shell.layout == .floating)
     }
@@ -135,6 +135,7 @@ struct WindowShellTests {
         window.layoutIfNeeded()
         let narrowLayout = controller.shell.layout
         let narrowSplit = controller.split.view.frame
+        let narrowField = controller.shell.field.bounds
         let narrowCorners = controller.shell.listPane.corners
         let narrowCard = controller.shell.conversationCard.card.frame
         window.setContentSize(NSSize(width: 980, height: 720))
@@ -143,7 +144,7 @@ struct WindowShellTests {
 
         // Assert
         #expect(narrowLayout == .edgeToEdge)
-        #expect(narrowSplit.height == 720 - 40)
+        #expect(narrowSplit.height == narrowField.height - 40, "\(narrowSplit) in \(narrowField)")
         #expect(narrowCorners == .edgeToEdge)
         #expect(narrowCard.minX == 0)
         #expect(wideLayout == .floating)
@@ -250,6 +251,49 @@ struct WindowShellTests {
         #expect(overlay.view.frame.minY == 78)
         #expect(overlay.parent == nil)
         #expect(composer.view.isDescendant(of: controller.shell.conversationCard.card))
+    }
+
+    /// The right card's own header is 78 pt with its foot level with the conversation header's, and shows the title
+    /// and subtitle it is given; a header registered in the card's header slot takes its place at the same frame, and
+    /// a registered composer sits at the card's foot with the body ending above it; its close button closes the card.
+    @Test func sideCardSlotsHostRegisteredViews() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        controller.conversationCard.showsHeader = true
+        let side = controller.sideCard
+        let header = SlotContent()
+        let composer = SlotContent()
+
+        // Act
+        side.header.show(title: "Threads", subtitle: "Design Review")
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        side.view.layoutSubtreeIfNeeded()
+        controller.conversationCard.view.layoutSubtreeIfNeeded()
+        let ownHeader = side.header.convert(side.header.bounds, to: nil)
+        let conversationHeader = try #require(controller.slots.controller(in: .header)).view
+        let conversationFoot = conversationHeader.convert(conversationHeader.bounds, to: nil).minY
+        side.slots.fill(.header, with: header)
+        side.slots.fill(.composer, with: composer)
+        side.view.layoutSubtreeIfNeeded()
+        let card = side.view.bounds
+        let ownHeaderHidden = side.header.isHidden
+        side.header.close.performClick(nil)
+
+        // Assert
+        #expect(ownHeader.height == 78)
+        #expect(abs(ownHeader.minY - conversationFoot) < 0.5)
+        #expect(side.header.title == "Threads")
+        #expect(header.view.frame == CGRect(x: 0, y: 0, width: card.width, height: 78))
+        #expect(ownHeaderHidden)
+        #expect(composer.view.frame.maxY == card.height)
+        #expect(side.body.view.frame.minY == 78)
+        #expect(side.body.view.frame.maxY == composer.view.frame.minY)
+        #expect(controller.split.isRightCardShown == false)
     }
 }
 
