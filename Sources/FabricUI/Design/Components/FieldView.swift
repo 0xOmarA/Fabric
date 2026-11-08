@@ -260,7 +260,30 @@ package final class ListWashView: NSView, FieldDrawer {
         let painter = painter
         painter.draw(in: context, rect: pane)
         painter.drawWash(in: context, paneRect: pane, clip: corners.path(in: pane))
+        drawRim(in: context, pane: pane)
         context.restoreGState()
+    }
+
+    /// In dark, inside Slack's container, its rim along the pane's leading, top and bottom edges in `cardRim`: the
+    /// conversation card's own rim draws the edge they share. Light, edge to edge and Increase Contrast draw none.
+    private func drawRim(in context: CGContext, pane: CGRect) {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: state.options.contrast)
+        guard corners == .floating, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.cardRim, in: appearance),
+            let width = ColourRole.cardRim.strokeWidth(in: appearance)
+        else {
+            return
+        }
+        let radius = FabricMetric[.cardRadius]
+        let inset = pane.insetBy(dx: width / 2, dy: width / 2)
+        let rim = CGMutablePath()
+        rim.move(to: CGPoint(x: pane.maxX, y: inset.minY))
+        rim.addArc(tangent1End: CGPoint(x: inset.minX, y: inset.minY), tangent2End: CGPoint(x: inset.minX, y: inset.maxY), radius: max(radius - width / 2, 0))
+        rim.addArc(tangent1End: CGPoint(x: inset.minX, y: inset.maxY), tangent2End: CGPoint(x: pane.maxX, y: inset.maxY), radius: max(radius - width / 2, 0))
+        rim.addLine(to: CGPoint(x: pane.maxX, y: inset.maxY))
+        context.addPath(rim)
+        context.setStrokeColor(FabricColor.resolved(.cardRim, in: appearance).color.cgColor)
+        context.setLineWidth(width)
+        context.strokePath()
     }
 }
 
