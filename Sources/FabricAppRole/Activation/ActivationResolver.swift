@@ -56,10 +56,12 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
         switch url.destination {
         case .healthFix:
             return .destination(.settings(.notifications))
-        case .agentAccess:
-            /* Settings > Agents and its sheets come with W14.9; until then an agent-access notice opens the pane that
-               shows agent access's preference. */
-            return .destination(.settings(.notifications))
+        case .agentAccess(.request(let code, _)):
+            /* A request notice opens Settings › Agents with the request selected in the apps card (3.24.13); its token
+               decides whether the approval sheet opens, which the pane asks the agent-access store. */
+            return .destination(.settings(.agents(request: RequestCode(code.text))))
+        case .agentAccess(.step), .agentAccess(.operation):
+            return .destination(.settings(.agents(request: nil)))
         case .notification(let notification):
             return await destination(of: notification)
         }
@@ -93,9 +95,9 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
             }
             return .destination(.call(account, roomID, call.call, .open))
         case .verification:
-            return .destination(.settings(.security))
+            return .destination(.settings(.privacyAndSecurity, account: account))
         case .account:
-            return .destination(.settings(.accounts))
+            return .destination(.settings(.account(account, tab: .accountInformation)))
         }
     }
 

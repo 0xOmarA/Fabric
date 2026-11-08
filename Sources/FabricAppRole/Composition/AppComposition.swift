@@ -3,6 +3,7 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricMedia
 internal import FabricNet
+internal import FabricPlatform
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
@@ -328,7 +329,20 @@ package final class AppComposition {
         }
         window.processParts = WindowProcessParts(
             bannerActions: actions, damagedFiles: FileDamagedUIStateAccess(root: process.system.paths.uiStore.deletingLastPathComponent()),
-            drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication)
+            drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication, devicePreferences: process.preferences,
+            agentApps: AgentAppsReader(
+                agentStore: process.agentStore, paths: process.system.paths,
+                anchor: KeychainGrantAnchor(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
+                sealing: CustodianAccessSealing(custodian: environment.custodian)),
+            accounts: { await process.ownableAccounts() },
+            openSession: { [weak self] account in await self?.openSession(for: account) },
+            addAccount: { [weak self, weak window] in
+                if let self, let window {
+                    self.presentSignIn(process, in: window)
+                }
+            },
+            leaveAccount: { account, guest in await SettingsDeparture.leave(account, guest: guest, runtime: process.runtime) },
+            accountFolder: { key in process.system.paths.account(key).directory })
         let tile: any DockTileShowing =
             switch parts.presentation {
             case .onScreen: SystemDockTile()
@@ -337,14 +351,24 @@ package final class AppComposition {
         dock = DockController(process: process, window: window, tile: tile, locale: parts.locale)
     }
 
-    /// The session of `account`, opened once: its surface over the process, its relay started in the running group, and
-    /// the freshness board seeded from its store before any of its models reads it. The session is about to be shown,
-    /// so drafts are sealed with its account's key from now on.
+    /// The session of `account`, opened once (`openSession(for:)`). The session is about to be shown, so drafts are
+    /// sealed with its account's key from now on.
     private func session(for account: AccountKey) async -> AccountSession? {
         guard let process else {
             return nil
         }
         process.sealing.show(process.environment.custodian.sealingKey(for: account))
+        return await openSession(for: account)
+    }
+
+    /// The session of `account`, opened once and not shown (Settings opens the panes of an account the window does not
+    /// show this way): its surface over the process, its relay started in the running group, the freshness board seeded
+    /// from its store before any of its models reads it, and its next call's camera the one Settings pinned. Drafts stay
+    /// sealed with the shown account's key.
+    private func openSession(for account: AccountKey) async -> AccountSession? {
+        guard let process else {
+            return nil
+        }
         if let open = sessions[account] {
             return open
         }
@@ -369,6 +393,7 @@ package final class AppComposition {
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)
+        calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
         guard let sessionParts, let bannerActions else {
             return nil
@@ -524,6 +549,7 @@ package final class AppComposition {
         for session in sessions.values {
             session.calls.signedInAccounts = rows.count
         }
+        window?.settings?.showAccounts()
     }
 
     /// The agent registrar of `process`, unless registration is skipped.

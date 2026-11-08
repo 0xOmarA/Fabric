@@ -47,6 +47,11 @@ package enum PresenceOutbox {
         try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.row.desired ?? .online
     }
 
+    /// The status message the user last set through Fabric, read in a snapshot; empty when none is set.
+    package static func statusMessage(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String {
+        try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.status.sent ?? ""
+    }
+
     /// Records that the server acknowledged `revision`; an older acknowledgement never lowers the recorded one.
     static func acknowledge(_ revision: OutboxRevision, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(PresenceOutboxSent.acknowledge, Parameters(revision.value), effect: .bookkeeping)

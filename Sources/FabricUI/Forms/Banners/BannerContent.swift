@@ -65,7 +65,7 @@ nonisolated package struct BannerContent: Sendable, Equatable {
             button = nil
         case .identityChanged:
             severity = .attention
-            button = .showSettings(.security)
+            button = .showSettings(.privacyAndSecurity)
         }
     }
 

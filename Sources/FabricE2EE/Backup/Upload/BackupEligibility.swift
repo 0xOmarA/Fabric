@@ -28,6 +28,12 @@ package enum BackupEligibility {
         try source.query(EligibleCountQuery.count, generation.value).first ?? 0
     }
 
+    /// How many sessions the store holds, uploaded or not: what signing out loses when no backup this Mac trusts holds
+    /// any of them (EI 1.11's logout confirmation).
+    package static func stored<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
+        try source.query(StoredCountQuery.count, NoBindings()).first ?? 0
+    }
+
     /// Records that `session`, at `rowVersion`, is held by the backup of `generation`; a session whose row
     /// changed since it was read (a better copy arrived) stays eligible. Returns whether the row was marked.
     @discardableResult
@@ -138,6 +144,23 @@ private enum EligibleCountQuery: StoreQuery {
              + (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen < ?1)
         """
     }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Counts every stored session.
+private enum StoredCountQuery: StoreQuery {
+    /// The count.
+    case count
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM inbound_megolm" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

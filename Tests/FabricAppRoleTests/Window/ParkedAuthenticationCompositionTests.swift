@@ -515,7 +515,7 @@ struct ParkedAuthenticationCompositionTests {
         open.scene.transport.answer(.get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV", "OLDLAPTOP"]))
         open.scene.transport.answer(
             .get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV"]), onceStarted: .post, deleteDevicesPath)
-        open.window.openSettings(.accounts)
+        open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))
         let sessions = open.session.settings.sessions
         await open.scene.settle { sessions.state.listing != .loading }
         guard case .listed = sessions.state.listing else {

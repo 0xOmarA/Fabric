@@ -40,7 +40,7 @@ nonisolated package enum BannerCopy {
         case .requestNotificationPermission: "Allow Notifications"
         case .openNotificationPermissionSettings: "Open Notification Settings"
         case .showSettings(.storage): "Show Storage"
-        case .showSettings(.security): "Open Security"
+        case .showSettings(.privacyAndSecurity): "Open Security"
         case .showSettings: "Open Settings"
         case .reauthenticate: "Sign In Again"
         case .reviewRetiredSession: "Review"

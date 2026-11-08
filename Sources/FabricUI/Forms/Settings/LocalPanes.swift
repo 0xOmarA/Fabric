@@ -1,0 +1,266 @@
+internal import FabricCore
+internal import AppKit
+internal import Foundation
+internal import SwiftUI
+
+/// The sentences of the app-wide panes (3.24.7, 3.24.9, 3.24.10, 3.24.12).
+nonisolated package enum LocalPaneCopy {
+    /// Appearance › Text size.
+    package static let textSize = "Text size"
+    /// Its description.
+    package static let textSizeDescription = "Message text in conversations and threads."
+    /// Media.
+    package static let media = "Media"
+    /// The download limit's label.
+    package static let downloadLabel = "Download encrypted pictures automatically"
+    /// Its help.
+    package static let downloadHelp = "Larger pictures, videos and files download when you open them."
+    /// Clear Media Cache….
+    package static let clearMediaCache = "Clear Media Cache…"
+    /// Calls › Camera.
+    package static let camera = "Camera"
+    /// The default camera.
+    package static let systemDefault = "System Default"
+    /// The camera's help.
+    package static let cameraHelp = "The camera your next call uses. Microphone and speakers follow System Settings › Sound."
+    /// Calls › Permissions.
+    package static let permissions = "Permissions"
+    /// Open Privacy Settings….
+    package static let openPrivacySettings = "Open Privacy Settings…"
+    /// The screen share line.
+    package static let screenShare = "macOS asks before your first screen share."
+    /// The microphone banner.
+    package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice."
+    /// Logs.
+    package static let logs = "Logs"
+
+    /// The download limit's items, in `SettingsLocalPanes.limits`' order.
+    package static let limits = ["Never", "Up to 1 MB", "Up to 5 MB", "Up to 20 MB"]
+
+    /// The media cache line.
+    package static func mediaCache(_ use: MediaCacheUse) -> String {
+        switch use {
+        case .measuring: "Measuring the media cache…"
+        case .measured(let bytes): "Downloaded media uses \(size(bytes)) on this Mac."
+        case .unreadable: "Fabric couldn't read the media cache's size."
+        }
+    }
+
+    /// A size in the system's file style, in figures ("0 KB", never "Zero KB").
+    package static func size(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: bytes)
+    }
+
+    /// A capture permission's line.
+    package static func permission(_ pane: CapturePrivacyPane, _ state: CapturePermissionState) -> String {
+        let name = pane == .camera ? "Camera" : "Microphone"
+        return switch state {
+        case .allowed: "\(name): allowed"
+        case .notAllowed: "\(name): not allowed"
+        case .notAsked: "\(name): Fabric asks when a call first needs it"
+        }
+    }
+
+    /// The text size step's words for VoiceOver.
+    package static func step(_ scale: TranscriptScale) -> String {
+        let points = Int(scale.bodyPointSize)
+        return scale == .standard ? "\(points) points, default" : "\(points) points"
+    }
+}
+
+/// The app-wide panes' fixed choices.
+nonisolated package enum SettingsLocalPanes {
+    /// The download limits, in bytes, in the pop-up's order.
+    package static let limits: [Int64] = [0, 1_048_576, 5_242_880, 20_971_520]
+}
+
+/// Settings › Appearance (3.24.9): text size with its example message. No theme picker, colour mode or font menu; the
+/// conversation list's density is left out until the list follows it.
+struct AppearancePane: View {
+    /// The app-wide rows.
+    let model: SettingsLocalModel
+
+    /// The pane.
+    var body: some View {
+        let values = model.values
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
+                PrefsSliderRow(
+                    LocalPaneCopy.textSize, scale: Binding(get: { model.values.textScale }, set: { scale in model.change { $0.textScale = scale } }),
+                    valueDescription: LocalPaneCopy.step)
+                PrefsExampleCard(SettingsCopy.example) { ExampleMessage(scale: values.textScale) }
+            }
+        }
+    }
+}
+
+/// Settings › Messages & Media (3.24.7): media. Read receipts, link previews and joins and leaves are left out until the
+/// app follows them.
+struct MessagesAndMediaPane: View {
+    /// The app-wide rows.
+    let model: SettingsLocalModel
+
+    /// The pane.
+    var body: some View {
+        let values = model.values
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsSection(LocalPaneCopy.media) {
+                PrefsPopUpRow(
+                    LocalPaneCopy.downloadLabel, items: LocalPaneCopy.limits,
+                    selection: Binding(
+                        get: { SettingsLocalPanes.limits.firstIndex(of: values.downloadLimit) ?? 1 },
+                        set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
+                    help: LocalPaneCopy.downloadHelp)
+                PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
+            }
+        }
+    }
+}
+
+/// Settings › Calls (3.24.10): the camera of the next call and the capture permissions, read without asking. A pinned
+/// camera that is not connected shows System Default, as the call falls back to it.
+struct CallsPane: View {
+    /// The app-wide rows.
+    let model: SettingsLocalModel
+
+    /// The pane.
+    var body: some View {
+        let facts = model.facts
+        VStack(alignment: .leading, spacing: 0) {
+            if facts.microphone == .notAllowed {
+                PrefsBannerRow(
+                    kind: .warning, text: BannerText(title: LocalPaneCopy.microphoneBanner, body: ""),
+                    action: StateAction(title: LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(.microphone) })
+            }
+            PrefsSection(LocalPaneCopy.camera) {
+                SectionPopUpRow(
+                    label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + facts.cameras.map(\.name),
+                    selection: Binding(
+                        get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
+                        set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),
+                    help: LocalPaneCopy.cameraHelp)
+            }
+            PrefsSectionDivider()
+            PrefsSection(LocalPaneCopy.permissions) {
+                VStack(alignment: .leading, spacing: 8) {
+                    permission(.camera, facts.camera)
+                    permission(.microphone, facts.microphone)
+                    PrefsText(LocalPaneCopy.screenShare, role: .prefsHelp, colour: .fixed(.metaText))
+                }
+            }
+        }
+    }
+
+    /// One permission's status line, with Open Privacy Settings… while it is not allowed.
+    private func permission(_ pane: CapturePrivacyPane, _ state: CapturePermissionState) -> some View {
+        PrefsStatusLine(
+            LocalPaneCopy.permission(pane, state),
+            button: state == .notAllowed ? PrefsButton(LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(pane) } : nil)
+    }
+}
+
+/// The Camera pop-up's items: System Default, then each connected camera; the choice is the camera's `uniqueID`, so a
+/// change of the list never moves it to another device.
+nonisolated package enum CameraRow {
+    /// The pop-up index of `pinned` among `cameras`: System Default (0) when nothing is pinned or the pinned camera is not
+    /// connected.
+    package static func index(of pinned: String?, in cameras: [CameraDescription]) -> Int {
+        guard let pinned, let index = cameras.firstIndex(where: { $0.uniqueID == pinned }) else {
+            return 0
+        }
+        return index + 1
+    }
+
+    /// The camera the pop-up's `index` names: nil for System Default.
+    package static func camera(at index: Int, in cameras: [CameraDescription]) -> String? {
+        index > 0 && index <= cameras.count ? cameras[index - 1].uniqueID : nil
+    }
+}
+
+/// Settings › Advanced (3.24.12): Export Logs. The input options and the developer toggle are left out until the composer
+/// and the message menus follow them.
+struct AdvancedPane: View {
+    /// Export Logs….
+    let logs: LogExportModel
+    /// The save panel.
+    let chooser: any FileChoosing
+
+    /// The pane.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsSection(LocalPaneCopy.logs) {
+                LogExportRows(model: logs, chooser: chooser)
+            }
+        }
+    }
+}
+
+/// The text size example (3.24.9): one C40 message row, Ava Chen's 36 pt monogram, her name, "9:41 AM" and one line,
+/// drawn at the chosen step so the card grows with it.
+struct ExampleMessage: View {
+    /// The step.
+    let scale: TranscriptScale
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// Ava Chen's Matrix ID, which picks her monogram's hue.
+    private static let ava = "@ava:example.org"
+    /// C40's avatar side.
+    private static let avatar: CGFloat = 36
+
+    /// The row.
+    var body: some View {
+        HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
+            Image(
+                nsImage: MonogramRenderer.image(
+                    MonogramInitials.person(name: "Ava Chen", userID: Self.ava, side: Self.avatar, locale: .current), hue: MonogramPalette.hue(for: Self.ava),
+                    side: Self.avatar)
+            )
+            .resizable().frame(width: Self.avatar, height: Self.avatar)
+            .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    text("Ava Chen", role: .senderName)
+                    text("9:41\u{202F}AM", role: .messageTime)
+                }
+                text("The new header spacing works. Can we ship it Thursday?", role: .messageBody)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// `string` in `role` at the step, in the role's colour.
+    private func text(_ string: String, role: TextRole) -> some View {
+        let colour: PaintRole = if case .role(let paint) = role.colour { paint } else { .fixed(.bodyText) }
+        return Text(string).font(Font(FabricFont.font(role, scale: scale))).foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast)))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A pop-up row without a label line of its own, whose section title names it (C69): the `NSPopUpButton` at `.large`,
+/// as wide as its widest item, at least 240 pt and at most the measure, then help 4 pt under it.
+struct SectionPopUpRow: View {
+    /// The accessibility label (the section title).
+    let label: String
+    /// The items.
+    let items: [String]
+    /// The chosen item.
+    @Binding var selection: Int
+    /// The help line.
+    let help: String?
+
+    /// The row.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PopUpButton(items: items, selection: $selection).controlSize(.large).frame(minWidth: 240, maxWidth: PreferencesRows.measure, alignment: .leading)
+                .fixedSize().accessibilityLabel(label)
+            if let help {
+                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
+            }
+        }
+        .padding(.bottom, 10)
+    }
+}

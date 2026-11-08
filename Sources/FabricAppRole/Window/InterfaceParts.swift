@@ -50,14 +50,25 @@ package struct InterfaceParts {
     /// Whether Fabric is the active application, which the ring mirror follows (DESIGN.md 3.25.3).
     package let appActivity: any AppActivitySource
 
+    /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
+    /// in the running app, a fixed path in renders.
+    package let agentHelperPath: String
+
+    /// The helper of the bundle the process runs from.
+    package static var bundledAgentHelper: String {
+        Bundle.main.bundleURL.appending(path: "Contents/Helpers/fabric-mcp").path(percentEncoded: false)
+    }
+
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
-        conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity()
+        conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
+        agentHelperPath: String = InterfaceParts.bundledAgentHelper
     ) {
+        self.agentHelperPath = agentHelperPath
         self.frames = frames
         self.presentation = presentation
         self.exporter = exporter
