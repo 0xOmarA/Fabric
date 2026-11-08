@@ -223,8 +223,8 @@ struct FormsRenders {
                 let window = FormsRenderFixtures.sheetWindow(tab)
                 let words =
                     state == "settings-admin"
-                    ? ["General", "Access", "History", "Encryption", "Advanced", "Edit", "People Who Ask to Join", "Everything", "Internal ID"]
-                    : ["General", "Add a topic", "Only admins can change this.", "Not encrypted", "Since They Joined"]
+                    ? ["Name", "Topic", "Who can join", "Encryption", "Edit", "People Who Ask to Join", "Everything", "Internal ID"]
+                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Since They Joined"]
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
             }

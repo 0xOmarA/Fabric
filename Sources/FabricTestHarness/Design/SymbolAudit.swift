@@ -36,7 +36,7 @@ package enum SymbolAudit {
     package static let documented: Set<String> = [
         "app.connected.to.app.below.fill", "archivebox", "arrow.clockwise", "arrow.down", "arrow.down.to.line",
         "arrow.turn.down.left", "arrow.up", "arrow.up.circle", "arrow.up.forward.app", "arrow.uturn.backward",
-        "arrowshape.turn.up.left", "arrowshape.turn.up.right", "at", "bell", "bell.badge", "bell.fill", "bell.slash",
+        "arrowshape.turn.up.left", "arrowshape.turn.up.right", "at", "bell", "bell.and.waves.left.and.right", "bell.badge", "bell.fill", "bell.slash",
         "bell.slash.fill", "bold", "bubble.left", "bubble.left.and.bubble.right", "bubble.left.and.bubble.right.fill",
         "bubble.left.and.text.bubble.right", "bubble.left.and.text.bubble.right.fill", "calendar", "car",
         "chart.bar.xaxis", "checkmark", "checkmark.circle.fill", "checkmark.seal.fill", "checkmark.shield",
