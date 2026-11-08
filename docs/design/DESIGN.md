@@ -1941,6 +1941,8 @@ exemption for code.
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
 | `composerEdgeFocused` | #1D1C1D 32%, renders #B6B6B7 | #E8E8E8 38%, renders #63656A | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus | C55 message box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
+| `composerFocusRing` | #46CFE7 | #46CFE7 | #1D9BD1 | #6FDDF0 | the card | decorative: the halo carries the state with it; Slack's own sky blue ring whatever the system accent (`composer/051`) | C55 keyboard focus ring line |
+| `composerFocusHalo` | #46CFE7 33%, renders #C0EFF7 | #46CFE7 33% | #1D9BD1 45% | #6FDDF0 45% | the card | decorative; Slack's 4 pt halo (`composer/051`) | C55 keyboard focus ring halo |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
@@ -9927,8 +9929,9 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
 
 - Box: one glass rectangle, radius 8, with a 1 pt edge drawn inside it (`composerEdge`, `composerEdgeFocused` while the
   field has the focus). Its sides are in line with the messages' avatars (`TimelineRowMetrics.leadingInset`, 20 pt);
-  its bottom is 20 pt above the card's. Keyboard focus (Tab, F6) adds Slack's ring: a 1 pt `focusRing` line on the edge
-  and a 3 pt halo at 35 percent outside (`keyboardFocusDrawsTheRingAndAClickOnlyTheEdge`).
+  its bottom is 20 pt above the card's. Keyboard focus (Tab, F6) adds Slack's ring: a 1 pt `composerFocusRing` line on the
+  edge and a 4 pt `composerFocusHalo` outside, Slack's own sky blue whatever the system accent (`composer/051`;
+  `keyboardFocusDrawsTheRingAndAClickOnlyTheEdge`).
 - Always two parts: the text over the tool row; the one-row layout of 3.11.4 is retired with its checks
   (`composerSwitchesToTwoRowsWhenNeeded`, `composerLayoutDoesNotOscillate`, `narrowCardComposerAlwaysTwoRows`).
   Heights: 80 pt with one line and no bar, 118 pt with the formatting bar, plus 22 pt per further line (15/22 text),
