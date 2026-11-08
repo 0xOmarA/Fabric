@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricCore
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -36,5 +37,57 @@ struct ThreadReplyBoxCompositionTests {
         #expect(longFrames.box.minY == 0)
         #expect(longFrames.list.maxY == longFrames.bounds.maxY)
         #expect(longFrames.list.minY == longFrames.box.maxY + ComposerLayout.listGap)
+    }
+
+    /// A short thread whose root wraps onto more lines once the card narrows: the timeline measures its rows again at the
+    /// new width and the card sizes its list to the taller rows, so every row fits the list and the root shows whole
+    /// under the header (none of it scrolled away).
+    @Test func shortThreadKeepsEveryRowInViewWhenItsRowsGrow() async throws {
+        // Arrange
+        let body = "Sharing a few field notes from our launch research, the strongest signal is keeping the first week simple, visible and fun."
+        let open = try await ThreadCardCompositionTests.launch(rootBody: body)
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let card = open.window.threadCard
+        card.view.layoutSubtreeIfNeeded()
+        let table = card.timeline.table
+        let rootBefore = table.rect(ofRow: 0).height
+
+        // Act
+        card.view.setFrameSize(CGSize(width: card.view.frame.width - 140, height: card.view.frame.height))
+        card.view.layoutSubtreeIfNeeded()
+        await open.scene.settle { table.rect(ofRow: 0).height > rootBefore }
+        card.view.layoutSubtreeIfNeeded()
+        let rows = table.rect(ofRow: table.numberOfRows - 1).maxY
+        let list = card.timeline.view.frame.height
+        let root = table.rect(ofRow: 0)
+        let visible = table.visibleRect
+        await open.close()
+
+        // Assert
+        #expect(root.height > rootBefore)
+        #expect(rows <= list)
+        #expect(visible.minY <= root.minY && visible.maxY >= root.maxY)
+    }
+
+    /// In a room without encryption the thread's box says "(not encrypted)" as the conversation's box does, from the room's
+    /// facts as the header reads them.
+    @Test func threadBoxSaysNotEncryptedAsTheConversationBoxDoes() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        let window = open.window
+
+        // Act
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        window.pane.composerSurface.layoutSubtreeIfNeeded()
+        window.threadCard.composerSurface.layoutSubtreeIfNeeded()
+        let conversation = window.pane.composerSurface.placeholder
+        let thread = window.threadCard.composerSurface.placeholder
+        await open.close()
+
+        // Assert
+        #expect(conversation.suffix != nil)
+        #expect(thread.lead == "Reply…")
+        #expect(thread.suffix == conversation.suffix)
     }
 }

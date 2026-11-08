@@ -16,7 +16,8 @@ internal import FabricStrings
 ///
 /// ```swift
 /// let card = ThreadCardController(makeTimeline: { actions, typing in TimelineViewController(environment: environment(actions, typing)) })
-/// card.show(ThreadCardContent(room: room, root: root, roomName: name, kind: .channel), model: model, history: pagination, composer: composer)
+/// let content = ThreadCardContent(room: room, root: root, roomName: name, kind: .channel, notEncrypted: false, repliesWords: words)
+/// card.show(content, root: nil, model: model, history: pagination, composer: composer)
 /// ```
 package final class ThreadCardController: NSViewController {
     /// The card's timeline.
@@ -83,6 +84,9 @@ package final class ThreadCardController: NSViewController {
         timeline.displayedChanged = { [weak self] in
             self?.view.needsLayout = true
         }
+        timeline.rowHeightsChanged = { [weak self] in
+            self?.view.needsLayout = true
+        }
         container.addSubview(composerSurface)
         header.onClose = { [weak self] in
             self?.onClose()
@@ -146,9 +150,23 @@ package final class ThreadCardController: NSViewController {
         composer.prompts = composerPrompts
         composer.window = hostWindow
         composerSurface.bind(composer)
-        composerSurface.show(subject: ComposerSubject(name: content.roomName, glyph: content.kind == .channel ? .number : .lock, notEncrypted: false))
+        composerSurface.show(subject: content.composerSubject)
         view.setAccessibilityLabel(L10n.threadCardLabel(replies: content.repliesWords))
         view.needsLayout = true
+    }
+
+    /// The room's facts were read again (its encryption may have changed, or the thread opened before they were read):
+    /// the reply box's "(not encrypted)" follows the room, as the conversation's box does. Facts of another room are
+    /// ignored.
+    package func roomEncryptionChanged(notEncrypted: Bool, in room: RoomId) {
+        guard let content, content.room == room, content.notEncrypted != notEncrypted else {
+            return
+        }
+        let updated = ThreadCardContent(
+            room: content.room, root: content.root, roomName: content.roomName, kind: content.kind, notEncrypted: notEncrypted,
+            repliesWords: content.repliesWords)
+        self.content = updated
+        composerSurface.show(subject: updated.composerSubject)
     }
 
     /// Takes the thread away: the timeline lets go of its model and the composer of its view.
@@ -236,16 +254,25 @@ nonisolated package struct ThreadCardContent: Sendable, Equatable {
     package let roomName: String
     /// Whether the room is a private one (a lock) or a channel (a number sign).
     package let kind: ThreadRoomKind
+    /// Whether the room has no `m.room.encryption`, read from the same state as the conversation header's badge, so the
+    /// reply box says "(not encrypted)" exactly when the conversation's box does.
+    package let notEncrypted: Bool
     /// The reply count's words ("4 replies"), for the card's VoiceOver label.
     package let repliesWords: String
 
     /// Content from its parts.
-    package init(room: RoomId, root: EventId, roomName: String, kind: ThreadRoomKind, repliesWords: String) {
+    package init(room: RoomId, root: EventId, roomName: String, kind: ThreadRoomKind, notEncrypted: Bool, repliesWords: String) {
         self.room = room
         self.root = root
         self.roomName = roomName
         self.kind = kind
+        self.notEncrypted = notEncrypted
         self.repliesWords = repliesWords
+    }
+
+    /// The reply box's subject: the room's name, its glyph and whether it lacks encryption.
+    var composerSubject: ComposerSubject {
+        ComposerSubject(name: roomName, glyph: kind == .channel ? .number : .lock, notEncrypted: notEncrypted)
     }
 }
 

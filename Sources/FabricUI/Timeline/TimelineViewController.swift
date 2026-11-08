@@ -85,6 +85,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
     package var displayedChanged: @MainActor () -> Void = {}
+    /// Hears that the shown rows were measured again at a new width, which changes the height they take while the rows
+    /// stay the same (the thread card sizes its list to its rows).
+    package var rowHeightsChanged: @MainActor () -> Void = {}
     /// The height of each shown row.
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.

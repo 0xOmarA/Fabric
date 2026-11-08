@@ -122,6 +122,7 @@ extension TimelineViewController {
         reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         restore(before)
         viewportChanged()
+        rowHeightsChanged()
     }
 
     /// The width changed: during a live resize the visible rows are measured now, on the main actor; otherwise, and
@@ -146,6 +147,7 @@ extension TimelineViewController {
             changed.insert(index)
         }
         table.noteHeightOfRows(withIndexesChanged: changed)
+        rowHeightsChanged()
     }
 
     /// Whether the viewport's bottom is within 2 pt of the last row.

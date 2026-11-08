@@ -176,6 +176,7 @@ extension MainWindowController: MenuBarFacts {
             images: headerImages.images)
         header.show(content)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
+        threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
         conversationCard.showsHeader = true
         refreshProfileCall()
     }

@@ -92,12 +92,23 @@ extension MainWindowController {
             case .publicRoom?: .channel
             case .privateRoom?, .person?, nil: .privateRoom
             }
-        let content = ThreadCardContent(room: timeline.room, root: root, roomName: header.content?.name ?? "", kind: kind, repliesWords: replies)
+        let content = ThreadCardContent(
+            room: timeline.room, root: root, roomName: header.content?.name ?? "", kind: kind, notEncrypted: threadRoomNotEncrypted(timeline.room),
+            repliesWords: replies)
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
         split.showRightCard(true)
         threadCard.focusComposer()
+    }
+
+    /// Whether `room` lacks encryption as the conversation header shows it, once the header shows that room; until its
+    /// facts are read the box says nothing, and `refreshShell` tells the card when they arrive.
+    func threadRoomNotEncrypted(_ room: RoomId) -> Bool {
+        guard let shown = header.content, shown.conversation == room.rawValue else {
+            return false
+        }
+        return shown.notEncrypted
     }
 
     /// Closes the thread card; focus returns to the conversation's timeline.
