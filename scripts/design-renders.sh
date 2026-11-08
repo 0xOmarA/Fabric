@@ -9,12 +9,13 @@
 #   -- --filter PATTERN narrows the design suite to the render tests PATTERN matches (default: every test whose
 #                       suite name ends in Renders)
 #
-# The renders come from `scripts/test.sh design`, so they run like every other design test: offscreen, with tuwunel
-# and the nio peers the suite starts and stops, never showing a window, reading the screen or asking for a permission.
+# The renders come from `scripts/test.sh design`, so they run like every other design test: in process, over the
+# corpus's MemoryHomeserver worlds and in-process peers on one manual clock (no tuwunel, nio or other process),
+# offscreen, never showing a window, reading the screen or asking for a permission.
 # FABRIC_DESIGN_RENDERS tells the render tests to write into the run folder instead of their scratch folders:
 # `<run>/<surface>/<state>.<appearance>.<contrast>.<size>[.<variant>].png` with its sidecar JSON beside it, and
-# `<run>/critic/<surface>/packet.json` for each surface. Packets name the owner's captures where they are (outside the
-# repository) and never copy one (DESIGN.md 5.6). Owner captures are never read from or written to the run folder.
+# `<run>/critic/<surface>/packet.json` for each surface. Packets name the reference captures where they are (outside the
+# repository) and never copy one (DESIGN.md 5.6). References are never read from or written to the run folder.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"

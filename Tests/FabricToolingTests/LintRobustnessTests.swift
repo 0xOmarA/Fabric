@@ -185,8 +185,8 @@ struct LintRobustnessTests {
         #expect(smallRun.status == 0)
         #expect(largeRun.status == 0)
         #expect(smallRun.standardOutput.isEmpty)
-        #expect(smallRun.standardError.contains("lint: read 11 files once, started 6 tools\n"))
-        #expect(largeRun.standardError.contains("lint: read 301 files once, started 6 tools\n"))
+        #expect(smallRun.standardError.contains("lint: read 11 files once, started 7 tools\n"))
+        #expect(largeRun.standardError.contains("lint: read 301 files once, started 7 tools\n"))
     }
 
     /// A fixture root copied into the test's scratch scope, with the lint options that hand in its checked-in
