@@ -364,6 +364,7 @@ enum PeopleReplica {
             throw CorpusFailure.world("no session")
         }
         await scene.show(room, in: session)
+        try await scene.settle("the person's member event") { window.headerFacts?.profiles.contains { $0.user == user && $0.name != nil } == true }
         await scene.operate("people.card") { window.showProfileCard(of: user, in: session, at: CGPoint(x: 300, y: 300)) }
         try await scene.settle("the profile card") { window.details.card != nil }
         let opened = try #require(window.details.card).content
