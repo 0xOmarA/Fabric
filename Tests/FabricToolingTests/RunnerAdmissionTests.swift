@@ -27,9 +27,99 @@ struct RunnerAdmissionTests {
         #expect(run.status == 1)
         #expect(run.standardError.contains("test.sh: admit: REFUSED"))
         #expect(report.admission?.verdict == "refused")
+        #expect(report.admission?.refusals == ["unit: the parallel pass failed, so the serial pass did not run its new tests"])
         #expect(report.failures.contains { $0.hasPrefix("FAILED \(AdmissionFixture.beta) (admit-parallel-unit)") })
         #expect(try fixture.swiftTestCalls().map(\.eventStreamLabel) == ["admit-parallel-unit"])
         #expect(outcomes == ["failed": 1])
+    }
+
+    /// A suite whose parallel pass fails before it makes a call (here `unit`, whose test target RecorderBetaTests has
+    /// no bundle in the build folder, so no bundle starts) leaves no stream that names its new test, yet refuses the
+    /// admission, though the change's other suite, integration, passes both its passes: the runner hands the report
+    /// each failed pass. The serial pass skips unit.
+    @Test func passThatFailsBeforeItsFirstCallRefusesTheAdmission() async throws {
+        // Arrange
+        let fixture = try await AdmissionFixture.make(changing: [
+            "Tests/RecorderBetaTests/BetaTests.swift": AdmissionFixture.betaFile(),
+            "Tests/FabricIntegrationTests/BetaTests.swift": AdmissionFixture.betaFile(),
+        ])
+        let integration = try AdmissionFixture.betaBundle().running(once: .fast)
+            .movingModule("RecorderBetaTests", to: "FabricIntegrationTests")
+        let bin = try UnitBundles.folder(in: fixture.standIns, named: ["FabricCoreTests", "FabricIntegrationTests"])
+        let environment = try fixture.streams(parallel: (integration, false), serial: (integration, false))
+            .merging(["FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "4"]) { _, new in new }
+
+        // Act
+        let run = try await fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 1, "\(run.standardError)")
+        #expect(run.standardError.contains("test.sh: unit test targets without a bundle in \(bin): RecorderBetaTests"))
+        #expect(report.admission?.verdict == "refused")
+        #expect(report.admission?.refusals == [
+            "unit: the parallel pass failed before it made a call, so the serial pass did not run its new tests",
+        ])
+        #expect(try fixture.swiftTestCalls().map(\.eventStreamLabel) == ["admit-parallel-integration", "admit-serial-integration"])
+    }
+
+    /// The report refuses a planned suite whose pass made no call of it even when the runner names no failed pass (a
+    /// suite `run_suite` does not know runs nothing and returns 0): without a stream nothing else shows that the suite's
+    /// tests never ran.
+    @Test func plannedSuiteThatAPassNeverCalledIsRefusedByTheReport() async throws {
+        // Arrange
+        let folder = try Tooling.makeScratchDirectory()
+        let path = { (name: String) in folder.appending(path: name).path(percentEncoded: false) }
+        try AdmissionFixture.betaBundle().running(once: .fast).movingModule("RecorderBetaTests", to: "FabricIntegrationTests")
+            .write(to: folder.appending(path: "events.jsonl"))
+        let files = [
+            "plan.json": #"{"runs": [{"suite": "unit", "parallel": "^U", "serial": null}, "#
+                + #"{"suite": "integration", "parallel": "^I", "serial": null}], "tests": [], "refused": []}"#,
+            "manifest.tsv": "admit-parallel-integration\t0\t\(path("events.jsonl"))\t1\t\(path("xunit.xml"))\n",
+        ]
+        for (name, text) in files {
+            try text.write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
+        }
+
+        // Act
+        let result = try await Tooling.run(URL(filePath: "/usr/bin/python3"), arguments: [
+            "-I", Tooling.script("test-report.py").path(percentEncoded: false), "--mode", "admit",
+            "--manifest", path("manifest.tsv"), "--admission", path("plan.json"),
+            "--verdicts", Tooling.script("test-verdicts.txt").path(percentEncoded: false),
+            "--classes", Tooling.script("test-classes.txt").path(percentEncoded: false),
+            "--budgets", Tooling.script("test-budgets.txt").path(percentEncoded: false),
+            "--json", path("report.json"), "--markdown", path("report.md"), "--work-items", path("work-items.json"),
+        ])
+        let report = try JSONDecoder().decode(AdmissionReport.self, from: Data(contentsOf: folder.appending(path: "report.json")))
+
+        // Assert
+        #expect(result.status == 1, "\(result.standardError)")
+        #expect(report.admission?.verdict == "refused")
+        #expect(report.admission?.refusals == ["unit: the parallel pass made no call of it"])
+    }
+
+    /// A change that edits one test and adds another to the same suite is admitted: the parallel pass runs both, the
+    /// serial pass the new one alone, and the changed test, which the serial pass's stream never names, is not refused
+    /// for it, since only a new test has a serial run.
+    @Test func changedAndNewTestOfOneSuiteAreAdmittedWithOnlyTheNewOneRunSerially() async throws {
+        // Arrange
+        let fixture = try await AdmissionFixture.make(
+            changing: ["Tests/RecorderBetaTests/BetaTests.swift": AdmissionFixture.betaFile(extra: "    @Test func added() {}\n")],
+            base: ["Tests/RecorderBetaTests/BetaTests.swift": AdmissionFixture.betaFile()])
+        let run = try AdmissionFixture.betaBundle().running(once: .fast)
+        let environment = try fixture.streams(
+            parallel: (run.withFunction("same()", as: "added()", keeping: true), false),
+            serial: (run.withFunction("same()", as: "added()", keeping: false), false))
+
+        // Act
+        let admission = try await fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(admission.status == 0, "\(admission.standardError)")
+        #expect(report.admission?.verdict == "admitted")
+        #expect(report.admission?.tests.map { "\($0.name) \($0.new)" } == ["same false", "added true"])
+        #expect(try fixture.swiftTestCalls().map(\.eventStreamLabel) == ["admit-parallel-unit", "admit-serial-unit"])
     }
 
     /// A new test whose one run in the serial pass is over the unit target is refused, though it passed and is under
@@ -477,6 +567,11 @@ enum AdmissionRun {
 
     /// A pass in 10 ms.
     static let fast = AdmissionRun.passing(seconds: 0.01)
+
+    /// Whether the run fails, so its `swift test` exits 1 as the real one does.
+    var fails: Bool {
+        if case .failing = self { true } else { false }
+    }
 }
 
 /// A pass that leaves the changed test unjudged or judges it refused, with the refusal admission gives for it.
@@ -846,19 +941,30 @@ struct AdmissionFixture {
     /// The stand-ins' environment with each pass's stream: the Beta bundle run once as each pass describes, each
     /// pass's `swift test` exiting 1 when its run fails and 0 otherwise, as the real one does.
     func streams(parallel: AdmissionRun, serial: AdmissionRun) throws -> [String: String] {
-        let bundle = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+        let bundle = try Self.betaBundle()
+        return try streams(
+            parallel: (bundle.running(once: parallel), parallel.fails), serial: (bundle.running(once: serial), serial.fails))
+    }
+
+    /// The stand-ins' environment with each pass's `swift test` writing the given stream and exiting 1 when `fails`.
+    func streams(parallel: (stream: EventStream, fails: Bool), serial: (stream: EventStream, fails: Bool)) throws -> [String: String] {
         var environment = standIns.environment
         let passes = [
             ("FAKE_SWIFT_EVENTS", "FAKE_SWIFT_TEST_STATUS", parallel),
             ("FAKE_SWIFT_SERIAL_EVENTS", "FAKE_SWIFT_SERIAL_STATUS", serial),
         ]
-        for (events, status, run) in passes {
+        for (events, status, pass) in passes {
             let file = standIns.scratch.appending(path: "\(events).jsonl")
-            try bundle.running(once: run).write(to: file)
+            try pass.stream.write(to: file)
             environment[events] = file.path(percentEncoded: false)
-            environment[status] = if case .failing = run { "1" } else { "0" }
+            environment[status] = pass.fails ? "1" : "0"
         }
         return environment
+    }
+
+    /// The recorded Beta bundle's stream: the suite `SharedNameTests` and its one test `same()` (``beta``).
+    static func betaBundle() throws -> EventStream {
+        try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
     }
 
     /// Runs the runner with `arguments`.
@@ -1087,6 +1193,22 @@ extension EventStream {
         last.json["payload"] = payload
         result.append(try last.serialized())
         return EventStream(lines: result + lines[(ended + 1)...])
+    }
+
+    /// The stream with each line naming the function `old` (its `test` record and its events) followed by a copy naming
+    /// `new` instead, as a run of the two tests side by side writes it; with `keeping` false the copy replaces the line,
+    /// as a run of `new` alone writes it.
+    func withFunction(_ old: String, as new: String, keeping: Bool) -> EventStream {
+        EventStream(lines: lines.flatMap { line in
+            guard line.contains(old) else { return [line] }
+            let copy = line.replacingOccurrences(of: old, with: new)
+            return keeping ? [line, copy] : [copy]
+        })
+    }
+
+    /// The stream with the module `old` named `new` throughout: its test IDs and file IDs.
+    func movingModule(_ old: String, to new: String) -> EventStream {
+        EventStream(lines: lines.map { $0.replacingOccurrences(of: old, with: new) })
     }
 
     /// One line parsed.

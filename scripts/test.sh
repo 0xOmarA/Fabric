@@ -102,7 +102,8 @@
 #                network, deterministic rigs), lint rejects real-time waits and polling, and the outcome history fails
 #                any run whose tree holds a pass and a failure of one test (FLAKY). A failed or unfinished test, an
 #                outcome that differs between the passes, a test of a changed file that the parallel pass did not run
-#                or ran skipped, a new test the serial pass did not run or that is over its class target, or a refused
+#                or ran skipped, a new test the serial pass did not run or that is over its class target, a planned
+#                suite's pass that failed or made no call (`unit`'s bundles can fail before one starts), or a refused
 #                suite (named Budget or LongTests, lint L20) refuses admission, and exit 1 says so; both passes go to
 #                the history like any run's. The report is scripts/test-report.py --mode admit:
 #                build/admission-report.md, build/admission-work-items.json, <run>/admission-report.json. Takes no
@@ -1309,7 +1310,8 @@ report_run() {
         --work-items "$REPO_ROOT/build/test-work-items.json")
     if [[ "$1" == admit ]]; then
         outputs=(--json "$FABRIC_RUN_DIR/admission-report.json" --markdown "$REPO_ROOT/build/admission-report.md"
-            --work-items "$REPO_ROOT/build/admission-work-items.json" --admission "$ADMIT_PLAN")
+            --work-items "$REPO_ROOT/build/admission-work-items.json" --admission "$ADMIT_PLAN"
+            ${ADMIT_FAILED_PASSES[@]+"${ADMIT_FAILED_PASSES[@]}"})
     fi
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --verdicts "$SCRIPT_DIR/test-verdicts.txt" --classes "$SCRIPT_DIR/test-classes.txt" \
@@ -1319,8 +1321,12 @@ report_run() {
 
 # admission_pass PASS ENTRIES...: runs one admission pass (see the header) over "suite<TAB>pattern" entries, each suite
 # narrowed by its pattern the way `affected` narrows it and each test run once, skipping the suites ADMIT_FAILED lists
-# (their parallel pass failed, which refuses the admission already); adds each suite whose pass fails to ADMIT_FAILED.
+# (their parallel pass failed, which refuses the admission already); adds each suite whose pass fails to ADMIT_FAILED
+# and the pass to ADMIT_FAILED_PASSES, the report's --failed-pass arguments: a pass can fail before it starts a call
+# (`unit`'s bundles without a build, no testing helper), leaving no stream that shows it, so the report refuses each
+# failed pass itself.
 ADMIT_FAILED=" "
+ADMIT_FAILED_PASSES=()
 admission_pass() {
     local entry suite
     ADMIT_PASS="$1"; shift
@@ -1331,14 +1337,14 @@ admission_pass() {
             continue
         fi
         USER_FILTERS=("${entry#*$'\t'}")
-        run_suite "$suite" || ADMIT_FAILED+="$suite "
+        run_suite "$suite" || { ADMIT_FAILED+="$suite "; ADMIT_FAILED_PASSES+=(--failed-pass "$ADMIT_PASS" "$suite"); }
     done
     ADMIT_PASS=""
     USER_FILTERS=()
 }
 
 # run_admission: the two passes of `admit` (see the header) into their own manifest, then their judgement; fails when
-# the admission is refused.
+# the admission is refused (a failed pass among the reasons: the report gets each as --failed-pass).
 run_admission() {
     local status=0 all_streams="$STREAMS"
     STREAMS="$FABRIC_RUN_DIR/admission-streams.tsv"

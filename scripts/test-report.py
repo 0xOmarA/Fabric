@@ -56,7 +56,8 @@ suite. The parallel pass runs every selected suite once at its normal width (`un
 runs only the plan's new tests once more, one at a time. Nothing repeats a test: no flaky test may exist, and
 determinism comes by construction (injected clocks the test moves, no real network, deterministic rigs), from lint
 (real-time waits and polling) and from the outcome history above, never from running a test again. Every reason a run
-fails refuses admission; on top, the plan's refused suites, a test of a changed file that the parallel pass did not run
+fails refuses admission; on top, the plan's refused suites, a planned suite's pass that made no call of it or that
+scripts/test.sh failed (--failed-pass PASS SUITE, once per failed pass), a test of a changed file that the parallel pass did not run
 or ran skipped, a new test that the serial pass did not run or ran skipped, a new test whose own duration in the serial
 pass (each case's, for a parameterized test whose cases carry IDs) is over its class target, and a test whose outcomes
 differ between the passes. The calls of one suite variant are judged together, so a test is found in whichever bundle
@@ -597,6 +598,12 @@ class Report:
         self.history: dict | None = None
         # An `admit` run's plan (scripts/affected.py --admit) and its outcome.
         self.plan: dict | None = read_plan(arguments.admission) if self.mode == "admit" else None
+        # The admission passes scripts/test.sh failed, as (pass, suite) pairs.
+        self.failed_passes: set[tuple[str, str]] = set()
+        for name, suite in arguments.failed_pass or []:
+            if name not in ADMISSION_PASSES:
+                raise InputError(f"--failed-pass {name} {suite}: no admission pass is called {name}")
+            self.failed_passes.add((name, suite))
         self.admission: dict | None = None
 
     def judge(self) -> None:
@@ -953,9 +960,31 @@ def gate_of(identity: str, gated: dict[str, str]) -> str | None:
     return None
 
 
+def pass_refusals(run: dict, by_pass: dict[str, dict[str, list["Stream"]]], failed: set[tuple[str, str]]) -> list[str]:
+    """The refusals of one planned suite's passes, which its tests' records cannot show: each pass the plan asks of the
+    suite (the parallel pass, and the serial pass when the suite holds a new test) that scripts/test.sh failed
+    (`--failed-pass`), as when `unit`'s bundles could not start (a target without a bundle, no testing helper) or a
+    server did not start, and each that made no call of the suite at all. The runner skips the serial pass of a suite
+    whose parallel pass failed, which that refusal says."""
+    suite, found = run["suite"], []
+    for name in ADMISSION_PASSES:
+        if name == "serial" and (not run.get("serial") or ("parallel", suite) in failed):
+            continue
+        called = any(runs_suite(variant, [suite]) for variant in by_pass[name])
+        if (name, suite) in failed:
+            found.append(f"{suite}: the {name} pass failed" + ("" if called else " before it made a call")
+                         + (", so the serial pass did not run its new tests"
+                            if name == "parallel" and run.get("serial") else ""))
+        elif not called:
+            found.append(f"{suite}: the {name} pass made no call of it")
+    return found
+
+
 def judge_admission(report: "Report") -> None:
     """The admission's own refusals (docs/TESTING.md section 5), added to the run's failures: the plan's refused
-    suites; each test of a changed file that the parallel pass ran for its suite did not run, or ran skipped (unless
+    suites; each planned suite's pass that made no call or that scripts/test.sh failed (`pass_refusals`), since its
+    tests' records cannot show a test that never started; each test of a changed file that the parallel pass ran for
+    its suite did not run, or ran skipped (unless
     its file's scripts/allow/L21.txt entries name it, `gate_of`); each new test that the serial pass ran for its suite
     did not run, ran skipped, or took longer than its class target; every test whose outcomes differ between the two
     passes; and a listed test skipped in one pass and finished in another. A listed test skipped in every pass of a
@@ -972,6 +1001,8 @@ def judge_admission(report: "Report") -> None:
             refusals.append(f"{stream.label}: a call outside the admission's passes")
         else:
             by_pass[name].setdefault(variant_of(stream.label), []).append(stream)
+    for run in plan["runs"]:
+        refusals += pass_refusals(run, by_pass, report.failed_passes)
     summaries = []
     gated_skips: dict[tuple[str, str], tuple[list[str], str]] = {}
     for test in plan["tests"]:
@@ -1413,9 +1444,13 @@ def main() -> int:
     parser.add_argument("--worktree", help="the work tree the run tested")
     parser.add_argument("--run-label", help="the run's folder name")
     parser.add_argument("--admission", help="admit: the plan scripts/affected.py --admit wrote")
+    parser.add_argument("--failed-pass", nargs=2, action="append", metavar=("PASS", "SUITE"),
+                        help="admit: an admission pass of a suite that scripts/test.sh failed (repeatable)")
     arguments = parser.parse_args()
     if (arguments.mode == "admit") != (arguments.admission is not None):
         parser.error("--admission goes with --mode admit, and only with it")
+    if arguments.failed_pass and arguments.mode != "admit":
+        parser.error("--failed-pass goes with --mode admit only")
     try:
         report = Report(arguments)
         identity = CodeIdentity(arguments) if arguments.history is not None else None
