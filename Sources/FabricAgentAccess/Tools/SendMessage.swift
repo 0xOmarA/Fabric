@@ -93,7 +93,7 @@ enum SendMessage: CommandTool {
                 throw .eventNotFound
             }
         }
-        let document = AgentMarkdown.document(markdown: input.markdown.userText, members: try await present(facts))
+        let document = AgentMarkdown.document(markdown: input.markdown.userText, members: try await present(facts, writtenIn: input.markdown))
         guard !AgentMarkdown.isEmpty(document) else {
             throw .invalidArgument(.invalid(JSONPointer.root.appending(.member("markdown")), .length))
         }
@@ -140,10 +140,11 @@ enum SendMessage: CommandTool {
         }
     }
 
-    /// The room's joined and invited members, whose full IDs in the text become pills.
-    private static func present(_ facts: RoomFactsRepository) async throws(ToolError) -> Set<UserId> {
+    /// The joined and invited members among the full IDs `markdown` writes, which become pills: only those IDs are
+    /// looked up, so a message's cost follows its text, never the room's member count.
+    private static func present(_ facts: RoomFactsRepository, writtenIn markdown: MessageText) async throws(ToolError) -> Set<UserId> {
         do throws(StoreFailure) {
-            return Set(try await facts.members().members.filter { $0.membership == .join || $0.membership == .invite }.map(\.user))
+            return try await facts.presentMembers(among: AgentMarkdown.candidates(in: markdown.userText))
         } catch {
             throw ToolError(store: error)
         }
