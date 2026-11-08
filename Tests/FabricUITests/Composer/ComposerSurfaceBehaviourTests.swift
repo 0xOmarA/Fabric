@@ -91,11 +91,11 @@ struct ComposerSurfaceBehaviourTests {
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.chipImage = { _ in nil }
         let frame = try #require(Self.frameImage())
-        let readable = URL(fileURLWithPath: "/tmp/clip.mov")
+        let readable = URL(fileURLWithPath: "/Volumes/Design/clip.mov")
         surface.videoFrame = { url in url == readable ? frame : nil }
 
         // Act
-        fixture.controller.attach([.file(readable), .file(URL(fileURLWithPath: "/tmp/broken.mp4"))])
+        fixture.controller.attach([.file(readable), .file(URL(fileURLWithPath: "/Volumes/Design/broken.mp4"))])
         let chips = surface.chips
         let before = chips.map { (glyph: $0.showsGlyph, thumbnail: $0.thumbnail == nil, badge: $0.showsPlayBadge) }
         await surface.thumbnailsSettled()
@@ -106,8 +106,8 @@ struct ComposerSurfaceBehaviourTests {
         #expect(before.allSatisfy { $0.glyph && $0.thumbnail && !$0.badge })
         #expect(!chips[0].showsGlyph && chips[0].thumbnail != nil && chips[0].showsPlayBadge)
         #expect(chips[1].showsGlyph && chips[1].thumbnail == nil && !chips[1].showsPlayBadge)
-        #expect(ComposerChipContent.isVideo(URL(fileURLWithPath: "/tmp/shot.png")) == false)
-        #expect(ComposerChipContent.isVisual(URL(fileURLWithPath: "/tmp/shot.png")))
+        #expect(ComposerChipContent.isVideo(URL(fileURLWithPath: "/Volumes/Design/shot.png")) == false)
+        #expect(ComposerChipContent.isVisual(URL(fileURLWithPath: "/Volumes/Design/shot.png")))
     }
 
     /// The placeholder hides as soon as an input method marks text in the empty composer, before anything is committed,
@@ -221,8 +221,8 @@ struct ComposerSurfaceBehaviourTests {
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.chipImage = { _ in nil }
         let chooser = ChooserRecord()
-        let photo = URL(fileURLWithPath: "/tmp/shot.png")
-        let file = URL(fileURLWithPath: "/tmp/spec.pdf")
+        let photo = URL(fileURLWithPath: "/Volumes/Design/shot.png")
+        let file = URL(fileURLWithPath: "/Volumes/Design/spec.pdf")
         surface.choose = { visual, _, chosen in
             chooser.asked.append(visual)
             chosen(visual ? [photo] : [file])
@@ -255,7 +255,7 @@ struct ComposerSurfaceBehaviourTests {
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.chipImage = { _ in nil }
-        let files = ["a.pdf", "b.pdf", "c.pdf"].map { URL(fileURLWithPath: "/tmp/\($0)") }
+        let files = ["a.pdf", "b.pdf", "c.pdf"].map { URL(fileURLWithPath: "/Volumes/Design/\($0)") }
         fixture.controller.attach(files.map { .file($0) })
 
         // Act
@@ -338,15 +338,9 @@ struct ComposerSurfaceBehaviourTests {
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerReplyPreviewTests {
-    /// The reply row's preview of every row Reply is offered on: a message's first line, "Photo", "Location", the poll's
-    /// question, the transcript's words for a message it can't read yet, each with its sender; a message the transcript
-    /// doesn't show waits.
-    @Test func replyPreviewNamesEveryKindOfOriginal() async throws {
-        // Arrange
-        let room = try RoomId("!replies:example.org")
-        let store = try await ListsStore.make()
-        try await store.join(room, name: "Replies", members: [ListsStore.alice])
-        try await store.sync([
+    /// A message, a photo, a location, a poll and a message not decrypted yet from Alice in `room`.
+    static func transcript(in room: RoomId) -> [ListsMessage] {
+        [
             ListsMessage("$text", in: room, body: "Can we settle the rail order?\\nThen ship.", at: 1_700_000_100_000),
             ListsMessage(
                 "$photo", in: room, from: ListsStore.alice, type: "m.room.message",
@@ -362,7 +356,18 @@ struct ComposerReplyPreviewTests {
                 "$sealed", in: room, from: ListsStore.alice, type: "m.room.encrypted",
                 content: #"{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgAEnAcipher","session_id":"never-shared","sender_key":"c2VuZGVya2V5","device_id":"ALICEDEV"}"#,
                 at: 1_700_000_104_000),
-        ])
+        ]
+    }
+
+    /// The reply row's preview of every row Reply is offered on: a message's first line, "Photo", "Location", the poll's
+    /// question, the transcript's words for a message it can't read yet, each with its sender; a message the transcript
+    /// doesn't show waits.
+    @Test func replyPreviewNamesEveryKindOfOriginal() async throws {
+        // Arrange
+        let room = try RoomId("!replies:example.org")
+        let store = try await ListsStore.make()
+        try await store.join(room, name: "Replies", members: [ListsStore.alice])
+        try await store.sync(Self.transcript(in: room))
         let window = TimelineWindow(store: store)
         _ = await window.show(room)
         let items = window.timeline.displayed

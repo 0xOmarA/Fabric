@@ -1,5 +1,5 @@
 package import AppKit
-internal import AVFoundation
+internal import AVKit
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings

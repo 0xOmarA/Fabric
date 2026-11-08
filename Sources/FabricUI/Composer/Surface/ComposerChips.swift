@@ -82,8 +82,8 @@ package final class ComposerChipView: ComposerFillView {
     private let picture = NSImageView()
     /// The photo or video glyph shown while a visual chip has no thumbnail.
     private let glyph = NSImageView()
-    /// A video's play badge over its thumbnail: `play.fill` on a dark disc.
-    private let playBadge = NSView()
+    /// A video's play badge over its thumbnail: `play.fill` in `onPrimary` on a `mediaDim` disc.
+    private let playBadge = ComposerFillView(fill: .mediaDim, radius: 10)
     /// The play glyph on the badge.
     private let playGlyph = NSImageView()
     /// The tile's disc behind a file's symbol.
@@ -115,11 +115,8 @@ package final class ComposerChipView: ComposerFillView {
             picture.layer?.contentsGravity = .resizeAspectFill
             addSubview(picture)
             if content.isVideo {
-                playBadge.wantsLayer = true
-                playBadge.layer?.cornerRadius = 10
-                playBadge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.55).cgColor
                 playGlyph.image = FabricSymbol.image(SymbolUse(.playFill, 9))
-                playGlyph.contentTintColor = .white
+                playGlyph.contentTintColor = FabricColor.color(.onPrimary)
                 playBadge.addSubview(playGlyph)
                 addSubview(playBadge)
             }
