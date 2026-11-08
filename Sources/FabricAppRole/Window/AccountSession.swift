@@ -100,7 +100,7 @@ package final class AccountSession {
     package var filterChanged: () -> Void = {}
     /// The display name the user's own stored member events state, once read after the first frame (3.19's account
     /// menu and the profile menu title the account with it); nil while unread or when no member event names the user.
-    package private(set) var ownName: String?
+    package private(set) var ownName: UserText?
     /// Called after `ownName` was read.
     package var ownNameChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
@@ -284,7 +284,7 @@ package final class AccountSession {
                 guard let self, case .named(let name) = stored else {
                     return
                 }
-                self.ownName = name.revealForDisplay()
+                self.ownName = name
                 self.ownNameChanged()
             } catch {
                 Log.ui.error("the own display name could not be read: \(String(describing: error), privacy: .public)")
