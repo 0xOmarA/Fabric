@@ -126,8 +126,9 @@ struct WindowAccountSwitchTests {
     /// A locked account's window state swaps in and out with the account tile's switch ([S20], CR-W14-25): choosing the
     /// locked account shows its locked state at once, the search field, Back and Forward, the tabs and + disabled while
     /// the account tile still switches; choosing the first account again shows its list and conversation, all enabled.
-    /// The window never showed the locked account unlocked. The second account's owner start is refused as locked (its
-    /// own rollback marker's path), so nothing lifts its lock while the test runs.
+    /// The window never showed the locked account unlocked. The second account's lock is stored before launch and its
+    /// owner start is refused as locked (its own rollback marker's path), so nothing lifts it while the test runs; the
+    /// restriction board also holds the lock, as a refused request reports it.
     @Test func lockedAccountWindowStateSwapsListAndTranscript() async throws {
         // Arrange
         let open = try await Self.launch { scene, second in
@@ -140,6 +141,8 @@ struct WindowAccountSwitchTests {
         }
         let window = open.window
         let rail = window.shell.rail
+        let process = try #require(open.composition.process)
+        process.restrictions.apply(.restricted(AppScene.secondAccount, .locked, reason: UserText("Locked while you were away")))
         try await open.showHeader(of: open.rooms[0])
 
         // Act

@@ -81,6 +81,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The stand-ins of a locked account.
     package let lockedSlots: LockedAccountSlots
+    /// The shown account's card, footer lines and locked views (DESIGN.md 3.20).
+    package private(set) lazy var windowHealth = WindowHealth(window: self)
     /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's facts as last read (the header and the title change only once they are read).
@@ -121,8 +123,10 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
-    /// The quit sheet while it asks.
+    /// The quit question's model while it asks.
     package internal(set) var quitSheet: QuitSheetModel?
+    /// The quit alert while it asks (DESIGN.md 3.30.4).
+    package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The timeline's image interest, sent to the shown account's media repository.
@@ -190,7 +194,7 @@ package final class MainWindowController: NSWindowController {
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: content))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
-        let poster = SystemAccessibilityPoster()
+        let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
             heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
@@ -224,7 +228,7 @@ package final class MainWindowController: NSWindowController {
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
-        lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
+        lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
@@ -344,7 +348,7 @@ package final class MainWindowController: NSWindowController {
     /// The parts every account session of this window uses.
     package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
         SessionServices(
-            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
+            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
             inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
@@ -386,7 +390,7 @@ package final class MainWindowController: NSWindowController {
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
-        pane.showBanner(session.banner)
+        windowHealth.show(session)
         settings?.show(account: session.settings)
         if restoring, let room = session.shownRoom {
             session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
@@ -406,6 +410,7 @@ package final class MainWindowController: NSWindowController {
         clearInspector()
         sidebar.showStatus(text)
         pane.showStatus(text)
+        windowHealth.show(nil)
         followShownConversation()
     }
 
@@ -581,29 +586,35 @@ package final class SidebarController: NSViewController {
     package private(set) var shown: NSViewController?
     /// The status line.
     private let status = NSTextField(wrappingLabelWithString: "")
+    /// Holds the shown controller's view and the status line, filling the sidebar; the locked account's state hides it
+    /// whole (`LockedAccountSlots`), and the sidebar never hides it itself.
+    package let body = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
 
-    /// Builds the container and its status line.
+    /// Builds the container, its body and the status line.
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
+        body.autoresizingMask = [.width, .height]
+        container.addSubview(body)
         status.alignment = .center
         status.textColor = LegacyStyle.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
-        container.addSubview(status)
+        body.addSubview(status)
         view = container
     }
 
-    /// Frames the shown controller or the status line.
+    /// Frames the body, the shown controller and the status line.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        shown?.view.frame = view.bounds
-        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 20, width: max(view.bounds.width - 24, 0), height: 40)
+        body.frame = view.bounds
+        shown?.view.frame = body.bounds
+        status.frame = NSRect(x: 12, y: body.bounds.height / 2 - 20, width: max(body.bounds.width - 24, 0), height: 40)
     }
 
     /// Shows `controller` in the sidebar.
     package func show(_ controller: NSViewController) {
         remove()
         addChild(controller)
-        view.addSubview(controller.view)
+        body.addSubview(controller.view)
         shown = controller
         status.isHidden = true
         view.needsLayout = true

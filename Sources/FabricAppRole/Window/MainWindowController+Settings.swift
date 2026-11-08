@@ -51,7 +51,7 @@ extension MainWindowController {
     }
 
     /// Opens `url` in the default browser while windows are on screen; off screen the recorder notes it.
-    private func openExternal(_ url: URL) {
+    func openExternal(_ url: URL) {
         guard case .onScreen = parts.presentation else {
             if case .offscreen(let recorder) = parts.presentation {
                 recorder.recordOpenedInBrowser(url)
@@ -63,8 +63,8 @@ extension MainWindowController {
         statistics.externalLinksOpened += 1
     }
 
-    /// Wires `session`'s Settings and health banner to the window: the authentication sheet as the form window, the
-    /// banner in the pane's banner area while the session is shown.
+    /// Wires `session`'s Settings and health to the window: the authentication sheet as the form window, the card and the
+    /// footer lines while the session is shown.
     func attach(_ session: AccountSession) {
         let account = session.surface.key
         session.calls.coordinator.showConversation = { [weak self] room in
@@ -96,7 +96,7 @@ extension MainWindowController {
             guard let self, let session, self.session === session else {
                 return
             }
-            self.pane.showBanner(session.banner)
+            self.windowHealth.show(session)
         }
     }
 }
