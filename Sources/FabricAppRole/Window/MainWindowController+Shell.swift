@@ -581,7 +581,8 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The own avatar's profile menu (3.3.4): a disabled header with the display name (or the user ID), the user ID as
-    /// subtitle and the presence line; Status…, Show When I'm Online (a checkmark item sending what the Settings checkbox
+    /// subtitle and the presence line; Status… (full accounts only: a guest has no Status field, 3.24.1), Show When I'm
+    /// Online (a checkmark item sending what the Settings checkbox
     /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
     /// Settings > Accounts, where 3.24's departure flow starts.
     package func profileMenu() -> NSMenu {
@@ -600,9 +601,12 @@ extension MainWindowController: MenuBarFacts {
         head.image = menuAvatar(of: user)
         menu.addItem(head)
         menu.addItem(.separator())
-        let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
-        status.target = self
-        menu.addItem(status)
+        let guest = session.capabilities.current.tokenAccess == .guest
+        if !guest {
+            let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
+            status.target = self
+            menu.addItem(status)
+        }
         let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
         show.target = self
         show.state = presence.checked ? .on : .off
@@ -615,7 +619,6 @@ extension MainWindowController: MenuBarFacts {
         settings.target = self
         menu.addItem(settings)
         menu.addItem(.separator())
-        let guest = session.capabilities.current.tokenAccess == .guest
         let leave = NSMenuItem(
             title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
             keyEquivalent: "")

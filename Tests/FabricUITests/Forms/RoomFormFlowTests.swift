@@ -93,6 +93,79 @@ struct RoomFormFlowTests {
         #expect(model.state == .created(Self.room))
     }
 
+    /// After the server refuses Anyone's address, choosing Only Invited People, or going back and renaming a room whose
+    /// address follows its name, takes the refusal away: step 3 no longer says the address is taken, and Create sends
+    /// the new choice.
+    @Test func aRefusalGoesWhenTheRuleOrTheNameChanges() async throws {
+        // Arrange
+        let specs = Recorded<CreateRoomSpec>()
+        var script = ScriptedRoomGateways.Script()
+        script.create = { spec in
+            specs.append(spec)
+            return .failed(.connection(.refused(.roomInUse)))
+        }
+        let refusal = RoomAdminCopy.failure(.connection(.refused(.roomInUse)))
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(script), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model, context: NewRoomContext(server: "example.org"))
+        _ = NSWindow(contentViewController: sheet)
+        var draft = NewRoomDraft()
+        draft.name = "General"
+        draft.rule = .public
+        sheet.prefill(draft, step: 3)
+        sheet.createPressed()
+        await model.settled()
+        let refused = Self.words(in: sheet.view)
+
+        // Act
+        sheet.showStep(2)
+        Self.press(Self.views(of: FormChoiceRow.self, in: sheet.view).first?.radio)
+        let afterRule = model.state
+        sheet.next()
+        let stepThreeAfterRule = Self.words(in: sheet.view)
+        sheet.prefill(draft, step: 3)
+        sheet.createPressed()
+        await model.settled()
+        sheet.showStep(1)
+        sheet.nameBox?.text = "General chat"
+        sheet.next()
+        let afterName = model.state
+
+        // Assert
+        #expect(refused.contains(refusal))
+        #expect(afterRule == .editing([], nil))
+        #expect(!stepThreeAfterRule.contains(refusal))
+        #expect(afterName == .editing([], nil))
+        #expect(specs.values.map(\.addressLocalPart) == ["general", "general"])
+    }
+
+    /// A room alias has at most 255 bytes with its `#`, `:` and server (the spec's grammar): on example.org the address
+    /// may have 242 characters, and Next keeps step 2 for a 243-character one, saying how long it may be; the model
+    /// refuses an address no alias could hold.
+    @Test func anAddressLongerThanAnAliasMayBeStaysOnStepTwo() async throws {
+        // Arrange
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(ScriptedRoomGateways.Script()), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model, context: NewRoomContext(server: "example.org"))
+        _ = NSWindow(contentViewController: sheet)
+        var draft = NewRoomDraft()
+        draft.name = "General"
+        draft.rule = .public
+        draft.typedAddress = String(repeating: "a", count: 243)
+
+        // Act
+        let fits = CreateRoomModel.addressProblem(String(repeating: "a", count: 242), visibility: .publicRoom, server: "example.org")
+        let noServer = CreateRoomModel.addressProblem(String(repeating: "a", count: 254), visibility: .privateRoom)
+        sheet.prefill(draft, step: 2)
+        sheet.next()
+        let step = sheet.stepShown
+        let words = Self.words(in: sheet.view)
+
+        // Assert
+        #expect(fits == nil)
+        #expect(noServer == .addressTooLong(maximum: 253))
+        #expect(step == 2)
+        #expect(words.contains(RoomCopy.problem(.addressTooLong(maximum: 242))))
+    }
+
     /// The name may stay empty (3.17.2): Next passes step 1 with no name, and Create sends the room unnamed instead of
     /// refusing it on step 3, where there is no name field.
     @Test func anEmptyNameReachesTheCreation() async throws {
@@ -337,6 +410,12 @@ struct RoomFormFlowTests {
         sheet.showMenu = { menu, _ in menus.append(menu) }
         let file = URL(filePath: "garden.png")
         sheet.choosePhotoFile = { file }
+        let reads = Recorded<URL>()
+        let picture = try #require(Self.picture())
+        sheet.readPhoto = { url in
+            reads.append(url)
+            return picture
+        }
         _ = NSWindow(contentViewController: sheet)
         let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
@@ -356,6 +435,50 @@ struct RoomFormFlowTests {
         #expect(sheet.photo == .choose(RoomPhotoChoice(file: file)))
         #expect(enabledAfterChoosing == true)
         #expect(gateways.asked == ["apply \(RoomSettingChange.photo(RoomPhotoChoice(file: file)))"])
+        #expect(reads.values == [file])
+    }
+
+    /// A chosen file that is not a picture is not taken: the photo stays as it was, Save Changes stays off, and the
+    /// sheet says why under the photo; the file is read once, when it is chosen, never again as the sheet redraws.
+    @Test func aFileThatIsNotAPictureIsRefusedWithAWord() async throws {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        var menus: [NSMenu] = []
+        sheet.showMenu = { menu, _ in menus.append(menu) }
+        let file = URL(filePath: "notes.txt")
+        sheet.choosePhotoFile = { file }
+        let reads = Recorded<URL>()
+        sheet.readPhoto = { url in
+            reads.append(url)
+            return nil
+        }
+        _ = NSWindow(contentViewController: sheet)
+        let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
+
+        // Act
+        Self.press(sheet.editPhotoButton)
+        let choose = menus.first?.items.first { $0.title == FormsCopy.choosePhoto }
+        _ = choose.flatMap { item in item.action.map { NSApplication.shared.sendAction($0, to: item.target, from: item) } }
+        let words = Self.words(in: sheet.view)
+
+        // Assert
+        #expect(sheet.photo == .unchanged)
+        #expect(save()?.isEnabled == false)
+        #expect(words.contains(FormsCopy.notAPicture("notes.txt")))
+        #expect(reads.values == [file])
+    }
+
+    /// A one-pixel picture.
+    private static func picture() -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = unsafe CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else {
+            return nil
+        }
+        return context.makeImage()
     }
 
     /// A child of the space browser scenarios, not joined, with `rule` and `allowed` rooms.

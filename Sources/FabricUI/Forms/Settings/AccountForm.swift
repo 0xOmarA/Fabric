@@ -576,13 +576,11 @@ private struct StatusFieldRow: View {
         }
     }
 
-    /// Takes the focus a destination asked for (the profile menu's Status…).
+    /// Takes the focus a destination asked for (the profile menu's Status…); a disabled field ends the request instead.
     private func takeFocus() {
-        guard settings?.focus == .statusField, enabled else {
-            return
+        if settings?.claimFocus(.statusField, available: enabled) == true {
+            focused = true
         }
-        focused = true
-        settings?.focusHandled()
     }
 }
 
@@ -624,13 +622,13 @@ private struct ChangePasswordSheet: View {
     @ViewBuilder private func fields(_ state: PasswordSheetState) -> some View {
         let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
-        secure(AccountFormCopy.currentPassword, $current)
-        secure(AccountFormCopy.newPassword, $new)
+        secure(AccountFormCopy.currentPassword, $current, content: .password)
+        secure(AccountFormCopy.newPassword, $new, content: .newPassword)
         if case .editing(.some(let weak), _) = state {
             PrefsErrorLine(weak)
         }
         PrefsText(AccountFormCopy.passwordHelp, role: .prefsHelp, colour: .fixed(.metaText))
-        secure(AccountFormCopy.verifyPassword, $verify)
+        secure(AccountFormCopy.verifyPassword, $verify, content: .newPassword)
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }
@@ -653,11 +651,12 @@ private struct ChangePasswordSheet: View {
         .disabled(sending)
     }
 
-    /// A secure field with its label.
-    private func secure(_ label: String, _ text: Binding<String>) -> some View {
+    /// A secure field with its label; New and Verify are new passwords, so the system offers a strong one (3.24.2).
+    private func secure(_ label: String, _ text: Binding<String>, content: NSTextContentType) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            SecureField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large).accessibilityLabel(label)
+            SecureField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large).textContentType(content)
+                .accessibilityLabel(label)
         }
     }
 }

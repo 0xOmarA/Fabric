@@ -27,6 +27,8 @@ package final class SettingsAccountModels {
     private let storedLine = ObservedValue(AppCopy.notificationsLoading)
     /// The ignore list as last read.
     private var blockedRead = BlockedRead.reading
+    /// The ignore list's reads, which can finish out of order: an older answer never replaces a newer one.
+    private var blockedReads = ReadOrder()
     /// Unblocks recorded that no read has shown yet: hidden from the card until the list echoes them.
     private var unblocking: Set<String> = []
     /// Blocks recorded that no read has shown yet: shown on the card until the list echoes them.
@@ -180,13 +182,20 @@ package final class SettingsAccountModels {
         guard !isGuest else {
             return
         }
+        let read = blockedReads.begin()
         do throws(StoreFailure) {
             let ids = try await session.surface.ignoredUsers.list().map(\.rawValue)
+            guard blockedReads.admits(read) else {
+                return
+            }
             blockedRead = .read(ids)
             unblocking = unblocking.filter { ids.contains($0) }
             blocking = blocking.filter { !ids.contains($0) }
         } catch {
             Log.ui.error("the blocked people could not be read: \(String(describing: error), privacy: .public)")
+            guard blockedReads.admits(read) else {
+                return
+            }
             if case .reading = blockedRead {
                 blockedRead = .failed
             }
@@ -376,9 +385,9 @@ package final class SettingsAccountModels {
             form.showPasswordSheet(.editing(newPassword: nil, other: nil))
         case .submitPassword(let current, let new, let signOutOthers):
             form.showPasswordSheet(.sending)
+            let request = PasswordChangeRequest(current: current, signOutOthers: signOutOthers)
             tasks.spawn { [weak self] in
-                let outcome = await settings.accountSecurity.changePassword(
-                    current: current.isEmpty ? nil : current, new: new, otherSessions: signOutOthers ? .signOut : .keep)
+                let outcome = await settings.accountSecurity.changePassword(current: request.current, new: new, otherSessions: request.otherSessions)
                 self?.form.showPasswordSheet(Self.passwordSheet(after: outcome, server: server))
             }
         case .closePasswordSheet:
@@ -533,6 +542,55 @@ package struct SettingsWindowParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet.
     package let guestUpgrades: GuestUpgradeSlot
+}
+
+/// Orders the answers of reads that can finish out of order (the ignore list is read at every account-data change and
+/// after every block or unblock): a read's answer is admitted only when no read that started after it was admitted, so
+/// an older answer never shows a person just unblocked as blocked again.
+///
+/// ```swift
+/// let read = order.begin()
+/// let answer = await list()
+/// if order.admits(read) { show(answer) }
+/// ```
+nonisolated package struct ReadOrder: Sendable, Equatable {
+    /// The reads started so far.
+    private var started = 0
+    /// The newest read admitted.
+    private var admitted = 0
+
+    /// No read yet.
+    package init() {}
+
+    /// Starts a read: its number.
+    package mutating func begin() -> Int {
+        started += 1
+        return started
+    }
+
+    /// Whether read `read`'s answer may be shown: no later read's answer was shown. Admitting it makes it the newest.
+    package mutating func admits(_ read: Int) -> Bool {
+        guard read > admitted else {
+            return false
+        }
+        admitted = read
+        return true
+    }
+}
+
+/// What Change Password's Continue sends (3.24.2): an empty Current Password as none, so the server's own stage asks
+/// for it, and "Sign out of your other devices" as signing them out (`logout_devices` true), unchecked as keeping them.
+nonisolated package struct PasswordChangeRequest: Sendable, Equatable {
+    /// The current password, nil when the field was left empty.
+    package let current: String?
+    /// What happens to the account's other sessions.
+    package let otherSessions: OtherSessions
+
+    /// The request of the sheet's fields.
+    package init(current: String, signOutOthers: Bool) {
+        self.current = current.isEmpty ? nil : current
+        otherSessions = signOutOthers ? .signOut : .keep
+    }
 }
 
 /// Sign Out… and Remove Guest Account… once the person confirmed them in Settings (3.24.2, 3.22.11): only that

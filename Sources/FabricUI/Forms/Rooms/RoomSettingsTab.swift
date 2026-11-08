@@ -573,10 +573,16 @@ package final class SettingsEditSheet: FormSheetController {
     package var showMenu: (NSMenu, NSView) -> Void = { menu, anchor in
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
-    /// Chooses the photo's image: the system's open panel for one file, nil when cancelled or when the file is not an
-    /// image AppKit can read (FabricUI does not import UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by
-    /// type); tests answer with a file.
+    /// Chooses the photo's file: the system's open panel for one file, nil when cancelled (FabricUI does not import
+    /// UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by type); tests answer with a file.
     package var choosePhotoFile: @MainActor () -> URL? = SettingsEditSheet.photoFromPanel
+    /// Decodes a chosen file's picture once, when it is chosen; nil when the file is not a picture AppKit can read.
+    /// Tests answer with a picture or with none.
+    package var readPhoto: @MainActor (URL) -> CGImage? = SettingsEditSheet.picture(at:)
+    /// The chosen file's picture, decoded once when it was chosen, so drawing the sheet again reads nothing.
+    private var chosenPicture: CGImage?
+    /// Why the last chosen file was not taken, shown under the photo until another file is chosen.
+    package private(set) var photoProblem: String?
 
     /// A sheet editing `kind` of `model`'s settings.
     package init(model: RoomSettingsModel, kind: Kind) {
@@ -641,7 +647,7 @@ package final class SettingsEditSheet: FormSheetController {
             first = field.field
             let column = FormKit.column([FormKit.label(FormsCopy.nameLabel, font: FormKit.fieldLabelFont, ink: .bodyText), field], spacing: 8)
             FormKit.fillWidth(column)
-            body = [photo, column]
+            body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
             title = "Edit Topic"
             width = 420
@@ -692,18 +698,23 @@ package final class SettingsEditSheet: FormSheetController {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url, NSImage(contentsOf: url) != nil else {
+        guard panel.runModal() == .OK else {
             return nil
         }
-        return url
+        return panel.url
     }
 
-    /// The image of the chosen photo, nil while none is chosen or it cannot be read.
+    /// The picture of the file at `url`, nil when it is not a picture AppKit can read.
+    private static func picture(at url: URL) -> CGImage? {
+        unsafe NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
+    /// The picture of the chosen photo, nil while none is chosen.
     private func chosenImage() -> CGImage? {
-        guard case .choose(let choice) = photo, let data = try? Data(contentsOf: choice.file), let image = NSBitmapImageRep(data: data) else {
+        guard case .choose = photo else {
             return nil
         }
-        return image.cgImage
+        return chosenPicture
     }
 
     /// The photo's Edit menu (3.18.2): Choose Photo…, which opens the image panel.
@@ -726,6 +737,13 @@ package final class SettingsEditSheet: FormSheetController {
             return
         }
         keepTypedName()
+        guard let picture = readPhoto(file) else {
+            photoProblem = FormsCopy.notAPicture(file.lastPathComponent)
+            build()
+            return
+        }
+        photoProblem = nil
+        chosenPicture = picture
         photo = .choose(RoomPhotoChoice(file: file))
         build()
     }

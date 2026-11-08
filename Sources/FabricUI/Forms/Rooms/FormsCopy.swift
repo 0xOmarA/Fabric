@@ -285,6 +285,10 @@ nonisolated package enum FormsCopy {
     /// Name and Photo.
     package static let nameAndPhoto = "Name and Photo"
     /// The photo's Edit menu item that opens the image panel.
+    /// A chosen file that is not a picture (3.18.2).
+    package static func notAPicture(_ file: String) -> String {
+        "\u{201C}\(file)\u{201D} isn't a picture Fabric can use. Choose a PNG, JPEG, HEIC or GIF."
+    }
     package static let choosePhoto = "Choose Photo\u{2026}"
 }
 

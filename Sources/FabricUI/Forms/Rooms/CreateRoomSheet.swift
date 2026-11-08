@@ -98,7 +98,7 @@ package final class CreateRoomSheetController: FormSheetController {
     /// What is wrong with the address, shown under its field once Next found it.
     private var addressProblem: CreateRoomProblem?
     /// The name field on step 1.
-    private var nameBox: FormTextBox?
+    package private(set) var nameBox: FormTextBox?
     /// The topic field on step 1.
     private var topicBox: FormTextBox?
     /// Follows the model.
@@ -329,6 +329,12 @@ package final class CreateRoomSheetController: FormSheetController {
         draft.typedAddress = text
         addressProblem = nil
         addressLine?.stringValue = addressHelp
+        forgetRefusal()
+    }
+
+    /// A new address, name or rule makes what the last Create was refused for stale: the form goes back to editing
+    /// without it, so step 3 never shows a refusal of an address it no longer sends.
+    private func forgetRefusal() {
         if case .editing(let problems, let failure) = model.state, !problems.isEmpty || failure != nil {
             model.reset()
         }
@@ -404,7 +410,7 @@ package final class CreateRoomSheetController: FormSheetController {
             guard let problem = problems.first else {
                 return nil
             }
-            if problem == .addressMissing || problem == .addressInvalid {
+            if Self.isAddressProblem(problem) {
                 return FormWeatherLine(RoomCopy.problem(problem), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
             }
             return FormWeatherLine(RoomCopy.problem(problem))
@@ -415,15 +421,27 @@ package final class CreateRoomSheetController: FormSheetController {
         }
     }
 
-    /// Keeps the fields of the step shown in the draft.
+    /// Keeps the fields of the step shown in the draft; a new name, which the address follows, makes an earlier refusal
+    /// stale.
     private func keepFields() {
         if stepShown == 1 {
             if let nameBox {
+                if draft.name != nameBox.text {
+                    forgetRefusal()
+                }
                 draft.name = nameBox.text
             }
             if let topicBox {
                 draft.topic = topicBox.text
             }
+        }
+    }
+
+    /// Whether `problem` is about the address, which Change Address fixes.
+    private static func isAddressProblem(_ problem: CreateRoomProblem) -> Bool {
+        switch problem {
+        case .addressMissing, .addressInvalid, .addressTooLong: true
+        default: false
         }
     }
 
@@ -437,7 +455,9 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Moves to the next step; step 2 stays while Anyone's address is missing or not valid, saying so under the field.
     package func next() {
-        if stepShown == 2, let problem = CreateRoomModel.addressProblem(draft.rule == .public ? draft.address : "", visibility: visibility(of: draft.rule)) {
+        if stepShown == 2,
+            let problem = CreateRoomModel.addressProblem(draft.rule == .public ? draft.address : "", visibility: visibility(of: draft.rule), server: context.server)
+        {
             addressProblem = problem
             showStep(2)
             return
@@ -470,6 +490,9 @@ package final class CreateRoomSheetController: FormSheetController {
         let rules = Self.rules(context: context, offer: model.offer)
         guard rules.indices.contains(sender.tag) else {
             return
+        }
+        if draft.rule != rules[sender.tag] {
+            forgetRefusal()
         }
         draft.rule = rules[sender.tag]
         addressProblem = nil
