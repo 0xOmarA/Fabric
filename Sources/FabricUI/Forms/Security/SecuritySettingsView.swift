@@ -51,8 +51,8 @@ struct SecuritySettingsView: View {
             SecurityInputSheetView(sheet: sheet, actions: actions, chooser: chooser) { self.sheet = nil }
         }
         .alert(SecurityRowCopy.turnOffTitle, isPresented: asking) {
-            Button(SecurityRowCopy.cancel, role: .cancel) { toggle.cancelTurnOff() }
-            Button(SecurityRowCopy.turnOff) { toggle.confirmTurnOff() }
+            Button(SecurityRowCopy.cancel, role: .cancel) { toggle.cancelTurnOff() }.accessibilityLabel(SecurityRowCopy.cancel)
+            Button(SecurityRowCopy.turnOff) { toggle.confirmTurnOff() }.accessibilityLabel(SecurityRowCopy.turnOff)
         } message: {
             Text(SecurityRowCopy.turnOffMessage)
         }

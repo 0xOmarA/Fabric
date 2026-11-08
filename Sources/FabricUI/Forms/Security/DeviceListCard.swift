@@ -157,7 +157,7 @@ package struct DeviceListCard: View {
             card
             buttons
             if offersSignInCode {
-                Button(DeviceListCopy.getSignInCode) { perform(.getSignInCode) }.controlSize(.large).padding(.top, 4)
+                Button(DeviceListCopy.getSignInCode) { perform(.getSignInCode) }.controlSize(.large).accessibilityLabel(DeviceListCopy.getSignInCode).padding(.top, 4)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
@@ -277,12 +277,12 @@ package struct DeviceListCard: View {
     private func deviceGlyph(_ kind: DeviceGlyph, onSelection: Bool) -> some View {
         let ink = onSelection ? SystemColour.alternateSelectedControlText.color : FabricColor.color(.fixed(.bodyText), contrast: contrast)
         let use = SymbolUse(Self.symbolName(kind), Self.glyphSize, rendering: .hierarchical)
-        return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage())
+        return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
 
     /// `use` drawn in `colour`.
     private func symbol(_ use: SymbolUse, colour: Color) -> some View {
-        Image(nsImage: FabricSymbol.image(use) ?? NSImage()).renderingMode(.template).foregroundStyle(colour)
+        Image(nsImage: FabricSymbol.image(use) ?? NSImage()).renderingMode(.template).foregroundStyle(colour).accessibilityHidden(true)
     }
 
     /// The symbol of `kind` (3.14.1).
@@ -298,15 +298,15 @@ package struct DeviceListCard: View {
     @ViewBuilder private var buttons: some View {
         switch state {
         case .failed:
-            Button(DeviceListCopy.tryAgain) { perform(.retry) }.controlSize(.large)
+            Button(DeviceListCopy.tryAgain) { perform(.retry) }.controlSize(.large).accessibilityLabel(DeviceListCopy.tryAgain)
         case .loading:
             EmptyView()
         case .listed(let rows):
             if let selected = rows.first(where: { $0.id == selection }) {
                 HStack(spacing: 8) {
-                    Button(DeviceListCopy.rename) { perform(.rename(selected.id)) }.controlSize(.large)
+                    Button(DeviceListCopy.rename) { perform(.rename(selected.id)) }.controlSize(.large).accessibilityLabel(DeviceListCopy.rename)
                     if offersSignOut, !selected.isCurrent {
-                        Button(DeviceListCopy.signOut) { perform(.signOut(selected.id)) }.controlSize(.large)
+                        Button(DeviceListCopy.signOut) { perform(.signOut(selected.id)) }.controlSize(.large).accessibilityLabel(DeviceListCopy.signOut)
                     }
                 }
             }

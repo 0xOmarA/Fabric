@@ -54,7 +54,7 @@ package struct OwnDeviceRequestLineView: View {
             glyph.frame(width: Self.glyphColumn).padding(.leading, Self.glyphLeading)
             sentence.padding(.leading, Self.textLeading - Self.glyphLeading - Self.glyphColumn).layoutPriority(1)
             Spacer(minLength: Self.buttonGap)
-            Button(line.action.title) { perform(line.action) }.controlSize(.small).fixedSize()
+            Button(line.action.title) { perform(line.action) }.controlSize(.small).fixedSize().accessibilityLabel(line.action.title)
                 .environment(\.colorScheme, buttonScheme)
                 .accessibilityHint(line.help)
                 .padding(.trailing, Self.buttonTrailing)

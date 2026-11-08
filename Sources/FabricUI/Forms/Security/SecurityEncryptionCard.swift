@@ -251,8 +251,8 @@ package struct MessageKeysSlot: View {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             }
             Spacer(minLength: 12)
-            Button(SecurityRowCopy.exportKeys) { perform(.exportKeys) }.controlSize(.regular)
-            Button(SecurityRowCopy.importKeys) { perform(.importKeys) }.controlSize(.regular)
+            Button(SecurityRowCopy.exportKeys) { perform(.exportKeys) }.controlSize(.regular).accessibilityLabel(SecurityRowCopy.exportKeys)
+            Button(SecurityRowCopy.importKeys) { perform(.importKeys) }.controlSize(.regular).accessibilityLabel(SecurityRowCopy.importKeys)
         }
     }
 }
@@ -315,7 +315,7 @@ struct SecurityStatusLine: View {
     /// The button, then the link.
     @ViewBuilder private var controls: some View {
         if let button {
-            Button(button.title, action: button.action).controlSize(.regular).accessibilityHint(sentence)
+            Button(button.title, action: button.action).controlSize(.regular).accessibilityLabel(button.title).accessibilityHint(sentence)
         }
         if let link {
             PrefsQuietLink(link.title, action: link.action).fixedSize()
