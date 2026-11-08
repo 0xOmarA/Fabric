@@ -323,13 +323,13 @@ struct WindowAccountSwitchTests {
         // Act
         try await Self.choose(AppScene.secondAccount, in: open)
         let locked = (
-            window.lockedSlots.state, window.toolbar.search.searchField.isEnabled, rail.tabTiles.map { $0.isEnabled }, rail.createTile.isEnabled,
+            window.lockedSlots.state, window.toolbar.searchField.isEnabled, rail.tabTiles.map { $0.isEnabled }, rail.createTile.isEnabled,
             rail.accountTile.isEnabled, window.canPerform(.newMessage)
         )
         try await Self.choose(open.account.key, in: open)
         await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
         let active = (
-            window.lockedSlots.state, window.toolbar.search.searchField.isEnabled, rail.tabTiles.map { $0.isEnabled }, rail.createTile.isEnabled,
+            window.lockedSlots.state, window.toolbar.searchField.isEnabled, rail.tabTiles.map { $0.isEnabled }, rail.createTile.isEnabled,
             window.canPerform(.newMessage)
         )
         let shown = window.statistics.lockStatesShown
@@ -368,7 +368,7 @@ struct WindowAccountSwitchTests {
         }
         let window = open.window
         let shown = window.statistics.lockStatesShown
-        let field = window.toolbar.search.searchField.isEnabled
+        let field = window.toolbar.searchField.isEnabled
         let tabs = window.shell.rail.tabTiles.map { $0.isEnabled }
         let stillLocked = Self.isLocked(open.composition.process?.restrictions.restriction(of: open.account.key))
         await open.close()

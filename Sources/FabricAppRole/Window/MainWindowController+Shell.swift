@@ -4,7 +4,7 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
-internal import FabricProtocol
+package import FabricProtocol
 internal import FabricRuntime
 package import FabricStore
 internal import FabricStrings
@@ -222,17 +222,17 @@ extension MainWindowController: MenuBarFacts {
         let joinedMembers = stored?.joinedMembers ?? []
         let direct = directPeer(of: facts, me: me)
         let guest = capabilities.tokenAccess == .guest
-        func face(_ member: StoredHeaderMember, fallback: String?) -> AvatarContent {
+        func face(_ member: StoredHeaderMember) -> AvatarContent {
             if let uri = member.avatar, let image = images[uri] {
                 return .photo(image)
             }
-            return .personMonogram(userID: member.user.rawValue, name: member.name ?? fallback)
+            return .defaultAvatar(userID: member.user.rawValue)
         }
         let kind: HeaderKind
         var kindPresence: PresenceMark?
         let topic: String?
         if let direct {
-            kind = .person(face(direct, fallback: name))
+            kind = .person(face(direct))
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
             topic = guest ? nil : presence?.status.flatMap { $0.isEmpty ? nil : $0 }
         } else {
@@ -264,7 +264,7 @@ extension MainWindowController: MenuBarFacts {
         if direct != nil || !present {
             members = nil
         } else if let stored {
-            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0), fallback: nil) }
+            let faces = facepileMembers(of: stored, me: me).map { face(stored.profile(of: $0)) }
             members = HeaderMembers(faces: faces, count: stored.joinedCount, asked: stored.asked)
         } else {
             members = nil
@@ -479,7 +479,7 @@ extension MainWindowController: MenuBarFacts {
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user, name: name)
+            item.image = menuAvatar(of: user)
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
@@ -515,10 +515,9 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// A menu item's 28 pt monogram of the person `user` named `name` (3.19, C28).
-    private func menuAvatar(of user: String, name: String?) -> NSImage {
-        MonogramRenderer.image(
-            MonogramInitials.person(name: name, userID: user, side: 28, locale: parts.locale), hue: MonogramPalette.hue(for: user), side: 28)
+    /// A menu item's 28 pt default avatar of the person `user` (3.19, C28).
+    private func menuAvatar(of user: String) -> NSImage {
+        DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: 28)
     }
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
@@ -601,7 +600,7 @@ extension MainWindowController: MenuBarFacts {
         let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
-        head.image = menuAvatar(of: user, name: name)
+        head.image = menuAvatar(of: user)
         menu.addItem(head)
         menu.addItem(.separator())
         let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
@@ -661,6 +660,40 @@ extension MainWindowController: MenuBarFacts {
         showProfile(session.surface.account.userId, of: session.surface.key)
     }
 
+    /// Shows the account's presence on the rail's own avatar and follows the Show When I'm Online choice (3.3.4), which
+    /// the session reads once the first frame is drawn. A guest receives no presence and shows none.
+    private func followOwnPresence(of session: AccountSession) {
+        guard session.capabilities.current.tokenAccess != .guest else {
+            shell.rail.showOwnPresence(nil)
+            return
+        }
+        session.ownPresenceChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.shell.rail.showOwnPresence(Self.ownPresence(of: session))
+        }
+        shell.rail.showOwnPresence(Self.ownPresence(of: session))
+    }
+
+    /// The own avatar's presence mark for `session`.
+    static func ownPresence(of session: AccountSession) -> PresenceMark? {
+        let me = session.surface.account.userId
+        let said = session.surface.ephemeral.snapshot().presence[me]?.state.map(PresenceState.init(wireValue:))
+        return ownPresence(showOnline: session.showOnline, said: said)
+    }
+
+    /// The own avatar's presence mark: what the server last `said` of the account, or online while it said nothing (the
+    /// app runs), shown only while the account shows its presence; a choice not read yet or unreadable shows none.
+    package static func ownPresence(showOnline: OnlineVisibility, said: PresenceState?) -> PresenceMark? {
+        let sharing: PresenceSharing
+        switch showOnline {
+        case .shown: sharing = .shown
+        case .hidden, .notRead, .unreadable: sharing = .hidden
+        }
+        return PresenceMark(.ownAccount(said ?? .online, sharing))
+    }
+
     /// Shows `session`'s account on the rail, its spaces in the rail's space region, and the tabs and the locked state
     /// the session reads.
     func showRail(of session: AccountSession) {
@@ -675,6 +708,7 @@ extension MainWindowController: MenuBarFacts {
                 account: RailAccount(
                     user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: self.parts.locale))
         }
+        followOwnPresence(of: session)
         let spaces = session.rail
         shell.rail.showSpaces(spaces.view)
         shell.rail.hasSpaces = !spaces.displayed.isEmpty

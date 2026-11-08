@@ -3,25 +3,29 @@ internal import Foundation
 internal import FabricStrings
 internal import FabricCore
 
-/// The main window's compact toolbar (DESIGN.md 3.3.2): Show Sidebar, a flexible space, the Back and Forward capsule,
-/// the search field centred on the window at the system's width, a flexible space, and the in-call item only while a
-/// call runs. No sidebar tracking separator, history clock or help button; the title is the conversation header's and
-/// calls are the header's call split button.
+/// The main window's compact toolbar (DESIGN.md 3.3.2): the band's controls as Slack's title bar draws them (Show
+/// Sidebar, plain Back and Forward arrows, and the search field from the conversation's leading edge), and the
+/// in-call item at the trailing end only while a call runs. No history clock or help button; the title is the
+/// conversation header's and calls are the header's call split button.
 ///
-/// The toolbar glass sits on the band, so it takes its dark look in both modes (2.9); Fabric sets no width on the
-/// search field (R4: the compact toolbar keeps the centred item at 325 pt).
+/// The controls are one toolbar item, `ToolbarBandView`, that fills the toolbar and places its parts by the window's
+/// geometry; nothing in it is glass, as nothing in Slack's title bar is.
 ///
 /// ```swift
 /// let toolbar = MainToolbar()
 /// window.toolbar = toolbar.toolbar
 /// toolbar.apply(.shown(call: .none))
-/// toolbar.history(back: .enabled, forward: .disabled)
+/// toolbar.history(ToolbarNavigation(back: .enabled, forward: .disabled))
 /// ```
 package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// The toolbar.
     package let toolbar: NSToolbar
-    /// The search item, centred.
-    package let search = NSSearchToolbarItem(itemIdentifier: MainToolbar.search)
+    /// The band's controls.
+    package let band = ToolbarBandView()
+    /// The search field.
+    package var searchField: NSSearchField {
+        band.searchField
+    }
     /// The in-call item's button: its glyph and label (3.25.2).
     package let inCallButton = InCallItemButton()
     /// What the toolbar shows.
@@ -39,19 +43,13 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// While the window's account is locked the search field and Back and Forward are disabled ([S20]).
     package var isLocked = false {
         didSet {
-            search.searchField.isEnabled = !isLocked
+            searchField.isEnabled = !isLocked
             applyNavigation()
         }
     }
 
-    /// Back and Forward, one capsule.
-    package static let backForward = NSToolbarItem.Identifier("fabric.toolbar.backForward")
-    /// Back, inside the capsule.
-    package static let back = NSToolbarItem.Identifier("fabric.toolbar.back")
-    /// Forward, inside the capsule.
-    package static let forward = NSToolbarItem.Identifier("fabric.toolbar.forward")
-    /// The search field.
-    package static let search = NSToolbarItem.Identifier("fabric.toolbar.search")
+    /// The band: Show Sidebar, Back and Forward, and the search field.
+    package static let bandItem = NSToolbarItem.Identifier("fabric.toolbar.band")
     /// The in-call item.
     package static let inCall = NSToolbarItem.Identifier("fabric.toolbar.inCall")
 
@@ -63,11 +61,11 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         toolbar.delegate = self
         toolbar.allowsUserCustomization = false
         toolbar.displayMode = .iconOnly
-        toolbar.centeredItemIdentifiers = [Self.search]
-        search.searchField.setAccessibilityLabel(L10n.toolbarSearch())
-        search.searchField.target = self
-        search.searchField.action = #selector(searchSubmitted(_:))
-        search.searchField.sendsWholeSearchString = true
+        searchField.setAccessibilityLabel(L10n.toolbarSearch())
+        searchField.cell?.setAccessibilityLabel(L10n.toolbarSearch())
+        searchField.target = self
+        searchField.action = #selector(searchSubmitted(_:))
+        searchField.sendsWholeSearchString = true
         rebuild()
     }
 
@@ -77,9 +75,9 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         case .hidden:
             return []
         case .shown(.none):
-            return [.toggleSidebar, .flexibleSpace, backForward, search, .flexibleSpace]
+            return [bandItem]
         case .shown(.shown):
-            return [.toggleSidebar, .flexibleSpace, backForward, search, .flexibleSpace, inCall]
+            return [bandItem, inCall]
         }
     }
 
@@ -111,8 +109,8 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// The placeholder of the scope.
     private func applyScope() {
         switch searchScope {
-        case .account: search.searchField.placeholderString = accountPlaceholder
-        case .conversation(_, let name): search.searchField.placeholderString = L10n.toolbarSearchInConversation(conversation: UserText(name))
+        case .account: searchField.placeholderString = accountPlaceholder
+        case .conversation(_, let name): searchField.placeholderString = L10n.toolbarSearchInConversation(conversation: UserText(name))
         }
     }
 
@@ -146,19 +144,10 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         applyNavigation()
     }
 
-    /// Back and Forward's enabled states; Forward draws at 42 percent while there is nowhere to go (the system's
-    /// disabled look).
+    /// Back and Forward's enabled states; a disabled arrow draws at 42 percent.
     private func applyNavigation() {
-        guard let group = item(Self.backForward) as? NSToolbarItemGroup else {
-            return
-        }
-        for sub in group.subitems {
-            switch sub.itemIdentifier {
-            case Self.back: sub.isEnabled = !isLocked && navigation.back == .enabled
-            case Self.forward: sub.isEnabled = !isLocked && navigation.forward == .enabled
-            default: break
-            }
-        }
+        band.back.isEnabled = !isLocked && navigation.back == .enabled
+        band.forward.isEnabled = !isLocked && navigation.forward == .enabled
     }
 
     /// The search field's text was submitted: a search of the text in the field's scope; an empty field goes back to
@@ -182,25 +171,21 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// Builds the item of `itemIdentifier`.
     package func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier {
-        case Self.search:
-            return search
-        case Self.backForward:
-            let back = NSToolbarItem(itemIdentifier: Self.back)
-            back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13.5, .semibold))
-            back.label = L10n.toolbarBack()
-            back.toolTip = L10n.toolbarBack()
-            back.action = FabricMenuAction.goBack.selector
-            back.autovalidates = false
-            let forward = NSToolbarItem(itemIdentifier: Self.forward)
-            forward.image = FabricSymbol.image(SymbolUse(.chevronRight, 13.5, .semibold))
-            forward.label = L10n.toolbarForward()
-            forward.toolTip = L10n.toolbarForward()
-            forward.action = FabricMenuAction.goForward.selector
-            forward.autovalidates = false
-            let group = NSToolbarItemGroup(itemIdentifier: itemIdentifier)
-            group.subitems = [back, forward]
-            group.label = L10n.toolbarBack()
-            return group
+        case Self.bandItem:
+            let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+            item.isBordered = false
+            item.label = ""
+            item.visibilityPriority = .high
+            // A lower bound alone lets the toolbar stretch the band over the room it has (an upper bound, even a large
+            // one, makes it measure the band at nothing).
+            band.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                band.heightAnchor.constraint(equalToConstant: ToolbarBandView.controlHeight),
+                band.widthAnchor.constraint(greaterThanOrEqualToConstant: 240),
+            ])
+            item.view = band
+            item.autovalidates = false
+            return item
         case Self.inCall:
             let call = NSToolbarItem(itemIdentifier: itemIdentifier)
             call.isBordered = true
@@ -218,7 +203,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
 
     /// The items the toolbar may hold.
     package func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .flexibleSpace, Self.backForward, Self.search, Self.inCall]
+        [Self.bandItem, Self.inCall]
     }
 
     /// The items of the state.

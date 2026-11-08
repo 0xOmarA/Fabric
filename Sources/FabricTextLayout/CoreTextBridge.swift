@@ -1,5 +1,6 @@
 internal import CoreGraphics
 internal import CoreText
+internal import Foundation
 
 /// The Core Text calls that take out-pointers, buffers or C callbacks: the one unsafe island of FabricTextLayout
 /// (BB 1.6, lint L2).
@@ -8,6 +9,14 @@ internal import CoreText
 /// Each function here wraps one pointer-based call, returns Swift values, and keeps every pointer inside its own
 /// scope, so no caller ever holds one.
 enum CoreTextBridge {
+    /// Registers the font file at `url` for the process: whether it registered, and the error Core Text reports
+    /// through its out-pointer when it did not.
+    static func registerFont(at url: URL) -> (registered: Bool, error: CFError?) {
+        var error: Unmanaged<CFError>?
+        let registered = unsafe CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
+        return (registered, unsafe error?.takeRetainedValue())
+    }
+
     /// The typographic metrics of a line: `CTLineGetTypographicBounds` reports ascent, descent and leading
     /// through out-pointers.
     static func metrics(of line: CTLine) -> LineMetrics {

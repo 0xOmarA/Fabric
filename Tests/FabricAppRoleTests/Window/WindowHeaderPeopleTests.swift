@@ -131,7 +131,7 @@ struct WindowHeaderPeopleTests {
         await open.close()
 
         // Assert
-        #expect(before?.kind == .person(.personMonogram(userID: AppScene.alice.rawValue, name: "Alice Liddell")))
+        #expect(before?.kind == .person(.defaultAvatar(userID: AppScene.alice.rawValue)))
         #expect(before?.topic == nil)
         #expect(before?.kindPresence == nil)
         #expect(before?.members == nil)
@@ -233,7 +233,7 @@ struct WindowHeaderPeopleTests {
         let room2 = content(crowd, .notDirect, images: [picture: image])
 
         // Assert
-        #expect(named.kind == .person(.personMonogram(userID: alice.rawValue, name: "Alice")))
+        #expect(named.kind == .person(.defaultAvatar(userID: alice.rawValue)))
         #expect(named.kindPresence == .online)
         #expect(named.topic == "Out until Monday")
         #expect(named.members == nil)
@@ -246,7 +246,7 @@ struct WindowHeaderPeopleTests {
         #expect(
             room2.members
                 == HeaderMembers(
-                    faces: [.photo(image), .personMonogram(userID: others[1].rawValue, name: "Ben"), .personMonogram(userID: others[2].rawValue, name: nil)],
+                    faces: [.photo(image), .defaultAvatar(userID: others[1].rawValue), .defaultAvatar(userID: others[2].rawValue)],
                     count: 4, asked: 2))
     }
 
@@ -264,7 +264,7 @@ struct WindowHeaderPeopleTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         try await open.showHeader(of: open.rooms[0])
-        let field = window.toolbar.search.searchField
+        let field = window.toolbar.searchField
         let accountPlaceholder = field.placeholderString
         window.header.find.performClick(nil)
         let scoped = window.toolbar.searchScope
@@ -301,6 +301,40 @@ struct WindowHeaderPeopleTests {
         #expect(shown[1] == ProfileMenuPresence(line: "Offline", checked: false, isKnown: true))
         #expect(shown[2] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
         #expect(shown[3] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
+    }
+
+    /// The rail's own avatar shows the account's presence as Slack's does (3.3.4): online while the account shows its
+    /// presence and the server said nothing else, a ring while it said unavailable, nothing while it said offline,
+    /// while the account hides its presence, or while the choice is not read.
+    @Test func ownAvatarShowsTheAccountsPresence() {
+        // Arrange
+        let cases: [(OnlineVisibility, PresenceState?)] = [(.shown, nil), (.shown, .unavailable), (.shown, .offline), (.hidden, nil), (.notRead, .online)]
+
+        // Act
+        let marks = cases.map { MainWindowController.ownPresence(showOnline: $0.0, said: $0.1) }
+
+        // Assert
+        #expect(marks == [.online, .away, nil, nil, nil])
+    }
+
+    /// The production window's rail shows the own avatar's dot once the choice reads shown, and drops it when the
+    /// account hides its presence.
+    @Test func railFollowsShowWhenOnline() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let presence = open.session.settings.presence
+        let rail = open.window.shell.rail
+        await open.scene.settle { presence.showOnline == .shown && rail.profileTile.presence == .online }
+        let shown = rail.profileTile.presence
+
+        // Act
+        _ = await presence.setShowOnline(false)
+        await open.scene.settle { presence.showOnline == .hidden && rail.profileTile.presence == nil }
+
+        // Assert
+        #expect(shown == .online)
+        #expect(rail.profileTile.presence == nil)
     }
 
     /// Show When I'm Online sends what the Settings checkbox sends: the opposite of the checkmark the menu showed, even

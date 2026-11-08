@@ -303,7 +303,7 @@ struct WindowHeaderTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showHeader(of: open.rooms[0])
-        let field = open.window.toolbar.search.searchField
+        let field = open.window.toolbar.searchField
 
         // Act
         field.stringValue = "message"
@@ -581,7 +581,7 @@ struct WindowHeaderTests {
         let rail = open.window.shell.rail
         let commands = [MenuCommand.newMessage, .search, .home, .findInConversation].map { open.window.canPerform($0) }
         let created = open.window.createMenu().items.map { open.window.router.validateMenuItem($0) }
-        let field = open.window.toolbar.search.searchField.isEnabled
+        let field = open.window.toolbar.searchField.isEnabled
         await open.close()
 
         // Assert
@@ -622,7 +622,7 @@ struct WindowHeaderTests {
         #expect(member.star == .off)
         #expect(member.alerts == .alerting)
         #expect(member.members?.count == 120)
-        #expect(member.members?.faces == others.map { AvatarContent.personMonogram(userID: $0.rawValue, name: nil) })
+        #expect(member.members?.faces == others.map { AvatarContent.defaultAvatar(userID: $0.rawValue) })
         #expect(member.tabs == .all && member.details == .offered && member.find)
         #expect(held.star == .absent && held.alerts == .absent)
         #expect(held.members?.count == 120)
@@ -642,9 +642,7 @@ extension OpenWindow {
 
     /// Whether the toolbar's Back and Forward are enabled.
     func toolbarNavigation() -> (back: Bool, forward: Bool) {
-        let group = window.toolbar.item(MainToolbar.backForward) as? NSToolbarItemGroup
-        let items = group?.subitems ?? []
-        return (items.first { $0.itemIdentifier == MainToolbar.back }?.isEnabled ?? false, items.first { $0.itemIdentifier == MainToolbar.forward }?.isEnabled ?? false)
+        (window.toolbar.band.back.isEnabled, window.toolbar.band.forward.isEnabled)
     }
 }
 

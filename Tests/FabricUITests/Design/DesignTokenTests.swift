@@ -1,10 +1,11 @@
 import AppKit
+import FabricTextLayout
 import FabricUI
 import Foundation
 import Testing
 
 /// The tokens of DESIGN.md 2.2 to 2.10 (W14.16), compared with the spec's tables read from DESIGN.md itself, so a value
-/// changed on either side alone fails; and the type scale, the list size and the system fonts.
+/// changed on either side alone fails; and the type scale, the list size and the typefaces.
 @Suite
 struct DesignTokenTests {
     /// Every text role of 2.2, every spacing, radius and size token of 2.3 to 2.5, every card colour role of 2.6.6 to
@@ -85,9 +86,9 @@ struct DesignTokenTests {
         #expect(theme.driftLimits.neutral == NeutralLimit(chromaMax: 0.015, hueChroma: 0.005, hueLower: 220, hueUpper: 290))
     }
 
-    /// Seven steps with body sizes 11, 12, 13, 14, 17, 21 and 28 pt, the default the fourth with three on either side,
+    /// Seven steps with body sizes 11, 12, 13, 15, 17, 21 and 30 pt, the default the fourth with three on either side,
     /// ⌘+ and ⌘− move one step and stop at the ends, and the top factor is exactly 2.0.
-    @Test func transcriptScaleHasSevenStepsWithFourteenInTheMiddle() {
+    @Test func transcriptScaleHasSevenStepsWithFifteenInTheMiddle() {
         // Arrange
         let steps = TranscriptScale.allCases
 
@@ -95,22 +96,22 @@ struct DesignTokenTests {
         let sizes = steps.map(\.bodyPointSize)
         let defaultIndex = steps.firstIndex(of: .standard)
         let walkUp = sequence(first: TranscriptScale.size11) { $0.larger }.map(\.bodyPointSize)
-        let walkDown = sequence(first: TranscriptScale.size28) { $0.smaller }.map(\.bodyPointSize)
+        let walkDown = sequence(first: TranscriptScale.size30) { $0.smaller }.map(\.bodyPointSize)
 
         // Assert
-        #expect(sizes == [11, 12, 13, 14, 17, 21, 28])
+        #expect(sizes == [11, 12, 13, 15, 17, 21, 30])
         #expect(defaultIndex == 3)
         #expect(steps.count - 1 - (defaultIndex ?? 0) == defaultIndex)
-        #expect(TranscriptScale.standard.bodyPointSize == 14)
+        #expect(TranscriptScale.standard.bodyPointSize == 15)
         #expect(walkUp == sizes)
         #expect(walkDown == sizes.reversed())
-        #expect(TranscriptScale.size28.larger == nil && TranscriptScale.size11.smaller == nil)
-        #expect(TranscriptScale.size28.factor == 2)
+        #expect(TranscriptScale.size30.larger == nil && TranscriptScale.size11.smaller == nil)
+        #expect(TranscriptScale.size30.factor == 2)
         #expect(TranscriptScale.standard.factor == 1)
     }
 
-    /// At the three sidebar sizes the "list" roles and the list metrics take 2.2's and 2.5's three values (14, 13 and
-    /// 16 pt rows on 28, 24 and 32 pt pitches, 20, 18 and 24 pt avatars, 18, 16 and 20 pt count pills), every other role
+    /// At the three sidebar sizes the "list" roles and the list metrics take 2.2's and 2.5's three values (15, 14 and
+    /// 17 pt rows on 28, 24 and 32 pt pitches, 20, 18 and 24 pt avatars, 18, 16 and 20 pt count pills), every other role
     /// keeps its size, and the global default's 1, 2 and 3 name small, medium and large with medium for anything else.
     @Test func listFollowsTheSidebarSize() {
         // Arrange
@@ -125,7 +126,7 @@ struct DesignTokenTests {
         let moved = fixedRoles.filter { role in sizes.contains { role.style.pointSize(list: $0) != role.style.pointSize } }
 
         // Assert
-        #expect(rows == [13, 14, 16])
+        #expect(rows == [14, 15, 17])
         #expect(pitches == [24, 28, 32])
         #expect(avatars == [18, 20, 24])
         #expect(pills == [16, 18, 20])
@@ -134,24 +135,30 @@ struct DesignTokenTests {
         #expect(ListSize(defaultSizeMode: nil) == .medium)
     }
 
-    /// Every role's font is the system font, its monospaced or tabular form, or SF Pro Rounded, at the role's size,
-    /// with italic only where 2.2 allows it; no other family is ever loaded.
-    @Test @MainActor func fontsAreSystemFonts() {
+    /// Every role's font is Lato in the role's own weight (Monaco for code), at the role's size, with italic only
+    /// where 2.2 allows it (principle 19): a role that falls back to SF Pro, or to another Lato weight, fails.
+    @Test @MainActor func fontsAreLatoOrMonaco() {
         // Arrange
-        let system = NSFont.systemFont(ofSize: 13).familyName ?? ""
-        let mono = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular).familyName ?? ""
+        let faces: [FontWeight: String] = [
+            .regular: "Lato-Regular", .medium: "Lato-Medium", .semibold: "Lato-Semibold", .bold: "Lato-Bold", .heavy: "Lato-Heavy", .black: "Lato-Black",
+        ]
+        let italics: [FontWeight: String] = [.regular: "Lato-Italic", .bold: "Lato-BoldItalic"]
 
         // Act
         let fonts = TextRole.allCases.map { (role: $0, font: FabricFont.font($0)) }
 
         // Assert
+        #expect(Typeface.registration.isComplete, "\(Typeface.registration)")
         for entry in fonts {
-            let family = entry.font.familyName ?? ""
-            let expected = entry.role.style.design == .monospaced ? mono : system
-            #expect(family == expected || (entry.role.style.design == .rounded && family.contains("Rounded")), "\(entry.role): \(family)")
-            #expect(entry.font.pointSize == entry.role.style.pointSize, "\(entry.role)")
-            let italic = entry.font.fontDescriptor.symbolicTraits.contains(.italic)
-            #expect(italic == (entry.role.style.slant == .italic), "\(entry.role)")
+            let style = entry.role.style
+            let expected: String? =
+                switch (style.design, style.slant) {
+                case (.monospaced, _): "Monaco"
+                case (_, .italic): italics[style.weight]
+                case (_, .upright): faces[style.weight]
+                }
+            #expect(entry.font.fontName == expected, "\(entry.role): \(entry.font.fontName)")
+            #expect(entry.font.pointSize == style.pointSize, "\(entry.role)")
         }
         #expect(TextRole.allCases.filter { $0.style.slant == .italic }.map(\.rawValue).sorted() == ["decryptionPlaceholder", "messageEmote"])
     }
@@ -173,6 +180,21 @@ struct DesignTokenTests {
         #expect(missing.isEmpty, "\(missing)")
         #expect(customFromSystem.isEmpty, "\(customFromSystem)")
         #expect(customFromCatalogue.map(\.rawValue).sorted() == ["fabric.face.smiling", "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square"])
+    }
+
+    /// A symbol given its colour in the configuration keeps the size and weight its use asks for: an 18 pt arrow in a
+    /// colour is as large as the 18 pt arrow, not the system's 13 pt one.
+    @Test @MainActor func aColouredSymbolKeepsItsSize() throws {
+        // Arrange
+        let use = SymbolUse(.arrowLeft, 18, .medium)
+
+        // Act
+        let plain = try #require(FabricSymbol.image(use))
+        let coloured = try #require(FabricSymbol.image(use, hierarchicalColour: .white))
+
+        // Assert
+        #expect(coloured.size == plain.size)
+        #expect(coloured.size.width > 18)
     }
 }
 

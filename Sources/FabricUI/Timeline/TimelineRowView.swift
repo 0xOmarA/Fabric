@@ -271,7 +271,7 @@ package final class TimelineRowView: NSTableRowView {
         lines.show(drawing.lines, marks: drawing.marks)
         if let shown = drawing.avatar {
             avatar.isHidden = false
-            avatar.show(.personMonogram(userID: shown.user, name: shown.name))
+            avatar.show(.defaultAvatar(userID: shown.user))
             avatar.frame = shown.frame
         } else {
             avatar.isHidden = true

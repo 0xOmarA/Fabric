@@ -12,15 +12,17 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
     /// The rooms that mention the user.
     case mentions
 
-    /// The tile's symbol: outline at rest, filled while selected (C31).
-    func symbol(selected: Bool) -> SymbolUse {
+    /// The tile's glyph, outline at rest and filled while selected (C31): Slack's own 17 x 17 pt house and bubbles
+    /// (shell/002), which SF Symbols has no match for, and `at` at 16.5 pt, as large.
+    @MainActor
+    func glyph(selected: Bool) -> NSImage? {
         switch (self, selected) {
-        case (.home, false): SymbolUse(.house, 17)
-        case (.home, true): SymbolUse(.houseFill, 17, .semibold)
-        case (.directMessages, false): SymbolUse(.bubbleLeftAndBubbleRight, 17)
-        case (.directMessages, true): SymbolUse(.bubbleLeftAndBubbleRightFill, 17, .semibold)
-        case (.mentions, false): SymbolUse(.at, 17)
-        case (.mentions, true): SymbolUse(.at, 17, .semibold)
+        case (.home, false): SlackGlyph.home.image(label: label)
+        case (.home, true): SlackGlyph.homeFilled.image(label: label)
+        case (.directMessages, false): SlackGlyph.directMessages.image(label: label)
+        case (.directMessages, true): SlackGlyph.directMessagesFilled.image(label: label)
+        case (.mentions, false): FabricSymbol.image(SymbolUse(.at, 16.5))
+        case (.mentions, true): FabricSymbol.image(SymbolUse(.at, 16.5, .semibold))
         }
     }
 
@@ -65,7 +67,7 @@ nonisolated package struct RailAccount: Sendable, Hashable {
     }
 }
 
-/// One rail tile (DESIGN.md C31): a borderless, layer-drawn button 36 pt square with radius 10 and continuous corners,
+/// One rail tile (DESIGN.md C31): a borderless, layer-drawn button 36 pt square with `railTileRadius` continuous corners,
 /// whose fill and glyph follow its kind and state. Colours resolve from roles at draw time.
 package final class RailTileButton: NSButton {
     /// What the tile is.
@@ -130,6 +132,13 @@ package final class RailTileButton: NSButton {
         nil
     }
 
+    /// The tile's label, given to its cell too: VoiceOver reaches a borderless button through its cell, which otherwise
+    /// reads as an unlabelled button.
+    override package func setAccessibilityLabel(_ accessibilityLabel: String?) {
+        super.setAccessibilityLabel(accessibilityLabel)
+        cell?.setAccessibilityLabel(accessibilityLabel)
+    }
+
     /// Shows the account's letter and tooltip.
     package func show(account: RailAccount) {
         letter.stringValue = account.serverInitial
@@ -145,6 +154,19 @@ package final class RailTileButton: NSButton {
         setAccessibilityLabel(label)
     }
 
+    /// Shows the own avatar's presence dot (C29), or none.
+    package func show(presence: PresenceMark?) {
+        avatar?.mark = presence.map(AvatarMark.presence) ?? .none
+    }
+
+    /// The presence dot the own avatar shows.
+    package var presence: PresenceMark? {
+        if case .presence(let mark) = avatar?.mark {
+            return mark
+        }
+        return nil
+    }
+
     /// Lays out the letter and the ring.
     override package func layout() {
         super.layout()
@@ -152,7 +174,7 @@ package final class RailTileButton: NSButton {
         letter.frame = CGRect(x: 0, y: (bounds.height - letter.frame.height) / 2, width: bounds.width, height: letter.frame.height)
         let outset: CGFloat = 4
         let ringRect = bounds.insetBy(dx: -outset + 1, dy: -outset + 1)
-        ring.path = Shapes.roundedRect(ringRect, radius: 14 - 1)
+        ring.path = Shapes.roundedRect(ringRect, radius: FabricMetric[.railRingRadius] - 1)
     }
 
     /// Colours follow the new appearance.
@@ -166,7 +188,7 @@ package final class RailTileButton: NSButton {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             switch kind {
             case .tab(let tab):
-                image = FabricSymbol.image(tab.symbol(selected: isChosen))
+                image = tab.glyph(selected: isChosen)
                 contentTintColor = FabricColor.color(.railGlyph)
                 layer?.backgroundColor = isChosen ? FabricColor.color(.railTileSelected).cgColor : nil
                 ring.strokeColor = nil
@@ -180,7 +202,7 @@ package final class RailTileButton: NSButton {
                 layer?.backgroundColor = nil
                 ring.strokeColor = isChosen ? FabricColor.color(.railRing).cgColor : nil
             case .create:
-                image = FabricSymbol.image(SymbolUse(.plus, 15, .medium))
+                image = FabricSymbol.image(SymbolUse(.plus, 16))
                 contentTintColor = FabricColor.color(.railGlyph)
                 layer?.backgroundColor = FabricColor.color(.railCreateFill).cgColor
                 ring.strokeColor = nil
@@ -302,7 +324,13 @@ package final class RailView: NSView {
     /// Shows the window's account on the account tile and the own avatar.
     package func show(account: RailAccount) {
         accountTile.show(account: account)
-        profileTile.show(avatar: .personMonogram(userID: account.user, name: account.displayName), label: account.displayName ?? account.user)
+        profileTile.show(avatar: .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+    }
+
+    /// Shows the account's presence on the own avatar, as Slack's rail does: filled while online, a ring while away,
+    /// none while offline or while the account hides its presence (3.3.4).
+    package func showOwnPresence(_ mark: PresenceMark?) {
+        profileTile.show(presence: mark)
     }
 
     /// Hosts `region`, the session's space tiles, between the hairline and the + circle. A scrolling region fades its

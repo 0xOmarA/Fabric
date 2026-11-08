@@ -63,9 +63,9 @@ extension GeometryAudit {
         return checks
     }
 
-    /// The cards' corners in the render's layout (12 pt floating; 2.9.12's edge corners below the narrow width), the
-    /// header hairlines at their header's bottom and at one y across side-by-side cards, and the right and results
-    /// cards' widths within their ranges.
+    /// The cards' corners in the render's layout (`cardRadius` above the narrow width; 2.9.12's edge corners below it),
+    /// the header hairlines at their header's bottom and at one y across side-by-side headers of one height, and the
+    /// right and results cards' widths within their ranges.
     private static func cardChecks(_ shown: [SidecarView], byID: [Int: SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
         let parts = spec.parts
         let floating = Double(sidecar.render.size.width) >= spec.narrowWidth
@@ -81,8 +81,11 @@ extension GeometryAudit {
                 checks.append(GeometryCheck(element: "header hairline at the header's bottom", measured: header.frame.maxY - hairline.frame.maxY, expected: 0))
             }
         }
-        if let first = hairlines.first {
-            for other in hairlines.dropFirst() {
+        // Headers of one height line their hairlines up (the conversation's and the results card's); the right card's
+        // header is Slack's side pane header, one row shorter, so its hairline sits higher by design.
+        let headed = hairlines.compactMap { hairline in byID.ancestors(of: hairline).first { $0.region == .conversationHeader }.map { (hairline, $0) } }
+        if let (first, firstHeader) = headed.first {
+            for (other, header) in headed.dropFirst() where header.frame.height == firstHeader.frame.height {
                 checks.append(GeometryCheck(element: "side-by-side header hairlines at one y", measured: other.frame.y - first.frame.y, expected: 0))
             }
         }

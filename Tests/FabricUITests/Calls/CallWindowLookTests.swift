@@ -154,7 +154,7 @@ struct CallWindowLookTests {
         // Arrange
         let video = CallFacts.test(.incoming, session: nil)
         let voice = CallFacts.test(.incoming, media: .voice, session: nil)
-        let face = AvatarContent.personMonogram(userID: "@alice:example.org", name: "Alice")
+        let face = AvatarContent.defaultAvatar(userID: "@alice:example.org")
 
         // Act
         let mirrors = [

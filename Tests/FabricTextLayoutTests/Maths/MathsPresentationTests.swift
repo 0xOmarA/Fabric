@@ -54,7 +54,7 @@ struct MathsPresentationTests {
         // Arrange
         let inlineHTML = #"x <span data-mx-maths="\unknowncmd{q}">  </span>"#
         let blockHTML = #"<div data-mx-maths="\begin{tikzpicture}\end{tikzpicture}"> </div>"#
-        let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: 13))
+        let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
 
         // Act
         let inline = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML))
@@ -118,7 +118,7 @@ struct MathsPresentationTests {
         #expect(withMaths.darkPixels(in: box) > 40)
         #expect(formula.inkRects.count == formula.drawables.count)
         for ink in formula.inkRects where ink.width >= 1 && ink.height >= 0.5 {
-            #expect(withMaths.darkPixels(in: ink) > 0, "\(ink)")
+            #expect(withMaths.inkedPixels(in: ink) > 0, "\(ink)")
         }
     }
 
@@ -267,13 +267,24 @@ private struct Bitmap {
 
     /// How many pixels whose centres lie in `rect` are darker than mid grey.
     func darkPixels(in rect: LayoutRect) -> Int {
+        pixels(in: rect, darkerThan: 128)
+    }
+
+    /// The pixels of `rect` with any ink: a fraction bar thinner than a pixel that straddles two rows inks each of them
+    /// only partly, where Lato's maths axis puts it.
+    func inkedPixels(in rect: LayoutRect) -> Int {
+        pixels(in: rect, darkerThan: 224)
+    }
+
+    /// The pixels of `rect` whose red channel is below `threshold`.
+    private func pixels(in rect: LayoutRect, darkerThan threshold: UInt8) -> Int {
         let columns = max(Int(rect.x.rounded(.down)), 0)..<min(Int(rect.maxX.rounded(.up)), width)
         let rows = max(Int(rect.y.rounded(.down)), 0)..<min(Int(rect.maxY.rounded(.up)), height)
         guard !columns.isEmpty, !rows.isEmpty else {
             return 0
         }
         return rows.reduce(0) { count, row in
-            count + columns.filter { column in bytes[row * bytesPerRow + column * 4] < 128 }.count
+            count + columns.filter { column in bytes[row * bytesPerRow + column * 4] < threshold }.count
         }
     }
 }

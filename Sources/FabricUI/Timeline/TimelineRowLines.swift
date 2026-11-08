@@ -493,7 +493,7 @@ nonisolated package enum TimelineRowLines {
         let title = introTitle(intro.title, locale: context.locale)
         drawing.introAvatar = IntroAvatar(
             content: intro.direct
-                ? .personMonogram(userID: intro.person?.rawValue ?? intro.room.rawValue, name: title) : .roomMonogram(roomID: intro.room.rawValue, name: title),
+                ? .defaultAvatar(userID: intro.person?.rawValue ?? intro.room.rawValue) : .roomMonogram(roomID: intro.room.rawValue, name: title),
             frame: NSRect(x: leading, y: top, width: side, height: side))
         let width = TimelineRowMetrics.textLeading - leading + textWidth
         drawing.lines.append(
@@ -622,7 +622,7 @@ nonisolated package enum TimelineRowLines {
 
     /// The font of the body text the row's own lines line up with.
     private static var bodyFont: NSFont {
-        FabricFont.font(.messageBody, scale: .size13)
+        FabricFont.font(.messageBody)
     }
 
     /// The width `text` takes in `font` on one line.

@@ -57,7 +57,7 @@ struct SkeletonTintAndRowTests {
 
         // Assert
         #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 36, height: 36), CGRect(x: 0, y: 48, width: 36, height: 36)])
-        #expect(view.shapeLayers.map(\.cornerRadius) == [10, 10])
+        #expect(view.shapeLayers.map(\.cornerRadius) == [FabricMetric[.railTileRadius], FabricMetric[.railTileRadius]])
         #expect(view.shapeLayers.allSatisfy { $0.cornerCurve == .continuous })
     }
 

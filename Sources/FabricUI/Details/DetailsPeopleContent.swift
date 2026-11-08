@@ -187,7 +187,7 @@ nonisolated package enum DetailsPresence: Sendable, Hashable {
 ///
 /// ```swift
 /// let profile = ProfileContent(
-///     context: .person("Alice Chen"), photo: .personMonogram(userID: alice, name: "Alice Chen"), name: "Alice Chen",
+///     context: .person("Alice Chen"), photo: .defaultAvatar(userID: alice), name: "Alice Chen",
 ///     userID: alice, isVerified: false, presence: .online, status: nil, localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: cards)
 /// ```
 nonisolated package struct ProfileContent: Sendable, Hashable {

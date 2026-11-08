@@ -15,10 +15,10 @@ package enum GallerySamples {
         GalleryPerson(id: "@élodie:example.net", name: "Élodie Laurent"), GalleryPerson(id: "@release:example.org", name: "Release Bot"),
     ]
 
-    /// A person's monogram content from the cast.
+    /// A person's default avatar from the cast.
     package static func person(_ index: Int) -> AvatarContent {
         let member = cast[index % cast.count]
-        return .personMonogram(userID: member.id, name: member.name)
+        return .defaultAvatar(userID: member.id)
     }
 
     /// C28's sizes.
@@ -26,9 +26,20 @@ package enum GallerySamples {
 
     /// The avatar sheet's states.
     package static var avatarStates: [String] {
-        avatarSides.map { "size-\(Int($0))" } + MonogramPalette.hues.indices.map { "hue-\($0)" }
-            + ["room-letter", "emoji", "fallback-figure"] + PresenceMark.allCases.flatMap { mark in GalleryBackground.allCases.map { "presence-\(mark)-\($0)" } }
+        avatarSides.map { "size-\(Int($0))" } + DefaultAvatarPalette.pairs.indices.map { "pair-\($0)" } + MonogramPalette.hues.indices.map { "hue-\($0)" }
+            + ["room-letter", "room-emoji"] + PresenceMark.allCases.flatMap { mark in GalleryBackground.allCases.map { "presence-\(mark)-\($0)" } }
             + ["badge-seal", "badge-space", "rtl-presence", "rtl-badge"]
+    }
+
+    /// One default avatar pair's sample user ID per index, found by C28's rule.
+    package static func id(forPair pair: Int) -> String {
+        for number in 0..<4096 {
+            let id = "@person\(number):example.org"
+            if MonogramHue.index(for: id, among: DefaultAvatarPalette.pairs.count) == pair {
+                return id
+            }
+        }
+        return "@person:example.org"
     }
 
     /// One hue's sample ID per index, found by C28's rule over the cast's room IDs.
@@ -51,12 +62,14 @@ package enum GallerySamples {
         for (index, side) in avatarSides.enumerated() {
             cells.append(cell("size-\(Int(side))", avatar(side: side, content: person(index), on: .card), .card))
         }
+        for pair in DefaultAvatarPalette.pairs.indices {
+            cells.append(cell("pair-\(pair)", avatar(side: 36, content: .defaultAvatar(userID: id(forPair: pair)), on: .card), .card))
+        }
         for hue in MonogramPalette.hues.indices {
             cells.append(cell("hue-\(hue)", avatar(side: 36, content: .roomMonogram(roomID: id(forHue: hue), name: "Design Review"), on: .card), .card))
         }
         cells.append(cell("room-letter", avatar(side: 36, content: .roomMonogram(roomID: "!design:example.org", name: "design-review"), on: .card), .card))
-        cells.append(cell("emoji", avatar(side: 36, content: .personMonogram(userID: "@sam:example.org", name: "🌿 Sam"), on: .card), .card))
-        cells.append(cell("fallback-figure", avatar(side: 36, content: .personMonogram(userID: "@x:example.org", name: "…"), on: .card), .card))
+        cells.append(cell("room-emoji", avatar(side: 36, content: .roomMonogram(roomID: "!garden:example.org", name: "\u{1F33F} Garden"), on: .card), .card))
         for mark in PresenceMark.allCases {
             for background in GalleryBackground.allCases {
                 let view = avatar(side: 36, content: person(0), on: background)
@@ -780,8 +793,9 @@ func dynamicColour(contrast: ContrastSetting, _ value: (DesignAppearance) -> SRG
     }
 }
 
-/// The stand-in of C40's message row inside the text size example card (3.24, 5.7): Ava Chen's 36 pt monogram (C28's
-/// renderer, drawn by SwiftUI, since the hosted card is drawn by SwiftUI), her name, "9:41 AM" and one line of text in the transcript's roles at `scale`, so the card grows with the step.
+/// The stand-in of C40's message row inside the text size example card (3.24, 5.7): Ava Chen's 36 pt default avatar
+/// (C28's renderer, drawn by SwiftUI, since the hosted card is drawn by SwiftUI), her name, "9:41 AM" and one line of
+/// text in the transcript's roles at `scale`, so the card grows with the step.
 private struct ExampleMessageRow: View {
     /// The step the row is drawn at.
     let scale: TranscriptScale
@@ -791,7 +805,7 @@ private struct ExampleMessageRow: View {
     /// The row.
     var body: some View {
         HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
-            Image(nsImage: MonogramRenderer.image(MonogramInitials.person(name: "Ava Chen", userID: Self.ava, side: Self.avatar, locale: .current), hue: MonogramPalette.hue(for: Self.ava), side: Self.avatar))
+            Image(nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: Self.ava), side: Self.avatar))
                 .resizable().frame(width: Self.avatar, height: Self.avatar)
                 .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

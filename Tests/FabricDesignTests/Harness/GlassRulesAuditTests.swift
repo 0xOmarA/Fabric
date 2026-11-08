@@ -132,9 +132,9 @@ struct GlassRulesAuditTests {
         #expect(header.preferredScrollEdgeEffectStyle == .soft)
     }
 
-    /// C30's card carries its separation in light (the shadow), dark (rim and highlight) and Increase Contrast (the
-    /// edge), so it passes in each; a view naming the `card` region with none of them is flagged in each appearance
-    /// for exactly the roles that appearance needs.
+    /// C30's card in Slack's container carries its separation in dark (the rim) and Increase Contrast (the edge), and
+    /// needs none in light, so it passes in each; a view naming the `card` region with none of them is flagged in dark
+    /// and Increase Contrast for exactly the role that appearance needs.
     @Test func cardSeparationCheckFlagsCardsWithoutTheirSeparation() throws {
         // Arrange
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
@@ -159,8 +159,8 @@ struct GlassRulesAuditTests {
         // Assert
         #expect(
             findings.map { $0.map(\.problem) } == [
-                [.cardWithoutSeparation(className: "NSView", missing: "cardShadow")],
-                [.cardWithoutSeparation(className: "NSView", missing: "cardRim, cardHighlight")],
+                [],
+                [.cardWithoutSeparation(className: "NSView", missing: "cardRim")],
                 [.cardWithoutSeparation(className: "NSView", missing: "cardEdge")],
             ], "\(findings)")
     }

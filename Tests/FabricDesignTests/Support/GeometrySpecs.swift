@@ -17,7 +17,8 @@ enum GeometrySpecs {
         let margin = Double(FabricMetric[.messageMargin])
         let avatar = Double(FabricMetric[.messageAvatar])
         return GeometrySpec(
-            band: Double(FabricMetric[.toolbarBand]), toolbarItem: Double(FabricMetric[.toolbarItem]), searchFieldWidth: Double(FabricMetric.searchFieldWidth),
+            band: Double(FabricMetric[.toolbarBand]), toolbarItem: Double(FabricMetric[.toolbarItem]),
+            searchFieldWidths: number(.searchFieldWidth, at: 0)...number(.searchFieldWidth, at: 1), searchFollowsListFrom: number(.listWidth, at: 1),
             trafficLightCentres: trafficLightCentres, trafficLightTop: trafficLightTop, railWidth: Double(FabricMetric[.railWidth]),
             listRowPitch: Double(FabricMetric.listValue(.listRowPitch, size)),
             narrowWidth: ShellLayout.floatingAllowed ? Double(FabricMetric[.narrowWidth]) : .infinity, cardGutter: Double(FabricMetric[.cardGutter]),

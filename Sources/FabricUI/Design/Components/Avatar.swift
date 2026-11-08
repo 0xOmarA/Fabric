@@ -6,8 +6,9 @@ package import Foundation
 nonisolated package enum AvatarContent: Sendable, Hashable {
     /// A person's or room's photo, already decoded and centre-cropped.
     case photo(CGImage)
-    /// A person without a photo: the hue from the user ID, the initials from the display name.
-    case personMonogram(userID: String, name: String?)
+    /// A person without a photo: Slack's default avatar, its colour pair from the user ID (`DefaultAvatarPalette`); the
+    /// name never shows, so a rename changes nothing.
+    case defaultAvatar(userID: String)
     /// A room or space without a photo: the hue from the room ID, the name's first letter.
     case roomMonogram(roomID: String, name: String?)
 
@@ -15,7 +16,7 @@ nonisolated package enum AvatarContent: Sendable, Hashable {
     package static func == (lhs: AvatarContent, rhs: AvatarContent) -> Bool {
         switch (lhs, rhs) {
         case (.photo(let a), .photo(let b)): a === b
-        case (.personMonogram(let a, let b), .personMonogram(let c, let d)): a == c && b == d
+        case (.defaultAvatar(let a), .defaultAvatar(let b)): a == b
         case (.roomMonogram(let a, let b), .roomMonogram(let c, let d)): a == c && b == d
         default: false
         }
@@ -25,7 +26,7 @@ nonisolated package enum AvatarContent: Sendable, Hashable {
     package func hash(into hasher: inout Hasher) {
         switch self {
         case .photo(let image): hasher.combine(ObjectIdentifier(image))
-        case .personMonogram(let id, let name): hasher.combine(0); hasher.combine(id); hasher.combine(name)
+        case .defaultAvatar(let id): hasher.combine(0); hasher.combine(id)
         case .roomMonogram(let id, let name): hasher.combine(1); hasher.combine(id); hasher.combine(name)
         }
     }
@@ -111,6 +112,15 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
     /// The field (the rail's own avatar): `presenceOnTheme`.
     case field
 
+    /// The away ring's role on this surface: Slack's grey ring on a card (`presenceAway`), the online mark's role on
+    /// the list and the field.
+    package var awayRole: PaintRole {
+        switch self {
+        case .card: .fixed(.presenceAway)
+        case .listPane, .listSelected, .listSelectedInactive, .field: presenceRole
+        }
+    }
+
     /// The presence role on this surface.
     package var presenceRole: PaintRole {
         switch self {
@@ -123,47 +133,16 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The monogram's text or figure (C28's initials rules).
+/// A room's or space's monogram text (C28's initials rules); people show Slack's default avatar instead.
 nonisolated package enum MonogramFace: Sendable, Hashable {
     /// One or two letters, uppercased in the user's locale.
     case initials(String)
     /// An emoji the name starts with, alone on the hue.
     case emoji(String)
-    /// A person whose name yields no character: `person.fill`.
-    case personFigure
 }
 
-/// C28's initials rules.
+/// C28's initials rules for rooms and spaces.
 nonisolated package enum MonogramInitials {
-    /// The face of a person's monogram at `side`: `PersonNameComponentsFormatter`'s abbreviation, else the first letter
-    /// of each of the first two words (punctuation and "@" skipped), a bare user ID giving its localpart's first
-    /// letter; below 28 pt only the first initial.
-    package static func person(name: String?, userID: String, side: CGFloat, locale: Locale) -> MonogramFace {
-        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let source = trimmed.isEmpty ? userID : trimmed
-        guard let first = source.first else {
-            return .personFigure
-        }
-        if isEmoji(first) {
-            return .emoji(String(first))
-        }
-        var letters: String
-        if isUserID(source) {
-            letters = source.dropFirst().first { $0.isLetter || $0.isNumber }.map(String.init) ?? ""
-        } else if let formatted = formatted(source, locale: locale) {
-            letters = formatted
-        } else {
-            letters = String(source.split(whereSeparator: \.isWhitespace).prefix(2).compactMap { word in word.first { $0.isLetter || $0.isNumber } })
-        }
-        guard !letters.isEmpty else {
-            return .personFigure
-        }
-        if side < FabricFont.monogramTwoInitialsFrom {
-            letters = String(letters.prefix(1))
-        }
-        return .initials(letters.uppercased(with: locale))
-    }
-
     /// The face of a room's or space's monogram: the name's first letter at every size, an emoji alone; a name with
     /// no letter shows the room ID's first letter after its sigil.
     package static func room(name: String?, roomID: String, locale: Locale) -> MonogramFace {
@@ -173,26 +152,6 @@ nonisolated package enum MonogramInitials {
         }
         let letter = trimmed.first(where: \.isLetter) ?? trimmed.first(where: \.isNumber) ?? roomID.dropFirst().first(where: \.isLetter)
         return letter.map { .initials(String($0).uppercased(with: locale)) } ?? .initials("#")
-    }
-
-    /// The formatter's abbreviation when it gives one or two letters.
-    private static func formatted(_ name: String, locale: Locale) -> String? {
-        let formatter = PersonNameComponentsFormatter()
-        formatter.style = .abbreviated
-        formatter.locale = locale
-        guard let components = formatter.personNameComponents(from: name) else {
-            return nil
-        }
-        let abbreviation = formatter.string(from: components).filter { !$0.isWhitespace }
-        guard !abbreviation.isEmpty, abbreviation.count <= 2, abbreviation.allSatisfy(\.isLetter) else {
-            return nil
-        }
-        return abbreviation
-    }
-
-    /// Whether `name` is a bare Matrix user ID.
-    private static func isUserID(_ name: String) -> Bool {
-        name.hasPrefix("@") && name.contains(":") && !name.contains(where: \.isWhitespace)
     }
 
     /// Whether `character` is an emoji that should show alone.
@@ -205,9 +164,9 @@ nonisolated package enum MonogramInitials {
     }
 }
 
-/// Draws monograms (C28): the hue's vertical gradient on a continuous rounded square at the table's radius, and the
-/// face in `monogramText`, Semibold, 0.4 of the side for two initials and 0.5 for one, centred on the cap height; an
-/// emoji at 0.55; the fallback figure at 70 percent with its lowest point on the tile's bottom edge.
+/// Draws room and space monograms (C28): the hue's vertical gradient on a continuous rounded square at the table's
+/// radius, and the face in `monogramText`, Semibold, 0.4 of the side for two initials and 0.5 for one, centred on the
+/// cap height; an emoji at 0.55.
 nonisolated package enum MonogramRenderer {
     /// The monogram of `face` on `hue` at `side`, as an image.
     @MainActor
@@ -239,16 +198,11 @@ nonisolated package enum MonogramRenderer {
             let count: MonogramInitialCount = text.count > 1 ? .two : .one
             drawCentredOnCapHeight(text, font: FabricFont.monogram(side: rect.width, initials: count), colour: ink, in: rect, context: context)
         case .emoji(let emoji):
-            let font = NSFont.systemFont(ofSize: rect.width * FabricFont.monogramEmojiShare)
+            let font = FabricFont.emoji(size: rect.width * FabricFont.monogramEmojiShare)
             drawCentredOnCapHeight(emoji, font: font, colour: ink, in: rect, context: context)
-        case .personFigure:
-            drawFigure(in: rect, colour: ink)
         }
         context.restoreGState()
     }
-
-    /// The figure's share of the side (C28: 70 percent).
-    package static let figureShare: CGFloat = 0.7
 
     /// Draws `text` centred horizontally, with the cap height's middle on the tile's middle.
     private static func drawCentredOnCapHeight(_ text: String, font: NSFont, colour: NSColor, in rect: CGRect, context: CGContext) {
@@ -261,33 +215,16 @@ nonisolated package enum MonogramRenderer {
         CTLineDraw(line, context)
         context.restoreGState()
     }
-
-    /// Draws `person.fill` at 70 percent, its ink's lowest point on the bottom edge, clipped by the tile.
-    @MainActor
-    private static func drawFigure(in rect: CGRect, colour: NSColor) {
-        let size = rect.width * figureShare
-        guard let symbol = FabricSymbol.image(SymbolUse(.personFill, size)) else {
-            return
-        }
-        let ink = SymbolInk.bounds(of: symbol) ?? CGRect(origin: .zero, size: symbol.size)
-        let tinted = NSImage(size: symbol.size, flipped: false) { bounds in
-            symbol.draw(in: bounds)
-            colour.set()
-            bounds.fill(using: .sourceAtop)
-            return true
-        }
-        let origin = CGPoint(x: rect.midX - ink.midX, y: rect.minY - ink.minY)
-        tinted.draw(in: CGRect(origin: origin, size: symbol.size))
-    }
 }
 
-/// An avatar (DESIGN.md C28): a continuous rounded square at C28's radius, never a circle, showing a photo or a
-/// monogram, with presence or a corner badge cut out of it so whatever lies behind shows through the gap. Decorative:
-/// not an accessibility element unless a control carries it.
+/// An avatar (DESIGN.md C28): a continuous rounded square at C28's radius, never a circle, showing a photo, Slack's
+/// default avatar for a person without one, or a room's or space's monogram, with presence or a corner badge cut out
+/// of it so whatever lies behind shows through the gap. Decorative: not an accessibility element unless a control
+/// carries it.
 ///
 /// ```swift
 /// let avatar = AvatarView(side: 36, surface: .card)
-/// avatar.show(.personMonogram(userID: "@ava:example.org", name: "Ava Chen"))
+/// avatar.show(.defaultAvatar(userID: "@ava:example.org"))
 /// avatar.mark = .presence(.online)
 /// ```
 package final class AvatarView: NSView {
@@ -298,7 +235,7 @@ package final class AvatarView: NSView {
         didSet { update() }
     }
     /// What it shows.
-    package private(set) var content: AvatarContent = .personMonogram(userID: "", name: nil)
+    package private(set) var content: AvatarContent = .defaultAvatar(userID: "")
     /// What overlaps its bottom trailing corner.
     package var mark: AvatarMark = .none {
         didSet { if mark != oldValue { updateMark() } }
@@ -349,7 +286,8 @@ package final class AvatarView: NSView {
         NSSize(width: side, height: side)
     }
 
-    /// Shows `content`; a photo replaces the monogram with a `quick` crossfade in production (the caller animates).
+    /// Shows `content`; a photo replaces the default avatar or monogram with a `quick` crossfade in production (the
+    /// caller animates).
     package func show(_ content: AvatarContent) {
         self.content = content
         update()
@@ -444,18 +382,17 @@ package final class AvatarView: NSView {
                 break
             }
             presence.isHidden = false
-            let colour = FabricColor.resolved(surface.presenceRole, in: appearance).color.cgColor
             switch state {
             case .online:
                 presence.path = Shapes.ellipse(frame)
-                presence.fillColor = colour
+                presence.fillColor = FabricColor.resolved(surface.presenceRole, in: appearance).color.cgColor
                 presence.strokeColor = nil
                 presence.lineWidth = 0
             case .away:
                 let width = FabricMetric.presenceRingWidth(side: side)
                 presence.path = Shapes.ellipse(frame.insetBy(dx: width / 2, dy: width / 2))
                 presence.fillColor = nil
-                presence.strokeColor = colour
+                presence.strokeColor = FabricColor.resolved(surface.awayRole, in: appearance).color.cgColor
                 presence.lineWidth = width
             }
         case .badge(let content):
@@ -474,9 +411,8 @@ package final class AvatarView: NSView {
         switch content {
         case .photo(let image):
             return image
-        case .personMonogram(let userID, let name):
-            return MonogramRenderer.image(
-                MonogramInitials.person(name: name, userID: userID, side: side, locale: locale), hue: MonogramPalette.hue(for: userID), side: side)
+        case .defaultAvatar(let userID):
+            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
         case .roomMonogram(let roomID, let name):
             return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: locale), hue: MonogramPalette.hue(for: roomID), side: side)
         }

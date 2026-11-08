@@ -198,14 +198,30 @@ extension MainWindowController {
             } else {
                 ""
             }
-        let named = shownFacts?.room == timeline.room ? header.content : nil
-        let content = ThreadCardContent(
-            room: timeline.room, root: root, roomName: named?.name ?? "", kind: Self.threadRoomKind(named?.kind), repliesWords: replies)
+        // The header names the thread's room only once it shows that room: while another room's header is still up
+        // (the room was chosen and its facts are not read yet) its name and kind belong to the other room.
+        let shown = header.content.flatMap { $0.conversation == timeline.room.rawValue ? $0 : nil }
+        let roomName: String =
+            if let facts = shownFacts, facts.room == timeline.room {
+                conversationName(of: timeline.room, facts: facts, in: session)
+            } else {
+                shown?.name ?? ""
+            }
+        let content = ThreadCardContent(room: timeline.room, root: root, roomName: roomName, kind: Self.threadKind(shown?.kind), repliesWords: replies)
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
         split.showRightCard(true)
         threadCard.focusComposer()
+    }
+
+    /// The glyph the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
+    /// public room, the padlock otherwise and while the room's kind is not known yet.
+    static func threadKind(_ kind: HeaderKind?) -> ThreadRoomKind {
+        switch kind {
+        case .publicRoom?: .channel
+        case .privateRoom?, .person?, nil: .privateRoom
+        }
     }
 
     /// Closes the thread card; focus returns to the conversation's timeline.
@@ -244,15 +260,7 @@ extension MainWindowController {
         guard case .thread(let threadRoom, _) = inspector.content, threadRoom == room else {
             return
         }
-        threadCard.retitle(roomName: content.name, kind: Self.threadRoomKind(content.kind))
-    }
-
-    /// The glyph of the thread card's header for a conversation header's kind; unknown reads as private.
-    private static func threadRoomKind(_ kind: HeaderKind?) -> ThreadRoomKind {
-        switch kind {
-        case .publicRoom?: .channel
-        case .privateRoom?, .person?, nil: .privateRoom
-        }
+        threadCard.retitle(roomName: content.name, kind: Self.threadKind(content.kind))
     }
 
     /// Closes the thread card when the conversation shown is not the thread's room any more.

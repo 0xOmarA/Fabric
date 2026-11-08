@@ -1025,7 +1025,7 @@ package enum DetailsPlan {
         }
         buttons.append(.overflow)
         return ProfileContent(
-            context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .personMonogram(userID: peer.rawValue, name: name), name: name,
+            context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer.rawValue), name: name,
             userID: peer.rawValue, isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: cards)
     }
 
@@ -1043,7 +1043,7 @@ package enum DetailsPlan {
     package static func personPage(of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
-            context: nil, photo: photo.map(AvatarContent.photo) ?? .personMonogram(userID: user.rawValue, name: name), name: name, userID: user.rawValue,
+            context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user.rawValue), name: name, userID: user.rawValue,
             isVerified: false, presence: nil, status: nil, localTime: nil, buttons: isOwn ? [] : [.message, .overflow],
             cards: isOwn ? [] : personCards(name: name, account: account))
     }

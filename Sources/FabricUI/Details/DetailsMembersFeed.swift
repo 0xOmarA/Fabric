@@ -151,7 +151,7 @@ package final class DetailsMembersFeed: FrameClient {
         case .none: photo = nil
         }
         return DetailsMember(
-            id: item.id, name: name, avatar: .personMonogram(userID: item.id.rawValue, name: name), photo: photo, isYou: item.id == facts.own,
+            id: item.id, name: name, avatar: .defaultAvatar(userID: item.id.rawValue), photo: photo, isYou: item.id == facts.own,
             role: roleWords(of: item.id, facts: facts))
     }
 

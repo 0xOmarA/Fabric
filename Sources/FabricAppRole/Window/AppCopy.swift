@@ -171,7 +171,7 @@ nonisolated package enum AppCopy {
     package static let textSizeLabel = "Text size:"
     /// A text size in points.
     package static func points(_ points: Double) -> String {
-        points == 13 ? "13 pt (Actual Size)" : "\(Int(points)) pt"
+        points == 15 ? "15 pt (Actual Size)" : "\(Int(points)) pt"
     }
     /// The Media pane's line while the cache is measured.
     package static let mediaCacheMeasuring = "Measuring the media cache…"

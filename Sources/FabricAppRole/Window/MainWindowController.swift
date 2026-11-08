@@ -268,7 +268,14 @@ package final class MainWindowController: NSWindowController {
             self?.releaseTyping()
         }
         menuBar.facts = self
-        focus.register(toolbar.search.searchField, as: .searchField, in: window)
+        focus.register(toolbar.searchField, as: .searchField, in: window)
+        toolbar.band.onToggleSidebar = { [weak self] in
+            self?.split.toggleListPane()
+        }
+        shell.contentLeadingChanged = { [weak self] leading, width in
+            self?.toolbar.band.contentLeading = leading
+            self?.toolbar.band.windowWidth = width
+        }
         toolbar.onCall = { [weak self] in
             self?.session?.calls.coordinator.inCallItemPressed()
         }

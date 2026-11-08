@@ -21,6 +21,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case nameText
     /// 2.6.6; used by 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs
     case metaText
+    /// 2.6.6; used by C35's header buttons (the bell, Find, the call segments, the facepile count, More), its unselected
+    /// tabs, and C54's More and Close: Slack's header ink
+    case headerGlyph
+    /// 2.6.6; used by C35's topic and C54's room name after "Thread": Slack's secondary grey (channel-header/005,
+    /// threads/009 #616061)
+    case headerSecondary
     /// 2.6.6; used by C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70
     case hairline
     /// 2.6.6; used by C35, C40, C50, C57, C61, C67
@@ -137,9 +143,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case failure
     /// 2.6.10; used by refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15)
     case inputError
-    /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
+    /// 2.6.10; used by C28 and C29 presence on avatars in cards (the header's person, message rows, the details pane's member list), 3.13 profile card and pane: Slack's green dot (owner/01's header). List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
     case presenceOnline
-    /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
+    /// 2.6.10; used by C29's away ring on avatars in cards: Slack's hollow grey ring (shell/030 #5F5E5F, owner/02's header), so the shape and the hue tell it from `presenceOnline`
     case presenceAway
     /// 2.6.10; used by C56
     case warningGlyph
@@ -183,12 +189,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     package var definition: ColourDefinition {
         switch self {
         case .cardBackground: ColourDefinition(.hex(0xFFFFFF), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x1A1D21))
-        case .cardRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .white(0.1), nil, nil)
+        case .cardRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .hex(0x3E2C44), nil, nil)
         case .cardHighlight: ColourDefinition(nil, .white(0.05), nil, nil)
         case .cardEdge: ColourDefinition(nil, nil, .hex(0x6E6874), .white(0.42))
         case .bodyText: ColourDefinition(.hex(0x1D1A20), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
         case .nameText: ColourDefinition(.hex(0x1D1A20), .hex(0xF8F9FA), .hex(0x000000), .hex(0xFFFFFF))
         case .metaText: ColourDefinition(.hex(0x625C67), .hex(0xABABAD), .hex(0x47424C), .hex(0xC4C5C7))
+        case .headerGlyph: ColourDefinition(.hex(0x454545), .hex(0xABABAD), .hex(0x2E2E2E), .hex(0xC4C5C7))
+        case .headerSecondary: ColourDefinition(.hex(0x616061), .hex(0xABABAD), .hex(0x454245), .hex(0xC4C5C7))
         case .hairline: ColourDefinition(.hex(0x2D1437, alpha: 0.11), .white(0.11), .hex(0x2D1437, alpha: 0.3), .white(0.26))
         case .rowHover: ColourDefinition(.hex(0x4A154B, alpha: 0.055), .white(0.035), .hex(0x4A154B, alpha: 0.08), .white(0.06))
         case .tileFill: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.08), .hex(0x2D1437, alpha: 0.09), .white(0.12))
@@ -247,8 +255,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .destructiveFill: ColourDefinition(.hex(0xBE1E2B), .hex(0xC4363B), .hex(0xA3121F), .hex(0xB0141F))
         case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
         case .inputError: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
-        case .presenceOnline: ColourDefinition(.hex(0x0A6E42), .hex(0x3DBB83), .hex(0x075A36), .hex(0x5FD39F))
-        case .presenceAway: ColourDefinition(.role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline))
+        case .presenceOnline: ColourDefinition(.hex(0x189E6C), .hex(0x3DBB83), .hex(0x075A36), .hex(0x5FD39F))
+        case .presenceAway: ColourDefinition(.hex(0x5F5E5F), .hex(0xABABAD), .hex(0x454245), .hex(0xC4C5C7))
         case .warningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))
         case .bannerWarningFill: ColourDefinition(.hex(0xFDF3D6), .hex(0xF2B634, alpha: 0.14), .hex(0xFBEBC0), .hex(0xF2B634, alpha: 0.18))
         case .bannerWarningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))

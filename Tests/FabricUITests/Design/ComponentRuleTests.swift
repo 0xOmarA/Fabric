@@ -68,7 +68,7 @@ struct ComponentRuleTests {
         // Arrange
         let row = LayoutCountingRow(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         let avatar = AvatarView(side: 20, surface: .listPane)
-        avatar.show(.personMonogram(userID: "@ava:example.org", name: "Ava Chen"))
+        avatar.show(.defaultAvatar(userID: "@ava:example.org"))
         avatar.frame.origin = CGPoint(x: 16, y: 4)
         row.addSubview(avatar)
         let window = offscreenWindow()
@@ -100,7 +100,7 @@ struct ComponentRuleTests {
         let dots = [ListDot.unread, .hollow, .invitation].map { UnreadDotView(kind: .list($0, on: .unselected)) }
         let presences = [PresenceMark.online, .away].map { state -> AvatarView in
             let avatar = AvatarView(side: 36, surface: .card)
-            avatar.show(.personMonogram(userID: "@ava:example.org", name: "Ava Chen"))
+            avatar.show(.defaultAvatar(userID: "@ava:example.org"))
             avatar.mark = .presence(state)
             return avatar
         }

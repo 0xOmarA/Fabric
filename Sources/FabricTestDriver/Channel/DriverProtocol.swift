@@ -75,6 +75,9 @@ enum DriverCommand: Codable, Equatable {
     /// Dump the Accessibility tree of an application as text, after opening the surface `target` names, for finding
     /// the controls of an interface macOS changed.
     case dumpTree(target: TreeDumpTarget)
+    /// Post a mouse gesture to the HID event tap at screen points (the global display space, origin at the top left of
+    /// the main display), as a person's hand would: a drag or a double click.
+    case pointer(gesture: PointerGesture)
     /// Restore every journaled setting, newest first; entries whose target no longer exists are dropped, entries that
     /// cannot be restored stay journaled and are reported.
     case restoreAll
@@ -104,6 +107,28 @@ struct PresenceTarget: Codable, Equatable {
     let bundleIdentifier: String
     /// Its bundle folder, which tells this copy's processes and Dock tiles from other copies'.
     let bundlePath: String
+}
+
+/// A mouse gesture `pointer` posts.
+struct PointerGesture: Codable, Equatable {
+    /// What the gesture is.
+    let kind: PointerKind
+    /// Where it starts, in screen points from the main display's left edge.
+    let x: Double
+    /// Where it starts, in screen points from the main display's top edge.
+    let y: Double
+    /// How far a drag moves the pointer along x; nothing for a double click.
+    let dx: Double
+    /// How far a drag moves the pointer along y (down is positive); nothing for a double click.
+    let dy: Double
+}
+
+/// The gestures `pointer` posts.
+enum PointerKind: String, Codable, Equatable {
+    /// The left button pressed at the start, moved by `dx` and `dy` in steps, released there.
+    case drag
+    /// Two left clicks at the start, the second counted as a double click.
+    case doubleClick
 }
 
 /// Presence sampling after an action.
@@ -240,6 +265,8 @@ enum DriverResult: Codable, Equatable {
     case restored(report: RestoreReport)
     /// `quit`.
     case quitting
+    /// `pointer`: the gesture's events were posted.
+    case pointed
     /// `capture`: the image written.
     case captured(capture: WindowCaptureReport)
     /// The driver may not record the screen; `instruction` names the one-time step for the owner.

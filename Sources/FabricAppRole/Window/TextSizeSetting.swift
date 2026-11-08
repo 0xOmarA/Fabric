@@ -5,7 +5,8 @@ package import Foundation
 internal import Synchronization
 
 /// View › Bigger, Smaller and Actual Size (ES 1.8.8, 1.8.10 DESKTOP-08: the text size is a setting of its own,
-/// independent of the appearance): the steps the commands move through, from 9 pt to 40 pt with 13 pt as Actual Size.
+/// independent of the appearance): the steps the commands move through, from 9 pt to 40 pt with 15 pt, Slack's body
+/// size, as Actual Size.
 ///
 /// A size between two steps (set by an older build, or a future Settings slider) moves to the nearest step in the
 /// direction asked, so a command always changes the size when it is enabled.

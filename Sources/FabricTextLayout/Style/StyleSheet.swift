@@ -21,7 +21,7 @@ package struct StyleSheet: Sendable, Hashable {
         self.appearance = appearance
     }
 
-    /// The macOS default: 13 pt text in the light appearance.
+    /// The default: Slack's 15 pt text in the light appearance.
     package static let standard = StyleSheet(textSize: .standard, appearance: .light)
 
     /// The identity of everything in this sheet that changes a layout result, for cache keys.
@@ -46,8 +46,8 @@ package struct StyleRevision: Sendable, Hashable {
 package struct TextSize: Sendable, Hashable, Comparable {
     /// The sizes the settings can choose.
     package static let range: ClosedRange<Double> = 9...40
-    /// The macOS default body size.
-    package static let standard = TextSize(valid: 13)
+    /// Slack's body size, Fabric's default (DESIGN.md 2.2 `messageBody`).
+    package static let standard = TextSize(valid: 15)
 
     /// The size in points.
     package let points: Double

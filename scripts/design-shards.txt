@@ -16,6 +16,8 @@ settings SettingsRenders
 sidebar SidebarRenders
 composer ComposerRenders
 security SecuritySettingsRenders
+window AssembledWindowRenders
+replica SlackReplicaRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
 setup SetupWindowRenders

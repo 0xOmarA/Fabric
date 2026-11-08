@@ -97,9 +97,9 @@ struct StateAndMarkTests {
         #expect(store.secondary.map { !($0 is TintedPushButton) } == true)
     }
 
-    /// 2.9.12: floating cards and full screen separate by 2.9.6's shadow, rim and highlight; edge to edge nothing
-    /// separates a card from the list pane, a card after another card draws a hairline along its leading edge, and
-    /// Increase Contrast keeps `cardEdge` in every layout.
+    /// 2.9.12 in Slack's container: above the narrow width and in full screen a card carries its rim in dark and nothing
+    /// in light, but a hairline along its leading edge after another card; edge to edge nothing separates a card from
+    /// the list pane, a card after another card draws the hairline, and Increase Contrast keeps `cardEdge` everywhere.
     @Test func edgeToEdgeCardsSeparateOnlyAtTheThreadSeam() {
         // Arrange
         let placements = [
@@ -109,6 +109,9 @@ struct StateAndMarkTests {
 
         // Act
         let standard = placements.map { $0.separation(in: .dark) }
+        let light = placements.map { $0.separation(in: .light) }
+        let thread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .light)
+        let darkThread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .dark)
         let increased = placements.map { $0.separation(in: .highContrastLight) }
         let card = FloatingCardView(options: .fixed(.standard), frame: CGRect(x: 0, y: 0, width: 200, height: 120))
         card.appearance = NSAppearance(named: .darkAqua)
@@ -116,9 +119,44 @@ struct StateAndMarkTests {
         card.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(standard == [.floating, .floating, .none, .leadingHairline])
+        #expect(standard == [.rim, .rim, .none, .leadingHairline])
+        #expect(light == [.none, .none, .none, .leadingHairline])
+        #expect(thread == .leadingHairline)
+        #expect(darkThread == .rimAfterCard)
         #expect(increased == [.edge, .edge, .edge, .edge])
         #expect(card.appliedSeparation == CardSeparation.none && card.edgeWidth == 0)
+    }
+
+    /// 2.9.12 in dark: the divider between the conversation card and the thread card is one `cardRim`, 1 pt (2 px),
+    /// as Slack's: the conversation card draws its rim along its trailing edge, and the thread card draws none along
+    /// its leading edge, while it keeps its rim along the top.
+    @Test func darkCardsMeetOverOneRim() throws {
+        // Arrange
+        let red = SRGBValue(hex: 0xFF0000)
+        let host = SurfaceHost(colour: SRGBValue(hex: 0x000000), size: CGSize(width: 240, height: 80))
+        host.appearance = NSAppearance(named: .darkAqua)
+        let placements = [
+            CardPlacement(layout: .floating, isTrailingPane: false, follows: .listPane), CardPlacement(layout: .floating, isTrailingPane: true, follows: .card),
+        ]
+        for (index, placement) in placements.enumerated() {
+            let card = FloatingCardView(options: .fixed(.standard), frame: CGRect(x: CGFloat(index) * 120, y: 0, width: 120, height: 80))
+            card.placement = placement
+            card.contentView.addSubview(SurfaceHost(colour: red, size: card.bounds.size))
+            host.addSubview(card)
+            card.layoutSubtreeIfNeeded()
+        }
+
+        // Act
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let divider = (236..<244).map { grid[x: $0, y: 80] }
+
+        // Assert
+        let rim = FabricColor.resolved(.cardRim, in: .dark).over(red)
+        let isRim = divider.map { $0.deltaE(to: rim) < 1.5 }
+        let isRed = divider.map { $0.deltaE(to: red) < 1 }
+        #expect(isRim == [false, false, true, true, false, false, false, false], "\(divider.map { String($0.hex, radix: 16) })")
+        #expect(isRed == [true, true, false, false, true, true, true, true])
+        #expect(grid[x: 300, y: 0].deltaE(to: rim) < 1.5 && grid[x: 300, y: 1].deltaE(to: rim) < 1.5 && grid[x: 300, y: 2].deltaE(to: red) < 1)
     }
 
     /// 2.9.6 and 2.9.12: the card's separation lines draw above whatever the card holds, in a render as on screen: an
@@ -162,6 +200,7 @@ struct StateAndMarkTests {
         let host = SurfaceHost(colour: white, size: CGSize(width: 140, height: 100))
         host.appearance = NSAppearance(named: .aqua)
         let card = FloatingCardView(options: .fixed(DisplayOptions(contrast: .increased)), frame: CGRect(x: 10, y: 10, width: 120, height: 80))
+        card.placement = CardPlacement(layout: .floating, isLeadingPane: true, isTrailingPane: true)
         host.addSubview(card)
         card.layoutSubtreeIfNeeded()
 
