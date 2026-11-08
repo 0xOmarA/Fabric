@@ -576,12 +576,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         case .history(.worldReadable): (type, member, value) = ("m.room.history_visibility", "history_visibility", "world_readable")
         case .enableEncryption: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
         }
-        let content = JSONObject(members: [JSONObject.Member(key: member, value: value)])
-        do {
-            return SetStateCommand(room: room, eventType: try EventType(type), stateKey: StateKey(""), content: content)
-        } catch {
-            throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "\(type) is not a valid state type")))
-        }
+        return try RoomSettingsStates.textCommand(type, member: member, value: value, in: room)
     }
 }
 

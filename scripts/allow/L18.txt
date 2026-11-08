@@ -19,6 +19,4 @@ Sources/FabricPlatformProbe/Probes/ActivationProbe.swift  # platform probe proce
 Sources/FabricPlatformProbe/Recording/ProbeRecorder.swift  # platform probe process (FabricPlatformProbe, a test-only executable the platform suite spawns): it exercises the real window server, notification center, workspace and XPC on the system clock by design, never under a manual clock (ES 1.13)
 Sources/FabricTestDriver/Channel/DriverChannel.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
 Sources/FabricTestDriver/Commands/Deadline.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
-Sources/FabricTestHarness/Support/Eventually.swift  # test harness: the polling helpers themselves; L19 debt removes their callers and then the files
-Sources/FabricTestHarness/Support/WithinDeadline.swift  # test harness: the polling helpers themselves; L19 debt removes their callers and then the files
 Sources/FabricTestTime/ManualClock.swift  # test clock: anchors its instants at one real reading and never waits on it

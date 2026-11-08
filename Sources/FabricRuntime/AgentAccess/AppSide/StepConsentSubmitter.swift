@@ -16,7 +16,7 @@ package import FabricWork
 ///
 /// This file is on `scripts/consent-allowlist.txt`. Its initialiser is module-internal: the app role's
 /// `AccessGrantWriter` (W12.7d) is its only builder, as it is the grant writer's, and no file of `FabricAgentAccess`,
-/// `FabricAgentRole` or `FabricPlatform` names this type (lint AA-L6, BB 1.7 L36).
+/// `FabricAgentRole` or `FabricPlatform` names this type (lint L36, AA-L6).
 ///
 /// ```swift
 /// switch try await writer.stepConsentSubmitter.allow(step, on: account) {

@@ -1,3 +1,4 @@
+package import AppKit
 package import FabricPresentation
 package import FabricTextLayout
 
@@ -12,4 +13,7 @@ package protocol TimelineActionHandling: AnyObject {
     func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey)
     /// Opens a link, pill or disclosure activated in `timeline`.
     func open(_ target: RegionTarget, in timeline: TimelineKey)
+    /// An interaction of a row's reactions, replies bar or reply context on `item` of `timeline`, with the control it
+    /// came from to anchor a popover to (DESIGN.md C49 to C54).
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?)
 }

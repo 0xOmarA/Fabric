@@ -66,7 +66,9 @@ struct AgentBundleGuiReportTests {
         // Act
         let samples = try await BundledAgentScenario.with { context in
             let peer = try await context.scenario.peer("traffic")
-            let room = try await context.scenario.sharedRoom(context.account, with: peer, encryption: .encrypted)
+            let room = try await bundledWithin("the agent's device keys are published and the room is shared", .seconds(120)) {
+                try await context.scenario.sharedRoom(context.account, with: peer, encryption: .encrypted)
+            }
             let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let before = try context.encryptedEventCount()
             var samples: [Int64] = []
@@ -185,4 +187,59 @@ struct AgentFootprint: Sendable {
         return AgentFootprint(
             bytes: footprint, attributedDirtyBytes: attributed, mapsWebRTC: categories.keys.contains { $0.contains("/WebRTC.framework/") })
     }
+}
+
+/// Runs `wait` and returns its value, failing with `HarnessFailure.timedOut` naming `what` once `limit` has passed on
+/// the continuous clock, whether or not `wait` has ended: the hang guard of this suite's event waits on tuwunel (the
+/// device keys `SystemScenario.sharedRoom` waits for). The release report runs its suites outside the runner's
+/// no-progress watchdog (`scripts/test.sh report`) and without a time limit, so a wait with no deadline (an agent that
+/// never uploads its keys) would hang the run instead of failing it. `wait` runs in a task of its own that this never
+/// awaits: a task group would await a child that ignores cancellation past the deadline. At the deadline, or when the
+/// waiting task is cancelled, that task is cancelled and left to end on its own. The helper is this report file's own
+/// (private), so no test that gates can bound a wait with it.
+@discardableResult
+private func bundledWithin<Value: Sendable>(
+    _ what: String, _ limit: Duration, _ wait: @escaping @Sendable () async throws -> Value
+) async throws -> Value {
+    /* The first settlement wins: a later one finds the one-element buffer full and is dropped. */
+    let (settlements, settle) = AsyncStream.makeStream(of: BundledSettlement<Value>.self, bufferingPolicy: .bufferingOldest(1))
+    let work = Task {
+        do {
+            settle.yield(.ended(.success(try await wait())))
+        } catch {
+            settle.yield(.ended(.failure(error)))
+        }
+    }
+    let timer = Task {
+        do {
+            try await ContinuousClock().sleep(for: limit)
+        } catch {
+            /* sleep only throws CancellationError: the wait settled before its deadline */
+            return
+        }
+        settle.yield(.passed)
+    }
+    defer {
+        work.cancel()
+        timer.cancel()
+        settle.finish()
+    }
+    var next = settlements.makeAsyncIterator()
+    switch await next.next() {
+    case .ended(let outcome):
+        return try outcome.get()
+    case .passed:
+        throw HarnessFailure.timedOut(what: what)
+    case nil:
+        /* The stream ends unsettled only when the waiting task is cancelled. */
+        throw HarnessFailure.timedOut(what: "\(what) (cancelled)")
+    }
+}
+
+/// How a bounded wait of this suite settled, whichever came first.
+private enum BundledSettlement<Value: Sendable>: Sendable {
+    /// The wait ended with this outcome.
+    case ended(Result<Value, any Error>)
+    /// The deadline passed first.
+    case passed
 }

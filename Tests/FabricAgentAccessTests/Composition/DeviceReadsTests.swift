@@ -10,7 +10,8 @@ import Foundation
 import Testing
 
 /// `QueryContext.device` (agent access 5.4, 6.0): a body reads this Mac's device preferences by a key conforming to
-/// `AgentReadablePreference`, from the `registry.sqlite` the app wrote, through the context the dispatcher built; a
+/// `AgentReadablePreference` (here FabricRuntime's own conformance of `BackgroundDeliveryPreference`, which
+/// `fixture_device_preference` reads), from the `registry.sqlite` the app wrote, through the context the dispatcher built; a
 /// value written later is the value read next, and preferences that cannot be read are an `internal_fault`.
 @Suite(.scratchDirectory)
 struct DeviceReadsTests {
@@ -50,7 +51,7 @@ struct DeviceReadsTests {
         // Act
         let failure: ToolError?
         do {
-            _ = try await reads.value(DeliveryForTests.self)
+            _ = try await reads.value(BackgroundDeliveryPreference.self)
             failure = nil
         } catch {
             failure = error
@@ -58,14 +59,6 @@ struct DeviceReadsTests {
 
         // Assert
         #expect(failure?.code == "internal_fault")
-    }
-}
-
-/// The test's agent-readable key: background delivery, as W12.7f's `fixture_device_preference` will read it.
-private enum DeliveryForTests: AgentReadablePreference {
-    /// The preference as read.
-    static func reading(from preferences: DevicePreferences) async throws(StoreFailure) -> PreferenceReading {
-        try await preferences.backgroundDelivery()
     }
 }
 
@@ -93,7 +86,7 @@ private enum DeliveryPreferenceRead: QueryTool {
 
     /// The code of the preference the context reads.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        switch try await context.device.value(DeliveryForTests.self) {
+        switch try await context.device.value(BackgroundDeliveryPreference.self) {
         case .known(let preference): Output(code: preference.rawValue)
         case .unrecognized(let code): Output(code: code)
         }

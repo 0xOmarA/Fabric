@@ -15,10 +15,11 @@ internal import os
 struct HostAccessListener: MCPListener {
     /// The listener, created at init so its readiness can be awaited before clients start.
     private let listener: NWListener
-    /// Accepted connections.
-    private let accepted: AsyncStream<NWConnection>
+    /// Accepted connections. A tracked stream, so the server's accept loop parked with no client connecting is idle to
+    /// the host's settle (backbone 3.7) and a rig can settle while an agent-access host listens.
+    private let accepted: TrackedStream<NWConnection>
     /// Producer of `accepted`.
-    private let acceptor: AsyncStream<NWConnection>.Continuation
+    private let acceptor: TrackedStream<NWConnection>.Continuation
     /// Listener state changes.
     private let states: AsyncStream<NWListener.State>
     /// Producer of `states`.
@@ -47,7 +48,9 @@ struct HostAccessListener: MCPListener {
         } catch {
             throw .cannotListen
         }
-        (accepted, acceptor) = AsyncStream.makeStream(of: NWConnection.self)
+        let connections = TrackedStream.makeStream(of: NWConnection.self)
+        accepted = connections.stream
+        acceptor = connections.continuation
         (states, stateQueue) = AsyncStream.makeStream(of: NWListener.State.self)
     }
 
@@ -104,10 +107,10 @@ enum HostAccessFault: Error, Sendable, Equatable {
 /// Turns accepted `NWConnection`s into started `HostConnection`s.
 private actor AcceptedConnections {
     /// The accepted connections.
-    private var iterator: AsyncStream<NWConnection>.Iterator
+    private var iterator: TrackedStream<NWConnection>.Iterator
 
     /// Wraps the accepted stream.
-    init(_ iterator: AsyncStream<NWConnection>.Iterator) {
+    init(_ iterator: TrackedStream<NWConnection>.Iterator) {
         self.iterator = iterator
     }
 
@@ -115,7 +118,7 @@ private actor AcceptedConnections {
     func next() async -> (any MCPConnection)? {
         while true {
             var current = iterator
-            let next = await current.next(isolation: self)
+            let next = await current.next()
             iterator = current
             guard let connection = next else {
                 return nil
@@ -186,7 +189,7 @@ private struct HostConnection: MCPConnection {
 /// Reads one connection's preamble, then its bridge frames.
 private actor PreambleReader {
     /// The link's bytes.
-    private var bytes: AsyncStream<Data>.Iterator
+    private var bytes: TrackedStream<Data>.Iterator
     /// The body cutter.
     private var bodies = FrameBodies()
     /// Bodies cut and not yet decoded.
@@ -240,7 +243,7 @@ private actor PreambleReader {
     private func nextBody() async -> Data? {
         while pending.isEmpty {
             var current = bytes
-            let next = await current.next(isolation: self)
+            let next = await current.next()
             bytes = current
             guard let chunk = next, let cut = try? bodies.consume(chunk) else {
                 return nil

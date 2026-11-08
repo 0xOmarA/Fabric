@@ -33,6 +33,15 @@ extension EdgeText {
     }
 }
 
+/// An optional text whose length a rule bounds when present (`message_person`'s optional `markdown`): an absent value
+/// decodes as `nil` without the rule, a present one is checked as its text.
+extension Optional: SchemaText where Wrapped: SchemaText {
+    /// The present text's length; an absent value is never checked.
+    package var scalarCount: Int {
+        self?.scalarCount ?? 0
+    }
+}
+
 /// A name (a conversation's or the user's): `string` with the length its field states.
 package struct NameText: EdgeText {
     /// The name.

@@ -62,3 +62,4 @@ FabricPlatformChecks                     platform
 FabricCallMediaTests.AiortcMediaCallsTests calls
 FabricCallMediaTests.AiortcNegotiationCallsTests calls
 FabricCoreTests.WrapperCompilerTests     process
+FabricMCPRelayTests.RelayWrapperCompilerTests process

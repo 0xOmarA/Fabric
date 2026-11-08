@@ -142,6 +142,30 @@ struct ResourceTests {
         await world.finish()
     }
 
+    /// `resources/list` pages (7.1): one account-level resource over nine granted accounts lists nine resources, at
+    /// the fixture host's size of 8 a page of eight with a cursor and a page of one without, each account's once.
+    @Test func resourceListingPagesOverManyAccounts() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let grants = try (1...9).map { number in
+            AccessWorld.grant(try UserId("@user\(number):example.org"), key: try AccountKey(String(repeating: String(number), count: 32)), scope: .read)
+        }
+        let standing = AccessWorld.approved(grants)
+        let server = world.server(
+            try Self.catalog(), grants: FixedGrants(standings: ["approved": standing]), facts: try Self.facts(), listPageSize: .fixtureCatalog)
+
+        // Act
+        let first = try await server.listResources(for: AccessWorld.peer(), page: ListPage(cursor: nil))
+        let second = try await server.listResources(for: AccessWorld.peer(), page: ListPage(cursor: first.next))
+
+        // Assert
+        #expect(first.resources.count == 8)
+        #expect(first.next != nil)
+        #expect(second.resources.map { Self.member($0, "uri") } == [.string("fabric://account/%40user9%3Aexample.org/conversations")])
+        #expect(second.next == nil)
+        await world.finish()
+    }
+
     /// Subscriptions before approval (12.2, AA-S2): a feed opened by an unapproved client gets nothing when an event
     /// touches its URI; once approved it gets `tools/list_changed` and `resources/list_changed` and then the update,
     /// without listening again; a URI the grant does not cover never gets one.

@@ -1,12 +1,14 @@
+import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
 
 @testable import FabricTestHarness
 
-/// Tests of the harness's own plumbing: line buffering, polling, template sharing and configuration.
+/// Tests of the harness's own plumbing: line buffering, template sharing and configuration.
 @Suite(.scratchDirectory) struct HarnessSupportTests {
     /// Bytes may arrive split anywhere; only complete lines become visible, in order.
     @Test func lineBufferExposesOnlyCompleteLinesInOrder() {
@@ -27,134 +29,46 @@ import Testing
         #expect(buffer.lines(from: 2) == ["three", "partial"])
     }
 
-    /// `eventuallyFinds` returns the first value the poll produces and keeps polling until then, pausing one interval
-    /// between polls. The polls run on a stepped clock, so the third poll comes after exactly two intervals however
-    /// late a loaded machine wakes the task (on the continuous clock this test once timed out after 12 s under load).
-    @Test func eventuallyFindsReturnsTheValueOnceItAppears() async throws {
-        // Arrange
-        let attempts = Mutex(0)
-        let clock = SteppedClock()
-
-        // Act
-        let value: Int = try await eventuallyFinds(
-            "the third attempt", timeout: .milliseconds(50), interval: .milliseconds(1), clock: clock
-        ) {
-            let attempt = attempts.withLock { count in
-                count += 1
-                return count
-            }
-            return attempt == 3 ? attempt * 10 : nil
-        }
-
-        // Assert
-        #expect(value == 30)
-        #expect(attempts.withLock { $0 } == 3)
-        #expect(clock.slept == .milliseconds(2))
-    }
-
-    /// A condition that never holds fails with the name of what was awaited, after one poll at the start, one after
-    /// each interval and the last at the deadline: eleven polls for a 50 ms timeout polled every 5 ms.
-    @Test func eventuallyFailsWithTheNameOfTheConditionOnTimeout() async {
-        // Arrange
-        let polls = Mutex(0)
-        let clock = SteppedClock()
-        let condition: () async throws -> Bool = {
-            polls.withLock { $0 += 1 }
-            return false
-        }
-
-        // Act
-        let failure = await #expect(throws: HarnessFailure.self) {
-            try await eventually(
-                "the impossible", timeout: .milliseconds(50), interval: .milliseconds(5), clock: clock, condition)
-        }
-
-        // Assert
-        #expect(failure == .timedOut(what: "the impossible"))
-        #expect(polls.withLock { $0 } == 11)
-        #expect(clock.slept == .milliseconds(50))
-    }
-
-    /// A body that ignores cancellation (an engine `outcome()` whose intent never settles) cannot hold a bounded wait
-    /// past its deadline: the wait fails naming what it waited for while the body is still blocked. The deadline
-    /// passes on a stepped clock at once; the body is let go only after the test or, should the wait await the body
-    /// as a task group does, after the 30 s hang guard, which then fails the test instead of hanging the run.
-    @Test func withinDeadlineFailsAtTheDeadlineWhileItsBodyIgnoresCancellation() async {
-        // Arrange
-        let body = StuckBody()
-        let hangGuard = body.letGo(after: .seconds(30))
-
-        // Act
-        let failure = await #expect(throws: HarnessFailure.self) {
-            try await withinDeadline("the stuck outcome", timeout: .milliseconds(50), clock: SteppedClock()) {
-                await body.wait()
-            }
-        }
-        let bodyEndedFirst = body.ended.isRaised
-        hangGuard.cancel()
-        body.letGo()
-
-        // Assert
-        #expect(failure == .timedOut(what: "the stuck outcome"))
-        #expect(!bodyEndedFirst)
-    }
-
-    /// Cancelling the waiting task ends a bounded wait at once, marked as cancelled, even though its body ignores
-    /// cancellation and its deadline is an hour away; the hang guard turns a wait that awaits the body into a failure.
-    @Test func withinDeadlineEndsOnCancellationWhileItsBodyIgnoresIt() async {
-        // Arrange
-        let body = StuckBody()
-        let hangGuard = body.letGo(after: .seconds(30))
-        let waiting = Task {
-            try await withinDeadline("the cancelled outcome", timeout: .seconds(3600)) { await body.wait() }
-        }
-
-        // Act
-        waiting.cancel()
-        let failure = await #expect(throws: HarnessFailure.self) { try await waiting.value }
-        let bodyEndedFirst = body.ended.isRaised
-        hangGuard.cancel()
-        body.letGo()
-
-        // Assert
-        #expect(failure == .timedOut(what: "the cancelled outcome (cancelled)"))
-        #expect(!bodyEndedFirst)
-    }
-
-    /// A body that ends before the deadline gives the wait its value.
-    @Test func withinDeadlineReturnsTheValueOfABodyThatEnds() async throws {
-        // Arrange
-        let body: @Sendable () async -> Int = { 42 }
-
-        // Act
-        let value = try await withinDeadline("the answer", timeout: .seconds(3600), body)
-
-        // Assert
-        #expect(value == 42)
-    }
-
-    /// Callers that ask for the same template while it is being built share one build.
+    /// Callers that ask for the same template while it is being built share one build: the first caller builds and
+    /// is held at a gate inside its build, and the other four park at the store's `harness.template` wait instead of
+    /// building, so once the five callers are quiescent the gate holds one builder and the clock's report lists four
+    /// template waits. Opening the gate gives all five the one folder. Nothing waits on a timer: the callers run as
+    /// tracked tasks of a manual clock that nothing advances.
     @Test func concurrentTemplateRequestsShareOneBuild() async throws {
         // Arrange
         let store = TemplateStore()
         let builds = Mutex(0)
+        let gate = ClockFreeLatch()
+        let time = ManualTimeSource()
         let folder = try TestScratch.newFolder(named: "template-under-test")
 
         // Act
-        let results = await withTaskGroup(of: URL?.self) { group in
-            for _ in 0..<5 {
-                group.addTask {
+        let (held, waiting, buildsWhileHeld, results) = await withTrackedTaskGroup(in: time.activity, of: URL?.self) { group in
+            for caller in 0..<5 {
+                group.addTask("harness.template.caller.\(caller)") {
                     try? await store.template(key: "shared") { () async throws(HarnessFailure) -> URL in
                         builds.withLock { $0 += 1 }
-                        try? await Task.sleep(for: .milliseconds(100))
+                        await gate.pass()
                         return folder
                     }
                 }
             }
-            return await group.reduce(into: [URL?]()) { $0.append($1) }
+            _ = await time.activity.quiescent(waitingOnlyOn: ["harness.template"])
+            let held = gate.heldCount
+            let waiting = time.report.external.filter { $0 == "harness.template" }.count
+            let buildsWhileHeld = builds.withLock { $0 }
+            gate.open()
+            var results: [URL?] = []
+            while let result = await group.next() {
+                results.append(result)
+            }
+            return (held, waiting, buildsWhileHeld, results)
         }
 
         // Assert
+        #expect(held == 1)
+        #expect(waiting == 4)
+        #expect(buildsWhileHeld == 1)
         #expect(results.count == 5)
         #expect(results.allSatisfy { $0 == folder })
         #expect(builds.withLock { $0 } == 1)
