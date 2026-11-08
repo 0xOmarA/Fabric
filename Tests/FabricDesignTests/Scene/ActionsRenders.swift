@@ -10,9 +10,9 @@ import Foundation
 import Testing
 
 /// Message actions, reactions, replies and threads (DESIGN.md 3.9, C49 to C54) rendered over the design corpus through
-/// `DesignScene`: design-review around its thread root with the reaction pills, the replies bar and the rich reply's
-/// context and quote; the hover bar over a hovered message; and the thread card open beside the conversation; each in
-/// light and dark.
+/// `DesignScene`: design-review around its thread root with the reaction pills and the replies bar; the hover bar over a
+/// hovered message; the thread card open beside the conversation; and the live end with the rich reply's context and
+/// quote; each in light and dark.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActionsRenders {
@@ -68,17 +68,26 @@ struct ActionsRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             let threadRows = window.threadCard.timeline.displayed.count
+            await scene.operate("scene.closeThread") {
+                window.closeThread()
+            }
+            await scene.show(room, at: .liveEnd, in: session)
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s8", state: "rich-reply", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
             _ = try DesignAudits.write(outputs, surface: "s9-actions", context: .other, into: folder)
             return ActionsRun(outputs: outputs, threadRows: threadRows)
         }
 
         // Assert
-        #expect(run.value.outputs.count == 6)
+        #expect(run.value.outputs.count == 8)
         #expect(run.value.threadRows >= 5)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             let parts = Set(output.sidecar.views.filter { $0.visibility == .shown }.compactMap(\.part))
-            #expect(parts.contains(.repliesBar) || output.sidecar.render.state == "thread-card", "\(output.sidecar.render)")
+            #expect(parts.contains(.repliesBar) || output.sidecar.render.state != "reactions-and-replies", "\(output.sidecar.render)")
             if output.sidecar.render.state == "hover-bar" {
                 #expect(parts.contains(.hoverBar), "\(output.sidecar.render)")
             }
