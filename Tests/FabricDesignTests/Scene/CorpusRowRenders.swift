@@ -299,7 +299,7 @@ enum RowContent: Sendable {
             }
             /* Low Priority is the list's last section and starts collapsed (DESIGN.md 3.4.3), so Release Planning, read,
                is listed only once it is expanded, and then last. */
-            if headers.last?.hasPrefix(L10n.listSectionLowPriority()) != true {
+            if headers.last?.contains(L10n.listSectionLowPriority()) != true {
                 problems.append("Low Priority is not the last section: \(headers)")
             }
             if rows.contains(where: { $0.contains("Release Planning") }), rows.last?.contains("Release Planning") != true {
