@@ -25,12 +25,8 @@ package final class ThreadCardController: NSViewController {
     package let header = ThreadCardHeader()
     /// The header as the right card's header slot holds it, level with the conversation header (3.3.3).
     package let headerSlot = NSViewController()
-    /// The composer's scroll view.
-    private let composerScroll = NSScrollView()
-    /// The rounded box around the composer, with its placeholder.
-    private let composerBox = ThreadComposerBox()
-    /// The observation of the composer's text, which hides the placeholder while it holds any.
-    private var textObservation: NotificationObservation?
+    /// The thread's message box at the card's foot: the same surface as the conversation's ([C55]), with "Reply…".
+    package let composerSurface = ComposerSurfaceView()
     /// The thread's composer, while a thread is shown.
     package private(set) var composer: ComposerController?
     /// What the card shows.
@@ -51,9 +47,6 @@ package final class ThreadCardController: NSViewController {
     package var newestOwnMessage: (TimelineViewController) -> EditableMessageLookup = { _ in .none }
     /// The relay the timeline sends its actions through.
     private let relay: ThreadActionRelay
-
-    /// The composer area's height: the 48 pt box and its margins.
-    package static let composerHeight: CGFloat = 72
 
     /// A card whose timeline `makeTimeline` builds over the action handler and the typing handler it is given: keys
     /// typed while the card's timeline has focus go to the card's composer, never the conversation's.
@@ -81,12 +74,13 @@ package final class ThreadCardController: NSViewController {
         addChild(timeline)
         container.addSubview(timeline.view)
         headerSlot.view = header
-        composerScroll.hasVerticalScroller = true
-        composerScroll.autohidesScrollers = true
-        composerScroll.borderType = .noBorder
-        composerScroll.drawsBackground = false
-        composerBox.addSubview(composerScroll)
-        container.addSubview(composerBox)
+        composerSurface.replyPreview = { [weak self] event in
+            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+        }
+        composerSurface.heightChanged = { [weak self] in
+            self?.view.needsLayout = true
+        }
+        container.addSubview(composerSurface)
         header.onClose = { [weak self] in
             self?.onClose()
         }
@@ -103,11 +97,15 @@ package final class ThreadCardController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let composerHeight = composer == nil ? 0 : Self.composerHeight
-        composerBox.isHidden = composer == nil
-        composerBox.frame = CGRect(x: 16, y: 12, width: max(bounds.width - 32, 0), height: max(composerHeight - 24, 0))
-        composerScroll.frame = composerBox.bounds.insetBy(dx: 10, dy: 6)
-        timeline.view.frame = CGRect(x: 0, y: composerHeight, width: bounds.width, height: max(bounds.height - composerHeight, 0))
+        composerSurface.isHidden = composer == nil
+        var listBottom: CGFloat = 0
+        if composer != nil {
+            composerSurface.frame.size.width = bounds.width
+            let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
+            composerSurface.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+            listBottom = height + ComposerLayout.listGap
+        }
+        timeline.view.frame = CGRect(x: 0, y: listBottom, width: bounds.width, height: max(bounds.height - listBottom, 0))
     }
 
     /// Shows the thread of `content`: `model` (the thread's timeline) in the card's timeline, with `composer`, which
@@ -124,15 +122,8 @@ package final class ThreadCardController: NSViewController {
         composer.host = relay
         composer.prompts = composerPrompts
         composer.window = hostWindow
-        composer.textView.isVerticallyResizable = true
-        composer.textView.autoresizingMask = [.width]
-        composerScroll.documentView = composer.textView
-        composerBox.showsPlaceholder = composer.textView.string.isEmpty
-        textObservation = NotificationObservation(
-            center: .default, names: [NSText.didChangeNotification], object: composer.textView, delivery: .duringPost
-        ) { [weak self, weak composer] in
-            self?.composerBox.showsPlaceholder = composer?.textView.string.isEmpty ?? true
-        }
+        composerSurface.bind(composer)
+        composerSurface.show(subject: ComposerSubject(name: content.roomName, glyph: content.kind == .channel ? .number : .lock, notEncrypted: false))
         view.setAccessibilityLabel(L10n.threadCardLabel(replies: content.repliesWords))
         view.needsLayout = true
     }
@@ -141,8 +132,7 @@ package final class ThreadCardController: NSViewController {
     package func clear() {
         timeline.threadRoot = nil
         timeline.hide()
-        composerScroll.documentView = nil
-        textObservation = nil
+        composerSurface.bind(nil)
         composer = nil
         content = nil
     }
@@ -242,66 +232,6 @@ nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     case channel
     /// A private room: `lock`.
     case privateRoom
-}
-
-/// The thread composer's box (DESIGN.md C54, Slack's reply field): a rounded field in `cardBackground` with a
-/// `hairline` edge, and the "Reply…" placeholder while the field is empty.
-final class ThreadComposerBox: NSView {
-    /// The placeholder, over the field and never taking its clicks.
-    private let placeholder = PassThroughLabel(labelWithString: L10n.threadCardReplyPlaceholder())
-    /// Whether the placeholder shows.
-    var showsPlaceholder = true {
-        didSet { placeholder.isHidden = !showsPlaceholder }
-    }
-
-    /// An empty box.
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        placeholder.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
-        placeholder.setAccessibilityElement(false)
-        addSubview(placeholder)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The placeholder at the field's first line, above the field.
-    override func layout() {
-        super.layout()
-        if subviews.last !== placeholder {
-            addSubview(placeholder, positioned: .above, relativeTo: nil)
-        }
-        let size = placeholder.fittingSize
-        placeholder.frame = CGRect(x: 14, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-    }
-
-    /// The box's fill and edge.
-    override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        FabricColor.color(.cardBackground).setFill()
-        shape.fill()
-        FabricColor.color(.hairline).setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        placeholder.textColor = FabricColor.color(.placeholder)
-    }
-
-    /// Redraws in the new appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-}
-
-/// A label that lets clicks through to the view under it.
-final class PassThroughLabel: NSTextField {
-    /// Never the target of a click.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
 }
 
 /// The card's view: Escape closes the card when nothing inside answered it.
