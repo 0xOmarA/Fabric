@@ -290,17 +290,11 @@ package final class ProfileBodyView: NSView {
     }
 }
 
-/// The profile panel (DESIGN.md 3.13.3, C30): the card in the right slot that the thread card uses, 400 pt wide, with
-/// a 78 pt header (the 44 pt title row with "Profile" in 17 pt Bold and the close glass circle, the 34 pt context row
-/// naming the conversation, the hard edge) over the scrolling profile body.
-///
-/// ```swift
-/// let panel = ProfilePanelController(content: profile) { command in window.handleDetails(command) }
-/// inspector.show(.profile(user), controller: panel)
-/// ```
-package final class ProfilePanelController: NSViewController {
-    /// What the panel shows.
-    package private(set) var content: ProfileContent
+/// The profile panel's 78 pt header (DESIGN.md 3.13.3): the 44 pt title row with "Profile" in 17 pt Bold (or a
+/// page's title) and the close button in its 28 pt glass circle, the 34 pt context row naming the conversation the
+/// panel belongs to, and the hard edge at its foot, level with the conversation header's. It fills the right card's
+/// header slot.
+package final class ProfilePanelHeaderView: NSView {
     /// The title.
     package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
     /// The close button inside its glass circle.
@@ -311,32 +305,15 @@ package final class ProfilePanelController: NSViewController {
     private let contextGlyph = NSImageView()
     /// The context row's words.
     package let contextLabel = detailsLabel("", font: DetailsType.meta)
-    /// The hard edge under the header.
+    /// The hard edge.
     private let edge = CALayer()
-    /// The scroll view of the body.
-    package let scrollView = NSScrollView()
-    /// The body.
-    package let body: ProfileBodyView
-    /// What the panel's controls ask.
-    private let command: @MainActor (DetailsCommand) -> Void
+    /// What close does.
+    var onClose: (@MainActor () -> Void)?
 
-    /// A panel of `content` whose controls send `command`.
-    package init(content: ProfileContent, command: @escaping @MainActor (DetailsCommand) -> Void) {
-        self.content = content
-        self.command = command
-        body = ProfileBodyView(content: content, inset: DetailsMetrics.panelInset, command: command)
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header and the scrolling body.
-    override package func loadView() {
-        let container = ProfilePanelView(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
-        container.wantsLayer = true
+    /// An empty header.
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: DetailsMetrics.panelHeader))
+        wantsLayer = true
         close.isBordered = false
         close.image = FabricSymbol.image(SymbolUse(.xmark, 12.5, .semibold))
         close.imagePosition = .imageOnly
@@ -345,30 +322,29 @@ package final class ProfilePanelController: NSViewController {
         close.setAccessibilityLabel(L10n.detailsClose())
         close.target = self
         close.action = #selector(closeClicked(_:))
-        scrollView.documentView = body
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
         closeGlass.cornerRadius = DetailsMetrics.closeSide / 2
         let closeContent = NSView()
         closeContent.addSubview(close)
         closeGlass.contentView = closeContent
-        for view in [scrollView, titleLabel, closeGlass, contextGlyph, contextLabel] {
-            container.addSubview(view)
+        for view in [titleLabel, closeGlass, contextGlyph, contextLabel] {
+            addSubview(view)
         }
-        container.layer?.addSublayer(edge)
-        container.setAccessibilityElement(true)
-        container.setAccessibilityRole(.group)
-        container.setAccessibilityLabel(L10n.detailsProfile())
-        container.onLayout = { [weak self] in self?.layoutParts() }
-        view = container
-        show(content)
+        layer?.addSublayer(edge)
     }
 
-    /// Shows `content`.
-    package func show(_ content: ProfileContent) {
-        self.content = content
-        body.show(content)
-        switch content.context {
+    /// Headers are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Shows the context of `content`.
+    func show(_ context: ProfileContext?) {
+        switch context {
         case .person(let name):
             contextGlyph.image = FabricSymbol.image(SymbolUse(.bubbleLeft, 12))
             contextLabel.stringValue = name
@@ -379,12 +355,12 @@ package final class ProfilePanelController: NSViewController {
             contextGlyph.image = nil
             contextLabel.stringValue = ""
         }
-        viewIfLoaded?.needsLayout = true
+        needsLayout = true
     }
 
-    /// Lays the header and the body out.
-    private func layoutParts() {
-        let bounds = view.bounds
+    /// Lays the rows out and colours them.
+    override package func layout() {
+        super.layout()
         let width = bounds.width
         let titleCentre = DetailsMetrics.panelTitleRow / 2
         titleLabel.sizeToFit()
@@ -396,15 +372,11 @@ package final class ProfilePanelController: NSViewController {
         contextGlyph.frame = CGRect(x: 16, y: contextCentre - 7, width: 14, height: 14)
         contextLabel.sizeToFit()
         contextLabel.frame = CGRect(x: 36, y: contextCentre - contextLabel.frame.height / 2, width: width - 52, height: contextLabel.frame.height)
-        scrollView.frame = CGRect(x: 0, y: DetailsMetrics.panelHeader, width: width, height: max(bounds.height - DetailsMetrics.panelHeader, 0))
-        let bodyWidth = scrollView.contentSize.width
-        body.frame = CGRect(x: 0, y: 0, width: bodyWidth, height: max(body.height(forWidth: bodyWidth), scrollView.contentSize.height))
         let appearance = DesignAppearance(effectiveAppearance)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         edge.frame = CGRect(x: 0, y: DetailsMetrics.panelHeader - 1, width: width, height: 1)
         edge.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
-        view.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
         CATransaction.commit()
         titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
         contextGlyph.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
@@ -412,14 +384,126 @@ package final class ProfilePanelController: NSViewController {
         close.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
     }
 
-    /// The panel's appearance.
-    private var effectiveAppearance: NSAppearance {
-        view.effectiveAppearance
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
     }
 
     /// Close.
     @objc private func closeClicked(_ sender: Any?) {
-        command(.close)
+        onClose?()
+    }
+}
+
+/// The profile panel's header as a controller, for the right card's header slot.
+package final class ProfilePanelHeaderController: NSViewController {
+    /// The header.
+    private let header: ProfilePanelHeaderView
+
+    /// A slot controller of `header`.
+    init(header: ProfilePanelHeaderView) {
+        self.header = header
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The header is the view.
+    override package func loadView() {
+        view = header
+    }
+}
+
+/// The profile panel (DESIGN.md 3.13.3, C30): the card in the right slot that the thread card uses, 400 pt wide, with
+/// its 78 pt header (`ProfilePanelHeaderView`) over the scrolling profile body. In the window the header fills the right
+/// card's header slot (`headerController`) and the panel is the body; alone (`embedsHeader`) the panel draws both.
+///
+/// ```swift
+/// let panel = ProfilePanelController(content: profile, embedsHeader: false) { command in window.handleDetails(command) }
+/// sideCard.slots.fill(.header, with: panel.headerController)
+/// inspector.show(.profile(user), controller: panel)
+/// ```
+package final class ProfilePanelController: NSViewController {
+    /// What the panel shows.
+    package private(set) var content: ProfileContent
+    /// The header.
+    package let header = ProfilePanelHeaderView()
+    /// The header as a controller for the right card's header slot.
+    package private(set) lazy var headerController = ProfilePanelHeaderController(header: header)
+    /// Whether the panel draws its header itself rather than in the right card's header slot.
+    package let embedsHeader: Bool
+    /// The scroll view of the body.
+    package let scrollView = NSScrollView()
+    /// The body.
+    package let body: ProfileBodyView
+    /// What the panel's controls ask.
+    private let command: @MainActor (DetailsCommand) -> Void
+
+    /// A panel of `content`, drawing its header when `embedsHeader`, whose controls send `command`.
+    package init(content: ProfileContent, embedsHeader: Bool = true, command: @escaping @MainActor (DetailsCommand) -> Void) {
+        self.content = content
+        self.embedsHeader = embedsHeader
+        self.command = command
+        body = ProfileBodyView(content: content, inset: DetailsMetrics.panelInset, command: command)
+        super.init(nibName: nil, bundle: nil)
+        header.onClose = { command(.close) }
+        header.show(content.context)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The title, for tests: the header's.
+    package var titleLabel: NSTextField {
+        header.titleLabel
+    }
+
+    /// The header (when embedded) and the scrolling body.
+    override package func loadView() {
+        let container = ProfilePanelView(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
+        container.wantsLayer = true
+        scrollView.documentView = body
+        scrollView.hasVerticalScroller = true
+        scrollView.drawsBackground = false
+        container.addSubview(scrollView)
+        if embedsHeader {
+            container.addSubview(header)
+        }
+        container.setAccessibilityElement(true)
+        container.setAccessibilityRole(.group)
+        container.setAccessibilityLabel(L10n.detailsProfile())
+        container.onLayout = { [weak self] in self?.layoutParts() }
+        view = container
+    }
+
+    /// Shows `content`.
+    package func show(_ content: ProfileContent) {
+        self.content = content
+        body.show(content)
+        header.show(content.context)
+        viewIfLoaded?.needsLayout = true
+    }
+
+    /// Lays the header and the body out.
+    private func layoutParts() {
+        let bounds = view.bounds
+        let top = embedsHeader ? DetailsMetrics.panelHeader : 0
+        if embedsHeader {
+            header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: DetailsMetrics.panelHeader)
+        }
+        scrollView.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
+        let bodyWidth = scrollView.contentSize.width
+        body.frame = CGRect(x: 0, y: 0, width: bodyWidth, height: max(body.height(forWidth: bodyWidth), scrollView.contentSize.height))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: DesignAppearance(view.effectiveAppearance)).color.cgColor
+        CATransaction.commit()
     }
 
     /// Escape closes the panel.

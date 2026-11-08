@@ -171,12 +171,13 @@ extension MainWindowController {
         let name = conversationName(of: room, in: session)
         let content = DetailsPlan.profile(
             of: peer, name: name, facts: facts, conversation: conversation, account: session.capabilities.current)
-        let panel = ProfilePanelController(content: content) { [weak self] command in
+        let panel = ProfilePanelController(content: content, embedsHeader: false) { [weak self] command in
             self?.handleDetails(command, room: room)
         }
         details.panel = panel
         details.room = room
         inspector.show(.profile(peer), controller: panel)
+        sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)
     }
 
@@ -190,10 +191,32 @@ extension MainWindowController {
         details.feed = nil
         if details.panel != nil {
             details.panel = nil
+            sideCard.slots.clear(.header)
             inspector.clear()
             split.showRightCard(false)
         }
         details.room = nil
+    }
+
+    /// The right card takes other content: the profile panel gives up the card's header slot.
+    func yieldProfilePanel() {
+        guard details.panel != nil else {
+            return
+        }
+        details.panel = nil
+        details.room = nil
+        sideCard.slots.clear(.header)
+    }
+
+    /// Another conversation was selected: the details of the one they belong to close (3.13.3).
+    func closeDetailsOfAnotherConversation() {
+        guard let room = details.room, session?.shownRoom != room, details.form != .none else {
+            return
+        }
+        if details.sheet != nil, details.sheet?.content.kind != nil, case .space = details.sheet?.content.kind {
+            return
+        }
+        closeDetails()
     }
 
     /// Does what a control of the details asks.
