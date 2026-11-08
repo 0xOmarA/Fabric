@@ -22,6 +22,9 @@ package final class ReadersSummaryModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The model's listener.
     private let tasks: ModelTasks
+    /// The feed subscription, owned here so it leaves the feed the moment the model goes, not when its listener next
+    /// runs.
+    private let subscription: ChangeSubscription
     /// The summary shown now.
     private var stored = ReadersSummary.noOwnMessage
     /// How many reads the model has applied.
@@ -33,12 +36,13 @@ package final class ReadersSummaryModel: Observable {
     /// `feed`.
     package init(room: RoomId, thread: ThreadSelection, account: UserId, readers: any SnapshotReading, feed: ChangeFeed) {
         tasks = ModelTasks(census: feed.census)
-        let subscription = feed.subscribe([.othersReceipts, .timeline, .membership, .summary])
+        subscription = feed.subscribe([.othersReceipts, .timeline, .membership, .summary])
+        let wakeups = subscription.wakeups
         let reading = ReadersRead(room: room, thread: thread, account: account, readers: readers)
         tasks.spawn { [weak self] in
             self?.apply(await reading.current())
-            for await _ in subscription.wakeups {
-                _ = subscription.drain()
+            for await _ in wakeups {
+                _ = self?.subscription.drain()
                 self?.apply(await reading.current())
             }
         }
@@ -169,7 +173,7 @@ nonisolated private struct ReadersRead: Sendable {
     let readers: any SnapshotReading
 
     /// The current summary; nothing when the store cannot be read now.
-    func current() async -> ReadersSummary {
+    @concurrent func current() async -> ReadersSummary {
         let room = room
         let thread = thread
         let account = account

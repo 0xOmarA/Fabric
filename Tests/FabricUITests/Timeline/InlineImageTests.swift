@@ -221,7 +221,10 @@ struct InlineImageTests {
         let store = try await ListsStore.make()
         try await store.join(room, name: "Emotes", members: [ListsStore.alice])
         try await store.sync((0..<80).map { index in
-            ListsMessage("$e\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: Self.emoteContent(index), at: 1_700_000_100_000 + Int64(index))
+            // Ten minutes apart, so each message starts a run of its own (DESIGN C40) and the room is several screens tall.
+            ListsMessage(
+                "$e\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: Self.emoteContent(index),
+                at: 1_700_000_100_000 + Int64(index) * 600_000)
         })
         let source = RecordingInlineImages(delivering: nil)
         let inline = TimelineInlineImages(source: source, scale: 2)

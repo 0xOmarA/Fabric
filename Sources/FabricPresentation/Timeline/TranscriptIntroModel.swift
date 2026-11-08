@@ -68,18 +68,21 @@ package final class TranscriptIntroModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The model's listener.
     private let tasks: ModelTasks
+    /// The feed subscription, owned here so it leaves the feed the moment the model goes.
+    private let subscription: ChangeSubscription
     /// The facts shown now.
     private var stored = TranscriptIntroState.unknown
 
     /// The intro of `room`, its title in `locale`, read through `reader` and woken by `feed`.
     package init(room: RoomId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed) {
         tasks = ModelTasks(census: feed.census)
-        let subscription = feed.subscribe([.summary])
+        subscription = feed.subscribe([.summary])
+        let wakeups = subscription.wakeups
         let reading = IntroRead(room: room, locale: locale, reader: reader)
         tasks.spawn { [weak self] in
             self?.apply(await reading.current())
-            for await _ in subscription.wakeups {
-                _ = subscription.drain()
+            for await _ in wakeups {
+                _ = self?.subscription.drain()
                 self?.apply(await reading.current())
             }
         }
@@ -112,7 +115,7 @@ nonisolated private struct IntroRead: Sendable {
     let reader: any SnapshotReading
 
     /// The current facts; unknown when the store cannot be read now.
-    func current() async -> TranscriptIntroState {
+    @concurrent func current() async -> TranscriptIntroState {
         let room = room
         let locale = locale
         do {

@@ -4,6 +4,7 @@ internal import FabricCore
 internal import FabricE2EE
 internal import FabricProtocol
 package import FabricPresentation
+internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 
@@ -474,13 +475,29 @@ nonisolated package enum TimelineRowLines {
         }
         var drawing = RowDrawing()
         let text = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
-        let font = RowLineStyle.summary.font
-        let textWidth = ceil(measure(text, font: font)) + 1
-        let pill = NSRect(x: (width - textWidth) / 2 - 12, y: (height - 24) / 2, width: textWidth + 24, height: 24)
-        drawing.marks.append(RowMark(frame: pill, shape: .rounded(radius: 12, fill: .tileFill, edge: nil)))
-        drawing.lines.append(
-            RowLine(text: text, frame: NSRect(x: pill.minX + 12, y: pill.minY + (24 - 18) / 2 + 1, width: textWidth, height: 18), style: .summary))
+        let pill = gapPill(for: text, width: width, height: height)
+        drawing.marks.append(RowMark(frame: pill, shape: .rounded(radius: pill.height / 2, fill: .tileFill, edge: nil)))
+        if !gapOffersLoading(gap, context: context) {
+            drawing.lines.append(
+                RowLine(text: text, frame: NSRect(x: pill.minX + 12, y: pill.minY + (24 - 18) / 2 + 1, width: pill.width - 24, height: 18), style: .summary))
+        }
         return drawing
+    }
+
+    /// The gap row's centred 24 pt pill around `text` in a row of `width` and `height`; while the gap offers loading,
+    /// the row's button sits on it and shows the words.
+    package static func gapPill(for text: String, width: CGFloat, height: CGFloat) -> NSRect {
+        let textWidth = ceil(measure(text, font: RowLineStyle.summary.font)) + 1
+        return NSRect(x: ((width - textWidth) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: textWidth + 24, height: 24)
+    }
+
+    /// Whether the gap offers to load its history: neither loading, nor offline, nor unavailable.
+    package static func gapOffersLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
+        switch (context.activity(of: gap.gap), context.freshness, gap.fill) {
+        case (.loading(let loading), _, _) where loading == gap.gap: false
+        case (_, .offline, _), (_, _, .unavailable): false
+        default: true
+        }
     }
 
     /// A day divider: a hairline across the card at the band's centre and, on it, the day's pill with its chevron.

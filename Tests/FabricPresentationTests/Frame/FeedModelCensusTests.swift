@@ -66,9 +66,10 @@ struct FeedModelCensusTests {
         await store.release()
     }
 
-    /// A timeline over a feed counted in a census counts four model tasks there once its rows and its room capabilities
-    /// are shown: its own echo and freshness listeners, its rows query's listener and its capabilities query's. Once the
-    /// model is gone, every one returns and the count is back at zero.
+    /// A timeline over a feed counted in a census counts six model tasks there once its rows and its room capabilities
+    /// are shown: its own echo and freshness listeners, its rows query's listener and its capabilities query's, and the
+    /// listeners of its status line's readers and of its conversation intro (DESIGN C48, 3.8.1). Once the model is
+    /// gone, every one returns and the count is back at zero.
     @Test func timelineModelCountsItsOwnTasksBesidesItsQueriesInTheFeedCensus() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -88,7 +89,7 @@ struct FeedModelCensusTests {
         let end = await tasks.untilLive(atMost: 0)
 
         // Assert
-        #expect(running == 4)
+        #expect(running == 6)
         #expect(end == .reached)
         #expect(tasks.current == 0)
         await store.release()

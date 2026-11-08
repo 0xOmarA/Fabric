@@ -103,7 +103,7 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The gap row's button title, when it shows one.
     package var gapButtonTitle: String? {
-        gapButton.isHidden ? nil : gapButton.accessibilityLabel()
+        gapButton.isHidden ? nil : gapButton.title
     }
 
     /// The marks drawn (tests read them back).
@@ -188,7 +188,10 @@ package final class TimelineRowView: NSTableRowView {
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: CGSize(width: CGFloat(box.width), height: CGFloat(box.height)))
         }
-        gapButton.frame = bounds
+        if case .gap(let gap) = item.content {
+            let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
+            gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
+        }
         spinner.frame = NSRect(x: (width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)
         let barSize = hoverBar.fittingSize
         hoverBar.frame = NSRect(x: width - barSize.width - 16, y: 2, width: barSize.width, height: barSize.height)
@@ -364,19 +367,17 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         let context = configuration.context
-        let activity = context.activity(of: gap.gap)
-        switch (activity, context.freshness, gap.fill) {
-        case (.loading(let loading), _, _) where loading == gap.gap:
+        spinner.stopAnimation(nil)
+        guard TimelineRowLines.gapOffersLoading(gap, context: context) else {
             gapButton.isHidden = true
-            spinner.stopAnimation(nil)
-        case (_, .offline, _), (_, _, .unavailable):
-            gapButton.isHidden = true
-            spinner.stopAnimation(nil)
-        default:
-            gapButton.isHidden = false
-            gapButton.setAccessibilityLabel(TimelineText.gapSummary(gap, activity: activity, freshness: context.freshness))
-            spinner.stopAnimation(nil)
+            return
         }
+        let title = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        gapButton.attributedTitle = NSAttributedString(
+            string: title, attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+        gapButton.isHidden = false
     }
 
     /// The pill target naming the account's user on another person's message, which draws amber (DESIGN C41).
