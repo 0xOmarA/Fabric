@@ -85,7 +85,8 @@ package final class CreateRoomSheetController: FormSheetController {
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: CreateRoomState?
-    /// Closes the sheet's window (the window's owner), or nil to close it directly.
+    /// Closes the sheet's window when it is cancelled (the window's owner, which also closes it once the room is
+    /// created and shown), or nil to close it directly.
     private let close: (() -> Void)?
 
     /// The sheet over `model`, opened in `context`, closed by `close` (nil: it closes its own window).
@@ -183,7 +184,10 @@ package final class CreateRoomSheetController: FormSheetController {
                 showStep(3)
             }
         case .created:
-            closeSheet()
+            /* An owner closes the sheet itself once it shows the new room; without one the sheet closes its window. */
+            if close == nil {
+                hostWindow?.close()
+            }
         }
     }
 
