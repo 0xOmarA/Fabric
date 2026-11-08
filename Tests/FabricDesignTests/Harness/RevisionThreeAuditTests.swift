@@ -441,7 +441,7 @@ struct GeometryPartsFixture {
         let rail = Double(FabricMetric[.railWidth])
         let header = Double(FabricMetric[.headerHeight])
         let listWidth = p.listWidth.upperBound + o
-        let card = DesignRect(x: 400, y: 48, width: 1440 - 8 - 400, height: 900 - 8 - 48)
+        let card = DesignRect(x: 400, y: 48, width: 1440 - 4 - 400, height: 900 - 4 - 48)
         let barY = 400 - p.hoverBarRise + o
         let composerHeight = p.composerRows[0] + o
         let views = [

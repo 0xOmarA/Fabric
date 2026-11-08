@@ -65,7 +65,8 @@ struct FieldTests {
                 let expected = painter.paneColour(at: point, paneTop: pane.minY, paneHeight: pane.height)
                 worst = max(worst, Double(grid.colour(atPoint: point).deltaE(to: expected)))
             }
-            let corner = CGPoint(x: pane.minX + 1, y: pane.minY + 1)
+            // Half a point in from the pane's corner, well outside its 6 pt arc (whose 45 degree point lies 1.76 pt in).
+            let corner = CGPoint(x: pane.minX + 0.5, y: pane.minY + 0.5)
             outside.append(Double(grid.colour(atPoint: corner).deltaE(to: painter.colour(at: corner))))
         }
 

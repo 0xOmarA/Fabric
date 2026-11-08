@@ -58,7 +58,7 @@ package enum SymbolAudit {
         "pin", "pin.fill", "pin.slash", "play.fill", "plus", "qrcode", "qrcode.viewfinder",
         "rectangle.on.rectangle", "rectangle.portrait.and.arrow.right", "server.rack", "shield.slash", "sidebar.left",
         "sportscourt", "square.3.layers.3d", "square.and.arrow.down", "square.and.arrow.up", "square.and.pencil", "square.grid.2x2", "star",
-        "star.fill", "star.slash", "strikethrough", "tag", "text.bubble", "text.bubble.fill", "text.quote",
+        "star.fill", "star.slash", "strikethrough", "tag", "text.bubble", "text.quote",
         "textformat", "trash", "underline", "video", "video.fill", "video.slash.fill", "wifi.slash", "xmark",
         "xmark.circle.fill", "xmark.shield",
     ]

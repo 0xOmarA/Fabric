@@ -97,9 +97,9 @@ struct StateAndMarkTests {
         #expect(store.secondary.map { !($0 is TintedPushButton) } == true)
     }
 
-    /// 2.9.12: floating cards and full screen separate by 2.9.6's shadow, rim and highlight; edge to edge nothing
-    /// separates a card from the list pane, a card after another card draws a hairline along its leading edge, and
-    /// Increase Contrast keeps `cardEdge` in every layout.
+    /// 2.9.12 in Slack's container: above the narrow width and in full screen a card carries its rim in dark and nothing
+    /// in light, but a hairline along its leading edge after another card; edge to edge nothing separates a card from
+    /// the list pane, a card after another card draws the hairline, and Increase Contrast keeps `cardEdge` everywhere.
     @Test func edgeToEdgeCardsSeparateOnlyAtTheThreadSeam() {
         // Arrange
         let placements = [
@@ -109,6 +109,8 @@ struct StateAndMarkTests {
 
         // Act
         let standard = placements.map { $0.separation(in: .dark) }
+        let light = placements.map { $0.separation(in: .light) }
+        let thread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .light)
         let increased = placements.map { $0.separation(in: .highContrastLight) }
         let card = FloatingCardView(options: .fixed(.standard), frame: CGRect(x: 0, y: 0, width: 200, height: 120))
         card.appearance = NSAppearance(named: .darkAqua)
@@ -116,7 +118,9 @@ struct StateAndMarkTests {
         card.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(standard == [.floating, .floating, .none, .leadingHairline])
+        #expect(standard == [.rim, .rim, .none, .leadingHairline])
+        #expect(light == [.none, .none, .none, .leadingHairline])
+        #expect(thread == .leadingHairline)
         #expect(increased == [.edge, .edge, .edge, .edge])
         #expect(card.appliedSeparation == CardSeparation.none && card.edgeWidth == 0)
     }
@@ -162,6 +166,7 @@ struct StateAndMarkTests {
         let host = SurfaceHost(colour: white, size: CGSize(width: 140, height: 100))
         host.appearance = NSAppearance(named: .aqua)
         let card = FloatingCardView(options: .fixed(DisplayOptions(contrast: .increased)), frame: CGRect(x: 10, y: 10, width: 120, height: 80))
+        card.placement = CardPlacement(layout: .floating, isLeadingPane: true, isTrailingPane: true)
         host.addSubview(card)
         card.layoutSubtreeIfNeeded()
 

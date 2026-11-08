@@ -629,15 +629,14 @@ extension MainWindowController: MenuBarFacts {
         showProfile(session.surface.account.userId, of: session.surface.key)
     }
 
-    /// Shows the account's presence on the rail's own avatar and follows the Show When I'm Online choice (3.3.4). A guest
-    /// receives no presence and shows none.
+    /// Shows the account's presence on the rail's own avatar and follows the Show When I'm Online choice (3.3.4), which
+    /// the session reads once the first frame is drawn. A guest receives no presence and shows none.
     private func followOwnPresence(of session: AccountSession) {
         guard session.capabilities.current.tokenAccess != .guest else {
             shell.rail.showOwnPresence(nil)
             return
         }
-        let setting = session.settings.presence
-        setting.changed = { [weak self, weak session] in
+        session.ownPresenceChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
             }
@@ -650,7 +649,7 @@ extension MainWindowController: MenuBarFacts {
     static func ownPresence(of session: AccountSession) -> PresenceMark? {
         let me = session.surface.account.userId
         let said = session.surface.ephemeral.snapshot().presence[me]?.state.map(PresenceState.init(wireValue:))
-        return ownPresence(showOnline: session.settings.presence.showOnline, said: said)
+        return ownPresence(showOnline: session.showOnline, said: said)
     }
 
     /// The own avatar's presence mark: what the server last `said` of the account, or online while it said nothing (the

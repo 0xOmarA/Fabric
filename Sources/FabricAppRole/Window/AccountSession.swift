@@ -106,6 +106,9 @@ package final class AccountSession {
     package private(set) var ownName: UserText?
     /// Called after `ownName` was read.
     package var ownNameChanged: () -> Void = {}
+    /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
+    /// watches it (after the first frame).
+    package var ownPresenceChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
@@ -277,8 +280,16 @@ package final class AccountSession {
         health.start()
         serverNotices.start()
         receiptChoice.start()
-        _ = settings.presence
+        settings.presence.changed = { [weak self] in
+            self?.ownPresenceChanged()
+        }
         readOwnName()
+    }
+
+    /// The Show When I'm Online choice as last read; not read before the session watches it, so nothing of it is read
+    /// before the first frame.
+    package var showOnline: OnlineVisibility {
+        watching ? settings.presence.showOnline : .notRead
     }
 
     /// Reads the display name the user's own stored member events state.

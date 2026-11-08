@@ -3727,10 +3727,10 @@ Title row, leading to trailing, vertically centred on y 22:
 
   | Tab | Symbol (selected) | After the label | When shown |
   |-----|-------------------|-----------------|------------|
-  | Messages | `text.bubble` (`text.bubble.fill`) | | always |
+  | Messages | `message` (`message.fill`) | | always |
   | Threads | `bubble.left.and.text.bubble.right` (`.fill`) | the 6 pt tab dot [C29], 4 pt after, while a thread has unread replies | joined and held conversations |
   | Pins | `pin` (`pin.fill`) | the count of displayable pins in 13 pt Medium `metaText`, 4 pt after; none while zero or resolving | joined and held conversations |
-  | Files | `photo.on.rectangle` (`.fill`) | | joined and held conversations |
+  | Files | `square.3.layers.3d` | | joined and held conversations |
 
   Unselected tabs draw symbol and label in `metaText`, and in `bodyText` on hover. The selected tab draws them in
   `bodyText` with the filled symbol and a 2 pt `tabUnderline` underline (radius 1) under symbol and label, sitting on
@@ -9059,10 +9059,10 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 
 | Tab | Symbol | On the label | Replaces the message list with | Specified in |
 |-----|--------|--------------|--------------------------------|--------------|
-| Messages | `text.bubble` | | the message list and the composer | [S8], [S11] |
+| Messages | `message` | | the message list and the composer | [S8], [S11] |
 | Threads | `bubble.left.and.text.bubble.right` | a 6 pt `accent` dot while a thread has unread replies | the room's threads list (`threads_list.yaml`) | [S9] |
 | Pins | `pin` | the count of displayable pins in 13 pt Medium `metaText`; none while zero or still resolving | pinned messages | 3.13.7 |
-| Files | `photo.on.rectangle` | | photos, videos and documents | 3.13.8 |
+| Files | `square.3.layers.3d` | | photos, videos and documents | 3.13.8 |
 
 - A joined or held conversation shows all four: received content is always shown (3.0), and a tab never appears late,
   so the row never moves. Pins gains its count with the first displayable pin. A preview or an invite shows Messages
