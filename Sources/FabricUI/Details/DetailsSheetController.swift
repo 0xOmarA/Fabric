@@ -212,7 +212,7 @@ package final class DetailsSheetController: NSViewController {
         for page in pages {
             page.body.frame = body
         }
-        (view as? DetailsSheetView)?.tinted = pages.isEmpty
+        (view as? DetailsSheetView)?.tinted = pages.isEmpty && selectedTab != .members
         let cardWidth = width - 2 * DetailsMetrics.sideInset
         var y = DetailsMetrics.bodyTop
         for (index, card) in aboutCards.enumerated() {
@@ -299,8 +299,8 @@ final class DetailsSheetView: NSView {
     var onLayout: (@MainActor () -> Void)?
     /// The body's tint over the card colour.
     private let tint = CALayer()
-    /// Whether the body's ground is tinted: the tabs' cards stand on it; a page's body sits on the card colour, as a
-    /// profile does.
+    /// Whether the body's ground is tinted: the About and Settings tabs' cards stand on it; the Members table and a
+    /// page's body sit on the card colour, as Slack's members list and a profile do.
     var tinted = true {
         didSet {
             if tinted != oldValue {
