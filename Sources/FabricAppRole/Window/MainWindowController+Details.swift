@@ -155,6 +155,14 @@ extension MainWindowController {
         return FormHosting.roomSettings(model)
     }
 
+    /// The name the details show for `room`: the list's title for it, or its ID until the list has it.
+    func detailsName(of room: RoomId, in session: AccountSession) -> String {
+        guard let item = session.list.displayed.first(where: { $0.id == room }) else {
+            return room.rawValue
+        }
+        return RoomListText.title(item.title, locale: parts.locale)
+    }
+
     /// The other person of a one-to-one conversation: a direct conversation of the user and exactly one other member.
     private func directPeer(of room: RoomId, in session: AccountSession) -> UserId? {
         let me = session.surface.account.userId
@@ -210,7 +218,7 @@ extension MainWindowController {
         let isGroup = session.list.displayed.first(where: { $0.id == room })?.directness == .direct
         let photo = facts.avatar.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .crop)] }
         return DetailsPlan.sheet(
-            name: conversationName(of: room, in: session), room: room, facts: facts, access: headerFacts?.access ?? .restricted,
+            name: detailsName(of: room, in: session), room: room, facts: facts, access: headerFacts?.access ?? .restricted,
             account: session.capabilities.current, isGroup: isGroup, members: members, settingsForm: settings, photo: photo)
     }
 
@@ -244,7 +252,7 @@ extension MainWindowController {
     /// The panel's content for `facts`, with the person's photo once it arrived.
     private func panelContent(of peer: UserId, in room: RoomId, facts: DetailsRoomFacts, session: AccountSession) -> ProfileContent {
         let photo = facts.peer?.avatar.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
-        return DetailsPlan.profile(of: peer, name: conversationName(of: room, in: session), facts: facts, account: session.capabilities.current, photo: photo)
+        return DetailsPlan.profile(of: peer, name: detailsName(of: room, in: session), facts: facts, account: session.capabilities.current, photo: photo)
     }
 
     /// The open details' facts changed (a commit: the favourite, the notification level, the room's power or name): the

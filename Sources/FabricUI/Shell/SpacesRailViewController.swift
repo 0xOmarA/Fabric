@@ -24,7 +24,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// The locale titles are formatted in.
     private let locale: Locale
     /// Where a chosen filter goes.
-    private let choose: (RoomListFilter) -> Void
+    package var choose: (RoomListFilter) -> Void
     /// The scroll view with no scroller.
     private let scrollView = NSScrollView()
     /// The tiles' flipped document view.
@@ -35,6 +35,12 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package private(set) var displayed: [SpaceRailItem] = []
     /// The chosen space, if one is the list's scope.
     package private(set) var chosen: RoomId?
+    /// Whether the tiles take clicks: false while the window's account is locked (3.3.4).
+    package var isEnabled = true {
+        didSet {
+            tiles.forEach { $0.isEnabled = isEnabled }
+        }
+    }
     /// Called after the shown spaces changed (the rail's hairline follows whether there are any).
     package var spacesChanged: (Bool) -> Void = { _ in }
     /// The spaces the last application brought, waiting for the frame.
@@ -96,6 +102,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
 
     /// Clicks the tile of `space`, as a person would: chooses it, or shows every conversation when it was chosen.
     package func click(_ space: RoomId) {
+        guard isEnabled else {
+            return
+        }
         if chosen == space {
             mark(nil)
             choose(.all)
@@ -138,6 +147,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
             tile.isChosen = item.id == chosen
             tile.target = self
             tile.action = #selector(tileClicked(_:))
+            tile.isEnabled = isEnabled
             document.addSubview(tile)
             return tile
         }
