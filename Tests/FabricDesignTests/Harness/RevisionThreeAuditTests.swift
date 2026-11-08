@@ -314,10 +314,10 @@ struct GeometryFixture {
             Self.view(13, 12, "NSTableRowView", .tableRow, DesignRect(x: 340, y: 200, width: 1092, height: 60), row: .unselected),
             Self.view(14, 13, "FabricUI.AvatarView", nil, DesignRect(x: 360 + o, y: 204, width: 36 - o, height: 36)),
             Self.view(
-                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: 408 + o, y: 204, width: 600, height: 18),
+                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: 404 + o, y: 204, width: 600, height: 18),
                 text: SidecarTextRun(
                     text: "Pushed the padding fix.", font: ".AppleSystemUIFont", size: 14, weight: 0, ink: .context, colourRole: nil,
-                    frame: DesignRect(x: 408 + o, y: 204, width: 160, height: 18))),
+                    frame: DesignRect(x: 404 + o, y: 204, width: 160, height: 18))),
         ]
         return RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
     }
@@ -467,23 +467,23 @@ struct GeometryPartsFixture {
             Self.view(15, 14, .conversationHeader, nil, DesignRect(x: 900, y: 48, width: 300, height: header)),
             Self.view(16, 15, nil, .headerHairline, DesignRect(x: 900, y: 48 + header - 1, width: 300, height: 1)),
             Self.view(17, 0, nil, .searchResults, DesignRect(x: 900, y: 500, width: p.searchResultsWidth.upperBound + o, height: 300)),
-            Self.view(18, 11, nil, .messageText, DesignRect(x: 468, y: 300, width: p.readableMeasure + o, height: 18)),
+            Self.view(18, 11, nil, .messageText, DesignRect(x: 464, y: 300, width: p.readableMeasure + o, height: 18)),
             Self.view(19, 11, .tableRow, nil, DesignRect(x: card.x, y: 400, width: card.width, height: 40)),
             Self.view(
                 20, 11, nil, .hoverBar, DesignRect(x: card.maxX - p.hoverBarInset - o - 200, y: barY, width: 200, height: p.hoverBar + o)),
             Self.view(21, 20, nil, .hoverCell, DesignRect(x: card.maxX - 200, y: barY + 2.5, width: p.hoverCell, height: p.hoverCell + o)),
-            Self.view(22, 11, nil, .reactionPill, DesignRect(x: 468, y: 460, width: 40, height: p.reactionPill + o)),
-            Self.view(23, 11, nil, .reactionPill, DesignRect(x: 508 + p.reactionGap + o, y: 460, width: 40, height: p.reactionPill + o)),
-            Self.view(24, 11, nil, .repliesBar, DesignRect(x: 468, y: 500, width: 300, height: p.repliesBar + o)),
+            Self.view(22, 11, nil, .reactionPill, DesignRect(x: 464, y: 460, width: 40, height: p.reactionPill + o)),
+            Self.view(23, 11, nil, .reactionPill, DesignRect(x: 504 + p.reactionGap + o, y: 460, width: 40, height: p.reactionPill + o)),
+            Self.view(24, 11, nil, .repliesBar, DesignRect(x: 464, y: 500, width: 300, height: p.repliesBar + o)),
             Self.view(25, 11, nil, .dateDivider, DesignRect(x: card.x, y: 540, width: card.width, height: p.dateDivider + o)),
-            Self.view(26, 11, nil, .newLine, DesignRect(x: 468, y: 580, width: 600, height: p.newLine + o)),
+            Self.view(26, 11, nil, .newLine, DesignRect(x: 464, y: 580, width: 600, height: p.newLine + o)),
             Self.view(
                 27, 11, nil, .composer,
                 DesignRect(
                     x: card.x + p.composerSideInset + o, y: card.maxY - p.composerBottom - o - composerHeight, width: card.width - 2 * p.composerSideInset,
                     height: composerHeight)),
             Self.view(28, 27, nil, .composerSend, DesignRect(x: 1300, y: 800, width: p.composerSend + o, height: p.composerSend)),
-            Self.view(29, 11, nil, .typingStrip, DesignRect(x: 468, y: 760, width: 300, height: p.typingStrip + o)),
+            Self.view(29, 11, nil, .typingStrip, DesignRect(x: 464, y: 760, width: 300, height: p.typingStrip + o)),
         ]
         return RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
     }

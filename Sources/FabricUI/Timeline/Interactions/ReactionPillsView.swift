@@ -218,6 +218,8 @@ final class AddReactionPill: NSButton {
         image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 16))
         toolTip = L10n.actionsAddReaction()
         setAccessibilityLabel(L10n.actionsAddReaction())
+        // The image-only cell is an element of its own, which would read no name now that the pill shows at rest.
+        cell?.setAccessibilityLabel(L10n.actionsAddReaction())
         wantsLayer = true
     }
 
