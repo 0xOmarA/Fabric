@@ -82,6 +82,9 @@ package final class AccountSession {
     package let receiptChoice: AccountReceiptChoice
     /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
     package let serverNotices: AccountServerNotices
+    /// Whether the account's server searches: once it answered a search as not searching, every later search of the
+    /// account offers no server search until Fabric relaunches (DESIGN.md 3.6.4).
+    package let serverSearchSupport = ServerSearchSupport()
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
@@ -113,6 +116,9 @@ package final class AccountSession {
     private var undeliveredWatch: UndeliveredScrollWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
+    /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
+    /// restored); a search result shown beside the results is never kept.
+    package private(set) var keptSelection: RoomId?
     /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
     /// lifetime listener (`followServerFacts()`) never returns, so a caller can wait for every answer of the bar to have
     /// ended (`standingActionsSettled()`), whichever way it ended.
@@ -438,7 +444,12 @@ package final class AccountSession {
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
-    /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection.
+    /// Whether `show` shows a search result beside the results (3.6.5): the list pane's selected row and the selection
+    /// kept for the next launch stay as they were, since only Return makes the result the window's conversation.
+    package var showsPreview = false
+
+    /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection (unless
+    /// it `showsPreview`).
     ///
     /// The composer belongs to `thread`: in a thread's view (View › Threads, a thread notification) everything typed goes
     /// into that thread (R077). It writes as the account's user, whom its `m.mentions` never name (R009), and a thread
@@ -471,17 +482,29 @@ package final class AccountSession {
             services.focus.register(composer.textView, as: .mainComposer(room), in: window)
             services.focus.register(services.timeline.table, as: .timeline(room), in: window)
         }
-        selectRow(of: room)
+        let preview = showsPreview
+        if !preview {
+            selectRow(of: room)
+        }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
         services.visited(HistoryEntry(account: surface.key, room: room))
         readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
+        // A result shown beside the search results is no choice of the user's: the next launch opens on the conversation
+        // the user chose last, never on a preview.
+        let kept: RoomId? = preview ? nil : room
+        if let kept {
+            keptSelection = kept
+        }
         tasks.spawn {
             await composer.restoreDraft()
+            guard let kept else {
+                return
+            }
             do {
-                try await selection.select(room, of: account)
+                try await selection.select(kept, of: account)
             } catch {
                 Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
             }

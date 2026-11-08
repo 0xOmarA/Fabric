@@ -1,0 +1,459 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+@testable import FabricSearch
+import FabricUI
+import Foundation
+import Synchronization
+import Testing
+
+/// The search surfaces' AppKit parts (DESIGN.md 3.6, C63, C64): the toolbar field's scope, placeholder and typed rows,
+/// the results card's controls, and a message card's chip, label and body.
+@MainActor
+struct SearchSurfaceTests {
+    /// The room of the tests.
+    static let room = try! RoomId("!design:example.org")
+
+    /// A hit of `text` in the room.
+    static func hit(_ event: String, _ text: String, kind: SearchHitKind = .message) -> SearchHit {
+        SearchHit(event: try! EventId(event), room: room, key: SearchDocKey(rawValue: 1 << 20), text: UserText(text), kind: kind, emphasis: .queryTerms)
+    }
+
+    /// A field in a window, with its controller.
+    static func field() -> (SearchFieldController, NSWindow) {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        window.contentView = host
+        let field = NSSearchField(frame: NSRect(x: 200, y: 460, width: 325, height: 28))
+        host.addSubview(field)
+        let controller = SearchFieldController(field: field)
+        controller.attach(to: window, host: host)
+        return (controller, window)
+    }
+
+    /// Types `text` into the field as the field editor reports a change.
+    static func type(_ text: String, into controller: SearchFieldController) {
+        controller.field.stringValue = text
+        controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: controller.field))
+    }
+
+    /// The search item is the toolbar's centred item, and the window's search controller drives that item's field.
+    @Test func searchFieldIsTheToolbarsCentredItem() {
+        // Arrange
+        let toolbar = MainToolbar()
+
+        // Act
+        let controller = SearchFieldController(field: toolbar.search.searchField)
+
+        // Assert
+        #expect(toolbar.toolbar.centeredItemIdentifiers == [MainToolbar.search])
+        #expect(controller.field === toolbar.search.searchField)
+        #expect(toolbar.search.searchField.delegate === controller)
+    }
+
+    /// The placeholder names the account's server, or its full user ID when another signed-in account shares the
+    /// server.
+    @Test func windowTitleAndSearchPlaceholderNameTheAccount() {
+        // Arrange
+        let (controller, window) = Self.field()
+
+        // Act
+        controller.name(server: "example.org", user: nil)
+        let alone = controller.field.placeholderString
+        controller.name(server: "example.org", user: "@noor:example.org")
+        let shared = controller.field.placeholderString
+        window.close()
+
+        // Assert
+        #expect(alone == "Search all of \u{2068}example.org\u{2069}")
+        #expect(shared == "Search \u{2068}@noor:example.org\u{2069}")
+    }
+
+    /// Find in Conversation scopes the field: the placeholder and the trailing label name the conversation, the panel
+    /// lists the query row alone, Return submits the query in that conversation, and clearing the text ends the scope.
+    @Test func findInConversationScopesTheField() {
+        // Arrange
+        let (controller, window) = Self.field()
+        controller.name(server: "example.org", user: nil)
+        var submitted: [(String, SearchScopeChoice)] = []
+        controller.onSubmit = { submitted.append(($0, $1)) }
+
+        // Act
+        controller.scope(to: Self.room, name: SearchScopeName(name: "design-review", glyph: .number))
+        let placeholder = controller.field.placeholderString
+        Self.type("glass", into: controller)
+        let content = controller.content
+        let label = controller.scopeLabel.stringValue
+        controller.act(on: 0)
+        Self.type("", into: controller)
+        let cleared = (controller.scope, controller.field.placeholderString)
+        window.close()
+
+        // Assert
+        #expect(placeholder == "Search in \u{2068}#design-review\u{2069}")
+        #expect(content == .typing([.query("glass")]))
+        #expect(label == "in \u{2068}#design-review\u{2069}")
+        #expect(submitted.map(\.0) == ["glass"])
+        #expect(submitted.map(\.1) == [.conversation(Self.room)])
+        #expect(cleared.0 == .everywhere)
+        #expect(cleared.1 == "Search all of \u{2068}example.org\u{2069}")
+    }
+
+    /// The text of `string` with each attachment written as "[lock]".
+    static func drawn(_ string: NSAttributedString?) -> String {
+        guard let string, let attributed = try? AttributedString(string, including: \.appKit) else {
+            return ""
+        }
+        return attributed.runs.map { run in run.appKit.attachment == nil ? String(attributed[run.range].characters) : "[lock]" }.joined()
+    }
+
+    /// A private room is never written with "#" in search, as the sidebar and the composer name it: the scoped field's
+    /// placeholder and trailing label, the results' scope segment and a thread's context line each draw the padlock
+    /// straight before "Design Review"; a public room keeps "#design-review".
+    @Test func privateRoomScopeAndThreadDrawThePadlockNotNumber() {
+        // Arrange
+        let (controller, window) = Self.field()
+        controller.name(server: "example.org", user: nil)
+        let header = SearchResultsHeaderView()
+        let sender = SearchSender(user: try! UserId("@ben:example.org"), name: "Ben Ortiz")
+        let thread = SearchMessageCard(
+            hit: Self.hit("$t", "Q3 plans"), context: .thread(roomName: "Design Review", mark: .privateRoom), sender: sender, time: "9:52 AM",
+            onServer: false, marks: [])
+
+        // Act
+        controller.scope(to: Self.room, name: SearchScopeName(name: "Design Review", glyph: .lock))
+        let placeholder = Self.drawn(controller.field.placeholderAttributedString)
+        Self.type("glass", into: controller)
+        let label = Self.drawn(controller.scopeLabel.attributedStringValue)
+        header.showScope(conversation: SearchScopeName(name: "Design Review", glyph: .lock), scoped: true)
+        let segment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1)?.accessibilityDescription)
+        header.showScope(conversation: SearchScopeName(name: "design-review", glyph: .number), scoped: true)
+        let publicSegment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1))
+        let context = Self.drawn(SearchMessageCardView(card: thread).context.attributedStringValue)
+        window.close()
+
+        // Assert
+        #expect(placeholder == "Search in \u{2068}[lock]Design Review\u{2069}")
+        #expect(label == "in \u{2068}[lock]Design Review\u{2069}")
+        #expect(segment.0 == "")
+        #expect(segment.1 == "In \u{2068}Design Review\u{2069}")
+        #expect(publicSegment.0 == "In \u{2068}#design-review\u{2069}")
+        #expect(publicSegment.1 == nil)
+        #expect(context == "Thread in \u{2068}[lock]Design Review\u{2069}")
+        #expect(SearchWords.context(.thread(roomName: "design-review", mark: .publicRoom)) == "Thread in \u{2068}#design-review\u{2069}")
+    }
+
+    /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
+    /// dropped, so the panel lists the newest text's matches only, after the query row.
+    @Test func conversationSuggestionsFollowEachKeystroke() async {
+        // Arrange
+        let (controller, window) = Self.field()
+        let describer = GatedDescriber()
+        controller.describer = describer
+        let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        let general = SearchConversation(
+            room: try! RoomId("!general:example.org"), name: "general", mark: .publicRoom, line: .members(9), membership: .joined, encrypted: false)
+
+        // Act
+        Self.type("g", into: controller)
+        Self.type("gl", into: controller)
+        await describer.waitForAsked(2)
+        await describer.answer("gl", with: [glass])
+        await describer.answer("g", with: [general, glass])
+        await controller.settled()
+        let requests = controller.matchRequests
+        let content = controller.content
+        window.close()
+
+        // Assert
+        #expect(requests == ["g", "gl"])
+        #expect(content == .typing([.query("gl"), .conversation(glass)]))
+    }
+
+    /// ↓ moves the selection, Return acts on the selected row (a conversation opens and the field clears), Escape
+    /// clears the field and reports it.
+    @Test func arrowsReturnAndEscapeReachThePanelThroughTheField() async {
+        // Arrange
+        let (controller, window) = Self.field()
+        let describer = GatedDescriber()
+        controller.describer = describer
+        let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        var opened: [RoomId] = []
+        var escaped = 0
+        controller.onOpenConversation = { opened.append($0) }
+        controller.onEscape = { escaped += 1 }
+        Self.type("glass", into: controller)
+        await describer.waitForAsked(1)
+        await describer.answer("glass", with: [glass])
+        await controller.settled()
+        let editor = NSTextView()
+
+        // Act
+        let first = controller.suggestions.selection
+        let moved = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
+        let second = controller.suggestions.selection
+        _ = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        let afterReturn = controller.field.stringValue
+        controller.describer = nil
+        Self.type("again", into: controller)
+        _ = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        let afterEscape = (controller.field.stringValue, controller.content)
+        await controller.settled()
+        window.close()
+
+        // Assert
+        #expect(first == 0)
+        #expect(moved)
+        #expect(second == 1)
+        #expect(opened == [Self.room])
+        #expect(afterReturn == "")
+        #expect(afterEscape.0 == "")
+        #expect(afterEscape.1 == .hidden)
+        #expect(escaped == 1)
+    }
+
+    /// The results card holds no filter beyond the scope control and the four tabs: no chips, pop-ups or sort menu.
+    @Test func searchHasNoFilterChips() {
+        // Arrange
+        let header = SearchResultsHeaderView()
+
+        // Act
+        header.layoutSubtreeIfNeeded()
+        let controls = Self.controls(in: header)
+
+        // Assert
+        #expect(controls.filter { $0 is NSSegmentedControl }.count == 1)
+        #expect(controls.filter { $0 is NSPopUpButton || $0 is NSComboBox }.isEmpty)
+        #expect(header.tabs.map { $0.accessibilityLabel() } == ["All 0", "Messages 0", "Conversations 0", "Files 0"])
+        #expect(controls.count == 1 + 4)
+    }
+
+    /// A hit only the server found shows the "On Server" chip and ends its VoiceOver label with "on server"; a local hit
+    /// shows neither.
+    @Test func serverOnlyHitShowsOnServerInMetaAndVoiceOver() {
+        // Arrange
+        let context = SearchCardContext.room(name: "design-review", mark: .privateRoom)
+        let sender = SearchSender(user: try! UserId("@ben:example.org"), name: "Ben Ortiz")
+        let server = SearchMessageCard(hit: Self.hit("$s", "Q3 plans"), context: context, sender: sender, time: "9:52 AM", onServer: true, marks: ["plans"])
+        let local = SearchMessageCard(hit: Self.hit("$l", "Q3 plans"), context: context, sender: sender, time: "9:52 AM", onServer: false, marks: ["plans"])
+
+        // Act
+        let serverView = SearchMessageCardView(card: server)
+        let localView = SearchMessageCardView(card: local)
+
+        // Assert
+        #expect(!serverView.chip.isHidden)
+        #expect(localView.chip.isHidden)
+        #expect(serverView.accessibilityLabel() == "design-review, Ben Ortiz, 9:52 AM, Q3 plans, on server")
+        #expect(localView.accessibilityLabel() == "design-review, Ben Ortiz, 9:52 AM, Q3 plans")
+    }
+
+    /// A message card is a 10 pt card inset 14 pt from the list's sides; its body stops at four lines; its matched words
+    /// are Semibold; its context line names the room, a thread's room or the person.
+    @Test func messageResultsAreMessageCards() {
+        // Arrange
+        let long = Array(repeating: "glass board review notes", count: 40).joined(separator: " ")
+        let card = SearchMessageCard(
+            hit: Self.hit("$a", "Keep regular glass"), context: .room(name: "glass-experiments", mark: .publicRoom),
+            sender: SearchSender(user: nil, name: "Noor Haddad"), time: "8:50 AM", onServer: false, marks: ["glass"])
+        let view = SearchMessageCardView(card: card)
+        view.frame = NSRect(x: 0, y: 0, width: 532, height: SearchRowMetrics.height(of: .message(card), width: 532))
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let body = SearchMessageCardView.body(of: card)
+        let matched = Self.font(of: body, at: 13)
+        let plain = Self.font(of: body, at: 0)
+
+        // Assert
+        #expect(view.surface.frame.minX == 14)
+        #expect(view.surface.frame.width == view.bounds.width - 28, "\(view.surface.frame) in \(view.bounds)")
+        #expect(view.surface.layer?.cornerRadius == 10)
+        #expect(SearchRowMetrics.bodyLineCount(long, width: 400) == 4)
+        #expect(SearchRowMetrics.bodyLineCount("short", width: 400) == 1)
+        #expect((matched.map { NSFontManager.shared.weight(of: $0) } ?? 0) > 5)
+        #expect((plain.map { NSFontManager.shared.weight(of: $0) } ?? 9) <= 5)
+        #expect(SearchWords.context(.room(name: "design-review", mark: .privateRoom)) == "design-review")
+        #expect(SearchWords.context(.thread(roomName: "design-review", mark: .publicRoom)) == "Thread in \u{2068}#design-review\u{2069}")
+        #expect(SearchWords.context(.direct(person: "Ava Chen")) == "Ava Chen")
+        #expect(SearchWords.contextSymbol(.thread(roomName: "design-review", mark: .publicRoom)) == .textBubble)
+        #expect(SearchWords.contextSymbol(.direct(person: "Ava Chen")) == .bubbleLeft)
+    }
+
+    /// A name or topic change the server found reads as the change, in the system row's italic meta type.
+    @Test func roomNameChangeResultRendersAsSystemLine() {
+        // Arrange
+        let name = SearchMessageCard(
+            hit: Self.hit("$n", "Budget 2027", kind: .roomNameChange), context: .room(name: "budget", mark: .publicRoom),
+            sender: SearchSender(user: nil, name: "Alice"), time: "", onServer: true, marks: [])
+        let topic = SearchMessageCard(
+            hit: Self.hit("$t", "Q3 planning", kind: .roomTopicChange), context: .room(name: "budget", mark: .publicRoom),
+            sender: SearchSender(user: nil, name: "Alice"), time: "", onServer: true, marks: [])
+
+        // Act
+        let nameBody = SearchMessageCardView.body(of: name)
+        let topicBody = SearchMessageCardView.body(of: topic)
+        let font = Self.font(of: nameBody, at: 0)
+
+        // Assert
+        #expect(nameBody.string == "\u{2068}Alice\u{2069} named the conversation “\u{2068}Budget 2027\u{2069}”")
+        #expect(topicBody.string == "\u{2068}Alice\u{2069} changed the topic to “\u{2068}Q3 planning\u{2069}”")
+        #expect(font?.fontDescriptor.symbolicTraits.contains(.italic) == true)
+    }
+
+    /// The results card is half the content area, clamped to 400 to 600 pt (532 pt in a 1440 pt window's 1108 pt
+    /// content area), beside a chosen result's conversation; as Slack's, the results fill the content area alone until a
+    /// result is chosen, and below 980 pt a chosen result replaces the results.
+    @Test func searchResultsAreMasterDetailAndNarrowWindowsStack() {
+        // Arrange
+        let content: CGFloat = 1_108
+
+        // Act
+        let standard = SearchLayout.cardWidth(contentArea: content)
+        let narrow = SearchLayout.cardWidth(contentArea: 700)
+        let wide = SearchLayout.cardWidth(contentArea: 2_000)
+
+        // Assert
+        #expect(standard == 532)
+        #expect(narrow == 400)
+        #expect(wide == 600)
+        #expect(SearchLayout.arrangement(windowWidth: 1_440, chosen: true) == .beside)
+        #expect(SearchLayout.arrangement(windowWidth: 1_440, chosen: false) == .resultsOnly)
+        #expect(SearchLayout.arrangement(windowWidth: 980, chosen: false) == .resultsOnly)
+        #expect(SearchLayout.arrangement(windowWidth: 960, chosen: false) == .resultsOnly)
+        #expect(SearchLayout.arrangement(windowWidth: 960, chosen: true) == .conversationOnly)
+    }
+
+    /// The results card's title is Slack's "Results for: field notes": the words in Regular, the query in Bold, no quotes.
+    @Test func resultsTitleSetsTheQueryInBold() throws {
+        // Arrange
+        let header = SearchResultsHeaderView()
+
+        // Act
+        header.show(title: SearchWords.title(query: "field notes"), query: "field notes")
+        let title = header.title.attributedStringValue
+        let query = (title.string as NSString).range(of: "field notes")
+
+        // Assert
+        #expect(title.string.hasPrefix("Results for: "))
+        #expect(!title.string.contains("“"))
+        #expect(Self.font(of: title, at: 0)?.fontDescriptor.symbolicTraits.contains(.bold) == false)
+        #expect(Self.font(of: title, at: query.location)?.fontDescriptor.symbolicTraits.contains(.bold) == true)
+    }
+
+    /// The font of `text` at `offset`.
+    static func font(of text: NSAttributedString, at offset: Int) -> NSFont? {
+        text.fontAttributes(in: NSRange(location: offset, length: 1))[.font] as? NSFont
+    }
+
+    /// The controls under `view`, depth first.
+    static func controls(in view: NSView) -> [NSControl] {
+        view.subviews.flatMap { subview -> [NSControl] in
+            (subview as? NSControl).map { [$0] } ?? controls(in: subview)
+        }.filter { !($0 is NSTextField) }
+    }
+}
+
+/// A describer whose conversation answers the test releases one by one, in the order it chooses.
+actor GatedDescriber: SearchResultsDescribing {
+    /// The texts asked for and not answered, with their waits.
+    private var waiting: [String: CheckedContinuation<[SearchConversation], Never>] = [:]
+    /// How many texts were asked for.
+    private var asked = 0
+    /// Waits for a number of asks.
+    private var askWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+
+    /// No listing.
+    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
+        .empty
+    }
+
+    /// Waits for the test's answer for `text`.
+    func conversations(matching text: String) async -> [SearchConversation] {
+        await withCheckedContinuation { continuation in
+            waiting[text] = continuation
+            asked += 1
+            let ready = askWaiters.filter { $0.0 <= asked }
+            askWaiters.removeAll { $0.0 <= asked }
+            ready.forEach { $0.1.resume() }
+        }
+    }
+
+    /// No recents.
+    func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        []
+    }
+
+    /// Returns once `count` texts were asked for.
+    func waitForAsked(_ count: Int) async {
+        guard asked < count else {
+            return
+        }
+        await withCheckedContinuation { askWaiters.append((count, $0)) }
+    }
+
+    /// Answers `text` with `conversations`.
+    func answer(_ text: String, with conversations: [SearchConversation]) {
+        waiting.removeValue(forKey: text)?.resume(returning: conversations)
+    }
+}
+
+/// The main-actor half of the per-keystroke conversation query's budget (3.6.2, BB 6.2): the field asks on each
+/// keystroke from the main actor, and the describer's reads are `@concurrent`, so none of a read runs there.
+@MainActor
+struct SearchSuggestionIsolationTests {
+    /// Three keystrokes ask three times, and every ask ran off the main thread.
+    @Test func suggestionQueryDoesNoMainActorWork() async {
+        // Arrange
+        let (controller, window) = SearchSurfaceTests.field()
+        let describer = ThreadRecordingDescriber()
+        controller.describer = describer
+
+        // Act
+        for text in ["g", "gl", "gla"] {
+            SearchSurfaceTests.type(text, into: controller)
+        }
+        await controller.settled()
+        let asks = describer.asks
+        window.close()
+
+        // Assert
+        #expect(asks.count == 3)
+        #expect(asks.allSatisfy { !$0 })
+    }
+}
+
+/// A describer recording, for each conversation query, whether it ran on the main thread.
+final class ThreadRecordingDescriber: SearchResultsDescribing {
+    /// For each ask, in order, whether it ran on the main thread.
+    private let recorded = Mutex<[Bool]>([])
+
+    /// The asks so far.
+    var asks: [Bool] {
+        recorded.withLock { $0 }
+    }
+
+    /// No listing.
+    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
+        .empty
+    }
+
+    /// Records the thread, matches nothing.
+    func conversations(matching text: String) async -> [SearchConversation] {
+        let main = Self.onMainThread()
+        recorded.withLock { $0.append(main) }
+        return []
+    }
+
+    /// No recents.
+    func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        []
+    }
+
+    /// Whether the calling thread is the main thread (read in a synchronous function, where Foundation allows it).
+    nonisolated static func onMainThread() -> Bool {
+        Thread.isMainThread
+    }
+}

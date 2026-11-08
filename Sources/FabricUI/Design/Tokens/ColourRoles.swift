@@ -67,7 +67,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsNavSelected
     /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
     case prefsNavSelectedText
-    /// 2.6.7; used by C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices (`preferences/005`, `013`, `056`, `057`; `channel-management/006`)
+    /// 2.6.7; used by C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices, the system blue (`preferences/005`, `056` and `channel-management/006` measure #0076FF), as `checkboxOn`
     case prefsChoiceFill
     /// 2.6.7; used by C69 an unchecked checkbox's and an unchosen radio's 1 pt edge
     case prefsChoiceEdge
@@ -77,6 +77,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsDescriptionText
     /// 2.6.7; used by C69 an empty list card's well, Slack's empty-state box (`preferences/057`)
     case prefsEmptyFill
+    /// 2.6.7; used by C67 the checked checkbox of the details, the Settings tab and the profile (`channel-header/043`)
+    case checkboxOn
     /// 2.6.8; used by C40
     case mentionRowTint
     /// 2.6.8; used by C40
@@ -237,11 +239,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
         case .prefsNavSelected: ColourDefinition(.hex(0x1264A3), .hex(0x004E76), .hex(0x0B4F84), .hex(0x0A5F8C))
         case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
-        case .prefsChoiceFill: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x0B6A96))
+        case .prefsChoiceFill: ColourDefinition(.system(.systemBlue), .system(.systemBlue), .system(.systemBlue), .system(.systemBlue))
         case .prefsChoiceEdge: ColourDefinition(.hex(0x767676), .hex(0x848589), .hex(0x4F4F4F), .hex(0xA9AAAE))
         case .prefsChoiceWell: ColourDefinition(.hex(0xFFFFFF), .hex(0x3B3B3D), .hex(0xFFFFFF), .hex(0x3B3B3D))
         case .prefsDescriptionText: ColourDefinition(.hex(0x393839), .hex(0xC4C7CC), .hex(0x1D1A20), .hex(0xE3E4E5))
         case .prefsEmptyFill: ColourDefinition(.hex(0xEAEAEA), .hex(0x2C2F33), .hex(0xE0E0E0), .hex(0x34373B))
+        case .checkboxOn: ColourDefinition(.system(.systemBlue), .system(.systemBlue), .system(.systemBlue), .system(.systemBlue))
         case .mentionRowTint: ColourDefinition(.hex(0xFDF6DE), .hex(0xF2B634, alpha: 0.07), .hex(0xFBEFC6), .hex(0xF2B634, alpha: 0.1))
         case .mentionBar: ColourDefinition(.hex(0xE2B93B), .hex(0xD6A72E), .hex(0xA87B00), .hex(0xF2C15A))
         case .threadRootTint: ColourDefinition(.hex(0x1264A3, alpha: 0.065), .hex(0x1D9BD1, alpha: 0.1), .hex(0x1264A3, alpha: 0.1), .hex(0x1D9BD1, alpha: 0.14))

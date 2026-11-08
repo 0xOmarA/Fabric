@@ -118,15 +118,16 @@ extension MainWindowController: MenuBarFacts {
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
     /// The menu's facts are cleared at once, so no item acts on the conversation shown before with its facts; the header
     /// and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
-    /// lasts only while its conversation is shown: another conversation, none, or another account (whose session
-    /// `show(session:)` starts at the account's scope) puts the search field back on the whole account (3.6.1).
+    /// lasts only while its conversation is shown: another conversation or none puts the search field back on the whole
+    /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
+    /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
         conversationWatch = nil
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         conversation = .none
-        if case .conversation(let scoped, _) = toolbar.searchScope, scoped != session?.shownRoom?.rawValue {
-            toolbar.scopeSearch(.account)
+        if search?.isOpen != true, case .conversation(let scoped) = searchField.scope, scoped != session?.shownRoom {
+            searchField.choose(.everywhere, name: nil)
         }
         guard let session, let room = session.shownRoom else {
             shownFacts = nil
@@ -151,8 +152,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         applyCallSurfaces()
-        toolbar.history(
-            ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
+        refreshNavigation()
         guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
             window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
@@ -282,12 +282,11 @@ extension MainWindowController: MenuBarFacts {
         return others.count >= 3 ? Array(others.prefix(3)) : Array(stored.joinedMembers.prefix(3))
     }
 
-    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its joined members are the
-    /// user and at most one other, who is the person.
+    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its other person is the
+    /// store's sole other joined member, by the rule the details open by (the server's joined count while the member
+    /// list is partly loaded), so the header and the details agree on a one-to-one conversation and a group.
     static func directPeer(of facts: ShownConversationFacts, me: UserId) -> StoredHeaderMember? {
-        guard facts.directness == .direct, let stored = facts.header, stored.joinedMembers.count <= 2,
-            let peer = stored.joinedMembers.first(where: { $0 != me })
-        else {
+        guard facts.directness == .direct, let stored = facts.header, let peer = stored.soleOther, peer != me else {
             return nil
         }
         return stored.profile(of: peer)
@@ -317,8 +316,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// Gives the header, the rail and the toolbar their actions: the header's menu is the Conversation menu's items
     /// ([D54], `headerMenuMatchesTheConversationMenu`), its title opens the details, its facepile their Members tab and its
-    /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus; the toolbar's search
-    /// field searches.
+    /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus. The toolbar's search
+    /// field is the search controller's (`configureSearch(for:)`).
     func configureShell() {
         for button in [header.star, header.bell, header.find] {
             button.target = router
@@ -340,9 +339,6 @@ extension MainWindowController: MenuBarFacts {
         }
         headerImages.delivered = { [weak self] in
             self?.refreshShell()
-        }
-        toolbar.onSearch = { [weak self] text, scope in
-            self?.runSearch(text, scope: scope)
         }
         let rail = shell.rail
         rail.onTab = { [weak self] tab in
@@ -693,14 +689,12 @@ extension MainWindowController: MenuBarFacts {
             self.followListScope()
         }
         followListScope()
-        toolbar.searchPlaceholder(server: Self.searchSubject(of: session.surface.key, among: signedInAccounts) ?? user.server.rawValue)
     }
 
     /// The signed-in accounts changed: the title and the search placeholder name the shown account by the new list.
     func followSignedInAccounts() {
         if let session {
-            let user = session.surface.account.userId
-            toolbar.searchPlaceholder(server: Self.searchSubject(of: session.surface.key, among: signedInAccounts) ?? user.server.rawValue)
+            nameSearchField(for: session)
         }
         refreshShell()
     }
@@ -712,16 +706,6 @@ extension MainWindowController: MenuBarFacts {
             return title
         }
         return "\(title) – \(user.rawValue)"
-    }
-
-    /// What the search placeholder names for `account` (3.19): its server name while it is the only signed-in account on
-    /// that server, its full user ID when another signed-in account shares the server; nil for an account not listed.
-    package static func searchSubject(of account: AccountKey, among accounts: [RegisteredAccount]) -> String? {
-        guard let user = accounts.first(where: { $0.key == account })?.userId else {
-            return nil
-        }
-        let shared = accounts.contains { $0.key != account && $0.userId.server == user.server }
-        return shared ? user.rawValue : user.server.rawValue
     }
 
     /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for

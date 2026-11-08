@@ -1,3 +1,4 @@
+package import FabricAccount
 package import FabricCore
 internal import Foundation
 internal import Synchronization
@@ -59,9 +60,55 @@ nonisolated package final class ConversationPreferences: Sendable {
         persist(kept)
     }
 
+    /// Drops every switch of `room` of `account`: the conversation was forgotten, so nothing of it stays on this Mac.
+    package func forget(_ room: RoomId, account: AccountKey) {
+        let gone = Set(ConversationSwitch.allCases.map { Self.key($0, room: room, account: account) })
+        change { values in
+            for key in gone {
+                values[key] = nil
+            }
+        }
+    }
+
+    /// Keeps the switches of the registry's accounts (`stages`, each account's stage) that are signed in or still
+    /// signing in, and drops every other account's: an account signed out, signing out, retired or removed from the
+    /// registry takes its conversations' switches (whose room IDs name their servers) with it, after its store was wiped.
+    package func keep(stages: [AccountKey: AccountStage]) {
+        let kept = Set(stages.filter { Self.keepsSwitches($0.value) }.map(\.key.rawValue))
+        change { values in
+            values = values.filter { key, _ in Self.account(ofKey: key).map(kept.contains) ?? false }
+        }
+    }
+
+    /// Whether an account at `stage` keeps its conversations' switches.
+    private static func keepsSwitches(_ stage: AccountStage) -> Bool {
+        switch stage {
+        case .active, .softLoggedOut, .creating, .unknown: true
+        case .retired, .loggingOut: false
+        }
+    }
+
+    /// Applies `change` to the values and keeps them, unless it changed nothing.
+    private func change(_ change: (inout [String: Bool]) -> Void) {
+        let kept: [String: Bool]? = values.withLock { values in
+            let before = values
+            change(&values)
+            return values == before ? nil : values
+        }
+        if let kept {
+            persist(kept)
+        }
+    }
+
     /// The key of one switch.
     private static func key(_ setting: ConversationSwitch, room: RoomId, account: AccountKey) -> String {
         "\(setting.rawValue)|\(account.rawValue)|\(room.rawValue)"
+    }
+
+    /// The account part of a switch's key.
+    private static func account(ofKey key: String) -> String? {
+        let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+        return parts.count == 3 ? String(parts[1]) : nil
     }
 }
 

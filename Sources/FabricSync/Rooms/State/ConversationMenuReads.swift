@@ -110,9 +110,14 @@ package enum ConversationMenuReads {
         for user in joined.prefix(StoredHeaderFacts.profiled) {
             profiles.append(try profile(of: user, in: room, facts: facts, store: store))
         }
+        let soleOther = try soleOtherJoined(in: room, besides: user, in: store)
+        if let soleOther, !profiles.contains(where: { $0.user == soleOther }) {
+            profiles.append(try profile(of: soleOther, in: room, facts: facts, store: store))
+        }
         let asked = set.members.count { $0.membership == .knock }
         return StoredHeaderFacts(
-            topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption, profiles: profiles, asked: asked)
+            topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption, profiles: profiles, asked: asked,
+            soleOther: soleOther)
     }
 
     /// The display name and picture `user`'s current member event in `room` states.
@@ -148,6 +153,9 @@ package enum ConversationMenuReads {
         try store.query(JoinedRoomIDsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
     }
 
+    /// The server's joined count of a one-to-one conversation: the person and the user.
+    static let countedWithUser: Int64 = 2
+
     /// The one person joined to `room` besides `user`, where the room's joined members are that person and at most `user`
     /// (DC 9.5's one-to-one conversation). Read through the member index by membership, at most two rows, so a room of
     /// thousands costs what a room of two does.
@@ -155,9 +163,11 @@ package enum ConversationMenuReads {
     /// A complete member list answers alone: the index holds exactly one other joined member. A lazily loaded one holds
     /// only the member events of the timeline's senders, so it may hold one member of a group of five, or none of the
     /// other person of a one-to-one conversation. While it is partial, the server's `m.joined_member_count` decides: it
-    /// must count that one person and `user` where `user` is joined (the person alone where `user` left); the person is
-    /// then the index's one other joined member, or, where the index holds none, the one person `m.heroes` names besides
-    /// `user`. A partial list the server never counted falls back to the index.
+    /// must count that one person and `user`. A count is only ever stored from a joined room's summary, so it counts
+    /// `user` whether or not `user` is still joined: a left room's section carries no summary, and the count of a
+    /// conversation the user left is the one from when they were in it. The person is then the index's one other
+    /// joined member, or, where the index holds none, the one person `m.heroes` names besides `user`. A partial list the
+    /// server never counted falls back to the index.
     package static func soleOtherJoined<Store: UnreadReading & ~Copyable>(in room: RoomId, besides user: UserId, in store: borrowing Store) throws(StoreFailure)
         -> UserId?
     {
@@ -174,8 +184,7 @@ package enum ConversationMenuReads {
         guard let hint = try store.query(PeerHintQuery.ofRoom, nid).first, let joined = hint.joined else {
             return others.first
         }
-        let ownJoined = try store.query(OwnJoinedQuery.ofUser, Parameters(nid, user.rawValue)).first ?? 0
-        guard joined == 1 + ownJoined else {
+        guard joined == Self.countedWithUser else {
             return nil
         }
         if let other = others.first {
@@ -263,6 +272,10 @@ package struct StoredHeaderFacts: Sendable, Equatable {
     package let profiles: [StoredHeaderMember]
     /// The members asking to join (`knock`).
     package let asked: Int
+    /// The other person of a one-to-one conversation, by `ConversationMenuReads.soleOtherJoined`'s rule, the one the
+    /// details open by: the index alone once the member list is complete, the server's joined count while it is
+    /// partial. Nil for a room of more than the user and one other.
+    package let soleOther: UserId?
 
     /// How many joined members' profiles are read.
     package static let profiled = 4
@@ -270,8 +283,9 @@ package struct StoredHeaderFacts: Sendable, Equatable {
     /// Facts as read; the count is the members' unless given.
     package init(
         topic: String?, access: StoredRoomAccess, joinedMembers: [UserId], joinedCount: Int? = nil, encryption: StoredHeaderEncryption,
-        profiles: [StoredHeaderMember] = [], asked: Int = 0
+        profiles: [StoredHeaderMember] = [], asked: Int = 0, soleOther: UserId? = nil
     ) {
+        self.soleOther = soleOther
         self.topic = topic
         self.access = access
         self.joinedMembers = joinedMembers
@@ -457,22 +471,6 @@ private struct PeerHint: Sendable, SQLRowDecodable {
         heroes = try row.optionalBlob(0)
         joined = try row.optionalInt64(1)
     }
-}
-
-/// Whether a user's member row in a room is a join: 1 when it is, 0 when it is not or there is none.
-private enum OwnJoinedQuery: StoreQuery {
-    /// By room and user.
-    case ofUser
-
-    /// The room and the user.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND user_id = ?2 AND membership = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms the store holds as joined.

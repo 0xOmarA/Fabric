@@ -87,7 +87,8 @@ struct SlackReplicaRenders {
     }
 
     /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
-    /// the person's default avatar though they have sent nothing.
+    /// the person's default avatar though they have sent nothing. Slack drew The colleague's default avatar in its
+    /// purple pair (ava_0019); the person's user ID picks the same pair.
     @Test func ownerComposerDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")

@@ -47,8 +47,10 @@ package final class SideCardController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let headerHeight = ConversationHeaderView.height
         let filledHeader = slots.controller(in: .header)
+        // A filled header may ask for its own height (the profile panel's is Slack's pane title row).
+        let asked = filledHeader?.preferredContentSize.height ?? 0
+        let headerHeight = asked > 0 ? asked : ConversationHeaderView.height
         header.isHidden = filledHeader != nil
         let headerFrame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
         if let filledHeader {

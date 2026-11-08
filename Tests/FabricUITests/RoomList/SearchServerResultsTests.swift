@@ -41,7 +41,7 @@ struct SearchServerResultsTests {
         #expect(offer == .enabled)
         #expect(results.displayed.map(\.hit.event) == [try EventId("$new"), try EventId("$old")])
         #expect(results.displayed.map(\.source) == [.local, .server])
-        #expect(results.displayed.last?.detail.hasPrefix("From the server") == true)
+        #expect(results.displayed.last?.detail == "on server")
         #expect(results.serverButton.isHidden)
         #expect(source.requests == 1)
         window.close()

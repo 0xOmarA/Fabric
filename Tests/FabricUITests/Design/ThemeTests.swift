@@ -47,7 +47,7 @@ struct ThemeTests {
     /// colour itself in each (`accent` through `controlAccentColor`, `focusRing` through `accent`).
     @Test func customRolesHaveFourValues() {
         // Arrange
-        let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .callActive, .accent, .focusRing]
+        let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .callActive, .prefsChoiceFill, .checkboxOn, .accent, .focusRing]
         let edges: Set<ColourRole> = [.cardRim, .cardHighlight, .cardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .reactionEdge]
 
         // Act

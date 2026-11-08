@@ -4,9 +4,9 @@ internal import FabricPresentation
 internal import FabricStrings
 
 /// The details sheet's Members tab (DESIGN.md 3.13.5): one view-based `NSTableView`, so thousands of members scroll,
-/// with Add People first, the partial-list line, and the groups under their 28 pt headers. Member rows are 52 pt with
-/// 24 pt side insets: the 36 pt avatar with its presence mark, the name in 14 pt Bold with "(you)" and the seal, the
-/// short presence and status under it, the role trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
+/// with Add People first, the partial-list line, and the groups under their 28 pt headers. Member rows are 60 pt with
+/// 28 pt side insets: the 36 pt avatar, the name in 15 pt Bold with "(you)", the seal and the presence dot after it as
+/// Slack's member list sets them, the status under it, the role trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
 /// role moving before it, as the pointer moves over a row (a tracking area over the visible rows, and again as the list
 /// scrolls under a still pointer). A click or Return on a member sends `.member`. Members' photos come from `avatars`
 /// as their rows appear. A long list is paged: when a row within `pagingMargin` of the last loaded one appears and more
@@ -334,8 +334,8 @@ final class DetailsMemberRowView: NSTableRowView {
     override func drawSelection(in dirtyRect: NSRect) {}
 }
 
-/// The Add People row (3.13.5): a 36 pt `tileFill` tile, radius 8, with `person.crop.circle.badge.plus` 17 pt in
-/// `accent`, then "Add People" in 14 pt Semibold.
+/// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
+/// 8, with Slack's outline person-plus 20 pt wide in `link`, then "Add People" in 15 pt Bold.
 final class DetailsAddPeopleCell: NSView {
     /// The tile.
     private let tile = NSView()
@@ -350,7 +350,7 @@ final class DetailsAddPeopleCell: NSView {
         tile.wantsLayer = true
         tile.layer?.cornerRadius = 8
         tile.layer?.cornerCurve = .continuous
-        glyph.image = FabricSymbol.image(SymbolUse(.personCropCircleBadgePlus, 17))
+        glyph.image = DetailsGlyphs.personPlus()
         addSubview(tile)
         tile.addSubview(glyph)
         addSubview(words)
@@ -370,12 +370,12 @@ final class DetailsAddPeopleCell: NSView {
         super.layout()
         let side = DetailsMetrics.memberAvatar
         tile.frame = CGRect(x: DetailsMetrics.sideInset, y: (bounds.height - side) / 2, width: side, height: side)
-        glyph.frame = tile.bounds.insetBy(dx: 7, dy: 7)
+        glyph.frame = CGRect(x: (side - 20) / 2, y: (side - 18) / 2, width: 20, height: 18)
         words.sizeToFit()
         words.frame = CGRect(x: tile.frame.maxX + 12, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
         let appearance = DesignAppearance(effectiveAppearance)
-        tile.layer?.backgroundColor = FabricColor.resolved(.tileFill, in: appearance).color.cgColor
-        glyph.contentTintColor = FabricColor.resolved(.accent, in: appearance).color
+        tile.layer?.backgroundColor = FabricColor.resolved(.mentionOtherFill, in: appearance).color.cgColor
+        glyph.contentTintColor = FabricColor.resolved(.link, in: appearance).color
         words.textColor = FabricColor.resolved(.nameText, in: appearance).color
     }
 
@@ -434,9 +434,9 @@ final class DetailsLineCell: NSView {
 final class DetailsMemberCell: NSView {
     /// The member.
     let member: DetailsMember
-    /// The avatar with its presence mark.
+    /// The avatar.
     private let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
-    /// The name, "(you)" and the seal.
+    /// The name, "(you)", the seal and the presence.
     private let name = detailsLabel("", font: DetailsType.memberName)
     /// The short presence and the status.
     private let detail = detailsLabel("", font: DetailsType.meta)
@@ -457,7 +457,6 @@ final class DetailsMemberCell: NSView {
         self.openMenu = menu
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
         avatar.show(member.avatar)
-        avatar.mark = member.presence?.mark ?? .none
         detail.stringValue = member.detail ?? ""
         detail.lineBreakMode = .byTruncatingTail
         role.stringValue = member.role ?? ""
@@ -471,7 +470,7 @@ final class DetailsMemberCell: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
         setAccessibilityLabel(
-            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + [member.detail, member.role].compactMap { $0 }).joined(separator: ", "))
+            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
     }
 
     /// Rows are built in code only.
@@ -494,14 +493,13 @@ final class DetailsMemberCell: NSView {
         avatar.show(.photo(image))
     }
 
-    /// The name with "(you)" in `metaText` and the seal in `accent`.
+    /// The name with "(you)" in its own Bold ink, the seal in `accent`, and the presence after them, as Slack's member
+    /// list sets them: an 8 pt `presenceOnline` dot, or a ring for Away.
     private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
-        let string = NSMutableAttributedString(
-            string: member.name, attributes: [.font: DetailsType.memberName, .foregroundColor: FabricColor.resolved(.nameText, in: appearance).color])
+        let ink = FabricColor.resolved(.nameText, in: appearance).color
+        let string = NSMutableAttributedString(string: member.name, attributes: [.font: DetailsType.memberName, .foregroundColor: ink])
         if member.isYou {
-            string.append(
-                NSAttributedString(
-                    string: " \(L10n.detailsYou())", attributes: [.font: DetailsType.row, .foregroundColor: FabricColor.resolved(.metaText, in: appearance).color]))
+            string.append(NSAttributedString(string: " \(L10n.detailsYou())", attributes: [.font: DetailsType.memberName, .foregroundColor: ink]))
         }
         if member.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 13)) {
             let attachment = NSTextAttachment()
@@ -511,7 +509,35 @@ final class DetailsMemberCell: NSView {
             string.append(NSAttributedString(attachment: attachment))
             string.addAttribute(.foregroundColor, value: FabricColor.resolved(.accent, in: appearance).color, range: NSRange(location: string.length - 1, length: 1))
         }
+        if case .presence(let mark)? = member.presence?.mark {
+            let attachment = NSTextAttachment()
+            attachment.image = Self.presenceImage(mark, in: appearance)
+            attachment.bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
+            string.append(NSAttributedString(string: "  ", attributes: [.font: DetailsType.memberName]))
+            string.append(NSAttributedString(attachment: attachment))
+        }
         return string
+    }
+
+    /// Slack's presence after a name: a filled `side` pt circle in `presenceOnline`, or a 1.6 pt `metaText` ring, with
+    /// `leading` pt of clear space before it.
+    static func presenceImage(_ mark: PresenceMark, in appearance: DesignAppearance, side: CGFloat = 8, leading: CGFloat = 0) -> NSImage {
+        let online = FabricColor.resolved(.presenceOnline, in: appearance).color
+        let away = FabricColor.resolved(.metaText, in: appearance).color
+        return NSImage(size: CGSize(width: leading + side, height: side), flipped: false) { _ in
+            let rect = CGRect(x: leading, y: 0, width: side, height: side)
+            switch mark {
+            case .online:
+                online.setFill()
+                NSBezierPath(ovalIn: rect).fill()
+            case .away:
+                away.setStroke()
+                let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 0.8, dy: 0.8))
+                ring.lineWidth = 1.6
+                ring.stroke()
+            }
+            return true
+        }
     }
 
     /// The avatar at the 24 pt inset, the name over the detail 12 pt after it, the role trailing (before the ⋯ while

@@ -30,8 +30,19 @@ package final class WindowDetails {
     package internal(set) var feed: DetailsMembersFeed?
     /// The profile panel, while open.
     package internal(set) var panel: ProfilePanelController?
+    /// The person whose page the panel shows, when a user link or a profile card's View Profile opened it rather than
+    /// a one-to-one conversation's details.
+    var panelPerson: PanelPerson?
+    /// The profile card a click on a person opened, while it is open.
+    package internal(set) var card: ProfileCardController?
+    /// The popover holding the card on screen.
+    var cardPopover: NSPopover?
+    /// The card's photo subscription, with the source to release it to.
+    var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
+    /// The account session the open details belong to: another account may hold a conversation of the same ID.
+    weak var owner: AccountSession?
     /// The conversation whose details are being read before they open, if any.
     package internal(set) var opening: RoomId?
     /// The facts the open details show, as last read.
@@ -50,6 +61,8 @@ package final class WindowDetails {
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
     package internal(set) var addable: [DetailsConversationEntry] = []
+    /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
+    var presenceWatch: EphemeralWatch?
     /// The full-resolution photos of the panel and the person page.
     var profilePhotos: ProfilePhotoImages?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
@@ -226,6 +239,7 @@ extension MainWindowController {
     /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab).
     private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: NSViewController?, tab: DetailsTab, session: AccountSession) {
         details.room = room
+        details.owner = session
         details.facts = facts
         let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
         let sheet = DetailsSheetController(content: content, tab: tab, settings: settings) {
@@ -248,6 +262,8 @@ extension MainWindowController {
                 sheet.show(self.sheetContent(of: room, facts: facts, members: rows, settings: sheet.settings != nil, in: session))
             }
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+            feed.presence = Self.memberPresence(in: session)
+            details.presenceWatch = EphemeralWatch(session: session) { [weak feed] in feed?.presenceChanged() }
             details.feed = feed
         }
         requestRoomPhoto(facts, in: session)
@@ -292,6 +308,7 @@ extension MainWindowController {
     /// Opens the profile panel of `peer` for the one-to-one conversation `room` in the right card slot.
     private func openProfilePanel(of peer: UserId, in room: RoomId, facts: DetailsRoomFacts, session: AccountSession) {
         details.room = room
+        details.owner = session
         details.facts = facts
         let panel = ProfilePanelController(content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false) {
             [weak self] command in
@@ -335,7 +352,7 @@ extension MainWindowController {
     /// The window's call facts changed (a call rang, started or ended; the connection or the user's power moved): the
     /// open profile panel's call split button takes the header's new state.
     func refreshProfileCall() {
-        guard let session, let room = details.room, let panel = details.panel, let facts = details.facts,
+        guard let session, let room = details.room, let panel = details.panel, let facts = details.facts, details.panelPerson == nil,
             let peer = Self.directPeer(of: facts), panel.content.call != profileCall(of: room, in: session)
         else {
             return
@@ -363,8 +380,13 @@ extension MainWindowController {
         details.encryptionPage?.show(DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current))
     }
 
-    /// Draws the open sheet or panel again from the facts last read: after a commit, a photo, or a switch turned here.
+    /// Draws the open sheet or panel again from the facts last read: after a commit, a photo, or a switch turned here. A
+    /// person page in the panel needs no conversation, since it shows none.
     func redrawDetails(in session: AccountSession) {
+        if let panel = details.panel, let person = details.panelPerson {
+            panel.show(personPanelContent(of: person.user, name: person.name, in: session))
+            return
+        }
         guard let room = details.room, let facts = details.facts else {
             return
         }
@@ -391,14 +413,16 @@ extension MainWindowController {
         requestPhoto(DetailsPhotoKey(uri: uri, size: .full), from: photos, pixels: DetailsMetrics.photoMaximum)
     }
 
-    /// Subscribes to `key`'s image at `side` points from `source`; each delivery is kept and shown in the details open.
+    /// Subscribes to `key`'s image at `side` points from `source`; each delivery is kept and shown in the details open,
+    /// while the details it was asked for stay open (a person page in the panel may belong to no conversation).
     private func requestPhoto(_ key: DetailsPhotoKey, from source: any RoomAvatarImages, pixels side: CGFloat) {
-        guard let room = details.room, details.requested.insert(key).inserted else {
+        guard details.form != .none, details.requested.insert(key).inserted else {
             return
         }
+        let ticket = details.ticket
         let pixels = Int((side * (window?.backingScaleFactor ?? 2)).rounded(.up))
         let token = source.subscribe(key.uri, pixels: pixels) { [weak self] image in
-            guard let self, self.details.room == room else {
+            guard let self, self.details.ticket == ticket else {
                 return
             }
             self.details.images[key] = image
@@ -443,7 +467,10 @@ extension MainWindowController {
 
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
     private func endDetails() {
+        details.presenceWatch = nil
         details.room = nil
+        details.panelPerson = nil
+        details.owner = nil
         details.facts = nil
         details.watch = nil
         details.personPage = nil
@@ -469,9 +496,17 @@ extension MainWindowController {
         endDetails()
     }
 
-    /// Another conversation was selected: the details of the one they belong to close (3.13.3).
+    /// Another conversation was selected: the details of the one they belong to close (3.13.3). Another account's
+    /// details close whatever it shows, though it shows a conversation of the same ID (both accounts in one room).
     func closeDetailsOfAnotherConversation() {
-        guard let room = details.room, session?.shownRoom != room, details.form != .none else {
+        guard details.form != .none else {
+            return
+        }
+        if details.owner !== session {
+            closeDetails()
+            return
+        }
+        guard let room = details.room, session?.shownRoom != room else {
             return
         }
         if details.sheet != nil, details.sheet?.content.kind != nil, case .space = details.sheet?.content.kind {
@@ -822,11 +857,21 @@ package enum DetailsPlan {
         let about =
             facts.isSpace
             ? spaceCards(name: name, room: room, facts: facts, account: account, photo: photo)
-            : groupCards(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, switches: switches)
+            : groupCards(
+                name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, switches: switches, nameGlyph: Self.nameGlyph(of: kind))
         return DetailsSheetContent(
             title: name, kind: kind, notEncrypted: !facts.isSpace && facts.encryption == .unencrypted, star: star,
             notifications: notifies ? (level?.level ?? .defaultLevel(.everyMessage)) : nil, notificationMenu: notifies ? level?.menu : nil, members: membersTab,
             settings: settingsForm ? settingsTab(facts: facts, account: account) : nil, about: about)
+    }
+
+    /// The glyph Slack sets before a channel's name in its Name row: `#` for a room anyone may join, the padlock
+    /// otherwise; none for a group or a space, which Slack has no form of.
+    static func nameGlyph(of kind: DetailsSheetKind) -> DetailsValueGlyph? {
+        if case .room(let isPublic) = kind {
+            return isPublic ? .number : .lock
+        }
+        return nil
     }
 
     /// The level in effect and the menu of a room in `state` (3.13.4): the default level named after the room's
@@ -879,12 +924,24 @@ package enum DetailsPlan {
         facts.membership == .joined && account.availability(of: .invite) == .offered && facts.capabilities.invite(.notAMember) == .allowed
     }
 
-    /// The About tab of a room or group (3.13.2): identity, encryption, preferences, report, leave.
+    /// The About tab of a room or group (3.13.2), in Slack's channel details order: the name in a card of its own; the
+    /// topic and the address with Leave (or Forget) ending that card, as Slack's topic card ends in Leave channel; then
+    /// the cards Slack has no rows for, as its Files card follows: encryption, preferences, report.
     static func groupCards(
         name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil,
-        switches: DetailsSwitches = .standard
+        switches: DetailsSwitches = .standard, nameGlyph: DetailsValueGlyph? = nil
     ) -> [DetailsCard] {
-        var cards = [DetailsCard(rows: identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo))]
+        let identity = identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, nameGlyph: nameGlyph)
+        var cards = [DetailsCard(rows: Array(identity.prefix(1)))]
+        var about = Array(identity.dropFirst())
+        if joined {
+            about.append(.action(title: L10n.detailsLeave(), symbol: nil, isDestructive: true, command: .leave))
+        } else if facts.membership == .held, account.availability(of: .forget) == .offered {
+            about.append(.action(title: L10n.detailsForget(), symbol: nil, isDestructive: true, command: .forget))
+        }
+        if !about.isEmpty {
+            cards.append(DetailsCard(rows: about))
+        }
         if let encryption = encryptionRow(facts.encryption) {
             cards.append(DetailsCard(rows: [encryption]))
         }
@@ -896,11 +953,6 @@ package enum DetailsPlan {
         cards.append(DetailsCard(rows: preferences))
         if reportsRooms(account) {
             cards.append(DetailsCard(rows: [.action(title: L10n.detailsReportConversation(), symbol: nil, isDestructive: false, command: .reportConversation)]))
-        }
-        if joined {
-            cards.append(DetailsCard(rows: [.action(title: L10n.detailsLeave(), symbol: nil, isDestructive: true, command: .leave)]))
-        } else if facts.membership == .held, account.availability(of: .forget) == .offered {
-            cards.append(DetailsCard(rows: [.action(title: L10n.detailsForget(), symbol: nil, isDestructive: true, command: .forget)]))
         }
         return cards
     }
@@ -931,21 +983,28 @@ package enum DetailsPlan {
 
     /// The identity card's rows: Name (with the room's photo, or its monogram without one), Topic and Address, each under
     /// its gate.
-    static func identityRows(name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil)
-        -> [DetailsRow]
-    {
+    static func identityRows(
+        name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil,
+        nameGlyph: DetailsValueGlyph? = nil
+    ) -> [DetailsRow] {
         let edits = joined && account.availability(of: .changeRoomSettings) == .offered
         let editName = edits && (allowed(facts.capabilities, "m.room.name") || allowed(facts.capabilities, "m.room.avatar"))
         let editTopic = edits && allowed(facts.capabilities, "m.room.topic")
+        // Slack's channel name row has no picture: a room's own picture (m.room.avatar) leads the row only where the
+        // room has one, its monogram standing in while the picture loads.
+        let picture: AvatarContent? = photo.map(AvatarContent.photo) ?? (facts.avatar == nil ? nil : .roomMonogram(roomID: room.rawValue, name: name))
         var rows: [DetailsRow] = [
             .label(
                 DetailsLabelRow(
-                    label: L10n.detailsName(), value: name, avatar: photo.map(AvatarContent.photo) ?? .roomMonogram(roomID: room.rawValue, name: name),
-                    link: editName ? DetailsLink(title: L10n.detailsEdit(), command: .editName) : nil))
+                    label: L10n.detailsName(), value: name, avatar: picture, link: editName ? DetailsLink(title: L10n.detailsEdit(), command: .editName) : nil,
+                    valueGlyph: nameGlyph))
         ]
         if !facts.topic.isEmpty {
             rows.append(
-                .label(DetailsLabelRow(label: L10n.detailsTopic(), value: facts.topic, link: editTopic ? DetailsLink(title: L10n.detailsEdit(), command: .editTopic) : nil)))
+                .label(
+                    DetailsLabelRow(
+                        label: L10n.detailsTopic(), value: facts.topic, link: editTopic ? DetailsLink(title: L10n.detailsEdit(), command: .editTopic) : nil,
+                        linksActive: true)))
         } else if editTopic {
             rows.append(
                 .label(
@@ -1031,20 +1090,25 @@ package enum DetailsPlan {
 
     /// The person rows every profile of another person holds: Verify and Shared Conversations.
     static func personCards(name: String, account: AccountCapabilities) -> [DetailsCard] {
-        var rows: [DetailsRow] = [.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify)]
+        var rows: [DetailsRow] = []
+        if account.availability(of: .verifyOtherDevice) == .offered {
+            rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+        }
         if account.availability(of: .mutualRooms) != .needsFullAccount {
             rows.append(.disclosure(DetailsDisclosureRow(title: L10n.detailsSharedConversations(), command: .sharedConversations)))
         }
-        return [DetailsCard(rows: rows)]
+        return rows.isEmpty ? [] : [DetailsCard(rows: rows)]
     }
 
-    /// The person page of `user` pushed from the Members tab (3.13.3): no conversation rows; Message first; the user's
-    /// own page holds the identity alone.
-    package static func personPage(of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil) -> ProfileContent {
+    /// The person page of `user` (3.13.3), pushed from the Members tab or shown in the profile panel: no conversation
+    /// rows; Message first where `offersMessage`; the user's own page holds the identity alone.
+    package static func personPage(
+        of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true
+    ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user.rawValue), name: name, userID: user.rawValue,
-            isVerified: false, presence: nil, status: nil, localTime: nil, buttons: isOwn ? [] : [.message, .overflow],
+            isVerified: false, presence: nil, status: nil, localTime: nil, buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account))
     }
 

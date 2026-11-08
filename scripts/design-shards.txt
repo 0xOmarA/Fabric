@@ -18,7 +18,8 @@ sidebar SidebarRenders
 transcript TranscriptRenders
 composer ComposerRenders
 security SecuritySettingsRenders
-details DetailsRenders
+details DetailsRenders,PeopleReplicaRenders
 calls CallWindowRenders,CallCorpusRenders
+search SearchRenders
 setup SetupWindowRenders,SignInReplicaRenders
 forms FormsRenders,FormsReplicaRenders

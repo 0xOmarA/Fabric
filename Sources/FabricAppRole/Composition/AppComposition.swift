@@ -329,6 +329,9 @@ package final class AppComposition {
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
         }
+        window.signedInUsers = {
+            await process.ownableAccounts().map(\.userId)
+        }
         window.processParts = WindowProcessParts(
             bannerActions: actions, damagedFiles: FileDamagedUIStateAccess(root: process.system.paths.uiStore.deletingLastPathComponent()),
             drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication, devicePreferences: process.preferences,
@@ -577,6 +580,9 @@ package final class AppComposition {
     /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row), and each account's
     /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     private func accountsChanged(_ process: AppProcess) async {
+        if let registered = try? await process.registry.accounts() {
+            parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+        }
         let rows = await process.ownableAccounts()
         let previous = window?.signedInAccounts ?? []
         window?.signedInAccounts = rows
@@ -591,6 +597,7 @@ package final class AppComposition {
             session.calls.signedInAccounts = rows.count
         }
         await followDeparture(from: previous, to: rows, process)
+        window?.accountsChanged()
         window?.settings?.showAccounts()
     }
 

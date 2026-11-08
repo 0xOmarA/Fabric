@@ -174,7 +174,7 @@ struct IncreaseContrastAndPrefsRowTests {
 
     /// C69's checkbox rows: Slack's 13 pt checkbox, rows 26 pt apart, and a help line under a title in 15 pt
     /// `prefsDescriptionText`, as Slack's "Includes external people…" (`preferences/057`); the checked mark fills with
-    /// `prefsChoiceFill`, Slack's magenta, never the system accent.
+    /// `prefsChoiceFill`, Slack's current system blue, never the system accent.
     @Test func checkboxRowsAreSlacksMarksTwentySixPointsApart() throws {
         // Arrange
         let rows = VStack(alignment: .leading, spacing: 0) {
