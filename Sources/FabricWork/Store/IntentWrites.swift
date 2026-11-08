@@ -48,7 +48,7 @@ enum IntentWrites {
             case .awaitsUser:
                 try fail(header, reason: reason, kinds: kinds, in: &txn)
             case .handledByOwner(let discarded):
-                try delete(header, kinds: kinds, in: &txn)
+                try delete(header, kinds: kinds, as: .failure(reason), in: &txn)
                 try discard(discarded, kinds: kinds, in: &txn)
             }
             return .settled(.failed(reason))
@@ -118,12 +118,13 @@ enum IntentWrites {
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
-    /// Deletes a cancelled or dismissed intent and parks its `mustSucceedFirst` dependents (DC 5.1, 12.5); an agent
-    /// command's kept row records how the intent ended, so its status survives the deletion (agent access 6.3).
-    static func delete(_ header: IntentHeader, kinds: IntentKindRegistry, in txn: inout WriteTransaction)
+    /// Deletes a cancelled or dismissed intent, or one whose failure its owner took (`deletion` says which), and parks
+    /// its `mustSucceedFirst` dependents (DC 5.1, 12.5); an agent command's kept row records how the intent ended, so its
+    /// status survives the deletion (agent access 6.3).
+    static func delete(_ header: IntentHeader, kinds: IntentKindRegistry, as deletion: IntentDeletion = .removal, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try AgentCommands.recordEnd(of: header, .removal, in: &txn)
+        try AgentCommands.recordEnd(of: header, deletion, in: &txn)
         try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
         try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)

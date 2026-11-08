@@ -24,7 +24,7 @@ package final class CallDeviceMenu: NSObject {
     /// The menu for the cameras connected now.
     package func makeMenu() -> NSMenu {
         entries = []
-        let menu = NSMenu(title: CallStrings.devices)
+        let menu = NSMenu(title: CallStrings.more)
         menu.autoenablesItems = false
         let heading = NSMenuItem(title: CallStrings.cameraSection, action: nil, keyEquivalent: "")
         heading.isEnabled = false

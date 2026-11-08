@@ -139,6 +139,19 @@ nonisolated package struct RoomActions: Sendable {
         try await depart(room)
     }
 
+    /// Forget Conversation… on a conversation the account is no longer in (`leaving.yaml` `forgetRoom`, DESIGN.md
+    /// 3.13.17): queues `POST /rooms/{roomId}/forget` on the room's lane and returns once the server answered (or the
+    /// calling task is cancelled); a refusal is removed from the lane, since the window says why.
+    package func forget(_ room: RoomId) async throws(CommandSubmitFailure) -> CommandEnd {
+        let receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .forget), lane: .serial(.room(room))))
+        let intent = IntentID(receipt.id)
+        let end = await follower.end(of: intent, shownBy: IntentStateOnly())
+        if case .failed = end {
+            await dismissal.dismiss(intent)
+        }
+        return end
+    }
+
     /// Queues the account's leave of `room` and follows it to the server's answer; a refusal is removed from the room's
     /// lane, since the window says why and the room's later sends must not wait behind it.
     private func depart(_ room: RoomId) async throws(CommandSubmitFailure) -> DepartureEnd {

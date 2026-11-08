@@ -8,11 +8,14 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package let name: String
     /// The kind mark before the name.
     package let kind: HeaderKind
+    /// The presence dot on a one-to-one conversation's person (C29): none while offline, unknown, or for a guest.
+    package let kindPresence: PresenceMark?
     /// The star, where Add to Favourites is offered.
     package let star: HeaderStar
     /// Whether the "Not encrypted" badge shows (3.14.3's settling rule: only where the room has no encryption).
     package let notEncrypted: Bool
-    /// The topic, shown while the card is at least 600 pt wide.
+    /// The topic, shown while the card is at least 600 pt wide: the room's topic, or a one-to-one conversation's
+    /// person's status message (3.7.1 item 6).
     package let topic: String?
     /// The joined members' facepile and count; absent in a one-to-one conversation and a preview.
     package let members: HeaderMembers?
@@ -35,10 +38,11 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package init(
         name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, topic: String?, members: HeaderMembers?, alerts: HeaderAlerts,
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
-        callPeer: String? = nil
+        callPeer: String? = nil, kindPresence: PresenceMark? = nil
     ) {
         self.name = name
         self.kind = kind
+        self.kindPresence = kindPresence
         self.star = star
         self.notEncrypted = notEncrypted
         self.topic = topic
@@ -371,6 +375,7 @@ package final class ConversationHeaderView: NSView {
         case .privateRoom:
             kindGlyph.image = FabricSymbol.image(SymbolUse(.lock, 16, .semibold))
         case .person(let avatar):
+            kindAvatar.mark = content.kindPresence.map(AvatarMark.presence) ?? .none
             kindAvatar.show(avatar)
         }
         switch content.star {

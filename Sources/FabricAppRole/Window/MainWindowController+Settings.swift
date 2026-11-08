@@ -66,6 +66,19 @@ extension MainWindowController {
     /// Wires `session`'s Settings and health banner to the window: the authentication sheet as the form window, the
     /// banner in the pane's banner area while the session is shown.
     func attach(_ session: AccountSession) {
+        let account = session.surface.key
+        session.calls.coordinator.showConversation = { [weak self] room in
+            self?.showCallConversation(room, of: account)
+        }
+        session.calls.coordinator.screen = { [weak self] in
+            self?.window?.screen?.visibleFrame
+        }
+        session.calls.coordinator.ringAnchor = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return .screen
+            }
+            return self.ringAnchor()
+        }
         session.settings.openPage = { [weak self] url in
             self?.openExternal(url)
         }

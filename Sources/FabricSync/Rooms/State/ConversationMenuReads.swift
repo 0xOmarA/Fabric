@@ -73,8 +73,9 @@ package enum ConversationMenuReads {
     }
 
     /// What the conversation header shows of `room` (DESIGN.md C35): its topic, whether anyone may join it (the kind
-    /// glyph follows the join rule, never encryption, [D40]), its joined members and their count, and whether it is
-    /// encrypted.
+    /// glyph follows the join rule, never encryption, [D40]), its joined members and their count, the names and
+    /// pictures of the first joined members (the facepile's faces and a one-to-one conversation's person), how many ask
+    /// to join, and whether it is encrypted.
     ///
     /// The count is the server's `m.joined_member_count` while the member list is partial (lazily loaded members), and
     /// the members counted once the list is complete, so it is the room's whole count either way (3.7.2).
@@ -105,7 +106,84 @@ package enum ConversationMenuReads {
         case .unencrypted: encryption = .notEncrypted
         case .unknown: encryption = .settling
         }
-        return StoredHeaderFacts(topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption)
+        var profiles: [StoredHeaderMember] = []
+        for user in joined.prefix(StoredHeaderFacts.profiled) {
+            profiles.append(try profile(of: user, in: room, facts: facts, store: store))
+        }
+        let asked = set.members.count { $0.membership == .knock }
+        return StoredHeaderFacts(
+            topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption, profiles: profiles, asked: asked)
+    }
+
+    /// The display name and picture `user`'s current member event in `room` states.
+    private static func profile<Store: UnreadReading & ~Copyable>(of user: UserId, in room: RoomId, facts: RoomFacts, store: borrowing Store)
+        throws(StoreFailure) -> StoredHeaderMember
+    {
+        guard case .content(let content) = try facts.state(StateTypes.member, stateKey: user.rawValue, of: room, in: store) else {
+            return StoredHeaderMember(user: user, name: nil, avatar: nil)
+        }
+        let name = (try? content["displayname"]?.string()).flatMap { $0.isEmpty ? nil : $0 }
+        let avatar = (try? content["avatar_url"]?.string()).flatMap { try? MxcUri($0) }
+        return StoredHeaderMember(user: user, name: name, avatar: avatar)
+    }
+
+    /// The room's joined member count, counted without reading the member index's rows: the index's joined members, or
+    /// the server's `m.joined_member_count` while the index is partial (lazily loaded) and the server counted more.
+    package static func joinedCount<Store: UnreadReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Int {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return 0
+        }
+        let indexed = Int(clamping: try store.query(MemberCountsQuery.byRoom, Parameters(nid)).first?.joined ?? 0)
+        if case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store), case .complete = meta.memberCoverage {
+            return indexed
+        }
+        guard let hinted = try store.query(UnreadServerHintQuery.ofRoom, nid).first?.joined else {
+            return indexed
+        }
+        return max(Int(clamping: hinted), indexed)
+    }
+
+    /// Every room the account is joined to, whatever the list shows (Add Conversations… offers them all, 3.13.2).
+    package static func joinedRooms<Store: UnreadReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
+        try store.query(JoinedRoomIDsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
+    }
+
+    /// The one person joined to `room` besides `user`, where the room's joined members are that person and at most `user`
+    /// (DC 9.5's one-to-one conversation). Read through the member index by membership, at most two rows, so a room of
+    /// thousands costs what a room of two does.
+    ///
+    /// A complete member list answers alone: the index holds exactly one other joined member. A lazily loaded one holds
+    /// only the member events of the timeline's senders, so it may hold one member of a group of five, or none of the
+    /// other person of a one-to-one conversation. While it is partial, the server's `m.joined_member_count` decides: it
+    /// must count that one person and `user` where `user` is joined (the person alone where `user` left); the person is
+    /// then the index's one other joined member, or, where the index holds none, the one person `m.heroes` names besides
+    /// `user`. A partial list the server never counted falls back to the index.
+    package static func soleOtherJoined<Store: UnreadReading & ~Copyable>(in room: RoomId, besides user: UserId, in store: borrowing Store) throws(StoreFailure)
+        -> UserId?
+    {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return nil
+        }
+        let others = try store.query(OtherJoinedQuery.firstTwo, Parameters(nid, user.rawValue)).compactMap { try? UserId($0) }
+        guard others.count <= 1 else {
+            return nil
+        }
+        if case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store), case .complete = meta.memberCoverage {
+            return others.first
+        }
+        guard let hint = try store.query(PeerHintQuery.ofRoom, nid).first, let joined = hint.joined else {
+            return others.first
+        }
+        let ownJoined = try store.query(OwnJoinedQuery.ofUser, Parameters(nid, user.rawValue)).first ?? 0
+        guard joined == 1 + ownJoined else {
+            return nil
+        }
+        if let other = others.first {
+            return other
+        }
+        let heroes = hint.heroes.map { (try? JSONDocument.parse($0).root.elements()) ?? [] } ?? []
+        let named = Set(heroes.compactMap { try? UserId(json: $0) }).subtracting([user])
+        return named.count == 1 ? named.first : nil
     }
 
     /// The rooms of the account tagged `tag`, from every room's stored `m.tag`, whatever the list shows: Pin places a
@@ -180,14 +258,49 @@ package struct StoredHeaderFacts: Sendable, Equatable {
     package let joinedCount: Int
     /// Whether the room is encrypted, as settled so far.
     package let encryption: StoredHeaderEncryption
+    /// The names and pictures of the first `profiled` joined members, in `joinedMembers`' order: enough for three faces
+    /// leaving the user out, and for a one-to-one conversation's person.
+    package let profiles: [StoredHeaderMember]
+    /// The members asking to join (`knock`).
+    package let asked: Int
+
+    /// How many joined members' profiles are read.
+    package static let profiled = 4
 
     /// Facts as read; the count is the members' unless given.
-    package init(topic: String?, access: StoredRoomAccess, joinedMembers: [UserId], joinedCount: Int? = nil, encryption: StoredHeaderEncryption) {
+    package init(
+        topic: String?, access: StoredRoomAccess, joinedMembers: [UserId], joinedCount: Int? = nil, encryption: StoredHeaderEncryption,
+        profiles: [StoredHeaderMember] = [], asked: Int = 0
+    ) {
         self.topic = topic
         self.access = access
         self.joinedMembers = joinedMembers
         self.joinedCount = joinedCount ?? joinedMembers.count
         self.encryption = encryption
+        self.profiles = profiles
+        self.asked = asked
+    }
+
+    /// The profile read of `user`, or one with neither name nor picture.
+    package func profile(of user: UserId) -> StoredHeaderMember {
+        profiles.first { $0.user == user } ?? StoredHeaderMember(user: user, name: nil, avatar: nil)
+    }
+}
+
+/// A member as the header draws them: the display name and picture their member event states.
+package struct StoredHeaderMember: Sendable, Equatable {
+    /// The member.
+    package let user: UserId
+    /// `displayname`, unless empty or absent.
+    package let name: String?
+    /// `avatar_url`, when it is an `mxc:` URI.
+    package let avatar: MxcUri?
+
+    /// A member from its parts.
+    package init(user: UserId, name: String?, avatar: MxcUri?) {
+        self.user = user
+        self.name = name
+        self.avatar = avatar
     }
 }
 
@@ -298,4 +411,82 @@ package enum CallPlacingRefusal: Sendable, Equatable {
     case notTwoMembers
     /// The user's power is below the level of the invite's type on the wire.
     case belowSendLevel
+}
+
+/// A room's joined members other than one user, at most two, through the member index by membership.
+private enum OtherJoinedQuery: StoreQuery {
+    /// The first two.
+    case firstTwo
+
+    /// The room and the user left out.
+    typealias Bindings = Parameters<RoomNid, String>
+    /// A member's user ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_id != ?2 ORDER BY user_id LIMIT 2" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The server's summary of a room: `m.heroes` and `m.joined_member_count`, as last sent (`soleOtherJoined`).
+private enum PeerHintQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The summary.
+    typealias Row = PeerHint
+
+    /// The SQL.
+    var sql: StaticString { "SELECT heroes, joined_count FROM server_hint WHERE room_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// `m.heroes` and `m.joined_member_count` as the server last sent them.
+private struct PeerHint: Sendable, SQLRowDecodable {
+    /// `m.heroes`, a JSON array of user IDs, when sent.
+    let heroes: [UInt8]?
+    /// `m.joined_member_count`, when sent.
+    let joined: Int64?
+
+    /// Decodes `heroes, joined_count`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        heroes = try row.optionalBlob(0)
+        joined = try row.optionalInt64(1)
+    }
+}
+
+/// Whether a user's member row in a room is a join: 1 when it is, 0 when it is not or there is none.
+private enum OwnJoinedQuery: StoreQuery {
+    /// By room and user.
+    case ofUser
+
+    /// The room and the user.
+    typealias Bindings = Parameters<RoomNid, String>
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND user_id = ?2 AND membership = 1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The rooms the store holds as joined.
+private enum JoinedRoomIDsQuery: StoreQuery {
+    /// Every joined room.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A room ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

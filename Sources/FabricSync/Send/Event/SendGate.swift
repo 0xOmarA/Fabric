@@ -4,7 +4,9 @@ internal import FabricProtocol
 internal import FabricStore
 
 /// The prerequisites of a send (DC 12.4 `awaitPrerequisites`), read through `RoomFactsSource`, the functions EI
-/// reads (C35, C50): the own join observed, the encryption state known, and for an encrypted room a complete
+/// reads (C35, C50). First, a send confined to unencrypted rooms (`SendConfinement`) in a room known encrypted is
+/// withheld, whatever else holds, so a readiness wait for anything else ends as soon as the room is known encrypted.
+/// Then the own join observed, the encryption state known, and for an encrypted room a complete
 /// member list and a writable custody mirror (EI 1.7, attack R3-INTEGRITY-11). A room awaiting a state refresh, whose
 /// `state_after` lagged its own timeline (DC 6.10), waits for the refresh rather than reading the members: the refresh
 /// completes the list and corrects the history visibility, while a member read would leave the recipients unknown and
@@ -28,6 +30,9 @@ struct SendGate {
 
     /// The verdict inside the writer's transaction.
     func evaluate(_ payload: SendRoomEventPayload, in txn: borrowing WriteTransaction) throws(StoreFailure) -> GateVerdict {
+        if case .unencryptedRooms = payload.confinement, case .encrypted = try context.facts.encryption(of: payload.room, in: txn) {
+            return .withhold
+        }
         switch try context.facts.ownMembership(of: payload.room, in: txn) {
         case .known(.joined): break
         case .known(.left), .known(.banned): return .notJoined
@@ -52,6 +57,9 @@ struct SendGate {
     /// The verdict on a reader snapshot, read through DC's own facts.
     func evaluate(_ payload: SendRoomEventPayload, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GateVerdict {
         let facts = RoomFacts(account: context.account)
+        if case .unencryptedRooms = payload.confinement, case .encrypted = try facts.encryption(of: payload.room, in: snapshot) {
+            return .withhold
+        }
         switch try facts.ownMembership(of: payload.room, in: snapshot) {
         case .known(.joined): break
         case .known(.left), .known(.banned): return .notJoined
@@ -105,6 +113,8 @@ enum GateVerdict: Sendable, Equatable {
     case notJoined
     /// The room names an encryption algorithm Fabric does not implement.
     case refuse(String)
+    /// The send is confined to unencrypted rooms (`SendConfinement`) and the room is encrypted: it never goes out.
+    case withhold
 }
 
 /// Whether an event goes out encrypted.

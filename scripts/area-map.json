@@ -47,7 +47,6 @@
         "TimelineUI": ["FabricPresentation/Timeline", "FabricUI/Timeline", "FabricTextLayout"],
         "Tooling": [],
         "Verification": ["FabricE2EE", "FabricCrypto"],
-        "ViewModels": ["FabricPresentation/Timeline", "FabricPresentation/Frame"],
         "VoIP": ["FabricVoIP"],
         "(root)": []
       }
@@ -94,6 +93,7 @@
         "Calls": ["FabricUI/Calls", "FabricVoIP"],
         "Composer": ["FabricUI/Composer", "FabricPresentation/Composer", "FabricRichText"],
         "Design": ["FabricUI/Design"],
+        "Details": ["FabricUI/Details", "FabricPresentation/Members"],
         "Focus": ["FabricUI/Focus"],
         "Forms": ["FabricUI/Forms"],
         "Frame": ["FabricUI/Frame", "FabricPresentation/Frame"],

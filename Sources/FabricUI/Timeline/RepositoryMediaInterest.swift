@@ -10,11 +10,16 @@ internal import FabricProtocol
 ///
 /// Plain images ask for the server thumbnail of the bucket that fits the reserved box; encrypted images ask for the
 /// original under the automatic-download limit (ES 1.5.6), so a large encrypted file waits for the user. The states
-/// are read in a task the source owns; releasing the token cancels it and releases the repository's subscription,
-/// which lets a running download linger for 2 s before it is cancelled.
+/// are read in a task the source owns; releasing the token releases the repository's subscription, which ends that
+/// task and lets a running download linger for 2 s before it is cancelled.
+///
+/// A reading task holds the source only while it records its subscription, never across the read (C77, CR-W13-170):
+/// a task that held it there would keep the source, and so itself, alive after the window or session that owned the
+/// source let go. Once the owners let go, the source goes, its tasks are cancelled with it, and each gives its
+/// subscription back to the repository before it ends.
 package final class RepositoryMediaInterest: MediaInterestSource {
-    /// The repository.
-    private let repository: MediaRepository
+    /// The account's media repository (a counting wrapper in tests).
+    private let repository: any MediaFiles
     /// The consumer subscriptions are counted for.
     private let consumer = MediaConsumer()
     /// The backing scale images are decoded for.
@@ -29,10 +34,16 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     private var lastToken: UInt64 = 0
 
     /// A source over `repository`, decoding for `scale` points per pixel, fetching encrypted images up to `limit`.
-    package init(repository: MediaRepository, scale: CGFloat, limit: AutomaticDownloadLimit = AutomaticDownloadLimit()) {
+    package init(repository: any MediaFiles, scale: CGFloat, limit: AutomaticDownloadLimit = AutomaticDownloadLimit()) {
         self.repository = repository
         self.scale = scale
         self.limit = limit
+    }
+
+    /// The reading tasks and the releases that end them still running (tests and diagnostics): none once every token
+    /// was released and the repository finished its streams.
+    package var tasksRunning: Int {
+        tasks.count
     }
 
     /// Subscribes to `media`'s image and delivers each decoded still image.
@@ -47,21 +58,31 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         let consumer = consumer
         tasks.spawn { [weak self] in
             let subscription = await repository.subscribe(request, for: consumer)
-            guard let self, case .pending = self.subscriptions[token] else {
-                await repository.release(subscription)
-                return
-            }
-            self.subscriptions[token] = .active(subscription)
-            for await state in subscription.states {
-                if case .ready(.still(let decoded)) = state {
-                    deliver(decoded.image)
-                }
-                if case .ready(.animated(let animated)) = state {
-                    deliver(animated.first.image)
+            if self?.activate(subscription, for: token) == true {
+                for await state in subscription.states {
+                    if case .ready(.still(let decoded)) = state {
+                        deliver(decoded.image)
+                    }
+                    if case .ready(.animated(let animated)) = state {
+                        deliver(animated.first.image)
+                    }
                 }
             }
+            // The read ended: the token was released (this second release does nothing), or the source went and
+            // cancelled the task, and nothing else gives the subscription back.
+            await repository.release(subscription)
         }
         return token
+    }
+
+    /// Records `subscription` as the one of `token` and answers whether the token still wants it: false when it was
+    /// released while the repository answered. A method, so the reading task holds the source for this call only.
+    private func activate(_ subscription: MediaSubscription, for token: MediaInterestToken) -> Bool {
+        guard case .pending = subscriptions[token] else {
+            return false
+        }
+        subscriptions[token] = .active(subscription)
+        return true
     }
 
     /// Releases the subscription of `token`.
