@@ -34,9 +34,9 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
-    /// Called with the window x at which the conversation starts whenever the list pane or the layout changes, so the
-    /// toolbar's search field starts there, as Slack's does.
-    package var contentLeadingChanged: (CGFloat) -> Void = { _ in }
+    /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
+    /// layout changes, so the toolbar's search field starts there and takes its share, as Slack's does.
+    package var contentLeadingChanged: (_ leading: CGFloat, _ windowWidth: CGFloat) -> Void = { _, _ in }
     /// Whether the window is in full screen, which the window controller sets from the window's notifications.
     package var isFullScreen = false {
         didSet {
@@ -114,7 +114,7 @@ package final class ShellRootController: NSViewController {
         conversationCard.card.placement = CardPlacement(layout: layout, isLeadingPane: !listShown, isTrailingPane: !rightShown, follows: listShown ? .listPane : .field)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
         rightCard.card.placement = CardPlacement(layout: layout, isLeadingPane: false, isTrailingPane: true, follows: .card)
-        contentLeadingChanged(conversationLeading)
+        contentLeadingChanged(conversationLeading, field.bounds.width)
     }
 
     /// The window x at which the conversation card starts: after the list pane, or after the rail while the list pane

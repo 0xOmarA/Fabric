@@ -15,6 +15,7 @@ struct ToolbarBandTests {
         band.frame = CGRect(x: 0, y: 0, width: width, height: 28)
         window.contentView?.addSubview(band)
         band.contentLeading = contentLeading
+        band.windowWidth = width
         band.layoutSubtreeIfNeeded()
         return (band, window)
     }

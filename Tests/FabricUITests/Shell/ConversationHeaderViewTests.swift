@@ -96,10 +96,8 @@ struct ConversationHeaderViewTests {
             showing: ConversationHeaderContent(
                 name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false, topic: nil,
                 members: nil, alerts: .alerting, tabs: .all, conversation: "!dm"))
-        let glyph = try #require(header.more.image)
-
         // Act
-        let ink = try Self.inkBounds(of: glyph)
+        let ink = try Self.inkBounds(of: header.more)
 
         // Assert
         #expect(ink.height > ink.width * 2, "\(ink)")
@@ -109,20 +107,13 @@ struct ConversationHeaderViewTests {
         #expect(person.starCapsule.isHidden)
     }
 
-    /// The bounds of the pixels `image` draws, in pixels of a 4x bitmap.
-    static func inkBounds(of image: NSImage) throws -> CGRect {
-        let width = Int(image.size.width * 4), height = Int(image.size.height * 4)
-        let made = unsafe NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-        let rep = try #require(made)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-        NSGraphicsContext.restoreGraphicsState()
+    /// The bounds of the pixels `view` draws, in the pixels of its cached display.
+    static func inkBounds(of view: NSView) throws -> CGRect {
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
         var ink = CGRect.null
-        for y in 0..<height {
-            for x in 0..<width where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
+        for y in 0..<rep.pixelsHigh {
+            for x in 0..<rep.pixelsWide where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
                 ink = ink.union(CGRect(x: x, y: y, width: 1, height: 1))
             }
         }

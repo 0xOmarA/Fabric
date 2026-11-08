@@ -250,8 +250,9 @@ package final class MainWindowController: NSWindowController {
         toolbar.band.onToggleSidebar = { [weak self] in
             self?.split.toggleListPane()
         }
-        shell.contentLeadingChanged = { [weak self] leading in
+        shell.contentLeadingChanged = { [weak self] leading, width in
             self?.toolbar.band.contentLeading = leading
+            self?.toolbar.band.windowWidth = width
         }
         toolbar.onCall = { [weak self] in
             self?.session?.calls.coordinator.inCallItemPressed()

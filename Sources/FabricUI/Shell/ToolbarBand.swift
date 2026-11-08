@@ -9,8 +9,7 @@ internal import FabricStrings
 /// centred on x 98; the search field from the conversation's leading edge (`contentLeading`), or later when the list
 /// pane is too narrow for the arrows, 28 pt high with 6 pt corners, 60 percent of the room to the window's trailing
 /// edge (200 to 680 pt); Forward centred 25 pt before the field and Back 32 pt before Forward, as Slack places its
-/// arrows before the field. A click on the band's empty part drags the window, and a double click acts as the title
-/// bar's.
+/// arrows before the field. The band's empty part moves the window, as the title bar does.
 ///
 /// ```swift
 /// let band = ToolbarBandView()
@@ -44,6 +43,15 @@ package final class ToolbarBandView: NSView {
     package var contentLeading: CGFloat = 332 {
         didSet {
             if contentLeading != oldValue {
+                needsLayout = true
+            }
+        }
+    }
+    /// The window's width, which the shell gives the band with the conversation's leading edge; until then the band's
+    /// own trailing edge in the window stands for it.
+    package var windowWidth: CGFloat = 0 {
+        didSet {
+            if windowWidth != oldValue {
                 needsLayout = true
             }
         }
@@ -97,7 +105,7 @@ package final class ToolbarBandView: NSView {
     override package func layout() {
         super.layout()
         let origin = convert(CGPoint.zero, to: nil).x
-        let windowWidth = (unsafe window)?.frame.width ?? (origin + bounds.width)
+        let windowWidth = windowWidth > 0 ? windowWidth : origin + bounds.width
         let height = Self.controlHeight
         let top = ((bounds.height - height) / 2).rounded()
         func local(_ windowX: CGFloat) -> CGFloat {
@@ -113,24 +121,8 @@ package final class ToolbarBandView: NSView {
         searchField.frame = CGRect(x: start, y: top, width: width, height: height)
     }
 
-    /// The band's empty part behaves as the title bar: the window moves with a drag and zooms or minimises with a
-    /// double click, as the person's setting says.
-    override package func mouseDown(with event: NSEvent) {
-        guard let window = unsafe window else {
-            return
-        }
-        if event.clickCount == 2 {
-            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
-            case "Minimize": window.performMiniaturize(nil)
-            case "None": break
-            default: window.performZoom(nil)
-            }
-            return
-        }
-        window.performDrag(with: event)
-    }
-
-    /// A drag on the empty band moves the window.
+    /// The band's empty part is the title bar's: a drag there moves the window, and the toolbar under it answers a
+    /// double click as the person's setting says.
     override package var mouseDownCanMoveWindow: Bool {
         true
     }
