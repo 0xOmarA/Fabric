@@ -189,7 +189,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     /// (unless the registration probe found registration closed; while it waits or after it gave up the link is drawn
     /// disabled, `registration`),
     /// each single sign-on choice, then Continue in Browser, the sign-up page's Create Account and Sign in with another
-    /// device. `SignInView` renders exactly these, so what the sheet offers is checked here without a window.
+    /// device. The setup window's method page (`SetupPages`) offers the same methods from these options.
     package var controls: [SignInControl] {
         var controls: [SignInControl] = password ? [.passwordFields] : []
         if accountCreation == .legacyRegistration, registration != .notOffered {
