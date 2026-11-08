@@ -12,7 +12,7 @@ package class CallControlButton: NSButton {
     /// The control the button stands for.
     package let control: CallControl
     /// What happens when the button is pressed.
-    private let onPress: (CallControl) -> Void
+    var onPress: (CallControl) -> Void
 
     /// A button for `control` that reports presses to `onPress`, showing `state`.
     init(state: CallControlState, onPress: @escaping (CallControl) -> Void) {

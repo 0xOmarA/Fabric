@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import AppKit
 
 /// Where the call window places its parts, computed from the window's size as a pure function (DESIGN.md 3.25.4).
 ///

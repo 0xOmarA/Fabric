@@ -197,7 +197,7 @@ package final class CallGlassButton: CallControlButton {
     /// and, with `words`, its words in `font` `spacing` pt after the glyph.
     init(
         state: CallControlState, shape: NSControl.BorderShape, tint: Tint, glyphRole: ColourRole? = nil, glyphSize: CGFloat, font: NSFont?,
-        spacing: CGFloat, onPress: @escaping (CallControl) -> Void
+        spacing: CGFloat, onPress: @escaping (CallControl) -> Void = { _ in }
     ) {
         controlState = state
         self.tint = tint
@@ -322,10 +322,10 @@ package final class NameCapsule: NSGlassEffectView {
     /// The words.
     package let words = NSTextField(labelWithString: "")
     /// What a press does.
-    private let onPress: () -> Void
+    var onPress: () -> Void
 
     /// A capsule whose press calls `onPress`.
-    init(onPress: @escaping () -> Void) {
+    init(onPress: @escaping () -> Void = {}) {
         self.onPress = onPress
         super.init(frame: CGRect(x: 0, y: 0, width: 160, height: Self.height))
         style = .clear

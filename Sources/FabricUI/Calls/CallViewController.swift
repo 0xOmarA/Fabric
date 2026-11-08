@@ -55,7 +55,7 @@ package final class CallViewController: NSViewController {
     /// The name capsule's glass container.
     private let nameHost = NSGlassEffectContainerView()
     /// The name capsule.
-    private var nameCapsule: NameCapsule!
+    private let nameCapsule = NameCapsule()
     /// The control row's glass container: the circles and End, `spacing = 0` so each reads as its own control.
     private let rowHost = NSGlassEffectContainerView()
     /// The control row's content.
@@ -63,7 +63,9 @@ package final class CallViewController: NSViewController {
     /// The circles, by control.
     private var circles: [CallControl: CallControlCircle] = [:]
     /// End.
-    private var endButton: CallGlassButton!
+    private let endButton = CallGlassButton(
+        state: CallControlState(control: .hangUp, availability: .available, reading: .notAToggle), shape: .capsule, tint: .primary(.destructiveFill),
+        glyphSize: 15, font: CallType.end, spacing: 6)
     /// The ended window's glass container.
     private let endedHost = NSGlassEffectContainerView()
     /// The ended window's content.
@@ -213,11 +215,8 @@ package final class CallViewController: NSViewController {
         statusLabel.font = CallType.status
         statusLabel.alignment = .center
         statusLabel.lineBreakMode = .byTruncatingTail
-        nameCapsule = NameCapsule { [weak self] in
-            guard let self else {
-                return
-            }
-            showConversation(content.facts.room)
+        nameCapsule.onPress = { [weak self] in
+            self?.openConversation()
         }
         let nameContent = NSView()
         nameContent.addSubview(nameCapsule)
@@ -236,9 +235,7 @@ package final class CallViewController: NSViewController {
             circles[control] = circle
             rowContent.addSubview(circle)
         }
-        endButton = CallGlassButton(
-            state: CallControlState(control: .hangUp, availability: .available, reading: .notAToggle), shape: .capsule, tint: .primary(.destructiveFill),
-            glyphSize: 15, font: CallType.end, spacing: 6, onPress: press)
+        endButton.onPress = press
         rowContent.addSubview(endButton)
         endedButtons[.close] = CallGlassButton(
             state: CallControlState(control: .close, availability: .available, reading: .notAToggle), shape: .capsule, tint: .none, glyphSize: 13,
@@ -326,6 +323,11 @@ package final class CallViewController: NSViewController {
         case .callBack:
             tasks.spawn { await actions.callBack(in: room) }
         }
+    }
+
+    /// The name capsule's press: the call's conversation in the main window.
+    private func openConversation() {
+        showConversation(content.facts.room)
     }
 
     /// The more menu's hold item: holds or resumes the call.
