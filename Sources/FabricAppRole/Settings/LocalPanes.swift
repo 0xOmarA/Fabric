@@ -25,14 +25,8 @@ package final class SettingsAccountModels {
     private let storedNotifications = ObservedValue<NotificationSettingsModel?>(nil)
     /// The notification pane's line while it is read or after it failed.
     private let storedLine = ObservedValue(AppCopy.notificationsLoading)
-    /// The ignore list as last read.
-    private var blockedRead = BlockedRead.reading
-    /// The ignore list's reads, which can finish out of order: an older answer never replaces a newer one.
-    private var blockedReads = ReadOrder()
-    /// Unblocks recorded that no read has shown yet: hidden from the card until the list echoes them.
-    private var unblocking: Set<String> = []
-    /// Blocks recorded that no read has shown yet: shown on the card until the list echoes them.
-    private var blocking: Set<String> = []
+    /// The ignore list as last read, with the blocks and unblocks no read has shown yet.
+    private var blocked = BlockedList()
     /// The last block or unblock that failed.
     private var blockFailure: BlockFailure?
     /// The last write of the form that failed.
@@ -182,22 +176,16 @@ package final class SettingsAccountModels {
         guard !isGuest else {
             return
         }
-        let read = blockedReads.begin()
+        let read = blocked.beginRead()
         do throws(StoreFailure) {
             let ids = try await session.surface.ignoredUsers.list().map(\.rawValue)
-            guard blockedReads.admits(read) else {
+            guard blocked.finish(read, with: ids) else {
                 return
             }
-            blockedRead = .read(ids)
-            unblocking = unblocking.filter { ids.contains($0) }
-            blocking = blocking.filter { !ids.contains($0) }
         } catch {
             Log.ui.error("the blocked people could not be read: \(String(describing: error), privacy: .public)")
-            guard blockedReads.admits(read) else {
+            guard blocked.fail(read) else {
                 return
-            }
-            if case .reading = blockedRead {
-                blockedRead = .failed
             }
         }
         privacy.show(privacyFacts())
@@ -205,15 +193,7 @@ package final class SettingsAccountModels {
 
     /// The Blocked people card now.
     private var blockedCard: BlockedCard {
-        switch blockedRead {
-        case .reading:
-            return .loading
-        case .failed:
-            return .failed
-        case .read(let ids):
-            let shown = Set(ids).subtracting(unblocking).union(blocking)
-            return .listed(shown.sorted().map { BlockedPerson(userId: $0, name: nil) })
-        }
+        blocked.card
     }
 
     /// The account's row.
@@ -419,8 +399,7 @@ package final class SettingsAccountModels {
             guard let user = try? UserId(id) else {
                 return
             }
-            unblocking.insert(id)
-            blocking.remove(id)
+            blocked.unblockRecorded(id)
             blockFailure = nil
             privacy.show(privacyFacts())
             tasks.spawn { [weak self] in
@@ -429,7 +408,7 @@ package final class SettingsAccountModels {
                     return
                 }
                 if let failure = Self.blockFailure(of: outcome, action: action, sentence: PrivacyCopy.unblockFailed(id)) {
-                    unblocking.remove(id)
+                    blocked.unblockFailed(id)
                     blockFailure = failure
                 }
                 await readBlocked()
@@ -448,8 +427,7 @@ package final class SettingsAccountModels {
                 if let failure = Self.blockFailure(of: outcome, action: action, sentence: PrivacyCopy.blockFailed(id)) {
                     blockFailure = failure
                 } else {
-                    unblocking.remove(id)
-                    blocking.insert(id)
+                    blocked.blockRecorded(id)
                 }
                 await readBlocked()
             }
@@ -473,13 +451,94 @@ package final class SettingsAccountModels {
 }
 
 /// The ignore list as Settings last read it.
-enum BlockedRead {
+nonisolated package enum BlockedRead: Sendable, Equatable {
     /// The first read has not answered.
     case reading
     /// The user IDs.
     case read([String])
     /// The first read failed.
     case failed
+}
+
+/// The Blocked people card's bookkeeping (3.24.6): the ignore list as last read, the reads in flight, and the blocks
+/// and unblocks recorded that no read has shown yet. Reads can finish out of order (the account-data watcher and every
+/// block or unblock start one), so an older read's answer or failure never replaces a newer one; an unblock is hidden
+/// and a block shown until a read echoes it, and a failed unblock shows the person again.
+///
+/// ```swift
+/// let read = list.beginRead()
+/// if list.finish(read, with: ids) { show(list.card) }
+/// ```
+nonisolated package struct BlockedList: Sendable, Equatable {
+    /// The ignore list as last read.
+    package private(set) var read = BlockedRead.reading
+    /// The reads, in the order they started.
+    private var reads = ReadOrder()
+    /// Unblocks recorded that no read has shown yet: hidden from the card until the list echoes them.
+    package private(set) var unblocking: Set<String> = []
+    /// Blocks recorded that no read has shown yet: shown on the card until the list echoes them.
+    package private(set) var blocking: Set<String> = []
+
+    /// Nothing read yet.
+    package init() {}
+
+    /// Starts a read: its number.
+    package mutating func beginRead() -> Int {
+        reads.begin()
+    }
+
+    /// Read `number` answered `ids`: answers whether it was taken (no later read had answered); a taken answer drops
+    /// the unblocks it no longer lists and the blocks it lists.
+    package mutating func finish(_ number: Int, with ids: [String]) -> Bool {
+        guard reads.admits(number) else {
+            return false
+        }
+        read = .read(ids)
+        unblocking = unblocking.filter { ids.contains($0) }
+        blocking = blocking.filter { !ids.contains($0) }
+        return true
+    }
+
+    /// Read `number` failed: answers whether it was taken; a first read's failure says so, a later one keeps the list.
+    package mutating func fail(_ number: Int) -> Bool {
+        guard reads.admits(number) else {
+            return false
+        }
+        if case .reading = read {
+            read = .failed
+        }
+        return true
+    }
+
+    /// An unblock of `id` was asked for: the card hides the person at once.
+    package mutating func unblockRecorded(_ id: String) {
+        unblocking.insert(id)
+        blocking.remove(id)
+    }
+
+    /// The unblock of `id` failed: the card shows the person again.
+    package mutating func unblockFailed(_ id: String) {
+        unblocking.remove(id)
+    }
+
+    /// A block of `id` was recorded: the card shows the person until a read lists them.
+    package mutating func blockRecorded(_ id: String) {
+        unblocking.remove(id)
+        blocking.insert(id)
+    }
+
+    /// The card: loading, failed, or the listed people with the recorded blocks and without the recorded unblocks, by
+    /// user ID.
+    package var card: BlockedCard {
+        switch read {
+        case .reading:
+            .loading
+        case .failed:
+            .failed
+        case .read(let ids):
+            .listed(Set(ids).subtracting(unblocking).union(blocking).sorted().map { BlockedPerson(userId: $0, name: nil) })
+        }
+    }
 }
 
 /// What the Settings panes act through: the registry's signed-in accounts and their open sessions, the window's
