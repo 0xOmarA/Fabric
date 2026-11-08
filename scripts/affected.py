@@ -42,21 +42,24 @@ and per suite of scripts/test.sh the one --filter pattern that narrows it. --per
 --admit prints the admission plan instead (`scripts/test.sh admit`, docs/TESTING.md section 5): the tests whose own
 files changed, and one run of the self-tests of a changed test-support module, never its importers.
 - A changed Swift file of a test target selects its enclosing suites: each file-scope type or extension holding a test
-  (`^Target\\.Type(?:[/.]|$)`, every test of the suite, which the passes repeat together) and each file-scope test
-  function. Its tests are listed, each `new` when the merge base's version of the file does not declare it and each
+  (`^Target\\.Type(?:[/.]|$)`, every test of the suite, which the parallel pass runs together once) and each file-scope
+  test function. Its tests are listed, each `new` when the merge base's version of the file does not declare it and each
   with the symbols scripts/allow/L21.txt lists for its file (`gated`, symbol to reason; scripts/test-report.py admits
   a skip of a test one of them names). A file without tests (a helper) selects nothing; a non-Swift file of a test
   target neither, nor any file Package.swift excludes from its target (a fixture: data for another test, never
   compiled), which the plan notes as not admitted.
 - A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
-  scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the repetition pass only; such
+  scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the parallel pass only; such
   a module without a line there is refused, so a new support module declares its self-tests (or `none`).
 - Budget and LongTests suites are refused (L20, rule 7): a suite or its file named for a budget, never a test whose
   function name holds the word, which its suite runs like any other (no suite selects or skips by it); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
   a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
-Per suite, `repeat` is the pattern of the repetition pass and `judged` that of the contention and serial passes (null
-when the suite holds self-tests only). --json-output also writes the JSON plan to a file while --format shell prints
-the `admit-*` lines scripts/test.sh reads.
+Per suite, `parallel` is the pattern of the parallel pass, which runs every selected suite and self-test once at the
+suite's normal width, and `serial` that of the serial pass, which runs only the new tests once more, one at a time, so
+their own durations meet their class targets (null when the suite holds no new test). A new test's serial pattern
+names its function in its file (`^Target\\.Type/(?:[^/]+/)*name\\([^/]*\\)/File\\.swift:`), so the suite's other tests do
+not run twice. --json-output also writes the JSON plan to a file while --format shell prints the `admit-*` lines
+scripts/test.sh reads.
 
 --test-targets prints only the package's test targets, one name per line, from the same (cached) dump: the unit
 bundles `scripts/test.sh unit` may launch, so a bundle left in the build folder by a removed or renamed target, or by a
@@ -868,36 +871,40 @@ def old_version(repo, commit, path):
 
 
 class Admission:
-    """The admission plan: per suite of scripts/test.sh, the pattern the repetition pass runs (every selected suite and
-    self-test) and the pattern the contention and serial passes run (the enclosing suites of changed tests only); the
+    """The admission plan: per suite of scripts/test.sh, the pattern the parallel pass runs once (every selected suite
+    and self-test) and the pattern the serial pass runs once (the new tests alone, each by its function and file); the
     tests of the changed files, each new or not; what cannot be admitted, what only opt-in runs run, and notes."""
 
     def __init__(self):
-        self.repeat = {}
-        self.judged = {}
+        self.parallel = {}
+        self.serial = {}
         self.reasons = {}
         self.tests = []
         self.refused = []
         self.not_run = []
         self.notes = []
 
-    def add(self, suite, piece, judged, reason):
-        """Adds one pattern piece to a suite's repetition pass and, when `judged`, to its later passes."""
-        for table, wanted in ((self.repeat, True), (self.judged, judged)):
-            if wanted and piece not in table.setdefault(suite, []):
-                table[suite].append(piece)
+    def add(self, suite, piece, reason):
+        """Adds one pattern piece to a suite's parallel pass."""
+        if piece not in self.parallel.setdefault(suite, []):
+            self.parallel[suite].append(piece)
         reasons = self.reasons.setdefault(suite, [])
         if reason not in reasons:
             reasons.append(reason)
+
+    def add_new(self, suite, piece):
+        """Adds one new test's pattern piece to a suite's serial pass, whose own durations judge it."""
+        if piece not in self.serial.setdefault(suite, []):
+            self.serial[suite].append(piece)
 
     def as_json(self):
         """The plan as JSON, the suites in the order `all` runs them."""
         runs = []
         for suite in SUITE_ORDER:
-            if suite in self.repeat:
+            if suite in self.parallel:
                 runs.append({
-                    'suite': suite, 'repeat': '^(?:%s)' % '|'.join(self.repeat[suite]),
-                    'judged': '^(?:%s)' % '|'.join(self.judged[suite]) if self.judged.get(suite) else None,
+                    'suite': suite, 'parallel': '^(?:%s)' % '|'.join(self.parallel[suite]),
+                    'serial': '^(?:%s)' % '|'.join(self.serial[suite]) if self.serial.get(suite) else None,
                     'reasons': self.reasons[suite],
                 })
         return {'runs': runs, 'tests': self.tests, 'refused': self.refused, 'notRun': self.not_run, 'notes': self.notes}
@@ -979,7 +986,7 @@ def admit(repo, paths, merge_base, graph, self_tests):
 
 
 def admit_support(repo, plan, graph, module, self_tests):
-    """One run of a changed test-support module's own self-tests, in the repetition pass alone."""
+    """One run of a changed test-support module's own self-tests, in the parallel pass alone."""
     if module not in self_tests.paths:
         plan.refused.append({'what': 'Sources/%s/' % module, 'reason': 'a changed test-support module without a line '
                              'in scripts/support-self-tests.txt: declare its self-tests (or `none`)'})
@@ -998,17 +1005,18 @@ def admit_support(repo, plan, graph, module, self_tests):
             files = test_files(repo, graph, target, token.rstrip('/'), True) if token.endswith('/') else [token]
             piece = re.escape(target) + '\\.' + file_pattern(files)
         suite = SUITES.get(target, 'unit')
-        plan.add(suite, piece, False, reason)
+        plan.add(suite, piece, reason)
         if scan(repo, files, CALLS_DECLARATION):
-            plan.add('calls', piece, False, reason)
+            plan.add('calls', piece, reason)
         if scan(repo, files, WIRE_BYTES):
-            plan.add('locale', piece, False, reason)
+            plan.add('locale', piece, reason)
 
 
 def admit_file(repo, plan, target, path, merge_base, gated):
-    """The enclosing suites of the tests a changed test file declares, and the tests themselves, each with the
-    scripts/allow/L21.txt entries of its file (`gated`, symbol to reason): the report admits a skip of a test whose
-    function or enclosing type one of them names."""
+    """The enclosing suites of the tests a changed test file declares, for the parallel pass; each new test by its
+    function and file, for the serial pass; and the tests themselves, each with the scripts/allow/L21.txt entries of
+    its file (`gated`, symbol to reason): the report admits a skip of a test whose function or enclosing type one of
+    them names."""
     with open(os.path.join(repo, path), encoding='utf-8', errors='replace') as handle:
         selectors = test_selectors(handle.read())
     if not any(tests for _, _, tests in selectors):
@@ -1030,10 +1038,23 @@ def admit_file(repo, plan, target, path, merge_base, gated):
             continue
         piece = re.escape(target) + '\\.' + re.escape(name) + ('(?:[/.]|$)' if kind == 'type' else '\\(')
         for suite in suites:
-            plan.add(suite, piece, True, 'the enclosing suites of the tests in %s' % path)
+            plan.add(suite, piece, 'the enclosing suites of the tests in %s' % path)
         for test in tests:
+            new = test not in old_names
+            if new:
+                for suite in suites:
+                    plan.add_new(suite, new_test_piece(target, kind, name, test, os.path.basename(path)))
             plan.tests.append({'target': target, 'path': path, 'fileID': '%s/%s' % (target, os.path.basename(path)),
-                               'name': test, 'new': test not in old_names, 'suites': suites, 'gated': gated})
+                               'name': test, 'new': new, 'suites': suites, 'gated': gated})
+
+
+def new_test_piece(target, kind, selector, test, file_name):
+    """The serial pass's pattern piece for one new test: its ID, `Target.Type/Inner/name(labels:)/File.swift:line:column`
+    (or `Target.name(labels:)/File.swift:...` at file scope), by its outermost type, its function and its file, so the
+    pass runs that test and not the rest of its suite (a same-named function in another nested type of the same file
+    runs too, which only measures one test more)."""
+    scope = re.escape(selector) + '/(?:[^/]+/)*' if kind == 'type' else ''
+    return '%s\\.%s%s\\([^/]*\\)/%s:' % (re.escape(target), scope, re.escape(test), re.escape(file_name))
 
 
 def print_admission(repo, args, base_commit, paths, graph):
@@ -1055,8 +1076,8 @@ def print_admission(repo, args, base_commit, paths, graph):
             handle.write('\n')
         os.replace(partial, args.json_output)
     if args.format == 'shell':
-        lines = ['admit-run %s %s' % (run['suite'], run['repeat']) for run in plan['runs']]
-        lines += ['admit-judged %s %s' % (run['suite'], run['judged']) for run in plan['runs'] if run['judged']]
+        lines = ['admit-parallel %s %s' % (run['suite'], run['parallel']) for run in plan['runs']]
+        lines += ['admit-serial %s %s' % (run['suite'], run['serial']) for run in plan['runs'] if run['serial']]
         lines += ['admit-tests %d %d' % (len(plan['tests']), sum(1 for test in plan['tests'] if test['new']))]
         lines += ['admit-refused %s: %s' % (item['what'], item['reason']) for item in plan['refused']]
         lines += ['admit-notrun %s: %s' % (item['what'], item['reason']) for item in plan['notRun']]

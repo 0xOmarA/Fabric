@@ -85,8 +85,10 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
     /// Runs the custody check for `account` when this process does not hold its sealing key, so the check publishes
     /// it (EI 1.7). The verdict itself is the ownership loop's to act on: health, retirement and acquisition stay
     /// there, and a store the check refuses simply keeps the key unavailable, so the open that follows fails with
-    /// `sealingKeyUnavailable` as before.
-    private func ensureSealingKey(of account: AccountKey) async {
+    /// `sealingKeyUnavailable` as before. Agent access calls it for every registered account before it MACs a request
+    /// or a control or verifies the grants (agent access 4.3), since in a process that owns no account (the agent while
+    /// the app runs) nothing else would read the key.
+    package func ensureSealingKey(of account: AccountKey) async {
         guard case .unavailable = environment.custodian.sealingKey(for: account).currentSealingKey() else {
             return
         }

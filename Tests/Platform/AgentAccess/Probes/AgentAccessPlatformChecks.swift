@@ -333,12 +333,13 @@ extension PlatformChecks {
             return team
         }
 
-        /// AA-P4, AA-P16: an agent with the listener and no peer has no idle wakeup, the same number of threads as the
-        /// same agent without the listener, and a footprint within AA-B1's 0.35 MB of it. Both samples come from one
+        /// AA-P4, AA-P16: an agent with the listener and no peer has no idle wakeup and the same number of threads as
+        /// the same agent without the listener; both are counts, and the footprint A/B is AA-B1's report, never this
+        /// check's (docs/TESTING.md rule 3, CR-W12-110). Both samples come from one
         /// scratch bundle, so no second bundle's launch is waited for: its agent is sampled without the listener, then
         /// the listener is named, the agent stopped, and the bundled bridge's lookup starts it again on demand (AA-P1)
         /// with the listener, which is sampled once it reports listening.
-        @Test func idleListenerCostsNothing() async throws {
+        @Test func idleListenerAddsNoWakeupOrThread() async throws {
             // Arrange
             let facts = try FactRecord("AA-P4")
             let bundle = try ScratchBundle.assemble()
@@ -364,35 +365,19 @@ extension PlatformChecks {
             // Assert
             #expect(withListener.idleWakeups == 0)
             #expect(withListener.threads == withoutListener.threads)
-            #expect(abs(withListener.footprintBytes - withoutListener.footprintBytes) <= 350_000)
         }
 
-        /// The last of two `top` samples ten seconds apart: threads, idle wakeups and footprint (`mem`).
+        /// The last of two `top` samples ten seconds apart: threads and idle wakeups.
         private static func idleSample(of pid: Int32) throws(PlatformCheckError) -> IdleSample {
-            let sample = try Processes.tool("/usr/bin/top", ["-l", "2", "-s", "10", "-pid", String(pid), "-stats", "pid,th,idlew,mem"])
+            let sample = try Processes.tool("/usr/bin/top", ["-l", "2", "-s", "10", "-pid", String(pid), "-stats", "pid,th,idlew"])
             let line = sample.standardOutput.split(separator: "\n").last { $0.hasPrefix(String(pid)) }
             let columns = line?.split(separator: " ").map(String.init) ?? []
-            guard columns.count == 4, let threads = Int(columns[1].split(separator: "/").first.map(String.init) ?? ""),
-                let wakeups = Int(columns[2]), let footprint = Self.bytes(columns[3])
+            guard columns.count == 3, let threads = Int(columns[1].split(separator: "/").first.map(String.init) ?? ""),
+                let wakeups = Int(columns[2])
             else {
                 throw .processFailed("top answered an unexpected sample: \(line.map(String.init) ?? sample.standardOutput)")
             }
-            return IdleSample(threads: threads, idleWakeups: wakeups, footprintBytes: footprint)
-        }
-
-        /// Bytes of a `top` size (`812K`, `12M`, `1.5G`, with an optional `+` or `-`).
-        private static func bytes(_ text: String) -> Int64? {
-            let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: "+-"))
-            guard let unit = trimmed.last, let value = Double(trimmed.dropLast()) else {
-                return Int64(trimmed)
-            }
-            switch unit {
-            case "B": return Int64(value)
-            case "K": return Int64(value * 1_024)
-            case "M": return Int64(value * 1_048_576)
-            case "G": return Int64(value * 1_073_741_824)
-            default: return nil
-            }
+            return IdleSample(threads: threads, idleWakeups: wakeups)
         }
 
         /// AA-P5: `DYLD_INSERT_LIBRARIES` is ignored by the hardened bridge, and loaded by a copy without the hardened
@@ -518,8 +503,6 @@ struct IdleSample: Sendable, Encodable {
     let threads: Int
     /// Idle wakeups over the sample.
     let idleWakeups: Int
-    /// Footprint in bytes.
-    let footprintBytes: Int64
 }
 
 extension ScratchBundle {

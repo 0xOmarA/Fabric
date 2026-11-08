@@ -268,7 +268,7 @@ extension HostController {
             return HostProbes.bridgeTransfers(records)
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
             .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .agentOperations,
-            .arrivalJournal, .parkedAgentWork, .servingPlan:
+            .arrivalJournal, .parkedAgentWork, .servingPlan, .accessSteps:
             return nil
         }
     }

@@ -36,10 +36,10 @@ struct AppRoleGuiTests {
         let app = try await AppBundleRig.open(
             bundle, root: root, keychainRun: run, report: report.file, environment: ["FABRIC_SIGN_IN_SERVER": instance.baseURL.absoluteString])
         defer { app.forceTerminate() }
-        let signedIn = try await report.waitFor("signedIn", timeout: .seconds(900))
+        let signedIn = try await report.line("signedIn", from: app) { _ in true }
         let account = try signedIn.decode(String.self, at: "account")
         let device = try signedIn.decode(String.self, at: "deviceId")
-        await AppBundleRig.quit(app)
+        await AppBundleRig.quitAwaitingExit(app)
         KeychainCopy(service: KeychainNamespace.testRun(run).sealingKeyItem(try AccountKey(account)).service, account: account, hex: "").remove()
         let listed = try await HarnessHTTP(baseURL: instance.baseURL).send(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), bearer: owner.accessToken
@@ -83,10 +83,10 @@ struct AppRoleGuiTests {
             let url = try ClickURL.make(root: scenario.root, account: account.key, room: room, event: clicked)
             let app = try await AppBundleRig.open(bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, report: report.file, urls: [url])
             defer { app.forceTerminate() }
-            let shown = try await report.waitFor("eventShown") { (try? $0.decode(String.self, at: "eventId")) == clicked.rawValue }
-            let navigated = try await report.waitFor("navigated")
+            let shown = try await report.line("eventShown", from: app) { (try? $0.decode(String.self, at: "eventId")) == clicked.rawValue }
+            let navigated = try await report.line("navigated", from: app) { _ in true }
             let requests = try await scenario.proxy.counters().requests.values.reduce(0, +)
-            await AppBundleRig.quit(app)
+            await AppBundleRig.quitAwaitingExit(app)
             return ClickObservation(
                 shownRoom: try shown.decode(String.self, at: "room"), destination: try navigated.member("destination").decode(String.self, at: "eventId"),
                 requests: requests, room: room.rawValue, event: clicked.rawValue)
@@ -111,14 +111,14 @@ struct AppRoleGuiTests {
         let secondReport = try AppReport.make(named: "second")
         let first = try await AppBundleRig.open(bundle, root: root, keychainRun: "w121-second", report: firstReport.file)
         defer { first.forceTerminate() }
-        _ = try await firstReport.waitFor("firstFrame")
+        _ = try await firstReport.line("firstFrame", from: first) { _ in true }
 
         // Act
         let second = try await AppBundleRig.open(bundle, root: root, keychainRun: "w121-second", report: secondReport.file)
-        let activator = try await secondReport.waitFor("activator")
-        try await eventually("the second instance exits", timeout: .seconds(30), interval: .milliseconds(100)) { second.isTerminated }
+        let activator = try await secondReport.line("activator", from: second) { _ in true }
+        await AppBundleRig.awaitExit(second)
         let firstRunning = !first.isTerminated
-        await AppBundleRig.quit(first)
+        await AppBundleRig.quitAwaitingExit(first)
 
         // Assert
         #expect(try activator.decode(Int64.self, at: "windows") == 0)
@@ -155,18 +155,15 @@ struct AppRoleGuiTests {
             let app = try await AppBundleRig.open(
                 bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, report: report.file, environment: ["FABRIC_SUITE_CALL": room.rawValue])
             defer { app.forceTerminate() }
-            _ = try await report.waitFor("callPhase", timeout: .seconds(120)) { (try? $0.decode(String.self, at: "phase")) == "connected" }
-            let heard = try await eventuallyFinds("the peer hears Fabric's audio", timeout: .seconds(30), interval: .milliseconds(250)) {
-                let frames = try? await callee.stats().decode(Int64.self, at: "audio_frames")
-                return frames.flatMap { $0 > 50 ? $0 : nil }
-            }
-            await AppBundleRig.quit(app)
+            _ = try await report.line("callPhase", from: app) { (try? $0.decode(String.self, at: "phase")) == "connected" }
+            let heard = try await callee.heardAudio()
+            await AppBundleRig.quitAwaitingExit(app)
             await callee.stop()
             return CallObservation(room: room.rawValue, audioFrames: heard, phases: report.lines().compactMap { try? $0.decode(String.self, at: "phase") })
         }
 
         // Assert
-        #expect(observed.audioFrames > 50)
+        #expect(observed.audioFrames >= 50)
         #expect(observed.phases.starts(with: ["preparing", "inviting"]))
         #expect(observed.phases.contains("connected"))
     }
@@ -235,7 +232,7 @@ struct AppRoleGuiTests {
 struct CallObservation: Sendable {
     /// The room of the call.
     let room: String
-    /// The audio frames the peer heard.
+    /// Fabric's audio frames the peer had heard when it reported hearing them (`MatrixCallPeer.heardAudio()`).
     let audioFrames: Int64
     /// The call phases the app reported, in order.
     let phases: [String]
