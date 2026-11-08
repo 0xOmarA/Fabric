@@ -181,6 +181,111 @@ struct ComposerRenders {
         }
     }
 
+    /// Slack's edit in place and keyboard focus ring (DESIGN.md C61, C55), light and dark: with "half a thought" in the
+    /// box, Noor's newest message edited in its row with Cancel and Save Changes under its box while the box keeps the
+    /// draft and its tinted Send; the box focused from the keyboard with Slack's sky blue ring; and in the thread card,
+    /// Noor's reply edited in place and the card's box replying to Ben's reply.
+    @Test func composerRendersEditsAndTheFocusRing() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+        let tab = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\t", charactersIgnoringModifiers: "\t",
+                isARepeat: false, keyCode: 48))
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.designReview(.relations)])
+            let designReview = try #require(manifest.rooms[.designReview])
+            let root = try #require(ActionsRenders.threadRoot(in: manifest))
+            let window = try #require(scene.composition.window)
+            var outputs: [ComposerStateRender] = []
+            await scene.show(designReview, in: session)
+            try await scene.settle("design-review's composer") { window.pane.composer != nil }
+            try await scene.settle("noor's own messages") { window.pane.timeline.displayed.contains { Self.editable($0) != nil } }
+            await Self.type("half a thought", in: scene, window: window)
+            let own = try #require(window.pane.timeline.displayed.last { Self.editable($0) != nil })
+            let key = try #require(window.pane.timeline.model?.key)
+            await scene.operate("scene.edit") { window.pane.perform(.edit, on: own, in: key) }
+            outputs += try await Self.renderStates("edit", in: scene, window: window, into: folder)
+            await scene.operate("scene.cancelEdit") { window.pane.inlineEditor?.cancel() }
+            await scene.operate("scene.tabIntoTheBox") {
+                window.pane.composerSurface.focusEvent = { tab }
+                window.window?.makeFirstResponder(nil)
+                if let composer = window.pane.composer {
+                    window.window?.makeFirstResponder(composer.textView)
+                }
+            }
+            outputs += try await Self.renderStates("focus-ring", in: scene, window: window, into: folder)
+            await scene.operate("scene.clickAway") { window.window?.makeFirstResponder(window.pane.timeline.table) }
+            await scene.show(designReview, at: .around(root), in: session)
+            try await scene.settle("design-review's composer") { window.pane.composer != nil }
+            let timelineKey = try #require(window.timeline.model?.key)
+            await scene.operate("scene.openThread") { window.openThread(root, in: timelineKey) }
+            try await scene.settle("the thread card's replies") {
+                window.threadCard.timeline.displayed.contains { Self.editable($0) != nil } && window.threadCard.timeline.displayed.count >= 5
+            }
+            let reply = try #require(window.threadCard.timeline.displayed.compactMap(Self.editable).last)
+            await scene.operate("scene.editInThread") { window.threadCard.editInPlace(reply) }
+            outputs += try await Self.renderStates("thread-edit", in: scene, window: window, into: folder)
+            await scene.operate("scene.cancelThreadEdit") { window.threadCard.inlineEditor?.cancel() }
+            let answered = try #require(window.threadCard.timeline.displayed.compactMap { item -> EventId? in
+                guard case .message(let message) = item.content, message.header.authorship != .own, case .item(.event(let event)) = item.id, event != root else {
+                    return nil
+                }
+                return event
+            }.first)
+            await scene.operate("scene.replyInThread") { _ = window.threadCard.composer?.beginReply(to: answered, thread: .thread(root: root)) }
+            outputs += try await Self.renderStates("thread-box-reply", in: scene, window: window, into: folder)
+            _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-edit", context: .other, into: folder)
+            return outputs
+        }
+
+        // Assert
+        let renders = run.value
+        #expect(renders.map(\.state) == ["edit", "edit", "focus-ring", "focus-ring", "thread-edit", "thread-edit", "thread-box-reply", "thread-box-reply"])
+        for render in renders {
+            let drawn = RenderedTranscript.drawn(in: render.output.sidecar)
+            let name = render.output.sidecar.render
+            switch render.state {
+            case "edit":
+                #expect(render.editing && render.draft == "half a thought" && render.tinted, "\(name)")
+                #expect(drawn.contains("Save Changes") && drawn.contains("Cancel"), "\(name): \(drawn)")
+            case "focus-ring":
+                #expect(render.ring, "\(name)")
+            case "thread-edit":
+                #expect(render.threadEditing && drawn.contains("Save Changes"), "\(name): \(drawn)")
+            default:
+                #expect(drawn.contains { $0.hasPrefix("Replying to") } || drawn.contains { $0.hasPrefix("Reply…") }, "\(name): \(drawn)")
+            }
+        }
+    }
+
+    /// The message an item lets the account edit: its own text message.
+    static func editable(_ item: TimelineItem) -> EditableMessage? {
+        guard case .message(let message) = item.content, message.header.authorship == .own, case .item(.event(let event)) = item.id else {
+            return nil
+        }
+        return EditableMessage(event: event, document: message.document, mentions: message.mentions)
+    }
+
+    /// Renders `state` light and dark, noting the edit, the box's draft, Send's tint and the focus ring.
+    static func renderStates(_ state: String, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder) async throws -> [ComposerStateRender] {
+        var outputs: [ComposerStateRender] = []
+        for appearance in RenderSet.a.appearances {
+            try await ShellRenders.appear(appearance, in: scene)
+            let key = try RenderKey(surface: "s11", state: state, appearance: appearance)
+            let output = try await scene.render(RenderRequest(key: key), into: folder)
+            let surface = window.pane.composerSurface
+            outputs.append(
+                ComposerStateRender(
+                    state: state, output: output, editing: window.pane.inlineEditor != nil, threadEditing: window.threadCard.inlineEditor != nil,
+                    draft: window.pane.composer?.textView.string ?? "", tinted: surface.sendButton.isTinted, ring: !surface.focusRing.isHidden))
+        }
+        return outputs
+    }
+
     /// Renders `state` light and dark at `size`; a conversation without rows (an invite's) is rendered once the scene
     /// rests, without waiting for rows it will never have (the scene's main-window render waits for the shown room's
     /// rows, so it is drawn through the renderer directly).
@@ -301,4 +406,22 @@ struct ComposerRun {
     let renders: [ComposerRender]
     /// The critic packet.
     let packet: CriticPacket
+}
+
+/// One render of the edit and focus states.
+struct ComposerStateRender {
+    /// The state rendered.
+    let state: String
+    /// The render.
+    let output: RenderOutput
+    /// Whether the conversation showed an edit in place.
+    let editing: Bool
+    /// Whether the thread card showed an edit in place.
+    let threadEditing: Bool
+    /// The conversation box's text.
+    let draft: String
+    /// Whether the conversation box's Send was tinted.
+    let tinted: Bool
+    /// Whether the conversation box's focus ring showed.
+    let ring: Bool
 }

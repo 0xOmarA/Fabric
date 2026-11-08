@@ -5,8 +5,9 @@ internal import FabricSync
 
 /// A message edited in place (DESIGN.md C61, Slack's `composer/047`): the editor stands in the message's row, over its
 /// name and body, from the top of the avatar to Cancel and Save Changes; the row takes the editor's height and Slack's
-/// faint row tint; the avatar stays in its column. The editor lives in the table, so it scrolls with its row, and it is
-/// placed again each time the table tiles its rows.
+/// faint row tint; the avatar stays in its column. The editor's cover lies in the clip view above the table, in the
+/// table's coordinates, so it scrolls with its row and no row view is ever drawn over it, and it is placed again each
+/// time the table tiles its rows.
 extension TimelineViewController {
     /// The box's top above the avatar's top, as Slack raises it.
     static let inlineEditRaise: CGFloat = 2
@@ -22,8 +23,9 @@ extension TimelineViewController {
         let cover = InlineEditCover(editor: editor)
         let item = displayed[index].id
         let previous = inlineEdit?.item
+        inlineEdit?.cover.removeFromSuperview()
         inlineEdit = InlineEditPlacement(item: item, cover: cover)
-        table.inlineEditCover = cover
+        scrollView.contentView.addSubview(cover, positioned: .above, relativeTo: table)
         table.onTile = { [weak self] in
             self?.placeInlineEditor()
         }
@@ -41,7 +43,7 @@ extension TimelineViewController {
             return
         }
         self.inlineEdit = nil
-        table.inlineEditCover = nil
+        inlineEdit.cover.removeFromSuperview()
         table.onTile = {}
         remeasure(inlineEdit.item)
     }
@@ -84,7 +86,7 @@ extension TimelineViewController {
         }
         let row = table.rect(ofRow: index)
         inlineEdit.cover.isHidden = false
-        inlineEdit.cover.frame = row
+        inlineEdit.cover.frame = row.offsetBy(dx: table.frame.minX, dy: table.frame.minY)
         let leading = TimelineRowMetrics.textLeading
         let width = max(min(row.width - leading - TimelineRowMetrics.trailingInset, TimelineRowMetrics.readableMeasure), 1)
         let height = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1))
@@ -145,7 +147,7 @@ final class InlineEditCover: NSView {
 
     /// The editor, and nothing behind it takes clicks over the cover.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        // `point` is in the table's coordinates, which share the cover's orientation.
+        // `point` is in the clip view's coordinates, which share the cover's orientation.
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         guard bounds.contains(local) else {
             return nil

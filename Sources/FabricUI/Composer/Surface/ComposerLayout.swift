@@ -102,8 +102,8 @@ nonisolated package enum ComposerLayout {
     package static let sendTrailing: CGFloat = 6
     /// Send's corner radius.
     package static let sendRadius: CGFloat = 4
-    /// The new-line hint's words end this far inside Send's trailing edge (Slack's).
-    package static let hintInsideSend: CGFloat = 1.5
+    /// The new-line hint's words end this far inside Send's trailing edge, so their ink ends 1.5 pt inside it (Slack's).
+    package static let hintInsideSend: CGFloat = 0.5
     /// The new-line hint's baseline under the box's bottom edge (Slack's).
     package static let hintBaseline: CGFloat = 16.5
     /// A label draws its words this far inside its frame's leading and trailing edges.

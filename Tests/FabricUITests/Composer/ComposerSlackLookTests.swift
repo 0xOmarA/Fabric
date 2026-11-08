@@ -81,8 +81,8 @@ struct ComposerSlackLookTests {
     }
 
     /// The new-line hint as Slack draws it under the box while there is text (`composer/022`, `composer/034`): 10.5 pt,
-    /// the whole line in one grey with "Shift + Return" bold, its words about 145 pt long, ending 1.5 pt inside Send's
-    /// trailing edge, on a baseline 16.5 pt under the box.
+    /// the whole line in one grey with "Shift + Return" bold, its words about 145 pt long, ending 0.5 pt inside Send's
+    /// trailing edge (their ink 1.5 pt), on a baseline 16.5 pt under the box.
     @Test func newLineHintIsSlacksSizeGreyAndPlace() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -107,7 +107,7 @@ struct ComposerSlackLookTests {
         #expect(colours == [String(describing: Optional(FabricColor.color(.composerGlyph)))])
         #expect(boldRun == "Shift + Return")
         #expect(abs(text.size().width - 145.6) < 1.5)
-        #expect(abs(hint.maxX - ComposerLayout.labelPadding - (sendEnd - 1.5)) < 1)
+        #expect(abs(hint.maxX - ComposerLayout.labelPadding - (sendEnd - 0.5)) < 0.5)
         #expect(abs(hint.minY + font.ascender - (glass.maxY + 16.5)) <= 0.5)
     }
 

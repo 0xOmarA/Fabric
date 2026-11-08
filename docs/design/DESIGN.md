@@ -5682,7 +5682,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `sendTintFollowsSendability`; `returnHintMatchesKeyHandling`;
   `typingLineWinsOverReturnHint`; `formattingRowPreferencePersists`;
   `emojiButtonInsertsFromPicker`; `mentionButtonOpensPeoplePanel`;
-  `commandsButtonInsertsAtMessageStart`; `editDisablesComposerAndKeepsDraft`;
+  `commandsButtonInsertsAtMessageStart`; `editInPlaceKeepsTheDraftAndRecordsOneReplacement`;
   `composerFocusRingOnlyForKeyboardFocus`; ES 1.8.6 rule tests unchanged (ES
   C103); ES-B5, ES-B6; render of every layout and mode in the four
   appearances, inactive, and in the thread card.
@@ -6491,12 +6491,11 @@ Additions of CR-W14-22:
 #### C61 Edit in place and edit history (owner W14.6; replaces C26)
 
 ```
-      ╭────╮  Ben Ortiz  9:20 AM                                  row on rowHover
-      │ BO │  ╭──────────────────────────────────────────────╮
-      ╰────╯  │ Header against the aubergine field, light|    │    the composer's glass,
-              │                                   Aa  ☺      │    radius 14
-              ╰──────────────────────────────────────────────╯
-              ( Cancel )  ( ↵ Save )                              8 pt below, leading
+      ╭────╮ ╭──────────────────────────────────────────────╮    row on rowHover; the box
+      │ BO │ │ Header against the aubergine field, light|    │    2 pt above the avatar,
+      ╰────╯ │ B I U S | 🔗 | 1. • | ❝ | </> ▢       Aa  ☺  │    radius 8, 36 pt band
+             ╰──────────────────────────────────────────────╯
+               ( Cancel )  ( ↵ Save Changes )                    12 pt below, in line with the text
 ```
 
 - Start: Edit Message in the message menu [C65], ⌘E (Conversation > Edit
@@ -6504,18 +6503,20 @@ Additions of CR-W14-22:
   composer. Only the sender can edit, and [S8.5]'s gates for Edit apply
   (membership `join`, the send level of the type on the wire, not an
   upgraded room).
-- Look (`messages/049`, `composer/047`): the row keeps its avatar and name
-  row and takes `rowHover`; the body is replaced in place by an editor built
-  on the composer's recipe: an `NSGlassEffectView` (regular, radius 14)
-  holding a `ComposerTextView` with every ES 1.8.6 rule, as wide as the text
-  column, growing like the composer up to 40 percent of the card and then
-  scrolling, with a bottom row holding Aa and Emoji on the trailing side
-  (Aa adds the formatting row [C55] at the editor's top). 8 pt under it,
-  leading-aligned, Cancel and Save as two glass capsules (28 pt, 8 pt
-  apart); Save carries `arrow.turn.down.left` before its title and is the
-  only tinted control (`tintProminence = .primary`, `bezelColor`
-  `primaryGreen`). The composer stays visible and disabled [C55]. Nothing
-  else dims.
+- Look (Slack's `composer/047`): the row keeps its avatar and takes
+  `rowHover`; its name row and body give way to a small message box (`InlineEditorView`),
+  as Slack's does: `cardBackground` with the composer's 1 pt edge at radius 8, its top
+  2 pt above the avatar's, as wide as the text column; a `ComposerTextView` with
+  every ES 1.8.6 rule, the text 9 pt from the top and 13 pt from the sides, growing
+  a line at a time up to 40 percent of the card and then scrolling; a 36 pt
+  `composerBand` along the box's bottom with the formatting cells [C55] from its
+  leading edge and Aa and Emoji at its trailing end (Aa hides the cells). 12 pt
+  under the box, in line with the text, Cancel (outlined, `composerEdgeFocused`) and
+  Save Changes (`primaryGreen`, `arrow.turn.down.left` before its title), Slack's
+  28 pt buttons with 13 pt bold titles, 10 pt apart. The row ends 10 pt under them.
+  The edit has a composer of its own (`ComposerController.makeEditor(for:)`, a draft
+  store that keeps nothing): the conversation's box stays live and keeps its draft,
+  as Slack's does. Nothing else dims.
 - Return or Save saves (`m.replace`); Escape or Cancel cancels. An unchanged
   text saves nothing. Focus starts in the editor and returns to the composer
   field after saving or cancelling.
@@ -6529,18 +6530,16 @@ Additions of CR-W14-22:
 - An edit that is not decrypted yet keeps the old text and ends it with
   "(edited · waiting for the edit)" in `metaText`.
 - Emotes in the message survive the edit [C57].
-- Motion: started from Up in the composer, the editor's glass grows out of
-  the composer's frame into the row (`glassEffectID` matched geometry,
-  `standard`) and returns on save or cancel; started from the menu or ⌘E, it
-  materialises in the row. Reduce Motion: crossfade.
+- Motion: the editor appears in its row and goes on save or cancel, as
+  Slack's does.
 - VoiceOver: an edited message's label adds "edited"; the custom actions
   "Show Edits" and "Hide Edits"; the editor reads "Edit message, text
   field"; Save and Cancel are in the key-view loop.
 - Checks: `editFieldReplacesTheBodyInPlace` (replaces
   `editFieldReplacesTheBubbleInPlace`: the editor's frame within 2 pt of the
   body's top and leading edges); keys; IME rules inside the editor; history
-  expand and collapse; `unchangedEditSavesNothing`;
-  `composerIsDisabledWhileEditing`; `editedLabelShowsOnEverySendersMessages`;
+  expand and collapse; `unchangedSaveAndEscapeRecordNothing`;
+  `editInPlaceKeepsTheDraftAndRecordsOneReplacement`; `editedLabelShowsOnEverySendersMessages`;
   `customEmoteSurvivesEditRoundTrip`; Reduce Transparency render.
 
 #### C62 Jump pills (owner W14.5, built on W14.1's `NewMessagesCapsule` and `FloatingJump`; replaces C15's floating buttons)
@@ -9253,7 +9252,7 @@ edit history; [C46] draws the removal row.
 |------|-------|
 | Edited | "(edited)" after the last word, on every sender's edited messages [C61]; a click expands the earlier versions inline, oldest first, each with its time, and the word becomes "(hide edits)". Any message edited by anyone can show its history; only the sender can edit, with no time limit (`event_replacements.md`) |
 | Edit not decrypted | the text so far and "(edited · waiting for the edit)" until the edit decrypts |
-| Editing | the inline editor in place of the body [C61], Cancel and Save under it; Return or Save sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays and is disabled [S11] |
+| Editing | the inline editor in place of the name row and body [C61], Cancel and Save Changes under it; Return or Save Changes sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays live with its draft, as Slack's does [S11] |
 | Removed | the removal row [C46] in place of the message: "You unsent a message", "Alice unsent a message" or "Bob removed a message", with the redaction's `reason` on its reason line when the redaction carries one; the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
@@ -10127,7 +10126,7 @@ Each mode is a `ComposerMode` (ES 1.8.6) or a state of the same field. One Retur
 | New message | one row or two (3.11.4) | the text and the chips (3.11.8) | the send; the field clears at once (ES rule 9) |
 | Thread reply (thread card) | two rows below 480 pt | `m.thread` to the card's root | the send; the card stays open |
 | Rich reply | reply row (3.11.8) | `m.in_reply_to` to the chosen message; inside the thread card, `m.thread` with `m.in_reply_to` | the send, Escape or the row's ✕; the row goes, the text stays on Escape |
-| Editing a message | the composer stays in place and is disabled: the text view takes no input, the tools, + and Send are disabled, the draft stays and returns when the edit ends; the edit field is in the row [C61] | nothing (the edit field's Return saves) | the edit's save or cancel |
+| Editing a message | the composer stays live with its draft, as Slack's does; the edit has its own box in the row [C61] | a new message, as ever (the edit's own Return saves the edit) | nothing: the edit's save or cancel ends only the edit |
 | Attachments | chips in the band | each attachment, in order, then the text as its own message; with exactly one attachment on v1.10 or later, one media message with the text as its caption (3.11.8) | the send |
 | Formatting (Aa on) | the formatting row | as New message | Aa off |
 | Poll | the glass grows into [C44]'s poll editor: its option rows as fill rows, the question in the text area ("Ask a question"), + and the tools hidden, Send tinted once there is a question and two options | `m.poll.start` | the send, or the editor's ✕ |
@@ -10142,10 +10141,10 @@ Each mode is a `ComposerMode` (ES 1.8.6) or a state of the same field. One Retur
 - The reply row's relation applies to every message one Return sends (attachments and the text after them), as in
   revision 2.
 - Editing. Up in an empty field edits the last own message of that card (the thread card: the last own reply in the
-  thread) in place, as ⌘E and Edit Message do [D16]. Started from Up, the edit field's glass grows out of the
-  composer's frame into the row (`glassEffectID` matched geometry, `standard`); started from the menu or ⌘E, it
-  materialises in the row. Check: `editDisablesComposerAndKeepsDraft` (a draft "half a thought" stays, dimmed, while
-  editing; Return in the composer sends nothing; after Save the draft is editable again with the caret where it was).
+  thread) in place, as ⌘E and Edit Message do [D16]; the composer hands the message to its host and keeps what it
+  holds. Checks: `editInPlaceKeepsTheDraftAndRecordsOneReplacement` (a draft "half a thought" stays in the box, live,
+  while the message is edited in its row; Save Changes records one `m.replace`, the editor goes and the draft is
+  still there), `escapeInTheEditorRecordsNothingAndKeepsTheDraft`, `upInTheEmptyBoxHandsTheEditToTheHost`.
 
 #### 3.11.7 Tools: Add menu, Aa, Emoji, Mention, Commands, Send
 
@@ -10402,7 +10401,7 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
 | Draft restored | opening a conversation or thread restores its draft (ES rule 8, saved 2 s after the last change) with the caret at its end; the sidebar row shows its pencil [C34] |
 | Thread card | "Reply…"; two rows below 480 pt |
 | Rich reply | reply row; "Reply…" |
-| Editing a message | composer disabled, draft kept; the edit field in the row [C61] |
+| Editing a message | composer live, draft kept; the edit's own box in the row [C61] |
 | Formatting row on | Aa pressed; the formatting row |
 | Draft attachments | chips in the band; two rows |
 | One attachment, v1.10 or later | the text is its caption; "Add a caption" |

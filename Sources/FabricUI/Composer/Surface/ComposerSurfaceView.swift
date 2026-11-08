@@ -769,8 +769,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// The typing line from the box's leading edge; the new-line hint, shown while there is text Return would send and
-    /// hidden when it would come within 16 pt of the typing line, placed as Slack places it: its words end 1.5 pt inside
-    /// Send's trailing edge and sit on a baseline 16.5 pt under the box (`composer/022`, `composer/034`).
+    /// hidden when it would come within 16 pt of the typing line, placed as Slack places it: its ink ends 1.5 pt inside
+    /// Send's trailing edge and sits on a baseline 16.5 pt under the box (`composer/022`, `composer/034`).
     private func layoutStrip(width: CGFloat) {
         let inner = max(width - 2 * ComposerLayout.sideInset, 0)
         let typingWidth = min(typingWidth, inner)
