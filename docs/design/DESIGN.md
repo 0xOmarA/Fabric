@@ -19084,13 +19084,14 @@ How the corpus is built (adapted from W14.2, CR-W14-14):
   on the clock, no tracked task alive and no file the app opened still open; `formsTheSceneOpensCountTheirWorkInItsActivity`
   asserts no tracked task busy or alive at the end of its scene, which shows no room either. These two are the only
   scenes that check their end today; the corpus-seeding scenes, the render scenes and the other `DesignSceneTests`
-  scenes do not. A scene that showed a room ends today with four tracked `model` tasks alive: the window's timeline
-  controller is kept alive by a cycle through its own row views (controller, table, row view, the row's
-  `TimelineRowConfiguration`, whose `handler` holds the controller strongly), so the timeline model it last showed
-  outlives the scene with its four listeners (CR-W14-63 (12)). That is a product defect, owned by the direct package
-  G-TIMELINE-LEAK (started 2026-11-08), which fixes the cycle and every like one in FabricUI with a capability test
-  through `AppScene`. Once G-TIMELINE-LEAK is on develop, PLAN row W14.17b makes every design scene check its end as
-  `designSceneEndsQuiescent` does. The scene starts no process (lint L24).
+  scenes do not. A scene that showed a room used to end with four tracked `model` tasks alive, and one more for each
+  of the session's media sources its rows had asked (an image row's thumbnail, an inline emote, a room's avatar): the
+  window's timeline controller was kept alive by a cycle through its own row views (the row's
+  `TimelineRowConfiguration` held the controller strongly as its `handler`, CR-W14-63 (12)), and each media source by
+  its own reading task. The product defect package G-TIMELINE-LEAK removed both (CR-W13-170): the row's `handler` is
+  weak, and a source's read holds the source only while it records its subscription, so such a scene ends with none of
+  them, as `ClosedTimelineReleaseCompositionTests` checks through `AppScene`. PLAN row W14.17b makes every design scene
+  check its end as `designSceneEndsQuiescent` does. The scene starts no process (lint L24).
 
 What changes from W14.2's harness, and what happens to its tests:
 

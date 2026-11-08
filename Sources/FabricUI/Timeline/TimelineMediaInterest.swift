@@ -83,6 +83,14 @@ package final class TimelineMediaInterest {
         images.removeAll()
     }
 
+    /// A timeline that goes with its window (nothing hid it first) gives its interest back too, so no image interest
+    /// outlives the window it served (C77, C78; CR-W13-170).
+    isolated deinit {
+        for token in held.values {
+            source.release(token)
+        }
+    }
+
     /// Keeps an image that arrived for a row still holding interest.
     private func delivered(_ image: CGImage, for row: TimelineRowID) {
         guard held[row] != nil else {
