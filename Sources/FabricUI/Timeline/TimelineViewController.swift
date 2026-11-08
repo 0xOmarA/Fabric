@@ -66,6 +66,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// The card's one hover bar (DESIGN.md C51), over the hovered or keyboard-selected message.
     package let hoverBar = TimelineHoverBar()
+    /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
+    /// above the top.
+    package let stickyDate = StickyDatePillView()
+    /// The day separator whose pill sticks, whose row hides its own pill meanwhile.
+    var stuckSeparator: TimelineRowID?
+    /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
+    /// window sets it as it opens and closes the thread card.
+    package var openThreadRoot: EventId? {
+        didSet {
+            if openThreadRoot != oldValue, isViewLoaded {
+                retintThreadRoots(oldValue, openThreadRoot)
+            }
+        }
+    }
     /// The row the hover bar shows over, which survives a reload of the rows.
     var hoveredItem: TimelineRowID?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
@@ -89,8 +103,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.
     var heightsWidth = MeasuredWidth.none
+    /// The text style the shown rows were measured and typeset in; a restyle of the shared text layout (the text size,
+    /// light and dark) lays every shown row out again in the new one.
+    package internal(set) var shownStyle: StyleRevision?
     /// History state, freshness, names and locale of the rows shown.
     var rowContext: TimelineRowContext
+
+    /// The current day the rows shown were configured against, from the environment's day reader (tests and
+    /// diagnostics): the replies bar and the day dividers say "today" from it.
+    package var shownToday: TranscriptToday {
+        rowContext.today
+    }
 
     /// The room's power rules the rows shown were configured with (tests and diagnostics).
     package var shownRoomCapabilities: RowRoomCapabilities {
@@ -176,6 +199,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.requestFrame()
         }
         container.addSubview(scrollView)
+        container.addSubview(stickyDate)
         installHoverBar(in: container)
         view = container
         scrollObservation = NotificationObservation(
@@ -201,11 +225,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
             scrollToLiveEdge()
         }
         layoutJumpPill()
+        placeStickyDate()
         if displayed.isEmpty, model != nil {
             requestFrame()
         }
         widthMayHaveChanged()
         placeHoverBar()
+        if resized, !displayed.isEmpty {
+            // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
+            // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.
+            viewportChanged()
+        }
     }
 
     /// Lays the scroll view out again for a new bottom inset; a view pinned to the newest row stays pinned.
@@ -297,13 +327,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
-        guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model) else {
-            startLayoutJob(target, width: width, model: model)
+        let restyled = restyledVisibleRows(model: model)
+        guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
+            environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
+        else {
+            startLayoutJob(target, width: width, model: model, restyled: restyled)
             return
         }
         if target.map(\.id) == displayed.map(\.id), target == displayed {
+            // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
+            let introChanged = context.intro != rowContext.intro
             refreshContext(context)
-            if heightsWidth != .width(width) {
+            if heightsWidth != .width(width) || isRestyled || introChanged {
                 refreshHeights(width: width, model: model)
             }
             /* A history request that ended without new rows (the thread's start reached) changes no row: Show Original
@@ -335,6 +370,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.roomCapabilities.current
             _ = model.readers.summary
             _ = model.intro?.state
+            _ = environment.textLayout.style
             let rows: [TimelineItem] =
                 switch model.thread {
                 case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
@@ -372,9 +408,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return rows
     }
 
-    /// Measures the rows of `target` without a height, and the first screen's lines when nothing is shown, off the
-    /// main actor; the next frame applies.
-    private func startLayoutJob(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) {
+    /// Whether the shared text layout was restyled since the shown rows were laid out.
+    var isRestyled: Bool {
+        !displayed.isEmpty && shownStyle != environment.textLayout.style.revision
+    }
+
+    /// The shown rows within a screen of the viewport once the text layout was restyled, whose lines in the new style
+    /// are typeset before the rows are configured again, so none shows an empty body; none otherwise.
+    private func restyledVisibleRows(model: TimelineModel) -> [TimelineItem] {
+        guard isRestyled else {
+            return []
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height))
+        return (range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0] : nil }
+    }
+
+    /// Measures the rows of `target` without a height, and the first screen's lines when nothing is shown or the
+    /// `restyled` rows' lines after a restyle, off the main actor; the next frame applies.
+    private func startLayoutJob(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel, restyled: [TimelineItem]) {
         guard case .idle = layoutJob else {
             return
         }
@@ -391,16 +443,19 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if self.displayed.isEmpty {
                 let first = self.firstScreen(of: target, width: width, model: model)
                 await layout.prepare(layout.unprepared(first, in: key, width: width), in: key)
+            } else if !restyled.isEmpty {
+                await layout.prepare(layout.unprepared(restyled, in: key, width: width), in: key)
             }
             self.layoutJob = .idle
             self.requestFrame()
         }
     }
 
-    /// The height of `item`'s row at `width`.
-    func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey) -> CGFloat {
+    /// The height of `item`'s row at `width`; the intro's follows `intro` (the shown context's unless given).
+    func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil) -> CGFloat {
         let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
-        return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
+        return TimelineRowMetrics.height(
+            of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale)
     }
 
     /// The configuration of the row at `index`.
@@ -472,6 +527,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
             x += size.width + 8
         }
+        // The sticky date pill gives way to the jump pills, which sit where it would.
+        placeStickyDate()
     }
 
     /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
@@ -582,13 +639,68 @@ package final class TimelineViewController: NSViewController, FrameClient {
         view.showImage(image)
     }
 
-    /// The clip view scrolled: visibility, history, preparation and media follow the viewport.
+    /// The clip view scrolled: visibility, history, preparation and media follow the viewport, and the sticky date pill.
     private func scrolled() {
         if isPinnedToLiveEdge {
             hideJumpPill()
         }
         placeHoverBar()
+        placeStickyDate()
         viewportChanged()
+    }
+
+    /// Tells the loaded rows of `closed` and `opened`, the roots whose threads closed and opened, whether they root the
+    /// open thread.
+    private func retintThreadRoots(_ closed: EventId?, _ opened: EventId?) {
+        for root in [closed, opened].compactMap({ $0 }) {
+            if let index = index(of: .item(.event(root))), let rowView = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView {
+                rowView.thread = root == opened ? .openBeside : .closed
+            }
+        }
+    }
+
+    /// Places the sticky date pill for the topmost visible day, or hides it (DESIGN C45): it looks back from the first
+    /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
+    /// divider's own row hides its pill while the sticky one shows its day.
+    func placeStickyDate() {
+        guard isViewLoaded else {
+            return
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let first = table.rows(in: visible).location
+        var placed: (separator: Int, middle: CGFloat)?
+        if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
+            let next = displayed[(separator + 1)...].firstIndex(where: Self.isDaySeparator)
+            if let middle = StickyDatePlacement.middle(
+                separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, visibleTop: visible.minY)
+            {
+                placed = (separator, middle)
+            }
+        }
+        let height = TimelineRowMetrics.daySeparatorHeight + 8
+        let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
+        stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
+        let stuck = placed.map { displayed[$0.separator].id }
+        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, abovePills == .none, newMessagesPill.isHidden {
+            stickyDate.show(DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale), middle: placed.middle)
+        } else {
+            stickyDate.show(nil, middle: 0)
+        }
+        let shown = stickyDate.isHidden ? nil : stuck
+        guard shown != stuckSeparator else {
+            return
+        }
+        for id in [stuckSeparator, shown].compactMap({ $0 }) {
+            if let row = index(of: id), let rowView = table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView {
+                rowView.dividerPillHidden = id == shown
+            }
+        }
+        stuckSeparator = shown
+    }
+
+    /// Whether `item` is a day divider.
+    private static func isDaySeparator(_ item: TimelineItem) -> Bool {
+        if case .daySeparator = item.content { true } else { false }
     }
 }
 
@@ -616,6 +728,8 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
         view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
+        view.dividerPillHidden = configuration.item.id == stuckSeparator
+        view.thread = openThreadRoot.map { configuration.item.id == .item(.event($0)) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         statistics.rowConfigurations += 1
         return view

@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 internal import FabricMedia
 internal import FabricRichText
+internal import FabricCore
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -40,6 +41,10 @@ package final class TimelineRowView: NSTableRowView {
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
     private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
+    /// The direct conversation intro's View Profile button: transparent over the outline and title the row draws.
+    private let profileButton = NSButton()
+    /// The person whose profile the intro's button opens.
+    private var profilePerson: UserId?
     /// A rich reply's context in the name row.
     let replyContext = ReplyContextView()
     /// A rich reply's quote under the name row.
@@ -61,6 +66,22 @@ package final class TimelineRowView: NSTableRowView {
     private var accessibilityFocus = RowFocus.unfocused
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
+    /// Whether the row's message roots the thread open beside the conversation, which tints the row.
+    package var thread = ThreadOpening.closed {
+        didSet {
+            if thread != oldValue {
+                needsLayout = true
+            }
+        }
+    }
+    /// Whether a day divider's row leaves its pill to the sticky one over the list (DESIGN C45), keeping its hairline.
+    package var dividerPillHidden = false {
+        didSet {
+            if dividerPillHidden != oldValue {
+                needsLayout = true
+            }
+        }
+    }
     /// Whether the table holds keyboard focus, which decides whether the selected row shows a focus ring.
     package var tableKeyboardFocus = RowFocus.unfocused {
         didSet { needsDisplay = true }
@@ -70,8 +91,14 @@ package final class TimelineRowView: NSTableRowView {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+        // The New line's label overhangs its one-point row (Slack's rule takes no room between two messages).
+        clipsToBounds = false
+        lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        for view in [lines, avatar, introAvatar, messageText, media, gapButton, spinner, fixButton, moreButton, glyphButton, replyContext, replyQuote, pills, repliesBar] as [NSView] {
+        for view in [
+            lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, moreButton, glyphButton, replyContext, replyQuote,
+            pills, repliesBar,
+        ] as [NSView] {
             addSubview(view)
         }
         fixButton.isBordered = false
@@ -101,6 +128,14 @@ package final class TimelineRowView: NSTableRowView {
         }
         gapButton.isBordered = false
         gapButton.title = ""
+        profileButton.isBordered = false
+        profileButton.isTransparent = true
+        profileButton.title = ""
+        profileButton.isHidden = true
+        profileButton.target = self
+        profileButton.action = #selector(viewProfile(_:))
+        profileButton.setAccessibilityLabel(L10n.timelineIntroViewProfile())
+        profileButton.identifier = NSUserInterfaceItemIdentifier("fabric.part.intro-view-profile")
         avatar.isHidden = true
         pills.identifier = nil
         replyContext.isHidden = true
@@ -220,9 +255,10 @@ package final class TimelineRowView: NSTableRowView {
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
-        messageText.isHidden = kind != .message && kind != .echo
+        messageText.isHidden = kind != .message && kind != .echo && kind != .roomChange
         messageText.ownMention = Self.ownMention(in: configuration.item)
-        messageText.textRole = Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
+        // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
+        messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
         messageText.show(configuration.prepared)
         if case .media(let box) = kind {
             media.isHidden = false
@@ -243,6 +279,8 @@ package final class TimelineRowView: NSTableRowView {
         }
         self.configuration = configuration.with(prepared: text)
         messageText.show(text)
+        // The text's view takes the lines' own height, which the configuration's measured height may not have known.
+        needsLayout = true
     }
 
     /// Assigns a decoded image that arrived after the row was configured.
@@ -256,6 +294,9 @@ package final class TimelineRowView: NSTableRowView {
         }
     }
 
+    /// How far the New line's label reaches above and below its one-point row.
+    static let newLineOverhang: CGFloat = 12
+
     /// Frames the subviews by hand from the row metrics.
     package override func layout() {
         super.layout()
@@ -265,10 +306,22 @@ package final class TimelineRowView: NSTableRowView {
         let width = bounds.width
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
-        lines.frame = bounds
+        if TimelineRowMetrics.kind(of: item) == .readMarker {
+            // The New line's row is its rule's one point; the label overhangs it above and below, in the row's coordinates.
+            let overhang = NSRect(x: 0, y: -Self.newLineOverhang, width: width, height: bounds.height + 2 * Self.newLineOverhang)
+            lines.frame = overhang
+            lines.bounds = overhang
+        } else {
+            lines.frame = bounds
+            lines.bounds = NSRect(origin: .zero, size: bounds.size)
+        }
         let reveal: RowReveal = isSelected ? .revealed : hovered
-        let drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal)
-        lines.show(drawing.lines, marks: drawing.marks)
+        let drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
+        if dividerPillHidden, case .daySeparator = item.content {
+            lines.show([], marks: Array(drawing.marks.prefix(1)))
+        } else {
+            lines.show(drawing.lines, marks: drawing.marks)
+        }
         if let shown = drawing.avatar {
             avatar.isHidden = false
             avatar.show(.defaultAvatar(userID: shown.user))
@@ -283,8 +336,21 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             introAvatar.isHidden = true
         }
+        if let shown = drawing.profileButton {
+            profileButton.isHidden = false
+            profileButton.frame = shown.frame
+            profilePerson = shown.person
+        } else {
+            profileButton.isHidden = true
+            profilePerson = nil
+        }
         let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
-        messageText.frame = NSRect(x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item), width: textWidth, height: textHeight)
+        // The text's view reaches into the row's top and bottom space, in the text's own coordinates, so a code box that
+        // starts or ends the message keeps its edge there.
+        let overhang = TimelineRowMetrics.runBottom
+        messageText.frame = NSRect(
+            x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item) - overhang, width: textWidth, height: textHeight + 2 * overhang)
+        messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box))
         }
@@ -300,7 +366,7 @@ package final class TimelineRowView: NSTableRowView {
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
-            ? TimelineRowMetrics.compactHeight : bounds.height - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
+            ? TimelineRowMetrics.compactBodyBottom(of: item) : bounds.height - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         layoutInteractions(
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, bodyBottom: bodyBottom, textWidth: textWidth, configuration: configuration)
@@ -324,7 +390,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         switch TimelineRowMetrics.kind(of: item) {
         case .message, .echo, .media, .file, .notice: return true
-        case .compact, .intro, .gap, .daySeparator, .readMarker: return false
+        case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
 
@@ -380,6 +446,8 @@ package final class TimelineRowView: NSTableRowView {
     package override func prepareForReuse() {
         super.prepareForReuse()
         configuration = nil
+        dividerPillHidden = false
+        thread = .closed
         messageText.show(nil)
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
@@ -387,6 +455,8 @@ package final class TimelineRowView: NSTableRowView {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        profileButton.isHidden = true
+        profilePerson = nil
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
@@ -495,8 +565,8 @@ package final class TimelineRowView: NSTableRowView {
     /// The row's links and pills, the gap button and the failure line.
     package override func accessibilityChildren() -> [Any]? {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: self)
-        if !gapButton.isHidden {
-            children.append(gapButton)
+        for button in [gapButton, profileButton] where !button.isHidden {
+            children.append(button)
         }
         if !moreButton.isHidden {
             children.append(failureLine)
@@ -573,6 +643,14 @@ package final class TimelineRowView: NSTableRowView {
     /// The gap button was pressed.
     @objc private func loadMissing(_ sender: Any?) {
         perform(.loadMissing)
+    }
+
+    /// The intro's View Profile was pressed: the person's profile opens as a pill of them opens it (DESIGN C41).
+    @objc private func viewProfile(_ sender: Any?) {
+        guard let profilePerson else {
+            return
+        }
+        configuration?.handler?.open(.mention(.user(profilePerson)))
     }
 
     /// The inline fix was pressed.

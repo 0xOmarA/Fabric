@@ -69,7 +69,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case healthLineBottom
     /// 2.3: the card's leading edge to the avatar column, and the text column's trailing margin
     case messageMargin
-    /// 2.3: the 36 pt avatar to the text column, which starts at 68
+    /// 2.3: the 36 pt avatar to the text column, which starts at 64 (Slack's 8 pt gap)
     case avatarToText
     /// 2.3: above and below the first row of a run
     case runTop
@@ -446,11 +446,11 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .listSuffixGap: [6]
         case .healthLineBottom: [8]
         case .messageMargin: [20]
-        case .avatarToText: [12]
-        case .runTop: [6]
-        case .runBottom: [5]
-        case .continuationTop: [1]
-        case .continuationBottom: [2]
+        case .avatarToText: [8]
+        case .runTop: [4]
+        case .runBottom: [4]
+        case .continuationTop: [4]
+        case .continuationBottom: [4]
         case .nameToTime: [6]
         case .timeToContext: [8]
         case .contextToBadge: [6]
@@ -458,7 +458,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .fileNameAbove: [2]
         case .mediaAbove: [4]
         case .blockAbove: [6]
-        case .repliesAbove: [4]
+        case .repliesAbove: [6]
         case .reactionsAbove: [5]
         case .statusAbove: [4]
         case .reactionGap: [4]
@@ -576,12 +576,12 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .quoteThumbnail: [40]
         case .rowTintBar: [3]
         case .codeCopyButton: [24]
-        case .reactionPill: [24, 24, 32]
-        case .repliesBar: [26, 20]
+        case .reactionPill: [24, 24, 34]
+        case .repliesBar: [24, 24]
         case .readerAvatar: [16]
         case .failureGlyph: [16]
-        case .dateDivider: [30, 24, 26]
-        case .newLine: [16]
+        case .dateDivider: [41, 30, 30]
+        case .newLine: [1]
         case .hoverBar: [36, 31, 1, 16]
         case .jumpPill: [28]
         case .composerOneRow: [44]

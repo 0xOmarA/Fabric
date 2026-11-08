@@ -71,12 +71,19 @@ enum LayoutResources {
 
     /// Creates the attribute dictionary of a run: its font, its colour (or the context's), its underline, its
     /// baseline shift and the run delegate of an inline object.
+    ///
+    /// Every run draws in the context's fill (`kCTForegroundColorFromContextAttributeName`, which wins over a colour
+    /// attribute), so Core Text never sets a fill of its own while drawing a line: a link's blue set mid-line would
+    /// stay the context's fill and colour the words after it. A run with a colour of its own still names it in
+    /// `kCTForegroundColorAttributeName`, and the drawer sets the fill to it for that run's part of the line
+    /// (`PreparedLine.inkSegments`); its underline takes the same fill.
     private static func makeAttributes(_ attributes: TextAttributes, metrics: StyleMetrics) -> NSDictionary {
         let dictionary = NSMutableDictionary()
         dictionary[kCTFontAttributeName] = font(for: attributes.font)
+        dictionary[kCTForegroundColorFromContextAttributeName] = true
         switch ink(of: attributes.color, metrics: metrics) {
         case .context:
-            dictionary[kCTForegroundColorFromContextAttributeName] = true
+            break
         case .explicit(let color):
             dictionary[kCTForegroundColorAttributeName] = color
         }

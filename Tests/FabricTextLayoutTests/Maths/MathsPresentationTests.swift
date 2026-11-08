@@ -49,12 +49,13 @@ struct MathsPresentationTests {
     }
 
     /// A formula the typesetter cannot set whose fallback shows nothing shows its source in the monospace font, inline
-    /// and as a block, the block on the code block background, so the message is never blank.
+    /// and as a block, the block at the code block's size on its background, so the message is never blank.
     @Test func fallbackWithoutTextShowsTheSourceInMonospace() throws {
         // Arrange
         let inlineHTML = #"x <span data-mx-maths="\unknowncmd{q}">  </span>"#
         let blockHTML = #"<div data-mx-maths="\begin{tikzpicture}\end{tikzpicture}"> </div>"#
         let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
+        let blockMono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).codeSize))
 
         // Act
         let inline = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML))
@@ -66,7 +67,7 @@ struct MathsPresentationTests {
         let inlineFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 3, in: inline))
         let blockFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: block))
         #expect(CFEqual(inlineFont as AnyObject, mono))
-        #expect(CFEqual(blockFont as AnyObject, mono))
+        #expect(CFEqual(blockFont as AnyObject, blockMono))
         #expect(block.decorations.contains { $0.kind == .codeBlock })
         #expect(inline.maths.map(\.presentation) == [.source])
         #expect(block.maths.map(\.presentation) == [.source])

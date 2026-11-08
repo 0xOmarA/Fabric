@@ -1283,9 +1283,49 @@
 /* @args command:text */
 "composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
 
-/* Timeline row of a run of collapsed membership changes and hidden events: how many changes it covers. */
-/* @args count:int */
-"timelineCollapsedChanges" = "%1$d room changes";
+/* A folded run of membership changes (Slack's quiet row, "Ava Chen and 2 others joined."): two people who did the same thing. */
+/* @args first:user, second:user */
+"timelineRunNamesTwo" = "%1$@ and %2$@";
+
+/* A folded run of membership changes: the first of three or more people who did the same thing and how many others did it. */
+/* @args first:user, others:int */
+"timelineRunNamesMany" = "%1$@ and %2$d others";
+
+/* A folded run of membership changes: the people (one name, or the names joined as above) who joined. */
+/* @args names:text */
+"timelineRunJoined" = "%1$@ joined.";
+
+/* A folded run of membership changes: the people who left. */
+/* @args names:text */
+"timelineRunLeft" = "%1$@ left.";
+
+/* A folded run of membership changes: the one person who was invited. */
+/* @args names:text */
+"timelineRunInvitedOne" = "%1$@ was invited.";
+
+/* A folded run of membership changes: the two or more people who were invited. */
+/* @args names:text */
+"timelineRunInvitedMany" = "%1$@ were invited.";
+
+/* A folded run of membership changes: the people who declined their invitations. */
+/* @args names:text */
+"timelineRunDeclined" = "%1$@ declined the invitation.";
+
+/* A folded run of membership changes: the one person whose invitation was withdrawn. */
+/* @args names:text */
+"timelineRunWithdrawnOne" = "The invitation for %1$@ was withdrawn.";
+
+/* A folded run of membership changes: the two or more people whose invitations were withdrawn. */
+/* @args names:text */
+"timelineRunWithdrawnMany" = "The invitations for %1$@ were withdrawn.";
+
+/* A folded run of membership changes: the people who changed their name or picture. */
+/* @args names:text */
+"timelineRunProfile" = "%1$@ changed their profile.";
+
+/* A folded run of membership changes: the people whose membership changed in a way Fabric does not name. */
+/* @args names:text */
+"timelineRunOther" = "%1$@ changed their membership.";
 
 /* Timeline row of a message that was deleted. */
 "timelineRedacted" = "Message deleted";
@@ -1502,9 +1542,12 @@
 /* @args room:user */
 "timelineIntroRoom" = "This is the very beginning of %1$@.";
 
-/* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1); the argument is the other person's name. */
+/* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention. */
 /* @args person:user */
-"timelineIntroDirect" = "This conversation is just between %1$@ and you.";
+"timelineIntroDirect" = "This conversation is just between %1$@ and you. Check out their profile to learn more about them.";
+
+/* The button under a one-to-one conversation's intro that opens the other person's profile, as Slack's DM intro offers. */
+"timelineIntroViewProfile" = "View Profile";
 
 /* The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroEncrypted" = "Messages here are end-to-end encrypted.";
@@ -1738,6 +1781,134 @@
 /* @args sender:user */
 "stateThirdPartyInviteRevokedUnnamed" = "%1$@ cancelled an invitation";
 
+/* A room change's sentence under the name of the person who made it, as Slack writes channel changes: the room's new name. */
+/* @args name:user */
+"eventRoomNamed" = "named the room %1$@";
+
+/* A room change's sentence under the name of the person who made it: the room's name was removed. */
+"eventRoomNameRemoved" = "removed the room name";
+
+/* A room change's sentence under the name of the person who made it: the new topic. */
+/* @args topic:user */
+"eventTopicSet" = "set the room topic: %1$@";
+
+/* A room change's sentence under the name of the person who made it: the topic was removed. */
+"eventTopicCleared" = "cleared the room topic";
+
+/* A room change's sentence under the name of the person who made it: the room's picture changed. */
+"eventAvatarChanged" = "changed the room picture";
+
+/* A room change's sentence under the name of the person who made it: encryption was turned on. */
+"eventEncryptionEnabled" = "turned on encryption";
+
+/* A room change's sentence under the name of the person who made it: the room was created. */
+"eventRoomCreated" = "created the room";
+
+/* A room change's sentence under the name of the person who made it: the join rules, history visibility, permissions or address changed. */
+"eventSettingsChanged" = "changed the room settings";
+
+/* A room change's sentence under the name of the person who made it: the pinned messages changed. */
+"eventPinsChanged" = "changed the pinned messages";
+
+/* A room change's sentence under the name of the person who made it: the room was replaced by a new one. */
+"eventRoomReplaced" = "replaced this room with a new one";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule recommending a ban of the pattern named. */
+/* @args entity:user */
+"eventPolicyRuleBan" = "added a rule to ban %1$@";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule recommending that content matching the pattern be taken down. */
+/* @args entity:user */
+"eventPolicyRuleTakedown" = "added a rule to take down %1$@";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule with a recommendation Fabric does not know, the pattern and the recommendation as written. */
+/* @args entity:user, recommendation:user */
+"eventPolicyRuleOther" = "added a rule for %1$@: %2$@";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule was removed. */
+"eventPolicyRuleRemoved" = "removed a policy rule";
+
+/* A room change's sentence under the name of the person who made it: the room's policy server was set to the server named. */
+/* @args server:user */
+"eventPolicyServerSet" = "set the room's policy server to %1$@";
+
+/* A room change's sentence under the name of the person who made it: the room's policy server was removed. */
+"eventPolicyServerRemoved" = "removed the room's policy server";
+
+/* A room change's sentence under the name of the person who made it: the servers that may take part changed. */
+"eventServerACLChanged" = "changed which servers can take part";
+
+/* A room change's sentence under the name of the person who made it: an invitation by a third-party identifier, with the name the invitation gives (never an address). */
+/* @args invitee:user */
+"eventThirdPartyInvite" = "invited %1$@";
+
+/* A room change's sentence under the name of the person who made it: a third-party invitation was cancelled, with the name it had. */
+/* @args invitee:user */
+"eventThirdPartyInviteRevoked" = "cancelled the invitation for %1$@";
+
+/* A room change's sentence under the name of the person who made it: a third-party invitation whose name is not known was cancelled. */
+"eventThirdPartyInviteRevokedUnnamed" = "cancelled an invitation";
+
+/* A membership change's sentence under the member's own name, as Slack writes a join. */
+"eventMemberJoined" = "joined";
+
+/* A membership change's sentence under the member's own name: they left. */
+"eventMemberLeft" = "left";
+
+/* A membership change's sentence under the name of the person who invited the member. */
+/* @args member:user */
+"eventMemberInvited" = "invited %1$@";
+
+/* A membership change's sentence under the member's own name: they declined their invitation. */
+"eventMemberDeclined" = "declined the invitation";
+
+/* A membership change's sentence under the name of the person who withdrew the member's invitation. */
+/* @args member:user */
+"eventMemberInviteWithdrawn" = "withdrew the invitation for %1$@";
+
+/* A membership change's sentence under the name of the person who removed the member. */
+/* @args member:user */
+"eventMemberRemoved" = "removed %1$@";
+
+/* A membership change's sentence under the name of the person who banned the member. */
+/* @args member:user */
+"eventMemberBanned" = "banned %1$@";
+
+/* A membership change's sentence under the name of the person who unbanned the member. */
+/* @args member:user */
+"eventMemberUnbanned" = "unbanned %1$@";
+
+/* A membership change's sentence under the name of the person who removed and banned the member in one step. */
+/* @args member:user */
+"eventMemberRemovedAndBanned" = "removed and banned %1$@";
+
+/* A membership change's sentence under the member's own name: they asked to join. */
+"eventMemberKnocked" = "asked to join";
+
+/* A membership change's sentence under the member's own name: they asked again to join after an invitation. */
+"eventMemberKnockedAgain" = "asked to join again";
+
+/* A membership change's sentence under the name of the person who accepted the member's request to join with an invitation. */
+/* @args member:user */
+"eventMemberKnockAccepted" = "accepted %1$@'s request to join";
+
+/* A membership change's sentence under the member's own name: they withdrew their request to join. */
+"eventMemberKnockWithdrawn" = "withdrew the request to join";
+
+/* A membership change's sentence under the name of the person who declined the member's request to join. */
+/* @args member:user */
+"eventMemberKnockDeclined" = "declined %1$@'s request to join";
+
+/* A membership change's sentence under the member's own name: they changed their name or picture. */
+"eventMemberProfileChanged" = "changed their profile";
+
+/* A membership change Fabric does not know, under the member's own name. */
+"eventMemberChangedOwn" = "changed their membership";
+
+/* A membership change Fabric does not know, under the name of the person who made it about another member. */
+/* @args member:user */
+"eventMemberChanged" = "changed %1$@'s membership";
+
 /* VoiceOver announcement of one new message in the focused room. */
 /* @args sender:user */
 "announceNewMessage" = "New message from %1$@";
@@ -1801,6 +1972,31 @@
 /* The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53). */
 /* @args day:text, time:text */
 "actionsLastReply" = "Last reply %1$@ at %2$@";
+
+/* The replies bar's time of a thread whose latest reply came today, after the count (Slack's thread summary, DESIGN.md C53). */
+/* @args time:text */
+"actionsLastReplyToday" = "Last reply today at %1$@";
+
+/* The replies bar's age of a thread whose latest reply came one day ago (Slack's thread summary, DESIGN.md C53). */
+"actionsLastReplyDayAgo" = "1 day ago";
+
+/* The replies bar's age of a thread whose latest reply came some days ago (Slack's thread summary, DESIGN.md C53). */
+/* @args count:int */
+"actionsLastReplyDaysAgo" = "%1$d days ago";
+
+/* The replies bar's age of a thread whose latest reply came a month ago (Slack's thread summary, DESIGN.md C53). */
+"actionsLastReplyMonthAgo" = "1 month ago";
+
+/* The replies bar's age of a thread whose latest reply came some months ago (Slack's thread summary, DESIGN.md C53). */
+/* @args count:int */
+"actionsLastReplyMonthsAgo" = "%1$d months ago";
+
+/* The replies bar's age of a thread whose latest reply came a year ago (Slack's thread summary, DESIGN.md C53). */
+"actionsLastReplyYearAgo" = "1 year ago";
+
+/* The replies bar's age of a thread whose latest reply came some years ago (Slack's thread summary, DESIGN.md C53). */
+/* @args count:int */
+"actionsLastReplyYearsAgo" = "%1$d years ago";
 
 /* The replies bar's trailing words while it is hovered (DESIGN.md C53). */
 "actionsViewThread" = "View thread";

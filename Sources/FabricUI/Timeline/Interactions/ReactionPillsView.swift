@@ -3,8 +3,8 @@ package import FabricPresentation
 internal import FabricStrings
 
 /// The reaction pills under a message (DESIGN.md C49, Slack's reactions row): one 24 pt capsule per key in the order the
-/// keys first appeared, wrapping inside the text column, and the Add Reaction pill at the end while the row is hovered or
-/// keyboard-selected and adding is allowed.
+/// keys first appeared, wrapping inside the text column, and Slack's Add Reaction pill after them whenever the row has
+/// reactions and adding is not refused (`owner/01`, `messages/030`: it shows at rest, not only on hover).
 ///
 /// Others' pills draw in `reactionFill` with a `reactionEdge`; the account's own in `ownReactionFill` with an
 /// `ownReactionEdge` outline (the Differentiate Without Color cue); a pill whose only change in flight is the account's
@@ -76,13 +76,18 @@ package final class ReactionPillsView: NSView {
             }
             needsLayout = true
         }
-        addPill.isHidden = !(hovering && gating.adding != .denied) || reactions.isEmpty
+        addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
         addPill.isEnabled = gating.adding == .allowed
     }
 
-    /// Shows or hides the Add Reaction pill as the pointer enters or leaves the row.
+    /// Whether the Add Reaction pill hides: under no reactions, or where adding is refused.
+    static func addPillHidden(reactions: [ReactionItem], gating: ReactionGating) -> Bool {
+        reactions.isEmpty || gating.adding == .denied
+    }
+
+    /// The pointer entered or left the row; the Add Reaction pill stays as the reactions and gating decide.
     package func showAddPill(_ hovering: Bool) {
-        addPill.isHidden = !(hovering && gating.adding != .denied) || reactions.isEmpty
+        addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
     }
 
     /// Frames the pills from `RowInteractionsLayout`.
@@ -148,6 +153,7 @@ final class ReactionPill: NSControl {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2 - 0.5, yRadius: bounds.height / 2 - 0.5)
         FabricColor.color(own ? .ownReactionFill : .reactionFill).setFill()
         shape.fill()
+        // `reactionEdge` is "none" in light and dark (Slack's pills have no edge), which resolves to clear.
         FabricColor.color(own ? .ownReactionEdge : .reactionEdge).setStroke()
         shape.lineWidth = 1
         shape.stroke()
@@ -203,16 +209,17 @@ final class ReactionPill: NSControl {
 
 /// The pill that opens the reaction picker.
 final class AddReactionPill: NSButton {
-    /// A borderless pill with the custom smiling face and plus.
+    /// A borderless pill with the custom smiling face and plus in body ink, as Slack's (`messages/030`).
     init() {
         super.init(frame: .zero)
         isBordered = false
         title = ""
         imagePosition = .imageOnly
-        image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 14))
+        image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 16))
         toolTip = L10n.actionsAddReaction()
         setAccessibilityLabel(L10n.actionsAddReaction())
-        /* The cell is what VoiceOver reads, and the custom symbol gives it no description to fall back to. */
+        /* The cell is what VoiceOver reads, an element of its own now that the pill shows at rest, and the custom symbol
+         gives it no description to fall back to. */
         cell?.setAccessibilityLabel(L10n.actionsAddReaction())
         wantsLayer = true
     }
@@ -227,7 +234,7 @@ final class AddReactionPill: NSButton {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2 - 0.5, yRadius: bounds.height / 2 - 0.5)
         FabricColor.color(.reactionFill).setFill()
         shape.fill()
-        contentTintColor = FabricColor.color(.metaText)
+        contentTintColor = FabricColor.color(.bodyText)
         super.draw(dirtyRect)
     }
 }

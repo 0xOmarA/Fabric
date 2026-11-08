@@ -8,36 +8,37 @@ package import AppKit
 /// its place in its sender's run and, for text rows, the measured text height, so the table's `heightOfRow` is
 /// arithmetic over a cache lookup and the cell frames its subviews by hand with the same numbers.
 ///
-/// A row is Slack's message row: a 20 pt margin, the 36 pt avatar column, a 12 pt gap, then the text column, which
-/// starts 68 pt from the card's leading edge and stops at the readable measure or 20 pt before the trailing edge. The
-/// first row of a run carries the avatar and the name row; a continuation carries its body only. The status line is
-/// reserved on the newest own message and typing lives outside the table, so neither ever changes a row's height
-/// (PERF-15).
+/// A row is Slack's message row, measured from Slack's own 2x captures (`messages/012`, `013`, `008`): a 20 pt margin,
+/// the 36 pt avatar column, an 8 pt gap, then the text column, which starts 64 pt from the card's leading edge and
+/// stops 20 pt before the trailing edge, as wide as the card allows. Every message has 4 pt above and below its text;
+/// the first row of a run carries the 22 pt name row and the avatar 8 pt from its top, so a one-line message that starts
+/// a run is 52 pt tall and a one-line continuation 30 pt. The status line is reserved on the newest own message and
+/// typing lives outside the table, so neither ever changes a row's height (PERF-15).
 nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the avatar column.
     package static let leadingInset: CGFloat = 20
     /// The avatar's side.
     package static let avatarSide: CGFloat = 36
     /// The avatar column to the text column.
-    package static let avatarGap: CGFloat = 12
+    package static let avatarGap: CGFloat = 8
     /// The card's leading edge to the text column.
     package static let textLeading: CGFloat = leadingInset + avatarSide + avatarGap
     /// The text column's trailing margin.
     package static let trailingInset: CGFloat = 20
-    /// The widest text column (`readableMeasure`, DESIGN 2.5).
-    package static let readableMeasure: CGFloat = 820
-    /// Space above the first row of a run.
-    package static let runTop: CGFloat = 6
+    /// Space above the text of a run's first row: the name row starts here.
+    package static let runTop: CGFloat = 4
+    /// The top of a run's first row to its avatar.
+    package static let avatarTop: CGFloat = 8
     /// Space below the last block of a row.
-    package static let runBottom: CGFloat = 5
+    package static let runBottom: CGFloat = 4
     /// Space above a continuation row.
-    package static let continuationTop: CGFloat = 2
-    /// The name row: the sender's name and the time.
-    package static let headerHeight: CGFloat = 20
+    package static let continuationTop: CGFloat = 4
+    /// The name row: the sender's name and the time, one body line tall.
+    package static let headerHeight: CGFloat = 22
     /// The name row to the body.
-    package static let headerToBody: CGFloat = 1
+    package static let headerToBody: CGFloat = 0
     /// A one-line body drawn by the row itself (a decryption state, a location, a poll's question).
-    package static let noticeHeight: CGFloat = 20
+    package static let noticeHeight: CGFloat = 22
     /// Space above the file name line over media.
     package static let fileNameAbove: CGFloat = 2
     /// The file name line over media.
@@ -48,27 +49,44 @@ nonisolated package enum TimelineRowMetrics {
     package static let statusAbove: CGFloat = 4
     /// The status line.
     package static let statusHeight: CGFloat = 16
-    /// A system row: state changes, removals, calls, collapsed runs.
-    package static let compactHeight: CGFloat = 26
+    /// A quiet system row: removals, calls, collapsed runs of membership changes: 8 pt above and below a 20 pt line
+    /// (`messages/013`, `008`). A single room change is a sender row (`TimelineRowKind.roomChange`).
+    package static let compactHeight: CGFloat = 36
     /// A gap row with its pill.
     package static let gapHeight: CGFloat = 40
-    /// A day divider: the band whose centre carries the hairline and the pill.
-    package static let daySeparatorHeight: CGFloat = 32
-    /// The day divider's pill.
-    package static let datePillHeight: CGFloat = 24
-    /// The New line.
-    package static let readMarkerHeight: CGFloat = 20
-    /// The conversation intro at the top of history.
-    package static let introHeight: CGFloat = 164
-    /// The intro's avatar.
-    package static let introAvatarSide: CGFloat = 64
+    /// A day divider: the band whose hairline runs 20 pt from its top, with 20 pt under it (`messages/012`).
+    package static let daySeparatorHeight: CGFloat = 41
+    /// The day divider's hairline, from the band's top.
+    package static let dayRuleTop: CGFloat = 20
+    /// The day divider's pill, its 1 pt edge included (`messages/012`, `004`, `030`: 30 pt).
+    package static let datePillHeight: CGFloat = 30
+    /// The New line: a rule on the boundary between two messages, which takes no room of its own in Slack (`messages/010`),
+    /// so the row is the rule's 1 pt and its label overhangs it.
+    package static let readMarkerHeight: CGFloat = 1
+    /// The conversation intro at the top of history: Slack's (`owner/02`, `messages/052`), 24 pt above the 100 pt avatar,
+    /// 20 pt on the sentence line, 6 pt on the encryption line and 20 pt below.
+    package static let introHeight: CGFloat = 210
+    /// The intro's avatar (Slack's 100 pt).
+    package static let introAvatarSide: CGFloat = 100
+    /// The intro row's top to its avatar.
+    package static let introAvatarTop: CGFloat = 24
+    /// A direct conversation intro's avatar to its sentence's 22 pt line (`owner/02`: the sentence's baseline 31 pt under
+    /// the avatar).
+    package static let introSentenceGap: CGFloat = 14
+    /// A direct conversation intro's text to its View Profile button (`owner/02`: 22.5 pt from the sentence's baseline).
+    package static let introButtonGap: CGFloat = 17
+    /// The View Profile button (`owner/02`: 36 pt).
+    package static let introButtonHeight: CGFloat = 36
+    /// Space under a direct conversation intro's last part (`owner/02`: the button's bottom 60 pt over the day divider's
+    /// hairline, which sits 20 pt into its band).
+    package static let directIntroBottom: CGFloat = 40
     /// The narrowest text column, so a very narrow window still lays out.
     package static let narrowestText: CGFloat = 40
 
-    /// The width of a row's text column in a table of `width`: up to the readable measure, ending 20 pt before the
-    /// trailing edge when the card is narrower.
+    /// The width of a row's text column in a table of `width`: from the text column to 20 pt before the trailing edge,
+    /// as Slack's messages run, with no measure of their own.
     package static func textWidth(inTableOf width: CGFloat) -> CGFloat {
-        max(min(width - textLeading - trailingInset, readableMeasure), narrowestText)
+        max(width - textLeading - trailingInset, narrowestText)
     }
 
     /// The kind of `item`'s row, which decides its cell and its height rule.
@@ -83,7 +101,8 @@ nonisolated package enum TimelineRowMetrics {
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
         case .boundary(.roomStart): .intro
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .boundary(.visibilityLimit): .compact
+        case .stateChange: .roomChange
+        case .call, .verificationRequest, .collapsedRun, .redacted, .boundary(.visibilityLimit): .compact
         }
     }
 
@@ -144,7 +163,9 @@ nonisolated package enum TimelineRowMetrics {
 
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
     /// (the reaction pills wrap at it).
-    package static func height(of item: TimelineItem, textHeight: Double, textWidth: CGFloat) -> CGFloat {
+    package static func height(
+        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent
+    ) -> CGFloat {
         switch kind(of: item) {
         case .message:
             return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
@@ -156,12 +177,18 @@ nonisolated package enum TimelineRowMetrics {
             return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, textWidth: textWidth)
         case .notice:
             return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+        case .roomChange:
+            return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
         case .media(let box):
             return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
         case .file:
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
-        case .compact: return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
-        case .intro: return introHeight
+        case .compact:
+            guard case .redacted = item.content else {
+                return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
+            }
+            return max(compactBodyBottom(of: item) + compactInteractions(of: item, textWidth: textWidth) + runBottom, avatarTop + avatarSide + runBottom)
+        case .intro: return TimelineRowLines.introHeight(of: intro, textWidth: textWidth, locale: locale)
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
         case .readMarker: return readMarkerHeight
@@ -174,7 +201,7 @@ nonisolated package enum TimelineRowMetrics {
         let blocks = blocksHeight(of: item, textWidth: textWidth)
         let height = contentTop(of: item) + body + blocks + runBottom
         switch item.placement.run {
-        case .first: return max(height, runTop + avatarSide + runBottom)
+        case .first: return max(height, avatarTop + avatarSide + runBottom)
         case .continuation: return height
         }
     }
@@ -202,6 +229,15 @@ nonisolated package enum TimelineRowMetrics {
         return height
     }
 
+    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's sentence sits
+    /// on the name row's line beside its tile, every other system row's in its 36 pt band.
+    package static func compactBodyBottom(of item: TimelineItem) -> CGFloat {
+        if case .redacted = item.content {
+            return runTop + headerHeight
+        }
+        return compactHeight
+    }
+
     /// The height of a one-line row's reaction line and replies bar (a removed message that roots a thread keeps its
     /// bar); a one-line row shows no quote.
     private static func compactInteractions(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
@@ -224,7 +260,10 @@ nonisolated package enum TimelineRowKind: Hashable {
     case file
     /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location or a poll.
     case notice
-    /// A system row.
+    /// A room change, as Slack draws one (`messages/029`, `033`, `034`): the actor's avatar, name and time, and the
+    /// change in grey at the body's size, wrapping as a message's text does.
+    case roomChange
+    /// A quiet system row: a collapsed run of membership changes, a call, a verification request, a removed message.
     case compact
     /// The conversation intro at the top of history.
     case intro
@@ -243,6 +282,7 @@ nonisolated package enum TimelineRowKind: Hashable {
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")
+        case .roomChange: NSUserInterfaceItemIdentifier("timeline.roomChange")
         case .compact: NSUserInterfaceItemIdentifier("timeline.compact")
         case .intro: NSUserInterfaceItemIdentifier("timeline.intro")
         case .gap: NSUserInterfaceItemIdentifier("timeline.gap")

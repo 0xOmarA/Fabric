@@ -218,9 +218,10 @@ full.
    full ink; a count pill shows the highlight count as "@ N" while the room
    has highlights (a mention of you, `@room`, a keyword or a highlight rule),
    otherwise its notification count; an invitation is a dot; a room with alerts hidden sits dimmed with
-   `bell.slash`. In a conversation, amber is a mention of you, blue the open
-   thread root and the pinned tint a pin, and a grey (dark) or lilac (light)
-   jump flash marks the message you jumped to; each tint has its 3 pt bar and
+   `bell.slash`. In a conversation, the yellow pill is a mention of you (a
+   small yellow "@" pill after the time where no pill in the message says so),
+   the yellow row the open thread root and the pinned tint a pin, and a grey
+   (dark) or lilac (light) jump flash marks the message you jumped to; each has
    its own VoiceOver wording. `lock` is a join rule (invite, knock,
    knock_restricted) and never encryption; shields are encryption;
    `checkmark.seal.fill` is a verified person; the grey
@@ -421,7 +422,7 @@ is judged on them, light and dark.
 | G16 | Is there no more chrome than Slack's window apart from the tunings of 1.3, and no error, warning or health shown as a toast? |
 | G17 | Is nothing from 1.4 drawn, stubbed, disabled or hinted at? |
 | G18 | Does dark read as Slack's dark Aubergine (neutral graphite content, near-black plum list, deep aubergine band and rail, a selection no brighter than Slack's), with nothing pink or orchid; and does light content read neutral inside the aubergine frame? |
-| G19 | Does each mark keep its one meaning: Bold unread, count pills, "@" for highlights, the padlock for join rules, shields for encryption, the seal for verified people, amber, blue and the jump flash's tint (lilac in light, neutral in dark, 2.6.8) for their three row states? |
+| G19 | Does each mark keep its one meaning: Bold unread, count pills, "@" for highlights, the padlock for join rules, shields for encryption, the seal for verified people, the yellow pill for a mention of you, and the open root's yellow and the jump flash's tint (lilac in light, neutral in dark, 2.6.8) for their row states? |
 | G20 | Are all people, rooms and servers fictional, and is nothing of Slack's shown (logo, icons, illustrations, Lato)? |
 
 ### 1.2 What stays identical to Slack
@@ -455,7 +456,7 @@ visible difference from Slack here is a defect for the rubric unless 1.3 or
   `messages/004`); grouped continuations with their time in the gutter on
   hover; "(edited)" after the last word; the red New line with its label
   (`messages/008`); date dividers as a centred pill on a hairline that opens a
-  jump menu; the amber row for a mention of you (`messages/023`); the pinned
+  jump menu; the yellow pill for a mention of you on a plain row (`messages/023`); the pinned
   row tint with "Pinned by" (`messages/014`); code blocks with a copy button,
   inline code, quotes with a 4 pt bar, the file name with a chevron over
   media, several images as one row of square tiles (`rich-content/046`), link
@@ -496,8 +497,8 @@ visible difference from Slack here is a defect for the rubric unless 1.3 or
   layout and the red end control, for Fabric's one-to-one calls
   (`huddles/001`, `huddles/028`).
 - Colour meaning. The aubergine frame and selection; green for safe primary
-  actions; blue links; red for the New line and destructive actions; amber for
-  mentions of you and search matches.
+  actions; blue links; red for the New line and destructive actions; yellow
+  pills for mentions of you and search matches.
 - Keys. F6 moves focus between regions; Return sends.
 
 ### 1.3 What is tuned for Matrix, and why
@@ -671,7 +672,7 @@ here with their sources; where a section names a feature differently (3.24's
 | Format as you type and Markdown headings (new in revision 3) | ES 1.7.7 | [S24] Advanced (3.24.12) |
 | Show View Source in message menus (developer setting) | ES 1.8.11 | [S24] Advanced (3.24.12), [C65 Message menu] |
 | Jump pills for the newest messages and unread mentions in a conversation; the "Unread mentions" capsule in the list (new in revision 3) | DC 9.3, ES 1.8.5; `push.md` highlight counts | [C62 Jump pills], [S8.2], [S4] |
-| Mentions and pills, `@room` offered by power; mentions of you (a pill of you in the mention-of-you pill colour; the amber row tint, its 3 pt bar and the spoken "mentions you" for messages the push rules highlighted, the Mentions list's records) | `mentions.md`, `push.md` (`.m.rule.is_user_mention`, `.m.rule.is_room_mention`), owner decision 16, answers 6 and 17 | [C41 Message text], [C40 Message row], [C58 Autocomplete], [S11] |
+| Mentions and pills, `@room` offered by power; mentions of you (a pill of you or `@room` in the mention-of-you pill colour; the highlight badge, a yellow "@" pill after the time, for highlighted messages no such pill marks; the spoken "mentions you" for messages the push rules highlighted, the Mentions list's records) | `mentions.md`, `push.md` (`.m.rule.is_user_mention`, `.m.rule.is_room_mention`), owner decision 16, answers 6 and 17 | [C41 Message text], [C40 Message row], [C58 Autocomplete], [S11] |
 | Search (local and server) | `search.md`, W6.3 | [S6], [C63 Search field], [C64 Search results] |
 | Find in Conversation: search scoped to the open conversation (⌥⌘F) | ES 1.8.8 | [S6], [S7], [S29], [C63 Search field] |
 | Quick switcher: conversations by name in the search field's suggestions, and parsed room and user addresses (new in revision 3) | ES 1.8.8, MAP §6, [D15] | [S6], [C63 Search field] |
@@ -1033,7 +1034,7 @@ change surfaces; the others change only the engine or record a choice.
 | 3 | New Group or Room gains a per-person Co-creator option under People, for room version 12 or later. | [S17] |
 | 4 | The call window's Share My Screen works at any time once a call is connected. Share My Screen… in the Conversation menu and in the DM header's call menu places a call that starts by sharing (revised 2026-10-28: the header's call menu replaces the toolbar's). | [S25], [S29] |
 | 5 | A message from a device its owner has not cross-signed is collapsed behind "Show message"; notifications and previews leave out its text. | 3.8.3, [S4], [S27] |
-| 6 | A pill that names you is drawn in the mention-of-you pill colour, and a message the push rules highlighted gets the amber row tint with its 3 pt bar (revised 2026-10-28: replaces the accent pill and the "@" mark beside the bubble). | [C41 Message text], [C40 Message row] |
+| 6 | A pill that names you, and `@room`, is drawn in the mention-of-you pill colour on a plain row, as Slack lets the yellow pill carry a mention (`messages/023`, `024`); a message the push rules highlighted that shows no such pill (`m.mentions` only, a keyword or another highlight rule) draws the highlight badge, a yellow "@" pill in the name row after the time (revised 2026-11-08 by the product owner: replaces the amber row tint and its bar of 2026-10-28, which hid the `@room` pill and matched the open thread root's yellow). | [C41 Message text], [C40 Message row] |
 | 7 | Settings > Accounts gains "Share my time zone"; a person's profile shows their local time. | [S24], [S13] |
 | 8 | A one-time sheet chooses the identity server; Settings can change it. | [S17], [S24] |
 | 9 | Maths messages are typeset (W12.6), with the LaTeX source on demand. | [C41 Message text] |
@@ -1163,7 +1164,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `messageEmote` (`m.emote`) | 15 regular italic, line height 22; the sender's display name is its first word | yes | `bodyText` | [C41] |
 | `messageNotice` (`m.notice`) | 15 regular, line height 22 | yes | `metaText` | [C41] |
 | `messageTime` | 12 regular, monospaced digits, one line | yes | `metaText` | [C40]; [SM31] |
-| `gutterTime` | 10.5 regular, monospaced digits, one line | yes | `metaText` | [C40] |
+| `gutterTime` | 12 regular, monospaced digits, one line | yes | `metaText` | [C40] |
 | `editedMark` ("(edited)") | 12 regular, one line | yes | `metaText` | [C61] |
 | `replyContext` ("replied to Ava Chen") | 12.5 regular, one line; the original sender's name 12.5 semibold | yes | `metaText`; the name `bodyText` | [C52] |
 | `replyQuote` | 13 regular, one line, line height 18 | yes | `metaText` | [C52] |
@@ -1178,7 +1179,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `localNoticeLabel` ("Only visible to you") | 12 regular, one line | yes | `metaText` | [C47] |
 | `localNoticeTitle` | 15 bold, two lines | yes | `bodyText` | [C47] |
 | `localNoticeDetail` | 13 regular, line height 18 | yes | `metaText` | [C47] |
-| `fileName` (over media) | 12.5 regular, one line, line height 18 | yes | `metaText` | [C42] |
+| `fileName` (over media) | 13 regular, one line, line height 18 | yes | `metaText` | [C42] |
 | `fileCardTitle` | 15 bold, one line | yes | `bodyText` | [C42] |
 | `fileCardDetail` ("Kind · size") | 12.5 regular, one line | yes | `metaText` | [C42] |
 | `linkPreviewSite` | 12 bold, one line | yes | `metaText` | [C42] |
@@ -1204,9 +1205,11 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `typingLine` | 12 regular, one line; names 12 semibold | yes | `metaText`; names `bodyText` | [C59]; [SM48] |
 | `returnHint` ("Return to send · Shift-Return for a new line") | 12 regular, one line; the key names 12 semibold | yes | `metaText` | [C55] |
 | `barText` (join and replacement bars) | 13 regular, two lines | yes | `metaText` | [C60] |
-| `introTitle` | 22 heavy, two lines, line height 28 | no | `nameText` | [Dir 7]; [SM57] |
+| `introTitle` | 21 black, two lines, line height 28 | no | `nameText` | [Dir 7]; [SM57] |
 | `introBody` | 13 regular, three lines, line height 19 | no | `metaText` | [Dir 7] |
 | `introEncryption` ("Messages here are …") | 13 regular, one line | no | `metaText` | 3.14 |
+| `introPersonTitle` (a direct conversation intro's name) | 18 bold, one line | no | `bodyText` | [C39]; [SM67] |
+| `introButton` (the direct conversation intro's View Profile) | 15 bold, one line | no | `nameText` | [C39]; [SM67] |
 | `headerTitle` (conversation and right-card titles) | 18 black, one line | no | `nameText` | [C35]; [SM22] |
 | `headerTopic` | 13 regular, one line | no | `headerSecondary` | [C35]; [SM23] |
 | `headerSubtitle` (the thread card's "# design-review") | 13 regular, one line | no | `headerSecondary` | [C54] |
@@ -1359,9 +1362,9 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `listSuffixGap` | 6 | no | the name to its suffix | [C34] |
 | `healthLineBottom` | 8 | no | the lowest health line's bottom to the pane's bottom; the "Unread mentions" capsule floats 8 above the top line | [C36] |
 | `messageMargin` | 20 | no | the card's leading edge to the avatar column, and the text column's trailing margin | [C40] |
-| `avatarToText` | 12 | no | the 36 pt avatar to the text column, which starts at 68 | [C40]; [SM28] |
-| `runTop` / `runBottom` | 6 / 5 | yes | above and below the first row of a run | [C40]; [SM34] |
-| `continuationTop` / `continuationBottom` | 1 / 2 | yes | above and below a continuation row | [C40]; [SM33] |
+| `avatarToText` | 8 | no | the 36 pt avatar to the text column, which starts at 64 (Slack's 8 pt gap, `messages/013`) | [C40]; [SM28] |
+| `runTop` / `runBottom` | 4 / 4 | yes | above and below the text of a run's first row, whose avatar sits 8 from its top (Slack's 52 pt one-line row, `messages/012`) | [C40]; [SM34] |
+| `continuationTop` / `continuationBottom` | 4 / 4 | yes | above and below a continuation row (Slack's 30 pt one-line continuation, `messages/013`) | [C40]; [SM33] |
 | `nameToTime` | 6 | yes | the name to the name-row time | [C40]; [SM32] |
 | `timeToContext` | 8 | yes | the time to the reply context | [C40], [C52] |
 | `contextToBadge` | 6 | yes | the reply context (or the time) to the badge slot | [C40] |
@@ -1369,7 +1372,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `fileNameAbove` | 2 | yes | above the file name over media | [C40] |
 | `mediaAbove` | 4 | yes | above media | [C40] |
 | `blockAbove` | 6 | yes | above code blocks and link previews | [C40] |
-| `repliesAbove` | 4 | yes | above the replies bar | [C40] |
+| `repliesAbove` | 6 | yes | above the replies bar (`threads/017`) | [C40] |
 | `reactionsAbove` | 5 | yes | above the reaction row | [C40] |
 | `statusAbove` | 4 | yes | above the status line | [C40], [C48] |
 | `reactionGap` | 4 | yes | between reaction pills, across and between wrapped rows | [C49]; [SM35] |
@@ -1601,12 +1604,12 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `quoteBar` / `quoteThumbnail` | 4 / 40 | reply quotes | [C52] |
 | `rowTintBar` | 3 | the leading bar of the mention-of-you, open-thread-root and jump-flash tints | [C40] |
 | `codeCopyButton` | 24 | a code block's copy cell | [C41] |
-| `reactionPill` | 24; Add Reaction 24 × 32 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
-| `repliesBar` | 26; avatars 20, three at most | the thread summary; its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
+| `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
+| `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
 | `readerAvatar` | 16, three at most | the status line, 18 pt tall with avatars | [C48] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
-| `dateDivider` | 30; inline pill 24; sticky pill 26 | the inline pill on a centred hairline; the sticky pill is glass while scrolling | [C45]; [SM41] |
-| `newLine` | 16 | the rule from the text column's start to 16 before the trailing edge | [C45] |
+| `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
+| `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
 | `hoverBar` | 36; cells 31 wide; separators 1 × 16 | | [C51]; [SM36] |
 | `jumpPill` | 28 | 12 pt symbol, 13 pt label, 12 pt padding | [C62] |
 | `composerOneRow` | 44 | | [C55]; [SM43] |
@@ -1827,13 +1830,14 @@ hue in any card background (principle 13, [D42]).
 | `cardRim` | 0.5 pt #1E0028 10% | 1 pt #3E2C44 | none | none | the card's edge; in dark Slack's container rim and the one divider between two panes (owner/02: #382C3C to #422C47, 1 pt) | | C30 |
 | `cardHighlight` | none | 1 pt white 5% along the top | none | none | the card's top edge | | C30 |
 | `cardEdge` | none | none | 1 pt #6E6874 | 1 pt white 42% | the card's edge | | C30, 2.9.9 |
-| `bodyText` | #1D1A20 | #D1D2D3 | #000000 | #E3E4E5 | card | 7:1. L 17.20 m; D 11.17 m; hover 10.16 m, mention row 9.76 m, open root 9.75 m, flash 9.40, result card 9.14 m; D IC 13.28 m | C35, C37, C38; part 2's `labelColor` on cards (C40, C41, C45, C46, C52, C53, C59, C64, C67, C69); 2.2 `messageBody` and the other body roles |
-| `nameText` | #1D1A20 | #F8F9FA | #000000 | #FFFFFF | card | D 16.05 m, result card 13.12 m | C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName` |
-| `metaText` | #625C67 | #ABABAD | #47424C | #C4C5C7 | card and every tint below | 4.5:1. L 6.47 m, hover 5.82 m, mention row 5.98 m, open root 5.89 m; D 7.38 m, hover 6.71 m, mention row 6.45 m, open root 6.44 m, flash 6.21, result card 6.03 m, selected result 5.35 m; L IC 8.37 on hover; D IC 9.79 m, mention row 8.56 m | 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs |
+| `bodyText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | card | 7:1. L 17.20 m; D 11.17 m; hover 10.16 m, open root 9.75 m, flash 9.40, result card 9.14 m; D IC 13.28 m | C35, C37, C38; part 2's `labelColor` on cards (C40, C41, C45, C46, C52, C53, C59, C64, C67, C69); 2.2 `messageBody` and the other body roles |
+| `nameText` | #1D1C1D | #F8F9FA | #000000 | #FFFFFF | card | D 16.05 m, result card 13.12 m | C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName` |
+| `metaText` | #616061 | #ABABAD | #47424C | #C4C5C7 | card and every tint below | 4.5:1. L 6.47 m, hover 5.82 m, open root 5.89 m; D 7.38 m, hover 6.71 m, open root 6.44 m, flash 6.21, result card 6.03 m, selected result 5.35 m; L IC 8.37 on hover; D IC 9.79 m | 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs |
 | `headerGlyph` | #454545 | #ABABAD | #2E2E2E | #C4C5C7 | card; the header's glass buttons over the card | L 9.59, D 7.38, L IC 13.58, D IC 9.79 | C35 the bell, Find, the call segments, the member count, More and the unselected tabs; C54 More and Close: Slack's header grey (channel-header/011 #454545, owner/02 #999B9E to #A5A8AC) |
 | `headerSecondary` | #616061 | #ABABAD | #454245 | #C4C5C7 | card | 4.5:1. L 6.26, D 7.38, L IC 9.66, D IC 9.79 | C35 the topic after the title; C54 the room name after "Thread": Slack's secondary grey (channel-header/005 #616061, threads/009 #606060) |
-| `hairline` | #2D1437 11%, renders #E8E5E9 | white 11%, renders #333639 | #2D1437 30% | white 26% | card | decorative | C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70 |
-| `rowHover` | #4A154B 5.5%, renders #F5F2F5 | white 3.5%, renders #222529 | #4A154B 8% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
+| `introSentenceText` | #1D1C1D | #ABABAD | #000000 | #C4C5C7 | card | `bodyText`'s values in light, `metaText`'s in dark: as theirs | C39 the direct conversation intro's sentence: Slack's `owner/02` draws it in the metadata's grey in dark (its strokes 0.85 of the body's at the same 15 pt), `messages/052` in the body's colour in light |
+| `hairline` | #1D1C1D 13%, renders #E0E0E0 | white 11%, renders #333639 | #1D1C1D 30% | white 26% | card | decorative | C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70 |
+| `rowHover` | #1D1C1D 3%, renders #F8F8F8 | white 3.5%, renders #222529 | #1D1C1D 6% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
 | `tileFill` | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9% | white 12% | card | `metaText` on it L 5.75, D 5.87 | C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip |
 | `controlEdge` | #1D1A20 30%, renders #BBBABC | white 28%, renders #5A5C5F | #6E6874 | white 55% | card | decorative; the title names the control. L IC 5.39, D IC 5.93 | C67 outlined buttons and sheet fields, C69 |
 | `onPrimary` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `primaryGreen`, `destructiveFill` | L 5.34 m on green, 6.16 on red; D 5.33 on red; IC 7.39 and 7.88 | C67 |
@@ -1853,7 +1857,7 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
 | `accent` | #1264A3 | #1D9BD1 | #0B4F84 | #5CC0E6 | card | marks 3:1. L 6.22 m, D 5.37 m | focus and keyboard selection, the caret, the Threads dot, poll marks, the selected result's edge, the verified seal: C28, C29, C35, C40, C42, C44, C53, C54, C56, C58, C64, C69 |
-| `link` | #1264A3 | #2BA5CE | #0B4F84 | #5CC0E6 | card and every tint | 4.5:1. L 6.22 m, worst 5.41 on the flash; D 5.94 m, hover 5.41 m, mention row 5.19 m, open root 5.18 m, flash 5.00; L IC 6.56, D IC 6.29 at their worst | C40, C41, C42, C46, C48, C53, C54, C56, C63, C64, C65, C67, C70; 2.2 `linkPreviewTitle`, `replyCount` |
+| `link` | #1264A3 | #2BA5CE | #0B4F84 | #5CC0E6 | card and every tint | 4.5:1. L 6.22 m, worst 5.41 on the flash; D 5.94 m, hover 5.41 m, open root 5.18 m, flash 5.00; L IC 6.56, D IC 6.29 at their worst | C40, C41, C42, C46, C48, C53, C54, C56, C63, C64, C65, C67, C70; 2.2 `linkPreviewTitle`, `replyCount` |
 | `focusRing` | `accent` | `accent` | `accent` | `accent` | card | as `accent` | C40 row focus. System controls, the search field included, draw their own ring |
 | `tabUnderline` [T] | #83388B | #EDBBF7 | #611F69 | #F7DDFB | card | 3:1. Slack's underline (channel-header/001 #85378D, owner/02 #EDBBF7) | C35, C50, C57, C64, C67 |
 | `tabUnderlineNotKey` | #8F8796 | #8A8B8E | #6E6874 | #A9AAAD | card | L 3.46, D 4.96 m, L IC 5.39, D IC 7.28 | C35 |
@@ -1880,13 +1884,12 @@ for the same reason. This narrows [D44], which lists links among the accent's us
 
 #### 2.6.8 Row tints
 
-A row shows one fill and one bar, in C40's order: jump flash, open thread root, mention of you, pinned
+A row shows one fill and one bar, in C40's order: jump flash, open thread root, pinned
 (`rowTintPrecedence`). The bars are decorative; the pill, label or selection carries the meaning.
 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
-| `mentionRowTint`, `mentionBar` (3 pt) | #FDF6DE; bar #E2B93B | #F2B634 7%, renders #292822; bar #D6A72E | #FBEFC6; bar #A87B00 | #F2B634 10%; bar #F2C15A | card | body and meta, see 2.6.6. Bar on the row D 6.63 m, L IC 3.32, D IC 8.31 | C40 |
-| `threadRootTint`, `threadRootBar` | #1264A3 6.5%, renders #F0F5F9; bar #1264A3 55% | #1D9BD1 10%, renders #1A2A33; bar #1D9BD1 80% | 10%; bar 100% | 14%; bar 100% | card | body D 9.75 m, meta L 5.89 m. Bar D 3.50, D IC 4.41 | C40; C54 `openThreadRootIsTinted` |
+| `threadRootTint`, `threadRootBar` | #F2C744 20%, renders #FCF4DA; bar #1264A3 55% | #F2C744 10%, renders #302E24; bar #1D9BD1 80% | 30%; bar 100% | 12%; bar 100% | card | body D 9.75 m, meta L 5.89 m. Bar D 3.50, D IC 4.41 | C40; C54 `openThreadRootIsTinted` |
 | `jumpFlashTint` [T], `jumpFlashBar` [T] | #F6ECF9; bar #8C3D98 | white 6%, renders #282B2E; bar #8A8D91 | #EEDCF3; bar #6E2079 | white 9%; bar #B0B3B7 | card | body L 14.98 m, D 9.40; meta D 6.21; bar on the tint L 5.65, D 4.27, L IC 7.53, D IC 6.19 | C40, C43, C64; D52 |
 | `pinnedTint`, `pinnedGlyph` [Design] | #FCFAEF; glyph #946510 | #E28F20 8%, renders #2A2621; glyph #E8A23A | #FAF3DA; glyph #7A5300 | #E28F20 12%; glyph #F0B04C | card | meta L 6.18, D 6.55; glyph 3:1: L 4.86, D 6.91, L IC 6.17, D IC 7.33 | C40 |
 
@@ -1900,14 +1903,14 @@ row (CR17).
 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
-| `mentionSelfFill`, `mentionSelfText` | #FBE7A6; text #5A4300 | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #3D2D00 | #F2B634 28%; #FFE6A6 | the mention row | L 7.63 m, D 5.72 m, D IC 6.04 | C41; 2.2 `mentionSelf` |
-| `mentionOtherFill`, `mentionOtherText` | #E5F0FA; text #0F5C99 | #1D9BD1 16%, renders #1A313D; text #4CB4DE | #D2E5F6; #0A4778 | #1D9BD1 20%; #9AD6F2 | card | L 6.04 m, D 5.73 m, on hover 5.19 m; L IC 7.45, D IC 8.01 | C41; 2.2 `mentionOther` |
+| `mentionSelfFill`, `mentionSelfText` | #FDF5DD; text #5A4300 | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #3D2D00 | #F2B634 28%; #FFE6A6 | the mention row | L 8.62 m, D 5.72 m, D IC 6.04 | C41; 2.2 `mentionSelf` |
+| `mentionOtherFill`, `mentionOtherText` | #E8F5FA; text #0F5C99 | #1D9BD1 16%, renders #1A313D; text #4CB4DE | #D2E5F6; #0A4778 | #1D9BD1 20%; #9AD6F2 | card | L 6.27 m, D 5.73 m, on hover 5.19 m; L IC 7.45, D IC 8.01 | C41; 2.2 `mentionOther` |
 | `searchMatchFill`, `searchMatchText` | #FBE3A0; text #3B2A00 | #E7AC30 20%, renders #433A24; text #F0B93E | #F5D46B; #3B2A00 | #E7AC30 24%; #FFDA85 | card, `resultCard`, `selectedCardTint` | L 10.94 m; D 6.27 m, result card 5.18 m, selected result 4.71 m; D IC 5.51 on the selected result | C63, C64; 2.2 `searchMatch` |
-| `reactionFill`, `reactionEdge`, `reactionCountOther` | #4A154B 5%; edge #4A154B 8%; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
+| `reactionFill`, `reactionEdge`, `reactionCountOther` | #1D1C1D 5%; no edge; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
 | `ownReactionFill`, `ownReactionEdge`, `reactionCountOwn` | #E3F0FB; 1 pt #1D6FB3; count #135C98 | #0B6A96; 1 pt #1D9BD1; count #DDF4FF | #E3F0FB; 1.5 pt #0B4F84; count #0B4F84 | #0B5C83; 1.5 pt #5CC0E6; count #FFFFFF | card | L 6.02 m, D 5.25 m, L IC 7.35, D IC 7.31; edge on the card L 5.28, D 5.37 m | C49, C50 |
-| `codeBlockFill`, `codeBlockEdge`, `codeText` (also `codeBlockText`) | #F7F5F8; 1 pt #E6E1E8; text #2A2330 | white 4%, renders #23262A; 1 pt white 12%; text #E2E3E4 | #F7F5F8; #8E8794; #1D1A20 | white 4%; white 42%; #F0F1F2 | card | 7:1. L 14.02 m, D 11.82 m | C41; 2.2 `codeBlock` |
+| `codeBlockFill`, `codeBlockEdge`, `codeText` (also `codeBlockText`) | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #2A2330 | white 4%, renders #23262A; 1 pt white 13%; text #E2E3E4 | #1D1C1D 4%; #8E8794; #1D1A20 | white 4%; white 42%; #F0F1F2 | card | 7:1. L 14.02 m, D 11.82 m | C41; 2.2 `codeBlock` |
 | `syntaxKeyword`, `syntaxType`, `syntaxNumber`, `syntaxComment` | Xcode light: #9B2393, #3900A0, #1C00CF, #5D6C79 | Xcode dark, the keyword moved off pink: #FD8F3F (Xcode's preprocessor orange), #DABAFF, #D9C97C; comment lifted to #8C98A4 | #7A1C74, #3900A0, #1C00CF, #46525C | #FFAE70, #E5CCFF, #E6D894, #AAB4BE | `codeBlockFill` | 4.5:1. L 6.34, 11.52, 9.93, 4.98; D 6.64, 9.01 m, 9.11 m, 5.17 m; L IC 8.63, 11.52, 9.93, 7.39; D IC 8.35, 10.43, 10.57, 7.22 | C41 |
-| `inlineCodeFill`, `inlineCodeEdge`, `inlineCodeText` | #F3EEF4; 1 pt #E6E0E8; text #B4124B | white 7%, renders #2A2D31; 1 pt white 12%; text #E8912D | #F3EEF4; #8E8794; #8E0E3B | white 7%; white 42%; #FFB878 | card | L 5.86 m, D 5.61 m, L IC 8.06, D IC 8.15 | C41; 2.2 `inlineCode` |
+| `inlineCodeFill`, `inlineCodeEdge`, `inlineCodeText` | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #C01343 | white 4%, renders #23262A; 1 pt white 13%; text #E8912D | #1D1C1D 4%; #8E8794; #8E0E3B | white 4%; white 42%; #FFB878 | card | L 5.86 m, D 5.61 m, L IC 8.06, D IC 8.15 | C41; 2.2 `inlineCode` |
 | `quoteBar` (4 pt) | #D9D3DC | white 22% | #8E8794 | white 50% | card | decorative | C41, C52, C61 |
 | `pollShareFill` [Design] | #1264A3 12%, renders #E3ECF4 | #1D9BD1 18%, renders #1B3441 | #1264A3 16% | #1D9BD1 22% | card | body L 14.39, D 8.59; meta L 5.41, D 5.67; D IC meta 7.05 | C44 |
 
@@ -1928,7 +1931,7 @@ exemption for code.
 | `destructiveFill` | #BE1E2B | #C4363B | #A3121F | #B0141F | card | `onPrimary` L 6.16, D 5.33, L IC 7.88, D IC 7.08 | C67 destructive button (new role, 2.6.15) |
 | `failure` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover` | 4.5:1. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | C40, C48; 2.2 `failureLine`; C28 and C31 audit against it |
 | `inputError` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover`, the sheet background (C67), the sign-in window | 4.5:1 text, 3:1 glyph. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15) |
-| `presenceOnline` | #189E6C | #3DBB83 | #075A36 | #5FD39F | the surface behind an avatar on a card, cut out by 2 pt (C28): card, `rowHover`, each row tint, `resultCard`; popover and menu glass | mark 3:1. L 3.42 on the card, hover 3.08, on `tileFill` 3.04; D 6.95 on the card, hover 6.33, mention row 6.08, open root 6.07, result card 5.69, opaque menu glass 6.07; L IC 7.39, D IC 7.45 at their worst | C28 and C29 presence on avatars in cards (the header's person, message rows, the details pane's member list), 3.13 profile card and pane: Slack's green dot, owner/01's header dot (#1BA571 in the JPEG, #13A06B to #1FA573 across its middle) at its darkest that keeps 3:1 on a hovered row and a tile. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme` |
+| `presenceOnline` | #189E6C | #3DBB83 | #075A36 | #5FD39F | the surface behind an avatar on a card, cut out by 2 pt (C28): card, `rowHover`, each row tint, `resultCard`; popover and menu glass | mark 3:1. L 3.42 on the card, hover 3.08, on `tileFill` 3.04; D 6.95 on the card, hover 6.33, open root 6.07, result card 5.69, opaque menu glass 6.07; L IC 7.39, D IC 7.45 at their worst | C28 and C29 presence on avatars in cards (the header's person, message rows, the details pane's member list), 3.13 profile card and pane: Slack's green dot, owner/01's header dot (#1BA571 in the JPEG, #13A06B to #1FA573 across its middle) at its darkest that keeps 3:1 on a hovered row and a tile. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme` |
 | `presenceAway` | #5F5E5F | #ABABAD | #454245 | #C4C5C7 | as `presenceOnline` | mark 3:1. L 6.46 on the card, hover 5.8; D 7.38 on the card | C29's away ring on avatars in cards, drawn 1.6 pt wide: Slack's hollow grey ring (shell/030 #5F5E5F, owner/02's header), so the shape and the hue tell it from `presenceOnline` |
 | `warningGlyph` | #8A6200 | #F2C15A | #6B4C00 | #FFD27A | composer glass; chips | 3:1. L 5.40, D 7.28 on the stand-ins; L IC 7.10, D IC 9.72 | C56 |
 | `bannerWarningFill`, `bannerWarningGlyph` | #FDF3D6; #8A6200 | #F2B634 14%, renders #383224; #F2C15A | #FBEBC0; #6B4C00 | #F2B634 18%; #FFD27A | card | glyph L 4.96, D 7.61, L IC 6.67; body D 8.41; meta L 5.84, D 5.55, L IC 8.25, D IC 6.62 | C37 |
@@ -4013,6 +4016,14 @@ Room intro (3.8.1, 3.15.2, 3.15.8; `messages/032`, `messages/052`, `channel-head
 - API: `ConversationIntroView`, an AppKit view hosted as the transcript's first row, configured from a
   `ConversationIntroContent` value (avatar, kind, name, invited line, topic, address, member count, preview line,
   encryption) that 3.8 and 3.15 build. It draws what it is handed and reads no room state itself.
+- A one-to-one conversation's intro is Slack's DM intro (`owner/02`, measured at its 1x scale, SM67): the person's
+  100 pt avatar; 12 pt after it the name in `introPersonTitle` (18 pt Bold `bodyText`) over the user ID in the
+  body's 15 pt and colour, 23.5 pt between the baselines, the block centred on the avatar (the name alone while the
+  person is unknown); 14 pt under the avatar the sentence "This conversation is just between @name and you. Check
+  out their profile to learn more about them." on 22 pt lines, the name as a mention pill, in `introSentenceText`;
+  the encryption line; 17 pt under the text the 36 pt View Profile button (1 pt `controlEdge`, radius 8,
+  `introButton` 13 pt from either side), which opens the person's profile as a pill of them does; 40 pt under it.
+  Checks: `directIntroIsSlacksWithItsViewProfileButton`.
 - Checks: 3.8.1's `introStatesEncryptionOnce`; `introGeometryMatchesSpec` (the insets, the gaps, the 72 pt avatar,
   the two-line title); 2.8's `SymbolAudit` (shields on the encryption line, `lock` only as the kind glyph); gallery
   of an encrypted room, an unencrypted room, encryption unknown, a one-to-one conversation, an invite, a preview with
@@ -4047,8 +4058,8 @@ in the gallery of 5.3, or an item of the critic rubric (5.6).
   value, so the dark-mode correction of 2026-10-28 (neutral graphite cards,
   muted selection, no pink) changes 2.6 only. Roles this part uses:
   `cardBackground`, `card`, `labelColor`, `metaText`, `placeholder`, `hairline`,
-  `rowHover`, `accent`, `link`, `focusRing`, `newLine`, `mentionRowTint`,
-  `mentionBar`, `mentionSelfFill`, `mentionSelfText`,
+  `rowHover`, `accent`, `link`, `focusRing`, `newLine`,
+  `mentionSelfFill`, `mentionSelfText`,
   `mentionOtherFill`, `mentionOtherText`, `threadRootTint`,
   `threadRootBar`, `jumpFlashTint`, `jumpFlashBar`, `pinnedTint`,
   `pinnedGlyph`, `searchMatchFill`, `searchMatchText`, `reactionFill`,
@@ -4218,13 +4229,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 
   | State | Fill and bar | When |
   |-------|--------------|------|
-  | Mention of you | `mentionRowTint`, `mentionBar` | the push rules highlighted the message [C41]; never on the user's own messages |
   | Open thread root | `threadRootTint`, `threadRootBar` | its thread is open in the thread card [C54] |
   | Jump flash | `jumpFlashTint` fading over 1 s to a faint tint that stays until the next selection; `jumpFlashBar` | the row was reached by a jump: a search result [C64], a quote [C52], a permalink or a notification (focus, [S8.6]) |
   | Pinned | `pinnedTint`, no bar; a 12 pt `pinnedLabel` line ("Pinned by Ava Chen") above the name row after a 10 pt `pin.fill` in `pinnedGlyph` | the event is in `m.room.pinned_events` |
 
   When several hold, the row shows one fill and one bar in this order: jump
-  flash, open thread root, mention of you, pinned. VoiceOver names every
+  flash, open thread root, pinned. A message that mentions you takes no tint
+  (Slack's yellow pill carries it on a plain row, `messages/023`, `024`). VoiceOver names every
   state that holds. "Pinned by Ava Chen" names the person only when the
   `m.room.pinned_events` change that first listed the event is held
   (its content against `unsigned.prev_content`); otherwise "Pinned".
@@ -4321,17 +4332,20 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   - A pill that names the user, on another person's message, is 14 pt
     Semibold (`mentionSelf`) in `mentionSelfText` on `mentionSelfFill`. In the user's own message
     every pill, a note to yourself included, keeps the other-mention style.
-  - A highlighted message takes the mention-of-you row tint [C40], with or
-    without a pill of you. This replaces revision 2's "@" mark beside the
-    bubble. A highlighted message's label adds "mentions you" after the
-    body. The highlight is the fact that makes a highlight record, so the
-    tint, "mentions you" and the Mentions list (owner decision 16, answer
-    17: highlight records only) hold the same messages.
+  - A highlighted message takes no row tint. When its body shows no pill
+    in the mention-of-you colours (a pill of you or `@room`), it draws the
+    highlight badge [C40]: a yellow "@" pill as `@room`'s, `bodyText` on `mentionSelfFill`
+    with 3 pt corners, at the time's 12 pt, 6 pt after the time and before
+    the shield, and the message starts a run so the name row holds it. A
+    highlighted message's label adds "mentions you" after the body. The
+    highlight is the fact that makes a highlight record, so "mentions you",
+    the "@" jump pill and the Mentions list (owner decision 16, answer 17:
+    highlight records only) hold the same messages.
   - A pill of you on a message the push rules did not highlight (since
     v1.17 a pill alone highlights nothing, `mentions.md` 6 to 7, `push.md`
     381 to 384 and 417 to 418; a bridged message or an older client's
     message whose `m.mentions` leaves the user out) draws the amber pill,
-    as `mentions.md` 84 to 88 asks, but no tint; its label adds no
+    as `mentions.md` 84 to 88 asks, and no badge; its label adds no
     "mentions you" (VoiceOver reads the pill's text as part of the body)
     and the Mentions list does not hold it.
   - Neither fact is ever set on the account's own messages. Whether a
@@ -4753,8 +4767,15 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   from the event's). The removed message leaves no row of its own. When it
   was a thread root, the removal row takes its place and keeps the replies
   bar [C53] under it, so the thread stays reachable (`messages/022`).
-- A collapsed run is one row, "3 people joined · 1 left", with
-  `chevron.down` that discloses the members inline, names only.
+- A collapsed run is Slack's quiet row in words (`messages/013`, `034`):
+  one sentence per kind of change in the order the kinds first happen,
+  each naming one person, two, or the first and how many others ("Ava Chen
+  and 7 others joined. Cy left."), in 13 pt `metaText`, then the run's
+  first time 6 pt after it; the first kind's glyph (`person.badge.plus`,
+  `person.badge.minus`, `pencil`) sits in the avatar column. A person who
+  joined in the run is named only as joining. A direct conversation's
+  opening (its creation, the creator's setup, the invitation, the joins and
+  the names both take) shows nothing: Slack's DMs open on the intro alone.
 - Call events: "Video call · 12 min", "Missed call from Alice" with "Call
   Back" in `link`; a MatrixRTC call that Fabric cannot join is "Call started
   in an unsupported app" (ES 1.6.1).
@@ -7204,6 +7225,7 @@ cannot hide.
 | SM64 | focus ring | the system's on controls; 2 pt `accent`, inset 2, on Fabric's rows | 2 pt solid with a soft halo | visual-language/029, composer/051 | focused rows and fields | index | deviation: system controls draw their own ring [Sys] | exact |
 | SM65 | `standardRow` | 64, avatar 36 | about 60 to 72, avatar 36 | sidebar/009, shell/014 | DM list rows | index | equal | within the range |
 | SM66 | `composerRadius` | 14 | about 8 to 10; a pill in 2026 | composer/040, composer/012, composer/038 | the composer's corners | index | deviation: glass rounded rectangle at 14 [C55]; Appendix C, C.1.1 | exact |
+| SM67 | `introPersonTitle`, `introButton` | 18 bold; 15 bold in a 36 pt button | 18 bold; 15 bold in a 36 pt button, radius 8 | owner/02 (1x: its 15 pt body and subtitle measure Lato 15 to the pixel) | the DM intro: "The colleague" 110 px of ink (Lato Bold 18: 110.6), "View Profile" 81 px (Lato Bold 15: 81.3), the button 109 x 36 px | measured | equal | 0.5 |
 
 Colour references. Section 2.6 owns every colour value and states each role's relation to these samples; this table
 records what the main reference set shows, so 2.6 can cite a row and a test can re-measure it. They agree with the
@@ -9326,8 +9348,8 @@ has not seen lie above them (a click jumps to the nearest with the jump flash), 
 list scrolled away from the live end (a click is Jump to Latest, ⌘↓). None shows at the live end with nothing unseen.
 Check: `jumpPillsFollowTheScrollState` [C62].
 
-Row tints ([C40]): a mention of you (3.8.2), the open thread root (3.9), the jump flash (3.8.6) and a pinned message
-each tint the row's full width with their own role and leading bar or line, one at a time in [C40]'s order; hover and
+Row tints ([C40]): the open thread root (3.9), the jump flash (3.8.6) and a pinned message each tint the row's full
+width with their own role and leading bar or line, one at a time in [C40]'s order; hover and
 keyboard selection draw `rowHover` over them. Check: `rowTintPrecedence` [C40].
 
 Previews and held conversations:
@@ -9347,12 +9369,13 @@ Previews and held conversations:
   the details [S13] overrides both. Removals, bans, unbans, knocks and their outcomes, and any membership row with a
   reason are never hidden or folded [C46].
 - Mentions of you follow [C41]'s two facts (owner decision 16, answer 6; `mentions.md`, `push.md`): a message the
-  account's push rules highlighted takes the mention tint across its row [C40] and "mentions you" in its label, with
-  or without a pill of the account's user; a pill that names the account's user is amber on anyone else's message,
-  whether or not the message highlighted. Neither applies to the account's own messages. The tint, "mentions you", the
-  "@" jump pill [C62] and the Mentions list (owner decision 16, answer 17) hold the same messages.
+  account's push rules highlighted takes "mentions you" in its label, and the highlight badge in its name row [C40]
+  when no yellow pill (of the account's user or `@room`) in its body says so; a pill that names the account's user is
+  yellow on anyone else's message, whether or not the message highlighted. No mention tints the row. Neither applies
+  to the account's own messages. "mentions you", the "@" jump pill [C62] and the Mentions list (owner decision 16,
+  answer 17) hold the same messages.
 - Checks: `churnHiddenAboveTheThreshold` (a 51-member room: no join rows; Show Joins and Leaves on: the rows return,
-  folded); `highlightedMessageTakesTheMentionTint` and `pillWithoutHighlightHasNoTint` [C41];
+  folded); `mentionsOfYouTakeNoTintAndTheBadgeOnlyWithoutAPill` [C41];
   `removalsAndReasonsNeverFoldIntoRuns` [C46]; `mentionTintAndMentionsListAgree` (the same corpus fed to the
   transcript and the Mentions list [S5.6]: the tinted rows and the list's records are the same events).
 
@@ -9729,7 +9752,7 @@ to S3):
 |------|-----------|
 | TR1 | Rows read as Slack's: heavy name over a plain body, the time beside the name, continuation rows tight under the first, no bubbles, no own-side layout |
 | TR2 | Glass only on the hover bar, the jump pills and the floating date pill; nothing in a row looks frosted or blurred |
-| TR3 | One tint per row, each with its bar or line; amber only for a mention of you, blue only for the open thread root |
+| TR3 | One tint per row, each with its bar or line; yellow only for the open thread root; a mention of you is its yellow pill or the highlight badge, never a tint |
 | TR4 | Dark content is neutral graphite as Slack's dark is: no pink, magenta or plum cast in rows, pills, code blocks, dividers or the hover fill |
 | TR5 | Date dividers, the New line and the jump pills sit where Slack puts them (`messages/008`, `messages/010`, `messages/059`) |
 | TR6 | No text clipped, no avatar cut and nothing under glass at the two resting positions, at every text size step |
@@ -19625,7 +19648,7 @@ pass needs.
 | G16 | Is there no more chrome than Slack's window apart from the tunings of 1.3, and no error, warning or health shown as a toast? | every visible control traces to 1.5 or 1.3; `errorsAreInlineNeverToasts` passes |
 | G17 | Is nothing from 1.4 drawn, stubbed, disabled or hinted at? | `FeatureAudit` passes and the critic sees no Slack-only slot, empty or filled |
 | G18 | Does dark read as Slack's dark Aubergine (neutral graphite content, near-black plum list, deep aubergine band and rail, a selection no brighter than Slack's), with nothing pink or orchid; and does light content read neutral inside the aubergine frame? | `ThemeDriftCheck` passes; beside `visual-language/023`, `sidebar/042` and `dark-extra/003` to `dark-extra/011`, the cards read neutral graphite, the list darker than the band, the selection muted, and no glow reads pink, orchid or rose; light cards and rows carry no theme hue |
-| G19 | Does each mark keep its one meaning: Bold unread, count pills, "@" for highlights, the padlock for join rules, shields for encryption, the seal for verified people, amber, blue and lilac for their three row states? | `encryptionNeverUsesThePadlock` and the unread-mark tests pass; each row tint carries its 3 pt bar |
+| G19 | Does each mark keep its one meaning: Bold unread, count pills, "@" for highlights, the padlock for join rules, shields for encryption, the seal for verified people, the yellow pill for a mention of you, and yellow and lilac for their row states? | `encryptionNeverUsesThePadlock` and the unread-mark tests pass; each row tint carries its 3 pt bar |
 | G20 | Are all people, rooms and servers fictional, and is nothing of Slack's shown but its typeface (no logo, icons or illustrations)? | every name is 5.2's cast; `imagesAreSystemSymbolsOrContent` and `fontsAreLatoOrMonaco` pass |
 | G21 | Do nested shapes look concentric (cards in the window corner, + and Send in the composer, cells in the hover bar), with no pinched or flared corner? | each nested radius equals its container's radius minus the inset, per 2.4, within 0.5 pt |
 | G22 | Next to Slack's capture of the same mode, does the window read as Slack at a glance: the frame holding cards, labelled rail tiles, bold unread rows on the 28 pt rhythm, the selected pill, heavy names over a plain body, the underlined tab row, reaction pills, the replies bar, a composer with one green Send? | a person who uses Slack could name each region and control without reading a label, and nothing reads as Messages (bubbles, a centred title chip, glass titles) or as a generic app; a failure is a major, or a blocker under G1 when a region is missing |

@@ -75,6 +75,82 @@ struct TypesetFormulaDrawingTests {
         #expect(pixels.filter(\.isInked).count * 10 > pixels.count, "\(pixels.filter(\.isInked).count) of \(pixels.count)")
     }
 
+    /// The words after a link keep the body's ink: drawing the link's run leaves its blue as the context's fill, and the
+    /// runs after it, which take the context's colour, must start from the body's colour again (CoreText draws them in
+    /// whatever fill the link left).
+    @Test func wordsAfterALinkKeepTheBodysColour() throws {
+        // Arrange
+        let text = try Self.prepared(#"<a href="mailto:design@example.org">design@example.org</a> and the words after it"#)
+        let link = try #require(text.interactiveRegions.first?.rects.first)
+        let after = CGRect(x: link.x + link.width + 6, y: link.y, width: max(text.size.width - link.x - link.width - 6, 1), height: link.height)
+        let view = Self.view(showing: text)
+
+        // Act
+        let linkInk = try Self.pixels(in: CGRect(x: link.x, y: link.y, width: link.width, height: link.height), of: view).filter(\.isInked)
+        let afterInk = try Self.pixels(in: after, of: view).filter(\.isInked)
+
+        // Assert
+        let blueAfter = afterInk.filter { $0.isBlue }.count
+        #expect(linkInk.contains { $0.isBlue })
+        #expect(afterInk.count > 50)
+        #expect(blueAfter == 0)
+    }
+
+    /// Underlined words draw their underline: in the band under the baseline, where "under" has no descender, ink runs
+    /// across at least four fifths of the word's columns. Drawing each run on its own (`CTRunDraw`) never draws one.
+    @Test func underlinedWordsDrawTheirUnderline() throws {
+        // Arrange
+        let text = try Self.prepared("<u>under</u>")
+        let line = try #require(text.lines.first)
+        let band = CGRect(x: line.origin.x, y: line.origin.y + 0.5, width: line.metrics.width, height: line.metrics.descent)
+        let view = Self.view(showing: text)
+
+        // Act
+        let inked = try Self.pixels(in: band, of: view).filter(\.isInked)
+
+        // Assert
+        let columns = Set(inked.map(\.column)).count
+        let span = Int(line.metrics.width * Double(GalleryRenderer.scale))
+        #expect(columns * 5 >= span * 4, "\(columns) of \(span) columns")
+    }
+
+    /// An underlined link draws its underline in the link's blue, as the words over it.
+    @Test func underlinedLinkDrawsItsUnderlineInItsBlue() throws {
+        // Arrange
+        let text = try Self.prepared(#"plain <u><a href="mailto:design@example.org">linked</a></u> plain"#)
+        let link = try #require(text.interactiveRegions.first?.rects.first)
+        let line = try #require(text.lines.first)
+        let band = CGRect(x: link.x + 1, y: line.origin.y + 0.5, width: link.width - 2, height: line.metrics.descent)
+        let view = Self.view(showing: text)
+
+        // Act
+        let inked = try Self.pixels(in: band, of: view).filter(\.isInked)
+
+        // Assert
+        #expect(inked.count > 20)
+        #expect(inked.filter(\.isBlue).count * 10 >= inked.count * 9, "\(inked.filter(\.isBlue).count) blue of \(inked.count)")
+    }
+
+    /// A combining accent sits over its letter: "e" with U+0301 inks above the letter's x-height and nothing under the
+    /// baseline, so each line is drawn upright, flipped about its own origin, with its marks where the font puts them.
+    @Test func combiningAccentSitsOverItsLetter() throws {
+        // Arrange
+        let text = try Self.prepared("e\u{301}e\u{301}e\u{301}")
+        let line = try #require(text.lines.first)
+        let xHeight = Double(CTFontGetXHeight(Typeface.font(weight: .regular, slant: .upright, size: 15)))
+        let above = CGRect(x: line.origin.x, y: line.origin.y - line.metrics.ascent, width: line.metrics.width, height: line.metrics.ascent - xHeight - 1)
+        let below = CGRect(x: line.origin.x, y: line.origin.y + 1.5, width: line.metrics.width, height: line.metrics.descent)
+        let view = Self.view(showing: text)
+
+        // Act
+        let accents = try Self.pixels(in: above, of: view).filter(\.isInked)
+        let under = try Self.pixels(in: below, of: view).filter(\.isInked)
+
+        // Assert
+        #expect(accents.count > 10, "\(accents.count) inked above the x-height")
+        #expect(under.isEmpty, "\(under.count) inked under the baseline")
+    }
+
     /// A closed spoiler around a typeset formula covers it: none of the formula's red ink shows over the spoiler or a
     /// point above or below it, not even an antialiased edge past the line box, and the formula's rectangle is the
     /// spoiler's colour throughout; once the spoiler is revealed, the red formula shows in more than a tenth of its
@@ -124,5 +200,10 @@ private struct Pixel {
     /// Whether the pixel shows the red formula's ink.
     var isRed: Bool {
         isInked && red > 0.6 && green < 0.4 && blue < 0.4
+    }
+
+    /// Whether the pixel shows a link's blue ink.
+    var isBlue: Bool {
+        isInked && blue > red + 0.25 && blue > 0.35
     }
 }

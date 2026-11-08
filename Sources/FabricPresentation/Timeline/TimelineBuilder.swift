@@ -12,6 +12,13 @@ internal import FabricSync
 /// precedes the first item of each day and is named by that item, so it keeps its identity when pages are prepended. The
 /// read marker follows the last item at or before the read position, and only when someone else's message comes after
 /// it.
+///
+/// The creator's setup of a new room folds into its creation row, as Slack shows a new channel by one row (the 2026
+/// gallery's "joined #social."): the settings, name, topic, picture, encryption and the creator's own join that the
+/// creator sends right after `m.room.create`, before anything else happens, show nothing of their own; the intro above
+/// states the name, the topic and the encryption once. A direct conversation opens on the intro alone, as Slack's DMs
+/// do (`owner/01`, `owner/02`): its creation row shows nothing either, nor do the invitations, joins and profile changes
+/// of its opening. A later change shows as itself.
 nonisolated struct TimelineBuilder {
     /// The event classifier.
     let classifier: EventClassifier
@@ -25,7 +32,23 @@ nonisolated struct TimelineBuilder {
         let entries = page.rows.map(entry)
         var placed: [PlacedItem] = []
         var run = PendingRun()
+        var setup = CreationSetup.none
         for entry in entries {
+            if case .folding(let creator, let directness) = setup {
+                if case .hidden = entry.kind {
+                    continue
+                }
+                if Self.isSetup(entry.kind, by: creator, in: directness) {
+                    continue
+                }
+                setup = .none
+            }
+            if case .visible(.stateChange(let change), _) = entry.kind, change.change == .created {
+                setup = .folding(creator: change.header.sender, directness: page.directness)
+                if page.directness == .direct {
+                    continue
+                }
+            }
             switch entry.kind {
             case .membership(let change):
                 switch churn {
@@ -41,6 +64,32 @@ nonisolated struct TimelineBuilder {
         }
         placed.append(contentsOf: run.flush())
         return withReadMarker(withDays(placed), position: page.readPosition)
+    }
+
+    /// Whether `kind` is part of `creator`'s setup of a new room: a settings, name, topic, picture or encryption change
+    /// the creator made, or the creator's own join; in a direct conversation also every membership change that folds
+    /// (the invitation, the other person's join, the names both take), which Slack's DMs never show.
+    private static func isSetup(_ kind: EntryKind, by creator: UserId, in directness: Directness) -> Bool {
+        switch kind {
+        case .visible(.stateChange(let change), _):
+            guard change.header.sender == creator else {
+                return false
+            }
+            switch change.change {
+            case .joinRules, .historyVisibility, .powerLevels, .canonicalAlias, .encryptionEnabled, .roomName(.some), .topic(.some), .avatar: return true
+            default: return false
+            }
+        case .membership(let change):
+            guard case .membership(let membership) = change.change else {
+                return false
+            }
+            switch directness {
+            case .direct: return membership.folding == .folds
+            case .notDirect: return change.header.sender == creator && membership.subject == creator && membership.kind == .joined
+            }
+        case .visible, .hidden:
+            return false
+        }
     }
 
     /// The row `event` shows as on its own (a thread's root over the thread's rows): nil when it shows nothing of its
@@ -120,6 +169,14 @@ nonisolated struct TimelineBuilder {
         case .collapsedRun, .gap, .boundary, .daySeparator, .readMarker, .outgoing: nil
         }
     }
+}
+
+/// Whether the rows after a room's creation are its creator's setup, which folds into the creation row.
+nonisolated private enum CreationSetup {
+    /// They are not, or the setup ended.
+    case none
+    /// They are, while `creator` keeps setting the room up; a direct conversation's opening folds its memberships too.
+    case folding(creator: UserId, directness: Directness)
 }
 
 /// One row before collapsing.
@@ -206,7 +263,7 @@ nonisolated private struct PendingRun {
         let memberships = changes.compactMap { change -> MembershipChange? in
             if case .membership(let membership) = change.item.change { membership } else { nil }
         }
-        let run = CollapsedRun(changes: memberships, hiddenEvents: hidden)
+        let run = CollapsedRun(changes: memberships, hiddenEvents: hidden, time: first.item.header.time)
         return [PlacedItem(item: TimelineItem(id: .collapsed(first: first.id), content: .collapsedRun(run)), order: first.order, dated: dating)]
     }
 }

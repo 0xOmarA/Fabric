@@ -90,9 +90,7 @@ nonisolated package enum Typeface {
         }
         var faces: Set<LatoFace> = []
         for face in LatoFace.allCases {
-            let url = folder.appending(path: face.fileName)
-            let registration = CoreTextBridge.registerFont(at: url)
-            if registration.registered || isAlreadyRegistered(registration.error) {
+            if CoreTextBridge.registerFontForProcess(at: folder.appending(path: face.fileName)) {
                 faces.insert(face)
             }
         }
@@ -101,14 +99,6 @@ nonisolated package enum Typeface {
 
     /// The name of FabricTextLayout's SwiftPM resource bundle (package `Fabric`, target `FabricTextLayout`).
     package static let resourceBundleName = "Fabric_FabricTextLayout.bundle"
-
-    /// Whether a registration error says the face was registered already (by an earlier registration in this process).
-    private static func isAlreadyRegistered(_ error: CFError?) -> Bool {
-        guard let error else {
-            return false
-        }
-        return CFErrorGetCode(error) == CTFontManagerError.alreadyRegistered.rawValue
-    }
 
     /// The system font standing in for Lato when it could not be registered.
     private static func systemFallback(weight: LatoWeight, slant: LatoSlant, size: CGFloat) -> CTFont {

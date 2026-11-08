@@ -212,6 +212,7 @@ extension MainWindowController {
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
         split.showRightCard(true)
+        self.timeline.openThreadRoot = root
         threadCard.focusComposer()
     }
 
@@ -233,6 +234,7 @@ extension MainWindowController {
         sideCard.slots.clear(.header)
         inspector.clear()
         threadCard.clear()
+        timeline.openThreadRoot = nil
         window?.makeFirstResponder(timeline.table)
     }
 
@@ -244,6 +246,7 @@ extension MainWindowController {
         }
         sideCard.slots.clear(.header)
         threadCard.clear()
+        timeline.openThreadRoot = nil
     }
 
     /// Empties the right card's body. A thread shown there closes as its close button closes it: the card hides, its

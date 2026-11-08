@@ -44,12 +44,15 @@ package final class SideCardController: NSViewController {
         view = container
     }
 
-    /// The header on top (the slot's or the card's own), the composer at the foot and the body between.
+    /// The header on top (the slot's or the card's own), the composer at the foot and the body between. The header is
+    /// the conversation header's title row, as Slack's side headers are, unless the slot's controller asks for its own
+    /// height in its `preferredContentSize`.
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let headerHeight = ConversationHeaderView.titleOnlyHeight
         let filledHeader = slots.controller(in: .header)
+        let preferred = filledHeader?.preferredContentSize.height ?? 0
+        let headerHeight = preferred > 0 ? preferred : ConversationHeaderView.titleOnlyHeight
         header.isHidden = filledHeader != nil
         let headerFrame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
         if let filledHeader {

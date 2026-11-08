@@ -258,12 +258,14 @@ final class ReplicaWorld {
         server.shape(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/sync"), .setting(JSONPath(.key("presence")), ["events": .array(events)]))
     }
 
-    /// Registers `localpart` named `name` with a peer whose keys are on the world.
+    /// Registers `localpart` named `name` with a peer whose keys are on the world, under a cross-signing identity that
+    /// signs its device, so their messages carry no authenticity warning, as Slack's carry none.
     func person(_ localpart: String, _ name: String) async throws -> ReplicaPerson {
         let world = scene.worlds.org
         let account = try world.routes.register(localpart, password: "replica-\(localpart)", displayName: name)
         let peer = try InProcessPeer(connection: world.server, account: account)
         try await peer.uploadKeys(oneTimeKeys: DesignCorpus.oneTimeKeys)
+        try await peer.publishCrossSigning()
         return ReplicaPerson(name: name, account: account, peer: peer)
     }
 

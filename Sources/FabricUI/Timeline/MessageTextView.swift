@@ -190,20 +190,56 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         for decoration in prepared.decorations where TextDecorationStyle.isBehindText(decoration.kind) {
             draw(decoration)
         }
-        context.saveGState()
-        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        // Runs without a colour of their own take the context's fill (`kCTForegroundColorFromContextAttributeName`): the
-        // body text role, resolved now in the view's appearance, so the text follows light and dark.
-        context.setFillColor(FabricColor.color(textRole).cgColor)
+        // Every run takes the context's fill (`kCTForegroundColorFromContextAttributeName`), so Core Text never sets a
+        // colour of its own and none leaks from a link into the words after it. Plain runs draw in the body text role,
+        // resolved now in the view's appearance; a run with a colour of its own (a link, a mention, a sender's colour)
+        // keeps it as `kCTForegroundColorAttributeName`, and a line that mixes colours is drawn once per colour, clipped
+        // to that colour's runs. Whole lines go through `CTLineDraw`, which draws underlines (`CTRunDraw` never does).
+        let ink = FabricColor.color(textRole).cgColor
         for line in prepared.lines where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
-            context.textPosition = CGPoint(x: line.origin.x, y: line.origin.y)
-            CTLineDraw(line.line, context)
+            let segments = line.inkSegments
+            guard segments.count > 1 else {
+                draw(line, ink: segments.first?.colour ?? ink, clip: nil, in: context)
+                continue
+            }
+            // Each stretch is clipped from its start to the next one's, so no glyph is drawn twice; the first and last
+            // reach past the line's ends, so a glyph's overhang there is never cut.
+            let reach = bounds.width + 100
+            for (index, segment) in segments.enumerated() {
+                let minX = index == 0 ? bounds.minX - reach : line.origin.x + segment.start
+                let maxX = index == segments.count - 1 ? bounds.maxX + reach : line.origin.x + segments[index + 1].start
+                let clip = CGRect(x: minX, y: bounds.minY - reach, width: max(maxX - minX, 0), height: bounds.height + 2 * reach)
+                draw(line, ink: segment.colour ?? ink, clip: clip, in: context)
+            }
         }
-        context.restoreGState()
+        // A formula without a colour of its own takes the body's ink, as the words around it do.
+        context.saveGState()
+        context.setFillColor(ink)
+        context.setStrokeColor(ink)
         prepared.drawMaths(in: context)
+        context.restoreGState()
         for decoration in prepared.decorations where !TextDecorationStyle.isBehindText(decoration.kind) {
             draw(decoration)
         }
+    }
+
+    /// Draws `line` with `CTLineDraw` in `ink`, inside `clip` when given. The view is flipped, so the context is flipped
+    /// back about the line's origin and the text matrix stays the identity Core Text expects (its headers warn that a
+    /// flipped text matrix may misplace diacritics).
+    private func draw(_ line: PreparedLine, ink: CGColor, clip: CGRect?, in context: CGContext) {
+        context.saveGState()
+        if let clip {
+            context.clip(to: clip)
+        }
+        // Core Text strokes underlines in the context's stroke colour, so it takes the run's ink too.
+        context.setFillColor(ink)
+        context.setStrokeColor(ink)
+        context.translateBy(x: line.origin.x, y: line.origin.y)
+        context.scaleBy(x: 1, y: -1)
+        context.textMatrix = .identity
+        context.textPosition = .zero
+        CTLineDraw(line.line, context)
+        context.restoreGState()
     }
 
     /// Draws one decoration in its system colour, skipping revealed spoilers; an inline image that has arrived is
@@ -222,10 +258,21 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         for rect in decoration.rects {
             switch decoration.kind {
             case .codeBlock:
-                // Fill only: the block's rectangle starts at its first glyph (the text layout gives code no inset), so
-                // an edge stroked on it would cut the glyphs at the leading side.
-                NSBezierPath(roundedRect: rect.cgRect, xRadius: 6, yRadius: 6).fill()
-            case .pill, .inlineCode, .highlight, .spoiler, .inlineImage:
+                // Slack's code box (`rich-content/009`): a 4 pt radius, its fill and a 1 pt edge; the text layout insets
+                // the code inside it.
+                let box = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+                box.fill()
+                FabricColor.color(.codeBlockEdge).setStroke()
+                box.lineWidth = 1
+                box.stroke()
+            case .inlineCode:
+                // Slack's inline code: its fill and a 1 pt edge, 3 pt corners.
+                let chip = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+                chip.fill()
+                FabricColor.color(.inlineCodeEdge).setStroke()
+                chip.lineWidth = 1
+                chip.stroke()
+            case .pill, .highlight, .spoiler, .inlineImage:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
             case .quoteBar:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: rect.cgRect.width / 2, yRadius: rect.cgRect.width / 2).fill()
@@ -480,11 +527,12 @@ package enum TextDecorationStyle {
     }
 
     /// The colour of a decoration, a design role resolved for the current appearance (DESIGN C41): a pill naming
-    /// `ownMention`, the account's user on another person's message, takes the amber fill; every other pill the blue
-    /// one; code takes its fills, quotes their bar, rules the hairline.
+    /// `ownMention`, the account's user on another person's message, and `@room`, which names everyone as Slack's @here
+    /// does (`messages/024`), take the yellow fill; every other pill the blue one; code takes its fills, quotes their
+    /// bar, rules the hairline.
     package static func color(of kind: DecorationKind, ownMention: MentionTarget? = nil) -> NSColor {
         switch kind {
-        case .pill(let target): FabricColor.color(target == ownMention ? .mentionSelfFill : .mentionOtherFill)
+        case .pill(let target): FabricColor.color(target == ownMention || target == .roomNotification ? .mentionSelfFill : .mentionOtherFill)
         case .spoiler: FabricColor.color(.nameText)
         case .inlineCode: FabricColor.color(.inlineCodeFill)
         case .codeBlock: FabricColor.color(.codeBlockFill)

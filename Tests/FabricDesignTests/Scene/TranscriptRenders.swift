@@ -27,10 +27,16 @@ struct TranscriptRenders {
         TranscriptConversation(parts: [.row(.bobDirect)], room: .bobDirect, anchor: .liveEnd, state: "bob-direct"),
         TranscriptConversation(parts: [.row(.undecryptable)], room: .designReview, anchor: .liveEnd, state: "design-review-undecryptable"),
         TranscriptConversation(parts: [.row(.glassExperiments)], room: .glassExperiments, anchor: .liveEnd, state: "glass-experiments"),
+        // The authenticity warning's case: Design Review with people who never publish a cross-signing identity, so each
+        // of their messages draws the quiet shield after its time and starts a run of its own.
+        TranscriptConversation(
+            parts: [.designReview(.conversation)], room: .designReview, anchor: .liveEnd, state: "design-review-unverified", senders: .identityless),
     ]
 
     /// Each conversation in light and dark: every render draws timeline rows, the room's own words and at least one
-    /// run's avatar, and its sidecar and the transcript's findings are written.
+    /// run's avatar, and its sidecar and the transcript's findings are written. With cross-signed people at most one
+    /// shown row draws the authenticity warning (Priya's laptop, a device her identity never signed, is the corpus's one
+    /// real warning); with identityless people more than one does.
     @Test(arguments: TranscriptRenders.conversations)
     func transcriptRendersTheConversation(_ conversation: TranscriptConversation) async throws {
         // Arrange
@@ -39,29 +45,54 @@ struct TranscriptRenders {
         // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: conversation.parts)
+            let corpus = DesignCorpus(scene: scene, session: session)
+            corpus.senders = conversation.senders
+            let manifest = try await corpus.seed(parts: conversation.parts)
             await scene.show(try #require(manifest.rooms[conversation.room]), at: try conversation.anchor.timeline(in: manifest), in: session)
             var outputs: [RenderOutput] = []
             var avatars: [Bool] = []
+            var shields: [Int] = []
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: conversation.state, appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 avatars.append(Self.showsAnAvatar(in: try #require(scene.window)))
+                shields.append(Self.shieldedRows(in: try #require(scene.window)))
             }
             _ = try DesignAudits.write(outputs, surface: "s8-\(conversation.state)", context: .other, into: folder)
-            return TranscriptRun(outputs: outputs, avatars: avatars, manifest: manifest, mediaReads: scene.mediaReads())
+            return TranscriptRun(outputs: outputs, avatars: avatars, shields: shields, manifest: manifest, mediaReads: scene.mediaReads())
         }
 
         // Assert
         #expect(run.value.outputs.count == RenderSet.a.appearances.count)
         #expect(!run.value.avatars.contains(false), "no run shows its avatar")
+        switch conversation.senders {
+        case .crossSigned:
+            #expect(run.value.shields.allSatisfy { $0 <= 1 }, "shields on ordinary senders: \(run.value.shields)")
+        case .identityless:
+            #expect(run.value.shields.allSatisfy { $0 > 1 }, "the unverified senders draw no warning: \(run.value.shields)")
+        }
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             let problems = ConversationChecks.problems(
                 of: output.sidecar, showing: conversation.room, media: conversation.media, manifest: run.value.manifest, reads: run.value.mediaReads)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }
+    }
+
+    /// How many shown timeline rows of `window` draw the authenticity warning after their time.
+    static func shieldedRows(in window: NSWindow) -> Int {
+        var count = 0
+        var pending: [NSView] = window.contentView.map { [$0] } ?? []
+        while let view = pending.popLast() {
+            if let row = view as? TimelineRowView, !row.isHiddenOrHasHiddenAncestor,
+                row.drawnMarks.contains(where: { if case .symbol(.exclamationmarkShield, _, _, _) = $0.shape { true } else { false } })
+            {
+                count += 1
+            }
+            pending += view.subviews
+        }
+        return count
     }
 
     /// Whether a shown timeline row of `window` draws a run's avatar.
@@ -89,6 +120,8 @@ struct TranscriptConversation: Sendable, CustomTestStringConvertible {
     let state: String
     /// The media the window must read to draw it there.
     var media: [CorpusMedia] = []
+    /// Whether the corpus's people carry cross-signing identities.
+    var senders = CorpusSenders.crossSigned
 
     /// The case, for the test report.
     var testDescription: String { state }
@@ -100,6 +133,8 @@ struct TranscriptRun {
     let outputs: [RenderOutput]
     /// Whether each render showed a run's avatar.
     let avatars: [Bool]
+    /// How many shown rows drew the authenticity warning in each render.
+    let shields: [Int]
     /// The corpus's manifest.
     let manifest: CorpusManifest
     /// The media the window read.

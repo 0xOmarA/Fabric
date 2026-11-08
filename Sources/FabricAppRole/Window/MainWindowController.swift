@@ -241,7 +241,7 @@ package final class MainWindowController: NSWindowController {
                     announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
-                    typing: threadTyping, census: census))
+                    typing: threadTyping, census: census, today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)

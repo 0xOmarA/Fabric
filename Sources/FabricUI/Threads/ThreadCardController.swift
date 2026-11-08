@@ -6,7 +6,7 @@ internal import FabricTextLayout
 internal import FabricStrings
 
 /// The thread card (DESIGN.md C54, Slack's thread pane): a second card beside the conversation, holding one thread: its
-/// 78 pt header ("Thread", the room's name, the ⋯ and close capsule) for the right card's header slot, the root and every
+/// header (Slack's 45 pt title row: "Thread" and the ⋯ and close capsule) for the right card's header slot, the root and every
 /// reply in a timeline of their own, and a composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), so everything typed there
 /// goes into the thread. Nothing dims: both cards stay live.
 ///
@@ -81,6 +81,7 @@ package final class ThreadCardController: NSViewController {
         addChild(timeline)
         container.addSubview(timeline.view)
         headerSlot.view = header
+        headerSlot.preferredContentSize = NSSize(width: 0, height: ThreadCardHeader.height)
         composerScroll.hasVerticalScroller = true
         composerScroll.autohidesScrollers = true
         composerScroll.borderType = .noBorder
@@ -117,7 +118,6 @@ package final class ThreadCardController: NSViewController {
     ) {
         loadViewIfNeeded()
         self.content = content
-        header.show(content)
         timeline.threadRoot = root
         timeline.show(model, history: history)
         self.composer = composer
@@ -227,7 +227,8 @@ package final class ThreadCardController: NSViewController {
     }
 }
 
-/// What the thread card shows: the thread's room and root, and the room's name and kind for the header's second row.
+/// What the thread card shows: the thread's room and root, and the room's name and kind (Slack's header names no room
+/// beside its open conversation, so the card's header shows neither).
 nonisolated package struct ThreadCardContent: Sendable, Equatable {
     /// The room.
     package let room: RoomId
@@ -250,7 +251,7 @@ nonisolated package struct ThreadCardContent: Sendable, Equatable {
     }
 }
 
-/// The glyph before the room's name in the thread card's header.
+/// The kind of the thread's room: a channel or a private room.
 nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     /// A public room: `number`.
     case channel

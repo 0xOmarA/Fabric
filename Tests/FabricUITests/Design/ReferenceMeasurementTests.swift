@@ -38,7 +38,7 @@ struct ReferenceMeasurementTests {
         }
 
         // Assert
-        #expect(table.measurements.count == 66 && table.colours.count == 17)
+        #expect(table.measurements.count == 67 && table.colours.count == 17)
         #expect(table.measurements.flatMap(\.checks).count > 70)
         #expect(mismatches.isEmpty, "\(mismatches)")
     }

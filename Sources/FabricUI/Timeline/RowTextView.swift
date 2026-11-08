@@ -104,6 +104,9 @@ nonisolated package enum RowLineStyle: Equatable {
     case placeholder
     /// A body the row draws itself in the body's style: a location, a poll's question.
     case notice
+    /// A person named as Slack's mention pill names them, in the body's size and the link colour (the DM intro's
+    /// "@The colleague", `owner/02`, `messages/052`).
+    case mention
     /// A link-coloured control: the replies count, the gap row's pill.
     case link
     /// The status line.
@@ -118,8 +121,18 @@ nonisolated package enum RowLineStyle: Equatable {
     case failure
     /// The conversation intro's title.
     case introTitle
+    /// A direct conversation intro's name (Slack's 18 pt Bold, `owner/02`).
+    case introPersonTitle
+    /// A direct conversation intro's sentence, in the body's size and `introSentenceText`.
+    case introSentence
+    /// The direct conversation intro's View Profile title.
+    case introButton
     /// A file card's name.
     case fileTitle
+    /// A removed message's sentence, in the body's size and `metaText` (Slack's tombstone, `messages/020`).
+    case tombstone
+    /// The highlight badge's "@", at the time's size in the body's colour on the yellow pill, as `@room`'s (`messages/024`).
+    case highlightBadge
 
     /// The font.
     package var font: NSFont {
@@ -131,14 +144,19 @@ nonisolated package enum RowLineStyle: Equatable {
         case .separator: FabricFont.font(.datePill)
         case .marker: FabricFont.font(.newLabel)
         case .placeholder: FabricFont.font(.decryptionPlaceholder)
-        case .notice: FabricFont.font(.messageBody)
+        case .notice, .mention: FabricFont.font(.messageBody)
         case .link: FabricFont.font(.replyCount)
         case .status: FabricFont.font(.receiptLine)
         case .fileName: FabricFont.font(.fileName)
         case .reaction, .ownReaction: FabricFont.font(.reactionCountLabel)
         case .failure: FabricFont.font(.failureLine)
         case .introTitle: FabricFont.font(.introTitle)
+        case .introPersonTitle: FabricFont.font(.introPersonTitle)
+        case .introSentence: FabricFont.font(.messageBody)
+        case .introButton: FabricFont.font(.introButton)
         case .fileTitle: FabricFont.font(.fileCardTitle)
+        case .tombstone: FabricFont.font(.messageBody)
+        case .highlightBadge: FabricFont.font(.messageTime)
         }
     }
 
@@ -146,11 +164,13 @@ nonisolated package enum RowLineStyle: Equatable {
     package var color: NSColor {
         switch self {
         case .sender: FabricColor.color(.nameText)
-        case .notice: FabricColor.color(.bodyText)
-        case .separator: FabricColor.color(.nameText)
-        case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName: FabricColor.color(.metaText)
+        case .notice, .introPersonTitle, .highlightBadge: FabricColor.color(.bodyText)
+        case .introSentence: FabricColor.color(.introSentenceText)
+        case .introButton: FabricColor.color(.nameText)
+        case .separator: FabricColor.color(.bodyText)
+        case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)
-        case .link: FabricColor.color(.link)
+        case .link, .mention: FabricColor.color(.link)
         case .reaction: FabricColor.color(.reactionCountOther)
         case .ownReaction: FabricColor.color(.reactionCountOwn)
         case .failure: FabricColor.color(.failure)
@@ -186,6 +206,9 @@ nonisolated package struct RowMark: Equatable {
         case rounded(radius: CGFloat, fill: ColourRole?, edge: ColourRole?)
         /// A symbol drawn as a template in `colour`, centred in the frame.
         case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
+        /// A rounded rectangle like `rounded`, over a soft shadow 1 pt below it (Slack's date pill: 0 1 3 at 8 percent; the
+        /// card shadow's tight layer draws it).
+        case raised(radius: CGFloat, fill: ColourRole, edge: ColourRole?)
     }
 
     /// The mark's frame in the row.
@@ -199,9 +222,12 @@ nonisolated package struct RowMark: Equatable {
         self.shape = shape
     }
 
-    /// What the mark can touch when drawn: its frame grown by the edge's half width.
+    /// What the mark can touch when drawn: its frame grown by the edge's half width, or by its shadow.
     var bounds: NSRect {
-        frame.insetBy(dx: -1, dy: -1)
+        if case .raised = shape {
+            return frame.insetBy(dx: -4, dy: -4).offsetBy(dx: 0, dy: 1)
+        }
+        return frame.insetBy(dx: -1, dy: -1)
     }
 
     /// Draws the mark in the current context.
@@ -213,6 +239,24 @@ nonisolated package struct RowMark: Equatable {
                 FabricColor.color(fill).setFill()
                 NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
             }
+            if let edge {
+                FabricColor.color(edge).setStroke()
+                let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))
+                path.lineWidth = 1
+                path.stroke()
+            }
+        case .raised(let radius, let fill, let edge):
+            let shape = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+            // The card shadow's tight layer (0 1 2), the nearest token to Slack's pill shadow; none under Increase Contrast.
+            if let context = NSGraphicsContext.current?.cgContext, let shadow = CardShadow.shadows(in: DesignAppearance(NSAppearance.currentDrawing())).first {
+                context.saveGState()
+                context.setShadow(offset: CGSize(width: 0, height: -shadow.offsetY), blur: shadow.blur, color: shadow.colour.color.cgColor)
+                FabricColor.color(fill).setFill()
+                shape.fill()
+                context.restoreGState()
+            }
+            FabricColor.color(fill).setFill()
+            shape.fill()
             if let edge {
                 FabricColor.color(edge).setStroke()
                 let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))
