@@ -77,6 +77,9 @@ package final class AppComposition {
     package private(set) var agentStatus: AgentStatusBoard?
     /// The banners' and the notification pane's fixes, once the process is open.
     package private(set) var bannerActions: WindowBannerActions?
+    /// The Dock tile's badge and menu (DESIGN.md 3.28), once the process is composed; it reads the stores from the first
+    /// frame on.
+    package private(set) var dock: DockController?
     /// The account-independent parts of the Settings panes and the health banners, once the process is open.
     private var sessionParts: SessionParts?
 
@@ -130,7 +133,7 @@ package final class AppComposition {
         self.process = process
         composeProcessParts(process, in: window)
         await deferred.resolve(process.runtime.accounts)
-        let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts))
+        let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts, conversations: parts.conversations))
         window.attention.connect([process.environment.attention, receipts])
         window.publisher.observe(system.systemEvents)
         await showLaunchContent(process, in: window)
@@ -138,6 +141,7 @@ package final class AppComposition {
         parts.recording.record(.firstFrame(.now(), rooms: rooms))
         firstFrameDrawn = true
         sessions.values.forEach { $0.startWatching() }
+        dock?.start()
         await queue.windowReady(
             ActivationServices(
                 navigator: window, requests: AgentActivationRequests(store: process.agentStore),
@@ -336,6 +340,12 @@ package final class AppComposition {
             },
             leaveAccount: { account, guest in await SettingsDeparture.leave(account, guest: guest, runtime: process.runtime) },
             accountFolder: { key in process.system.paths.account(key).directory })
+        let tile: any DockTileShowing =
+            switch parts.presentation {
+            case .onScreen: SystemDockTile()
+            case .offscreen: RecordedDockTile()
+            }
+        dock = DockController(process: process, window: window, tile: tile, locale: parts.locale)
     }
 
     /// The session of `account`, opened once (`openSession(for:)`). The session is about to be shown, so drafts are
@@ -359,7 +369,8 @@ package final class AppComposition {
         if let open = sessions[account] {
             return open
         }
-        guard let window, let row = await process.ownableAccounts().first(where: { $0.key == account }) else {
+        let rows = await process.ownableAccounts()
+        guard let window, let row = rows.first(where: { $0.key == account }) else {
             return nil
         }
         guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
@@ -377,9 +388,10 @@ package final class AppComposition {
             AccountCapabilities(
                 access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
-            surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
+            surface: surface, media: parts.calls.media(), display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
+        calls.signedInAccounts = rows.count
         guard let sessionParts, let bannerActions else {
             return nil
         }
@@ -523,12 +535,16 @@ package final class AppComposition {
     }
 
     /// The registry changed: every open session takes its row again, so a guest's upgrade (its access becoming
-    /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row).
+    /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row), and each account's
+    /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     private func accountsChanged(_ process: AppProcess) async {
         let rows = await process.ownableAccounts()
         window?.signedInAccounts = rows
         for row in rows {
             sessions[row.key]?.accountChanged(row)
+        }
+        for session in sessions.values {
+            session.calls.signedInAccounts = rows.count
         }
         window?.settings?.showAccounts()
     }

@@ -356,8 +356,9 @@ struct AgentAccessCompositionTests {
     /// The fixture host's list methods page at the size its catalog names (agent access 7.1, CR-W12-112), through the
     /// host's own composition: an agent `HostMember` started with `--agent-access fixtures` serves over the listener its
     /// in-process platform supplies, and a client's `tools/list` answers the fixture catalog's first eight tools and a
-    /// cursor, and that cursor the rest and none. A `HostMember` that passed production's 50, a `withFixtures` that
-    /// named it, or parts that dropped the size they are given list every tool on the first page and fail here.
+    /// cursor, each cursor the next eight, and the last page the rest and none. A `HostMember` that passed production's
+    /// 50, a `withFixtures` that named it, or parts that dropped the size they are given list every tool on the first
+    /// page and fail here.
     @Test func fixtureCatalogListsToolsInPagesOfItsConfiguredSize() async throws {
         // Arrange
         let rig = try MemberRig(named: "composition-paging")
@@ -371,25 +372,24 @@ struct AgentAccessCompositionTests {
         _ = await connection.initialize()
 
         // Act
-        let first = await connection.request(2, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)
-        let cursor: String
-        if case .string(let next) = first[member: "result"][member: "nextCursor"] {
-            cursor = next
-        } else {
-            cursor = ""
-            Issue.record("the first page of the fixture host's tools/list carried no cursor: \(Self.toolNames(first).count) tools")
+        var pages = [await connection.request(2, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)]
+        while case .string(let cursor) = pages[pages.count - 1][member: "result"][member: "nextCursor"], pages.count <= names.count {
+            let id = pages.count + 2
+            pages.append(await connection.request(id, #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/list","params":{"cursor":"\#(cursor)"}}"#))
         }
-        let second = await connection.request(3, #"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"cursor":"\#(cursor)"}}"#)
         await member.member.quit()
         let ending = await run.value
         await member.settleAfterQuit()
 
         // Assert
+        let listed = pages.map(Self.toolNames)
         #expect(member.lines.events(named: "accessListening").map { $0[member: "port"] } == [.null])
         #expect(names.count > 8)
-        #expect(Self.toolNames(first) == Array(names.prefix(8)))
-        #expect(Self.toolNames(second) == Array(names.dropFirst(8)))
-        #expect(second[member: "result"][member: "nextCursor"] == .null)
+        #expect(listed.count == (names.count + 7) / 8)
+        #expect(listed.first == Array(names.prefix(8)))
+        #expect(listed.dropLast().allSatisfy { $0.count == 8 })
+        #expect(listed.flatMap { $0 } == names)
+        #expect(pages.last?[member: "result"][member: "nextCursor"] == .null)
         #expect(ending == .quit)
     }
 

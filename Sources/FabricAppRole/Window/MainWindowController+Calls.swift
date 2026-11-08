@@ -1,3 +1,5 @@
+internal import AppKit
+internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricUI
@@ -57,9 +59,19 @@ extension MainWindowController {
             case .placed: break
             case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
             case .needsFullAccount: Log.voip.notice("a call was asked for by an account not offered calls")
+            case .belowInviteLevel: Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
             case .refused(let refusal): Log.voip.notice("a call was refused: \(String(describing: refusal), privacy: .public)")
             case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(String(describing: failure), privacy: .public)")
             }
+        }
+    }
+
+    /// The call window's name capsule (DESIGN.md 3.25.4): shows the call's conversation, switching the window's account
+    /// first when it shows another, and brings the window forward, as Slack's "Go to" does.
+    func showCallConversation(_ room: RoomId, of account: AccountKey) {
+        navigate(to: .room(account, .room(room), via: []))
+        if case .onScreen = parts.presentation {
+            showWindow(nil)
         }
     }
 

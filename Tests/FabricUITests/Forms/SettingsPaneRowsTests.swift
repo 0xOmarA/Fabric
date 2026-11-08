@@ -21,7 +21,7 @@ struct SettingsPaneRowsTests {
         _ identity: OwnIdentityState, recovery: SecretStorageState = .loaded(.configured), keyStorage: CryptoConfigurationVerdict = .consistent,
         backup: ServerKeyBackup = .present
     ) -> SecurityOverview {
-        SecurityOverview(identity: identity, recovery: recovery, keyStorage: keyStorage, backup: backup, flows: [])
+        SecurityOverview(identity: identity, recovery: recovery, keyStorage: keyStorage, flows: [], serverBackup: backup)
     }
 
     /// An unverified Mac is offered Verify This Mac… only while another device can verify it; with recovery set up and no

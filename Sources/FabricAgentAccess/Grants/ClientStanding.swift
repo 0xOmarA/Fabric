@@ -25,14 +25,22 @@ package struct AccessGrant: Sendable, Hashable {
     package let files: FileStepPolicy
     /// Which rooms the grant shows: "Include encrypted conversations" (on by default, 4.2, 4.10).
     package let rooms: GrantRoomFilter
+    /// "Ask before messaging someone new" (off by default, 4.2): with `.ask`, a `message_person` that would create a chat
+    /// waits for the user's Allow in the `first_contact` step, which shows the first message (15.8).
+    package let newPeople: AskFirst
+    /// "Ask before joining conversations" (off by default, 4.2): with `.ask`, a join of a conversation the user has not
+    /// joined, the acceptance of an invitation among them, waits for the user's Allow in the `joining` step (15.10, 15.11).
+    package let joining: AskFirst
 
-    /// A grant; files ask first unless the user turned that off, and every room shows unless the user left out encrypted
-    /// conversations.
+    /// A grant; files ask first unless the user turned that off, every room shows unless the user left out encrypted
+    /// conversations, and messaging someone new and joining ask nothing unless the user turned them on.
     package init(
         client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64,
-        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom
+        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom, newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk
     ) {
         self.rooms = rooms
+        self.newPeople = newPeople
+        self.joining = joining
         self.client = client
         self.account = account
         self.user = user

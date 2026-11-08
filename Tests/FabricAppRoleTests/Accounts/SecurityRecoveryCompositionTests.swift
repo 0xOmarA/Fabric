@@ -102,7 +102,8 @@ struct SecurityRecoveryCompositionTests {
         #expect(backup.source == nil)
     }
 
-    /// Turning backup off through the pane's gateway writes exactly `m.key_backup {"enabled": false}`, reads it back, and
+    /// Turning backup off through the pane's gateway writes exactly `m.key_backup {"enabled": false}` with this device's
+    /// mark, reads it back, and
     /// leaves the backup version alone; the local preference is disabled at once.
     @Test func disableBackupThroughTheGatewayWritesOnlyTheFlag() async throws {
         // Arrange
@@ -117,13 +118,14 @@ struct SecurityRecoveryCompositionTests {
         // Act
         let result = await Self.perform(on: gateway, in: open, .disableBackup, consent: nil, responder: LateSheet())
         let bodies = open.scene.transport.requests(.put, flag).map(\.body)
+        let device = open.session.surface.account.deviceId
         let versionWrites = [HTTPMethod.post, .put, .delete].map { open.scene.transport.paths($0, prefix: Self.versionPath).count }
         let preference = try await Self.preference(open)
         await open.close()
 
         // Assert
         #expect(result.normalised == .completed(.done))
-        #expect(bodies.map { try? JSONDocument.parse($0).root.decode(JSONValue.self) } == [["enabled": false]])
+        #expect(bodies.map { try? JSONDocument.parse($0).root.decode(JSONValue.self) } == [["enabled": false, "app.fabric.disabled_by": .string(device.rawValue)]])
         #expect(versionWrites == [0, 0, 0])
         #expect(preference == .disabled)
     }

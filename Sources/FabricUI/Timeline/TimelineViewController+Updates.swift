@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricSync
 internal import FabricTextLayout
 
@@ -51,6 +51,9 @@ extension TimelineViewController {
             newMessagesPill.isHidden = false
         }
         announce(arrivals)
+        if let pendingOriginal {
+            showOriginal(pendingOriginal)
+        }
         viewportChanged()
     }
 
@@ -114,7 +117,7 @@ extension TimelineViewController {
                 continue
             }
             let text = environment.textLayout.measureNow(row, in: model.key)
-            heights[item.id] = TimelineRowMetrics.height(of: item, textHeight: text)
+            heights[item.id] = TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
             changed.insert(index)
         }
         table.noteHeightOfRows(withIndexesChanged: changed)
@@ -132,6 +135,28 @@ extension TimelineViewController {
         let y = max(table.bounds.height - clip.bounds.height, 0)
         clip.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// Scrolls so `row`'s top meets the viewport's top, as near as the rows allow, and reports the new viewport; false
+    /// while the table does not show the row. Later updates keep it where it is, as they keep any reading position.
+    package func scrollToTop(of row: TimelineRowID) -> Bool {
+        guard let index = index(of: row) else {
+            return false
+        }
+        scroll(toY: table.rect(ofRow: index).minY)
+        viewportChanged()
+        return true
+    }
+
+    /// Whether the table shows `row` with its top, the header line that holds its sender and send state, in the
+    /// viewport.
+    package func showsTop(of row: TimelineRowID) -> Bool {
+        guard let index = index(of: row) else {
+            return false
+        }
+        let top = table.rect(ofRow: index).minY
+        let visible = scrollView.contentView.documentVisibleRect
+        return top >= visible.minY - 0.5 && top < visible.maxY
     }
 
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the

@@ -54,8 +54,9 @@ package struct MembershipKind: IntentKind {
     package static let userParking = UserParking.never
     /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds a join's first message (`MembershipCommand`); version 1 payloads read unchanged, and a build that
+    /// knows only version 1 never joins without sending it (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The device the request is sent for.
     private let device: OwnDevice
@@ -63,6 +64,8 @@ package struct MembershipKind: IntentKind {
     private let sender: any RequestSender
     /// Queues the `m.direct` edit of an accepted direct invite.
     private let documents: SharedDocumentImport
+    /// Queues a join's first message.
+    private let firstMessages: FirstMessageSends
     /// Which endpoints carry the changes.
     private let route: MembershipRoute
     /// The versions the account's server advertised, which name the parameter a join's or knock's servers travel under.
@@ -74,6 +77,7 @@ package struct MembershipKind: IntentKind {
         self.device = device
         self.sender = sender
         documents = SharedDocumentImport(kinds: kinds)
+        firstMessages = FirstMessageSends(creator: IntentCreator(kinds: kinds))
         self.route = route
         self.versions = versions
     }
@@ -204,7 +208,8 @@ package struct MembershipKind: IntentKind {
 
     /// Applies the user's own change at once, then waits for the store to show the change. A join that accepts a
     /// direct invite queues the `m.direct` edit listing the room under its inviter (DC 9.5), read before the join
-    /// deletes the invite. A forget the server accepted ends the room's hold in the list (DC 10.5) and schedules the
+    /// deletes the invite, and a join that carries a first message queues its send behind the join on the room's lane
+    /// (`FirstMessageSends`, agent access 15.8). A forget the server accepted ends the room's hold in the list (DC 10.5) and schedules the
     /// room's local history for deletion by the compaction job (DC 16 "Forgotten rooms"); the user confirmed the
     /// forget where the command was submitted (backbone 5.4).
     package func record(_ step: MembershipStep, _ response: MembershipAnswer, _ payload: MembershipCommand, in txn: inout WriteTransaction)
@@ -218,6 +223,9 @@ package struct MembershipKind: IntentKind {
             let decision = try ingest.applyOwnMembership(.joined, room: payload.room, in: &txn)
             try AcceptedDirectInvites.list(listing, after: decision, acceptance: route.acceptance, documents: documents, trace: TraceID.random(), in: &txn)
             try InviteJoins.report(invite, room: payload.room, after: decision, at: response.answeredAt, in: &txn)
+            if let message = payload.firstMessage {
+                try firstMessages.queue(message, in: payload.room, in: &txn)
+            }
         case .leave: _ = try ingest.applyOwnMembership(.left, room: payload.room, in: &txn)
         case .knock: _ = try ingest.applyOwnMembership(.knocked, room: payload.room, in: &txn)
         case .forget:
@@ -227,6 +235,14 @@ package struct MembershipKind: IntentKind {
         case .invite, .kick, .ban, .unban: break
         }
         return .awaitObservation(.request, payload)
+    }
+
+    /// An agent's change is taken off the room's lane when it fails for good, and its refused answer to an invitation
+    /// dismisses the invitation locally (`AgentCommandFailures`); the user's own change waits for the user (C54).
+    package func failing(_ payload: MembershipCommand, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FailureHandling
+    {
+        try AgentCommandFailures.handling(of: payload, because: reason, in: &txn)
     }
 
     /// Every rejection that reaches the engine is a real failure: one whose effect already holds was answered in

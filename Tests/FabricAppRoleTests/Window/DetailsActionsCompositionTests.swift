@@ -1,0 +1,449 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricProtocol
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// What the details show and do in the production window (DESIGN.md 3.13): a conversation is named and given its form
+/// from its own facts whatever the list shows, the switches hold what the user turned and act, every control acts, the
+/// header's title and Conversation Details open the same details, a space's sheet opens from its tile and counts its
+/// members from the server, and closing the sheet lets go of its members' photos.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct DetailsActionsCompositionTests {
+    /// Carol, the other person of the one-to-one conversation.
+    nonisolated static let carol = try! UserId("@carol:fabric.test")
+    /// The one-to-one conversation with Carol.
+    nonisolated static let direct = try! RoomId("!carol-direct:fabric.test")
+    /// The space of the scenes that have one.
+    nonisolated static let space = try! RoomId("!space:fabric.test")
+
+    /// A sync delivering the one-to-one conversation with Carol ("Carol Chen"), named "Weekend Plans" by its own
+    /// `m.room.name`, listed in `m.direct`.
+    nonisolated static func namedDirectChat() -> String {
+        let me = AppScene.me.rawValue
+        let carol = carol.rawValue
+        let room = direct.rawValue
+        let create =
+            #"{"event_id":"$dn-create:fabric.test","type":"m.room.create","state_key":"","sender":"\#(me)","origin_server_ts":1700000500000,"content":{"creator":"\#(me)","room_version":"10"}}"#
+        let mine = #"{"event_id":"$dn-me:fabric.test","type":"m.room.member","state_key":"\#(me)","sender":"\#(me)","origin_server_ts":1700000500001,"content":{"membership":"join"}}"#
+        let other =
+            #"{"event_id":"$dn-carol:fabric.test","type":"m.room.member","state_key":"\#(carol)","sender":"\#(carol)","origin_server_ts":1700000500002,"content":{"membership":"join","displayname":"Carol Chen"}}"#
+        let name = #"{"event_id":"$dn-name:fabric.test","type":"m.room.name","state_key":"","sender":"\#(me)","origin_server_ts":1700000500003,"content":{"name":"Weekend Plans"}}"#
+        let directs = #"{"type":"m.direct","content":{"\#(carol)":["\#(room)"]}}"#
+        return
+            #"{"next_batch":"s1","account_data":{"events":[\#(directs)]},"rooms":{"join":{"\#(room)":{"state":{"events":[\#(create),\#(mine),\#(other),\#(name)]},"timeline":{"events":[],"limited":false}}}}}"#
+    }
+
+    /// Launches over two rooms, the space "Work" of the first, and the one-to-one conversation with Carol.
+    static func launchWithDirectChat() async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [0]) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: Self.namedDirectChat())
+        }
+        await open.scene.settle { open.session.listModel.content.items.contains { $0.id == Self.direct && $0.directness == .direct } }
+        return open
+    }
+
+    /// The value of the label row `label` of `cards`.
+    static func label(_ label: String, in cards: [DetailsCard]) -> String? {
+        for row in cards.flatMap(\.rows) {
+            if case .label(let found) = row, found.label == label {
+                return found.value
+            }
+        }
+        return nil
+    }
+
+    /// The values of the switch rows of `cards`, in order.
+    static func switches(in cards: [DetailsCard]) -> [Bool] {
+        cards.flatMap(\.rows).compactMap { row in
+            guard case .toggle(_, let isOn, _) = row else {
+                return nil
+            }
+            return isOn
+        }
+    }
+
+    /// The rooms of the conversation rows of `cards`, in order.
+    static func conversations(in cards: [DetailsCard]) -> [DetailsCommand] {
+        cards.flatMap(\.rows).compactMap { row in
+            guard case .conversation(let conversation) = row else {
+                return nil
+            }
+            return conversation.command
+        }
+    }
+
+    /// With the list scoped to the space "Work", Room 1 (outside it) opened from elsewhere still names its sheet "Room 1";
+    /// the one-to-one conversation with Carol (outside it too) opens the profile panel, which names Carol by her own name
+    /// ("Carol Chen", "Verify Carol Chen…") and the conversation by its `m.room.name` in the context row.
+    @Test func detailsNameAndFormFollowTheConversationWhateverTheListShows() async throws {
+        // Arrange
+        let open = try await Self.launchWithDirectChat()
+        let window = open.window
+        window.perform(.space(.one))
+        await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[0]] }
+
+        // Act
+        try await open.show(open.rooms[1])
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let listed = open.session.list.displayed.map(\.id)
+        let title = window.details.sheet?.content.title
+        let nameRow = Self.label(L10n.detailsName(), in: window.details.sheet?.content.about ?? [])
+        window.perform(.toggleInspector)
+        try await open.show(Self.direct)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let form = window.details.form
+        let panel = window.details.panel?.content
+        let verify = panel?.cards.flatMap(\.rows).compactMap { row -> String? in
+            guard case .action(let title, _, _, .verify) = row else {
+                return nil
+            }
+            return title
+        }
+        await open.close()
+
+        // Assert
+        #expect(listed == [open.rooms[0]])
+        #expect(title == "Room 1")
+        #expect(nameRow == "Room 1")
+        #expect(form == .panel)
+        #expect(panel?.name == "Carol Chen")
+        #expect(panel?.context == .person("Weekend Plans"))
+        #expect(verify == [L10n.detailsVerifyPerson(name: UserText("Carol Chen"))])
+    }
+
+    /// Send Read Receipts and Show Joins and Leaves read on, and turning them off keeps them off, also after the sheet
+    /// opens again: the room then sends no typing notification, and its transcript hides Carol's join, which shows again
+    /// once the switch is back on.
+    @Test func switchesKeepWhatTheUserTurnedAndAct() async throws {
+        // Arrange
+        let join = SceneMessage(
+            room: try RoomId("!room0:fabric.test"), id: "$carol-join:fabric.test", type: "m.room.member", content: #"{"membership":"join"}"#,
+            timestamp: 1_700_000_200_000, sender: Self.carol, stateKey: Self.carol.rawValue)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [join])
+        let room = open.rooms[0]
+        let window = open.window
+        try await open.showRoomWithRows(room)
+        try await open.show(room)
+        let showsJoin = { window.timeline.displayed.contains { if case .stateChange = $0.content { true } else { false } } }
+        await open.scene.settle { showsJoin() }
+        let joinBefore = showsJoin()
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(window.details.sheet)
+        let before = Self.switches(in: sheet.content.about)
+
+        // Act
+        sheet.handle(.toggle(.readReceipts, false))
+        sheet.handle(.toggle(.showJoinsAndLeaves, false))
+        let after = Self.switches(in: sheet.content.about)
+        let typing = open.session.composing.sendsTyping(room)
+        await open.scene.settle { !showsJoin() }
+        let joinHidden = !showsJoin()
+        window.perform(.toggleInspector)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let reopened = Self.switches(in: window.details.sheet?.content.about ?? [])
+        window.details.sheet?.handle(.toggle(.showJoinsAndLeaves, true))
+        await open.scene.settle { showsJoin() }
+        let joinAgain = showsJoin()
+        await open.close()
+
+        // Assert
+        #expect(joinBefore)
+        #expect(before == [true, true])
+        #expect(after == [false, false])
+        #expect(typing == false)
+        #expect(joinHidden)
+        #expect(reopened == [false, false])
+        #expect(joinAgain)
+    }
+
+    /// In an encrypted room with a canonical alias: Copy Link puts the alias's link on the pasteboard; the Encryption row
+    /// pushes the Encryption page, whose "Send message keys to:" reads Use Default and, once Only People I've Verified is
+    /// chosen, reads that choice when the store has it.
+    @Test func roomControlsCopyTheLinkAndOpenTheEncryptionPage() async throws {
+        // Arrange
+        let state = [
+            SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#design:fabric.test"}"##),
+            SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#),
+        ]
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: state])
+        let window = open.window
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("details-\(UUID().uuidString)"))
+        window.pane.pasteboard = pasteboard
+        try await open.show(open.rooms[0])
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(window.details.sheet)
+        let chosen = { () -> Int? in
+            for row in sheet.pages.last?.cards?.cards.flatMap(\.rows) ?? [] {
+                if case .choice(let choice) = row {
+                    return choice.chosen
+                }
+            }
+            return nil
+        }
+
+        // Act
+        sheet.handle(.copyLink)
+        let link = pasteboard.string(forType: .string)
+        sheet.handle(.encryption)
+        let pageTitle = sheet.pages.last?.title
+        let first = chosen()
+        sheet.handle(.keySharing(.verifiedPeople))
+        await open.scene.settle { chosen() == 3 }
+        let afterChoice = chosen()
+        pasteboard.releaseGlobally()
+        await open.close()
+
+        // Assert
+        #expect(link == "https://matrix.to/#/%23design:fabric.test")
+        #expect(pageTitle == L10n.detailsEncryptionPage())
+        #expect(first == 0)
+        #expect(afterChoice == 3)
+    }
+
+    /// The space tile's menu opens the space's sheet; Add Conversations… lists Room 1 (not yet in the space) and not
+    /// Room 0, and choosing Room 1 queues the space's edit and takes its row away; Browse Conversations closes the sheet
+    /// and opens the space browser.
+    @Test func spaceTileMenuOpensTheSheetWhoseControlsAct() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+            let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
+            try await scene.join([SceneRoom(room: Self.space, name: "Work", children: [try RoomId("!room0:fabric.test")], state: [power])], in: account.key)
+        }
+        let window = open.window
+        await open.scene.settle { open.session.rail.tiles.count == 1 }
+        let menu = try #require(open.session.rail.tiles.first?.menu)
+        let rows = { Self.conversations(in: window.details.sheet?.pages.last?.cards?.cards ?? []) }
+
+        // Act
+        let titles = menu.items.map(\.title)
+        menu.performActionForItem(at: 0)
+        await open.commandsSettled()
+        let opened = window.details.room
+        let sheet = try #require(window.details.sheet)
+        sheet.handle(.addConversations)
+        await open.scene.settle { !rows().isEmpty }
+        let offered = rows()
+        sheet.handle(.addConversation(open.rooms[1]))
+        await open.scene.settle { rows().isEmpty }
+        let afterAdding = rows()
+        let kinds = try await open.intentKinds(holding: "sync.sharedDocumentEdit", orOnceEnded: {})
+        sheet.pop()
+        let formsBefore = window.statistics.formsPresented
+        sheet.handle(.browseConversations)
+        let form = window.details.form
+        let formsAfter = window.statistics.formsPresented
+        await open.close()
+
+        // Assert
+        #expect(titles == [L10n.menuSpaceDetails()])
+        #expect(opened == Self.space)
+        #expect(offered == [.addConversation(open.rooms[1])])
+        #expect(afterAdding.isEmpty)
+        #expect(kinds.contains("sync.sharedDocumentEdit"))
+        #expect(form == DetailsForm.none)
+        #expect(formsAfter == formsBefore + 1)
+    }
+
+    /// A space whose members are lazily loaded, for which the server counts 2,000 joined members, shows "2,000" in its
+    /// Members row rather than the handful of members the store holds.
+    @Test func spaceMembersRowCountsTheServersCount() async throws {
+        // Arrange
+        let big = try RoomId("!big-space:fabric.test")
+        let state = [
+            #"{"event_id":"$big-create:fabric.test","type":"m.room.create","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000500000,"content":{"room_version":"11","type":"m.space"}}"#,
+            #"{"event_id":"$big-name:fabric.test","type":"m.room.name","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000500001,"content":{"name":"Big Space"}}"#,
+            #"{"event_id":"$big-alice:fabric.test","type":"m.room.member","state_key":"@alice:fabric.test","sender":"@alice:fabric.test","origin_server_ts":1700000500002,"content":{"membership":"join"}}"#,
+            #"{"event_id":"$big-me:fabric.test","type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","origin_server_ts":1700000500003,"content":{"membership":"join"}}"#,
+        ].joined(separator: ",")
+        let sync =
+            #"{"next_batch":"s1","rooms":{"join":{"\#(big.rawValue)":{"summary":{"m.joined_member_count":2000,"m.heroes":["@alice:fabric.test"]},"state":{"events":[\#(state)]},"timeline":{"events":[],"limited":false}}}}}"#
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync)
+        }
+        await open.scene.settle { open.session.rail.displayed.contains { $0.id == big } }
+        let window = open.window
+        let members = { () -> String? in
+            for row in window.details.sheet?.content.about.flatMap(\.rows) ?? [] {
+                if case .staticValue(_, let title, let value) = row, title == L10n.detailsMembersRow() {
+                    return value
+                }
+            }
+            return nil
+        }
+
+        // Act
+        window.showSpaceDetails(big)
+        await open.commandsSettled()
+        await open.scene.settle { members() == 2_000.formatted() }
+        let shown = members()
+        await open.close()
+
+        // Assert
+        #expect(shown == 2_000.formatted())
+    }
+
+    /// The profile panel of the one-to-one conversation: its ⋯ menu copies Carol's user ID and blocks her after asking
+    /// (an `m.ignored_user_list` edit); Shared Conversations pushes its page over the profile, listing the conversation
+    /// with Carol, and back returns to the profile.
+    @Test func profilePanelMenuAndSharedConversationsAct() async throws {
+        // Arrange
+        let open = try await Self.launchWithDirectChat()
+        let window = open.window
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("details-\(UUID().uuidString)"))
+        window.pane.pasteboard = pasteboard
+        try await open.show(Self.direct)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let panel = try #require(window.details.panel)
+        let rows = { Self.conversations(in: panel.pages.last?.cards?.cards ?? []) }
+
+        // Act
+        let menu = try #require(panel.body.overflowMenu?())
+        let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        menu.performActionForItem(at: 0)
+        let copied = pasteboard.string(forType: .string)
+        let block = try #require(menu.items.firstIndex { $0.title == L10n.detailsBlockPerson(name: UserText("Carol Chen")) })
+        menu.performActionForItem(at: block)
+        let kinds = try await open.intentKinds(holding: "sync.sharedDocumentEdit", orOnceEnded: {})
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        _ = panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations }?.accessibilityPerformPress()
+        await open.scene.settle { !rows().isEmpty }
+        let pageTitle = panel.header.titleLabel.stringValue
+        let shared = rows()
+        panel.header.back.performClick(nil)
+        let afterBack = (pages: panel.pages.count, title: panel.header.titleLabel.stringValue)
+        pasteboard.releaseGlobally()
+        await open.close()
+
+        // Assert
+        #expect(titles.first == L10n.detailsCopyUserID())
+        #expect(copied == Self.carol.rawValue)
+        #expect(asked == [L10n.detailsBlockQuestion(name: UserText("Carol Chen"))])
+        #expect(kinds.contains("sync.sharedDocumentEdit"))
+        #expect(pageTitle == L10n.detailsSharedConversations())
+        #expect(shared == [.openConversation(Self.direct)])
+        #expect(afterBack.pages == 0)
+        #expect(afterBack.title == L10n.detailsProfile())
+    }
+
+    /// A conversation the user was removed from offers Forget Conversation… in its sheet; choosing it asks once, naming
+    /// the conversation by its own name though the list, scoped to a space, does not show it, and sends
+    /// `POST /rooms/{roomId}/forget`, closing the sheet.
+    @Test func forgetConversationForgetsAHeldConversation() async throws {
+        // Arrange
+        let forget = "/_matrix/client/v3/rooms/!room0:fabric.test/forget"
+        let open = try await OpenWindow.launch(rooms: 2, space: "Work", spaceChildren: [1]) { scene, account in
+            try await scene.leave(try RoomId("!room0:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
+        }
+        open.scene.transport.answer(.post, forget, status: 200, body: "{}")
+        let window = open.window
+        window.perform(.space(.one))
+        await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[1]] }
+        try await open.show(open.rooms[0], expecting: .held)
+        let listed = open.session.list.displayed.map(\.id)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(window.details.sheet)
+        let offersForget = sheet.content.about.flatMap(\.rows).contains { row in
+            if case .action(_, _, true, .forget) = row { true } else { false }
+        }
+
+        // Act
+        sheet.handle(.forget)
+        await open.scene.settle { open.scene.transport.count(.post, forget) == 1 }
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        let sent = open.scene.transport.count(.post, forget)
+        let form = window.details.form
+        await open.close()
+
+        // Assert
+        #expect(listed == [open.rooms[1]])
+        #expect(offersForget)
+        #expect(asked == [L10n.detailsForgetQuestion(name: "Room 0")])
+        #expect(sent == 1)
+        #expect(form == DetailsForm.none)
+    }
+
+    /// With no conversation shown View › Show Details and Conversation Details are disabled; with a room shown the
+    /// header's title opens its sheet and Conversation Details leaves it open; in the one-to-one conversation
+    /// Conversation Details opens the profile panel. Neither opens the old room info.
+    @Test func headerTitleAndConversationDetailsOpenTheDetails() async throws {
+        // Arrange
+        let open = try await Self.launchWithDirectChat()
+        let window = open.window
+        let offeredWithNone = [window.canPerform(.toggleInspector), window.canPerform(.roomInfo)]
+
+        // Act
+        try await open.show(open.rooms[0])
+        let offeredWithRoom = [window.canPerform(.toggleInspector), window.canPerform(.roomInfo)]
+        window.header.onDetails()
+        await open.commandsSettled()
+        let fromTitle = window.details.form
+        window.perform(.roomInfo)
+        await open.commandsSettled()
+        let afterMenu = window.details.form
+        let inspectorWithSheet = window.inspector.content
+        window.perform(.toggleInspector)
+        try await open.show(Self.direct)
+        window.perform(.roomInfo)
+        await open.commandsSettled()
+        let direct = (form: window.details.form, inspector: window.inspector.content)
+        await open.close()
+
+        // Assert
+        #expect(offeredWithNone == [false, false])
+        #expect(offeredWithRoom == [true, true])
+        #expect(fromTitle == .sheet)
+        #expect(afterMenu == .sheet)
+        #expect(inspectorWithSheet != .roomInfo(open.rooms[0]))
+        #expect(direct.form == .panel)
+        #expect(direct.inspector == .profile(Self.carol))
+    }
+
+    /// Carol's photo on her Members row subscribes to her avatar; closing the sheet releases that subscription, though
+    /// the table never reports its rows removed.
+    @Test func closingTheSheetReleasesTheMembersPhotos() async throws {
+        // Arrange
+        let photo = "mxc://fabric.test/carol"
+        let member =
+            #"{"event_id":"$carol-photo:fabric.test","type":"m.room.member","state_key":"@carol:fabric.test","sender":"@carol:fabric.test","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"Carol","avatar_url":"\#(photo)"}}"#
+        let sync = #"{"next_batch":"s1","rooms":{"join":{"!room0:fabric.test":{"state":{"events":[\#(member)]},"timeline":{"events":[],"limited":false}}}}}"#
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0]) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync)
+        }
+        let window = open.window
+        try await open.show(open.rooms[0])
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        await open.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.photo != nil } == true }
+        let sheet = try #require(window.details.sheet)
+        sheet.select(.members)
+        window.details.sheetWindow?.layoutIfNeeded()
+        sheet.members.table.layoutSubtreeIfNeeded()
+        let held = sheet.members.photoSubscriptions
+
+        // Act
+        window.perform(.toggleInspector)
+        let afterClose = sheet.members.photoSubscriptions
+        await open.close()
+
+        // Assert
+        #expect(held == 1)
+        #expect(afterClose == 0)
+    }
+}

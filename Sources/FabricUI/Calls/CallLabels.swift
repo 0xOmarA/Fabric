@@ -8,6 +8,19 @@ package import FabricCore
 package protocol CallLabels {
     /// The name shown for `counterpart` of a call in `room`.
     func name(of counterpart: CallCounterpart, in room: RoomId) -> UserText
+    /// The avatar shown for `counterpart` of a call in `room`.
+    func avatar(of counterpart: CallCounterpart, in room: RoomId) -> AvatarContent
+}
+
+extension CallLabels {
+    /// The counterpart's monogram: the hue from its user ID, the initials from its name (C28).
+    package func avatar(of counterpart: CallCounterpart, in room: RoomId) -> AvatarContent {
+        let name = self.name(of: counterpart, in: room).revealForDisplay()
+        switch counterpart {
+        case .user(let user): return .personMonogram(userID: user.rawValue, name: name == user.rawValue ? nil : name)
+        case .anyMember: return .roomMonogram(roomID: room.rawValue, name: nil)
+        }
+    }
 }
 
 /// Names by user ID, the fallback of DC 9.3 while no member name is known.

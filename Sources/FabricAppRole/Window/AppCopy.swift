@@ -16,6 +16,8 @@ nonisolated package enum AppCopy {
     package static let noRoomSelected = "No Conversation Selected"
     /// The pane while the account's store cannot be read (C81).
     package static let storeUnavailable = "Fabric can't read this account's messages right now. Your data is unchanged; check Settings › Storage."
+    /// The store page's button, which opens Settings › Storage.
+    package static let openStorageSettings = "Open Storage Settings…"
     /// The pane while the process could not be composed.
     package static let startupFailed = "Fabric couldn't open its data. Your data is unchanged. Export Logs from the Help menu to report this."
     /// The sidebar while the room list loads.

@@ -1,3 +1,4 @@
+import FabricAgentAccess
 import FabricCore
 import FabricJSON
 import FabricNotify
@@ -45,7 +46,7 @@ struct AgentAccessCompositionSystemTests {
             let summary = try await AgentStatusStore.open(FabricPaths(root: rig.root), profile: .host).catalogSummary()
 
             // Assert
-            #expect(tools == ["cancel_operation", "get_operation"])
+            #expect(tools == (try AccessCatalog.production().descriptors.map(\.name.rawValue)))
             #expect((try? refused.decode(Bool.self, at: "is_error")) == true)
             let text = (try? refused.member("content").elements().first?.decode(String.self, at: "text")) ?? ""
             #expect(text.hasPrefix("client_not_approved"))

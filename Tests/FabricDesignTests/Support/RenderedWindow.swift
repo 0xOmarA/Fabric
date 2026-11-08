@@ -63,6 +63,12 @@ enum RenderedTranscript {
         return lines
     }
 
+    /// The list pane's shown section headers' labels from the top down ("Low Priority, 1 conversation, collapsed").
+    static func listHeadersInOrder(in sidecar: RenderSidecar) -> [String] {
+        sidecar.views.filter { $0.className == "FabricUI.SidebarSectionHeaderView" && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }
+            .map { $0.accessibility?.label ?? "" }
+    }
+
     /// The list pane's shown rows' labels from the top down.
     static func listRowsInOrder(in sidecar: RenderSidecar) -> [String] {
         sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { $0.accessibility?.label ?? "" }
@@ -153,9 +159,8 @@ enum CorpusAnchor: Sendable {
     case liveEnd
     /// The rows around the event carrying the medium.
     case around(CorpusMedia)
-    /// The rows around the event the corpus's reactions are on (row 4's twelve on Ben's toolbar message), which the
-    /// live end leaves above the viewport under the 78 pt conversation header.
-    case aroundReactions
+    /// The rows around design-review's thread root, with Ben's reactions above it (row 4).
+    case threadRoot
 
     /// The timeline anchor in `manifest`'s corpus; a medium no event carried fails.
     func timeline(in manifest: CorpusManifest) throws(CorpusFailure) -> TimelineAnchor {
@@ -167,17 +172,13 @@ enum CorpusAnchor: Sendable {
                 throw .missingRoom("the event carrying \(media)")
             }
             return .around(event)
-        case .aroundReactions:
-            let reacted = manifest.expectations.values.joined().compactMap { expectation -> TimelineAnchor? in
-                guard case .reactions(let event, _) = expectation else {
-                    return nil
+        case .threadRoot:
+            for expectation in manifest.expectations[.designReview] ?? [] {
+                if case .thread(let root, _) = expectation {
+                    return .around(root)
                 }
-                return .around(event)
             }
-            guard let anchor = reacted.first else {
-                throw .missingRoom("an event carrying reactions")
-            }
-            return anchor
+            throw .missingRoom("design-review's thread root")
         }
     }
 }

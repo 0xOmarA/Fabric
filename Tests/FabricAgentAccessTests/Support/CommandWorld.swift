@@ -6,6 +6,7 @@ import FabricJSON
 import FabricMCP
 import FabricMCPRelay
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestTime
@@ -370,6 +371,16 @@ struct NoStoreReads: AccountReadSource {
     /// No event.
     func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         throw .eventNotFound
+    }
+
+    /// No alias.
+    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
+        throw .conversationNotFound
+    }
+
+    /// No profile.
+    func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
+        .notFound
     }
 }
 

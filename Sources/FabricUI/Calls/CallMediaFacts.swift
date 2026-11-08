@@ -1,0 +1,99 @@
+package import FabricVoIP
+
+/// What a call's streams do, as the call window draws them (DESIGN.md 3.25.4 to 3.25.10): who holds the call, which
+/// negotiated controls the call offers, whether this side shares its screen or sends its camera, and what the peer's
+/// streams show.
+///
+/// The session machine keeps these facts on its phases (`ConnectedParty`, `MediaState`); the window needs them as
+/// plain values so `CallWindowContent` stays a pure function of `CallFacts`.
+///
+/// ```swift
+/// let media = CallMediaFacts(snapshot.phase)
+/// if media.remoteScreen { … }
+/// ```
+nonisolated package struct CallMediaFacts: Sendable, Equatable {
+    /// Who holds the call.
+    package var hold: HoldState
+    /// The renegotiating controls the call offers now: Hold Call, Turn On Camera and the screen share control.
+    package var negotiated: NegotiatedControls
+    /// Whether this side placed the call by sharing its screen: one `m.screenshare` stream with the microphone.
+    package var placedBySharing: Bool
+    /// Whether this side's screen share runs: the stream of a call placed by sharing, or a share added during the call,
+    /// with the screen not muted.
+    package var sharing: Bool
+    /// Whether this side's streams carry a camera track, muted or not.
+    package var cameraTrack: Bool
+    /// Whether the peer's camera is drawn.
+    package var remoteCamera: Bool
+    /// Whether the peer's shared screen is drawn.
+    package var remoteScreen: Bool
+    /// Whether the invite ringing for the user was placed by sharing the peer's screen (its streams' placement,
+    /// 3.25.7): the ring mirror reads "Screen Sharing".
+    package var ringsBySharing: Bool
+
+    /// Facts from their parts.
+    package init(
+        hold: HoldState = .none, negotiated: NegotiatedControls = .none, placedBySharing: Bool = false, sharing: Bool = false,
+        cameraTrack: Bool = false, remoteCamera: Bool = false, remoteScreen: Bool = false, ringsBySharing: Bool = false
+    ) {
+        self.hold = hold
+        self.negotiated = negotiated
+        self.placedBySharing = placedBySharing
+        self.sharing = sharing
+        self.cameraTrack = cameraTrack
+        self.remoteCamera = remoteCamera
+        self.remoteScreen = remoteScreen
+        self.ringsBySharing = ringsBySharing
+    }
+
+    /// No hold, no negotiated control, no share, no camera and nothing from the peer.
+    package static let none = CallMediaFacts()
+
+    /// The facts `phase` carries. Before a party is connected only this side's own stream is known, and of a ringing
+    /// invite only how it was placed; the peer's media is known from the engine's report of what it draws
+    /// (`MediaState.drawn`).
+    package init(_ phase: CallSessionPhase) {
+        switch phase {
+        case .preparingInvite(let setup):
+            self.init(local: setup.stream, screen: .unmuted)
+        case .inviting(let invite):
+            self.init(local: invite.stream, screen: invite.mute.screen)
+        case .answering(_, _, let setup):
+            self.init(local: setup.stream, screen: setup.mute.screen)
+        case .connecting(let party, _):
+            self.init(party: party, drawn: nil, negotiated: phase.controls)
+        case .connected(let party, let media):
+            self.init(party: party, drawn: media.drawn, negotiated: phase.controls)
+        case .renegotiating(let party, let negotiation):
+            self.init(party: party, drawn: negotiation.media.drawn, negotiated: phase.controls)
+        case .incoming(let invite):
+            self.init(ringsBySharing: invite.streams.placement == .bySharing)
+        case .ended:
+            self.init()
+        }
+    }
+
+    /// The facts of an outgoing or answering call: this side's stream alone.
+    private init(local stream: LocalStream, screen: MuteState) {
+        let bySharing = stream.purpose == .screenShare
+        self.init(
+            placedBySharing: bySharing, sharing: bySharing && screen == .unmuted,
+            cameraTrack: stream.purpose == .userMedia && stream.video == .sent)
+    }
+
+    /// The facts of a connected party, with what the engine draws of the peer's streams.
+    private init(party: ConnectedParty, drawn: RemoteMedia?, negotiated: NegotiatedControls) {
+        let bySharing = party.stream.purpose == .screenShare
+        let camera =
+            (party.stream.purpose == .userMedia && party.stream.video == .sent) || (party.added?.purpose == .userMedia && party.added?.video == .sent)
+        self.init(
+            hold: party.hold, negotiated: negotiated, placedBySharing: bySharing,
+            sharing: (bySharing && party.mute.screen == .unmuted) || party.sharesDuringCall, cameraTrack: camera,
+            remoteCamera: Self.drawsVideo(drawn?.userMedia), remoteScreen: Self.drawsVideo(drawn?.screenShare))
+    }
+
+    /// Whether a remote stream's video is drawn.
+    private static func drawsVideo(_ media: RemoteStreamMedia?) -> Bool {
+        if case .present(_, .drawn) = media { true } else { false }
+    }
+}

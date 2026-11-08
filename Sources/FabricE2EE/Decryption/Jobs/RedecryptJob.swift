@@ -64,16 +64,31 @@ package struct RedecryptJob: DeferredJob {
         return .progressed(processed: run.summary.attempted)
     }
 
-    /// The marked sessions with waiting events in the room the app shows.
+    /// The marked sessions with waiting events in the rooms the app shows: every timeline the window shows (the
+    /// conversation card's, the thread card's and the search preview's, DESIGN.md 3.27.5 over 4.4's H1), the rooms in
+    /// the window's order, as intake gives their events `focused` priority (`DecryptionService.priority`), at most a
+    /// chunk's sessions in all.
     private func focusedSessions(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [MegolmSessionId] {
-        guard case .app(let app) = txn.context.attention, case .showing(let timeline) = app.timeline,
-            case .interned(let room) = try txn.lookup(timeline.room)
-        else {
+        guard case .app(let app) = txn.context.attention else {
             return []
         }
-        return try txn.query(FocusedMarksQuery.byRoom, Parameters(room, Int64(limits.sessionsPerChunk))).compactMap {
-            try? MegolmSessionId($0)
+        var rooms: [RoomId] = []
+        for timeline in app.shownTimelines where !rooms.contains(timeline.room) {
+            rooms.append(timeline.room)
         }
+        var sessions: [MegolmSessionId] = []
+        for room in rooms {
+            let left = limits.sessionsPerChunk - sessions.count
+            guard left > 0, case .interned(let nid) = try txn.lookup(room) else {
+                continue
+            }
+            for text in try txn.query(FocusedMarksQuery.byRoom, Parameters(nid, Int64(left))) {
+                if let session = try? MegolmSessionId(text), !sessions.contains(session) {
+                    sessions.append(session)
+                }
+            }
+        }
+        return sessions
     }
 }
 

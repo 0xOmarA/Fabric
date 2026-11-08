@@ -35,7 +35,7 @@ package struct FixtureRoomTally: AgentReadable {
         return try await scope.readers.read { snapshot throws(StoreFailure) -> [FixtureTalliedRoom] in
             var shown: [FixtureTalliedRoom] = []
             for row in rows {
-                guard try RoomVisibilityReading.read(row.room, in: snapshot).shown(in: Set(OwnMembership.allCases), under: filter) else {
+                guard try RoomVisibilityReading.read(row.room, in: snapshot).shown(in: [.joined, .invited], under: filter) else {
                     continue
                 }
                 switch row.unread {

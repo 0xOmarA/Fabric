@@ -2,10 +2,11 @@ import FabricAppRole
 import FabricCore
 @testable import FabricPresentation
 import FabricStore
+import FabricUI
 import Testing
 
 /// Go › Next and Previous Room, Next Unread, Back and Forward as pure rules (ES 1.8.8): `RoomTraversal` steps through the
-/// room list as drawn, from no room at the top or the bottom, without wrapping; `NavigationHistory` retraces the rooms
+/// room list's rows as drawn, past the section headers, from no row at the top or the bottom, without wrapping; `NavigationHistory` retraces the rooms
 /// the window showed, drops the rooms ahead on a new visit after going back, and keeps the newest `limit` entries. The
 /// window's commands applying them are `WindowCommandsTests`'.
 struct WindowNavigationTests {
@@ -13,23 +14,23 @@ struct WindowNavigationTests {
     /// no room starts at the bottom, and from the last row returns to the one above it.
     @Test func nextAndPreviousFollowTheDrawnListFromNoRoomAndStopAtTheEnds() throws {
         // Arrange
-        let items = try Self.items([.none, .none, .none])
-        let rooms = items.map(\.id)
+        let rows = try Self.rows([.none, .none, .none])
+        let rooms = rows.compactMap { $0.item?.id }
 
         // Act
-        let first = RoomTraversal.target(from: nil, in: items, step: .next, rooms: .any)
-        let second = RoomTraversal.target(from: rooms[0], in: items, step: .next, rooms: .any)
-        let beyondLast = RoomTraversal.target(from: rooms[2], in: items, step: .next, rooms: .any)
-        let fromBottom = RoomTraversal.target(from: nil, in: items, step: .previous, rooms: .any)
-        let aboveLast = RoomTraversal.target(from: rooms[2], in: items, step: .previous, rooms: .any)
-        let aboveFirst = RoomTraversal.target(from: rooms[0], in: items, step: .previous, rooms: .any)
+        let first = RoomTraversal.target(from: nil, in: rows, step: .next, rooms: .any)
+        let second = RoomTraversal.target(from: .room(rooms[0], .rooms), in: rows, step: .next, rooms: .any)
+        let beyondLast = RoomTraversal.target(from: .room(rooms[2], .rooms), in: rows, step: .next, rooms: .any)
+        let fromBottom = RoomTraversal.target(from: nil, in: rows, step: .previous, rooms: .any)
+        let aboveLast = RoomTraversal.target(from: .room(rooms[2], .rooms), in: rows, step: .previous, rooms: .any)
+        let aboveFirst = RoomTraversal.target(from: .room(rooms[0], .rooms), in: rows, step: .previous, rooms: .any)
 
         // Assert
-        #expect(first == .room(rooms[0]))
-        #expect(second == .room(rooms[1]))
+        #expect(first == .room(rooms[0], .rooms))
+        #expect(second == .room(rooms[1], .rooms))
         #expect(beyondLast == TraversalTarget.none)
-        #expect(fromBottom == .room(rooms[2]))
-        #expect(aboveLast == .room(rooms[1]))
+        #expect(fromBottom == .room(rooms[2], .rooms))
+        #expect(aboveLast == .room(rooms[1], .rooms))
         #expect(aboveFirst == TraversalTarget.none)
     }
 
@@ -37,33 +38,33 @@ struct WindowNavigationTests {
     /// claims something unread, the user's own "marked unread" included; past the last such room it finds none.
     @Test func nextUnreadSkipsRoomsWhoseBadgeClaimsNothingAndStopsAfterTheLastUnread() throws {
         // Arrange
-        let items = try Self.items([.none, .notCounted, .quiet, .none, .markedUnread, .none])
-        let rooms = items.map(\.id)
+        let rows = try Self.rows([.none, .notCounted, .quiet, .none, .markedUnread, .none])
+        let rooms = rows.compactMap { $0.item?.id }
 
         // Act
-        let first = RoomTraversal.target(from: nil, in: items, step: .next, rooms: .unread)
-        let second = RoomTraversal.target(from: rooms[2], in: items, step: .next, rooms: .unread)
-        let beyond = RoomTraversal.target(from: rooms[4], in: items, step: .next, rooms: .unread)
-        let backwards = RoomTraversal.target(from: rooms[4], in: items, step: .previous, rooms: .unread)
+        let first = RoomTraversal.target(from: nil, in: rows, step: .next, rooms: .unread)
+        let second = RoomTraversal.target(from: .room(rooms[2], .rooms), in: rows, step: .next, rooms: .unread)
+        let beyond = RoomTraversal.target(from: .room(rooms[4], .rooms), in: rows, step: .next, rooms: .unread)
+        let backwards = RoomTraversal.target(from: .room(rooms[4], .rooms), in: rows, step: .previous, rooms: .unread)
 
         // Assert
-        #expect(first == .room(rooms[2]))
-        #expect(second == .room(rooms[4]))
+        #expect(first == .room(rooms[2], .rooms))
+        #expect(second == .room(rooms[4], .rooms))
         #expect(beyond == TraversalTarget.none)
-        #expect(backwards == .room(rooms[2]))
+        #expect(backwards == .room(rooms[2], .rooms))
     }
 
     /// A shown room the list no longer draws (another filter, a room left) counts as no room: Next starts at the top.
     @Test func aShownRoomTheListNoLongerDrawsCountsAsNoRoom() throws {
         // Arrange
-        let items = try Self.items([.none, .none])
+        let rows = try Self.rows([.none, .none])
         let elsewhere = try RoomId("!elsewhere:fabric.test")
 
         // Act
-        let next = RoomTraversal.target(from: elsewhere, in: items, step: .next, rooms: .any)
+        let next = RoomTraversal.target(from: .room(elsewhere, .rooms), in: rows, step: .next, rooms: .any)
 
         // Assert
-        #expect(next == .room(items[0].id))
+        #expect(next == .room(try #require(rows[1].item).id, .rooms))
     }
 
     /// Back and Forward retrace the rooms visited and stop at the ends; a visit after going back drops the rooms ahead,
@@ -119,13 +120,16 @@ struct WindowNavigationTests {
         #expect(long.current == entries.last)
     }
 
-    /// One drawn row per badge, rooms `!room0`, `!room1`, … in order.
-    static func items(_ badges: [RoomBadge]) throws -> [RoomListItem] {
-        try badges.enumerated().map { index, badge in
-            RoomListItem(
-                id: try RoomId("!room\(index):fabric.test"), section: .rooms, title: .plain(UserText("Room \(index)")), avatar: .none, preview: .none,
-                badge: badge, directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy)
-        }
+    /// The Rooms header, then one drawn row per badge: rooms `!room0`, `!room1`, … in order.
+    static func rows(_ badges: [RoomBadge]) throws -> [SidebarRow] {
+        [.header(SidebarHeader(section: .rooms, collapsed: false, first: true, count: badges.count))]
+            + (try badges.enumerated().map { index, badge in
+                .room(
+                    RoomListItem(
+                        id: try RoomId("!room\(index):fabric.test"), section: .rooms, title: .plain(UserText("Room \(index)")), avatar: .none,
+                        preview: .none, badge: badge, directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy),
+                    in: .rooms)
+            })
     }
 
     /// The history entry of room `index` of one account.

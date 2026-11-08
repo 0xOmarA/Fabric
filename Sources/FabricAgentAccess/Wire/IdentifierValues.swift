@@ -79,6 +79,22 @@ extension RoomId: EdgeIdentifier {
     package var edgeText: String { rawValue }
 }
 
+/// A server name crosses the edge as `matrix-server-name` (`join_conversation`'s `via`).
+extension ServerName: EdgeIdentifier {
+    /// The format name.
+    package static var format: StaticString { "matrix-server-name" }
+    /// A host name, an IPv4 address or a bracketed IPv6 address, with an optional port (the spec's server name grammar).
+    package static var pattern: StaticString { "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?$" }
+
+    /// Parses `edgeText` by the spec's grammar.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The server name.
+    package var edgeText: String { rawValue }
+}
+
 /// An event ID crosses the edge as `matrix-event-id`.
 extension EventId: EdgeIdentifier {
     /// `matrix-event-id`.

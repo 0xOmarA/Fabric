@@ -548,7 +548,7 @@ package enum EncryptionRows {
         case .loading:
             return EncryptionRow(line: PrivacyCopy.backupLoading)
         case .consistent:
-            switch overview.backup {
+            switch overview.serverBackup {
             case .notRead: return EncryptionRow(line: PrivacyCopy.backupLoading)
             case .absent: return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
             case .present: return EncryptionRow(line: PrivacyCopy.backupOn, toggle: EncryptionToggle(isOn: true))

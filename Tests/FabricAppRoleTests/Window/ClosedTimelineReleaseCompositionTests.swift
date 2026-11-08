@@ -189,9 +189,11 @@ struct ClosedTimelineReleaseCompositionTests {
     /// nothing else does.
     ///
     /// The sidebar is shown as View › Show Sidebar shows it: the window restores the split view's autosaved state, which
-    /// another test may have left collapsed, and a collapsed list makes no row that could ask for an avatar.
+    /// another test may have left collapsed, and a collapsed list makes no row that could ask for an avatar. Its rows
+    /// are standard rows, which draw every room's avatar (a compact room row keeps its join-rule glyph, C34).
     private static func showRoomRestAndQuit(_ open: OpenWindow) async throws -> ClosedWindow {
         open.window.split.splitViewItems.first?.isCollapsed = false
+        open.session.list.setDensity(.standard)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let session = open.session

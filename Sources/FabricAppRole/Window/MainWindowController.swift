@@ -45,10 +45,14 @@ package final class MainWindowController: NSWindowController {
     package let timeline: TimelineViewController
     /// The content pane.
     package let pane: RoomPaneController
+    /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
+    package let threadCard: ThreadCardController
     /// The sidebar.
     package let sidebar = SidebarController()
     /// The right card's content: a thread, a profile, members, room information or search results.
     package let inspector = InspectorController()
+    /// The details sheet or the profile panel while one is open (DESIGN.md 3.13).
+    package let details = WindowDetails()
     /// The right card: its header slot (the card's own header until W14.6 and W14.8 fill it) over the inspector.
     package let sideCard: SideCardController
     /// The window's content: the field with the rail and the split view of the list pane and the cards (DESIGN.md 3.3).
@@ -87,10 +91,30 @@ package final class MainWindowController: NSWindowController {
     private var fullScreenObservation: NotificationObservation?
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
+    /// Follows the shown one-to-one conversation's person's presence.
+    var peerPresenceWatch: PeerPresenceWatch?
+    /// The pictures the conversation header draws.
+    let headerImages = HeaderAvatarImages()
+    /// The page of a store that cannot open, while it is up ([S31]).
+    package private(set) var storePage: FullPageStateView?
+    /// Whether the store page collapsed the list pane, which showing an account expands again.
+    private var storePageCollapsedTheList = false
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
-    /// The rooms the window showed, for Go › Back and Forward.
-    package internal(set) var history = NavigationHistory()
+    /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
+    /// switching accounts adds no entry (3.3.2, 3.19).
+    package internal(set) var histories: [AccountKey: NavigationHistory] = [:]
+    /// The shown account's history.
+    package internal(set) var history: NavigationHistory {
+        get {
+            session.flatMap { histories[$0.surface.key] } ?? NavigationHistory()
+        }
+        set {
+            if let key = session?.surface.key {
+                histories[key] = newValue
+            }
+        }
+    }
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
     /// The Help window, once opened.
@@ -183,6 +207,20 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
         pane = RoomPaneController(timeline: timeline)
+        let threadScheduler = scheduler
+        let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
+        let pictures = inlineImages
+        // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
+        // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
+        threadCard = ThreadCardController { threadActions, threadTyping in
+            TimelineViewController(
+                environment: TimelineEnvironment(
+                    scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
+                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                    actions: threadActions, media: TimelineMediaInterest(source: media),
+                    inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
+                    typing: threadTyping, census: census))
+        }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
@@ -192,6 +230,7 @@ package final class MainWindowController: NSWindowController {
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
+        threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
         window.setContentSize(Self.initialSize)
@@ -209,7 +248,7 @@ package final class MainWindowController: NSWindowController {
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
         toolbar.onCall = { [weak self] in
-            self?.perform(.showCallWindow)
+            self?.session?.calls.coordinator.inCallItemPressed()
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
@@ -239,6 +278,13 @@ package final class MainWindowController: NSWindowController {
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
         }
+        pane.interaction = { [weak self] interaction, item, timeline, anchor in
+            self?.interact(interaction, on: item, in: timeline, anchor: anchor)
+        }
+        pane.openThread = { [weak self] root, timeline in
+            self?.openThread(root, in: timeline)
+        }
+        configureThreadCard()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
@@ -294,13 +340,17 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.history.visit(entry) },
-            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) })
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
+            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations)
     }
 
-    /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
-    package func show(session: AccountSession) {
+    /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
+    /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
+    /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19).
+    package func show(session: AccountSession, restoring: Bool = true) {
         self.session = session
+        dismissStorePage()
+        toolbar.scopeSearch(.account)
         if case .hidden = toolbar.state {
             toolbar.apply(.shown(call: .none))
         }
@@ -313,17 +363,30 @@ package final class MainWindowController: NSWindowController {
         session.calls.changed = { [weak self] in
             self?.refreshShell()
         }
+        session.calls.surfacesChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.refreshCallSurfaces()
+        }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
+        session.list.spaceMenu = { [weak self] space in
+            self?.spaceMenu(of: space)
+        }
         showRail(of: session)
-        inspector.clear()
+        clearInspector()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
         pane.showBanner(session.banner)
         settings?.showAccounts()
-        session.showNoRoom()
+        if restoring, let room = session.shownRoom {
+            session.show(room, anchor: .liveEnd, thread: session.shownThread ?? .main)
+        } else {
+            session.showNoRoom()
+        }
         presentVerifications(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
@@ -334,16 +397,49 @@ package final class MainWindowController: NSWindowController {
         session = nil
         shell.rail.showSpaces(nil)
         settings?.showAccounts()
-        inspector.clear()
+        clearInspector()
         sidebar.showStatus(text)
         pane.showStatus(text)
         followShownConversation()
     }
 
-    /// Shows the full-window state of a store that cannot open ([S31]): the toolbar is hidden.
+    /// Shows the full-window state of a store that cannot open ([S31], DESIGN.md 3.3.5): one card from the rail to the
+    /// trailing gutter holding the store page (its symbol, headline, `text` and Open Storage Settings…), the list pane
+    /// collapsed and the right card closed, the toolbar hidden, and only the account tile on the rail, so another account
+    /// can be chosen. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String) {
         showStatus(text)
         toolbar.apply(.hidden)
+        shell.rail.showsOnlyTheAccount = true
+        split.showRightCard(false)
+        if !split.listItem.isCollapsed {
+            split.listItem.isCollapsed = true
+            storePageCollapsedTheList = true
+        }
+        storePage?.removeFromSuperview()
+        let dark = window?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let page = FullPageStateView.storeCannotOpen(
+            sentence: text,
+            actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }),
+            appearance: dark ? .dark : .light)
+        page.frame = pane.view.bounds
+        page.autoresizingMask = [.width, .height]
+        pane.view.addSubview(page)
+        storePage = page
+    }
+
+    /// Takes down the store page, if it is up.
+    private func dismissStorePage() {
+        guard let page = storePage else {
+            return
+        }
+        page.removeFromSuperview()
+        storePage = nil
+        shell.rail.showsOnlyTheAccount = false
+        if storePageCollapsedTheList {
+            split.listItem.isCollapsed = false
+            storePageCollapsedTheList = false
+        }
     }
 
     /// Shows `controller` (the sign-in form) in place of an account.
@@ -465,7 +561,7 @@ extension MainWindowController: DestinationNavigating {
                 self?.showLastState()
                 return
             }
-            self?.show(session: opened)
+            self?.show(session: opened, restoring: false)
             opened.show(room, anchor: anchor, thread: thread)
             self?.parts.recording.record(.navigated(record))
             then(opened)
@@ -569,6 +665,18 @@ private final class TimelineActionRelay: TimelineActionHandling {
     func open(_ target: RegionTarget, in timeline: TimelineKey) {
         self.target?.open(target, in: timeline)
     }
+
+    /// Forwards an interaction.
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        target?.interact(interaction, on: item, in: timeline, anchor: anchor)
+    }
+}
+
+/// The thread card's attention sink: the card's rows publish no attention facts, so the conversation's read state
+/// follows the conversation card alone.
+private final class QuietAttention: AttentionSink {
+    /// Takes nothing.
+    func publish(_ facts: AttentionFacts) {}
 }
 
 /// Counts of the main window, so tests check its behaviour with numbers.
@@ -623,6 +731,10 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var pinsRecorded = 0
     /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
     package var beeps = 0
+    /// Account switches the account tile's menu made (3.19).
+    package var accountSwitches = 0
+    /// The locked or active window states the shell showed, in order, each change once (CR-W14-25, [S20]).
+    package var lockStatesShown: [LockedAccountState] = []
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
     /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
     package var linkJoinAnswers: [LinkJoinAnswer] = []

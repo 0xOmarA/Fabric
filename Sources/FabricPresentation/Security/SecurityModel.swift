@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 package import FabricStore
 internal import FabricJSON
@@ -8,7 +8,8 @@ internal import Observation
 
 /// The security pane and the identity banner (ES 1.8.11; EI 5.2 "UI models"): this device's identity state as EI's
 /// trust graph evaluates it, whether secret storage exists, the account's key storage as the configuration verdict judges
-/// it, and the open verification flows, read in one snapshot and rebuilt on trust, backup and account-data commits.
+/// it, and the open verification flows, read in one snapshot and rebuilt on trust, backup and account-data commits (a
+/// stored Megolm session counts as a backup commit: it changes how many keys are left to back up).
 ///
 /// Nothing here decides trust: `TrustReader`, `CryptoConfigurationVerdict` and `VerificationFlowReader` answer, and the
 /// model only shows their answers. Secret storage counts as configured when the default-key pointer names a key whose
@@ -98,10 +99,32 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             case .loaded: .loaded
             }
         let configuration = try AccountCryptoConfiguration.read(for: device, secretStorage: load, in: snapshot)
+        let backup = try BackupStateStore.current(in: snapshot)
+        let running = KeyBackupActivity(backup, pendingUploads: 0)
+        let activity: KeyBackupActivity =
+            switch running {
+            case .notBackingUp: .notBackingUp
+            case .upToDate, .backingUp:
+                KeyBackupActivity(backup, pendingUploads: Int(try BackupEligibility.count(generation: backup.generation, in: snapshot)))
+            }
+        let choice = KeyBackupChoice(backup.preference, disabledBy: try backupWriter(in: snapshot))
         return SecurityOverview(
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
-            keyStorage: CryptoConfigurationVerdict.judge(configuration), backup: ServerKeyBackup(configuration.backup),
-            flows: try VerificationFlowReader(device: device).flows(in: snapshot))
+            keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot),
+            backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot),
+            serverBackup: ServerKeyBackup(configuration.backup))
+    }
+
+    /// Who turned key backup off, as the synced `m.key_backup` says: another device when it reads `enabled: false`
+    /// without this device's mark (`KeyBackupWriterMark`, which Fabric writes beside its own `enabled: false`); this Mac
+    /// otherwise, including while this Mac's own write has not come back with a sync batch yet.
+    private func backupWriter(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KeyBackupWriter {
+        guard let content = try snapshot.query(GlobalAccountDataQuery.ofType, SecretStorageDocument.keyBackup.eventType).first,
+            let document = try? JSONDocument.parse(content), let object = try? JSONObject(json: document.root), object["enabled"] == .bool(false)
+        else {
+            return .thisMac
+        }
+        return KeyBackupWriterMark.isMarked(object, by: device.device) ? .thisMac : .anotherDevice
     }
 
     /// The overview as read; there is nothing to diff.
@@ -141,21 +164,30 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// The account's key storage as the configuration verdict judges it (EI 1.26), with its one repair (`repair`), which
     /// the pane offers as a security action (`SecurityRepairOffer`).
     package let keyStorage: CryptoConfigurationVerdict
-    /// Whether the server holds a key backup, as last read. The verdict judges a backup only when one exists, so a
-    /// `consistent` verdict says nothing about whether keys are backed up; this does.
-    package let backup: ServerKeyBackup
     /// The open and recent verification flows.
     package let flows: [FlowSummary]
+    /// The stored backup choice and what the backup does now, which the Key backup row shows (3.14.12).
+    package let backup: KeyBackupFacts
+    /// The account's other devices that can verify this one (`startVerification(.ownDevices)` asks them), whatever
+    /// this Mac's state: the Recovery row offers Verify This Mac… only when one exists.
+    package let verifiers: [DeviceId]
+    /// Whether the server holds a key backup, as last read. The verdict judges a backup only when one exists, so a
+    /// `consistent` verdict says nothing about whether keys are backed up; this does.
+    package let serverBackup: ServerKeyBackup
 
     /// An overview from its parts.
     package init(
-        identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, backup: ServerKeyBackup, flows: [FlowSummary]
+        identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
+        backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
+        serverBackup: ServerKeyBackup = .notRead
     ) {
         self.identity = identity
         self.recovery = recovery
         self.keyStorage = keyStorage
-        self.backup = backup
         self.flows = flows
+        self.backup = backup
+        self.verifiers = verifiers
+        self.serverBackup = serverBackup
     }
 
     /// Whether recovery is fully set up: the verdict finds nothing to repair (`consistent`, or backup turned off by the
@@ -187,6 +219,21 @@ nonisolated package enum ServerKeyBackup: Sendable, Equatable {
         case .absent: self = .absent
         case .version: self = .present
         }
+    }
+}
+
+/// The account's key backup as the Key backup row reads it: the stored `m.key_backup` choice with who turned it off,
+/// and what Fabric's backup does now (DESIGN.md 3.14.12).
+nonisolated package struct KeyBackupFacts: Sendable, Equatable {
+    /// The stored choice.
+    package let choice: KeyBackupChoice
+    /// What the backup does.
+    package let activity: KeyBackupActivity
+
+    /// The facts from their parts.
+    package init(choice: KeyBackupChoice, activity: KeyBackupActivity) {
+        self.choice = choice
+        self.activity = activity
     }
 }
 

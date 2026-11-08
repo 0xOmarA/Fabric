@@ -28,9 +28,7 @@ struct CorpusRowRenders {
         CorpusRowRender(.aliceDirect, room: .aliceDirect, surface: "s8", state: "row-2-alice-direct", media: [.avatar(.alice)]),
         CorpusRowRender(.bobDirect, room: .bobDirect, surface: "s8", state: "row-3-bob-direct"),
         CorpusRowRender(parts: [.designReview(.conversation)], room: .designReview, surface: "s3", state: "row-4-design-review"),
-        CorpusRowRender(
-            parts: [.designReview(.relations)], room: .designReview, surface: "s8", state: "row-4-relations", own: .reactionsAndReplies,
-            at: .aroundReactions),
+        CorpusRowRender(parts: [.designReview(.relations)], room: .designReview, surface: "s8", state: "row-4-relations", own: .reactionsAndReplies, at: .threadRoot),
         CorpusRowRender(
             parts: [.designReview(.files)], room: .designReview, surface: "s8", state: "row-4-files",
             media: (6..<10).map(CorpusMedia.designReviewPhoto) + [.benImage], own: .fileRows, at: .around(.designReviewAudio)),
@@ -246,8 +244,8 @@ enum RowContent: Sendable {
     /// user's action (ES 1.8.5), so their rows, not reads, show them.
     case fileRows
     /// Row 10's list pane: the six favourites first, in `m.favourite` order, the group conversation under its members'
-    /// names among them; the user tag's two rooms and Fabric Community after them; Release Planning last, in Low
-    /// Priority. Today's list draws no section headers (C33 is W14.4's), so the order is what the tags show.
+    /// names among them; the user tag's two rooms and Fabric Community after them; Low Priority the last section,
+    /// collapsed by default, Release Planning in it, last once it is expanded.
     case listSections
 
     /// The questions of row 5's polls.
@@ -287,8 +285,9 @@ enum RowContent: Sendable {
             return problems
         case .listSections:
             let rows = RenderedTranscript.listRowsInOrder(in: sidecar)
+            let headers = RenderedTranscript.listHeadersInOrder(in: sidecar)
             let favourites = DesignCorpus.favouriteNames.map { $0 ?? DesignCorpus.groupName }
-            let others = DesignCorpus.projectNames + ["Fabric Community", "Release Planning"]
+            let others = DesignCorpus.projectNames + ["Fabric Community"]
             var problems: [String] = []
             let positions = (favourites + others).map { name in rows.firstIndex { $0.contains(name) } }
             if positions.contains(nil) {
@@ -298,7 +297,12 @@ enum RowContent: Sendable {
             if Array(found.prefix(favourites.count)) != Array(0..<favourites.count) {
                 problems.append("the favourites are not first in m.favourite order: \(rows)")
             }
-            if rows.last?.contains("Release Planning") != true {
+            /* Low Priority is the list's last section and starts collapsed (DESIGN.md 3.4.3), so Release Planning, read,
+               is listed only once it is expanded, and then last. */
+            if headers.last?.contains(L10n.listSectionLowPriority()) != true {
+                problems.append("Low Priority is not the last section: \(headers)")
+            }
+            if rows.contains(where: { $0.contains("Release Planning") }), rows.last?.contains("Release Planning") != true {
                 problems.append("Release Planning is not last, in Low Priority: \(rows)")
             }
             return problems

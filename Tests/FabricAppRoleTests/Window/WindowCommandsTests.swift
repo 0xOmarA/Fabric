@@ -75,6 +75,71 @@ struct WindowCommandsTests {
         #expect(previous == listed[1])
     }
 
+    /// Go › Next Room steps through the rows the list draws, not the stored order: it never lands on the joined space
+    /// the Home list leaves out, and once the Rooms section is collapsed around the shown room no other room lies above.
+    @Test func nextRoomFollowsTheDrawnRowsNotTheStoredOrder() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, space: "Club", spaceChildren: [0])
+        let space = try RoomId("!space:fabric.test")
+        let stored = open.session.list.displayed.map(\.id)
+        let drawn = open.session.list.rows.compactMap { $0.item?.id }
+
+        // Act
+        var visited: [RoomId] = []
+        while open.window.canPerform(.nextRoom), visited.count < 6 {
+            open.window.perform(.nextRoom)
+            visited += open.session.shownRoom.map { [$0] } ?? []
+        }
+        open.session.list.toggle(.rooms)
+        let aboveWhileCollapsed = open.window.canPerform(.previousRoom)
+        await open.close()
+
+        // Assert
+        #expect(stored.contains(space))
+        #expect(!drawn.contains(space))
+        #expect(visited == drawn)
+        #expect(Set(visited) == Set(open.rooms))
+        #expect(aboveWhileCollapsed == false)
+    }
+
+    /// A room listed in two sections is a row in each, and Go › Next Room selects every drawn row once, each copy at its
+    /// place: with Favourites [Room 0, Room 1] and work [Room 0], the step from Room 1 selects work's copy of Room 0, not
+    /// the Favourites copy one row up, and goes on to the Rooms section instead of cycling between Room 1 and Room 0.
+    /// Previous Room walks the same rows back.
+    @Test func nextRoomReachesEachCopyOfARoomListedTwice() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 4) { scene, account in
+            try await scene.syncRoomAccountData(
+                try RoomId("!room0:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1},"u.work":{}}}"#, in: account.key)
+            try await scene.syncRoomAccountData(try RoomId("!room1:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.2}}}"#, in: account.key)
+        }
+        let list = open.session.list
+        await open.scene.settle { list.rows.contains { $0.id == .header(.userTag("work")) } && list.rows.count == 8 }
+        let drawn: [SidebarRowID?] = list.rows.filter { $0.item != nil }.map(\.id)
+        let selected = { list.rows.indices.contains(list.table.selectedRow) ? list.rows[list.table.selectedRow].id : nil }
+
+        // Act
+        var down: [SidebarRowID?] = []
+        while open.window.canPerform(.nextRoom), down.count < 8 {
+            open.window.perform(.nextRoom)
+            down.append(selected())
+        }
+        var up: [SidebarRowID?] = []
+        while open.window.canPerform(.previousRoom), up.count < 8 {
+            open.window.perform(.previousRoom)
+            up.append(selected())
+        }
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(drawn.count == 5)
+        #expect(drawn.prefix(3) == [.room(open.rooms[0], .favourites), .room(open.rooms[1], .favourites), .room(open.rooms[0], .userTag("work"))])
+        #expect(down == drawn)
+        #expect(up == Array(drawn.reversed().dropFirst()))
+        #expect(shown == open.rooms[0])
+    }
+
     /// Go › Next Unread skips the rooms with nothing unread and lands on the one whose badge claims unread messages;
     /// from there no unread room lies further down.
     @Test func nextUnreadSkipsRoomsWithNothingUnread() async throws {
@@ -456,7 +521,7 @@ struct WindowCommandsTests {
         let forms = open.session.surface.forms
 
         // Act
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let content = open.window.inspector.content
         let reading = await forms.currentSettings(of: open.rooms[0])
@@ -473,9 +538,9 @@ struct WindowCommandsTests {
         #expect(collapsed == false)
     }
 
-    /// View › Members and Threads fill the inspector with the shown room's members and threads and show it; Toggle
-    /// Inspector hides it and shows it again.
-    @Test func membersThreadsAndToggleDriveTheInspector() async throws {
+    /// View › Members and Threads fill the inspector with the shown room's members and threads and show it. (⌥⌘I is
+    /// View › Show Details since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
+    @Test func membersAndThreadsDriveTheInspector() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
@@ -488,10 +553,7 @@ struct WindowCommandsTests {
         let membersContent = open.window.inspector.content
         open.window.perform(.threads)
         let threadsContent = open.window.inspector.content
-        open.window.perform(.toggleInspector)
-        let collapsedAfterToggle = open.window.inspectorItem.isCollapsed
-        open.window.perform(.toggleInspector)
-        let collapsedAfterSecondToggle = open.window.inspectorItem.isCollapsed
+        let collapsedAfterThreads = open.window.inspectorItem.isCollapsed
         await open.close()
 
         // Assert
@@ -499,8 +561,7 @@ struct WindowCommandsTests {
         #expect(membersContent == .members(open.rooms[0]))
         #expect(Set(members?.displayed.map(\.id) ?? []) == [AppScene.me, AppScene.alice])
         #expect(threadsContent == .threads(open.rooms[0]))
-        #expect(collapsedAfterToggle)
-        #expect(collapsedAfterSecondToggle == false)
+        #expect(collapsedAfterThreads == false)
     }
 
     /// View › Bigger, Smaller and Actual Size step the timeline's text size, keep it in the window's preferences, and

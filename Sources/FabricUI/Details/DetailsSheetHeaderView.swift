@@ -1,0 +1,527 @@
+package import AppKit
+internal import FabricStrings
+
+/// The details sheet's fixed header (DESIGN.md 3.13.2): the 56 pt title row (the kind's glyph or avatar, the name in
+/// 22 pt Bold, the "Not encrypted" badge, the close button), the 36 pt pills row of a group (favourite and
+/// notifications), and the 34 pt tab row whose last point is the 1 pt `hairline` across the sheet. On a pushed page the
+/// title row shows the back button and the page's title, and the pills and tabs give way.
+package final class DetailsSheetHeaderView: NSView {
+    /// What the header shows.
+    package enum Mode: Equatable {
+        /// The sheet's own header with `selected` chosen.
+        case tabs(DetailsSheetContent, selected: DetailsTab)
+        /// A pushed page titled `title`.
+        case page(title: String)
+    }
+
+    /// What the header shows now.
+    package private(set) var mode: Mode
+    /// The room's glyph.
+    private let glyph = NSImageView()
+    /// A group's or space's avatar.
+    private let avatar = AvatarView(side: DetailsMetrics.titleAvatar, surface: .card)
+    /// The name, or the page's title.
+    package let titleLabel = detailsLabel("", font: DetailsType.title)
+    /// The "Not encrypted" badge.
+    private let badge = NotEncryptedBadge()
+    /// The close button.
+    package let close = NSButton()
+    /// A page's back button.
+    package let back = NSButton()
+    /// The favourite pill.
+    package let favourite = DetailsPillButton(symbol: .star, title: nil)
+    /// The notifications pill.
+    package let notifications = DetailsPillButton(symbol: .bell, title: "", chevron: true)
+    /// The tabs, in the content's order.
+    package private(set) var tabButtons: [DetailsTabButton] = []
+    /// The selected tab's underline.
+    private let underline = CALayer()
+    /// The hairline under the header.
+    private let hairline = CALayer()
+    /// What the header's controls ask.
+    private let command: @MainActor (DetailsCommand) -> Void
+    /// A tab was chosen.
+    private let chose: @MainActor (DetailsTab) -> Void
+
+    /// A header in `mode`, its controls sending `command` and its tabs `chose`.
+    package init(mode: Mode, command: @escaping @MainActor (DetailsCommand) -> Void, chose: @escaping @MainActor (DetailsTab) -> Void) {
+        self.mode = mode
+        self.command = command
+        self.chose = chose
+        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.headerHeight(pills: true, tabs: true)))
+        wantsLayer = true
+        for button in [close, back] {
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.title = ""
+            button.target = self
+        }
+        close.image = FabricSymbol.image(SymbolUse(.xmark, 13, .semibold))
+        close.toolTip = L10n.detailsClose()
+        close.setAccessibilityLabel(L10n.detailsClose())
+        close.action = #selector(closeClicked(_:))
+        close.keyEquivalent = "\u{1b}"
+        back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13, .semibold))
+        back.toolTip = L10n.detailsBack()
+        back.setAccessibilityLabel(L10n.detailsBack())
+        back.action = #selector(backClicked(_:))
+        favourite.target = self
+        favourite.action = #selector(favouriteClicked(_:))
+        notifications.target = self
+        notifications.action = #selector(notificationsClicked(_:))
+        for view in [glyph, avatar, titleLabel, badge, close, back, favourite, notifications] as [NSView] {
+            addSubview(view)
+        }
+        layer?.addSublayer(underline)
+        layer?.addSublayer(hairline)
+        apply(mode)
+    }
+
+    /// Headers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The header's height in its mode.
+    package var height: CGFloat {
+        switch mode {
+        case .tabs(let content, _): DetailsMetrics.headerHeight(pills: content.showsPills, tabs: true)
+        case .page: DetailsMetrics.titleRow
+        }
+    }
+
+    /// Shows `mode`.
+    package func apply(_ mode: Mode) {
+        self.mode = mode
+        tabButtons.forEach { $0.removeFromSuperview() }
+        tabButtons = []
+        switch mode {
+        case .tabs(let content, let selected):
+            titleLabel.stringValue = content.title
+            titleLabel.toolTip = content.title
+            switch content.kind {
+            case .room(let isPublic):
+                glyph.image = FabricSymbol.image(SymbolUse(isPublic ? .number : .lock, 18, .semibold))
+            case .group(let face), .space(let face):
+                avatar.show(face)
+            }
+            favourite.symbol = content.star == .on ? .starFill : .star
+            favourite.toolTip = content.star == .on ? L10n.detailsFavouriteRemove() : L10n.detailsFavouriteAdd()
+            favourite.setAccessibilityLabel(favourite.toolTip)
+            if let level = content.notifications {
+                notifications.symbol = level.symbol
+                notifications.label = level.title
+                notifications.setAccessibilityLabel(level.title)
+            }
+            for tab in content.tabs {
+                let button = DetailsTabButton(tab: tab, content: content)
+                button.target = self
+                button.action = #selector(tabClicked(_:))
+                button.isSelected = tab == selected
+                addSubview(button)
+                tabButtons.append(button)
+            }
+        case .page(let title):
+            titleLabel.stringValue = title
+            titleLabel.toolTip = title
+        }
+        needsLayout = true
+    }
+
+    /// Places every part by 3.13.2's geometry.
+    override package func layout() {
+        super.layout()
+        let width = bounds.width
+        let inset = DetailsMetrics.sideInset
+        let centre = DetailsMetrics.titleRow / 2
+        close.frame = CGRect(
+            x: width - DetailsMetrics.closeInset - DetailsMetrics.closeSide, y: DetailsMetrics.closeInset, width: DetailsMetrics.closeSide,
+            height: DetailsMetrics.closeSide)
+        var x = inset
+        var content: DetailsSheetContent?
+        switch mode {
+        case .tabs(let shown, _):
+            content = shown
+            back.isHidden = true
+            let isRoom: Bool
+            if case .room = shown.kind { isRoom = true } else { isRoom = false }
+            glyph.isHidden = !isRoom
+            avatar.isHidden = isRoom
+            if isRoom {
+                glyph.frame = CGRect(x: x, y: centre - 11, width: 20, height: 22)
+                x = glyph.frame.maxX + 6
+            } else {
+                avatar.frame = CGRect(x: x, y: centre - DetailsMetrics.titleAvatar / 2, width: DetailsMetrics.titleAvatar, height: DetailsMetrics.titleAvatar)
+                x = avatar.frame.maxX + 8
+            }
+            badge.isHidden = !shown.notEncrypted
+        case .page:
+            glyph.isHidden = true
+            avatar.isHidden = true
+            badge.isHidden = true
+            back.isHidden = false
+            back.frame = CGRect(x: inset - 8, y: centre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
+            x = back.frame.maxX + 6
+        }
+        titleLabel.sizeToFit()
+        let badgeWidth = badge.isHidden ? 0 : badge.fittingWidth + 8
+        let titleWidth = min(titleLabel.frame.width, close.frame.minX - 12 - x - badgeWidth)
+        titleLabel.frame = CGRect(x: x, y: (centre - titleLabel.frame.height / 2).rounded(), width: max(titleWidth, 0), height: titleLabel.frame.height)
+        if !badge.isHidden {
+            badge.frame = CGRect(x: titleLabel.frame.maxX + 8, y: centre - 10, width: badge.fittingWidth, height: 20)
+        }
+        var rowTop = DetailsMetrics.titleRow
+        let pills = content?.showsPills ?? false
+        favourite.isHidden = !pills || content?.star == .absent
+        notifications.isHidden = !pills || content?.notifications == nil
+        if pills {
+            var pillX = inset
+            let pillY = rowTop + (DetailsMetrics.pillsRow - DetailsMetrics.pillHeight) / 2
+            if !favourite.isHidden {
+                favourite.frame = CGRect(x: pillX, y: pillY, width: DetailsMetrics.pillHeight, height: DetailsMetrics.pillHeight)
+                pillX = favourite.frame.maxX + DetailsMetrics.pillGap
+            }
+            if !notifications.isHidden {
+                notifications.frame = CGRect(x: pillX, y: pillY, width: notifications.fittingWidth, height: DetailsMetrics.pillHeight)
+            }
+            rowTop += DetailsMetrics.pillsRow
+        }
+        let appearance = DesignAppearance(effectiveAppearance)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        var tabX = inset
+        underline.isHidden = true
+        for button in tabButtons {
+            let size = button.fittingWidth
+            button.frame = CGRect(x: tabX, y: rowTop + 6, width: size, height: DetailsMetrics.tabRow - 9)
+            if button.isSelected {
+                underline.isHidden = false
+                underline.frame = CGRect(x: tabX, y: bounds.height - 1 - 2, width: size, height: 2)
+            }
+            tabX += size + 24
+        }
+        hairline.frame = CGRect(x: 0, y: bounds.height - 1, width: width, height: 1)
+        hairline.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        underline.cornerRadius = 1
+        underline.backgroundColor = FabricColor.resolved(.tabUnderline, in: appearance).color.cgColor
+        CATransaction.commit()
+        titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
+        glyph.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        close.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        back.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        favourite.symbolInk = content?.star == .on ? .favouriteStar : .bodyText
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
+    /// Close.
+    @objc private func closeClicked(_ sender: Any?) {
+        command(.close)
+    }
+
+    /// Back.
+    @objc private func backClicked(_ sender: Any?) {
+        command(.back)
+    }
+
+    /// The favourite pill.
+    @objc private func favouriteClicked(_ sender: Any?) {
+        command(.favourite)
+    }
+
+    /// The notifications pill opens the notification level menu under it.
+    @objc private func notificationsClicked(_ sender: NSButton) {
+        guard case .tabs(let content, _) = mode, let level = content.notifications, let menu = menuFor(level) else {
+            return
+        }
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// The notification menu the pill opens, each item sending its level.
+    package var notificationMenu: NSMenu? {
+        guard case .tabs(let content, _) = mode, let level = content.notifications else {
+            return nil
+        }
+        return menuFor(level)
+    }
+
+    /// The level menu for the current `level`, without the pull-down's title item.
+    private func menuFor(_ level: DetailsNotificationLevel) -> NSMenu? {
+        guard case .tabs(let content, _) = mode else {
+            return nil
+        }
+        let menu = DetailsNotificationMenuBuilder.menu(content.notificationMenu, current: level, title: level.title)
+        menu.removeItem(at: 0)
+        for item in menu.items {
+            item.target = self
+            item.action = #selector(levelChosen(_:))
+        }
+        return menu
+    }
+
+    /// A level was chosen from the pill's menu.
+    @objc private func levelChosen(_ sender: NSMenuItem) {
+        guard case .tabs(let content, _) = mode, content.notifications != nil else {
+            return
+        }
+        let levels = content.notificationMenu.levels
+        if levels.indices.contains(sender.tag) {
+            command(.notificationLevel(levels[sender.tag]))
+        }
+    }
+
+    /// A tab was clicked.
+    @objc private func tabClicked(_ sender: DetailsTabButton) {
+        chose(sender.tab)
+    }
+
+    /// ← and → move between tabs while the tab row has focus.
+    override package func keyDown(with event: NSEvent) {
+        guard case .tabs(let content, let selected) = mode, let index = content.tabs.firstIndex(of: selected) else {
+            super.keyDown(with: event)
+            return
+        }
+        switch event.specialKey {
+        case .some(.leftArrow) where index > 0: chose(content.tabs[index - 1])
+        case .some(.rightArrow) where index < content.tabs.count - 1: chose(content.tabs[index + 1])
+        default: super.keyDown(with: event)
+        }
+    }
+}
+
+/// An outlined pill of the sheet's pills row and the profile's buttons row (3.13.2, 3.13.3): 28 pt tall, radius 6,
+/// `cardBackground` with a 1 pt `controlEdge`, a leading symbol, an optional 13 pt Semibold title and an optional 9 pt
+/// `chevron.down`. A pill that is a segment of a split button (`outlined` false) leaves the fill and the edge to the
+/// split and draws only its hover. A disabled pill draws its symbol and title in `disabledGlyph`.
+package final class DetailsPillButton: NSButton {
+    /// The leading symbol.
+    package var symbol: SymbolName {
+        didSet { needsLayout = true }
+    }
+    /// The title, if any.
+    package var label: String? {
+        didSet { needsLayout = true }
+    }
+    /// The symbol's colour role.
+    package var symbolInk: ColourRole = .bodyText {
+        didSet { needsLayout = true }
+    }
+    /// Whether the pill ends in a chevron.
+    private let chevron: Bool
+    /// Whether the pill draws its own fill and edge; a split button's segment does not.
+    private let outlined: Bool
+    /// The symbol's view.
+    private let glyph = NSImageView()
+    /// The title's view.
+    private let words = detailsLabel("", font: DetailsType.link)
+    /// The chevron's view.
+    private let chevronGlyph = NSImageView()
+    /// The edge.
+    private let edge = InsideEdgeLayer()
+    /// Whether the pointer is over the pill.
+    private var hovered = false {
+        didSet { needsLayout = true }
+    }
+
+    /// A pill with `symbol`, an optional `title` and an optional chevron; `outlined` false for a split button's segment.
+    package init(symbol: SymbolName, title: String?, chevron: Bool = false, outlined: Bool = true) {
+        self.symbol = symbol
+        label = title
+        self.chevron = chevron
+        self.outlined = outlined
+        super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
+        isBordered = false
+        self.title = ""
+        wantsLayer = true
+        layer?.addSublayer(edge)
+        layer?.cornerRadius = outlined ? 6 : 0
+        layer?.cornerCurve = .continuous
+        chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
+        for view in [glyph, words, chevronGlyph] {
+            addSubview(view)
+        }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+    }
+
+    /// Pills are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The pill's width: 10 pt, the symbol, 6 pt and the title, 6 pt and the chevron, 10 pt; square without a title.
+    package var fittingWidth: CGFloat {
+        guard let label, !label.isEmpty else {
+            return DetailsMetrics.pillHeight
+        }
+        words.stringValue = label
+        words.sizeToFit()
+        return (10 + 16 + 6 + words.frame.width + (chevron ? 6 + 9 : 0) + 10).rounded(.up)
+    }
+
+    /// Places the symbol, the title and the chevron, and colours the pill.
+    override package func layout() {
+        super.layout()
+        let appearance = DesignAppearance(effectiveAppearance)
+        glyph.image = FabricSymbol.image(SymbolUse(symbol, 14))
+        let hasTitle = !(label ?? "").isEmpty
+        words.isHidden = !hasTitle
+        chevronGlyph.isHidden = !chevron || !hasTitle
+        if hasTitle {
+            words.stringValue = label ?? ""
+            words.sizeToFit()
+            let lead = max(10, ((bounds.width - fittingWidth) / 2).rounded() + 10)
+            glyph.frame = CGRect(x: lead, y: (bounds.height - 16) / 2, width: 16, height: 16)
+            words.frame = CGRect(x: glyph.frame.maxX + 6, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
+            chevronGlyph.frame = CGRect(x: words.frame.maxX + 6, y: (bounds.height - 10) / 2, width: 9, height: 10)
+        } else {
+            glyph.frame = CGRect(x: (bounds.width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)
+        }
+        let ink: ColourRole = isEnabled ? .bodyText : .disabledGlyph
+        glyph.contentTintColor = FabricColor.resolved(isEnabled ? symbolInk : .disabledGlyph, in: appearance).color
+        words.textColor = FabricColor.resolved(ink, in: appearance).color
+        chevronGlyph.contentTintColor = FabricColor.resolved(ink, in: appearance).color
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let hover = hovered && isEnabled
+        if outlined {
+            layer?.backgroundColor = FabricColor.resolved(hover ? .rowHover : .cardBackground, in: appearance).color.cgColor
+            edge.place(in: bounds, radius: 6, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        } else {
+            layer?.backgroundColor = hover ? FabricColor.resolved(.rowHover, in: appearance).color.cgColor : nil
+        }
+        edge.isHidden = !outlined
+        CATransaction.commit()
+    }
+
+    /// A pill drawn again when it is enabled or disabled.
+    override package var isEnabled: Bool {
+        didSet { needsLayout = true }
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
+    /// Hover starts.
+    override package func mouseEntered(with event: NSEvent) {
+        hovered = true
+    }
+
+    /// Hover ends.
+    override package func mouseExited(with event: NSEvent) {
+        hovered = false
+    }
+}
+
+/// One tab of the sheet's tab row: 13 pt Semibold, `bodyText` when selected and `metaText` otherwise; Members carries
+/// its count in 13 pt Regular and a 6 pt `accent` dot while requests wait, Settings its upgrade mark.
+package final class DetailsTabButton: NSButton {
+    /// The tab.
+    package let tab: DetailsTab
+    /// The count after Members.
+    private let count: Int?
+    /// Whether requests wait.
+    private let requests: Int
+    /// Whether the upgrade mark follows Settings.
+    private let upgrade: Bool
+    /// The requests dot.
+    private let dot = CALayer()
+    /// Whether the tab is the selected one.
+    package var isSelected = false {
+        didSet { needsLayout = true }
+    }
+
+    /// The tab `tab` of `content`.
+    init(tab: DetailsTab, content: DetailsSheetContent) {
+        self.tab = tab
+        count = tab == .members ? content.members?.count : nil
+        requests = tab == .members ? content.members?.requests ?? 0 : 0
+        upgrade = tab == .settings && content.settings == .upgradeRecommended
+        super.init(frame: .zero)
+        isBordered = false
+        title = tab.title
+        setButtonType(.radio)
+        imagePosition = .noImage
+        wantsLayer = true
+        layer?.addSublayer(dot)
+        setAccessibilityRole(.radioButton)
+        if let count {
+            setAccessibilityLabel(requests > 0 ? L10n.detailsTabMembersRequests(count: count, requests: requests) : "\(tab.title), \(count)")
+        } else if upgrade {
+            setAccessibilityLabel("\(tab.title), \(L10n.detailsUpgradeRecommended())")
+        } else {
+            setAccessibilityLabel(tab.title)
+        }
+        if upgrade {
+            toolTip = L10n.detailsUpgradeRecommended()
+        }
+    }
+
+    /// Tabs are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The tab's title in the appearance: the name, the count, and the upgrade mark.
+    private func titleString(in appearance: DesignAppearance) -> NSAttributedString {
+        let name = FabricColor.resolved(isSelected ? .bodyText : .metaText, in: appearance).color
+        let meta = FabricColor.resolved(.metaText, in: appearance).color
+        let string = NSMutableAttributedString(string: tab.title, attributes: [.font: DetailsType.link, .foregroundColor: name])
+        if let count {
+            string.append(NSAttributedString(string: " \(count.formatted())", attributes: [.font: DetailsType.count, .foregroundColor: meta]))
+        }
+        if upgrade, let image = FabricSymbol.image(SymbolUse(.exclamationmarkCircle, 11)) {
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            attachment.bounds = CGRect(x: 0, y: -1, width: 12, height: 12)
+            string.append(NSAttributedString(string: " "))
+            string.append(NSAttributedString(attachment: attachment))
+            string.addAttribute(.foregroundColor, value: meta, range: NSRange(location: string.length - 1, length: 1))
+        }
+        return string
+    }
+
+    /// The tab's width: its title and the dot.
+    var fittingWidth: CGFloat {
+        let width = titleString(in: DesignAppearance(effectiveAppearance)).size().width.rounded(.up)
+        return width + (requests > 0 ? 10 : 0)
+    }
+
+    /// Draws the title and the dot.
+    override package func layout() {
+        super.layout()
+        let appearance = DesignAppearance(effectiveAppearance)
+        attributedTitle = titleString(in: appearance)
+        state = isSelected ? .on : .off
+        setAccessibilityValue(isSelected)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dot.isHidden = requests == 0
+        dot.frame = CGRect(x: bounds.width - 6, y: (bounds.height - 6) / 2, width: 6, height: 6)
+        dot.cornerRadius = 3
+        dot.backgroundColor = FabricColor.resolved(.accent, in: appearance).color.cgColor
+        CATransaction.commit()
+    }
+
+    /// The title draws flush left in its frame.
+    override package func draw(_ dirtyRect: NSRect) {
+        attributedTitle.draw(at: CGPoint(x: 0, y: (bounds.height - attributedTitle.size().height) / 2))
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+}

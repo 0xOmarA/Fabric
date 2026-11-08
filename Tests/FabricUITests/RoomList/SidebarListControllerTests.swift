@@ -1,0 +1,535 @@
+import AppKit
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Foundation
+import Testing
+
+/// The Home list's controller over a real store (DESIGN.md 3.4, 3.5, C32 to C34): the row facts the list reads from the
+/// store, which copy of a room in two sections is selected, how a selection made outside the list relays the rows out,
+/// the window's key state on the selected pill, the status line's colour on the pane, the DMs view's server notices
+/// room, the rows that lie past the first page, the height delegate, the mentions capsule and the headers' heights.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SidebarListControllerTests {
+    /// The room `!name:example.org`.
+    static func id(_ name: String) -> RoomId {
+        try! RoomId("!\(name):example.org")
+    }
+
+    /// The row index of `room` in `section`.
+    static func index(of room: RoomId, in section: SidebarSectionID, _ list: RoomListViewController) -> Int? {
+        list.rows.firstIndex { $0.id == .room(room, section) }
+    }
+
+    /// The identity of the selected row, if any.
+    static func selectedRow(_ list: RoomListViewController) -> SidebarRowID? {
+        list.rows.indices.contains(list.table.selectedRow) ? list.rows[list.table.selectedRow].id : nil
+    }
+
+    /// The name of a room `!name:example.org`, capitalised.
+    static func name(of room: RoomId) -> String {
+        String(room.rawValue.dropFirst().prefix { character in character != ":" }).capitalized
+    }
+
+    /// The rooms of the list's rows, top to bottom.
+    static func drawn(_ list: RoomListViewController) -> [RoomId] {
+        list.rows.compactMap { $0.item?.id }
+    }
+
+    /// The row facts come from the store: the join rule's glyph (`public` gives `number`, `invite` and no rule `lock`),
+    /// alerts hidden from a room push rule, the user tags of `m.tag` (`u.work` with its order; `m.favourite` and another
+    /// client's `com.example.x` are not user tags), a space's kind, a removal's held standing; a space's scope names
+    /// it with its topic's first line.
+    @Test func rowFactsAreReadFromTheStore() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let open = Self.id("open"), closed = Self.id("closed"), bare = Self.id("bare"), muted = Self.id("muted"), tagged = Self.id("tagged")
+        let held = Self.id("held"), space = Self.id("club")
+        try await store.joinAll(
+            [open, closed, bare, muted, tagged, held].map { ListsRoom(room: $0, name: Self.name(of: $0)) }
+                + [ListsRoom(room: space, name: "Club", kind: .space, children: [open])])
+        try await store.sync(
+            [],
+            state: [
+                ListsMessage("$jr-open", in: open, from: ListsStore.alice, type: "m.room.join_rules", content: #"{"join_rule":"public"}"#, at: 1_700_000_001_000, stateKey: ""),
+                ListsMessage("$jr-closed", in: closed, from: ListsStore.alice, type: "m.room.join_rules", content: #"{"join_rule":"invite"}"#, at: 1_700_000_001_000, stateKey: ""),
+                ListsMessage("$topic", in: space, from: ListsStore.alice, type: "m.room.topic", content: #"{"topic":"Weekend trips\nand more"}"#, at: 1_700_000_001_000, stateKey: ""),
+            ])
+        try await store.syncRoomAccountData(tagged, type: "m.tag", content: #"{"tags":{"u.work":{"order":0.25},"m.favourite":{},"com.example.x":{}}}"#)
+        try await store.syncGlobalAccountData(
+            type: "m.push_rules", content: #"{"global":{"room":[{"rule_id":"!muted:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
+        try await store.remove(held, by: ListsStore.alice)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 7 && window.scheduler.state == .paused }
+        let items = list.displayed
+        let item = { (room: RoomId) in items.first { $0.id == room } }
+
+        // Act
+        window.model.setFilter(.space(space))
+        await window.run { list.header.title == "Club" && window.scheduler.state == .paused }
+        let scope = (list.header.title, list.header.topicText)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect([open, closed, bare].map { item($0)?.access } == [.open, .closed, .closed])
+        #expect([muted, open].map { item($0)?.alerts } == [.hidden, .shown])
+        #expect(item(tagged)?.userTags == [RowUserTag(name: TagName(wireValue: "u.work"), displayName: "work", order: 0.25)])
+        #expect(item(tagged)?.section == .favourites)
+        #expect(item(space)?.kind == .space && item(open)?.kind == .room)
+        #expect(item(held)?.standing == .held(.removed) && item(open)?.standing == .member)
+        #expect(scope == ("Club", "Weekend trips"))
+    }
+
+    /// A room in Favourites and Work is two rows: clicking its Work row opens it and keeps that row selected when the
+    /// window selects the room it opened and through the next list update; the Favourites copy is not selected.
+    @Test func selectingARoomsSecondCopyKeepsThatRow() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let both = Self.id("both"), plain = Self.id("plain")
+        try await store.joinAll([ListsRoom(room: both, name: "Both"), ListsRoom(room: plain, name: "Plain")])
+        try await store.syncRoomAccountData(both, type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.5},"u.work":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { Self.index(of: both, in: .userTag("work"), list) != nil && window.scheduler.state == .paused }
+        let workRow = try #require(Self.index(of: both, in: .userTag("work"), list))
+
+        // Act
+        list.table.selectRowIndexes(IndexSet(integer: workRow), byExtendingSelection: false)
+        list.select(both)
+        let afterOpen = Self.selectedRow(list)
+        try await store.sync([ListsMessage("$p", in: plain, body: "hello")])
+        await window.run { list.displayed.first { $0.id == plain }?.badge != RoomBadge.none && window.scheduler.state == .paused }
+        let afterUpdate = Self.selectedRow(list)
+        let opened = window.opened.map(\.room)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(afterOpen == .room(both, .userTag("work")))
+        #expect(afterUpdate == .room(both, .userTag("work")))
+        #expect(opened == [both])
+    }
+
+    /// A room selected from outside the list (⌘K, Go › Next Unread) that sits in a collapsed section shows its row at
+    /// once and the read row selected before leaves the collapsed section; under the Unread filter likewise.
+    @Test func selectionFromOutsideRelaysTheRowsOut() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta")
+        try await store.joinAll([ListsRoom(room: alpha, name: "Alpha"), ListsRoom(room: beta, name: "Beta")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+
+        // Act
+        list.select(alpha)
+        list.toggle(.rooms)
+        let collapsedBefore = Self.drawn(list)
+        list.select(beta)
+        let collapsedAfter = (Self.drawn(list), list.table.selectedRow)
+        list.toggle(.rooms)
+        list.setFilter(SidebarFilter(unread: true))
+        list.select(alpha)
+        let filtered = (Self.drawn(list), list.table.selectedRow)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(collapsedBefore == [alpha])
+        #expect(collapsedAfter == ([beta], 1))
+        #expect(filtered == ([alpha], 1))
+    }
+
+    /// The list follows its window's key state: the selected row takes the not-key pill when the window resigns key
+    /// and the key pill again when it becomes key.
+    @Test func selectedPillFollowsTheWindowsKeyState() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha")
+        try await store.join(alpha, name: "Alpha")
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
+        list.select(alpha)
+        let selected = { (list.table.rowView(atRow: list.table.selectedRow, makeIfNecessary: true) as? RoomListRowView)?.markRow }
+        let before = selected()
+
+        // Act
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window.window)
+        let resigned = selected()
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window.window)
+        let regained = selected()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(before == .selected)
+        #expect(resigned == .selectedInactive)
+        #expect(regained == .selected)
+    }
+
+    /// The pane's text is light in light and dark (the pane is aubergine in both): the status line draws `listMeta`
+    /// and a read row's name `listText` in the window's appearance; in all four appearances `listText`,
+    /// `listTextUnread` and `listMeta` are lighter than the pane and meet 2.6.12 against it, and `listSelectedText`
+    /// meets it against `listSelected`.
+    @Test func listPaneTextIsLightInBothModes() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.id("alpha"), name: "Alpha")
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
+        list.setDensity(.compact)
+
+        // Act
+        var drawn: [(DesignAppearance, status: UInt32?, name: UInt32?)] = []
+        for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
+            let appearance = try #require(NSAppearance(named: name))
+            window.window.appearance = appearance
+            list.showStatus(nil)
+            list.showStatus("Catching up…")
+            list.table.reloadData()
+            window.window.layoutIfNeeded()
+            let row = list.table.rowView(atRow: 1, makeIfNecessary: true) as? RoomListRowView
+            drawn.append((design, Self.hex(list.status.textColor, in: appearance), Self.hex(row?.nameColor, in: appearance)))
+        }
+        window.close()
+        await store.release()
+
+        // Assert
+        for (design, status, name) in drawn {
+            #expect(status == FabricColor.resolved(.listMeta, in: design).hex, "\(design)")
+            #expect(name == FabricColor.resolved(.listText, in: design).hex, "\(design)")
+        }
+        for design in DesignAppearance.allCases {
+            let pane = ContrastRules.baseColour(.pane, in: design)
+            for role in [ThemeColourRole.listText, .listTextUnread, .listMeta] {
+                #expect(FabricColor.resolved(role, in: design).over(pane).relativeLuminance > pane.relativeLuminance, "\(role) \(design)")
+                #expect(ContrastRules.meets(ContrastPair(.theme(role), base: .pane, .text, "list text"), in: design), "\(role) \(design)")
+            }
+            #expect(ContrastRules.meets(ContrastPair(.theme(.listSelectedText), on: [.theme(.listSelected)], base: .pane, .text, "selected"), in: design))
+        }
+    }
+
+    /// The DMs view lists the server notices room, which `m.direct` does not name, with the direct conversations, and
+    /// never a room that is neither.
+    @Test func dmsViewListsTheServerNoticesRoom() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let ava = Self.id("ava"), notices = Self.id("notices"), plain = Self.id("plain")
+        try await store.joinAll([ListsRoom(room: ava, name: "Ava", members: [ListsStore.alice]), ListsRoom(room: notices, name: "Notices"), ListsRoom(room: plain, name: "Plain")])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!ava:example.org"]}"#)
+        try await store.syncRoomAccountData(notices, type: "m.tag", content: #"{"tags":{"m.server_notice":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+
+        // Act
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && Self.drawn(list).contains(ava) && window.scheduler.state == .paused }
+        let shown = Set(Self.drawn(list))
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(shown == [ava, notices])
+    }
+
+    /// With more rooms than the first page holds, the rows the sidebar shows past the page's end are listed without
+    /// growing it (it stops growing at `PageLimit.maximum`): a Low Priority room's user tag section and the Filter
+    /// menu's tag, the unread server notices room leading Direct Messages and the Low Priority section (collapsed,
+    /// keeping its unread row; expanded, every room). An unread room of Rooms that sorts after the page (joined last, so
+    /// its room integer is the highest) is read only while the Unread filter is on, which the list passes to its model,
+    /// and then without growing the page; the filter lists the unread rooms.
+    @Test func sectionsAndFiltersReachRoomsPastTheFirstPage() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let plain = (0...RoomListModel.pageRows).map { Self.id("plain\($0)") }
+        let archive = Self.id("archive"), notices = Self.id("notices"), later = Self.id("later"), quiet = Self.id("quiet"), stale = Self.id("stale")
+        try await store.joinAll(
+            plain.enumerated().map { ListsRoom(room: $1, name: "Plain \($0)") }
+                + [ListsRoom(room: archive, name: "Archive"), ListsRoom(room: notices, name: "Notices"), ListsRoom(room: later, name: "Later")]
+                + [ListsRoom(room: quiet, name: "Quiet"), ListsRoom(room: stale, name: "Stale")])
+        try await store.syncRoomAccountData(archive, type: "m.tag", content: #"{"tags":{"u.archive":{},"m.lowpriority":{}}}"#)
+        try await store.syncRoomAccountData(notices, type: "m.tag", content: #"{"tags":{"m.server_notice":{}}}"#)
+        for room in [later, quiet] {
+            try await store.syncRoomAccountData(room, type: "m.tag", content: #"{"tags":{"m.lowpriority":{}}}"#)
+        }
+        for room in [notices, later, stale] {
+            try await store.syncRoomAccountData(room, type: "m.marked_unread", content: #"{"unread":true}"#)
+        }
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { Self.drawn(list).contains(plain[0]) && window.scheduler.state == .paused }
+        let listedPlain = { plain.filter { room in list.displayed.contains { $0.id == room } }.count }
+        let firstPage = listedPlain()
+        let staleBefore = list.displayed.contains { $0.id == stale }
+        let archiveRow = Self.index(of: archive, in: .userTag("archive"), list)
+        let directMessages = list.rows.drop { $0.id != .header(.directMessages) }.dropFirst().first?.item?.id
+        let tags = list.filterMenu().items.last?.submenu?.items.map(\.title)
+        let section = { list.rows.drop { $0.id != .header(.lowPriority) }.dropFirst().compactMap { $0.item?.id } }
+        let collapsed = section()
+
+        // Act
+        list.toggle(.lowPriority)
+        let expanded = section()
+        list.toggle(.lowPriority)
+        let applied = window.model.statistics.applications
+        window.model.setUnreadRows(true)
+        await window.run { window.model.statistics.applications > applied && window.scheduler.state == .paused }
+        let staleRead = (Self.index(of: stale, in: .rooms, list) != nil, listedPlain())
+        window.model.setUnreadRows(false)
+        list.setFilter(SidebarFilter(unread: true))
+        let passed = window.model.unreadRows
+        await window.run { Self.drawn(list).contains(stale) && window.scheduler.state == .paused }
+        let unread = Self.drawn(list)
+        list.setFilter(SidebarFilter())
+        let cleared = window.model.unreadRows
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(firstPage == RoomListModel.pageRows)
+        #expect(!staleBefore)
+        #expect(archiveRow != nil)
+        #expect(directMessages == notices)
+        #expect(tags == ["archive"])
+        #expect(collapsed == [later])
+        #expect(Set(expanded) == [archive, later, quiet])
+        #expect(staleRead == (true, RoomListModel.pageRows))
+        #expect(passed && !cleared)
+        #expect(Set(unread) == [notices, later, stale])
+    }
+
+    /// An invitation's row reads its stripped state (C34): the join rule there picks the glyph (`invite` gives `lock`,
+    /// `public` gives `number`, a rule left out gives `number`), and the inviter's display name there names the
+    /// preview ("Bob Stone invited you").
+    @Test func invitationRowsReadTheirStrippedState() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let closed = Self.id("closed"), open = Self.id("open"), silent = Self.id("silent")
+        let rule = { (rule: String) in #"{"type":"m.room.join_rules","state_key":"","sender":"@bob:example.org","content":{"join_rule":"\#(rule)"}}"# }
+        let bob = #"{"type":"m.room.member","state_key":"@bob:example.org","sender":"@bob:example.org","content":{"membership":"join","displayname":"Bob Stone"}}"#
+        try await store.invite(closed, stripped: [rule("invite"), bob])
+        try await store.invite(open, stripped: [rule("public")])
+        try await store.invite(silent, stripped: [])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 3 && window.scheduler.state == .paused }
+
+        // Act
+        let items = [closed, open, silent].map { room in list.displayed.first { $0.id == room } }
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(items.map { $0?.access } == [.closed, .open, .open])
+        #expect(items.first??.preview == .invitation(from: UserText("Bob Stone")))
+        #expect(items.last??.preview == .invitation(from: UserText("@bob:example.org")))
+    }
+
+    /// A space scope read from the store gives each direct subspace a section after Rooms, in the space's child
+    /// order, holding the subspace's joined rooms and those of its own subspaces; a room two subspaces list shows in
+    /// both; Rooms holds the space's own children; the header shows the space menu's chevron.
+    @Test func spaceScopeListsSubspaceSectionsFromTheStore() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let club = Self.id("club"), research = Self.id("research"), studio = Self.id("studio"), deep = Self.id("deep")
+        let own = Self.id("own"), interviews = Self.id("interviews"), prototypes = Self.id("prototypes"), shared = Self.id("shared")
+        try await store.joinAll(
+            [own, interviews, prototypes, shared].map { ListsRoom(room: $0, name: Self.name(of: $0)) } + [
+                ListsRoom(room: club, name: "Club", kind: .space, children: [own, research, studio]),
+                ListsRoom(room: research, name: "Research", kind: .space, children: [interviews, deep, shared]),
+                ListsRoom(room: deep, name: "Deep", kind: .space, children: [prototypes]),
+                ListsRoom(room: studio, name: "Studio", kind: .space, children: [shared]),
+            ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 8 && window.scheduler.state == .paused }
+        let homeHasChevron = list.header.chevronShown
+
+        // Act
+        window.model.setFilter(.space(club))
+        await window.run { list.header.title == "Club" && list.displayed.count == 7 && window.scheduler.state == .paused }
+        var sections: [(String, Set<RoomId>)] = []
+        for row in list.rows {
+            switch row {
+            case .header(let header): sections.append((header.section.title, []))
+            case .room(let item, _): sections[sections.count - 1].1.insert(item.id)
+            }
+        }
+        let chevron = list.header.chevronShown
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(sections.map(\.0) == ["Rooms", "Research", "Studio"])
+        #expect(sections.map(\.1) == [[own], [interviews, prototypes, shared], [shared]])
+        #expect(!homeHasChevron && chevron)
+    }
+
+    /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
+    /// the account, Alice and Bob; a named room counts none.
+    @Test func unnamedRoomCountsTheOtherMembersItsTitleLists() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let group = Self.id("group"), named = Self.id("named")
+        try await store.joinAll([
+            ListsRoom(room: group, name: "", members: [ListsStore.alice, ListsStore.bob]), ListsRoom(room: named, name: "Named", members: [ListsStore.alice]),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+
+        // Act
+        let counts = [group, named].map { room in list.displayed.first { $0.id == room }?.otherMembers }
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(counts == [2, nil])
+    }
+
+    /// The table's height delegate is a lookup: over every row the table asks for, each row kind's height is computed
+    /// once, and the rows take C33's and C34's heights.
+    @Test func heightOfRowIsALookupThroughTheTable() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<20).map { Self.id("room\($0)") }
+        try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+
+        // Act
+        list.table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<list.rows.count))
+        list.table.reloadData()
+        let heights = (list.table.rect(ofRow: 0).height, list.table.rect(ofRow: 1).height)
+        let lookups = list.statistics.heightLookups
+        let computed = list.heights.computed
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(lookups >= list.rows.count * 2)
+        #expect(computed == 2)
+        #expect(heights == (28, 64))
+    }
+
+    /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows; clicking it
+    /// scrolls that row into view and the capsule goes.
+    @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<20).map { Self.id("busy\($0)") }
+        let mention = Self.id("mention")
+        try await store.joinAll((rooms + [mention]).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
+        try await store.sync(
+            rooms.enumerated().map { ListsMessage("$b\($0)", in: $1, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
+                ListsMessage(
+                    "$mention", in: mention, from: ListsStore.alice, type: "m.room.message",
+                    content: #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#, at: 1_700_000_100_000)
+            ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.last?.id == mention && list.displayed.last.map { if case .highlight = $0.badge { true } else { false } } == true && window.scheduler.state == .paused }
+        let mentionRow = try #require(list.row(of: mention))
+        let before = (list.mentionsCapsule.isHidden, list.mentionsCapsule.direction)
+
+        // Act
+        list.mentionsCapsule.button.performClick(nil)
+        window.window.layoutIfNeeded()
+        let visible = list.table.rows(in: list.table.visibleRect)
+        let after = list.mentionsCapsule.isHidden
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(before.0 == false && before.1 == .below)
+        #expect(NSLocationInRange(mentionRow, visible))
+        #expect(after)
+    }
+
+    /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
+    /// its new height: Rooms' header grows from 28 to 34 pt though its view was not loaded.
+    @Test func scrolledOffHeaderTakesItsNewHeight() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<40).map { Self.id("room\($0)") }
+        try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let clip = try #require(list.table.enclosingScrollView?.contentView)
+        clip.scroll(to: NSPoint(x: 0, y: list.table.bounds.height - clip.bounds.height))
+        window.window.layoutIfNeeded()
+        let unloaded = list.table.rowView(atRow: 0, makeIfNecessary: false) == nil
+        let firstHeight = list.table.rect(ofRow: 0).height
+
+        // Act
+        try await store.syncRoomAccountData(rooms[39], type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        await window.run { list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        let roomsHeader = try #require(list.rows.firstIndex { $0.id == .header(.rooms) })
+        let grown = list.table.rect(ofRow: roomsHeader).height
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(unloaded)
+        #expect(firstHeight == 28)
+        #expect(grown == 34)
+    }
+
+    /// `color` as `0xRRGGBB` in `appearance`.
+    static func hex(_ color: NSColor?, in appearance: NSAppearance) -> UInt32? {
+        var value: UInt32?
+        appearance.performAsCurrentDrawingAppearance {
+            guard let rgb = color?.usingColorSpace(.sRGB) else {
+                return
+            }
+            value = SRGBValue(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent).hex
+        }
+        return value
+    }
+}
+
+extension ListsStore {
+    /// Stores the global account-data event `type` with `content` (a JSON object) in a live sync commit through the
+    /// sync pipeline's own writer (`GlobalAccountData`).
+    @concurrent
+    func syncGlobalAccountData(type: String, content: String) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        _ = try await writer.write(origin, context: context) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: TraceID.random(), in: &txn)
+        }
+    }
+
+    /// Applies the `rooms.leave` delta of `room` whose state holds the account's `leave` sent by `sender` over its
+    /// join: a removal, which DC holds in the list (DC 10.5).
+    @concurrent
+    func remove(_ room: RoomId, by sender: UserId) async throws {
+        let json = #"""
+            {"event_id":"$removed","type":"m.room.member","state_key":"@me:example.org","sender":"\#(sender.rawValue)","origin_server_ts":1700000002000,"content":{"membership":"leave"},"unsigned":{"prev_content":{"membership":"join"}}}
+            """#
+        let delta = RoomDelta(
+            room: room, section: .leave, state: .after(StateBlock(events: [try Self.event(json, in: room)]), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [], accountData: [],
+            hints: .none)
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+}
