@@ -658,40 +658,33 @@ struct ProfileCardCompositionTests {
     }
 
     /// The person's photo, which their member event names, is asked of the media repository for the profile card (from a
-    /// click) and for the person page in the profile panel (from a link), each in a window of its own, so each shows it in
-    /// place of the default avatar.
+    /// click) and for the person page in the profile panel (from a link), so each shows it in place of the default avatar;
+    /// a person without one is asked for nothing.
     @Test func cardAndPersonPageAskForThePersonsPhoto() async throws {
         // Arrange
-        let launch = {
-            try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
-                try await scene.name(
-                    AppScene.alice, "Alice Liddell", avatar: "mxc://fabric.test/alice-face", in: try RoomId("!room0:fabric.test"), of: account.key)
-            }
+        let photo = try MxcUri("mxc://fabric.test/alice-face")
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", avatar: photo.rawValue, in: try RoomId("!room0:fabric.test"), of: account.key)
         }
-        // The timeline's rows ask for her avatar's thumbnail; the card and the page ask for the photo itself.
-        let asked = { (open: OpenWindow) in open.scene.transport.paths.contains { $0.contains("/media/download/fabric.test/alice-face") } }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
 
         // Act
-        let card = try await launch()
-        try await card.showRoomWithRows(card.rooms[0])
-        let beforeCard = asked(card)
-        card.window.showProfile(AppScene.alice, of: card.account.key, click: CGPoint(x: 200, y: 300))
-        await card.scene.settle { asked(card) }
-        let byCard = asked(card)
-        await card.close()
-        let page = try await launch()
-        try await page.showRoomWithRows(page.rooms[0])
-        let beforePage = asked(page)
-        page.window.showProfile(AppScene.alice, of: page.account.key, click: nil)
-        await page.scene.settle { asked(page) }
-        let byPage = (asked(page), page.window.details.form)
-        await page.close()
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let byCard = window.statistics.profilePhotos
+        window.closeProfileCard()
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel != nil && window.statistics.profilePhotos.count == 2 }
+        let byPage = window.statistics.profilePhotos
+        window.showProfile(AppScene.me, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card?.content.userID == AppScene.me.rawValue }
+        let byOwnCard = window.statistics.profilePhotos
+        await open.close()
 
         // Assert
-        #expect(!beforeCard)
-        #expect(byCard)
-        #expect(!beforePage)
-        #expect(byPage.0)
-        #expect(byPage.1 == .panel)
+        #expect(byCard == [photo])
+        #expect(byPage == [photo, photo])
+        #expect(byOwnCard == [photo, photo])
     }
 }

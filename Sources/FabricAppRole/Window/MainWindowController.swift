@@ -761,6 +761,9 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var quickLookSeries: [QuickLookSeries] = []
     /// The people whose profile card a click opened, in order.
     package var profileCards: [UserId] = []
+    /// The people's photos the profile card and the person page in the profile panel asked the media repository for,
+    /// in order.
+    package var profilePhotos: [MxcUri] = []
     /// Originals fetched into a local file for a viewer.
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.

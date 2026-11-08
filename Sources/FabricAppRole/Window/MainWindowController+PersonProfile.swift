@@ -64,6 +64,7 @@ extension MainWindowController {
             }
             panel.show(self.personPanelContent(of: user, name: name, in: session))
             if let photo {
+                self.statistics.profilePhotos.append(photo)
                 self.requestProfilePhoto(photo, in: session)
             }
         }
@@ -168,6 +169,7 @@ extension MainWindowController {
     /// Shows the person's photo `uri` on `card` once it is decoded at the card's photo size, from the account's media
     /// repository as every avatar is (MEDIA-05); the default avatar shows until then.
     private func showCardPhoto(_ uri: MxcUri, on card: ProfileCardController, in session: AccountSession) {
+        statistics.profilePhotos.append(uri)
         if let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
             card.show(photo: image)
             return
