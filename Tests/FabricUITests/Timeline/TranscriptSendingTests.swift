@@ -1,0 +1,378 @@
+import AppKit
+import FabricAPI
+import FabricCore
+import FabricProtocol
+import FabricRichText
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTextLayout
+import FabricUI
+import FabricWork
+import Foundation
+import Observation
+import Synchronization
+import Testing
+
+@testable import FabricPresentation
+
+/// An unsent message's row as DESIGN 3.12 draws it: the pending look after 2 s, the failure line's inline fix, ellipsis
+/// and glyph with the fix menu, the label VoiceOver reads, and the upload bar on the media frame; the gap row's four
+/// states; the jump pills that point up (C62); and the day dividers' reader of the system's day (C45).
+@MainActor
+struct TranscriptSendingTests {
+    /// The account.
+    static let me = try! UserId("@me:fabric.test")
+    /// The locale the words are checked in.
+    static let locale = Locale(identifier: "en_US")
+
+    /// A pending message keeps its row as it is for 2 s, then its text takes `metaText`, which keeps 4.5:1 on the card
+    /// in light and dark (text at 60 percent would not); a failed one keeps `bodyText`.
+    @Test func pendingRowKeepsTextContrast() throws {
+        // Arrange
+        let early = try Self.echo("t1", phase: .sending, pendingLook: .notYet)
+        let late = try Self.echo("t2", phase: .sending, pendingLook: .shown)
+        let failed = try Self.echo("t3", phase: .failed(.noAnswer), pendingLook: .notYet)
+        let pending = ContrastPair(.fixed(.metaText), base: .card, .text, "a pending message's text")
+
+        // Act
+        let roles = [early, late, failed].map { Self.rowView(showing: $0).textView.textRole }
+        let ratios = [DesignAppearance.light, .dark].map { ContrastRules.ratio(of: pending, in: $0) }
+
+        // Assert
+        #expect(roles == [.bodyText, .metaText, .bodyText])
+        #expect(ratios.allSatisfy { $0 >= 4.5 })
+    }
+
+    /// Each blocked or failed row of 3.12.2 offers its inline fix and its menu: Try Again where the phase lists it
+    /// (first Learn More only with an `http(s)` page, Contact Administrator… only with a `mailto:` contact), Send as File
+    /// for a too-long text, nothing inline where there is no fix; then Delete Message and Copy as the table lists them.
+    @Test func inlineFixFollowsTheTable() throws {
+        // Arrange
+        let page = UserLimit(info: LimitInfo(text: "https://example.org/limits"), upgrade: .raisable)
+        let ftp = UserLimit(info: LimitInfo(text: "ftp://example.org/limits"), upgrade: .hard)
+        let mail = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: nil)
+        let plain = ResourceLimit(adminContact: UserText("call Sam"), message: nil)
+        let phases: [OutgoingPhase] = [
+            .failed(.noAnswer), .failed(.rejected(try ErrorCode("M_FORBIDDEN"))), .failed(.userLimited(page)), .failed(.userLimited(ftp)),
+            .failed(.resourceLimited(mail)), .failed(.resourceLimited(plain)), .failed(.encryptionUnsupported(algorithm: "m.megolm.v2")),
+            .failed(.notJoined), .failed(.attachmentUnreadable), .blocked(.contentTooLarge(bytes: 70_000)), .blocked(.trustPolicy),
+        ]
+
+        // Act
+        let fixes = try phases.enumerated().map { index, phase in try #require(SendingFixes(try Self.echoItem("f\(index)", phase: phase), server: "example.org")) }
+
+        // Assert
+        #expect(fixes.map(\.inline) == [.tryAgain, .tryAgain, .tryAgain, .tryAgain, .tryAgain, .tryAgain, nil, nil, .tryAgain, .sendAsFile, nil])
+        #expect(
+            fixes.map(\.actions) == [
+                [.tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy], [.learnMore, .tryAgain, .deleteUnsent, .copy],
+                [.tryAgain, .deleteUnsent, .copy], [.contactAdministrator, .tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy],
+                [.deleteUnsent, .copy], [.deleteUnsent, .copy], [.tryAgain, .deleteUnsent], [.sendAsFile, .deleteUnsent, .copy], [.deleteUnsent],
+            ])
+        #expect(fixes[0].reasons == ["Your server didn't respond, so this message wasn't sent."])
+        #expect(fixes[2].reasons.map(Self.withoutIsolates) == ["You've reached a limit on your account at example.org.", "Your server says this limit can be raised."])
+        #expect(fixes[5].reasons.map(Self.withoutIsolates) == ["example.org has reached a usage limit.", "Administrator: call Sam"])
+        #expect(SendingFixes(try Self.echoItem("sent", phase: .sent(try EventId("$sent"))), server: "example.org") == nil)
+        #expect(SendingFixes(try Self.echoItem("queued", phase: .queued), server: "example.org") == nil)
+    }
+
+    /// The failure glyph sits centred in the 36 pt avatar column on the failure line's centre, under a run's first row's
+    /// avatar and in a continuation's empty gutter alike; the inline fix follows the words 8 pt after them and the
+    /// ellipsis button 8 pt after the fix.
+    @Test func failureGlyphSitsInTheAvatarColumn() throws {
+        // Arrange
+        var first = try Self.echo("g1", phase: .failed(.noAnswer), pendingLook: .notYet)
+        first.placement = RowPlacement(run: .first, statusLine: .none, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor"))))
+        var continuation = first
+        continuation.placement.run = .continuation
+        let context = Self.context()
+
+        // Act
+        let drawings = [first, continuation].map { row in
+            TimelineRowLines.drawing(for: row, width: 900, height: TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: 600), context: context, reveal: .resting)
+        }
+
+        // Assert
+        for drawing in drawings {
+            let controls = try #require(drawing.failure)
+            let words = try #require(drawing.lines.first { $0.style == .failure })
+            let fix = try #require(controls.fix)
+            #expect(controls.glyph.midX == TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide / 2)
+            #expect(abs(controls.glyph.midY - words.frame.midY) <= 1)
+            #expect(fix.title == "Try Again" && fix.frame.minX == words.frame.maxX + 8)
+            #expect(controls.more.minX == fix.frame.maxX + 8 && controls.more.width == 18)
+        }
+        #expect(drawings[0].avatar != nil && drawings[1].avatar == nil)
+    }
+
+    /// A send the server never answered shows "Not delivered" with the inline Try Again and the ellipsis "Options"; its
+    /// fix menu (the ellipsis, the glyph and the context menu) opens with the reason, disabled, then Try Again, Delete
+    /// Message and Copy; Try Again and the menu's items reach the timeline with the row, as its VoiceOver actions do.
+    @Test func gaveUpSendShowsNotDeliveredWithTryAgain() throws {
+        // Arrange
+        let row = try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet)
+        let handler = SendingRowHandler()
+        let view = Self.rowView(showing: row, handler: handler)
+
+        // Act
+        let words = view.drawnLines.first { $0.style == .failure }?.text
+        let fix = view.inlineFixButton
+        fix?.performClick(nil)
+        let menu = try #require(view.fixMenu)
+        let deleteItem = try #require(menu.items.firstIndex { $0.title == "Delete Message" })
+        menu.performActionForItem(at: deleteItem)
+        let custom = view.accessibilityCustomActions()?.map(\.name)
+
+        // Assert
+        #expect(words == "Not delivered")
+        #expect(fix?.title == "Try Again")
+        #expect(view.fixOptionsButton?.accessibilityLabel() == "Options")
+        #expect(view.fixOptionsButton?.accessibilityHelp() == "Shows ways to fix this message")
+        #expect(menu.items.map(\.title) == ["Your server didn't respond, so this message wasn't sent.", "", "Try Again", "Delete Message", "Copy"])
+        #expect(menu.items.first?.isEnabled == false)
+        #expect(handler.performed == [.tryAgain, .deleteUnsent])
+        #expect(handler.items.allSatisfy { $0 == row.id })
+        #expect(custom == ["Try Again", "Delete Message", "Copy"])
+    }
+
+    /// VoiceOver hears an echo's state at the end of its label: nothing in its first 2 s, "sending" after them, the
+    /// waiting reason, the suspension's sentence, "not delivered" with the reason sentence, or "not sent" with it.
+    @Test func echoLabelEndsWithItsState() throws {
+        // Arrange
+        let rows = [
+            try Self.echo("l1", phase: .sending, pendingLook: .notYet), try Self.echo("l2", phase: .sending, pendingLook: .shown),
+            try Self.echo("l3", phase: .waiting(.keyShares), pendingLook: .shown), try Self.echo("l4", phase: .sending, queue: .parked(.accountRestricted)),
+            try Self.echo("l5", phase: .failed(.noAnswer)), try Self.echo("l6", phase: .failed(.notJoined)),
+        ]
+
+        // Act
+        let labels = rows.map { Self.withoutIsolates(TimelineRowDescription(item: $0, context: Self.context()).label) }
+
+        // Assert
+        #expect(
+            labels == [
+                "Noor, 9:00 AM, Hi", "Noor, 9:00 AM, Hi, sending", "Noor, 9:00 AM, Hi, Waiting for encryption keys",
+                "Noor, 9:00 AM, Hi, Your account is suspended. This message will be sent when fabric.test lifts the suspension.",
+                "Noor, 9:00 AM, Hi, not delivered, Your server didn't respond, so this message wasn't sent.",
+                "Noor, 9:00 AM, Hi, not sent, You're no longer in this conversation, so this message can't be sent.",
+            ])
+    }
+
+    /// A photo uploading while a later text message holds the status line still shows its share: the 3 pt `accent` bar
+    /// runs along the bottom of the photo's frame (fitted to 360 x 270 pt from its declared 1600 x 1200), as wide as 40
+    /// percent of the frame inside its corners; the row is as tall as the placed photo's will be, and the bar goes once
+    /// the upload ends. A file's echo is its card naming the file, with the bar along the card's bottom and no text row.
+    @Test func uploadBarSitsOnTheMediaFrameOfAnyUploadingEcho() throws {
+        // Arrange
+        let size = DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))
+        let uploading = try Self.echo("photo", phase: .uploading(done: 40, total: 100), media: .visual(size))
+        let sent = try Self.echo("photo", phase: .sent(try EventId("$photo")), media: .visual(size))
+        let plain = try Self.echo("plain", phase: .uploading(done: 40, total: 100))
+        let file = try Self.echo("file", phase: .uploading(done: 40, total: 100), media: .file)
+
+        // Act
+        let height = TimelineRowMetrics.height(of: uploading, textHeight: 18, textWidth: 600)
+        let drawing = TimelineRowLines.drawing(for: uploading, width: 900, height: height, context: Self.context(), reveal: .resting)
+        let afterwards = TimelineRowLines.drawing(for: sent, width: 900, height: height, context: Self.context(), reveal: .resting)
+        let frame = try #require(drawing.marks.first { Self.fill($0) == .tileFill && $0.frame.height > 100 }?.frame)
+        let bar = try #require(drawing.marks.first { Self.fill($0) == .accent }?.frame)
+        let fileHeight = TimelineRowMetrics.height(of: file, textHeight: 18, textWidth: 600)
+        let card = TimelineRowLines.drawing(for: file, width: 900, height: fileHeight, context: Self.context(), reveal: .resting)
+
+        // Assert
+        #expect(uploading.placement.statusLine == .none)
+        #expect(frame.size == CGSize(width: 360, height: 270))
+        #expect(height == TimelineRowMetrics.height(of: plain, textHeight: 18, textWidth: 600) + TimelineRowMetrics.mediaAbove + 270)
+        #expect(bar.height == 3 && bar.maxY == frame.maxY && bar.minX == frame.minX + 8)
+        #expect(abs(bar.width - (frame.width - 16) * 0.4) < 0.01)
+        #expect(!afterwards.marks.contains { Self.fill($0) == .accent })
+        #expect(card.lines.contains { $0.style == .fileTitle && $0.text == "Hi" })
+        #expect(card.marks.first { Self.fill($0) == .accent && $0.frame.height == 3 }?.frame.maxY == fileHeight - TimelineRowMetrics.runBottom)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        #expect(layout.textRow(for: file, width: try LayoutWidth(points: 600)) == nil)
+        #expect(layout.textRow(for: uploading, width: try LayoutWidth(points: 600)) != nil)
+    }
+
+    /// The gap row's four states: ready offers "Load missing messages" as a button; loading spins its spinner beside
+    /// "Loading messages…" and offers nothing; offline says so without a button or spinner; failed offers to try again.
+    @Test func gapRowShowsItsFourStates() throws {
+        // Arrange
+        let gap = HistoryGap.room(try GapID(7))
+        let row = TimelineItem(id: .item(.gap(try GapID(7))), content: .gap(GapItem(gap: gap, fill: .idle)))
+        let contexts = [
+            TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Self.locale),
+            TimelineRowContext(backward: .idle, gaps: [gap: .loading(gap)], freshness: .live, names: NoMentionNames(), locale: Self.locale),
+            TimelineRowContext(backward: .idle, freshness: .offline, names: NoMentionNames(), locale: Self.locale),
+            TimelineRowContext(backward: .idle, gaps: [gap: .failing(gap, .connectivity)], freshness: .live, names: NoMentionNames(), locale: Self.locale),
+        ]
+
+        // Act
+        let views = contexts.map { Self.rowView(showing: row, context: $0) }
+        let shown = views.map { view in (button: view.gapButtonTitle, line: view.drawnLines.first { $0.style == .summary }?.text, spins: view.gapSpinnerSpins) }
+
+        // Assert
+        #expect(shown[0].button == "Load missing messages" && shown[0].line == nil && !shown[0].spins)
+        #expect(shown[1].button == nil && shown[1].line == "Loading messages…" && shown[1].spins)
+        #expect(shown[2].button == nil && shown[2].line == "Offline" && !shown[2].spins)
+        #expect(shown[3].button == "Couldn't load messages. Try again" && shown[3].line == nil && !shown[3].spins)
+    }
+
+    /// While the New line is above the visible rows, the unread pill counts the messages after it, and it goes for good
+    /// once the New line was visible; the mentions pill holds the highlighted messages after the New line above the
+    /// visible rows that were never visible, nearest last, and drops each one seen or jumped to.
+    @Test func upPillsFollowTheNewLineAndUnseenMentions() throws {
+        // Arrange
+        let alice = try UserId("@alice:fabric.test")
+        var rows = [try Self.message("$0", from: alice), TimelineItem(id: .readMarker, content: .readMarker)]
+        for index in 1...30 {
+            rows.append(try Self.message("$\(index)", from: index % 10 == 0 ? Self.me : alice, highlighted: [3, 7, 25].contains(index)))
+        }
+        var tracker = JumpPillTracker()
+
+        // Act
+        let atTheEnd = tracker.update(rows: rows, visible: 22..<32)
+        let afterJump = { () -> AbovePills in
+            tracker.see(atTheEnd.mentions.last ?? .readMarker)
+            return tracker.update(rows: rows, visible: 22..<32)
+        }()
+        let pastTheSeven = tracker.update(rows: rows, visible: 6..<16)
+        let atTheNewLine = tracker.update(rows: rows, visible: 0..<10)
+        let backDown = tracker.update(rows: rows, visible: 22..<32)
+
+        // Assert
+        #expect(atTheEnd.unread == 27)
+        #expect(atTheEnd.mentions == [.item(.event(try EventId("$3"))), .item(.event(try EventId("$7")))])
+        #expect(afterJump.mentions == [.item(.event(try EventId("$3")))])
+        let three = TimelineRowID.item(.event(try EventId("$3")))
+        #expect(pastTheSeven.unread == 27)
+        #expect(pastTheSeven.mentions == [three])
+        #expect(atTheNewLine.unread == nil && atTheNewLine.mentions.isEmpty)
+        #expect(backDown == .none)
+    }
+
+    /// The window's day reader reads its clock's day in its calendar, and when the system says the day changed
+    /// (`NSCalendarDayChanged`) it reads it again and tells its observers, so the timeline asks for a frame: the 8th
+    /// before midnight, the 9th after it, with the observer told.
+    @Test func dayReaderMovesAtTheSystemsDayChange() throws {
+        // Arrange
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        let clock = MovingEchoClock(ServerInstant(milliseconds: 1_794_182_340_000))
+        let center = NotificationCenter()
+        let reader = ClockTranscriptDay(clock: clock, calendar: calendar, center: center, delivery: .duringPost)
+        let changed = Mutex(false)
+
+        // Act
+        let evening = withObservationTracking {
+            reader.today()
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        clock.instant = ServerInstant(milliseconds: 1_794_182_460_000)
+        center.post(name: .NSCalendarDayChanged, object: nil)
+        let toldAtTheChange = changed.withLock { $0 }
+        let nextDay = reader.today()
+
+        // Assert
+        #expect(evening == .known(try DayStamp(year: 2026, month: 11, day: 8)))
+        #expect(toldAtTheChange)
+        #expect(nextDay == .known(try DayStamp(year: 2026, month: 11, day: 9)))
+    }
+
+    /// A row view showing `item` at 900 x its height, sending to `handler`.
+    static func rowView(showing item: TimelineItem, context: TimelineRowContext = context(), handler: any TimelineRowHandling = SendingRowHandler()) -> TimelineRowView {
+        let height = TimelineRowMetrics.height(of: item, textHeight: 18, textWidth: TimelineRowMetrics.textWidth(inTableOf: 900))
+        let view = TimelineRowView(frame: NSRect(x: 0, y: 0, width: 900, height: height))
+        view.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 18, image: nil, context: context, handler: handler))
+        view.layoutSubtreeIfNeeded()
+        view.layout()
+        return view
+    }
+
+    /// An own echo row of transaction `id`, starting a run with the account named Noor, stamped at 9:00 AM.
+    static func echo(
+        _ id: String, phase: OutgoingPhase, queue: OutgoingQueueState = .waiting, pendingLook: PendingLook = .notYet, media: EchoMedia? = nil
+    ) throws -> TimelineItem {
+        var item = try echoItem(id, phase: phase, queue: queue)
+        item.pendingLook = pendingLook
+        item.media = media
+        item.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
+        var row = TimelineItem(id: .item(.outgoing(item.transaction)), content: .outgoing(item))
+        row.placement = RowPlacement(run: .first, statusLine: .none, ownSender: OwnSender(user: me, label: .named(UserText("Noor"))))
+        return row
+    }
+
+    /// An own text echo of transaction `id` in `phase`.
+    static func echoItem(_ id: String, phase: OutgoingPhase, queue: OutgoingQueueState = .waiting) throws -> OutgoingEchoItem {
+        OutgoingEchoItem(transaction: try TransactionId(id), kind: .message, body: UserText("Hi"), phase: phase, queue: queue)
+    }
+
+    /// A text message of `event` from `sender`, highlighted for the account when `highlighted`.
+    static func message(_ event: String, from sender: UserId, highlighted: Bool = false) throws -> TimelineItem {
+        let header = EventHeader(
+            event: try EventId(event), sender: sender, senderLabel: .named(UserText("Alice")), authorship: sender == me ? .own : .others,
+            timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM", edit: .unedited, reactions: [], thread: .none, authenticity: .notEncrypted)
+        let mentions = MentionsOfYou(pills: .none, highlight: highlighted ? .highlighted : .notHighlighted)
+        let item = MessageItem(
+            header: header, style: .text, document: RichContent.document(plainBody: "text"), mentions: DocumentMentions(users: [], room: .absent), reply: .none,
+            mentionsOfYou: mentions)
+        return TimelineItem(id: .item(.event(header.event)), content: .message(item))
+    }
+
+    /// A row context in en_US.
+    static func context() -> TimelineRowContext {
+        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale)
+    }
+
+    /// The fill role of a mark that fills a rectangle.
+    static func fill(_ mark: RowMark) -> ColourRole? {
+        if case .rounded(_, let fill?, _) = mark.shape { fill } else { nil }
+    }
+
+    /// `text` without the bidirectional isolates the strings put around names.
+    static func withoutIsolates(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+}
+
+/// A row handler that records what the row asked for.
+final class SendingRowHandler: TimelineRowHandling {
+    /// The actions performed, in order.
+    private(set) var performed: [TimelineRowAction] = []
+    /// The rows they were performed on.
+    private(set) var items: [TimelineRowID] = []
+
+    /// Records `action` on `item`.
+    func perform(_ action: TimelineRowAction, on item: TimelineItem) {
+        performed.append(action)
+        items.append(item.id)
+    }
+
+    /// Opens nothing.
+    func open(_ target: RegionTarget) {}
+
+    /// Ignores focus.
+    func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
+}
+
+/// A wall clock the test moves.
+final class MovingEchoClock: EchoClock, @unchecked Sendable {
+    /// The instant it reads.
+    var instant: ServerInstant
+
+    /// A clock reading `instant`.
+    init(_ instant: ServerInstant) {
+        self.instant = instant
+    }
+
+    /// The instant.
+    func now() -> ServerInstant {
+        instant
+    }
+
+    /// Never woken in these tests: ends at once.
+    func sleep(until instant: ServerInstant) async throws {
+        throw CancellationError()
+    }
+}

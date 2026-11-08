@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricRichText
 import FabricTextLayout
 import FabricUI
@@ -18,20 +19,26 @@ struct TextDecorationStyleTests {
         return result
     }
 
-    /// A pill is painted behind its text in a translucent tint, a colour neither a link's text nor the label's.
-    @Test func pillDrawsBehindTextInATintThatLinksDoNotGet() {
+    /// A pill is painted behind its text in the mention fill, a colour neither a link's text nor the label's; a pill
+    /// naming the account's user on another person's message takes the amber fill instead (DESIGN C41).
+    @Test func pillDrawsBehindTextInAMentionFillThatLinksDoNotGet() throws {
         // Arrange
-        let pill = DecorationKind.pill(.roomNotification)
+        let me = try UserId("@me:fabric.test")
+        let other = DecorationKind.pill(.user(try UserId("@alice:fabric.test")))
+        let own = DecorationKind.pill(.user(me))
 
         // Act
-        let behind = TextDecorationStyle.isBehindText(pill)
-        let fill = Self.components(TextDecorationStyle.color(of: pill))
+        let behind = TextDecorationStyle.isBehindText(other)
+        let otherFill = Self.components(TextDecorationStyle.color(of: other, ownMention: .user(me)))
+        let ownFill = Self.components(TextDecorationStyle.color(of: own, ownMention: .user(me)))
+        let unmarked = Self.components(TextDecorationStyle.color(of: own))
 
         // Assert
         #expect(behind)
-        #expect(fill.count == 4)
-        #expect((0.05..<0.5).contains(fill.last ?? 0))
-        #expect(fill != Self.components(NSColor.linkColor))
-        #expect(fill != Self.components(NSColor.labelColor))
+        #expect(otherFill == Self.components(FabricColor.color(.mentionOtherFill)))
+        #expect(ownFill == Self.components(FabricColor.color(.mentionSelfFill)))
+        #expect(unmarked == otherFill)
+        #expect(otherFill != Self.components(NSColor.linkColor))
+        #expect(otherFill != Self.components(NSColor.labelColor))
     }
 }

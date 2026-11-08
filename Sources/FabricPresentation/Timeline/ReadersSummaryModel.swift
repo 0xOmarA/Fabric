@@ -22,23 +22,46 @@ package final class ReadersSummaryModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The model's listener.
     private let tasks: ModelTasks
+    /// The feed subscription, owned here so it leaves the feed the moment the model goes, not when its listener next
+    /// runs.
+    private let subscription: ChangeSubscription
     /// The summary shown now.
     private var stored = ReadersSummary.noOwnMessage
     /// How many reads the model has applied.
     private var storedApplications: UInt64 = 0
     /// Tests waiting for a number of applications.
     private var waiters: [ReadersWaiter] = []
+    /// The read the listener repeats.
+    private let reading: ReadersRead
+    /// Whether the listener runs.
+    private var listening = ReadStart.whenAsked
 
     /// The readers of the newest own message of `room`'s `thread` for `account`, read through `readers` and woken by
-    /// `feed`.
-    package init(room: RoomId, thread: ThreadSelection, account: UserId, readers: ReaderPool, feed: ChangeFeed) {
+    /// `feed`, from now or, with `start` `.whenAsked`, from the first `start()`.
+    package init(
+        room: RoomId, thread: ThreadSelection, account: UserId, readers: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce
+    ) {
         tasks = ModelTasks(census: feed.census)
-        let subscription = feed.subscribe([.othersReceipts, .timeline, .membership, .summary])
-        let reading = ReadersRead(room: room, thread: thread, account: account, readers: readers)
+        subscription = feed.subscribe([.othersReceipts, .timeline, .membership, .summary])
+        reading = ReadersRead(room: room, thread: thread, account: account, readers: readers)
+        if start == .atOnce {
+            self.start()
+        }
+    }
+
+    /// Starts reading, once: the timeline asks when its first rows show, so a cold room's first rows wait for no read
+    /// but the window's (ES-B3).
+    package func start() {
+        guard listening == .whenAsked else {
+            return
+        }
+        listening = .atOnce
+        let wakeups = subscription.wakeups
+        let reading = reading
         tasks.spawn { [weak self] in
             self?.apply(await reading.current())
-            for await _ in subscription.wakeups {
-                _ = subscription.drain()
+            for await _ in wakeups {
+                _ = self?.subscription.drain()
                 self?.apply(await reading.current())
             }
         }
@@ -101,6 +124,13 @@ nonisolated package struct ShownReaders: Sendable, Equatable {
     /// Whether the room is one-to-one.
     package let room: ReaderRoomSize
 
+    /// Readers of `event` in a room of `room`'s size, newest receipt first.
+    package init(event: EventId, readers: [NamedReader], room: ReaderRoomSize) {
+        self.event = event
+        self.readers = readers
+        self.room = room
+    }
+
     /// How many people read it.
     package var count: Int {
         readers.count
@@ -134,6 +164,12 @@ nonisolated package struct NamedReader: Sendable, Equatable {
     package let reader: MessageReader
     /// Their disambiguated name, when the summary projection named them.
     package let name: MemberNameLookup
+
+    /// A reader with their name.
+    package init(reader: MessageReader, name: MemberNameLookup) {
+        self.reader = reader
+        self.name = name
+    }
 }
 
 /// A test waiting for the model's applications.
@@ -153,10 +189,10 @@ nonisolated private struct ReadersRead: Sendable {
     /// The account's own user.
     let account: UserId
     /// The store's readers.
-    let readers: ReaderPool
+    let readers: any SnapshotReading
 
     /// The current summary; nothing when the store cannot be read now.
-    func current() async -> ReadersSummary {
+    @concurrent func current() async -> ReadersSummary {
         let room = room
         let thread = thread
         let account = account

@@ -1,13 +1,17 @@
 package import AppKit
 
-/// Draws a timeline row's short texts (ES 1.8.5): the sender and time line, a one-line summary, the reactions line
-/// and the thread summary, each at the position the row computed, truncated at the tail.
+/// Draws a transcript row's short texts and marks (ES 1.8.5; DESIGN C40, C45, C46, C48): the name row, a system row's
+/// sentence, the date divider's hairline and pill, the New line, reaction pills, the replies bar and the status line,
+/// each at the position the row computed, text truncated at the tail.
 ///
 /// It is a plain drawing view: no text fields, no Auto Layout, and no accessibility element of its own, because the
-/// row's single element already reads these texts in its label (ES 1.8.9).
+/// row's single element already reads these texts in its label (ES 1.8.9). Colours are design roles resolved while
+/// drawing, so a change of appearance redraws them in the new one.
 package final class RowTextView: NSView {
     /// The texts drawn, with their frames in this view.
     private var lines: [RowLine] = []
+    /// The marks drawn under the texts.
+    private var marks: [RowMark] = []
 
     /// An empty view.
     package override init(frame frameRect: NSRect) {
@@ -30,17 +34,26 @@ package final class RowTextView: NSView {
         lines
     }
 
-    /// Replaces the texts.
-    package func show(_ lines: [RowLine]) {
-        guard lines != self.lines else {
+    /// The marks drawn (tests read them back).
+    package var shownMarks: [RowMark] {
+        marks
+    }
+
+    /// Replaces the texts and marks.
+    package func show(_ lines: [RowLine], marks: [RowMark] = []) {
+        guard lines != self.lines || marks != self.marks else {
             return
         }
         self.lines = lines
+        self.marks = marks
         needsDisplay = true
     }
 
-    /// Draws each line in its frame, truncating at the tail.
+    /// Draws each mark, then each line in its frame, truncating at the tail.
     package override func draw(_ dirtyRect: NSRect) {
+        for mark in marks where mark.bounds.intersects(dirtyRect) {
+            mark.draw()
+        }
         for line in lines where line.frame.intersects(dirtyRect) {
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineBreakMode = .byTruncatingTail
@@ -73,35 +86,75 @@ nonisolated package struct RowLine: Equatable {
     }
 }
 
-/// The looks of a row's short texts, from the system's semantic fonts and colours.
+/// The looks of a row's short texts, from the design's text and colour roles (DESIGN 2.2, 2.6).
 nonisolated package enum RowLineStyle: Equatable {
-    /// The sender's name.
+    /// The sender's name in the name row: heavy, never coloured per person.
     case sender
-    /// The time and other secondary details.
+    /// The time beside the name, and other secondary details.
     case secondary
-    /// A one-line row's text.
+    /// A continuation row's time in the gutter.
+    case gutterTime
+    /// A system row's sentence.
     case summary
-    /// A centred separator.
+    /// The date divider pill's label.
     case separator
-    /// The read marker's label.
+    /// The New line's label.
     case marker
+    /// A body the row draws itself in italic: a decryption state, an unsupported event.
+    case placeholder
+    /// A body the row draws itself in the body's style: a location, a poll's question.
+    case notice
+    /// A link-coloured control: the replies count, the gap row's pill.
+    case link
+    /// The status line.
+    case status
+    /// The file name line over media.
+    case fileName
+    /// A reaction pill's emoji and count.
+    case reaction
+    /// A reaction pill's count when the account reacted.
+    case ownReaction
+    /// The failure line's words.
+    case failure
+    /// The conversation intro's title.
+    case introTitle
+    /// A file card's name.
+    case fileTitle
 
     /// The font.
     var font: NSFont {
         switch self {
-        case .sender: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
-        case .secondary, .separator, .marker: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        case .summary: NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        case .sender: FabricFont.font(.senderName)
+        case .secondary: FabricFont.font(.messageTime)
+        case .gutterTime: FabricFont.font(.gutterTime)
+        case .summary: FabricFont.font(.systemEvent)
+        case .separator: FabricFont.font(.datePill)
+        case .marker: FabricFont.font(.newLabel)
+        case .placeholder: FabricFont.font(.decryptionPlaceholder)
+        case .notice: FabricFont.font(.messageBody)
+        case .link: FabricFont.font(.replyCount)
+        case .status: FabricFont.font(.receiptLine)
+        case .fileName: FabricFont.font(.fileName)
+        case .reaction, .ownReaction: FabricFont.font(.reactionCountLabel)
+        case .failure: FabricFont.font(.failureLine)
+        case .introTitle: FabricFont.font(.introTitle)
+        case .fileTitle: FabricFont.font(.fileCardTitle)
         }
     }
 
     /// The colour, resolved at draw time for the current appearance.
     var color: NSColor {
         switch self {
-        case .sender: LegacyStyle.color(.label)
-        case .secondary, .separator: LegacyStyle.color(.secondaryLabel)
-        case .summary: LegacyStyle.color(.secondaryLabel)
-        case .marker: LegacyStyle.color(.failure)
+        case .sender: FabricColor.color(.nameText)
+        case .notice: FabricColor.color(.bodyText)
+        case .separator: FabricColor.color(.nameText)
+        case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName: FabricColor.color(.metaText)
+        case .marker: FabricColor.color(.newLine)
+        case .link: FabricColor.color(.link)
+        case .reaction: FabricColor.color(.reactionCountOther)
+        case .ownReaction: FabricColor.color(.reactionCountOwn)
+        case .failure: FabricColor.color(.failure)
+        case .introTitle, .fileTitle: FabricColor.color(.nameText)
         }
     }
 }
@@ -121,6 +174,66 @@ nonisolated package enum RowLineAlignment: Equatable {
         case .leading: .natural
         case .center: .center
         case .trailing: .right
+        }
+    }
+}
+
+/// One mark a row draws under its texts: a filled or edged shape in a colour role, or a symbol.
+nonisolated package struct RowMark: Equatable {
+    /// What the mark is.
+    package enum Shape: Equatable {
+        /// A rounded rectangle filled with `fill` and edged with `edge` (1 pt), either of which may be absent.
+        case rounded(radius: CGFloat, fill: ColourRole?, edge: ColourRole?)
+        /// A symbol drawn as a template in `colour`, centred in the frame.
+        case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
+    }
+
+    /// The mark's frame in the row.
+    package let frame: NSRect
+    /// The mark.
+    package let shape: Shape
+
+    /// A mark from its parts.
+    package init(frame: NSRect, shape: Shape) {
+        self.frame = frame
+        self.shape = shape
+    }
+
+    /// What the mark can touch when drawn: its frame grown by the edge's half width.
+    var bounds: NSRect {
+        frame.insetBy(dx: -1, dy: -1)
+    }
+
+    /// Draws the mark in the current context.
+    @MainActor
+    func draw() {
+        switch shape {
+        case .rounded(let radius, let fill, let edge):
+            if let fill {
+                FabricColor.color(fill).setFill()
+                NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
+            }
+            if let edge {
+                FabricColor.color(edge).setStroke()
+                let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))
+                path.lineWidth = 1
+                path.stroke()
+            }
+        case .symbol(let name, let size, let weight, let colour):
+            guard let image = FabricSymbol.image(SymbolUse(name, size, weight)) else {
+                return
+            }
+            let imageSize = image.size
+            let target = NSRect(
+                x: frame.midX - imageSize.width / 2, y: frame.midY - imageSize.height / 2, width: imageSize.width, height: imageSize.height)
+            let tint = FabricColor.color(colour)
+            let tinted = NSImage(size: imageSize, flipped: false) { rect in
+                image.draw(in: rect)
+                tint.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            tinted.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
     }
 }

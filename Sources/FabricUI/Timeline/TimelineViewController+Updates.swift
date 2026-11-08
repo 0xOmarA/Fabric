@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricStore
 internal import FabricSync
 internal import FabricTextLayout
 
@@ -12,7 +13,8 @@ extension TimelineViewController {
         let before = captureAnchor(model: model)
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
-        let arrivals = newArrivals(in: target)
+        let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
+        shownReachLiveEnd = model.reachesLiveEnd
         var nextHeights: [TimelineRowID: CGFloat] = [:]
         nextHeights.reserveCapacity(target.count)
         for item in target {
@@ -24,6 +26,7 @@ extension TimelineViewController {
             nextHeights[item.id] = height(of: item, width: width, key: model.key)
         }
         let contextChanged = context != rowContext
+        let dayChanged = context.today != rowContext.today
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let wasEmpty = displayed.isEmpty
         displayed = target
@@ -33,6 +36,7 @@ extension TimelineViewController {
         revision &+= 1
         if wasEmpty {
             table.reloadData()
+            model.rowsShown()
         } else {
             table.beginUpdates()
             plan.apply(to: table)
@@ -44,11 +48,15 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
             reconfigureGapRows()
+            reconfigureStatusRows()
+            if dayChanged {
+                reconfigureDayDividers()
+            }
         }
         restore(before)
         statistics.applications += 1
-        if !arrivals.isEmpty, case .unpinned = before.edge {
-            newMessagesPill.isHidden = false
+        if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
+            showJumpPill(adding: arrivals.count)
         }
         announce(arrivals)
         if let pendingOriginal {
@@ -78,12 +86,29 @@ extension TimelineViewController {
             return
         }
         let actionsChanged = !context.offersSameActions(as: rowContext)
+        let dayChanged = context.today != rowContext.today
         rowContext = context
         if actionsChanged {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else {
             reconfigureGapRows()
+            reconfigureStatusRows()
+            if dayChanged {
+                reconfigureDayDividers()
+            }
         }
+    }
+
+    /// Reconfigures the day dividers, whose words follow the current day ("Today" becomes "Yesterday" at midnight); a
+    /// divider's height never changes, so nothing is laid out again.
+    func reconfigureDayDividers() {
+        reconfigure(rows: IndexSet(displayed.indices.filter { if case .daySeparator = displayed[$0].content { true } else { false } }))
+    }
+
+    /// Reconfigures the row that reserves the status line, whose readers may have changed (DESIGN C48): its height is
+    /// reserved, so nothing is laid out again (PERF-15).
+    func reconfigureStatusRows() {
+        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].placement.statusLine == .reserved || displayed[$0].content == .boundary(.roomStart) }))
     }
 
     /// Applies heights measured at a new width to every row in one anchored update.
@@ -188,7 +213,7 @@ extension TimelineViewController {
     }
 
     /// Scrolls the clip view to `y`, clamped to the document.
-    private func scroll(toY y: CGFloat) {
+    func scroll(toY y: CGFloat) {
         let clip = scrollView.contentView
         let maximum = max(table.bounds.height - clip.bounds.height, 0)
         clip.scroll(to: NSPoint(x: 0, y: min(max(y, 0), maximum)))

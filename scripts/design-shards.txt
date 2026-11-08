@@ -11,5 +11,6 @@ scene DesignSceneTests,DesignCorpusTests
 actions ActionsRenders
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
 sidebar SidebarRenders
+transcript TranscriptRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
