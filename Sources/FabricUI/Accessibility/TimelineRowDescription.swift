@@ -64,7 +64,6 @@ package struct TimelineRowDescription {
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// The text part of a row with a header: a message's accessibility projection, otherwise its summary.
     /// An echo's label: the account's name, the time the timeline first showed it, its text, and its state at the end
     /// (DESIGN 3.12.5): "sending" after 2 s, the waiting reason, the suspension's sentence, or "not delivered" or "not
     /// sent" with the reason sentence, so a failure is never shown by colour and a glyph alone.
@@ -98,6 +97,7 @@ package struct TimelineRowDescription {
         }
     }
 
+    /// The text part of a row with a header: a message's accessibility projection, otherwise its summary.
     private static func text(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)

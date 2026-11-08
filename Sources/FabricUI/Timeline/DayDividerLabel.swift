@@ -2,7 +2,7 @@ package import FabricPresentation
 package import FabricSync
 internal import FabricStrings
 package import Foundation
-internal import Observation
+internal import SwiftUI
 
 /// The local calendar day the transcript calls "Today", when the composition knows it.
 nonisolated package enum TranscriptToday: Sendable, Equatable {

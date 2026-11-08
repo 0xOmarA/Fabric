@@ -1116,7 +1116,8 @@ package protocol EchoClock: Sendable {
     func sleep(until instant: ServerInstant) async throws
 }
 
-/// The system's wall clock, the app's echo clock.
+/// The system's wall clock: the echo clock of a timeline built outside the app's composition, which stamps echoes with
+/// the Mac's time but never wakes their pending look.
 nonisolated package struct SystemEchoClock: EchoClock {
     /// The clock.
     package init() {}
@@ -1126,12 +1127,10 @@ nonisolated package struct SystemEchoClock: EchoClock {
         ServerInstant(milliseconds: Int64((Date().timeIntervalSince1970 * 1_000).rounded()))
     }
 
-    /// Sleeps for the time between now and `instant`.
+    /// Never sleeps on real time (docs/TESTING.md 2): the sleep ends at once, so a timeline on this clock shows no
+    /// pending look. The app's timelines wake it on the process's clock (`InstantEchoClock`).
     package func sleep(until instant: ServerInstant) async throws {
-        let wait = instant.milliseconds - now().milliseconds
-        if wait > 0 {
-            try await Task.sleep(for: .milliseconds(wait))
-        }
+        throw CancellationError()
     }
 }
 

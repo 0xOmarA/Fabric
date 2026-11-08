@@ -309,7 +309,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .deleteUnsent:
             discardOutgoing(echo.transaction, timeline)
         case .sendAsFile:
-            guard let body = echo.body else {
+            guard let bytes = SendingFixes.fileBytes(of: echo) else {
                 return
             }
             let placement: MessagePlacement =
@@ -317,7 +317,7 @@ extension RoomPaneController: TimelineActionHandling {
                 case .main: .main
                 case .thread(let root): .thread(root: root)
                 }
-            sendFiles([.bytes(Data(body.revealForDisplay().utf8), name: MediaSends.pastedTextName)], placement)
+            sendFiles([.bytes(bytes, name: MediaSends.pastedTextName)], placement)
             discardOutgoing(echo.transaction, timeline)
         case .learnMore:
             if let url = SendingFixes.learnMoreURL(of: echo), let link = try? LinkURL(url.absoluteString) {

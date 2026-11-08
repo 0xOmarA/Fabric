@@ -90,6 +90,12 @@ nonisolated package struct SendingFixes: Equatable {
         return SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "")
     }
 
+    /// The bytes Send as File sends for a text message too long for the server: its text, as UTF-8; nil for an echo
+    /// without text.
+    package static func fileBytes(of echo: OutgoingEchoItem) -> Data? {
+        echo.body.map { Data($0.revealForDisplay().utf8) }
+    }
+
     /// The page an account-limit refusal points to (`info_uri`, `http` or `https` only).
     package static func learnMoreURL(of echo: OutgoingEchoItem) -> URL? {
         guard case .failed(.userLimited(let limit)) = echo.phase, case .page(let url) = limit.info else {
