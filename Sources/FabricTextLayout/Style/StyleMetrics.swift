@@ -51,11 +51,16 @@ struct StyleMetrics {
     /// A code block's text size: Slack's 12 pt beside its 15 pt body, in proportion at every text size.
     var codeSize: Double { base * 12 / 15 }
 
-    /// How far a code block's text sits inside its box, on the leading side.
+    /// A code block's line: Slack's 1.5 times its 12 pt code (`rich-content/008`), 18 pt beside a 15 pt body.
+    var codeLineHeight: Double { (codeSize * 1.5 * 2).rounded() / 2 }
+
+    /// How far a code block's text sits inside its box's edge on the leading and the trailing side: Slack's 8 pt padding
+    /// (`rich-content/002`, `008`).
     var codeInset: Double { (base * 8 / 15).rounded() }
 
-    /// How far a code block's box reaches above its first line and below its last.
-    var codePadding: Double { (base * 4 / 15).rounded() }
+    /// The space inside a code block's box above its first line and below its last: Slack's 8 pt padding, which the
+    /// block's paragraph takes as its own height, so the box never reaches into the text around it.
+    var codePadding: Double { (base * 8 / 15).rounded() }
 
     /// The indent each quote level adds.
     var quoteStep: Double { base * 1.2 }

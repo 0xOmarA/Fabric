@@ -147,7 +147,8 @@ struct DocumentWriter {
         let trimmed = normalized.hasSuffix("\n") ? String(normalized.dropLast()) : normalized
         let font = FontKey(family: .monospace, weight: .regular, slant: .upright, size: metrics.codeSize)
         output.append(trimmed.replacing("\n", with: "\u{2028}"), .plain(font))
-        close(context.indented(metrics.codeInset).format(.code))
+        // The separator after the block is in the code's face too, so the body's taller face never stretches its last line.
+        output.closeParagraph(context.indented(metrics.codeInset).format(.code), separatorAttributes: .plain(font))
     }
 
     /// Writes a list: each item's first paragraph starts with its marker and a tab, and everything else of the

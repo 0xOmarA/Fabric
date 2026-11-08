@@ -221,6 +221,66 @@ struct LayoutBehaviourTests {
         #expect(rule.y > (code.first?.maxY ?? 0))
     }
 
+    /// A code block is Slack's box (`rich-content/002`, `008`): 12 pt Monaco on 18 pt lines, 8 pt of padding inside its
+    /// edge on all four sides, the box the full column wide; a one-line block is 34 pt tall, a long line wraps 8 pt before
+    /// the trailing edge, and the box adds its padding to the text's height instead of reaching into the text around it.
+    @Test func codeBlockIsSlacksPaddedBox() throws {
+        // Arrange
+        let long = String(repeating: "let value = compute(value) ", count: 12)
+        let html = "<p>before</p><pre><code>let x = 1</code></pre><pre><code>\(long)</code></pre><p>after</p>"
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, width: 400))
+
+        // Assert
+        let boxes = prepared.decorations.filter { $0.kind == .codeBlock }.flatMap(\.rects)
+        try #require(boxes.count == 2)
+        let (one, wrapped) = (boxes[0], boxes[1])
+        let oneLine = try #require(prepared.lines.first { $0.top >= one.y && $0.bottom <= one.maxY })
+        let wrappedLines = prepared.lines.filter { $0.top >= wrapped.y && $0.bottom <= wrapped.maxY }
+        let before = try #require(prepared.lines.first)
+        let after = try #require(prepared.lines.last)
+        let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: (prepared.attributedString.string as NSString).range(of: "let x").location, in: prepared))
+        #expect(CTFontGetSize(font as! CTFont) == 12)
+        #expect(one.x == 0 && one.width == 400)
+        #expect(one.height == 34)
+        #expect(oneLine.origin.x == 8)
+        #expect(abs(oneLine.top - (one.y + 8)) < 0.01)
+        #expect(abs(oneLine.bottom - (one.maxY - 8)) < 0.01)
+        #expect(wrappedLines.count > 1)
+        #expect(wrappedLines.allSatisfy { $0.origin.x + $0.metrics.width - Double(CTLineGetTrailingWhitespaceWidth($0.line)) <= 400 - 8 + 0.01 })
+        #expect(abs(wrapped.height - (16 + 18 * Double(wrappedLines.count))) < 0.01)
+        #expect(before.bottom <= one.y)
+        #expect(after.top >= wrapped.maxY)
+    }
+
+    /// Pills follow Slack's (`rich-content/002`, `messages/024`): a person's in the link colour at the body's weight;
+    /// `@room`, as Slack's @here, bold in the text's own ink (the context's fill, no colour of its own).
+    @Test func roomPillIsBoldInTheTextsInkAndAPersonsIsLinkBlue() throws {
+        // Arrange
+        let alice = try UserId("@alice:example.org")
+        let document = RichDocument(blocks: [
+            .paragraph([.mention(.user(alice), [.text(UserText("Alice"))]), .text(UserText(" and ")), .mention(.roomNotification, [.text(UserText("@room"))])])
+        ])
+        let request = LayoutRequest(document: document, width: try LayoutWidth(points: 600), style: .standard, names: NoMentionNames(), details: .allCollapsed)
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+        let string = prepared.attributedString.string as NSString
+        let person = string.range(of: "Alice").location
+        let room = string.range(of: "@room").location
+
+        // Assert
+        let personColour = LayoutFixtures.runAttribute(kCTForegroundColorAttributeName, at: person, in: prepared)
+        let roomColour = LayoutFixtures.runAttribute(kCTForegroundColorAttributeName, at: room, in: prepared)
+        let personFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: person, in: prepared))
+        let roomFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: room, in: prepared))
+        #expect(personColour.map { CFEqual($0 as AnyObject, StyleMetrics(sheet: .standard).linkColor) } == true)
+        #expect(roomColour == nil)
+        #expect(!CTFontGetSymbolicTraits(personFont as! CTFont).contains(.traitBold))
+        #expect(CTFontGetSymbolicTraits(roomFont as! CTFont).contains(.traitBold))
+    }
+
     /// A strikethrough line crosses its text above the baseline, and links carry the appearance's link colour
     /// while plain text takes the drawing context's colour.
     @Test func strikethroughAndColoursFollowTheStyle() throws {
