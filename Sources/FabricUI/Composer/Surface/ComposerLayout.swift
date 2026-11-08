@@ -1,4 +1,4 @@
-internal import CoreGraphics
+internal import AppKit
 package import Foundation
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
