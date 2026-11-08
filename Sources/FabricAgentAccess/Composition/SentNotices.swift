@@ -252,8 +252,9 @@ package struct GrantSendNoticeChoices: SendNoticeChoices {
 
 /// The command side the gateway submits through, registering every agent message send with `SentNotices` before it
 /// is submitted (agent access 4.2): a command of agent-access origin that sends a message, a `sync.sendRoomEvent` whose
-/// event is one (`m.room.message`, `m.sticker`) or a `sync.openDM` that creates a chat with its first message
-/// (`message_person` to someone new, the riskiest send of all), which is noticed once that message reached the server.
+/// event is one (`m.room.message`, `m.sticker`), a `sync.openDM` that creates a chat with its first message
+/// (`message_person` to someone new, the riskiest send of all) or a `sync.membership` join that carries one
+/// (`message_person` accepting the person's invitation), each noticed once that message reached the server.
 package struct SendNoticingOperations: OperationsSource {
     /// The production command side.
     private let base: any OperationsSource
@@ -332,6 +333,10 @@ private struct SendNoticingAccount: AccountOperations {
             guard let payload = try? OpenDMCommand(json: document.root), payload.firstMessage != nil else {
                 return nil
             }
+        case MembershipCommand.kind:
+            guard let payload = try? MembershipCommand(json: document.root), payload.firstMessage != nil else {
+                return nil
+            }
         default:
             return nil
         }
@@ -372,6 +377,11 @@ extension ProcessOperationsSource: SendStatusSource {
                 return nil
             }
             return created.room
+        case MembershipCommand.kind:
+            guard let joined = try? MembershipSuccess(json: document.root), joined.event != nil else {
+                return nil
+            }
+            return joined.room
         default:
             return (try? RoomEventSuccess(json: document.root))?.room
         }

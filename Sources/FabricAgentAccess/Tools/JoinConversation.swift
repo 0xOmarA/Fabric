@@ -1,6 +1,7 @@
 internal import FabricAccount
 internal import FabricCore
 internal import FabricMCP
+internal import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
@@ -8,10 +9,12 @@ internal import FabricWork
 /// `join_conversation` (agent access 15.10): joins a conversation by room ID or alias with the membership command the
 /// interface's join sends (`MembershipCommand` `.join(via:)`), accepting a pending invitation as a join does. An alias
 /// is resolved through the account's homeserver, whose servers become `via` when the call gives none; an unknown alias
-/// is `conversation_not_found`. A conversation already joined is `alreadyDone` with no request, so a repeated call
-/// changes nothing (an idempotent `reachesState`). The operation succeeds once the store shows the user joined; a ban
-/// ends `failed` with the kind's `not_permitted`. A joined room the grant hides (encrypted, with encrypted
-/// conversations excluded, 4.10) is answered without its ID, `hidden_by_grant: true`.
+/// is `conversation_not_found`. A conversation already joined is `alreadyDone` with no request and no step, so a
+/// repeated call changes nothing (an idempotent `reachesState`). With the grant's "Ask before joining conversations" on,
+/// the join waits for the user's Allow in the `joining` step (`JoiningStep`), and nothing reaches the server before it.
+/// The operation succeeds once the store shows the user joined; a ban ends `failed` with the kind's `not_permitted`,
+/// and the refused join leaves the room's lane (`AgentCommandFailures`). A joined room the grant hides (encrypted, with
+/// encrypted conversations excluded, 4.10) is answered without its ID, `hidden_by_grant: true`.
 enum JoinConversation: CommandTool {
     /// The conversation and the servers to join through.
     struct Input: ToolInput {
@@ -61,7 +64,8 @@ enum JoinConversation: CommandTool {
     /// The account may join rooms.
     static let gate = ToolGate<Input>.account(.action(.joinRoom))
 
-    /// `alreadyDone` for a conversation the store shows joined; otherwise the join.
+    /// `alreadyDone` for a conversation the store shows joined; otherwise the join, after the `joining` step when the
+    /// grant asks for it.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.reads.account()
         let room: RoomId
@@ -79,7 +83,11 @@ enum JoinConversation: CommandTool {
         if let joined = try await joinedRoom(room, account: account) {
             return .alreadyDone(Outcome(conversation: joined.id, membership: .joined, hiddenByGrant: nil))
         }
-        return .submit(try context.drafts.prepare(MembershipCommand(room: room, action: .join(via: via)), in: nil))
+        let join = try context.drafts.prepare(MembershipCommand(room: room, action: .join(via: via)), in: nil)
+        guard case .ask = account.grant.joining else {
+            return .submit(join)
+        }
+        return .afterFabricStep(try JoiningStep.step(room: room, invitedBy: try await JoiningStep.inviter(of: room, account: account)), join)
     }
 
     /// The membership kind's success names the room; the grant's resolver decides whether the answer may name it.
@@ -127,5 +135,52 @@ enum MembershipAnswer {
     /// Whether `room` is hidden by the grant now that the account has joined it.
     static func hidden(_ room: RoomId, reads: AccountReads) async throws(ToolError) -> Bool {
         try await joined(room, reads: reads).hiddenByGrant == true
+    }
+}
+
+/// The `joining` step (agent access 4.2, 4.7, 15.10, 15.11): with the grant's "Ask before joining conversations" on, a
+/// join of a conversation the user has not joined, the acceptance of an invitation among them, waits for the user's
+/// Allow in Fabric's step sheet: "{client} wants to join a conversation for you.", the labelled rows Conversation and,
+/// for a pending invitation, Invited by, the prepared command shown (a join that carries a message shows the message),
+/// confirm Allow. Nothing reaches the server before Allow, and Don't Allow ends the operation `cancelled`.
+enum JoiningStep {
+    /// The step for a join of `room`, naming `invitedBy` when a pending invitation names its sender.
+    static func step(room: RoomId, invitedBy: UserId?) throws(ToolError) -> FabricStep {
+        var rows = [StepRow(label: .conversation, value: .room(room))]
+        if let invitedBy {
+            rows.append(StepRow(label: .invitedBy, value: .user(invitedBy)))
+        }
+        do {
+            return try FabricStep(
+                kind: try StepKindName("joining"), template: try StepTemplate("{client} wants to join a conversation for you."), slots: [.client], rows: rows,
+                preparedCommand: .shown, confirm: .allow, confirmStyle: .standard)
+        } catch {
+            throw .internalFault(FaultReference.logged("the joining step's fixed parts did not build"))
+        }
+    }
+
+    /// Who invited the account to `room`, when the grant's resolver shows a pending invitation whose stripped state names
+    /// its sender; `nil` for a room the account is not invited to, one the grant hides, or an unnamed sender.
+    static func inviter(of room: RoomId, account: AccountReads) async throws(ToolError) -> UserId? {
+        let visible: VisibleRoom
+        do {
+            visible = try await account.visibleRoom(.room(room), in: [.invited])
+        } catch {
+            guard case .conversationNotFound = error else {
+                throw error
+            }
+            return nil
+        }
+        let facts = try await account.room(RoomFactsRepository.self, in: visible)
+        let membership: Knowledge<OwnMembershipFact>
+        do throws(StoreFailure) {
+            membership = try await facts.ownMembership()
+        } catch {
+            throw ToolError(store: error)
+        }
+        guard case .known(.invited(inviter: .named(let inviter))) = membership else {
+            return nil
+        }
+        return inviter
     }
 }

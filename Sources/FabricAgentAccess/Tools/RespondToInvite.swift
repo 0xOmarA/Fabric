@@ -1,17 +1,21 @@
 internal import FabricAccount
 internal import FabricCore
 internal import FabricMCP
+internal import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
 
 /// `respond_to_invite` (agent access 15.11): accepts or declines a pending invitation with the membership commands the
 /// standing bar's Accept and Decline and the notification response router send: accept is `MembershipCommand`
-/// `.join(via: [])`, decline `.leave`, both on the room's lane. A conversation the account has no invitation to is
-/// refused by the membership gate before anything is planned (`not_in_conversation` for a joined room, and
-/// `conversation_not_found` for one the store does not hold as invited), so a repeated call changes nothing (an
-/// idempotent `reachesState`). An accepted invitation to a room the grant hides is answered without its ID,
-/// `hidden_by_grant: true` (4.10).
+/// `.join(via: [])`, decline `.leave`, both on the room's lane. A conversation the store holds with no pending invitation
+/// (joined, left, banned) is `no_pending_invite` from the gate before anything is planned, and one it does not hold, or
+/// one the grant hides, `conversation_not_found`, so a repeated call changes nothing (an idempotent `reachesState`). With
+/// the grant's "Ask before joining conversations" on, accept waits for the user's Allow in the `joining` step
+/// (`JoiningStep`); decline never asks. A refused answer leaves the room's lane, and a decline the server answers
+/// `M_NOT_FOUND` or `M_UNKNOWN`, or an acceptance it answers `M_FORBIDDEN`, dismisses the invitation locally
+/// (`AgentCommandFailures`, DC 9.2): the operation ends `failed` and the invitation leaves the user's list. An accepted
+/// invitation to a room the grant hides is answered without its ID, `hidden_by_grant: true` (4.10).
 enum RespondToInvite: CommandTool {
     /// The conversation and the answer.
     struct Input: ToolInput {
@@ -61,19 +65,23 @@ enum RespondToInvite: CommandTool {
     /// The account may accept or decline, as the answer asks, and is invited.
     static let gate = ToolGate<Input>.all([
         .choice(ChoiceGate(\.response, [.accept: .account(.action(.acceptInvite)), .decline: .account(.action(.declineInvite))])),
-        .room(.membership([.invited]), at: \.conversation),
+        .room(.pendingInvite, at: \.conversation),
     ])
 
-    /// The join or the leave of the invited room.
+    /// The leave of the invited room, or its join, after the `joining` step when the grant asks for it.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.reads.account()
         let room = try await account.visibleRoom(input.conversation, in: [.invited])
-        let action: MembershipAction =
-            switch input.response {
-            case .accept: .join(via: [])
-            case .decline: .leave
+        switch input.response {
+        case .decline:
+            return .submit(try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave), in: room))
+        case .accept:
+            let join = try context.drafts.prepare(MembershipCommand(room: room.id, action: .join(via: [])), in: room)
+            guard case .ask = account.grant.joining else {
+                return .submit(join)
             }
-        return .submit(try context.drafts.prepare(MembershipCommand(room: room.id, action: action), in: room))
+            return .afterFabricStep(try JoiningStep.step(room: room.id, invitedBy: try await JoiningStep.inviter(of: room.id, account: account)), join)
+        }
     }
 
     /// The membership kind's success names the room and the membership the answer led to.

@@ -11,7 +11,7 @@ package import FabricWork
 /// | Kind | Classes | Succeeds when | Own failure reasons |
 /// |------|---------|---------------|---------------------|
 /// | `sync.sendRoomEvent` | `converse` | the outgoing row reaches `sent(event)`, or `event_txn` names the placed event; cancelled with `sync.cancelOutgoing` | `not_permitted` (403) |
-/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget` | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room) |
+/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget`; a join with a first message (version 2) succeeds once that message has its event, which its success names | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room), `first_message_not_sent` (joined, and the join's first message failed or was cancelled or dismissed in Fabric) |
 /// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the room's state at the key holds the event the server returned | `not_permitted` (403) |
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
 /// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) and, with a first message (version 2), that message's send has its event; until then the send's own state (running, waiting, needing the user for its park) | `not_permitted` (403), `first_message_not_sent` (the chat exists and its first message failed or was cancelled or dismissed in Fabric) |
@@ -120,15 +120,18 @@ package struct MembershipSuccess: KindSuccess {
     package let person: UserId
     /// The membership the change leads to.
     package let membership: ExpectedMembership
+    /// The event a join's first message became (`MembershipCommand` version 2); none for any other change.
+    package let event: EventId?
 
     /// A success from its parts.
-    package init(room: RoomId, person: UserId, membership: ExpectedMembership) {
+    package init(room: RoomId, person: UserId, membership: ExpectedMembership, event: EventId? = nil) {
         self.room = room
         self.person = person
         self.membership = membership
+        self.event = event
     }
 
-    /// Decodes `{"room", "person", "membership"}`; a membership the spec does not define is refused.
+    /// Decodes `{"room", "person", "membership", "event"?}`; a membership the spec does not define is refused.
     package init(json: JSONView) throws(JSONDecodingError) {
         room = try json.decode(RoomId.self, at: "room")
         person = try json.decode(UserId.self, at: "person")
@@ -136,11 +139,20 @@ package struct MembershipSuccess: KindSuccess {
             throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.membership.success.membership")))
         }
         self.membership = membership
+        event = try json["event"].map { member throws(JSONDecodingError) in try EventId(json: member) }
     }
 
-    /// Encodes `{"room", "person", "membership"}`.
+    /// Encodes `{"room", "person", "membership", "event"?}`.
     package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue(), "person": person.jsonValue(), "membership": .string(membership.wireValue)]
+        guard let event else {
+            return ["room": room.jsonValue(), "person": person.jsonValue(), "membership": .string(membership.wireValue)]
+        }
+        return ["room": room.jsonValue(), "person": person.jsonValue(), "membership": .string(membership.wireValue), "event": event.jsonValue()]
+    }
+
+    /// The same success, its first message sent as `event`.
+    func sent(_ event: EventId?) -> MembershipSuccess {
+        MembershipSuccess(room: room, person: person, membership: membership, event: event)
     }
 }
 
@@ -288,7 +300,12 @@ extension MembershipCommand: RegisteredCommandPayload {
     package var preview: CommandPreview {
         let conversation = PreviewRow(label: "Conversation", value: .conversation(room))
         switch action {
-        case .join: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Join"))], stepLine: .none)
+        case .join:
+            let rows = [conversation, PreviewRow(label: "Change", value: .fabric("Join"))]
+            guard firstMessage != nil else {
+                return CommandPreview(rows: rows, stepLine: .none)
+            }
+            return CommandPreview(rows: rows + [PreviewRow(label: "Message", value: .messageContent)], stepLine: .none)
         case .leave: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Leave"))], stepLine: .none)
         case .knock: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Ask to join"))], stepLine: .none)
         case .forget: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Forget"))], stepLine: .none)
@@ -315,10 +332,14 @@ extension MembershipCommand: RegisteredCommandPayload {
     package static let submission = SubmissionRule.anyContext
     /// The agent submits it (after the user's step for a moderation value).
     package static let consent = ConsentRule.agentSubmits
-    /// The server's 403, and a targeted person who is not in the conversation.
+    /// The server's 403, a targeted person who is not in the conversation, and a join's first message that ended without
+    /// being sent.
     package static let failureReasons = [
         KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this change."),
         KindFailureReason(code: "person_not_in_conversation", retry: .final, sentence: "That person is not in the conversation."),
+        KindFailureReason(
+            code: "first_message_not_sent", retry: .final,
+            sentence: "The conversation was joined, but the message was not sent: it failed, or was cancelled in Fabric. Fabric shows any unsent message in the conversation."),
     ]
     /// The room's waits.
     package static let waits = RoomKindDefaults.waits
@@ -326,25 +347,48 @@ extension MembershipCommand: RegisteredCommandPayload {
     package static let cancelRule = CancelRule.beforeImportOnly
 
     /// Succeeded once the store shows the membership the change leads to (the target's member event, or the user's own
-    /// room row for an own value), whatever the intent's state; otherwise the intent's state decides.
+    /// room row for an own value), whatever the intent's state; otherwise the intent's state decides. A join that carries
+    /// a first message (version 2) is the message's operation from then on, as `sync.openDM`'s is: succeeded once the
+    /// message has its event, waiting, running or needing the user while its send is, and `first_message_not_sent`
+    /// once it failed or was cancelled or dismissed in Fabric.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<MembershipSuccess> {
         guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: MembershipKind.self, in: snapshot),
             try payload.holds(in: snapshot)
         else {
             return .followIntent
         }
-        return .succeeded(try payload.success(in: snapshot))
+        let success = try payload.success(in: snapshot)
+        guard let message = payload.firstMessage else {
+            return .succeeded(success)
+        }
+        switch try FirstMessageSends.reading(of: message, in: snapshot) {
+        case .sent(let event): return .succeeded(success.sent(event))
+        case .running(let progress): return .running(progress)
+        case .waiting(let reason): return .waiting(reason)
+        case .needsUser(let reason): return .needsUser(reason)
+        case .notSent: return .failed(failureReasons[2])
+        }
     }
 
     /// Its intent succeeds only once the store showed the change (the kind's observation), so a success the engine
     /// deleted holds; the store still showing the membership is not required, since the target may have moved on since.
-    /// The import always makes an intent of the command's ID, so a command with none names nothing.
+    /// A join's first message is read as `reading(of:in:)` reads it. The import always makes an intent of the command's
+    /// ID, so a command with none names nothing.
     package static func reading(afterIntentOf command: CommandID, payload: MembershipCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> FinishedReading<MembershipSuccess>
     {
-        switch after {
-        case .succeeded: .succeeded(try payload.success(in: snapshot))
-        case .noIntent: .unknown
+        guard case .succeeded = after else {
+            return .unknown
+        }
+        let success = try payload.success(in: snapshot)
+        guard let message = payload.firstMessage else {
+            return .succeeded(success)
+        }
+        switch try FirstMessageSends.reading(of: message, in: snapshot) {
+        case .sent(let event): return .succeeded(success.sent(event))
+        case .running, .waiting: return .notYetVisible
+        case .needsUser(let reason): return .needsUser(reason)
+        case .notSent: return .failed(failureReasons[2])
         }
     }
 
@@ -618,7 +662,7 @@ extension OpenDMCommand: RegisteredCommandPayload {
         guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: OpenDMKind.self, in: snapshot), let message = payload.firstMessage else {
             return .succeeded(DirectChatSuccess(room: room, event: nil))
         }
-        switch try firstMessage(message, in: snapshot) {
+        switch try FirstMessageSends.reading(of: message, in: snapshot) {
         case .sent(let event): return .succeeded(DirectChatSuccess(room: room, event: event))
         case .running(let progress): return .running(progress)
         case .waiting(let reason): return .waiting(reason)
@@ -639,57 +683,11 @@ extension OpenDMCommand: RegisteredCommandPayload {
         guard let message = payload.firstMessage else {
             return .succeeded(DirectChatSuccess(room: room, event: nil))
         }
-        switch try firstMessage(message, in: snapshot) {
+        switch try FirstMessageSends.reading(of: message, in: snapshot) {
         case .sent(let event): return .succeeded(DirectChatSuccess(room: room, event: event))
         case .running, .waiting: return .notYetVisible
         case .needsUser(let reason): return .needsUser(reason)
         case .notSent: return .failed(failureReasons[1])
-        }
-    }
-
-    /// Where a first message's send is: its live intent's park or failure first; then its outgoing row's phase (its
-    /// event once sent); then the event its transaction placed; and once neither is kept, how the send's intent ended
-    /// (`AgentCommands`): a send deleted after it succeeded was sent (its event is no longer stored), one cancelled or
-    /// dismissed was not. A send nothing names any more (its kept end trimmed) counts as sent with no event: the chat
-    /// exists and nothing says otherwise.
-    private static func firstMessage(_ message: FirstMessage, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FirstMessageReading {
-        if case .found(let header) = try IntentRecords.header(of: IntentID(message.send), in: snapshot) {
-            switch header.state {
-            case .parked:
-                guard case .known(let reason) = header.parkReason else {
-                    return .waiting(.forOwner)
-                }
-                switch KindStatus.parked(reason, opening: message.send) {
-                case .needsUser(let needs): return .needsUser(needs)
-                case .waiting(let wait): return .waiting(wait)
-                case .queued, .running, .succeeded, .failed, .cancelled: return .waiting(.forOwner)
-                }
-            case .failed, .cancelled:
-                return .notSent
-            case .pending, .awaitingObservation, .succeeded:
-                break
-            }
-        }
-        if case .found(let record) = try OutgoingRows.record(of: message.transaction, in: snapshot) {
-            switch record.phase {
-            case .sent(let event): return .sent(event)
-            case .uploading(let done, let total): return .running(.measured(done: done, total: total))
-            case .queued, .waiting: return .waiting(.forOwner)
-            case .sending: return .running(.unmeasured)
-            case .blocked, .failed: return .notSent
-            }
-        }
-        if let nid = try snapshot.query(EventTransactionQuery.byTransaction, message.transaction.rawValue).first,
-            case .interned(let event) = try snapshot.identifier(of: nid)
-        {
-            return .sent(event)
-        }
-        guard case .found(let kept) = try AgentCommands.payload(of: message.send, in: snapshot) else {
-            return .sent(nil)
-        }
-        switch kept.end {
-        case .cancelled, .failed: return .notSent
-        case .succeeded, .noneRecorded: return .sent(nil)
         }
     }
 
@@ -711,20 +709,6 @@ extension OpenDMCommand: RegisteredCommandPayload {
         case .room, .roomInSpace, .verificationRequest: return .unavailable
         }
     }
-}
-
-/// Where a direct chat's first message is (`OpenDMCommand` version 2), as its operation reads it.
-private enum FirstMessageReading {
-    /// Sent: its event, or none once the store no longer holds it.
-    case sent(EventId?)
-    /// Uploading or sending.
-    case running(KindProgress)
-    /// Queued, or waiting for something that ends by itself.
-    case waiting(WaitReasonName)
-    /// Held for the user in Fabric.
-    case needsUser(NeedsUserReason)
-    /// Failed, cancelled or dismissed: it will not be sent.
-    case notSent
 }
 
 extension CancelOutgoingCommand: RegisteredCommandPayload {

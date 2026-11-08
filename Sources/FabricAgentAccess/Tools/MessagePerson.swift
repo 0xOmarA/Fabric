@@ -3,6 +3,7 @@ internal import FabricCore
 internal import FabricJSON
 internal import FabricMCP
 internal import FabricRichText
+internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
@@ -10,18 +11,24 @@ internal import FabricWork
 
 /// `message_person` (agent access 15.8): messages one person in the direct chat DC 9.5's reuse order picks
 /// (`DirectChatChoices`): a joined direct chat with exactly that person gets the message as the composer would send it;
-/// a pending direct invitation shared with them alone is accepted (the user asked to message them), the operation's
-/// outcome `accepted_invite` with no event, since the message after the join is not yet a dependent send of the join
-/// (the client sends it into the joined chat with `send_message` or a second call); otherwise the
-/// person's profile is looked up (`M_NOT_FOUND` is `person_not_found` before anything is created; an unreachable server
-/// does not block) and `OpenDMCommand` version 2 creates the chat with the message as its first message, a dependent
-/// send queued in the transaction that records the room, so it is sent once even when the process stops before the
-/// room exists, and never when the creation fails. Creating charges `newConversation` (12.1).
+/// a pending direct invitation shared with them alone is accepted (the user asked to message them) with the message as
+/// the join's first message (`MembershipCommand` version 2), a dependent send queued once the server accepted the join,
+/// so it is sent once and never when the join fails; otherwise the person's profile is looked up (`M_NOT_FOUND` is
+/// `person_not_found` before anything is created; an unreachable server does not block) and `OpenDMCommand` version 2
+/// creates the chat with the message as its first message, a dependent send queued in the transaction that records the
+/// room, so it is sent once even when the process stops before the room exists, and never when the creation fails.
+/// Creating charges `newConversation` (12.1). The operation ends once the message has its event.
+///
+/// Steps (4.2, 4.7): with the grant's "Ask before messaging someone new" on, creating a chat waits for the user's Allow
+/// in the `first_contact` step, which shows the first message; with "Ask before joining conversations" on, accepting the
+/// person's invitation waits in the `joining` step. A message into a joined chat never asks.
 ///
 /// Refusals before anything is planned: the user's own ID is `invalid_argument`, a person the user ignores
 /// `person_blocked`, and a chat the grant hides, or one that would be created encrypted while the grant excludes
 /// encrypted conversations, `encrypted_conversations_excluded` (4.10). Without `markdown` an existing chat is
-/// `alreadyDone`, naming it.
+/// `alreadyDone`, naming it. Every outcome names the chat through the grant's resolver: a chat that turned out hidden
+/// (an invitation whose stripped state showed no encryption, joined into an encrypted room) is answered without its ID
+/// or the message's event, `hidden_by_grant: true`.
 enum MessagePerson: CommandTool {
     /// The person and the message.
     struct Input: ToolInput {
@@ -40,18 +47,31 @@ enum MessagePerson: CommandTool {
 
     /// The chat and the message.
     struct Outcome: ToolOutput, Hashable {
-        /// The chat.
+        /// The chat; absent when the grant hides it.
         let conversation: RoomId?
         /// Whether the chat existed, was created or was a pending invitation accepted.
         let chat: DirectChatOrigin
-        /// The message's event, when one was sent.
+        /// The message's event, when one was sent into a chat the grant shows.
         let eventId: EventId?
+        /// True when the chat is one the grant hides; absent otherwise.
+        let hiddenByGrant: Bool?
 
         /// The shape.
         static let shape = ObjectShape(
-            Outcome.init(conversation:chat:eventId:), Field("conversation", \.conversation, doc: "The direct chat with the person."),
+            Outcome.init(conversation:chat:eventId:hiddenByGrant:),
+            Field("conversation", \.conversation, doc: "The direct chat with the person; absent when this app may not see it."),
             Field("chat", \.chat, doc: "existing, created, or accepted_invite."),
-            Field("event_id", \.eventId, doc: "The event the message became; absent when no message was sent."))
+            Field("event_id", \.eventId, doc: "The event the message became; absent when no message was sent or this app may not see the chat."),
+            Field("hidden_by_grant", \.hiddenByGrant, doc: "True when the chat is encrypted and this app may not see encrypted conversations."))
+
+        /// The outcome for `room`, through the grant's resolver: its ID and the event when the grant shows it, neither
+        /// when it hides it.
+        static func of(_ room: RoomId, chat: DirectChatOrigin, event: EventId?, reads: AccountReads) async throws(ToolError) -> Outcome {
+            guard let conversation = try await MembershipAnswer.joined(room, reads: reads).conversation else {
+                return Outcome(conversation: nil, chat: chat, eventId: nil, hiddenByGrant: true)
+            }
+            return Outcome(conversation: conversation, chat: chat, eventId: event, hiddenByGrant: nil)
+        }
     }
 
     /// The wire name.
@@ -73,8 +93,8 @@ enum MessagePerson: CommandTool {
     /// account offered `startDirectChat` is offered `sendText` (ES 1.4.7), so the text action is always asked.
     static let gate = ToolGate<Input>.all([.account(.action(.startDirectChat)), .account(.action(.sendText))])
 
-    /// The send into the chat DC 9.5 picks, the acceptance of the person's invitation, or the chat's creation with its
-    /// first message.
+    /// The send into the chat DC 9.5 picks, the acceptance of the person's invitation with the message, or the chat's
+    /// creation with its first message, each of the last two after its step when the grant asks for it.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.reads.account()
         guard input.person != account.user else {
@@ -97,7 +117,7 @@ enum MessagePerson: CommandTool {
         case .joined(let room):
             let visible = try await account.visibleRoom(.room(room), in: [.joined])
             guard let markdown = input.markdown else {
-                return .alreadyDone(Outcome(conversation: visible.id, chat: .existing, eventId: nil))
+                return .alreadyDone(Outcome(conversation: visible.id, chat: .existing, eventId: nil, hiddenByGrant: nil))
             }
             let message = try document(of: markdown, person: input.person)
             let send: SendRoomEventCommand
@@ -110,7 +130,12 @@ enum MessagePerson: CommandTool {
             return .submit(try context.drafts.prepare(send, in: visible))
         case .invited(let room):
             let visible = try await account.visibleRoom(.room(room), in: [.invited])
-            return .submit(try context.drafts.prepare(MembershipCommand(room: visible.id, action: .join(via: [])), in: visible))
+            let first = try firstMessage(input, own: account.user)
+            let join = try context.drafts.prepare(MembershipCommand(room: visible.id, action: .join(via: []), firstMessage: first), in: visible)
+            guard case .ask = account.grant.joining else {
+                return .submit(join)
+            }
+            return .afterFabricStep(try JoiningStep.step(room: visible.id, invitedBy: try await JoiningStep.inviter(of: visible.id, account: account)), join)
         case .hidden:
             throw .encryptedConversationsExcluded
         case .none:
@@ -122,27 +147,36 @@ enum MessagePerson: CommandTool {
             if case .notFound = try await account.profile(of: input.person) {
                 throw .personNotFound
             }
-            let first = try input.markdown.map { markdown throws(ToolError) in
-                FirstMessage(
-                    content: ComposerContent.messageContent(
-                        of: try document(of: markdown, person: input.person), msgtype: .text, own: account.user, names: NoMentionNames()))
+            let creation = try context.drafts.prepare(OpenDMCommand(user: input.person, firstMessage: try firstMessage(input, own: account.user)), in: nil)
+            guard case .ask = account.grant.newPeople else {
+                return .submit(creation, charges: [.newConversation])
             }
-            return .submit(try context.drafts.prepare(OpenDMCommand(user: input.person, firstMessage: first), in: nil), charges: [.newConversation])
+            return .afterFabricStep(try FirstContactStep.step(person: input.person), creation, charges: [.newConversation])
         }
     }
 
-    /// The chat from the operation's kind: a send into an existing chat, an accepted invitation, or a created chat.
+    /// The chat from the operation's kind, through the grant's resolver: a send into an existing chat, an accepted
+    /// invitation with its message, or a created chat with its first message.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> Outcome {
         switch operation.success.kind {
         case SendRoomEventCommand.kind:
             let sent = try operation.result(as: SendRoomEventCommand.self)
-            return Outcome(conversation: sent.room, chat: .existing, eventId: sent.event)
+            return try await Outcome.of(sent.room, chat: .existing, event: sent.event, reads: context.reads)
         case MembershipCommand.kind:
             let joined = try operation.result(as: MembershipCommand.self)
-            return Outcome(conversation: joined.room, chat: .acceptedInvite, eventId: nil)
+            return try await Outcome.of(joined.room, chat: .acceptedInvite, event: joined.event, reads: context.reads)
         default:
             let created = try operation.result(as: OpenDMCommand.self)
-            return Outcome(conversation: created.room, chat: .created, eventId: created.event)
+            return try await Outcome.of(created.room, chat: .created, event: created.event, reads: context.reads)
+        }
+    }
+
+    /// The call's message as a chat's first message (an `m.room.message` content built before the room is the user's),
+    /// or none without `markdown`.
+    private static func firstMessage(_ input: Input, own: UserId) throws(ToolError) -> FirstMessage? {
+        try input.markdown.map { markdown throws(ToolError) in
+            FirstMessage(
+                content: ComposerContent.messageContent(of: try document(of: markdown, person: input.person), msgtype: .text, own: own, names: NoMentionNames()))
         }
     }
 
@@ -164,4 +198,22 @@ enum DirectChatOrigin: String, SchemaEnum, Hashable {
     case created
     /// The person's pending invitation, accepted.
     case acceptedInvite = "accepted_invite"
+}
+
+/// The `first_contact` step (agent access 4.2, 4.7, 15.8): with the grant's "Ask before messaging someone new" on, a
+/// `message_person` that would create a chat waits for the user's Allow in Fabric's step sheet: "{client} wants to start
+/// a conversation with this person.", the person in a labelled row (the app resolves the name at display time) and the
+/// prepared command shown, so the sheet shows the first message before the user allows it; confirm Allow. Nothing
+/// reaches the server before Allow, and Don't Allow ends the operation `cancelled`.
+enum FirstContactStep {
+    /// The step for a chat with `person`.
+    static func step(person: UserId) throws(ToolError) -> FabricStep {
+        do {
+            return try FabricStep(
+                kind: try StepKindName("first_contact"), template: try StepTemplate("{client} wants to start a conversation with this person."), slots: [.client],
+                rows: [StepRow(label: .person, value: .user(person))], preparedCommand: .shown, confirm: .allow, confirmStyle: .standard)
+        } catch {
+            throw .internalFault(FaultReference.logged("the first-contact step's fixed parts did not build"))
+        }
+    }
 }

@@ -51,12 +51,15 @@ package struct SetStateCommand: CommandPayload {
 }
 
 /// Changes a membership (DC 12.1 `sync.membership`): join, leave, invite, kick, ban, unban, knock, forget, each
-/// working offline (queued on the room's lane, DC 9.2).
+/// working offline (queued on the room's lane, DC 9.2). Version 2 (agent access 15.8) lets a join carry a first
+/// message: accepting a person's invitation in order to message them, which the join queues as a dependent send once
+/// the server accepted it (`FirstMessageSends`), so the message is sent once and never when the join fails.
 package struct MembershipCommand: CommandPayload {
     /// `sync.membership`.
     package static let kind = CommandKindID("sync.membership")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds a join's first message; version 1 payloads read unchanged, and a build that knows only version 1
+    /// never joins without sending the message the join carries (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The room.
     package let room: RoomId
@@ -64,24 +67,43 @@ package struct MembershipCommand: CommandPayload {
     package let action: MembershipAction
     /// The reason sent with it.
     package let reason: StatedReason
+    /// The message sent into the room once a join was accepted; only a join carries one.
+    package let firstMessage: FirstMessage?
 
-    /// A command from its parts.
-    package init(room: RoomId, action: MembershipAction, reason: StatedReason = .none) {
+    /// A command from its parts; a first message is kept only for a join.
+    package init(room: RoomId, action: MembershipAction, reason: StatedReason = .none, firstMessage: FirstMessage? = nil) {
         self.room = room
         self.action = action
         self.reason = reason
+        if case .join = action {
+            self.firstMessage = firstMessage
+        } else {
+            self.firstMessage = nil
+        }
     }
 
-    /// Decodes `{"room", "action", "reason"}`.
+    /// Decodes `{"room", "action", "reason", "message"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         room = try json.decode(RoomId.self, at: "room")
         action = try json.decode(MembershipAction.self, at: "action")
         reason = try json.decode(StatedReason.self, at: "reason")
+        let message = try json["message"].map { member throws(JSONDecodingError) in try FirstMessage(json: member) }
+        if case .join = action {
+            firstMessage = message
+        } else {
+            guard message == nil else {
+                throw SendText.violation("sync.membership.message")
+            }
+            firstMessage = nil
+        }
     }
 
-    /// Encodes `{"room", "action", "reason"}`.
+    /// Encodes `{"room", "action", "reason", "message"?}`; a change with no message encodes as version 1 did.
     package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue(), "action": action.jsonValue(), "reason": reason.jsonValue()]
+        guard let firstMessage else {
+            return ["room": room.jsonValue(), "action": action.jsonValue(), "reason": reason.jsonValue()]
+        }
+        return ["room": room.jsonValue(), "action": action.jsonValue(), "reason": reason.jsonValue(), "message": firstMessage.jsonValue()]
     }
 }
 

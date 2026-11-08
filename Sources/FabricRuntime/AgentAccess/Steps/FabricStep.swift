@@ -304,7 +304,7 @@ package struct StepRow: Sendable, Hashable, JSONCodable {
     }
 }
 
-/// A step row's label (agent access 4.7, 7.7).
+/// A step row's label (agent access 4.7, 7.7, 15.10).
 package enum StepRowLabel: String, Sendable, Hashable, CaseIterable, JSONCodable {
     /// Person.
     case person
@@ -318,6 +318,8 @@ package enum StepRowLabel: String, Sendable, Hashable, CaseIterable, JSONCodable
     case to
     /// Device.
     case device
+    /// Invited by (the person whose invitation a join accepts, agent access 15.10, 15.11).
+    case invitedBy
 
     /// Decodes the label's name.
     package init(json: JSONView) throws(JSONDecodingError) {
