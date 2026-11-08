@@ -69,7 +69,7 @@ nonisolated package enum MessageMenu {
                 }
                 if entry.destructive {
                     item.attributedTitle = NSAttributedString(
-                        string: entry.title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: NSFont.menuFont(ofSize: 0)])
+                        string: entry.title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: FabricFont.font(size: 13.5, weight: .regular, design: .standard)])
                 }
                 menu.addItem(item)
             }

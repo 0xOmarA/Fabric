@@ -215,10 +215,9 @@ package final class TimelineRowView: NSTableRowView {
     package override var isSelected: Bool {
         didSet {
             needsDisplay = true
-            guard isSelected != oldValue, tableKeyboardFocus == .focused, let configuration else {
-                return
+            if isSelected != oldValue, tableKeyboardFocus == .focused {
+                configuration?.handler.hoverChanged(self, hovering: isSelected)
             }
-            configuration.handler.hoverChanged(self, hovering: isSelected)
         }
     }
 

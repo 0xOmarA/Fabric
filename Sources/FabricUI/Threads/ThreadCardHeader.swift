@@ -131,8 +131,8 @@ package final class ThreadCardHeader: NSView {
             title.textColor = FabricColor.color(.nameText)
             roomName.textColor = FabricColor.color(.metaText)
             glyph.contentTintColor = FabricColor.color(.metaText)
-            more.contentTintColor = .labelColor
-            close.contentTintColor = .labelColor
+            more.contentTintColor = FabricColor.color(.glassLabel)
+            close.contentTintColor = FabricColor.color(.glassLabel)
             hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
         }
     }

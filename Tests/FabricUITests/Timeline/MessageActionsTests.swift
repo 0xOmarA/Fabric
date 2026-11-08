@@ -143,8 +143,11 @@ struct MessageActionsTests {
 
     /// One reply reads "1 reply"; more read the count; a count the server knows more of reads "12+ replies".
     @Test func repliesBarCountWords() {
+        // Arrange
+        let counts = [ThreadReplyCount.exact(1), .exact(4), .approximate(atLeast: 12)]
+
         // Act
-        let words = [ThreadReplyCount.exact(1), .exact(4), .approximate(atLeast: 12)].map(RowInteractionsLayout.repliesText)
+        let words = counts.map(RowInteractionsLayout.repliesText)
 
         // Assert
         #expect(words == ["1 reply", "4 replies", "12+ replies"])

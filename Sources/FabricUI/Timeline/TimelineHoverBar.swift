@@ -174,7 +174,7 @@ final class HoverBarContent: NSView {
 
     /// The separators.
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.separatorColor.setFill()
+        FabricColor.color(.hairline).setFill()
         let height = TimelineHoverBar.separatorHeight
         for x in separators {
             CGRect(x: x, y: (bounds.height - height) / 2, width: 1, height: height).fill()
@@ -207,7 +207,7 @@ final class HoverCellButton: NSButton {
         let name: String
         switch cell {
         case .emoji(let key):
-            attributedTitle = NSAttributedString(string: key, attributes: [.font: NSFont.systemFont(ofSize: 16)])
+            attributedTitle = NSAttributedString(string: key, attributes: [.font: FabricFont.font(size: 16, weight: .regular, design: .standard)])
             imagePosition = .noImage
             name = L10n.actionsReactWith(key: key)
         case .addReaction:
@@ -229,7 +229,7 @@ final class HoverCellButton: NSButton {
         if toolTip == nil {
             toolTip = name
         }
-        contentTintColor = .labelColor
+        contentTintColor = FabricColor.color(.glassLabel)
         setAccessibilityLabel(name)
     }
 
@@ -243,7 +243,7 @@ final class HoverCellButton: NSButton {
         if hovering || isPressedLook || isHighlighted {
             let radius = FabricMetric[.hoverCellRadius]
             let fill = bounds.insetBy(dx: (bounds.width - radius * 2) / 2, dy: (bounds.height - radius * 2) / 2)
-            NSColor.labelColor.withAlphaComponent(isHighlighted || isPressedLook ? 0.14 : 0.08).setFill()
+            FabricColor.color(isHighlighted || isPressedLook ? .hairline : .rowHover).setFill()
             NSBezierPath(roundedRect: fill, xRadius: radius, yRadius: radius).fill()
         }
         super.draw(dirtyRect)
