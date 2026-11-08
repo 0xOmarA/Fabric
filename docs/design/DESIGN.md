@@ -7325,6 +7325,19 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 
 #### 3.3.1 Window and frame
 
+> Revision of 2026-11-08 (the owner's bar: identical to Slack but for Liquid Glass and the modern look; owner/01,
+> owner/02, shell/002). Slack's frame replaces the floating cards: the list pane, the conversation card and the right
+> card are one container. They meet with no field between them (`cardSharedInset` 0); the container stops
+> `cardGutter` (4 pt) of field before the window's trailing and bottom edges; its outer corners take `cardRadius`
+> (6 pt): the list pane's two leading corners and the trailing card's top trailing corner, with the trailing card's
+> bottom trailing corner concentric with the window (20 − 4 = 16); every corner two panes share is square. In light
+> nothing separates the list pane from the conversation and a 1 pt `hairline` runs along the right card's leading
+> edge; in dark each card carries its `cardRim` inside its outline (Slack's dark divider and rim); no card casts a
+> shadow inside the container. Check: `cardsJoinTheListPaneInSlacksContainer` (replaces
+> `cardsFloatWithEightPointGutters`). Where the bullets below give 8 pt gutters or 12 pt corners, this note wins; the
+> edge-to-edge layout below 980 pt is unchanged.
+
+
 - `NSWindow` with `.fullSizeContentView`, `titlebarAppearsTransparent =
   true`, `titleVisibility = .hidden`, `toolbarStyle = .unifiedCompact`,
   `titlebarSeparatorStyle = .none` (2.9.10). The
@@ -7376,6 +7389,18 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 - Minimum window: 760 x 480. Check: `minimumWindowIs760By480`.
 
 #### 3.3.2 Toolbar
+
+> Revision of 2026-11-08 (owner/02, shell/002, shell/063). The toolbar holds one item, the band (`ToolbarBandView`),
+> and the in-call item after it during a call. The band draws Slack's title bar, with nothing in it glass: Show
+> Sidebar as a plain `sidebar.left` at x 84; plain `arrow.left` and `arrow.right` arrows (28 pt cells, centres 32 apart,
+> Forward's 25 before the field, a disabled arrow at 42 percent); and the search field, a flat 28 pt field with 6 pt
+> corners in `railTileSelected`, `magnifyingglass` 9 pt in and the placeholder 31 pt in at 13 pt Lato in `railLabel`.
+> The field starts at the conversation's leading edge (later only when the list pane is too narrow for the arrows) and
+> takes three fifths of the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`). A drag on the
+> band's empty part moves the window and a double click acts as the title bar's. No history clock and no help button
+> (Fabric has neither). Check: `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Where the
+> bullets below give the centred `NSSearchToolbarItem`, the glass capsule or the glass Show Sidebar, this note wins.
+
 
 - `NSToolbar` (`allowsUserCustomization = false`, `displayMode = .iconOnly`),
   items in order: `toggleSidebar`, flexible space, Back and Forward, the
@@ -8906,6 +8931,21 @@ conversation's name now sits at the top of the conversation card in Slack's two-
 are glass (DIR §5.2 and §5.3).
 
 #### 3.7.1 Anatomy
+
+> Revision of 2026-11-08 (channel-header/001, /008, owner/01, owner/02, gallery 2026). The header is Slack's: 87 pt, a
+> 50 pt title row and a 36 pt tab row closed by the 1 pt `hairline`. Title row from 18 pt: the star (rooms only; a
+> one-to-one conversation shows none, as owner/01) as a 28 pt glass button, 10 pt, the kind (a room's "#" in the
+> title's face, `lock` at 15 pt semibold, or the person's 24 pt avatar with presence 8 pt before the name), the name
+> in 18 pt Black, the chevron 4 pt after it, then the badge slot. Current Slack shows no topic in the header, so
+> neither does Fabric (the topic and a person's status stay in the details). Trailing: the facepile (rooms), the call
+> split button (Slack's `headphones` segment, a 1 pt rule and the chevron, 58 pt), the bell and Find, each its own 28
+> pt glass button with 8 pt corners, 9 pt apart in one container, then More as a plain vertical ellipsis centred 25 pt
+> from the trailing edge. Tabs: the first symbol 25 pt in, 14 pt symbols (`message`, `square.3.layers.3d` for Files),
+> 13 pt labels (the selected one Bold), the 2 pt `tabUnderline` reaching 8 pt past the symbol and the label. The right
+> card's header is Slack's side pane header: the title row and its hairline (51 pt), the title in 18 pt Black, plain
+> ⋮ and close. Where the bullets below give 78 pt, the topic, the actions capsule or `ellipsis` horizontal, this
+> note wins.
+
 
 ```
  ╭──────────────────────────────────────────────────────────────────────────────────────────────╮

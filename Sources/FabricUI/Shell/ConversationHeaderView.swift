@@ -198,6 +198,8 @@ package final class ConversationHeaderView: NSView {
     package private(set) var selectedTab = HeaderTab.messages
     /// The star's glass.
     package let starCapsule = NSGlassEffectView()
+    /// The star's glass container: the star is a header button of its own on the leading side.
+    private let starContainer = NSGlassEffectContainerView()
     /// The star button.
     package let star = NSButton()
     /// A room's kind glyph: `lock` for a room people must be invited to.
@@ -330,7 +332,12 @@ package final class ConversationHeaderView: NSView {
                 glass.effectIsInteractive = true
             }
         }
-        for view in [starCapsule, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, more] as [NSView] {
+        let starContent = NSView()
+        starContent.addSubview(starCapsule)
+        starContainer.spacing = 0
+        starContainer.contentView = starContent
+        starContainer.identifier = ShellIdentifier.headerCapsules
+        for view in [starContainer, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, more] as [NSView] {
             addSubview(view)
         }
         for capsule in [facepileCapsule, callCapsule, bellCapsule, findCapsule] {
@@ -509,10 +516,13 @@ package final class ConversationHeaderView: NSView {
         let isPerson: Bool
         if case .person = content.kind { isPerson = true } else { isPerson = false }
         starCapsule.isHidden = content.star == .absent || isPerson
+        starContainer.isHidden = starCapsule.isHidden
         if !starCapsule.isHidden {
-            starCapsule.frame = CGRect(x: x, y: centre - side / 2, width: side, height: side)
+            starContainer.frame = CGRect(x: x, y: centre - side / 2, width: side, height: side)
+            starContainer.contentView?.frame = starContainer.bounds
+            starCapsule.frame = starContainer.bounds
             star.frame = CGRect(x: 0, y: 0, width: side, height: side)
-            x = starCapsule.frame.maxX + FabricMetric[.headerKindGap]
+            x = starContainer.frame.maxX + FabricMetric[.headerKindGap]
         } else if isPerson {
             x += 2
         }

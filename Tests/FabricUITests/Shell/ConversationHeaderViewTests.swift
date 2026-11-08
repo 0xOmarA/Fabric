@@ -33,8 +33,8 @@ struct ConversationHeaderViewTests {
 
     /// The header's glass is its buttons and nothing else, each its own shape (3.7.2): a room shows the star, the
     /// facepile, the bell and Find, a one-to-one conversation offering a call the call split button, the bell and Find
-    /// and no star, as Slack's DM header; the trailing ones sit in the one container with spacing 0, and More, the title,
-    /// the badge and the tabs are never glass.
+    /// and no star, as Slack's DM header; the star sits in a container of its own and the trailing ones in one container,
+    /// each with spacing 0, and More, the title, the badge and the tabs are never glass.
     @Test func headerGlassIsOnlyTheCapsules() throws {
         // Arrange
         let room = Self.header(showing: Self.room("!room"))
@@ -47,7 +47,8 @@ struct ConversationHeaderViewTests {
         let roomGlass = Self.glass(in: room).filter { !$0.isHidden }
         let personGlass = Self.glass(in: person).filter { !$0.isHidden }
         let containers = room.subviews.compactMap { $0 as? NSGlassEffectContainerView }
-        let container = try #require(containers.first)
+        let starContainer = try #require(containers.first)
+        let container = try #require(containers.last)
 
         // Assert
         #expect(
@@ -55,8 +56,9 @@ struct ConversationHeaderViewTests {
                 == [room.starCapsule, room.facepileCapsule, room.bellCapsule, room.findCapsule].map(ObjectIdentifier.init))
         #expect(personGlass.map(ObjectIdentifier.init) == [person.callCapsule, person.bellCapsule, person.findCapsule].map(ObjectIdentifier.init))
         #expect(room.glassShapes.count == 4)
-        #expect(containers.count == 1)
-        #expect(containers.first?.spacing == 0)
+        #expect(containers.count == 2)
+        #expect(containers.allSatisfy { $0.spacing == 0 })
+        #expect(room.starCapsule.isDescendant(of: starContainer))
         #expect(roomGlass.dropFirst().allSatisfy { $0.isDescendant(of: container) })
         #expect(roomGlass.contains { room.more.isDescendant(of: $0) } == false)
     }
@@ -70,7 +72,7 @@ struct ConversationHeaderViewTests {
         let person = ConversationHeaderContent(
             name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false, topic: nil, members: nil,
             alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
-        let container = try #require(header.subviews.compactMap { $0 as? NSGlassEffectContainerView }.first)
+        let container = try #require(header.subviews.compactMap { $0 as? NSGlassEffectContainerView }.last)
 
         // Act
         header.show(person)

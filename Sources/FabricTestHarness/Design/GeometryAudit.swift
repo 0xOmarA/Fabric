@@ -27,7 +27,9 @@ package enum GeometryAudit {
             checks.append(GeometryCheck(element: "band height", measured: band.frame.height, expected: spec.band))
         }
         for item in shown where item.className == toolbarItemClass {
-            checks.append(GeometryCheck(element: "toolbar item height", measured: item.frame.height, expected: spec.toolbarItem))
+            // An item with a view of its own (the band, the in-call item) is as tall as the band; its view is the item.
+            let view = shown.first { $0.parent == item.id && !$0.className.hasPrefix("NSToolbar") }
+            checks.append(GeometryCheck(element: "toolbar item height", measured: (view ?? item).frame.height, expected: spec.toolbarItem))
         }
         if let search = shown.first(where: { $0.className.hasSuffix("SearchField") && inToolbar($0, byID) }) {
             checks.append(GeometryCheck(element: "search field height", measured: search.frame.height, expected: spec.toolbarItem))
