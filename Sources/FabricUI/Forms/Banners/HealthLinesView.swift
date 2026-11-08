@@ -111,7 +111,16 @@ package final class HealthLinesView: NSView {
         }
     }
 
-    /// The row a line's button belongs to, set once the row exists.
+    /// A line's glyph that draws in its own tint: the pane's glass would otherwise draw a template symbol vibrant, which
+/// greys the tier-2 warning colour.
+private final class SolidGlyphView: NSImageView {
+    /// No vibrancy.
+    override var allowsVibrancy: Bool {
+        false
+    }
+}
+
+/// The row a line's button belongs to, set once the row exists.
 @MainActor
 private final class RowAnchor {
     /// The row.
@@ -412,7 +421,7 @@ package final class HealthLineRowView: NSView {
 
     /// A symbol at its own size, tinted with `tint` (none for multicolour).
     private static func symbolView(_ symbol: SymbolUse, tint: PaintRole?) -> NSImageView {
-        let view = NSImageView(image: FabricSymbol.image(symbol) ?? NSImage())
+        let view = SolidGlyphView(image: FabricSymbol.image(symbol) ?? NSImage())
         view.imageScaling = .scaleNone
         if let tint {
             view.contentTintColor = FabricColor.color(tint)
@@ -467,6 +476,22 @@ package final class HealthLineRowView: NSView {
         bar?.track.frame.width
     }
 
+    /// The tier-2 glyph's symbol.
+    private static let attentionSymbol = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13))
+
+    /// `symbol` painted in `colour` as a plain image: the pane's glass draws a template symbol in its own vibrant
+    /// colour whatever its tint, which would grey the tier-2 warning colour.
+    private static func painted(_ symbol: NSImage, _ colour: NSColor) -> NSImage {
+        let image = NSImage(size: symbol.size, flipped: false) { rect in
+            symbol.draw(in: rect)
+            colour.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
     /// Notes whether the row goes into a window.
     override package func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
@@ -499,9 +524,21 @@ package final class HealthLineRowView: NSView {
         }
         glyph.appearance = tone
         if let glyphTint, let image = glyph as? NSImageView {
-            let resolvedIn = glyphTint == .fixed(.warningGlyph) ? paneTone.controlDesignAppearance(contrast: appearance) : appearance
-            image.contentTintColor = FabricColor.resolved(glyphTint, in: resolvedIn).color
+            if glyphTint == .fixed(.warningGlyph), let base = Self.attentionSymbol {
+                image.image = Self.painted(base, FabricColor.resolved(glyphTint, in: paneTone.controlDesignAppearance(contrast: appearance)).color)
+            } else {
+                image.contentTintColor = FabricColor.resolved(glyphTint, in: appearance).color
+            }
         }
+    }
+}
+
+/// A line's glyph that draws in its own tint: the pane's glass would otherwise draw a template symbol vibrant, which
+/// greys the tier-2 warning colour.
+private final class SolidGlyphView: NSImageView {
+    /// No vibrancy.
+    override var allowsVibrancy: Bool {
+        false
     }
 }
 

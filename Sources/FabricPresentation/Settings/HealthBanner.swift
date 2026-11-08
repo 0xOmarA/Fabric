@@ -118,12 +118,20 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// MAP §20's order. Facts in `dismissed` no longer rank. A locked account has no card and no line: the window shows
     /// its locked state instead (3.20.6).
     package static func tiers(_ facts: BannerFacts, dismissed: [HealthBanner] = []) -> HealthTiers {
-        let present = all(facts).filter { $0.tier != nil && !dismissed.contains($0) }
+        let present = all(facts).filter { $0.tier != nil && !dismissed.contains($0) && !$0.repeats(facts) }
         let cards = present.filter { $0.tier == .card }.sorted { $0.rank < $1.rank }
         let lines = Array(cards.dropFirst()) + present.filter { $0.tier == .act }.sorted { $0.rank < $1.rank }
             + present.filter { $0.tier == .waiting }.sorted { $0.rank < $1.rank }
         let catchingUp: CatchUpProgress? = if case .catchingUp(let progress) = facts.delivery { progress } else { nil }
         return HealthTiers(card: cards.first, lines: lines, catchingUp: catchingUp)
+    }
+
+    /// Whether the fact repeats another of `facts`: a soft logout's session and its delivery problem are one fact.
+    private func repeats(_ facts: BannerFacts) -> Bool {
+        if case .delivery(.sessionEnded) = self, case .softLoggedOut = facts.session {
+            return true
+        }
+        return false
     }
 
     /// The fact's tier (MAP §20's table): nil for a state that is neither a card nor a line (the locked account, which

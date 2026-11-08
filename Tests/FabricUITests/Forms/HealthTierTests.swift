@@ -37,13 +37,15 @@ struct HealthTierTests {
 
     /// The card is the highest of 3.20.4's ranking and every other card becomes a tier-2 line on top of the footer,
     /// tier-2 lines before tier-1 lines: a full disk outranks a suspension, a soft logout outranks nothing below it, a
-    /// lock is neither card nor line, and a closed card no longer ranks.
+    /// lock is neither card nor line, a closed card no longer ranks, and a soft logout's delivery problem is the same fact
+    /// as its session, so it is no second line.
     @Test func healthLinesFollowTheRanking() {
         // Arrange
         let fullAndSuspended = Self.facts(session: .restricted(.suspended), delivery: .degraded(.storageUnavailable(.full)), offlineFor: .seconds(10))
         let softAndLoginItem = Self.facts(session: .softLoggedOut, delivery: .degraded(.loginItemNeedsApproval), offlineFor: .seconds(10))
         let waiting = Self.facts(delivery: .degraded(.agentOutdated), offlineFor: .seconds(10))
         let locked = Self.facts(session: .restricted(.locked), delivery: .degraded(.loginItemNeedsApproval))
+        let softTwice = Self.facts(session: .softLoggedOut, delivery: .degraded(.sessionEnded))
 
         // Act
         let first = HealthBanner.tiers(fullAndSuspended)
@@ -51,6 +53,7 @@ struct HealthTierTests {
         let third = HealthBanner.tiers(waiting)
         let fourth = HealthBanner.tiers(locked)
         let closed = HealthBanner.tiers(fullAndSuspended, dismissed: [.storage(.unavailable(.full))])
+        let fifth = HealthBanner.tiers(softTwice)
 
         // Assert
         #expect(first.card == .storage(.unavailable(.full)))
@@ -63,6 +66,7 @@ struct HealthTierTests {
         #expect(fourth.lines == [.delivery(.loginItemNeedsApproval)])
         #expect(closed.card == .session(.restricted(.suspended)))
         #expect(closed.lines == [.offline])
+        #expect(fifth.card == .session(.softLoggedOut) && fifth.lines.isEmpty)
     }
 
     /// Each card's kind, words, buttons and close button follow 3.20.4 and 3.20.5: the suspension quotes the server; a
