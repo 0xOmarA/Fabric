@@ -303,7 +303,7 @@ extension MainWindowController: MenuCommandHandling {
     /// Shows `controller` as `content` in the inspector and the inspector itself.
     private func inspect(_ content: InspectorContent, controller: NSViewController) {
         inspector.show(content, controller: controller)
-        inspectorItem.isCollapsed = false
+        split.showRightCard(true)
     }
 
     /// View › Members: the shown room's members.
@@ -373,7 +373,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         if case .search = inspector.content, let pane = inspector.shown as? SearchPaneController {
-            inspectorItem.isCollapsed = false
+            split.showRightCard(true)
             pane.focusField(in: window)
             return
         }

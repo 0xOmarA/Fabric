@@ -44,7 +44,7 @@ struct FocusCoordinatorTests {
         override var acceptsFirstResponder: Bool { true }
     }
 
-    /// The shell's commands of this fixture: Search focuses the sidebar's search field; nothing else applies.
+    /// The shell's commands of this fixture: Search focuses the search field; nothing else applies.
     @MainActor
     final class SearchCommands: MenuCommandHandling {
         /// The coordinator.
@@ -85,15 +85,17 @@ struct FocusCoordinatorTests {
         return nil
     }
 
-    /// ⌘F makes the sidebar's search field first responder inside the shortcut's handler (DESIGN.md 3.6, CR-W14-5), so the
-    /// twenty keys typed right after it all reach the field, in order, and none reaches the composer that had focus.
-    @Test func commandFFocusesSidebarSearchInsideTheShortcut() throws {
+    /// ⌘F makes the toolbar's search field first responder inside the shortcut's handler (DESIGN.md 3.3.6, 3.6,
+    /// CR-W14-5), so the twenty keys typed right after it all reach the field, in order, and none reaches the composer
+    /// that had focus. The fixture's field stands in for the toolbar's `NSSearchToolbarItem` field, which lays out only
+    /// in a shown window.
+    @Test func commandFFocusesTheToolbarSearchFieldInsideTheShortcut() throws {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
-        let search = SidebarSearchAccessory()
-        fixture.window.contentView?.addSubview(search.view)
-        fixture.focus.register(search.field, as: .searchField, in: fixture.window)
+        let field = NSSearchField(frame: NSRect(x: 0, y: 0, width: 200, height: 28))
+        fixture.window.contentView?.addSubview(field)
+        fixture.focus.register(field, as: .searchField, in: fixture.window)
         fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
         let commands = SearchCommands(focus: fixture.focus)
         let shell = MenuCommandResponder(handler: commands)
@@ -116,7 +118,7 @@ struct FocusCoordinatorTests {
         #expect(item.keyEquivalentModifierMask == .command)
         #expect(delivery == .delivered)
         #expect(ownerAfterShortcut == .searchField)
-        #expect(search.field.stringValue == typed)
+        #expect(field.stringValue == typed)
         #expect(fixture.composer.text.isEmpty)
     }
 

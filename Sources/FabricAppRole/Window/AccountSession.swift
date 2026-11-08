@@ -132,7 +132,7 @@ package final class AccountSession {
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
             choose: { filter in filtered.setFilter(filter) })
-        sidebar = SessionSidebarController(rail: rail, list: list)
+        sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
             sends: surface.sends, owner: surface.owner)
@@ -302,7 +302,7 @@ package final class AccountSession {
         guard rail.displayed.indices.contains(index) else {
             return false
         }
-        rail.table.selectRowIndexes(IndexSet(integer: index + 1), byExtendingSelection: false)
+        rail.mark(rail.displayed[index].id)
         listModel.setFilter(.space(rail.displayed[index].id))
         return true
     }

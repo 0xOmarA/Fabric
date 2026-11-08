@@ -136,11 +136,12 @@ struct ConversationMenuTests {
                 "Share My Screen…", "Jump to Date…", "Leave Conversation…", "Reply…", "Tapback…",
             ]))
         #expect(held.visible(["Copy Link to Conversation"]))
-        #expect(open.window.toolbar.currentIdentifiers.contains(MainToolbar.call) == false)
+        #expect(open.window.menuRules.callItem == .hidden)
     }
 
     /// In a two-member conversation the Conversation menu holds Start Video Call, Start Voice Call and Share My Screen…
-    /// in that order and the toolbar holds the call item; in a three-member conversation all of them are hidden.
+    /// in that order and the header's call button offers its placing menu [D26]; in a three-member conversation all of
+    /// them are hidden.
     @Test func callItemsAreOfferedOnlyWhereACallCanBePlaced() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
@@ -149,20 +150,20 @@ struct ConversationMenuTests {
         // Act
         try await open.show(open.rooms[0])
         let pair = open.items(of: menu)
-        let pairToolbar = open.window.toolbar.currentIdentifiers
+        let pairButton = open.window.menuRules.callItem
         let startEnabled = pair.enabled("Start Video Call")
         try await open.show(open.rooms[1])
         let three = open.items(of: menu)
-        let threeToolbar = open.window.toolbar.currentIdentifiers
+        let threeButton = open.window.menuRules.callItem
         await open.close()
 
         // Assert
         let calls = pair.titles.filter { ["Start Video Call", "Start Voice Call", "Share My Screen…"].contains($0) }
         #expect(calls == ["Start Video Call", "Start Voice Call", "Share My Screen…"])
-        #expect(pairToolbar.contains(MainToolbar.call))
+        #expect(pairButton == .menu(.enabled))
         #expect(startEnabled)
         #expect(three.hidden(["Start Video Call", "Start Voice Call", "Share My Screen…"]))
-        #expect(threeToolbar.contains(MainToolbar.call) == false)
+        #expect(threeButton == .hidden)
     }
 
     /// A key-down of `character` with `modifiers` addressed to `window`.

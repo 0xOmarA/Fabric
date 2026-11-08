@@ -118,7 +118,7 @@ extension MainWindowController {
                     message: { [weak self] user in self?.openDirectMessage(with: user, in: session) },
                     verify: { [weak self] user in self?.verify(user, in: session) }, report: { [weak self] user in self?.presentReport(.user(user)) }))
             self.inspector.show(.profile(user), controller: profile)
-            self.inspectorItem.isCollapsed = false
+            self.split.showRightCard(true)
             self.parts.recording.record(.navigated(.profile(account, user)))
             profile.show(await session.profileLookup(of: user))
         }

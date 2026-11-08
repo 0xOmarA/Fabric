@@ -5,6 +5,7 @@ internal import FabricAPI
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
+package import FabricSync
 internal import FabricTextLayout
 package import FabricUI
 internal import os
@@ -26,8 +27,8 @@ internal import os
 package final class MainWindowController: NSWindowController {
     /// The autosave name of the window's frame.
     package static let frameAutosaveName = "FabricMainWindow"
-    /// The window's first content size.
-    package static let initialSize = NSSize(width: 1_100, height: 720)
+    /// The window's first content size (2.5 `windowDefault`).
+    package static let initialSize = NSSize(width: MetricToken.windowDefault.numbers[0], height: MetricToken.windowDefault.numbers[1])
 
     /// The AppKit parts of the composition.
     package let parts: InterfaceParts
@@ -45,34 +46,40 @@ package final class MainWindowController: NSWindowController {
     package let pane: RoomPaneController
     /// The sidebar.
     package let sidebar = SidebarController()
-    /// The inspector: members, threads, room information or search results.
+    /// The right card's content: a thread, a profile, members, room information or search results.
     package let inspector = InspectorController()
-    /// The sidebar, the conversation and the details panel (DESIGN.md 3.3).
-    package let split: MainSplitViewController
-    /// The details panel's split item, collapsed until Details opens.
-    package var inspectorItem: NSSplitViewItem {
-        split.inspectorItem
+    /// The window's content: the field with the rail and the split view of the list pane and the cards (DESIGN.md 3.3).
+    package let shell: ShellRootController
+    /// The list pane, the conversation card and the right card.
+    package var split: MainSplitViewController {
+        shell.split
     }
-    /// The title chip [C16].
-    package let chip = TitleChipView()
-    /// The toolbar of 3.3.
-    package let toolbar: MainToolbar
+    /// The right card's split item, collapsed until a thread, a profile or another of its contents opens.
+    package var inspectorItem: NSSplitViewItem {
+        split.rightCardItem
+    }
+    /// The conversation card's content: the header, the slots and the room pane.
+    package let conversationCard: ConversationCardController
+    /// The conversation header [C35], in the card's header slot.
+    package let header = ConversationHeaderView()
+    /// The toolbar of 3.3.2.
+    package let toolbar = MainToolbar()
     /// Hands the menu bar's actions to their registered responders (the window's delegate).
     package let router = FabricMenuRouter()
     /// The menu bar, whose Conversation and Help menus ask this window what to show.
     package let menuBar = MainMenuBuilder.build()
-    /// The conversation pane's slots, which later packages fill.
-    package let slots: ContentPaneSlots
+    /// The conversation card's slots, which later packages fill.
+    package var slots: ContentPaneSlots {
+        conversationCard.slots
+    }
     /// The stand-ins of a locked account.
     package let lockedSlots: LockedAccountSlots
-    /// The sidebar's search field.
-    package let search = SidebarSearchAccessory()
-    /// The shown conversation's facts, as the menu and the toolbar read them.
+    /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
+    /// The shown conversation's header facts, once read.
+    package internal(set) var headerFacts: StoredHeaderFacts?
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
-    /// Follows the sidebar's collapse for the toolbar's Show Sidebar.
-    private var sidebarObservation: NSKeyValueObservation?
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed, for Go › Back and Forward.
@@ -142,8 +149,6 @@ package final class MainWindowController: NSWindowController {
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
-        window.backgroundColor = LegacyStyle.windowBackground
-        window.contentMinSize = NSSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.setFrameAutosaveName(Self.frameAutosaveName)
@@ -168,21 +173,19 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
         pane = RoomPaneController(timeline: timeline)
-        split = MainSplitViewController(sidebar: sidebar, content: pane, inspector: inspector)
-        toolbar = MainToolbar(chip: chip)
-        slots = ContentPaneSlots(item: split.contentItem)
+        conversationCard = ConversationCardController(pane: pane)
+        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: inspector, options: .shared)
         lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
-        split.sidebarItem.addTopAlignedAccessoryViewController(search)
-        window.contentViewController = split
+        window.contentViewController = shell
         window.toolbar = toolbar.toolbar
-        window.chip = chip
         window.setContentSize(Self.initialSize)
-        split.splitView.setPosition(MainSplitViewController.sidebarWidth, ofDividerAt: 0)
+        split.splitView.setPosition(MainSplitViewController.listWidth, ofDividerAt: 0)
+        conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         let responder = MenuCommandResponder(handler: self)
         commands = responder
         router.register(responder, for: MenuCommandResponder.answered)
@@ -191,22 +194,14 @@ package final class MainWindowController: NSWindowController {
             self?.session?.composing.releaseAll()
         }
         menuBar.facts = self
-        focus.register(search.field, as: .searchField, in: window)
-        chip.onActivate = { [weak self] in
-            self?.perform(.toggleInspector)
-        }
-        toolbar.onJoin = { [weak self] in
-            self?.pressJoin()
+        focus.register(toolbar.search.searchField, as: .searchField, in: window)
+        toolbar.onCall = { [weak self] in
+            self?.perform(.showCallWindow)
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
-        sidebarObservation = split.sidebarItem.observe(\.isCollapsed, options: [.new]) { [weak self] item, _ in
-            let collapsed = item.isCollapsed
-            MainActor.assumeIsolated {
-                self?.toolbar.sidebarChanged(collapsed ? .collapsed : .shown)
-            }
-        }
+        configureRail()
         refreshShell()
         sidebar.showStatus(AppCopy.loadingRooms)
         pane.showStatus(AppCopy.noRoomSelected)
@@ -288,6 +283,7 @@ package final class MainWindowController: NSWindowController {
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
+        showRail(of: session)
         inspector.clear()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
@@ -303,6 +299,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
     package func showStatus(_ text: String) {
         session = nil
+        shell.rail.showSpaces(nil)
         settings?.show(account: nil)
         inspector.clear()
         sidebar.showStatus(text)

@@ -738,12 +738,6 @@
 /* Help menu item that shows how to contact the server's support. */
 "menuContactServerSupport" = "Contact Server Support…";
 
-/* Accessibility label of the toolbar's Filter menu. */
-"toolbarFilter" = "Filter";
-
-/* Accessibility label of the toolbar's New Message button. */
-"toolbarNewMessage" = "New Message";
-
 /* Accessibility label of the toolbar's call menu, and its Video Call item. */
 "toolbarVideoCall" = "Video Call";
 
@@ -759,14 +753,70 @@
 /* Accessibility hint of the toolbar's Join item while the call is under way. */
 "toolbarJoinShowsCallHint" = "Shows the call window";
 
-/* Accessibility label of the toolbar's Show Sidebar button. */
-"toolbarShowSidebar" = "Show Sidebar";
+/* Accessibility label and tooltip of the toolbar's Back button. */
+"toolbarBack" = "Back";
 
-/* Accessibility hint of the title chip, which opens the details panel. */
-"titleChipHint" = "Show details";
+/* Accessibility label and tooltip of the toolbar's Forward button. */
+"toolbarForward" = "Forward";
 
-/* Placeholder of the sidebar's search field. */
-"sidebarSearchPlaceholder" = "Search";
+/* Title of the toolbar's in-call item while a call runs; it brings the call window forward. */
+"toolbarInCall" = "In Call";
+
+/* Accessibility label of the toolbar's search field. */
+"toolbarSearch" = "Search";
+
+/* Placeholder of the toolbar's search field, naming the window's account's server. */
+/* @args server:text */
+"toolbarSearchPlaceholder" = "Search %1$@";
+
+/* Label and tooltip of the rail's Home tab. */
+"railHome" = "Home";
+
+/* Label of the rail's direct messages tab. */
+"railDirectMessages" = "DMs";
+
+/* Label of the rail's Mentions tab. */
+"railMentions" = "Mentions";
+
+/* Accessibility label of the rail, the column of tiles on the window's leading edge. */
+"railNavigation" = "Navigation";
+
+/* Accessibility label and tooltip of the rail's + circle, which opens the create menu. */
+"railCreate" = "Create";
+
+/* The conversation header's Messages tab. */
+"headerTabMessages" = "Messages";
+
+/* The conversation header's Threads tab. */
+"headerTabThreads" = "Threads";
+
+/* The conversation header's Pins tab. */
+"headerTabPins" = "Pins";
+
+/* The conversation header's Files tab. */
+"headerTabFiles" = "Files";
+
+/* Accessibility label of the conversation header. */
+"headerLabel" = "Conversation header";
+
+/* Tooltip of the conversation header's title button, which opens the conversation's details. */
+"headerDetailsTooltip" = "Conversation Details ⌥⌘I";
+
+/* Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts. */
+"headerAlerts" = "Alerts";
+
+/* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
+"headerFind" = "Find in Conversation ⌥⌘F";
+
+/* Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu. */
+"headerMore" = "More";
+
+/* The header's facepile, read by VoiceOver: the conversation's joined member count. */
+/* @args count:int */
+"headerMemberCount" = "%1$d members";
+
+/* The "Not encrypted" badge after a conversation's name in its header. */
+"headerNotEncrypted" = "Not encrypted";
 
 /* The Cancel button of the sheet a room link with action=join shows. */
 "joinLinkCancel" = "Cancel";
@@ -1272,9 +1322,6 @@
 
 /* Accessibility label of the spaces rail. */
 "spacesRailLabel" = "Spaces";
-
-/* The spaces rail's first entry, which shows every room. */
-"spacesRailHome" = "Home";
 
 /* Accessibility label of a room's member list. */
 "memberListLabel" = "Members";

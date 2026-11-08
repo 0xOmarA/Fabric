@@ -47,6 +47,31 @@ package enum ConversationMenuReads {
         return orders
     }
 
+    /// What the conversation header shows of `room` (DESIGN.md C35): its topic, whether anyone may join it (the kind
+    /// glyph follows the join rule, never encryption, [D40]), its joined member count and whether it is encrypted.
+    package static func header<Store: UnreadReading & ~Copyable>(of room: RoomId, for user: UserId, in store: borrowing Store) throws(StoreFailure)
+        -> StoredHeaderFacts
+    {
+        let facts = RoomFacts(account: user)
+        var topic: String?
+        if case .content(let content) = try facts.state("m.room.topic", of: room, in: store), let text = try? content["topic"]?.string(), !text.isEmpty {
+            topic = text
+        }
+        let access: StoredRoomAccess
+        switch try facts.state("m.room.join_rules", of: room, in: store) {
+        case .content(let content): access = (try? content["join_rule"]?.string()) == "public" ? .anyone : .restricted
+        case .absent: access = .restricted
+        }
+        let joined = try facts.members(of: room, in: store).members.filter { $0.membership == .join }
+        let encryption: StoredHeaderEncryption
+        switch try facts.encryption(of: room, in: store) {
+        case .encrypted: encryption = .encrypted
+        case .unencrypted: encryption = .notEncrypted
+        case .unknown: encryption = .settling
+        }
+        return StoredHeaderFacts(topic: topic, access: access, joinedMembers: joined.map(\.user), encryption: encryption)
+    }
+
     /// Whether `user` could place a call in `room` now, by 3.29's placing fact.
     package static func callPlacing<Store: UnreadReading & ~Copyable>(by user: UserId, in room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> CallPlacing
@@ -90,6 +115,44 @@ package enum ConversationMenuReads {
         }
         return .placeable(peer: peer)
     }
+}
+
+/// What the conversation header reads of a room.
+package struct StoredHeaderFacts: Sendable, Equatable {
+    /// The topic, if the room has one.
+    package let topic: String?
+    /// Who may join.
+    package let access: StoredRoomAccess
+    /// The joined members, in the member index's order.
+    package let joinedMembers: [UserId]
+    /// Whether the room is encrypted, as settled so far.
+    package let encryption: StoredHeaderEncryption
+
+    /// Facts as read.
+    package init(topic: String?, access: StoredRoomAccess, joinedMembers: [UserId], encryption: StoredHeaderEncryption) {
+        self.topic = topic
+        self.access = access
+        self.joinedMembers = joinedMembers
+        self.encryption = encryption
+    }
+}
+
+/// Who may join a room, by its `m.room.join_rules`.
+package enum StoredRoomAccess: Sendable, Equatable {
+    /// `public`.
+    case anyone
+    /// Any other rule, or none stored (invite is the default).
+    case restricted
+}
+
+/// A room's encryption as the header's badge reads it (3.14.3's settling rule).
+package enum StoredHeaderEncryption: Sendable, Equatable {
+    /// `m.room.encryption` was seen.
+    case encrypted
+    /// A complete snapshot showed none.
+    case notEncrypted
+    /// Not settled yet: the badge waits.
+    case settling
 }
 
 /// A room's stored tags.

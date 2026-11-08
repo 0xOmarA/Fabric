@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "22fe676629ffa20cbc886607b94b5df87ab0fab8fca183a46555494fcdcdb712"
+    package static let baseDigest = "47e7c9d5ed506cd4efa291f90dba059281929c08467cd736226433de01570760"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -710,12 +710,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help menu item that shows how to contact the server's support.
     case menuContactServerSupport
 
-    /// Accessibility label of the toolbar's Filter menu.
-    case toolbarFilter
-
-    /// Accessibility label of the toolbar's New Message button.
-    case toolbarNewMessage
-
     /// Accessibility label of the toolbar's call menu, and its Video Call item.
     case toolbarVideoCall
 
@@ -731,14 +725,68 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility hint of the toolbar's Join item while the call is under way.
     case toolbarJoinShowsCallHint
 
-    /// Accessibility label of the toolbar's Show Sidebar button.
-    case toolbarShowSidebar
+    /// Accessibility label and tooltip of the toolbar's Back button.
+    case toolbarBack
 
-    /// Accessibility hint of the title chip, which opens the details panel.
-    case titleChipHint
+    /// Accessibility label and tooltip of the toolbar's Forward button.
+    case toolbarForward
 
-    /// Placeholder of the sidebar's search field.
-    case sidebarSearchPlaceholder
+    /// Title of the toolbar's in-call item while a call runs; it brings the call window forward.
+    case toolbarInCall
+
+    /// Accessibility label of the toolbar's search field.
+    case toolbarSearch
+
+    /// Placeholder of the toolbar's search field, naming the window's account's server.
+    case toolbarSearchPlaceholder
+
+    /// Label and tooltip of the rail's Home tab.
+    case railHome
+
+    /// Label of the rail's direct messages tab.
+    case railDirectMessages
+
+    /// Label of the rail's Mentions tab.
+    case railMentions
+
+    /// Accessibility label of the rail, the column of tiles on the window's leading edge.
+    case railNavigation
+
+    /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
+    case railCreate
+
+    /// The conversation header's Messages tab.
+    case headerTabMessages
+
+    /// The conversation header's Threads tab.
+    case headerTabThreads
+
+    /// The conversation header's Pins tab.
+    case headerTabPins
+
+    /// The conversation header's Files tab.
+    case headerTabFiles
+
+    /// Accessibility label of the conversation header.
+    case headerLabel
+
+    /// Tooltip of the conversation header's title button, which opens the conversation's details.
+    case headerDetailsTooltip
+
+    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    case headerAlerts
+
+    /// Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation.
+    case headerFind
+
+    /// Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu.
+    case headerMore
+
+    /// The header's facepile, read by VoiceOver: the conversation's joined member count.
+    case headerMemberCount
+
+    /// The "Not encrypted" badge after a conversation's name in its header.
+    case headerNotEncrypted
 
     /// The Cancel button of the sheet a room link with action=join shows.
     case joinLinkCancel
@@ -1171,9 +1219,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the spaces rail.
     case spacesRailLabel
-
-    /// The spaces rail's first entry, which shows every room.
-    case spacesRailHome
 
     /// Accessibility label of a room's member list.
     case memberListLabel
@@ -2227,14 +2272,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Contact Server Support…"),
             ])
-        case .toolbarFilter:
-            L10nTemplate(segments: [
-                .literal("Filter"),
-            ])
-        case .toolbarNewMessage:
-            L10nTemplate(segments: [
-                .literal("New Message"),
-            ])
         case .toolbarVideoCall:
             L10nTemplate(segments: [
                 .literal("Video Call"),
@@ -2255,17 +2292,91 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Shows the call window"),
             ])
-        case .toolbarShowSidebar:
+        case .toolbarBack:
             L10nTemplate(segments: [
-                .literal("Show Sidebar"),
+                .literal("Back"),
             ])
-        case .titleChipHint:
+        case .toolbarForward:
             L10nTemplate(segments: [
-                .literal("Show details"),
+                .literal("Forward"),
             ])
-        case .sidebarSearchPlaceholder:
+        case .toolbarInCall:
+            L10nTemplate(segments: [
+                .literal("In Call"),
+            ])
+        case .toolbarSearch:
             L10nTemplate(segments: [
                 .literal("Search"),
+            ])
+        case .toolbarSearchPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Search "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .railHome:
+            L10nTemplate(segments: [
+                .literal("Home"),
+            ])
+        case .railDirectMessages:
+            L10nTemplate(segments: [
+                .literal("DMs"),
+            ])
+        case .railMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .railNavigation:
+            L10nTemplate(segments: [
+                .literal("Navigation"),
+            ])
+        case .railCreate:
+            L10nTemplate(segments: [
+                .literal("Create"),
+            ])
+        case .headerTabMessages:
+            L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .headerTabThreads:
+            L10nTemplate(segments: [
+                .literal("Threads"),
+            ])
+        case .headerTabPins:
+            L10nTemplate(segments: [
+                .literal("Pins"),
+            ])
+        case .headerTabFiles:
+            L10nTemplate(segments: [
+                .literal("Files"),
+            ])
+        case .headerLabel:
+            L10nTemplate(segments: [
+                .literal("Conversation header"),
+            ])
+        case .headerDetailsTooltip:
+            L10nTemplate(segments: [
+                .literal("Conversation Details ⌥⌘I"),
+            ])
+        case .headerAlerts:
+            L10nTemplate(segments: [
+                .literal("Alerts"),
+            ])
+        case .headerFind:
+            L10nTemplate(segments: [
+                .literal("Find in Conversation ⌥⌘F"),
+            ])
+        case .headerMore:
+            L10nTemplate(segments: [
+                .literal("More"),
+            ])
+        case .headerMemberCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" members"),
+            ])
+        case .headerNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
             ])
         case .joinLinkCancel:
             L10nTemplate(segments: [
@@ -2943,10 +3054,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .spacesRailLabel:
             L10nTemplate(segments: [
                 .literal("Spaces"),
-            ])
-        case .spacesRailHome:
-            L10nTemplate(segments: [
-                .literal("Home"),
             ])
         case .memberListLabel:
             L10nTemplate(segments: [
@@ -4966,22 +5073,6 @@ package enum L10n {
         resolver.render(.menuContactServerSupport, arguments: [])
     }
 
-    /// Accessibility label of the toolbar's Filter menu.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func toolbarFilter(resolver: L10nResolver = .main) -> String {
-        resolver.render(.toolbarFilter, arguments: [])
-    }
-
-    /// Accessibility label of the toolbar's New Message button.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func toolbarNewMessage(resolver: L10nResolver = .main) -> String {
-        resolver.render(.toolbarNewMessage, arguments: [])
-    }
-
     /// Accessibility label of the toolbar's call menu, and its Video Call item.
     ///
     /// - Parameters:
@@ -5022,28 +5113,174 @@ package enum L10n {
         resolver.render(.toolbarJoinShowsCallHint, arguments: [])
     }
 
-    /// Accessibility label of the toolbar's Show Sidebar button.
+    /// Accessibility label and tooltip of the toolbar's Back button.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func toolbarShowSidebar(resolver: L10nResolver = .main) -> String {
-        resolver.render(.toolbarShowSidebar, arguments: [])
+    package static func toolbarBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarBack, arguments: [])
     }
 
-    /// Accessibility hint of the title chip, which opens the details panel.
+    /// Accessibility label and tooltip of the toolbar's Forward button.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func titleChipHint(resolver: L10nResolver = .main) -> String {
-        resolver.render(.titleChipHint, arguments: [])
+    package static func toolbarForward(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarForward, arguments: [])
     }
 
-    /// Placeholder of the sidebar's search field.
+    /// Title of the toolbar's in-call item while a call runs; it brings the call window forward.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func sidebarSearchPlaceholder(resolver: L10nResolver = .main) -> String {
-        resolver.render(.sidebarSearchPlaceholder, arguments: [])
+    package static func toolbarInCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarInCall, arguments: [])
+    }
+
+    /// Accessibility label of the toolbar's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearch, arguments: [])
+    }
+
+    /// Placeholder of the toolbar's search field, naming the window's account's server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearchPlaceholder(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearchPlaceholder, arguments: [.plain(server)])
+    }
+
+    /// Label and tooltip of the rail's Home tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railHome(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railHome, arguments: [])
+    }
+
+    /// Label of the rail's direct messages tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railDirectMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railDirectMessages, arguments: [])
+    }
+
+    /// Label of the rail's Mentions tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railMentions, arguments: [])
+    }
+
+    /// Accessibility label of the rail, the column of tiles on the window's leading edge.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railNavigation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railNavigation, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railCreate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railCreate, arguments: [])
+    }
+
+    /// The conversation header's Messages tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabMessages, arguments: [])
+    }
+
+    /// The conversation header's Threads tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabThreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabThreads, arguments: [])
+    }
+
+    /// The conversation header's Pins tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabPins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabPins, arguments: [])
+    }
+
+    /// The conversation header's Files tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabFiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabFiles, arguments: [])
+    }
+
+    /// Accessibility label of the conversation header.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerLabel, arguments: [])
+    }
+
+    /// Tooltip of the conversation header's title button, which opens the conversation's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerDetailsTooltip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerDetailsTooltip, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerAlerts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerAlerts, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerFind(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerFind, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMore, arguments: [])
+    }
+
+    /// The header's facepile, read by VoiceOver: the conversation's joined member count.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMemberCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMemberCount, arguments: [.integer(count)])
+    }
+
+    /// The "Not encrypted" badge after a conversation's name in its header.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerNotEncrypted, arguments: [])
     }
 
     /// The Cancel button of the sheet a room link with action=join shows.
@@ -6284,14 +6521,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func spacesRailLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.spacesRailLabel, arguments: [])
-    }
-
-    /// The spaces rail's first entry, which shows every room.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func spacesRailHome(resolver: L10nResolver = .main) -> String {
-        resolver.render(.spacesRailHome, arguments: [])
     }
 
     /// Accessibility label of a room's member list.

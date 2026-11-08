@@ -1,30 +1,111 @@
 package import AppKit
 
-/// The three places of the conversation pane that later packages fill without editing the shell (DESIGN.md 3.3,
-/// CR-W14-1): the status card at the top [C20], the composer or its replacement bar at the bottom [C13] [C14], and the
-/// overlay above the transcript and below the toolbar (the reply overlay [C27], the photo grid [C25], the edit dim
-/// [C26] and the New Message pane [S17]).
+/// The conversation card's content (DESIGN.md 3.3.3, C30): the header slot at the top (the 78 pt header [S7]), the
+/// status card under it (tier-3 banners [S20], [C37]), the conversation itself (the room pane's transcript and
+/// composer), the composer slot at the bottom (the composer [C55] or a replacement bar [C60] once their packages land),
+/// and the overlay above the transcript and below the header (the New Message pane [S17], the photo grid [C43]).
 ///
-/// The card and the composer are accessories of the content split item, so the transcript scrolls beneath them with the
-/// soft scroll edge and its insets follow their heights (P2, 4.2: `automaticallyAppliesContentInsets = false`, the
-/// composer spanning the transcript to the window's bottom edge). The overlay is a view over the pane's own view, in
-/// front of the transcript.
+/// The slots are laid out by frame, top to bottom; an empty slot takes no height, and a hidden header takes none, so
+/// the "No Conversation Selected" state is the pane alone.
+///
+/// ```swift
+/// let card = ConversationCardController(pane: roomPane)
+/// card.slots.fill(.header, with: headerController)
+/// card.slots.fill(.overlay, with: newMessagePane)
+/// ```
+package final class ConversationCardController: NSViewController {
+    /// The conversation's own controller: the transcript and its composer, or a status line.
+    package let pane: NSViewController
+    /// The slots later packages fill.
+    package private(set) lazy var slots = ContentPaneSlots(card: self)
+    /// Whether the header slot shows (a conversation is shown).
+    package var showsHeader = false {
+        didSet {
+            guard showsHeader != oldValue else {
+                return
+            }
+            viewIfLoaded?.needsLayout = true
+        }
+    }
+
+    /// A card over `pane`.
+    package init(pane: NSViewController) {
+        self.pane = pane
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A clear, flipped container with the pane in it.
+    override package func loadView() {
+        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        addChild(pane)
+        container.addSubview(pane.view)
+        view = container
+    }
+
+    /// Lays the slots and the pane out by frame.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        let bounds = view.bounds
+        var top: CGFloat = 0
+        if let header = slots.controller(in: .header) {
+            header.view.isHidden = !showsHeader
+            if showsHeader {
+                header.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: ConversationHeaderView.height)
+                top = ConversationHeaderView.height
+            }
+        }
+        let overlayTop = top
+        if let status = slots.controller(in: .statusCard) {
+            let height = status.view.fittingSize.height
+            status.view.frame = CGRect(x: 0, y: top, width: bounds.width, height: height)
+            top += height
+        }
+        var bottom = bounds.height
+        if let composer = slots.controller(in: .composer) {
+            let height = composer.view.fittingSize.height
+            bottom -= height
+            composer.view.frame = CGRect(x: 0, y: bottom, width: bounds.width, height: height)
+        }
+        pane.view.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bottom - top, 0))
+        slots.controller(in: .overlay)?.view.frame = CGRect(x: 0, y: overlayTop, width: bounds.width, height: max(bounds.height - overlayTop, 0))
+    }
+
+    /// Adds a slot's controller and its view.
+    fileprivate func install(_ controller: NSViewController, above: Bool) {
+        addChild(controller)
+        view.addSubview(controller.view, positioned: above ? .above : .below, relativeTo: above ? nil : pane.view)
+        view.needsLayout = true
+    }
+
+    /// Removes a slot's controller and its view.
+    fileprivate func uninstall(_ controller: NSViewController) {
+        controller.view.removeFromSuperview()
+        controller.removeFromParent()
+        view.needsLayout = true
+    }
+}
+
+/// The places of the conversation card that packages fill without editing the shell (DESIGN.md 3.3.3, CR-W14-1).
 ///
 /// ```swift
 /// slots.fill(.composer, with: composerController)
-/// slots.fill(.overlay, with: replyOverlay)
 /// slots.clear(.overlay)
 /// ```
 @MainActor
 package final class ContentPaneSlots {
-    /// The content split item the accessories belong to.
-    private let item: NSSplitViewItem
+    /// The card the slots belong to.
+    private unowned let card: ConversationCardController
     /// What each slot holds.
     private var filled: [ContentPaneSlot: NSViewController] = [:]
 
-    /// The slots of `item`, the conversation's split item.
-    package init(item: NSSplitViewItem) {
-        self.item = item
+    /// The slots of `card`.
+    package init(card: ConversationCardController) {
+        self.card = card
     }
 
     /// What `slot` holds, if anything.
@@ -36,24 +117,7 @@ package final class ContentPaneSlots {
     package func fill(_ slot: ContentPaneSlot, with controller: NSViewController) {
         clear(slot)
         filled[slot] = controller
-        switch slot {
-        case .statusCard:
-            item.addTopAlignedAccessoryViewController(Self.accessory(holding: controller))
-        case .composer:
-            item.addBottomAlignedAccessoryViewController(Self.accessory(holding: controller))
-        case .overlay:
-            let pane = item.viewController
-            pane.addChild(controller)
-            let view = controller.view
-            view.translatesAutoresizingMaskIntoConstraints = false
-            pane.view.addSubview(view, positioned: .above, relativeTo: nil)
-            NSLayoutConstraint.activate([
-                view.leadingAnchor.constraint(equalTo: pane.view.leadingAnchor),
-                view.trailingAnchor.constraint(equalTo: pane.view.trailingAnchor),
-                view.topAnchor.constraint(equalTo: pane.view.topAnchor),
-                view.bottomAnchor.constraint(equalTo: pane.view.bottomAnchor),
-            ])
-        }
+        card.install(controller, above: true)
     }
 
     /// Empties `slot`.
@@ -61,42 +125,19 @@ package final class ContentPaneSlots {
         guard let controller = filled.removeValue(forKey: slot) else {
             return
         }
-        switch slot {
-        case .statusCard:
-            item.topAlignedAccessoryViewControllers.removeAll { Self.holds($0, controller) }
-        case .composer:
-            item.bottomAlignedAccessoryViewControllers.removeAll { Self.holds($0, controller) }
-        case .overlay:
-            controller.view.removeFromSuperview()
-            controller.removeFromParent()
-        }
-    }
-
-    /// An accessory holding `controller` with the soft edge, insets left to the shell.
-    private static func accessory(holding controller: NSViewController) -> NSSplitViewItemAccessoryViewController {
-        let accessory = NSSplitViewItemAccessoryViewController()
-        accessory.automaticallyAppliesContentInsets = false
-        if #available(macOS 26.1, *) {
-            accessory.preferredScrollEdgeEffectStyle = .soft
-        }
-        accessory.addChild(controller)
-        accessory.view = controller.view
-        return accessory
-    }
-
-    /// Whether `accessory` holds `controller`.
-    private static func holds(_ accessory: NSSplitViewItemAccessoryViewController, _ controller: NSViewController) -> Bool {
-        accessory.children.contains { $0 === controller }
+        card.uninstall(controller)
     }
 }
 
-/// A slot of the conversation pane.
+/// A slot of the conversation card.
 nonisolated package enum ContentPaneSlot: Sendable, Hashable, CaseIterable {
-    /// The top-aligned status card [C20].
+    /// The 78 pt header [S7], [C35].
+    case header
+    /// The status card under the header [S20], [C37].
     case statusCard
-    /// The bottom-aligned composer [C13] or replacement bar [C14].
+    /// The bottom composer [C55] or replacement bar [C60].
     case composer
-    /// The view above the transcript and below the toolbar.
+    /// The view above the transcript and below the header.
     case overlay
 }
 

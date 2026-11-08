@@ -2,88 +2,71 @@ package import AppKit
 internal import Foundation
 internal import FabricStrings
 
-/// The main window's toolbar (DESIGN.md 3.3): Filter, the sidebar's tracking separator, Compose, the title chip in the
-/// centre, the call item [D26] and the inspector's tracking separator, with Show Sidebar at the front only while the
-/// sidebar is collapsed.
+/// The main window's compact toolbar (DESIGN.md 3.3.2): Show Sidebar, a flexible space, the Back and Forward capsule,
+/// the search field centred on the window at the system's width, a flexible space, and the in-call item only while a
+/// call runs. No sidebar tracking separator, history clock or help button; the title is the conversation header's and
+/// calls are the header's call split button.
 ///
-/// Which items it holds follows the window's state (3.3's state table and 3.29's call states): with no conversation
-/// shown only Filter, Compose and, while collapsed, Show Sidebar; over a conversation the chip and, where 3.29's call
-/// facts hold, the call item, which reads Join for the account's call in this conversation; over a store that cannot
-/// open nothing at all. The enabled states are set from the state, never by AppKit's validation, so the toolbar and the
-/// menu bar read one fact.
+/// The toolbar glass sits on the band, so it takes its dark look in both modes (2.9); Fabric sets no width on the
+/// search field (R4: the compact toolbar keeps the centred item at 325 pt).
 ///
 /// ```swift
-/// let toolbar = MainToolbar(chip: chip)
+/// let toolbar = MainToolbar()
 /// window.toolbar = toolbar.toolbar
-/// toolbar.apply(.conversation(compose: .enabled, call: .menu(.enabled)))
+/// toolbar.apply(.shown(call: .none))
+/// toolbar.history(back: .enabled, forward: .disabled)
 /// ```
 package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// The toolbar.
     package let toolbar: NSToolbar
-    /// The title chip, the centred item's view.
-    package let chip: TitleChipView
-    /// The Filter menu's menu, which W14.4 fills.
-    package let filterMenu = NSMenu(title: L10n.toolbarFilter())
-    /// The call item's menu: Video Call, Voice Call, a separator and Share My Screen….
-    package let callMenu = NSMenu(title: L10n.toolbarVideoCall())
-    /// The state shown.
-    package private(set) var state = ToolbarState.noConversation(compose: .enabled)
-    /// Runs when the Join item is pressed.
-    package var onJoin: () -> Void = {}
-    /// Whether the sidebar is collapsed, which adds Show Sidebar at the front.
-    package private(set) var sidebar = SidebarPresence.shown
-    /// The items built, by identifier.
-    private var built: [NSToolbarItem.Identifier: NSToolbarItem] = [:]
+    /// The search item, centred.
+    package let search = NSSearchToolbarItem(itemIdentifier: MainToolbar.search)
+    /// What the toolbar shows.
+    package private(set) var state = ToolbarState.shown(call: .none)
+    /// Whether Back and Forward have somewhere to go.
+    package private(set) var navigation = ToolbarNavigation(back: .disabled, forward: .disabled)
+    /// Called when the in-call item is pressed.
+    package var onCall: () -> Void = {}
+    /// Called when the search field's text is submitted.
+    package var onSearch: (String) -> Void = { _ in }
 
-    /// The identifier of the Filter menu.
-    package static let filter = NSToolbarItem.Identifier("fabric.toolbar.filter")
-    /// The identifier of Compose.
-    package static let compose = NSToolbarItem.Identifier("fabric.toolbar.compose")
-    /// The identifier of the title chip.
-    package static let titleChip = NSToolbarItem.Identifier("fabric.toolbar.titleChip")
-    /// The identifier of the call item [D26], as its menu.
-    package static let call = NSToolbarItem.Identifier("fabric.toolbar.call")
-    /// The identifier of the call item while it reads Join.
-    package static let join = NSToolbarItem.Identifier("fabric.toolbar.join")
+    /// Back and Forward, one capsule.
+    package static let backForward = NSToolbarItem.Identifier("fabric.toolbar.backForward")
+    /// Back, inside the capsule.
+    package static let back = NSToolbarItem.Identifier("fabric.toolbar.back")
+    /// Forward, inside the capsule.
+    package static let forward = NSToolbarItem.Identifier("fabric.toolbar.forward")
+    /// The search field.
+    package static let search = NSToolbarItem.Identifier("fabric.toolbar.search")
+    /// The in-call item.
+    package static let inCall = NSToolbarItem.Identifier("fabric.toolbar.inCall")
 
-    /// A toolbar whose centred item is `chip`.
-    package init(chip: TitleChipView) {
-        self.chip = chip
+    /// A toolbar showing no call.
+    override package init() {
         // Each window's toolbar is its own: toolbars sharing an identifier form a family whose items AppKit keeps in step.
         toolbar = NSToolbar(identifier: "FabricMainToolbar-\(UUID().uuidString)")
         super.init()
         toolbar.delegate = self
         toolbar.allowsUserCustomization = false
-        toolbar.autosavesConfiguration = false
         toolbar.displayMode = .iconOnly
-        toolbar.centeredItemIdentifiers = [Self.titleChip]
-        let video = NSMenuItem(title: L10n.toolbarVideoCall(), action: FabricMenuAction.startVideoCall.selector, keyEquivalent: "")
-        let voice = NSMenuItem(title: L10n.toolbarVoiceCall(), action: FabricMenuAction.startVoiceCall.selector, keyEquivalent: "")
-        let share = NSMenuItem(title: L10n.menuShareMyScreen(), action: FabricMenuAction.shareMyScreen.selector, keyEquivalent: "")
-        callMenu.items = [video, voice, .separator(), share]
+        toolbar.centeredItemIdentifiers = [Self.search]
+        search.searchField.setAccessibilityLabel(L10n.toolbarSearch())
+        search.searchField.target = self
+        search.searchField.action = #selector(searchSubmitted(_:))
+        search.searchField.sendsWholeSearchString = true
+        rebuild()
     }
 
-    /// The identifiers the toolbar holds in `state` with the sidebar `sidebar`, in order.
-    package static func identifiers(for state: ToolbarState, sidebar: SidebarPresence) -> [NSToolbarItem.Identifier] {
-        var items: [NSToolbarItem.Identifier] = []
-        if case .collapsed = sidebar {
-            items.append(.toggleSidebar)
-        }
+    /// The identifiers the toolbar holds in `state`, in order.
+    package static func identifiers(for state: ToolbarState) -> [NSToolbarItem.Identifier] {
         switch state {
         case .hidden:
             return []
-        case .noConversation:
-            items += [filter, .sidebarTrackingSeparator, compose]
-        case .conversation(_, let call):
-            items += [filter, .sidebarTrackingSeparator, compose, .flexibleSpace, titleChip, .flexibleSpace]
-            switch call {
-            case .hidden: break
-            case .menu: items.append(Self.call)
-            case .join: items.append(join)
-            }
-            items.append(.inspectorTrackingSeparator)
+        case .shown(.none):
+            return [.toggleSidebar, .flexibleSpace, backForward, search, .flexibleSpace]
+        case .shown(.live):
+            return [.toggleSidebar, .flexibleSpace, backForward, search, .flexibleSpace, inCall]
         }
-        return items
     }
 
     /// Shows `state`.
@@ -92,13 +75,15 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         rebuild()
     }
 
-    /// The sidebar collapsed or came back.
-    package func sidebarChanged(_ presence: SidebarPresence) {
-        guard presence != sidebar else {
-            return
-        }
-        sidebar = presence
-        rebuild()
+    /// Enables Back and Forward by where the window's history can go.
+    package func history(_ navigation: ToolbarNavigation) {
+        self.navigation = navigation
+        applyNavigation()
+    }
+
+    /// Names the window's account in the search field's placeholder [S19].
+    package func searchPlaceholder(server: String) {
+        search.searchField.placeholderString = L10n.toolbarSearchPlaceholder(server: server)
     }
 
     /// The identifiers the toolbar holds now.
@@ -111,9 +96,9 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         toolbar.items.first { $0.itemIdentifier == identifier }
     }
 
-    /// Brings the toolbar's items and enabled states to the state.
+    /// Brings the toolbar's items to the state.
     private func rebuild() {
-        let wanted = Self.identifiers(for: state, sidebar: sidebar)
+        let wanted = Self.identifiers(for: state)
         toolbar.isVisible = !wanted.isEmpty
         if currentIdentifiers != wanted {
             while !toolbar.items.isEmpty {
@@ -123,139 +108,141 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
                 toolbar.insertItem(withItemIdentifier: identifier, at: index)
             }
         }
-        applyEnabledStates()
+        if case .shown(.live(let title)) = state {
+            item(Self.inCall)?.title = title
+            item(Self.inCall)?.label = title
+        }
+        applyNavigation()
     }
 
-    /// The enabled states the state names.
-    private func applyEnabledStates() {
-        let compose: ItemEnablement
-        switch state {
-        case .hidden: return
-        case .noConversation(let enablement): compose = enablement
-        case .conversation(let enablement, let call):
-            compose = enablement
-            switch call {
-            case .hidden: break
-            case .menu(let enablement): item(Self.call)?.isEnabled = enablement == .enabled
-            case .join(let join):
-                let joinItem = item(Self.join)
-                joinItem?.isEnabled = join.enablement == .enabled
-                joinItem?.toolTip = L10n.toolbarJoin()
-                switch join.purpose {
-                case .answer: joinItem?.view?.setAccessibilityHelp(L10n.toolbarJoinAnswersHint())
-                case .showCall: joinItem?.view?.setAccessibilityHelp(L10n.toolbarJoinShowsCallHint())
-                }
+    /// Back and Forward's enabled states; Forward draws at 42 percent while there is nowhere to go (the system's
+    /// disabled look).
+    private func applyNavigation() {
+        guard let group = item(Self.backForward) as? NSToolbarItemGroup else {
+            return
+        }
+        for sub in group.subitems {
+            switch sub.itemIdentifier {
+            case Self.back: sub.isEnabled = navigation.back == .enabled
+            case Self.forward: sub.isEnabled = navigation.forward == .enabled
+            default: break
             }
         }
-        item(Self.compose)?.isEnabled = compose == .enabled
     }
 
-    /// The Join item's press.
-    @objc private func joinPressed(_ sender: Any?) {
-        onJoin()
+    /// The search field's text was submitted.
+    @objc private func searchSubmitted(_ sender: NSSearchField) {
+        onSearch(sender.stringValue)
+    }
+
+    /// The in-call item's press.
+    @objc private func callPressed(_ sender: Any?) {
+        onCall()
     }
 
     // MARK: NSToolbarDelegate
 
     /// Builds the item of `itemIdentifier`.
     package func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        if let existing = built[itemIdentifier] {
-            return existing
-        }
-        let item: NSToolbarItem
         switch itemIdentifier {
-        case Self.filter:
-            let menuItem = NSMenuToolbarItem(itemIdentifier: itemIdentifier)
-            menuItem.menu = filterMenu
-            menuItem.showsIndicator = false
-            menuItem.image = FabricSymbol.image(.filter)
-            menuItem.label = L10n.toolbarFilter()
-            item = menuItem
-        case Self.compose:
-            let compose = NSToolbarItem(itemIdentifier: itemIdentifier)
-            compose.image = FabricSymbol.image(.compose)
-            compose.label = L10n.toolbarNewMessage()
-            compose.action = FabricMenuAction.newMessage.selector
-            compose.autovalidates = false
-            compose.visibilityPriority = .high
-            item = compose
-        case Self.titleChip:
-            let chipItem = NSToolbarItem(itemIdentifier: itemIdentifier)
-            chipItem.view = chip
-            chipItem.isBordered = false
-            chipItem.label = chip.content.name
-            item = chipItem
-        case Self.call:
-            let callItem = NSMenuToolbarItem(itemIdentifier: itemIdentifier)
-            callItem.menu = callMenu
-            callItem.showsIndicator = false
-            callItem.image = FabricSymbol.image(.videoCall)
-            callItem.label = L10n.toolbarVideoCall()
-            callItem.autovalidates = false
-            callItem.visibilityPriority = .high
-            item = callItem
-        case Self.join:
-            let joinItem = NSToolbarItem(itemIdentifier: itemIdentifier)
-            joinItem.title = L10n.toolbarJoin()
-            joinItem.label = L10n.toolbarJoin()
-            joinItem.isBordered = true
-            joinItem.style = .prominent
-            joinItem.target = self
-            joinItem.action = #selector(joinPressed(_:))
-            joinItem.autovalidates = false
-            joinItem.visibilityPriority = .high
-            item = joinItem
+        case Self.search:
+            return search
+        case Self.backForward:
+            let back = NSToolbarItem(itemIdentifier: Self.back)
+            back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13.5, .semibold))
+            back.label = L10n.toolbarBack()
+            back.toolTip = L10n.toolbarBack()
+            back.action = FabricMenuAction.goBack.selector
+            back.autovalidates = false
+            let forward = NSToolbarItem(itemIdentifier: Self.forward)
+            forward.image = FabricSymbol.image(SymbolUse(.chevronRight, 13.5, .semibold))
+            forward.label = L10n.toolbarForward()
+            forward.toolTip = L10n.toolbarForward()
+            forward.action = FabricMenuAction.goForward.selector
+            forward.autovalidates = false
+            let group = NSToolbarItemGroup(itemIdentifier: itemIdentifier)
+            group.subitems = [back, forward]
+            group.label = L10n.toolbarBack()
+            return group
+        case Self.inCall:
+            let call = NSToolbarItem(itemIdentifier: itemIdentifier)
+            call.isBordered = true
+            call.style = .prominent
+            call.backgroundTintColor = .systemGreen
+            call.target = self
+            call.action = #selector(callPressed(_:))
+            call.autovalidates = false
+            return call
         default:
             return nil
         }
-        built[itemIdentifier] = item
-        return item
     }
 
-    /// Every item the toolbar may hold.
+    /// The items the toolbar may hold.
     package func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, Self.filter, .sidebarTrackingSeparator, Self.compose, .flexibleSpace, Self.titleChip, Self.call, Self.join, .inspectorTrackingSeparator]
+        [.toggleSidebar, .flexibleSpace, Self.backForward, Self.search, Self.inCall]
     }
 
-    /// The items of the toolbar's first state.
+    /// The items of the state.
     package func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.identifiers(for: state, sidebar: sidebar)
+        Self.identifiers(for: state)
     }
 }
 
-/// What the toolbar shows (DESIGN.md 3.3's states).
+/// What the toolbar shows.
 nonisolated package enum ToolbarState: Sendable, Equatable {
-    /// The store cannot open: no toolbar.
+    /// Nothing: the store cannot open and the toolbar is hidden ([S31]).
     case hidden
-    /// No conversation is shown (a locked account included, whose Compose is disabled).
-    case noConversation(compose: ItemEnablement)
-    /// A conversation, a preview or an invite is shown: the chip, and the call item as 3.29's call facts say.
-    case conversation(compose: ItemEnablement, call: CallToolbarItem)
+    /// The items of 3.3.2, with the in-call item when a call runs.
+    case shown(call: InCallItem)
 }
 
-/// Whether a toolbar item is enabled.
+/// The in-call item (3.3.2, [S25]).
+nonisolated package enum InCallItem: Sendable, Equatable {
+    /// No call runs: the item is absent.
+    case none
+    /// A call runs; the item shows its title (the call's duration).
+    case live(String)
+}
+
+/// Whether Back and Forward have somewhere to go.
+nonisolated package struct ToolbarNavigation: Sendable, Equatable {
+    /// Back.
+    package let back: ItemEnablement
+    /// Forward.
+    package let forward: ItemEnablement
+
+    /// Back and Forward as given.
+    package init(back: ItemEnablement, forward: ItemEnablement) {
+        self.back = back
+        self.forward = forward
+    }
+}
+
+/// Whether an item can be used now.
 nonisolated package enum ItemEnablement: Sendable, Equatable {
     /// Enabled.
     case enabled
-    /// Disabled for a temporary state.
+    /// Disabled.
     case disabled
 }
 
-/// The call item [D26] in each of 3.29's call states.
+/// What the conversation's call button offers (DESIGN.md 3.29's placing fact, [D26]): drawn by the header's call split
+/// button, and its menu mirrors the Conversation menu's call items.
 nonisolated package enum CallToolbarItem: Sendable, Equatable {
-    /// Not in the toolbar: a placing fact fails, a preview, an invite or a held conversation is shown.
+    /// No call can be placed here: the button is absent.
     case hidden
-    /// The `video` menu item: enabled, or disabled offline or while another conversation's call is under way.
+    /// The placing menu (Video Call, Voice Call, Share My Screen…).
     case menu(ItemEnablement)
-    /// The green Join item for the account's call in this conversation.
+    /// A call in this conversation rings or runs: the button joins it.
     case join(JoinItem)
 }
 
-/// The Join item: what it does and whether it is enabled.
+/// The Join state of the call button.
 nonisolated package struct JoinItem: Sendable, Equatable {
     /// What pressing it does.
     package let purpose: JoinPurpose
-    /// Whether it is enabled (only an answer offline is not).
+    /// Whether it can be pressed.
     package let enablement: ItemEnablement
 
     /// A Join item for `purpose`, `enablement`.
@@ -265,18 +252,10 @@ nonisolated package struct JoinItem: Sendable, Equatable {
     }
 }
 
-/// What the Join item does.
+/// What the Join state does.
 nonisolated package enum JoinPurpose: Sendable, Equatable {
     /// Answers the call ringing for the user, as the ring mirror's Accept does.
     case answer
     /// Brings the call window forward, as Window › Call Window does.
     case showCall
-}
-
-/// Whether the sidebar is shown.
-nonisolated package enum SidebarPresence: Sendable, Equatable {
-    /// Shown, at any width.
-    case shown
-    /// Collapsed: Show Sidebar is the toolbar's first item.
-    case collapsed
 }

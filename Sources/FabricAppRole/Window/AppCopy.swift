@@ -12,8 +12,8 @@ internal import FabricUI
 nonisolated package enum AppCopy {
     /// The window title.
     package static let windowTitle = "Fabric"
-    /// The pane while the shown account has no room selected.
-    package static let noRoomSelected = "Select a room to read its messages."
+    /// The conversation card while the shown account has no conversation selected (DESIGN.md 3.3.5).
+    package static let noRoomSelected = "No Conversation Selected"
     /// The pane while the account's store cannot be read (C81).
     package static let storeUnavailable = "Fabric can't read this account's messages right now. Your data is unchanged; check Settings › Storage."
     /// The pane while the process could not be composed.

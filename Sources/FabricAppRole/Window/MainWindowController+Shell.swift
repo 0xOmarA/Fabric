@@ -64,34 +64,143 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         conversation = .none
+        headerFacts = nil
         conversationWatch = ConversationWatch(session: session, room: room) { [weak self, weak session] facts in
             guard let self, let session, self.session === session, session.shownRoom == room else {
                 return
             }
-            self.conversation = facts
+            self.conversation = facts.menu
+            self.headerFacts = facts.header
             self.statistics.conversationReads += 1
             self.refreshShell()
         }
         refreshShell()
     }
 
-    /// The window's title, the chip and the toolbar for what the window shows now.
+    /// The window's title, the conversation header and the toolbar for what the window shows now (3.3.1, 3.3.2, C35).
     func refreshShell() {
         guard let window else {
             return
         }
+        let call: InCallItem = session?.calls.hasActiveCall == true ? .live(L10n.toolbarInCall()) : .none
+        if case .hidden = toolbar.state {
+        } else {
+            toolbar.apply(.shown(call: call))
+        }
+        toolbar.history(
+            ToolbarNavigation(back: history.canStep(.back) ? .enabled : .disabled, forward: history.canStep(.forward) ? .enabled : .disabled))
         guard let session, let room = session.shownRoom else {
             window.title = AppCopy.windowTitle
-            toolbar.apply(.noConversation(compose: lockedSlots.state == .locked ? .disabled : .enabled))
+            conversationCard.showsHeader = false
             return
         }
         let name = conversationName(of: room, in: session)
         window.title = name
-        let monogram = MonogramInitials.content(of: name, subject: .room(paletteIndex: 0), locale: parts.locale)
-        let subject = MonogramSubject.room(paletteIndex: MonogramInitials.paletteIndex(roomID: room.rawValue))
-        chip.show(TitleChipContent(name: name, avatar: .face(.monogram(monogram, subject)), verification: .notVerified, threads: .noUnreadReplies))
-        toolbar.apply(.conversation(compose: lockedSlots.state == .locked ? .disabled : .enabled, call: menuRules.callItem))
-        toolbar.item(MainToolbar.titleChip)?.label = name
+        header.show(headerContent(name: name, room: room, in: session))
+        conversationCard.showsHeader = true
+    }
+
+    /// The header's parts for the shown conversation, from the list's row and the facts read so far.
+    private func headerContent(name: String, room: RoomId, in session: AccountSession) -> ConversationHeaderContent {
+        let item = session.list.displayed.first { $0.id == room }
+        let me = session.surface.account.userId
+        let facts = headerFacts
+        let kind: HeaderKind
+        if item?.directness == .direct, let peer = facts?.joinedMembers.first(where: { $0 != me }) {
+            kind = .person(.personMonogram(userID: peer.rawValue, name: name))
+        } else {
+            kind = facts?.access == .anyone ? .publicRoom : .privateRoom
+        }
+        let joined: Bool
+        let star: HeaderStar
+        let alerts: HeaderAlerts
+        switch conversation {
+        case .joined(let joinedFacts):
+            joined = true
+            star = session.capabilities.current.availability(of: .tagRoom) == .offered ? (joinedFacts.tags.contains(.favourite) ? .on : .off) : .absent
+            switch joinedFacts.alerts {
+            case .read(.muted): alerts = .hidden
+            case .read(.alerting), .loading: alerts = session.capabilities.current.availability(of: .setRoomNotificationLevel) == .offered ? .alerting : .absent
+            }
+        case .held:
+            joined = false
+            star = .absent
+            alerts = .absent
+        case .invited, .none:
+            joined = false
+            star = .absent
+            alerts = .absent
+        }
+        let members: HeaderMembers?
+        if case .person = kind {
+            members = nil
+        } else if let facts, joined {
+            members = HeaderMembers(faces: facts.joinedMembers.prefix(3).map { .personMonogram(userID: $0.rawValue, name: nil) }, count: facts.joinedMembers.count)
+        } else {
+            members = nil
+        }
+        let tabs: HeaderTabs
+        switch conversation {
+        case .joined, .held: tabs = .all
+        case .invited, .none: tabs = .messagesOnly
+        }
+        return ConversationHeaderContent(
+            name: name, kind: kind, star: star, notEncrypted: facts?.encryption == .notEncrypted, topic: facts?.topic, members: members, alerts: alerts,
+            tabs: tabs)
+    }
+
+    /// Gives the rail its menus and its tabs their filters.
+    func configureRail() {
+        let rail = shell.rail
+        rail.onTab = { [weak self] tab in
+            self?.chooseRailTab(tab)
+        }
+        rail.createMenu = {
+            let menu = NSMenu()
+            let items: [(String, SymbolName, FabricMenuAction, String)] = [
+                (L10n.menuNewMessage(), .squareAndPencil, .newMessage, "n"), (L10n.menuNewGroupOrRoom(), .person2, .newGroupOrRoom, "N"),
+                (L10n.menuCreateSpace(), .squareGrid2x2, .createSpace, ""), (L10n.menuBrowsePublicRooms(), .globe, .browsePublicRooms, "j"),
+            ]
+            for (title, symbol, action, key) in items {
+                let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: key)
+                item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
+                menu.addItem(item)
+            }
+            return menu
+        }
+        rail.profileMenu = { [weak self] in
+            let menu = NSMenu()
+            let settings = NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ",")
+            menu.addItem(settings)
+            _ = self
+            return menu
+        }
+    }
+
+    /// Shows `session`'s account on the rail and its spaces in the rail's space region.
+    func showRail(of session: AccountSession) {
+        let user = session.surface.account.userId
+        shell.rail.show(account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: nil, locale: parts.locale))
+        let spaces = session.rail
+        shell.rail.showSpaces(spaces.view)
+        shell.rail.hasSpaces = !spaces.displayed.isEmpty
+        spaces.spacesChanged = { [weak self] any in
+            self?.shell.rail.hasSpaces = any
+        }
+        toolbar.searchPlaceholder(server: user.server.rawValue)
+    }
+
+    /// A rail tab chose the list's view (3.5.1): Home shows every conversation, DMs the people; Mentions has no view of
+    /// its own until W14.4's.
+    private func chooseRailTab(_ tab: RailTab) {
+        guard let session else {
+            return
+        }
+        switch tab {
+        case .home: session.listModel.setFilter(.all)
+        case .directMessages: session.listModel.setFilter(.people)
+        case .mentions: break
+        }
     }
 
     /// The name the list shows for `room`, or its ID until the list has it.
@@ -231,14 +340,14 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// View › Show Details and the chip: opens or closes the details panel over the shown conversation.
+    /// View › Show Details: opens or closes the right card over the shown conversation.
     func toggleDetails() {
-        let shown = !split.isInspectorShown
+        let shown = !split.isRightCardShown
         if shown, session?.shownRoom != nil, inspector.content.room == nil {
             showRoomInfo()
             return
         }
-        split.showInspector(shown)
+        split.showRightCard(shown)
     }
 }
 
@@ -250,12 +359,12 @@ final class ConversationWatch {
     private let tasks = ModelTasks()
 
     /// Follows `room` of `session`.
-    init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (MenuConversation) -> Void) {
+    init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (ShownConversationFacts) -> Void) {
         let commits = session.surface.feed.subscribeToEveryCommit()
         let readers = session.surface.readers
         let user = session.surface.account.userId
         tasks.spawn {
-            var last: MenuConversation?
+            var last: ShownConversationFacts?
             repeat {
                 _ = commits.drain()
                 let facts = await Self.read(room, of: user, readers: readers)
@@ -274,24 +383,55 @@ final class ConversationWatch {
     }
 
     /// The conversation's facts in one snapshot; an unreadable store reads as no conversation.
-    nonisolated static func read(_ room: RoomId, of user: UserId, readers: ReaderPool) async -> MenuConversation {
+    nonisolated static func read(_ room: RoomId, of user: UserId, readers: ReaderPool) async -> ShownConversationFacts {
         do {
-            return try await readers.read { snapshot throws(StoreFailure) -> MenuConversation in
+            return try await readers.read { snapshot throws(StoreFailure) -> ShownConversationFacts in
+                let header = try ConversationMenuReads.header(of: room, for: user, in: snapshot)
                 let membership = try RoomFacts(account: user).ownMembership(of: room, in: snapshot)
                 switch membership {
-                case .known(.invited): return .invited
-                case .known(.left), .known(.banned): return .held
+                case .known(.invited): return ShownConversationFacts(menu: .invited, header: header)
+                case .known(.left), .known(.banned): return ShownConversationFacts(menu: .held, header: header)
                 case .known(.joined): break
-                default: return .none
+                default: return ShownConversationFacts(menu: .none, header: header)
                 }
                 let tags = try ConversationMenuReads.tags(of: room, in: snapshot)
                 let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
                 let setting: AlertsSetting = try NotificationRulesReading.roomSetting(of: room, account: user, in: snapshot) == .mute ? .muted : .alerting
-                return .joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting)))
+                return ShownConversationFacts(menu: .joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))), header: header)
             }.value
         } catch {
             Log.ui.error("the shown conversation's facts could not be read: \(String(describing: error), privacy: .public)")
-            return .none
+            return ShownConversationFacts(menu: .none, header: nil)
         }
+    }
+}
+
+/// What the shell reads of the shown conversation: the menu's facts and the header's.
+nonisolated struct ShownConversationFacts: Sendable, Equatable {
+    /// The Conversation menu's facts.
+    let menu: MenuConversation
+    /// The header's facts, unless the store could not be read.
+    let header: StoredHeaderFacts?
+}
+
+/// The conversation card's header slot: the conversation header [C35] as a controller.
+final class HeaderSlotController: NSViewController {
+    /// The header.
+    private let header: ConversationHeaderView
+
+    /// A slot holding `header`.
+    init(header: ConversationHeaderView) {
+        self.header = header
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The header is the view.
+    override func loadView() {
+        view = header
     }
 }
