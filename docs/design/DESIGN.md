@@ -1092,7 +1092,7 @@ a role listed in section 2; lint L29 (BB 1.7, `docs/TESTING.md`; numbered L17 un
 | `FabricMetric` | The spacing, radii and sizes of 2.3 to 2.5, as `CGFloat` constants or as functions of `TranscriptScale`, `ListSize`, the window width and the card width (the gutters, the search field width, the readable measure, the composer maximum, the card widths of 2.5). |
 | `FabricColor` | The colour roles of 2.6. Each is either a system colour alias (the AppKit colour itself, so vibrancy applies) or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])`, high contrast first because a high-contrast appearance also descends from its standard one; views that hold `DisplayOptions` resolve with `DesignAppearance(_:contrast:)` (CR-W14-31). `ContrastRules` holds the text pairs of 2.6's contrast rules and the pairs C28 to C70 register. |
 | `FabricTheme` (new) | The theme as data: every role that 2.6 and 2.9.4 mark as a theme role (from [Dir 6.5] and 3.0: the field's base and glows, the inactive veil, the list wash and its opaque form, the list selection and its window-not-key pair, the list count pill, the rail's tile fills, badge and ring, and the tab underline), each with its four values. One theme ships, `FabricTheme.aubergine`, and `FabricTheme.current` returns it. No preference, menu item, Settings row or command chooses a theme. A later theme is a new value of this type and changes nothing else. |
-| `MonogramPalette` (new) | The eight monogram hues of 2.6 and C28's rule that picks one: FNV-1a (64-bit) over the UTF-8 bytes of the full Matrix ID as received (the user ID for a person, the room ID for a room or a space), its top three bits (Appendix C.1 item 3). Swift's seeded `Hasher` and `hashValue` are never used, because they change from one process to the next. `MonogramHue.index(for:)` in FabricPresentation computes it (C28). |
+| `MonogramPalette` (new) | The eight monogram hues of 2.6 and C28's rule that picks one: FNV-1a (64-bit) over the UTF-8 bytes of the full Matrix ID as received (the user ID for a person, the room ID for a room or a space), the top three bits of that hash after MurmurHash3's 64-bit finaliser (Appendix C.1 item 3). Swift's seeded `Hasher` and `hashValue` are never used, because they change from one process to the next. `MonogramHue.index(for:)` in FabricPresentation computes it (C28). |
 | `FabricSymbol` | The symbol table of 2.8: role to SF Symbol name, point size, weight and rendering mode, and the four custom symbols. |
 | `FabricMotion` | The durations, delays and Reduce Motion substitutes of 2.10. |
 | `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification` (`DisplayOptionsSource.system()`). Tests and the render harness inject values (`DisplayOptionsSource.fixed(_:)`). Increase Contrast also selects Fabric's high-contrast colour values where Fabric resolves colours itself, since no offscreen appearance reports it (5.4). Only Fabric's own drawing reads it; system controls follow the real setting. |
@@ -1119,10 +1119,11 @@ Rules and their checks:
   or accessibility label that chooses a theme; `FeatureAudit`'s string list (1.4) gains "Theme", "Themes", "Sidebar
   Theme" and "Aubergine".
 - Monogram hues are stable. `monogramHueIsStableAcrossRuns` and C28's `monogramHueFollowsTheId` check, in two
-  separate processes, vectors that include (the hue is the hash's top three bits, Appendix C.1 item 3, recomputed by
-  W14.16): `@ava:example.org` 0xA7756381DE0B5587, hue 5; `@ben:example.org` 0x112E9CA0FD482EF8, hue 0;
-  `@noor:example.org` 0x426E84E96036CED5, hue 2; `!design:example.org` 0x3CBFF252849B2526, hue 1;
-  `@élodie:example.net` 0xE85914566D238711, hue 7. Over 10,000 seeded synthetic user IDs every hue gets between 0.85
+  separate processes, vectors that include (the hue is the top three bits of the finalised hash, Appendix C.1 item 3,
+  recomputed by the sidebar's Slack pass): `@ava:example.org` 0xA7756381DE0B5587, hue 2; `@ben:example.org`
+  0x112E9CA0FD482EF8, hue 0; `@noor:example.org` 0x426E84E96036CED5, hue 7; `!design:example.org`
+  0x3CBFF252849B2526, hue 4; `@élodie:example.net` 0xE85914566D238711, hue 2. `monogramHueSpreadsIdsThatDifferOnlyAtTheEnd`:
+  `!mroom1` to `!mroom16` take at least six hues. Over 10,000 seeded synthetic user IDs every hue gets between 0.85
   and 1.15 of the mean (W14.16's implementation gives 0.97 to 1.03). A changed display name never changes the hue.
 - `transcriptScaleHasSevenStepsWithFourteenInTheMiddle` (replaces `...WithThirteenInTheMiddle`): seven steps, the
   body sizes above, the default the fourth with three steps on either side, ⌘+ and ⌘− move one step and stop at the
@@ -3197,8 +3198,8 @@ label colours only (2.9.7 rule 7).
   Slack's own picture files are never bundled. Checked by `defaultAvatarPairsAreSlacks`,
   `defaultAvatarPairIsStableAcrossRuns`, `defaultAvatarFigureMatchesSlacksPicture` (each measured row within 1.5 px)
   and `personAvatarShowsSlacksDefaultAvatar`.
-- Monogram hue, rooms and spaces: index = the top three bits (`hash >> 61`) of FNV-1a 64 over the UTF-8 bytes of
-  the room ID (Appendix C.1 item 3). Never the display name: a rename never recolours a room, and it has the same hue
+- Monogram hue, rooms and spaces: index = the top three bits (`fmix64(hash) >> 61`) of FNV-1a 64 over the UTF-8
+  bytes of the room ID after MurmurHash3's 64-bit finaliser (Appendix C.1 item 3). Never the display name: a rename never recolours a room, and it has the same hue
   on every Mac, account and appearance [D35]. `MonogramHue.index(for:)` in FabricPresentation (W14.1) is revision 2's
   room-monogram function. The fill is a vertical linear gradient from the hue's top stop to its bottom stop (equal
   stops draw it flat).
@@ -19827,8 +19828,9 @@ owns the section brings its text in line in its change record (4.5).
    changes 2.4, C55, C56 and C61 together.
 2. Bridge shield: 2.8's outline `exclamationmark.shield` serves every authenticity case. C40 draws it without
    `.fill`, in `failure` only for `otherUsersDevice`.
-3. Monogram hue: the hue index is the top three bits of the 64-bit FNV-1a hash (`hash >> 61`), not the hash modulo
-   8, so IDs whose letters differ by 8 no longer share a hue. W14.16 recomputes the vectors of 2.1 and C28 and
+3. Monogram hue: the hue index is the top three bits of the 64-bit FNV-1a hash after MurmurHash3's 64-bit finaliser
+   (`fmix64(hash) >> 61`), not the hash modulo 8, so IDs whose letters differ by 8 no longer share a hue, and IDs that
+   differ only in their last characters (sequential room IDs) spread over the hues. W14.16 recomputes the vectors of 2.1 and C28 and
    records them with R3-1.
 4. Default window: 1280 x 800 ([R]; Appendix B item 6).
 5. The light list pane is variant B [D43]; variant A is data only (2.6.14). Applied in 1.7, 2.6, 2.9, 2.11, 3.0,
