@@ -408,7 +408,8 @@ struct SidebarListTests {
     /// A one-to-one direct conversation's avatar shows its person's presence as Slack's DM rows do (owner-02, sidebar/036
     /// and 056): online fills; unavailable and offline ring, as Slack rings everyone who is not active; never received
     /// draws nothing; a room row takes no presence. On the 20 pt row avatar the 8 pt mark's centre sits 1.5 pt inside the
-    /// trailing edge and 4.5 pt above the foot, where Slack's sits.
+    /// trailing edge and 4.5 pt above the foot, where Slack's sits; the dot is the list's green and the ring the row's
+    /// text colour, as Slack's grey ring.
     @Test func directRowsShowTheirPersonsPresence() throws {
         // Arrange
         let direct = try Self.item("Ava", direct: true)
@@ -416,11 +417,13 @@ struct SidebarListTests {
         let sources: [PresenceSource?] = [.person(.online), .person(.unavailable), .person(.offline), .person(nil), nil]
 
         // Act
-        let marks = sources.map { source in
+        let rows = sources.map { source in
             let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
             row.configure(direct, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars(), presence: source)
-            return row.avatarMark
+            return row
         }
+        let marks = rows.map(\.avatarMark)
+        let appearance = DesignAppearance(rows[0].effectiveAppearance, contrast: .standard)
         let roomRow = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
         roomRow.configure(room, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars(), presence: .person(.online))
         let later = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
@@ -432,6 +435,8 @@ struct SidebarListTests {
         #expect(roomRow.avatarMark == .none)
         #expect(later.avatarMark == .presence(.online))
         #expect(later.presenceFrame == CGRect(x: 20 - 1.5 - 4, y: 4.5 - 4, width: 8, height: 8))
+        #expect(rows[0].presenceColour == FabricColor.resolved(.listPresence, in: appearance).color.cgColor)
+        #expect(rows[2].presenceColour == FabricColor.resolved(.listText, in: appearance).color.cgColor)
     }
 
     /// A standard row's preview wraps onto its second line (C34: word wrapping with the last visible line truncated;

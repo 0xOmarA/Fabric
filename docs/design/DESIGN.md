@@ -3388,7 +3388,12 @@ with a 2 pt cut-out. Five kinds:
 - Space tile ([Space tile], 3.5.2). The space's avatar at 36 pt, or its monogram ([C28]: the room ID's hue, the
   name's first letter in 20 pt Heavy `monogramText`), radius 10. Chosen: a 2 pt `railRing` ring with its inner edge
   2 pt outside the tile, radius 14, concentric with the tile; the 2 pt gap is empty, so the field shows in it. Marks:
-  a count, or a dot, per 3.5.3. Hover: the tooltip only ("Fabric Design"; the chosen tile's reads "Fabric Design.
+  a count, or a dot, per 3.5.3: the count's centre 2 pt inside the tile's top trailing corner; the dot Slack's
+  switcher dot (shell/020), 7 pt in `railDot`, its centre 1.25 pt outside the trailing edge and 1.75 pt above the
+  top, clear of the rounded corner (`spaceTileMarksFollowTheRoomFormulas`). The region rests on whole tiles after
+  every scroll: a wheel notch moves one pitch, a live scroll settles on the nearest pitch when it ends, and any other
+  scroll (keyboard focus, a chosen tile brought into view) lands on a pitch (`spaceRegionRestsOnWholeTilesAfterEveryScroll`).
+  Hover: the tooltip only ("Fabric Design"; the chosen tile's reads "Fabric Design.
   Click again to show all conversations."). Pressed: `railTileHover` over the tile. Loading: two 36 pt rounded
   squares in `railSkeleton`, after 150 ms [C38]. Accessibility: the tiles are a list named "Spaces", each a button
   with a selected state ("Climbing Club, chosen, 2 mentions").
@@ -7675,10 +7680,14 @@ specified here; the DMs and Mentions views and the scope are [S5].
 
 - Name row: the scope's name in 18 pt Black in `listTextUnread`, its text 20 pt
   from the pane's leading edge (Slack's workspace name), one line, truncating.
-  In the whole-account scope it reads "Home"; in a space scope, the space's
-  name followed 9 pt after its text by a 10 pt Medium `chevron.down`, Slack's
-  workspace chevron, that opens the space menu [S5]. In the DMs and Mentions views it reads "Direct Messages"
-  or "Mentions" [S5].
+  In the whole-account scope it names the account's server, as Slack's header
+  names its workspace (owner-01 "Acme Corp", owner-02, sidebar/046), followed
+  9 pt after its text by a 10 pt Medium `chevron.down`, Slack's workspace
+  chevron; the name and chevron are one button that opens the account menu
+  (3.19), as Slack's opens its workspace menu. In a space scope the space's
+  name with the same chevron opens the space menu [S5]. In the DMs and
+  Mentions views it reads "Direct Messages" or "Mentions" [S5], with no
+  chevron.
 - Topic row (space scope only): the first line of the space's topic in
   12.5 pt `listMeta`, its baseline 20 pt under the name's, truncating.
 - Trailing, in the Home view (the DMs and Mentions headers are [S5]'s):
@@ -7693,9 +7702,9 @@ specified here; the DMs and Mentions views and the scope are [S5].
 - Icon-only list (56 pt): the header shows New Message alone, centred; the
   scope's name is the pane's tooltip.
 
-Check: `listHeaderShowsScopeNameAndTopic` (Home, a space with a topic, a
-space without one, DMs, Mentions; the chevron only in a space scope);
-`filterButtonShowsAFilterIsOnByShape`.
+Check: `listHeaderShowsScopeNameAndTopic` (the whole account, a space with a
+topic, a space without one, DMs; the chevron in the whole account and a space,
+never in DMs); `filterButtonShowsAFilterIsOnByShape`.
 
 #### 3.4.3 Sections
 
@@ -7800,8 +7809,14 @@ Compact row, 28 pt on the medium sidebar size (3.0):
   row with alerts hidden shows `bell.slash` 10 pt after its name's text, as
   Slack's muted channels (sidebar/041), never in the slot.
 - Presence: a one-to-one direct conversation's avatar shows its person's
-  presence as Slack's DM rows do (C29: online fills, unavailable rings,
-  offline or never received draws nothing; a guest receives none).
+  presence as Slack's DM rows do (owner-02, sidebar/036, 056): online fills;
+  unavailable and offline ring, as Slack rings everyone who is not active;
+  never received (a server with presence off) draws nothing, and a guest
+  receives none. On the 20 pt row avatar the 8 pt mark's centre sits 1.5 pt
+  inside the trailing edge and 4.5 pt above the foot, as Slack's
+  (`PresencePlacement.sidebarRow`). Check: `directRowsShowTheirPersonsPresence`;
+  `directRowFollowsThePresenceTheSyncReports` and `guestRowsShowNoPresence`
+  through the composition.
 - Count [C29 Marks: unread, counts and presence]: an 18 pt pill in `listCountPill` with 11.5 pt Bold
   `listCountText` digits ("99+" above 99). It shows the room's highlight
   count as "@ 2" when the room has highlights, otherwise its notification
@@ -7828,15 +7843,23 @@ Marks [C29 Marks: unread, counts and presence], from the room's unread state as 
 | New Message | selected, a generic `person.crop.circle` glyph, "New Message" or "New Message to Ava Chen", at the top of Direct Messages |
 | Keyboard focus | 2.4's focus ring, inset 2 pt, radius 6 |
 
-Standard row, Slack's list with previews (its DMs list, sidebar/009), 92 pt:
-a 36 pt avatar [C28 Avatar and monogram] at (16, 14) (radius 8; rooms with no
-photo get a monogram from the room ID), the name's text at x 60 in 15 pt
-Bold (Black while unread), as Slack's list names every conversation, on a line centred at y 24, the trailing slot (the count
-last) ending 16 pt from the trailing edge on that line with the time in 12 pt
-`listMeta` before it sharing the name's baseline (Bold `listTextUnread` while
-unread) (`RelativeTimeStyle.listTime`: the time today, "Yesterday", the
-weekday within six days, then a short numeric date), and up to two preview
-lines in 15/20 pt `listText` from y 36 across the row, the second truncated.
+Standard row, Slack's list with previews (its DMs list, sidebar/009 and 011),
+as tall as its preview (`StandardRowGeometry`, measured on sidebar/011 at
+1.5 px/pt): 73 pt with one preview line (Slack's 110 px), 94 pt with two, 68 pt
+with none; a 36 pt avatar [C28 Avatar and monogram] at (16, 16) (radius 8;
+rooms with no photo get a monogram from the room ID; a direct conversation its
+person's photo or default avatar; a group its group glyph), the name's text at
+x 60 in 15 pt Bold (Black while unread), as Slack's list names every
+conversation, on a line centred at y 23 (on the avatar's centre with no
+preview), the trailing slot (the count last) ending 16 pt from the trailing
+edge on that line with the time in 13 pt `listMeta` before it, centred on it
+(Bold `listTextUnread` while unread), as Slack's list writes it: the time today
+("5:41 PM"), "Yesterday", the weekday within six days ("Tuesday"), then the
+month and day ("Apr 24"), with the year before this year ("Apr 24, 2025"),
+never a numeric date; and up to two preview lines in 15/21 pt `listText` from
+y 35 across the row, the second truncated. The list measures each row's lines
+when its rows or its width change, so `heightOfRow` stays a lookup. Check:
+`standardRowsAreAsTallAsTheirPreview`, `standardRowTimesReadAsSlacksList`.
 A 1 pt `listTile` hairline lies across each row's foot, and the selection and
 hover fill the whole row, square. Group
 previews start with the sender's first name and a colon. A room in exactly
@@ -8420,11 +8443,17 @@ subspaces, one holding a third; a room in two subspaces);
 #### 3.5.5 DMs view
 
 - Header [C32 List header] "Direct Messages", 46 pt, with an "Unread" switch
-  (`NSSwitch`, `controlSize = .mini`, label 12 pt `listText`, 2.2
-  `listSwitchLabel`; VoiceOver "Unread only, switch") bound to the window's
-  Unread filter, and New Message. The label is Fabric's filter noun, as in
-  "Filter: Unread" (principle 7), never Slack's plural. The switch and the
-  Filter menu's Unread are one state, as Slack's own switch is
+  (Slack's own, `ListSwitch`, never the system's glass switch: a 27 x 17 pt
+  capsule; off, a 1 pt `listText` outline with an 11 pt `listText` knob 3 pt
+  in from the leading end; on, filled `listSelected` with the knob in
+  `listSelectedText` at the trailing end, as Slack's switch takes its theme's
+  selection colour, sidebar/011, 031, 032; label 12 pt `listText`, 2.2
+  `listSwitchLabel`, 7 pt before the switch, the switch 12 pt before New
+  Message; VoiceOver "Unread only, switch") bound to the window's Unread
+  filter, and New Message. The label always shows: in a narrow pane the title
+  truncates instead, as Slack's header name does. The label is Fabric's filter
+  noun, as in "Filter: Unread" (principle 7), never Slack's plural. The switch
+  and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
   [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), in the room list

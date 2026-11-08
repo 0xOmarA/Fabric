@@ -344,6 +344,11 @@ package final class RoomListRowView: NSTableRowView {
         avatar.presenceFrame
     }
 
+    /// The presence mark's colour as drawn (tests read it back).
+    package var presenceColour: CGColor? {
+        avatar.presenceColour
+    }
+
     /// The frame of the row's name label (tests read it back).
     package var nameFrame: NSRect {
         name.frame
