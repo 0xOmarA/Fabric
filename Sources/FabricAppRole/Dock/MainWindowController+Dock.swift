@@ -34,7 +34,7 @@ extension MainWindowController {
             return
         }
         show(room, of: account, anchor: .liveEnd, thread: message.thread, record: .room(account, room)) { session in
-            session.reveal(undelivered: message.transaction, in: room)
+            session.scrollTo(undelivered: message.transaction, in: room)
         }
     }
 

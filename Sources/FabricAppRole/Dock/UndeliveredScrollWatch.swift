@@ -1,8 +1,8 @@
+internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricSync
 internal import FabricUI
-internal import Observation
 
 /// Scrolls the window's timeline to an undelivered message's row once it shows it (DESIGN.md 3.28.2): the Dock's Not
 /// Delivered item opens its conversation at the oldest message still not delivered, whose row's red state carries the
@@ -12,10 +12,10 @@ internal import Observation
 /// model's rows to change rather than for every frame, then for the frame at which the table shows the row.
 ///
 /// ```swift
-/// let watch = UndeliveredRevealWatch(scheduler: scheduler, timeline: timeline, room: room, transaction: txn) { done() }
+/// let watch = UndeliveredScrollWatch(scheduler: scheduler, timeline: timeline, room: room, transaction: txn) { done() }
 /// watch.arm()
 /// ```
-final class UndeliveredRevealWatch: FrameClient {
+final class UndeliveredScrollWatch: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
     /// The re-arms after the model's rows change, on a later main-actor turn.
@@ -26,16 +26,16 @@ final class UndeliveredRevealWatch: FrameClient {
     private let room: RoomId
     /// The message's row.
     private let row: TimelineRowID
-    /// Called once the row is revealed.
-    private let revealed: () -> Void
+    /// Called once the row is scrolled to.
+    private let scrolled: () -> Void
 
     /// A watch for `transaction`'s row of `room` in `timeline`.
-    init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, transaction: TransactionId, revealed: @escaping () -> Void) {
+    init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, transaction: TransactionId, scrolled: @escaping () -> Void) {
         self.scheduler = scheduler
         self.timeline = timeline
         self.room = room
         self.row = .item(.outgoing(transaction))
-        self.revealed = revealed
+        self.scrolled = scrolled
     }
 
     /// Starts watching at the next frame.
@@ -43,13 +43,13 @@ final class UndeliveredRevealWatch: FrameClient {
         scheduler.requestFrame(for: self)
     }
 
-    /// One frame: reveals the row, waits for the table to show a row the model holds, or for the model to hold it.
+    /// One frame: scrolls to the row, waits for the table to show a row the model holds, or for the model to hold it.
     func frame(_ tick: FrameTick) {
         guard let model = timeline.model, model.room == room else {
             return
         }
-        if timeline.reveal(row) {
-            revealed()
+        if timeline.scrollToTop(of: row) {
+            scrolled()
             return
         }
         if model.rows.contains(where: { $0.id == row }) {

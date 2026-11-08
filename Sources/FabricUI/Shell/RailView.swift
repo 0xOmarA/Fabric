@@ -400,9 +400,7 @@ package final class RailView: NSView {
     /// While the account is locked the tabs and + take no clicks; the account tile still switches accounts (3.3.4).
     package var isLocked = false {
         didSet {
-            for tile in tabTiles + [createTile] {
-                tile.isEnabled = !isLocked
-            }
+            (tabTiles + [createTile]).forEach { $0.isEnabled = !self.isLocked }
         }
     }
 

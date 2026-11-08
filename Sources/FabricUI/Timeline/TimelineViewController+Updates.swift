@@ -136,7 +136,7 @@ extension TimelineViewController {
 
     /// Scrolls so `row`'s top meets the viewport's top, as near as the rows allow, and reports the new viewport; false
     /// while the table does not show the row. Later updates keep it where it is, as they keep any reading position.
-    package func reveal(_ row: TimelineRowID) -> Bool {
+    package func scrollToTop(of row: TimelineRowID) -> Bool {
         guard let index = index(of: row) else {
             return false
         }
