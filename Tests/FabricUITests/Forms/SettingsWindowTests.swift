@@ -121,25 +121,27 @@ struct SettingsWindowTests {
         #expect(SettingsCopy.accessibilityLabel(.agents, badge: .count(1)) == "Agents, 1 request waiting")
     }
 
-    /// An app-wide row writes its value once, when it changes, and shows it at once; a value that changed elsewhere (View ›
-    /// Bigger) shows without a write (`settingsWritesApplyAtOnce`).
+    /// An app-wide row writes its change once, when it changes, with the values before and after it, and shows it at once;
+    /// a value that changed elsewhere (View › Bigger) shows without a write (`settingsWritesApplyAtOnce`).
     @Test func localRowsWriteEachChangeOnce() {
         // Arrange
-        var written: [SettingsPreferenceValues] = []
+        var written: [(SettingsPreferenceValues, SettingsPreferenceValues)] = []
         let model = SettingsLocalModel(
-            values: .standard, actions: SettingsLocalActions(write: { written.append($0) }, clearMediaCache: {}, openPrivacySettings: { _ in }))
+            values: .standard, actions: SettingsLocalActions(write: { written.append(($0, $1)) }, clearMediaCache: {}, openPrivacySettings: { _ in }))
         var elsewhere = SettingsPreferenceValues.standard
         elsewhere.textScale = .size21
 
         // Act
-        model.change { $0.showViewSource = true }
-        model.change { $0.showViewSource = true }
+        model.change { $0.downloadLimit = 5_242_880 }
+        model.change { $0.downloadLimit = 5_242_880 }
+        let shownAtOnce = model.values.downloadLimit
         model.show(elsewhere)
 
         // Assert
-        #expect(written.map(\.showViewSource) == [true])
+        #expect(written.map(\.0.downloadLimit) == [SettingsPreferenceValues.standard.downloadLimit])
+        #expect(written.map(\.1.downloadLimit) == [5_242_880])
         #expect(model.values.textScale == .size21)
-        #expect(written.count == 1)
+        #expect(shownAtOnce == 5_242_880)
     }
 
     /// The pane list shows the model's rows with the chosen row selected, and Add Account… and the hairline are never
