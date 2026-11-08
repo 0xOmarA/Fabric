@@ -5,6 +5,8 @@ internal import FabricAPI
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
+internal import FabricSync
+package import FabricAccount
 internal import FabricTextLayout
 package import FabricUI
 internal import os
@@ -26,8 +28,8 @@ internal import os
 package final class MainWindowController: NSWindowController {
     /// The autosave name of the window's frame.
     package static let frameAutosaveName = "FabricMainWindow"
-    /// The window's first content size.
-    package static let initialSize = NSSize(width: 1_100, height: 720)
+    /// The window's first content size (2.5 `windowDefault`).
+    package static let initialSize = NSSize(width: MetricToken.windowDefault.numbers[0], height: MetricToken.windowDefault.numbers[1])
 
     /// The AppKit parts of the composition.
     package let parts: InterfaceParts
@@ -43,20 +45,54 @@ package final class MainWindowController: NSWindowController {
     package let timeline: TimelineViewController
     /// The content pane.
     package let pane: RoomPaneController
+    /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
+    package let threadCard: ThreadCardController
     /// The sidebar.
     package let sidebar = SidebarController()
-    /// The inspector: members, threads, room information or search results.
+    /// The right card's content: a thread, a profile, members, room information or search results.
     package let inspector = InspectorController()
-    /// The inspector's split item, collapsed until a command shows it.
-    package let inspectorItem: NSSplitViewItem
-    /// The split view of sidebar, content and inspector.
-    package let split = NSSplitViewController()
+    /// The right card: its header slot (the card's own header until W14.6 and W14.8 fill it) over the inspector.
+    package let sideCard: SideCardController
+    /// The window's content: the field with the rail and the split view of the list pane and the cards (DESIGN.md 3.3).
+    package let shell: ShellRootController
+    /// The list pane, the conversation card and the right card.
+    package var split: MainSplitViewController {
+        shell.split
+    }
+    /// The right card's split item, collapsed until a thread, a profile or another of its contents opens.
+    package var inspectorItem: NSSplitViewItem {
+        split.rightCardItem
+    }
+    /// The conversation card's content: the header, the slots and the room pane.
+    package let conversationCard: ConversationCardController
+    /// The conversation header [C35], in the card's header slot.
+    package let header = ConversationHeaderView()
+    /// The toolbar of 3.3.2.
+    package let toolbar = MainToolbar()
+    /// Hands the menu bar's actions to their registered responders (the window's delegate).
+    package let router = FabricMenuRouter()
+    /// The menu bar, whose Conversation and Help menus ask this window what to show.
+    package let menuBar = MainMenuBuilder.build()
+    /// The conversation card's slots, which later packages fill.
+    package var slots: ContentPaneSlots {
+        conversationCard.slots
+    }
+    /// The stand-ins of a locked account.
+    package let lockedSlots: LockedAccountSlots
+    /// The shown conversation's facts, as the menu and the header read them.
+    package internal(set) var conversation = MenuConversation.none
+    /// The shown conversation's facts as last read (the header and the title change only once they are read).
+    package internal(set) var shownFacts: ShownConversationFacts?
+    /// The signed-in accounts in Settings > Accounts' order, which the account tile's menu lists (3.19).
+    package var signedInAccounts: [RegisteredAccount] = []
+    /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
+    private var fullScreenObservation: NotificationObservation?
+    /// Follows the shown conversation's facts.
+    var conversationWatch: ConversationWatch?
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed, for Go › Back and Forward.
     package internal(set) var history = NavigationHistory()
-    /// The quick switcher, once opened.
-    package internal(set) var quickSwitcher: QuickSwitcherController?
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
     /// The Help window, once opened.
@@ -73,7 +109,7 @@ package final class MainWindowController: NSWindowController {
     package let inlineImages = WindowInlineImages()
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
-    /// Performs and validates Fabric's menu commands.
+    /// The shell's own responder of the menu bar.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
     package private(set) var session: AccountSession?
@@ -104,6 +140,8 @@ package final class MainWindowController: NSWindowController {
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
     private let input: InputActivityMonitor
+    /// Follows the window's appearance, so the transcript's baked ink follows light and dark.
+    private var appearanceObservation: NSKeyValueObservation?
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
@@ -120,12 +158,8 @@ package final class MainWindowController: NSWindowController {
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered, defer: false)
+        let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
-        window.backgroundColor = LegacyStyle.windowBackground
-        window.minSize = NSSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.setFrameAutosaveName(Self.frameAutosaveName)
@@ -140,7 +174,6 @@ package final class MainWindowController: NSWindowController {
             heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
             style: StyleSheet(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
-        inspectorItem = NSSplitViewItem(inspectorWithViewController: inspector)
         let actions = TimelineActionRelay()
         let media = mediaInterest
         timeline = TimelineViewController(
@@ -151,24 +184,69 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
         pane = RoomPaneController(timeline: timeline)
+        let threadScheduler = scheduler
+        let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
+        let pictures = inlineImages
+        // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
+        // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
+        threadCard = ThreadCardController { threadActions, threadTyping in
+            TimelineViewController(
+                environment: TimelineEnvironment(
+                    scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
+                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                    actions: threadActions, media: TimelineMediaInterest(source: media),
+                    inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
+                    typing: threadTyping, census: census))
+        }
+        conversationCard = ConversationCardController(pane: pane)
+        sideCard = SideCardController(body: inspector)
+        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
+        lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
-        split.addSplitViewItem(NSSplitViewItem(sidebarWithViewController: sidebar))
-        split.addSplitViewItem(NSSplitViewItem(viewController: pane))
-        split.addSplitViewItem(inspectorItem)
-        inspectorItem.isCollapsed = true
-        split.splitView.autosaveName = "FabricMainSplit"
-        window.contentViewController = split
+        threadCard.hostWindow = window
+        window.contentViewController = shell
+        window.toolbar = toolbar.toolbar
         window.setContentSize(Self.initialSize)
+        conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
+        sideCard.header.onClose = { [weak self] in
+            self?.split.showRightCard(false)
+        }
         let responder = MenuCommandResponder(handler: self)
         commands = responder
-        window.delegate = responder
-        responder.closing = { [weak self] in
+        router.register(responder, for: MenuCommandResponder.answered)
+        window.delegate = router
+        router.closing = { [weak self] in
             self?.session?.composing.releaseAll()
         }
+        menuBar.facts = self
+        focus.register(toolbar.search.searchField, as: .searchField, in: window)
+        toolbar.onCall = { [weak self] in
+            self?.perform(.showCallWindow)
+        }
+        window.keyEquivalents = { [weak self] event in
+            self?.answerHiddenKey(event) ?? .notHandled
+        }
+        configureShell()
+        fullScreenObservation = NotificationObservation(
+            center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
+            delivery: .duringPost
+        ) { [weak self] in
+            guard let self, let window = self.window else {
+                return
+            }
+            self.shell.isFullScreen = window.styleMask.contains(.fullScreen)
+        }
+        appearanceObservation = window.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] window, _ in
+            MainActor.assumeIsolated {
+                let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                self?.followAppearance(dark ? .dark : .light)
+            }
+        }
+        refreshShell()
         sidebar.showStatus(AppCopy.loadingRooms)
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
@@ -177,6 +255,13 @@ package final class MainWindowController: NSWindowController {
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
         }
+        pane.interaction = { [weak self] interaction, item, timeline, anchor in
+            self?.interact(interaction, on: item, in: timeline, anchor: anchor)
+        }
+        pane.openThread = { [weak self] root, timeline in
+            self?.openThread(root, in: timeline)
+        }
+        configureThreadCard()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
@@ -223,6 +308,8 @@ package final class MainWindowController: NSWindowController {
         case .offscreen:
             window.layoutIfNeeded()
         }
+        split.splitView.layoutSubtreeIfNeeded()
+        split.splitView.setPosition(MainSplitViewController.listWidth, ofDividerAt: 0)
     }
 
     /// The parts every account session of this window uses.
@@ -237,10 +324,23 @@ package final class MainWindowController: NSWindowController {
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
     package func show(session: AccountSession) {
         self.session = session
+        if case .hidden = toolbar.state {
+            toolbar.apply(.shown(call: .none))
+        }
+        session.shownChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.followShownConversation()
+        }
+        session.calls.changed = { [weak self] in
+            self?.refreshShell()
+        }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
-        inspector.clear()
+        showRail(of: session)
+        clearInspector()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
@@ -249,15 +349,24 @@ package final class MainWindowController: NSWindowController {
         session.showNoRoom()
         presentVerifications(of: session)
         statistics.sessionsShown += 1
+        followShownConversation()
     }
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
     package func showStatus(_ text: String) {
         session = nil
+        shell.rail.showSpaces(nil)
         settings?.show(account: nil)
-        inspector.clear()
+        clearInspector()
         sidebar.showStatus(text)
         pane.showStatus(text)
+        followShownConversation()
+    }
+
+    /// Shows the full-window state of a store that cannot open ([S31]): the toolbar is hidden.
+    package func showStoreUnavailable(_ text: String) {
+        showStatus(text)
+        toolbar.apply(.hidden)
     }
 
     /// Shows `controller` (the sign-in form) in place of an account.
@@ -267,6 +376,7 @@ package final class MainWindowController: NSWindowController {
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")
+        followShownConversation()
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).
@@ -482,6 +592,18 @@ private final class TimelineActionRelay: TimelineActionHandling {
     func open(_ target: RegionTarget, in timeline: TimelineKey) {
         self.target?.open(target, in: timeline)
     }
+
+    /// Forwards an interaction.
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        target?.interact(interaction, on: item, in: timeline, anchor: anchor)
+    }
+}
+
+/// The thread card's attention sink: the card's rows publish no attention facts, so the conversation's read state
+/// follows the conversation card alone.
+private final class QuietAttention: AttentionSink {
+    /// Takes nothing.
+    func publish(_ facts: AttentionFacts) {}
 }
 
 /// Counts of the main window, so tests check its behaviour with numbers.
@@ -526,6 +648,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// Readings of the shown conversation's menu facts that changed what the menu shows.
+    package var conversationReads = 0
+    /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
+    package var pinsRecorded = 0
+    /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
+    package var beeps = 0
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
     /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
     package var linkJoinAnswers: [LinkJoinAnswer] = []

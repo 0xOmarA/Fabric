@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "f77d2a39e1a33bda31b60208468326b403bb6c8c23843c391812352e421e27a2"
+    package static let baseDigest = "5720311088d9f194573cb50dd40adfb292b4ef44128e9cf911e2ddc05ceaa6cd"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -575,6 +575,357 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help menu item that exports the logs with instructions for reporting a problem.
     case menuReportProblem
 
+    /// File menu item that opens the New Group or Room form.
+    case menuNewGroupOrRoom
+
+    /// File menu item that opens the form creating a space.
+    case menuCreateSpace
+
+    /// File menu item that opens the public room directory.
+    case menuBrowsePublicRooms
+
+    /// File menu item that prints the shown conversation.
+    case menuPrint
+
+    /// Edit menu item that deletes the selection.
+    case menuDelete
+
+    /// Edit › Find menu item that focuses the sidebar's search field.
+    case menuSearch
+
+    /// Edit › Find menu item that searches inside the shown conversation.
+    case menuFindInConversation
+
+    /// Edit menu item that opens the system's character viewer.
+    case menuEmojiAndSymbols
+
+    /// Format menu item that adds a link to the selected text of the composer.
+    case menuAddLink
+
+    /// View menu item that shows or hides the sidebar.
+    case menuShowSidebar
+
+    /// View menu item that opens the details panel of the shown conversation.
+    case menuShowDetails
+
+    /// View menu item that closes the details panel.
+    case menuHideDetails
+
+    /// View menu item that shows every conversation (the Filter menu's Messages scope).
+    case menuMessagesScope
+
+    /// View menu item that shows only unread conversations.
+    case menuUnreadFilter
+
+    /// View menu item that shows only conversations with one person.
+    case menuPeopleFilter
+
+    /// View menu item that shows the list of mentions.
+    case menuMentionsFilter
+
+    /// View menu item that switches the list to compact rows.
+    case menuUseCompactRows
+
+    /// View menu item that shows each message's time in the transcript.
+    case menuShowTimes
+
+    /// View menu item that shows people joining and leaving in the transcript.
+    case menuShowJoinsAndLeaves
+
+    /// View menu item that puts the window in full screen.
+    case menuEnterFullScreen
+
+    /// Title of the Conversation menu.
+    case menuConversation
+
+    /// Conversation menu item that replies to the selected message.
+    case menuReplyEllipsis
+
+    /// Conversation menu item that replies to the selected message in its thread.
+    case menuReplyInThreadEllipsis
+
+    /// Conversation menu item that opens the tapback picker on the selected message.
+    case menuTapback
+
+    /// Conversation menu item that edits the account's last message.
+    case menuEditLastMessage
+
+    /// Conversation menu item that marks a read conversation as unread.
+    case menuMarkAsUnread
+
+    /// Conversation menu item that stops alerts for the conversation.
+    case menuHideAlerts
+
+    /// Conversation menu item that brings back alerts for the conversation.
+    case menuShowAlerts
+
+    /// Conversation menu item that pins the conversation.
+    case menuPin
+
+    /// Conversation menu item that unpins the conversation.
+    case menuUnpin
+
+    /// Conversation menu item that moves the conversation to Low Priority.
+    case menuMoveToLowPriority
+
+    /// Conversation menu item that takes the conversation out of Low Priority.
+    case menuRemoveFromLowPriority
+
+    /// Conversation menu item holding the account's tags.
+    case menuTags
+
+    /// Conversation menu item that copies a link to the conversation.
+    case menuCopyConversationLink
+
+    /// Conversation menu item and toolbar Call menu item that places a call sharing a screen or window.
+    case menuShareMyScreen
+
+    /// Conversation menu item that opens the next conversation of the list.
+    case menuNextConversation
+
+    /// Conversation menu item that opens the previous conversation of the list.
+    case menuPreviousConversation
+
+    /// Conversation menu item that opens the first conversation after the pinned ones.
+    case menuFirstUnpinned
+
+    /// Conversation menu item that asks for a date and shows the conversation there.
+    case menuJumpToDate
+
+    /// Conversation menu item that verifies the person of the conversation, when no name is known.
+    case menuVerify
+
+    /// Conversation menu item that leaves the conversation.
+    case menuLeaveConversation
+
+    /// Conversation menu item that forgets a conversation the account is no longer in.
+    case menuForgetConversation
+
+    /// Conversation menu item that takes a conversation the account was removed from out of the list.
+    case menuRemoveFromList
+
+    /// Window menu item that brings the main window forward.
+    case menuFabricWindow
+
+    /// Help menu item that shows how to contact the server's support.
+    case menuContactServerSupport
+
+    /// Accessibility label of the toolbar's call menu, and its Video Call item.
+    case toolbarVideoCall
+
+    /// The toolbar Call menu's Voice Call item.
+    case toolbarVoiceCall
+
+    /// Title and accessibility label of the toolbar's call item while it joins a call in the shown conversation.
+    case toolbarJoin
+
+    /// Accessibility hint of the toolbar's Join item while the call rings for the user.
+    case toolbarJoinAnswersHint
+
+    /// Accessibility hint of the toolbar's Join item while the call is under way.
+    case toolbarJoinShowsCallHint
+
+    /// Accessibility label and tooltip of the toolbar's Back button.
+    case toolbarBack
+
+    /// Accessibility label and tooltip of the toolbar's Forward button.
+    case toolbarForward
+
+    /// Title of the toolbar's in-call item while a call runs; it brings the call window forward.
+    case toolbarInCall
+
+    /// Accessibility label of the toolbar's search field.
+    case toolbarSearch
+
+    /// Placeholder of the toolbar's search field, naming the window's account's server.
+    case toolbarSearchPlaceholder
+
+    /// Label and tooltip of the rail's Home tab.
+    case railHome
+
+    /// Label of the rail's direct messages tab.
+    case railDirectMessages
+
+    /// Label of the rail's Mentions tab.
+    case railMentions
+
+    /// Accessibility label of the rail, the column of tiles on the window's leading edge.
+    case railNavigation
+
+    /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
+    case railCreate
+
+    /// The conversation header's Messages tab.
+    case headerTabMessages
+
+    /// The conversation header's Threads tab.
+    case headerTabThreads
+
+    /// The conversation header's Pins tab.
+    case headerTabPins
+
+    /// The conversation header's Files tab.
+    case headerTabFiles
+
+    /// Accessibility label of the conversation header.
+    case headerLabel
+
+    /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
+    case sideCardThreads
+
+    /// Title of the right card while it shows a conversation's members.
+    case sideCardMembers
+
+    /// Title of the right card while it shows a conversation's details.
+    case sideCardDetails
+
+    /// Title of the right card while it shows the results of a search of every conversation.
+    case sideCardSearch
+
+    /// Title of the right card while it shows a person's profile.
+    case sideCardProfile
+
+    /// Tooltip and accessibility label of the right card's close button (Escape closes the card too).
+    case sideCardClose
+
+    /// Tooltip of the conversation header's title button, which opens the conversation's details.
+    case headerDetailsTooltip
+
+    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    case headerAlerts
+
+    /// Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation.
+    case headerFind
+
+    /// Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu.
+    case headerMore
+
+    /// The header's facepile, read by VoiceOver: the conversation's joined member count.
+    case headerMemberCount
+
+    /// The "Not encrypted" badge after a conversation's name in its header.
+    case headerNotEncrypted
+
+    /// The header menu's first item, which opens the conversation's details (View > Show Details).
+    case headerConversationDetails
+
+    /// Tooltip of the conversation header's star while the conversation is not a favourite.
+    case headerAddToFavourites
+
+    /// Tooltip of the conversation header's star while the conversation is a favourite.
+    case headerRemoveFromFavourites
+
+    /// Tooltip and accessibility label of the header's call segment, which starts a voice call with the person.
+    case headerStartVoiceCall
+
+    /// Tooltip and accessibility label of the header's call chevron, which opens Video Call, Voice Call and Share My Screen.
+    case headerCallOptions
+
+    /// Title of the header's call button while a call in the conversation rings for the user; it answers the call.
+    case headerJoinCall
+
+    /// Tooltip and accessibility label of the header's call button while a call is under way; it shows the call window.
+    case headerShowCall
+
+    /// The header call menu's Video Call item.
+    case headerVideoCall
+
+    /// The header call menu's Voice Call item.
+    case headerVoiceCall
+
+    /// The header's facepile, read by VoiceOver while people wait to join: the joined member count and the requests.
+    case headerMemberCountWithRequests
+
+    /// Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation.
+    case toolbarSearchInConversation
+
+    /// The profile menu's Status item, which opens Settings > Accounts with the status field focused.
+    case profileMenuStatus
+
+    /// The profile menu's checkmark item that shares or hides the user's online presence.
+    case profileMenuShowOnline
+
+    /// The profile menu's View Profile item, which shows the user's own profile in the right card.
+    case profileMenuViewProfile
+
+    /// The profile menu's Sign Out item, which starts signing the account out of this Mac.
+    case profileMenuSignOut
+
+    /// The profile menu's item for a guest account, which starts removing the guest account from this Mac.
+    case profileMenuRemoveGuest
+
+    /// The profile menu's presence line while the user shows as online.
+    case profileMenuOnline
+
+    /// The profile menu's presence line while the user does not show as online.
+    case profileMenuOffline
+
+    /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
+    case accountMenuGuestSubtitle
+
+    /// The account menu's Add Account item, which opens Settings > Accounts' add flow.
+    case accountMenuAddAccount
+
+    /// The Cancel button of the sheet a room link with action=join shows.
+    case joinLinkCancel
+
+    /// The default button of the Join sheet.
+    case joinLinkJoin
+
+    /// The default button of the Ask to join sheet.
+    case joinLinkAskToJoin
+
+    /// Placeholder of the Ask to join sheet's message field.
+    case joinLinkMessagePlaceholder
+
+    /// Title of the Join sheet for a room with no name or address.
+    case joinLinkTitleUnnamed
+
+    /// Title of the Ask to join sheet for a room with no name or address.
+    case knockLinkTitleUnnamed
+
+    /// The Ask to join sheet's last line.
+    case knockLinkManagers
+
+    /// The sentence of the explanation sheet a guest account gets for Hide Alerts.
+    case guestAlertsExplanation
+
+    /// The sentence of the explanation sheet a guest account gets for a link to a room that asks to join.
+    case guestKnockExplanation
+
+    /// The button that closes a guest's explanation sheet.
+    case guestNotNow
+
+    /// The button of a guest's explanation sheet that starts creating a full account.
+    case guestCreateAccount
+
+    /// Conversation menu item that opens one of the first nine pinned conversations; the argument is its place.
+    case menuGoToPinned
+
+    /// Conversation menu item that verifies the person of the conversation; the argument is their name.
+    case menuVerifyPerson
+
+    /// Title of the Join sheet; the argument is the room's name or address.
+    case joinLinkTitle
+
+    /// Title of the Ask to join sheet; the argument is the room's name or address.
+    case knockLinkTitle
+
+    /// The Join and Ask to join sheets' first line; the arguments are the room's address and member count.
+    case joinLinkAddressAndCount
+
+    /// The Join and Ask to join sheets' first line when the member count is not known; the argument is the room's address.
+    case joinLinkAddress
+
+    /// The Join and Ask to join sheets' first line when the room has no address; the argument is its member count.
+    case joinLinkCount
+
+    /// The Join sheet's line with several accounts signed in; the argument is the account's user ID.
+    case joinLinkJoiningAs
+
+    /// The Ask to join sheet's line with several accounts signed in; the argument is the account's user ID.
+    case knockLinkAskingAs
+
     /// Notice above the composer when a send could not be recorded because the disk is full.
     case composerSendFailedDiskFull
 
@@ -875,6 +1226,99 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The thread part of a message's label: how many replies its thread has.
     case a11yThreadReplies
 
+    /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
+    case actionsRepliedTo
+
+    /// The reply context of a reply to a message from someone the account blocked (DESIGN.md C52).
+    case actionsRepliedToMessage
+
+    /// The replies bar's count when a thread has one reply (DESIGN.md C53).
+    case actionsRepliesOne
+
+    /// The replies bar's count of a thread's replies (DESIGN.md C53).
+    case actionsReplies
+
+    /// The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53).
+    case actionsRepliesAtLeast
+
+    /// The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53).
+    case actionsLastReply
+
+    /// The replies bar's trailing words while it is hovered (DESIGN.md C53).
+    case actionsViewThread
+
+    /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
+    case actionsAddReaction
+
+    /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
+    case actionsForward
+
+    /// The hover bar's More button, which opens the message menu (DESIGN.md C51).
+    case actionsMoreActions
+
+    /// The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51).
+    case actionsReactWith
+
+    /// A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51).
+    case actionsTooltipWithKeys
+
+    /// A reply quote whose original is waiting for its keys (DESIGN.md C52).
+    case actionsQuoteWaiting
+
+    /// A reply quote whose original is not loaded (DESIGN.md C52).
+    case actionsQuoteNotLoaded
+
+    /// A reply quote whose original was removed (DESIGN.md C52).
+    case actionsQuoteRemoved
+
+    /// A reply quote whose original Fabric has no words for (DESIGN.md C52).
+    case actionsQuoteMessage
+
+    /// A reply quote whose original is from someone the account blocked: none of the original shows (DESIGN.md C52).
+    case actionsQuoteBlocked
+
+    /// The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52).
+    case actionsShowOriginal
+
+    /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).
+    case actionsQuoteUnverified
+
+    /// A reaction pill's tooltip: who reacted with which reaction (DESIGN.md C49).
+    case actionsReactedWith
+
+    /// The name a reaction pill's tooltip gives the account itself (DESIGN.md C49).
+    case actionsReactorYou
+
+    /// A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49).
+    case actionsClickToRemove
+
+    /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).
+    case actionsPeopleReactedWith
+
+    /// The thread card's title (DESIGN.md C54).
+    case threadCardTitle
+
+    /// The thread card's close button (DESIGN.md C54).
+    case threadCardClose
+
+    /// The thread card's more button, which opens the root's message menu (DESIGN.md C54).
+    case threadCardMore
+
+    /// The thread card composer's placeholder (DESIGN.md C54).
+    case threadCardReplyPlaceholder
+
+    /// The thread card's VoiceOver landmark label (DESIGN.md C54).
+    case threadCardLabel
+
+    /// The message menu's item that opens the reaction picker (DESIGN.md C65).
+    case actionsMenuAddReaction
+
+    /// The message menu's item that edits the account's own message in place (DESIGN.md C65).
+    case actionsMenuEditMessage
+
+    /// The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65).
+    case actionsMenuUndoSend
+
     /// Message action: reply.
     case actionReply
 
@@ -946,9 +1390,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the spaces rail.
     case spacesRailLabel
-
-    /// The spaces rail's first entry, which shows every room.
-    case spacesRailHome
 
     /// Accessibility label of a room's member list.
     case memberListLabel
@@ -1820,7 +2261,498 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .menuReportProblem:
             L10nTemplate(segments: [
-                .literal("Report a Problem"),
+                .literal("Report a Problem…"),
+            ])
+        case .menuNewGroupOrRoom:
+            L10nTemplate(segments: [
+                .literal("New Group or Room…"),
+            ])
+        case .menuCreateSpace:
+            L10nTemplate(segments: [
+                .literal("Create Space…"),
+            ])
+        case .menuBrowsePublicRooms:
+            L10nTemplate(segments: [
+                .literal("Browse Public Rooms…"),
+            ])
+        case .menuPrint:
+            L10nTemplate(segments: [
+                .literal("Print…"),
+            ])
+        case .menuDelete:
+            L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .menuSearch:
+            L10nTemplate(segments: [
+                .literal("Search"),
+            ])
+        case .menuFindInConversation:
+            L10nTemplate(segments: [
+                .literal("Find in Conversation"),
+            ])
+        case .menuEmojiAndSymbols:
+            L10nTemplate(segments: [
+                .literal("Emoji & Symbols"),
+            ])
+        case .menuAddLink:
+            L10nTemplate(segments: [
+                .literal("Add Link…"),
+            ])
+        case .menuShowSidebar:
+            L10nTemplate(segments: [
+                .literal("Show Sidebar"),
+            ])
+        case .menuShowDetails:
+            L10nTemplate(segments: [
+                .literal("Show Details"),
+            ])
+        case .menuHideDetails:
+            L10nTemplate(segments: [
+                .literal("Hide Details"),
+            ])
+        case .menuMessagesScope:
+            L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .menuUnreadFilter:
+            L10nTemplate(segments: [
+                .literal("Unread"),
+            ])
+        case .menuPeopleFilter:
+            L10nTemplate(segments: [
+                .literal("People"),
+            ])
+        case .menuMentionsFilter:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .menuUseCompactRows:
+            L10nTemplate(segments: [
+                .literal("Use Compact Rows"),
+            ])
+        case .menuShowTimes:
+            L10nTemplate(segments: [
+                .literal("Show Times"),
+            ])
+        case .menuShowJoinsAndLeaves:
+            L10nTemplate(segments: [
+                .literal("Show Joins and Leaves"),
+            ])
+        case .menuEnterFullScreen:
+            L10nTemplate(segments: [
+                .literal("Enter Full Screen"),
+            ])
+        case .menuConversation:
+            L10nTemplate(segments: [
+                .literal("Conversation"),
+            ])
+        case .menuReplyEllipsis:
+            L10nTemplate(segments: [
+                .literal("Reply…"),
+            ])
+        case .menuReplyInThreadEllipsis:
+            L10nTemplate(segments: [
+                .literal("Reply in Thread…"),
+            ])
+        case .menuTapback:
+            L10nTemplate(segments: [
+                .literal("Tapback…"),
+            ])
+        case .menuEditLastMessage:
+            L10nTemplate(segments: [
+                .literal("Edit Last Message"),
+            ])
+        case .menuMarkAsUnread:
+            L10nTemplate(segments: [
+                .literal("Mark as Unread"),
+            ])
+        case .menuHideAlerts:
+            L10nTemplate(segments: [
+                .literal("Hide Alerts"),
+            ])
+        case .menuShowAlerts:
+            L10nTemplate(segments: [
+                .literal("Show Alerts"),
+            ])
+        case .menuPin:
+            L10nTemplate(segments: [
+                .literal("Pin"),
+            ])
+        case .menuUnpin:
+            L10nTemplate(segments: [
+                .literal("Unpin"),
+            ])
+        case .menuMoveToLowPriority:
+            L10nTemplate(segments: [
+                .literal("Move to Low Priority"),
+            ])
+        case .menuRemoveFromLowPriority:
+            L10nTemplate(segments: [
+                .literal("Remove from Low Priority"),
+            ])
+        case .menuTags:
+            L10nTemplate(segments: [
+                .literal("Tags"),
+            ])
+        case .menuCopyConversationLink:
+            L10nTemplate(segments: [
+                .literal("Copy Link to Conversation"),
+            ])
+        case .menuShareMyScreen:
+            L10nTemplate(segments: [
+                .literal("Share My Screen…"),
+            ])
+        case .menuNextConversation:
+            L10nTemplate(segments: [
+                .literal("Next Conversation"),
+            ])
+        case .menuPreviousConversation:
+            L10nTemplate(segments: [
+                .literal("Previous Conversation"),
+            ])
+        case .menuFirstUnpinned:
+            L10nTemplate(segments: [
+                .literal("First Unpinned"),
+            ])
+        case .menuJumpToDate:
+            L10nTemplate(segments: [
+                .literal("Jump to Date…"),
+            ])
+        case .menuVerify:
+            L10nTemplate(segments: [
+                .literal("Verify…"),
+            ])
+        case .menuLeaveConversation:
+            L10nTemplate(segments: [
+                .literal("Leave Conversation…"),
+            ])
+        case .menuForgetConversation:
+            L10nTemplate(segments: [
+                .literal("Forget Conversation…"),
+            ])
+        case .menuRemoveFromList:
+            L10nTemplate(segments: [
+                .literal("Remove from List…"),
+            ])
+        case .menuFabricWindow:
+            L10nTemplate(segments: [
+                .literal("Fabric"),
+            ])
+        case .menuContactServerSupport:
+            L10nTemplate(segments: [
+                .literal("Contact Server Support…"),
+            ])
+        case .toolbarVideoCall:
+            L10nTemplate(segments: [
+                .literal("Video Call"),
+            ])
+        case .toolbarVoiceCall:
+            L10nTemplate(segments: [
+                .literal("Voice Call"),
+            ])
+        case .toolbarJoin:
+            L10nTemplate(segments: [
+                .literal("Join"),
+            ])
+        case .toolbarJoinAnswersHint:
+            L10nTemplate(segments: [
+                .literal("Answers the call"),
+            ])
+        case .toolbarJoinShowsCallHint:
+            L10nTemplate(segments: [
+                .literal("Shows the call window"),
+            ])
+        case .toolbarBack:
+            L10nTemplate(segments: [
+                .literal("Back"),
+            ])
+        case .toolbarForward:
+            L10nTemplate(segments: [
+                .literal("Forward"),
+            ])
+        case .toolbarInCall:
+            L10nTemplate(segments: [
+                .literal("In Call"),
+            ])
+        case .toolbarSearch:
+            L10nTemplate(segments: [
+                .literal("Search"),
+            ])
+        case .toolbarSearchPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Search "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .railHome:
+            L10nTemplate(segments: [
+                .literal("Home"),
+            ])
+        case .railDirectMessages:
+            L10nTemplate(segments: [
+                .literal("DMs"),
+            ])
+        case .railMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .railNavigation:
+            L10nTemplate(segments: [
+                .literal("Navigation"),
+            ])
+        case .railCreate:
+            L10nTemplate(segments: [
+                .literal("Create"),
+            ])
+        case .headerTabMessages:
+            L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .headerTabThreads:
+            L10nTemplate(segments: [
+                .literal("Threads"),
+            ])
+        case .headerTabPins:
+            L10nTemplate(segments: [
+                .literal("Pins"),
+            ])
+        case .headerTabFiles:
+            L10nTemplate(segments: [
+                .literal("Files"),
+            ])
+        case .headerLabel:
+            L10nTemplate(segments: [
+                .literal("Conversation header"),
+            ])
+        case .sideCardThreads:
+            L10nTemplate(segments: [
+                .literal("Threads"),
+            ])
+        case .sideCardMembers:
+            L10nTemplate(segments: [
+                .literal("Members"),
+            ])
+        case .sideCardDetails:
+            L10nTemplate(segments: [
+                .literal("Details"),
+            ])
+        case .sideCardSearch:
+            L10nTemplate(segments: [
+                .literal("Search Results"),
+            ])
+        case .sideCardProfile:
+            L10nTemplate(segments: [
+                .literal("Profile"),
+            ])
+        case .sideCardClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .headerDetailsTooltip:
+            L10nTemplate(segments: [
+                .literal("Conversation Details ⌥⌘I"),
+            ])
+        case .headerAlerts:
+            L10nTemplate(segments: [
+                .literal("Alerts"),
+            ])
+        case .headerFind:
+            L10nTemplate(segments: [
+                .literal("Find in Conversation ⌥⌘F"),
+            ])
+        case .headerMore:
+            L10nTemplate(segments: [
+                .literal("More"),
+            ])
+        case .headerMemberCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" members"),
+            ])
+        case .headerNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
+            ])
+        case .headerConversationDetails:
+            L10nTemplate(segments: [
+                .literal("Conversation Details…"),
+            ])
+        case .headerAddToFavourites:
+            L10nTemplate(segments: [
+                .literal("Add to Favourites"),
+            ])
+        case .headerRemoveFromFavourites:
+            L10nTemplate(segments: [
+                .literal("Remove from Favourites"),
+            ])
+        case .headerStartVoiceCall:
+            L10nTemplate(segments: [
+                .literal("Start Voice Call with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .headerCallOptions:
+            L10nTemplate(segments: [
+                .literal("Call Options"),
+            ])
+        case .headerJoinCall:
+            L10nTemplate(segments: [
+                .literal("Join"),
+            ])
+        case .headerShowCall:
+            L10nTemplate(segments: [
+                .literal("Show Call"),
+            ])
+        case .headerVideoCall:
+            L10nTemplate(segments: [
+                .literal("Video Call"),
+            ])
+        case .headerVoiceCall:
+            L10nTemplate(segments: [
+                .literal("Voice Call"),
+            ])
+        case .headerMemberCountWithRequests:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" members, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" asked to join"),
+            ])
+        case .toolbarSearchInConversation:
+            L10nTemplate(segments: [
+                .literal("Search in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .profileMenuStatus:
+            L10nTemplate(segments: [
+                .literal("Status…"),
+            ])
+        case .profileMenuShowOnline:
+            L10nTemplate(segments: [
+                .literal("Show When I'm Online"),
+            ])
+        case .profileMenuViewProfile:
+            L10nTemplate(segments: [
+                .literal("View Profile"),
+            ])
+        case .profileMenuSignOut:
+            L10nTemplate(segments: [
+                .literal("Sign Out…"),
+            ])
+        case .profileMenuRemoveGuest:
+            L10nTemplate(segments: [
+                .literal("Remove Guest Account…"),
+            ])
+        case .profileMenuOnline:
+            L10nTemplate(segments: [
+                .literal("Online"),
+            ])
+        case .profileMenuOffline:
+            L10nTemplate(segments: [
+                .literal("Offline"),
+            ])
+        case .accountMenuGuestSubtitle:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Guest"),
+            ])
+        case .accountMenuAddAccount:
+            L10nTemplate(segments: [
+                .literal("Add Account…"),
+            ])
+        case .joinLinkCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .joinLinkJoin:
+            L10nTemplate(segments: [
+                .literal("Join"),
+            ])
+        case .joinLinkAskToJoin:
+            L10nTemplate(segments: [
+                .literal("Ask to Join"),
+            ])
+        case .joinLinkMessagePlaceholder:
+            L10nTemplate(segments: [
+                .literal("Add a message (optional)"),
+            ])
+        case .joinLinkTitleUnnamed:
+            L10nTemplate(segments: [
+                .literal("Join this conversation?"),
+            ])
+        case .knockLinkTitleUnnamed:
+            L10nTemplate(segments: [
+                .literal("Ask to join this conversation?"),
+            ])
+        case .knockLinkManagers:
+            L10nTemplate(segments: [
+                .literal("The people who manage it decide whether to let you in."),
+            ])
+        case .guestAlertsExplanation:
+            L10nTemplate(segments: [
+                .literal("Guest accounts can't change alerts."),
+            ])
+        case .guestKnockExplanation:
+            L10nTemplate(segments: [
+                .literal("Guest accounts can't ask to join conversations."),
+            ])
+        case .guestNotNow:
+            L10nTemplate(segments: [
+                .literal("Not Now"),
+            ])
+        case .guestCreateAccount:
+            L10nTemplate(segments: [
+                .literal("Create Account…"),
+            ])
+        case .menuGoToPinned:
+            L10nTemplate(segments: [
+                .literal("Go to Pinned "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .menuVerifyPerson:
+            L10nTemplate(segments: [
+                .literal("Verify "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .joinLinkTitle:
+            L10nTemplate(segments: [
+                .literal("Join “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
+            ])
+        case .knockLinkTitle:
+            L10nTemplate(segments: [
+                .literal("Ask to join “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
+            ])
+        case .joinLinkAddressAndCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" people"),
+            ])
+        case .joinLinkAddress:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .joinLinkCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people"),
+            ])
+        case .joinLinkJoiningAs:
+            L10nTemplate(segments: [
+                .literal("You're joining as "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .knockLinkAskingAs:
+            L10nTemplate(segments: [
+                .literal("You're asking as "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         case .composerSendFailedDiskFull:
             L10nTemplate(segments: [
@@ -2305,6 +3237,146 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies in thread"),
             ])
+        case .actionsRepliedTo:
+            L10nTemplate(segments: [
+                .literal("replied to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsRepliedToMessage:
+            L10nTemplate(segments: [
+                .literal("replied to a message"),
+            ])
+        case .actionsRepliesOne:
+            L10nTemplate(segments: [
+                .literal("1 reply"),
+            ])
+        case .actionsReplies:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" replies"),
+            ])
+        case .actionsRepliesAtLeast:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal("+ replies"),
+            ])
+        case .actionsLastReply:
+            L10nTemplate(segments: [
+                .literal("Last reply "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" at "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsViewThread:
+            L10nTemplate(segments: [
+                .literal("View thread"),
+            ])
+        case .actionsAddReaction:
+            L10nTemplate(segments: [
+                .literal("Add Reaction"),
+            ])
+        case .actionsForward:
+            L10nTemplate(segments: [
+                .literal("Forward"),
+            ])
+        case .actionsMoreActions:
+            L10nTemplate(segments: [
+                .literal("More Actions"),
+            ])
+        case .actionsReactWith:
+            L10nTemplate(segments: [
+                .literal("React with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsTooltipWithKeys:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("  "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsQuoteWaiting:
+            L10nTemplate(segments: [
+                .literal("Waiting for this message…"),
+            ])
+        case .actionsQuoteNotLoaded:
+            L10nTemplate(segments: [
+                .literal("Original message not loaded"),
+            ])
+        case .actionsQuoteRemoved:
+            L10nTemplate(segments: [
+                .literal("Message removed"),
+            ])
+        case .actionsQuoteMessage:
+            L10nTemplate(segments: [
+                .literal("Message"),
+            ])
+        case .actionsQuoteBlocked:
+            L10nTemplate(segments: [
+                .literal("Message from someone you blocked"),
+            ])
+        case .actionsShowOriginal:
+            L10nTemplate(segments: [
+                .literal("Show Original"),
+            ])
+        case .actionsQuoteUnverified:
+            L10nTemplate(segments: [
+                .literal("Sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified"),
+            ])
+        case .actionsReactedWith:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" reacted with "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsReactorYou:
+            L10nTemplate(segments: [
+                .literal("You"),
+            ])
+        case .actionsClickToRemove:
+            L10nTemplate(segments: [
+                .literal("Click to remove your reaction"),
+            ])
+        case .actionsPeopleReactedWith:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people reacted with "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .threadCardTitle:
+            L10nTemplate(segments: [
+                .literal("Thread"),
+            ])
+        case .threadCardClose:
+            L10nTemplate(segments: [
+                .literal("Close Thread"),
+            ])
+        case .threadCardMore:
+            L10nTemplate(segments: [
+                .literal("Thread Actions"),
+            ])
+        case .threadCardReplyPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Reply…"),
+            ])
+        case .threadCardLabel:
+            L10nTemplate(segments: [
+                .literal("Thread, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsMenuAddReaction:
+            L10nTemplate(segments: [
+                .literal("Add Reaction…"),
+            ])
+        case .actionsMenuEditMessage:
+            L10nTemplate(segments: [
+                .literal("Edit Message"),
+            ])
+        case .actionsMenuUndoSend:
+            L10nTemplate(segments: [
+                .literal("Undo Send…"),
+            ])
         case .actionReply:
             L10nTemplate(segments: [
                 .literal("Reply"),
@@ -2403,10 +3475,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .spacesRailLabel:
             L10nTemplate(segments: [
                 .literal("Spaces"),
-            ])
-        case .spacesRailHome:
-            L10nTemplate(segments: [
-                .literal("Home"),
             ])
         case .memberListLabel:
             L10nTemplate(segments: [
@@ -4066,6 +5134,959 @@ package enum L10n {
         resolver.render(.menuReportProblem, arguments: [])
     }
 
+    /// File menu item that opens the New Group or Room form.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNewGroupOrRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNewGroupOrRoom, arguments: [])
+    }
+
+    /// File menu item that opens the form creating a space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCreateSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCreateSpace, arguments: [])
+    }
+
+    /// File menu item that opens the public room directory.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuBrowsePublicRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuBrowsePublicRooms, arguments: [])
+    }
+
+    /// File menu item that prints the shown conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPrint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPrint, arguments: [])
+    }
+
+    /// Edit menu item that deletes the selection.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuDelete, arguments: [])
+    }
+
+    /// Edit › Find menu item that focuses the sidebar's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSearch, arguments: [])
+    }
+
+    /// Edit › Find menu item that searches inside the shown conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFindInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFindInConversation, arguments: [])
+    }
+
+    /// Edit menu item that opens the system's character viewer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuEmojiAndSymbols(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuEmojiAndSymbols, arguments: [])
+    }
+
+    /// Format menu item that adds a link to the selected text of the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAddLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAddLink, arguments: [])
+    }
+
+    /// View menu item that shows or hides the sidebar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowSidebar, arguments: [])
+    }
+
+    /// View menu item that opens the details panel of the shown conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowDetails, arguments: [])
+    }
+
+    /// View menu item that closes the details panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHideDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHideDetails, arguments: [])
+    }
+
+    /// View menu item that shows every conversation (the Filter menu's Messages scope).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMessagesScope(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMessagesScope, arguments: [])
+    }
+
+    /// View menu item that shows only unread conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuUnreadFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuUnreadFilter, arguments: [])
+    }
+
+    /// View menu item that shows only conversations with one person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPeopleFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPeopleFilter, arguments: [])
+    }
+
+    /// View menu item that shows the list of mentions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMentionsFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMentionsFilter, arguments: [])
+    }
+
+    /// View menu item that switches the list to compact rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuUseCompactRows(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuUseCompactRows, arguments: [])
+    }
+
+    /// View menu item that shows each message's time in the transcript.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowTimes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowTimes, arguments: [])
+    }
+
+    /// View menu item that shows people joining and leaving in the transcript.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowJoinsAndLeaves(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowJoinsAndLeaves, arguments: [])
+    }
+
+    /// View menu item that puts the window in full screen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuEnterFullScreen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuEnterFullScreen, arguments: [])
+    }
+
+    /// Title of the Conversation menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuConversation, arguments: [])
+    }
+
+    /// Conversation menu item that replies to the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuReplyEllipsis(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuReplyEllipsis, arguments: [])
+    }
+
+    /// Conversation menu item that replies to the selected message in its thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuReplyInThreadEllipsis(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuReplyInThreadEllipsis, arguments: [])
+    }
+
+    /// Conversation menu item that opens the tapback picker on the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuTapback(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuTapback, arguments: [])
+    }
+
+    /// Conversation menu item that edits the account's last message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuEditLastMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuEditLastMessage, arguments: [])
+    }
+
+    /// Conversation menu item that marks a read conversation as unread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMarkAsUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMarkAsUnread, arguments: [])
+    }
+
+    /// Conversation menu item that stops alerts for the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHideAlerts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHideAlerts, arguments: [])
+    }
+
+    /// Conversation menu item that brings back alerts for the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowAlerts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowAlerts, arguments: [])
+    }
+
+    /// Conversation menu item that pins the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPin, arguments: [])
+    }
+
+    /// Conversation menu item that unpins the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuUnpin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuUnpin, arguments: [])
+    }
+
+    /// Conversation menu item that moves the conversation to Low Priority.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMoveToLowPriority(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMoveToLowPriority, arguments: [])
+    }
+
+    /// Conversation menu item that takes the conversation out of Low Priority.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuRemoveFromLowPriority(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuRemoveFromLowPriority, arguments: [])
+    }
+
+    /// Conversation menu item holding the account's tags.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuTags(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuTags, arguments: [])
+    }
+
+    /// Conversation menu item that copies a link to the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCopyConversationLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCopyConversationLink, arguments: [])
+    }
+
+    /// Conversation menu item and toolbar Call menu item that places a call sharing a screen or window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShareMyScreen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShareMyScreen, arguments: [])
+    }
+
+    /// Conversation menu item that opens the next conversation of the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNextConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNextConversation, arguments: [])
+    }
+
+    /// Conversation menu item that opens the previous conversation of the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPreviousConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPreviousConversation, arguments: [])
+    }
+
+    /// Conversation menu item that opens the first conversation after the pinned ones.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFirstUnpinned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFirstUnpinned, arguments: [])
+    }
+
+    /// Conversation menu item that asks for a date and shows the conversation there.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuJumpToDate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuJumpToDate, arguments: [])
+    }
+
+    /// Conversation menu item that verifies the person of the conversation, when no name is known.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuVerify(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuVerify, arguments: [])
+    }
+
+    /// Conversation menu item that leaves the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuLeaveConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuLeaveConversation, arguments: [])
+    }
+
+    /// Conversation menu item that forgets a conversation the account is no longer in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuForgetConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuForgetConversation, arguments: [])
+    }
+
+    /// Conversation menu item that takes a conversation the account was removed from out of the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuRemoveFromList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuRemoveFromList, arguments: [])
+    }
+
+    /// Window menu item that brings the main window forward.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFabricWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFabricWindow, arguments: [])
+    }
+
+    /// Help menu item that shows how to contact the server's support.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuContactServerSupport(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuContactServerSupport, arguments: [])
+    }
+
+    /// Accessibility label of the toolbar's call menu, and its Video Call item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarVideoCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarVideoCall, arguments: [])
+    }
+
+    /// The toolbar Call menu's Voice Call item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarVoiceCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarVoiceCall, arguments: [])
+    }
+
+    /// Title and accessibility label of the toolbar's call item while it joins a call in the shown conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarJoin, arguments: [])
+    }
+
+    /// Accessibility hint of the toolbar's Join item while the call rings for the user.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarJoinAnswersHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarJoinAnswersHint, arguments: [])
+    }
+
+    /// Accessibility hint of the toolbar's Join item while the call is under way.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarJoinShowsCallHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarJoinShowsCallHint, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the toolbar's Back button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarBack, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the toolbar's Forward button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarForward(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarForward, arguments: [])
+    }
+
+    /// Title of the toolbar's in-call item while a call runs; it brings the call window forward.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarInCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarInCall, arguments: [])
+    }
+
+    /// Accessibility label of the toolbar's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearch, arguments: [])
+    }
+
+    /// Placeholder of the toolbar's search field, naming the window's account's server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearchPlaceholder(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearchPlaceholder, arguments: [.plain(server)])
+    }
+
+    /// Label and tooltip of the rail's Home tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railHome(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railHome, arguments: [])
+    }
+
+    /// Label of the rail's direct messages tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railDirectMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railDirectMessages, arguments: [])
+    }
+
+    /// Label of the rail's Mentions tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railMentions, arguments: [])
+    }
+
+    /// Accessibility label of the rail, the column of tiles on the window's leading edge.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railNavigation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railNavigation, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func railCreate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.railCreate, arguments: [])
+    }
+
+    /// The conversation header's Messages tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabMessages, arguments: [])
+    }
+
+    /// The conversation header's Threads tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabThreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabThreads, arguments: [])
+    }
+
+    /// The conversation header's Pins tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabPins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabPins, arguments: [])
+    }
+
+    /// The conversation header's Files tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerTabFiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerTabFiles, arguments: [])
+    }
+
+    /// Accessibility label of the conversation header.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerLabel, arguments: [])
+    }
+
+    /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardThreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardThreads, arguments: [])
+    }
+
+    /// Title of the right card while it shows a conversation's members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardMembers, arguments: [])
+    }
+
+    /// Title of the right card while it shows a conversation's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardDetails, arguments: [])
+    }
+
+    /// Title of the right card while it shows the results of a search of every conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardSearch, arguments: [])
+    }
+
+    /// Title of the right card while it shows a person's profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardProfile, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the right card's close button (Escape closes the card too).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sideCardClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sideCardClose, arguments: [])
+    }
+
+    /// Tooltip of the conversation header's title button, which opens the conversation's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerDetailsTooltip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerDetailsTooltip, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerAlerts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerAlerts, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerFind(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerFind, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMore, arguments: [])
+    }
+
+    /// The header's facepile, read by VoiceOver: the conversation's joined member count.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMemberCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMemberCount, arguments: [.integer(count)])
+    }
+
+    /// The "Not encrypted" badge after a conversation's name in its header.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerNotEncrypted, arguments: [])
+    }
+
+    /// The header menu's first item, which opens the conversation's details (View > Show Details).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerConversationDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerConversationDetails, arguments: [])
+    }
+
+    /// Tooltip of the conversation header's star while the conversation is not a favourite.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerAddToFavourites(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerAddToFavourites, arguments: [])
+    }
+
+    /// Tooltip of the conversation header's star while the conversation is a favourite.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerRemoveFromFavourites(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerRemoveFromFavourites, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's call segment, which starts a voice call with the person.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerStartVoiceCall(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerStartVoiceCall, arguments: [.user(person)])
+    }
+
+    /// Tooltip and accessibility label of the header's call chevron, which opens Video Call, Voice Call and Share My Screen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerCallOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerCallOptions, arguments: [])
+    }
+
+    /// Title of the header's call button while a call in the conversation rings for the user; it answers the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerJoinCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerJoinCall, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the header's call button while a call is under way; it shows the call window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerShowCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerShowCall, arguments: [])
+    }
+
+    /// The header call menu's Video Call item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerVideoCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerVideoCall, arguments: [])
+    }
+
+    /// The header call menu's Voice Call item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerVoiceCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerVoiceCall, arguments: [])
+    }
+
+    /// The header's facepile, read by VoiceOver while people wait to join: the joined member count and the requests.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - asked: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMemberCountWithRequests(count: Int, asked: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMemberCountWithRequests, arguments: [.integer(count), .integer(asked)])
+    }
+
+    /// Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearchInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearchInConversation, arguments: [.user(conversation)])
+    }
+
+    /// The profile menu's Status item, which opens Settings > Accounts with the status field focused.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuStatus(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuStatus, arguments: [])
+    }
+
+    /// The profile menu's checkmark item that shares or hides the user's online presence.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuShowOnline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuShowOnline, arguments: [])
+    }
+
+    /// The profile menu's View Profile item, which shows the user's own profile in the right card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuViewProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuViewProfile, arguments: [])
+    }
+
+    /// The profile menu's Sign Out item, which starts signing the account out of this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuSignOut, arguments: [])
+    }
+
+    /// The profile menu's item for a guest account, which starts removing the guest account from this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuRemoveGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuRemoveGuest, arguments: [])
+    }
+
+    /// The profile menu's presence line while the user shows as online.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuOnline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuOnline, arguments: [])
+    }
+
+    /// The profile menu's presence line while the user does not show as online.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuOffline, arguments: [])
+    }
+
+    /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func accountMenuGuestSubtitle(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.accountMenuGuestSubtitle, arguments: [.plain(user)])
+    }
+
+    /// The account menu's Add Account item, which opens Settings > Accounts' add flow.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func accountMenuAddAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.accountMenuAddAccount, arguments: [])
+    }
+
+    /// The Cancel button of the sheet a room link with action=join shows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkCancel, arguments: [])
+    }
+
+    /// The default button of the Join sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkJoin, arguments: [])
+    }
+
+    /// The default button of the Ask to join sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkAskToJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkAskToJoin, arguments: [])
+    }
+
+    /// Placeholder of the Ask to join sheet's message field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkMessagePlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkMessagePlaceholder, arguments: [])
+    }
+
+    /// Title of the Join sheet for a room with no name or address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkTitleUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkTitleUnnamed, arguments: [])
+    }
+
+    /// Title of the Ask to join sheet for a room with no name or address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func knockLinkTitleUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.knockLinkTitleUnnamed, arguments: [])
+    }
+
+    /// The Ask to join sheet's last line.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func knockLinkManagers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.knockLinkManagers, arguments: [])
+    }
+
+    /// The sentence of the explanation sheet a guest account gets for Hide Alerts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestAlertsExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestAlertsExplanation, arguments: [])
+    }
+
+    /// The sentence of the explanation sheet a guest account gets for a link to a room that asks to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestKnockExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestKnockExplanation, arguments: [])
+    }
+
+    /// The button that closes a guest's explanation sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestNotNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestNotNow, arguments: [])
+    }
+
+    /// The button of a guest's explanation sheet that starts creating a full account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestCreateAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestCreateAccount, arguments: [])
+    }
+
+    /// Conversation menu item that opens one of the first nine pinned conversations; the argument is its place.
+    ///
+    /// - Parameters:
+    ///   - number: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuGoToPinned(number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuGoToPinned, arguments: [.integer(number)])
+    }
+
+    /// Conversation menu item that verifies the person of the conversation; the argument is their name.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuVerifyPerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuVerifyPerson, arguments: [.user(name)])
+    }
+
+    /// Title of the Join sheet; the argument is the room's name or address.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkTitle(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkTitle, arguments: [.user(room)])
+    }
+
+    /// Title of the Ask to join sheet; the argument is the room's name or address.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func knockLinkTitle(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.knockLinkTitle, arguments: [.user(room)])
+    }
+
+    /// The Join and Ask to join sheets' first line; the arguments are the room's address and member count.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkAddressAndCount(address: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkAddressAndCount, arguments: [.plain(address), .integer(count)])
+    }
+
+    /// The Join and Ask to join sheets' first line when the member count is not known; the argument is the room's address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkAddress(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkAddress, arguments: [.plain(address)])
+    }
+
+    /// The Join and Ask to join sheets' first line when the room has no address; the argument is its member count.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkCount, arguments: [.integer(count)])
+    }
+
+    /// The Join sheet's line with several accounts signed in; the argument is the account's user ID.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func joinLinkJoiningAs(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.joinLinkJoiningAs, arguments: [.plain(user)])
+    }
+
+    /// The Ask to join sheet's line with several accounts signed in; the argument is the account's user ID.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func knockLinkAskingAs(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.knockLinkAskingAs, arguments: [.plain(user)])
+    }
+
     /// Notice above the composer when a send could not be recorded because the disk is full.
     ///
     /// - Parameters:
@@ -4941,6 +6962,268 @@ package enum L10n {
         resolver.render(.a11yThreadReplies, arguments: [.integer(count)])
     }
 
+    /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliedTo(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliedTo, arguments: [.user(name)])
+    }
+
+    /// The reply context of a reply to a message from someone the account blocked (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliedToMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliedToMessage, arguments: [])
+    }
+
+    /// The replies bar's count when a thread has one reply (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliesOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliesOne, arguments: [])
+    }
+
+    /// The replies bar's count of a thread's replies (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReplies(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReplies, arguments: [.integer(count)])
+    }
+
+    /// The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsRepliesAtLeast(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsRepliesAtLeast, arguments: [.integer(count)])
+    }
+
+    /// The replies bar's day and time of a thread's latest reply, after the count (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReply(day: String, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReply, arguments: [.plain(day), .plain(time)])
+    }
+
+    /// The replies bar's trailing words while it is hovered (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsViewThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsViewThread, arguments: [])
+    }
+
+    /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsAddReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsAddReaction, arguments: [])
+    }
+
+    /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsForward(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsForward, arguments: [])
+    }
+
+    /// The hover bar's More button, which opens the message menu (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMoreActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMoreActions, arguments: [])
+    }
+
+    /// The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactWith(key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactWith, arguments: [.plain(key)])
+    }
+
+    /// A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - action: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - keys: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsTooltipWithKeys(action: String, keys: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsTooltipWithKeys, arguments: [.plain(action), .plain(keys)])
+    }
+
+    /// A reply quote whose original is waiting for its keys (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteWaiting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteWaiting, arguments: [])
+    }
+
+    /// A reply quote whose original is not loaded (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteNotLoaded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteNotLoaded, arguments: [])
+    }
+
+    /// A reply quote whose original was removed (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteRemoved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteRemoved, arguments: [])
+    }
+
+    /// A reply quote whose original Fabric has no words for (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteMessage, arguments: [])
+    }
+
+    /// A reply quote whose original is from someone the account blocked: none of the original shows (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteBlocked, arguments: [])
+    }
+
+    /// The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsShowOriginal(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsShowOriginal, arguments: [])
+    }
+
+    /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsQuoteUnverified(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsQuoteUnverified, arguments: [.user(name)])
+    }
+
+    /// A reaction pill's tooltip: who reacted with which reaction (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reaction: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactedWith(names: String, reaction: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactedWith, arguments: [.plain(names), .plain(reaction)])
+    }
+
+    /// The name a reaction pill's tooltip gives the account itself (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactorYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactorYou, arguments: [])
+    }
+
+    /// A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsClickToRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsClickToRemove, arguments: [])
+    }
+
+    /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - reaction: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsPeopleReactedWith(count: Int, reaction: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsPeopleReactedWith, arguments: [.integer(count), .plain(reaction)])
+    }
+
+    /// The thread card's title (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardTitle, arguments: [])
+    }
+
+    /// The thread card's close button (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardClose, arguments: [])
+    }
+
+    /// The thread card's more button, which opens the root's message menu (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardMore, arguments: [])
+    }
+
+    /// The thread card composer's placeholder (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardReplyPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardReplyPlaceholder, arguments: [])
+    }
+
+    /// The thread card's VoiceOver landmark label (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - replies: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardLabel(replies: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardLabel, arguments: [.plain(replies)])
+    }
+
+    /// The message menu's item that opens the reaction picker (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuAddReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuAddReaction, arguments: [])
+    }
+
+    /// The message menu's item that edits the account's own message in place (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuEditMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuEditMessage, arguments: [])
+    }
+
+    /// The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUndoSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUndoSend, arguments: [])
+    }
+
     /// Message action: reply.
     ///
     /// - Parameters:
@@ -5134,14 +7417,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func spacesRailLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.spacesRailLabel, arguments: [])
-    }
-
-    /// The spaces rail's first entry, which shows every room.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func spacesRailHome(resolver: L10nResolver = .main) -> String {
-        resolver.render(.spacesRailHome, arguments: [])
     }
 
     /// Accessibility label of a room's member list.

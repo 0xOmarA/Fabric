@@ -5,7 +5,7 @@ package import FabricCore
 ///
 /// Views register under their `FocusOwner`. Focusing an owner makes its view first responder synchronously, inside
 /// the call, so a panel opened by a shortcut receives every following key event in order without any timing.
-/// Transient surfaces (sheets, popovers, the quick switcher) push themselves and give focus back to the previous owner
+/// Transient surfaces (sheets, popovers, the reply overlay's composer) push themselves and give focus back to the previous owner
 /// when they are dismissed; Escape does the same. Typing while the timeline has focus is forwarded, first character
 /// included, to the active composer. Opening a room by pointer, quick switcher or link focuses its composer; opening
 /// it from the keyboard inside the list keeps focus in the list.
@@ -81,11 +81,25 @@ package final class FocusCoordinator {
         return .notRegistered
     }
 
+    /// Closes the transient surface or overlay `owner` (the reply overlay, a sheet): when it holds focus, focus returns
+    /// to the owner before it, so the main composer gets its focus back when the overlay composer closes; otherwise it
+    /// is only forgotten.
+    @discardableResult
+    package func close(_ owner: FocusOwner) -> FocusOutcome {
+        guard current == owner else {
+            stack.removeAll { $0 == owner }
+            return .notRegistered
+        }
+        let outcome = returnToPrevious()
+        registrations[owner] = nil
+        return outcome
+    }
+
     /// A room was opened: its composer takes focus unless the room was opened from the keyboard inside the list.
     package func roomOpened(_ room: RoomId, by opening: RoomOpening) {
         activeRoom = room
         switch opening {
-        case .pointerInList, .quickSwitcher, .link: focus(.mainComposer(room))
+        case .pointerInList, .search, .link: focus(.mainComposer(room))
         case .keyboardInList: focus(.roomList)
         }
     }

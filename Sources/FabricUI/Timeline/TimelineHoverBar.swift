@@ -1,25 +1,72 @@
 package import AppKit
+internal import FabricStrings
 
-/// The small bar of actions a timeline row shows while the pointer is over it (ES 1.8.5): reply, react, reply in
-/// thread. Every one of them is also a context-menu entry, a keyboard command and an accessibility action, so the bar
-/// is a shortcut, never the only way (C102).
-package final class TimelineHoverBar: NSStackView {
-    /// The actions the bar offers when the row has them.
-    package static let offered: Set<TimelineRowAction> = [.reply, .react, .replyInThread]
+/// The hover bar of a conversation card (DESIGN.md C51, Slack's message actions): one 36 pt Liquid Glass capsule of
+/// 31 pt cells with 15 pt symbols, floating over the hovered or keyboard-selected message: the recent emoji, a
+/// separator, Add Reaction, Reply, Reply in Thread, a separator and More. Actions the row does not offer are absent, not
+/// disabled; while the room's facts are unknown the cells that need them are disabled.
+///
+/// The timeline owns one bar (one per card) and places it 18 pt above the row's top, 18 pt inside the card's trailing
+/// edge, so it covers the row's own top padding and the previous row's bottom, never text. Every cell is also an item of
+/// the message menu and a custom action of the row, so the bar is a shortcut, never the only way.
+package final class TimelineHoverBar: NSView {
+    /// The cells' actions, in the bar's order.
+    nonisolated package enum Cell: Hashable, Sendable {
+        /// React with this recent emoji.
+        case emoji(String)
+        /// Open the reaction picker.
+        case addReaction
+        /// Reply.
+        case reply
+        /// Reply in Thread.
+        case replyInThread
+        /// Open the message menu.
+        case more
+    }
 
-    /// Where a pressed button's action goes.
-    package var onAction: (TimelineRowAction) -> Void = { _ in }
-    /// The buttons with their actions, in order.
-    private var entries: [HoverEntry] = []
+    /// The bar's height.
+    package static let height = MetricToken.hoverBar.numbers[0]
+    /// A cell's side.
+    package static let cellSide = MetricToken.hoverBar.numbers[1]
+    /// A separator's height.
+    package static let separatorHeight = MetricToken.hoverBar.numbers[3]
+    /// The space either side of a separator.
+    package static let separatorSpace: CGFloat = 4
+    /// The capsule's inset around its cells.
+    package static let inset: CGFloat = 2.5
+
+    /// Where a pressed cell goes, with the cell's view to anchor a menu or popover to.
+    package var onCell: (Cell, NSView) -> Void = { _, _ in }
+    /// Called when the pointer leaves the bar, with where it left in window coordinates.
+    package var onExit: (CGPoint) -> Void = { _ in }
+    /// The bar's tracking area.
+    private var tracking: NSTrackingArea?
+    /// The glass capsule.
+    private let glass = NSGlassEffectView()
+    /// The cells' container inside the glass.
+    private let content = HoverBarContent()
+    /// The cells shown, in order.
+    package private(set) var cells: [Cell] = []
+    /// The cells that are disabled.
+    package private(set) var disabled: Set<Cell> = []
+    /// The cell buttons.
+    private var buttons: [HoverCellButton] = []
+    /// Where the separators sit.
+    private var separators: [CGFloat] = []
 
     /// An empty bar.
     package init() {
         super.init(frame: .zero)
-        orientation = .horizontal
-        spacing = 2
-        edgeInsets = NSEdgeInsets(top: 2, left: 4, bottom: 2, right: 4)
-        wantsLayer = true
-        layer?.cornerRadius = 6
+        identifier = NSUserInterfaceItemIdentifier("fabric.part.hover-bar")
+        glass.cornerRadius = Self.height / 2
+        if #available(macOS 27.0, *) {
+            glass.effectIsInteractive = true
+        }
+        glass.contentView = content
+        addSubview(glass)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.toolbar)
+        setAccessibilityLabel(L10n.actionsMoreActions())
     }
 
     /// Views are built in code only.
@@ -27,57 +74,201 @@ package final class TimelineHoverBar: NSStackView {
         nil
     }
 
-    /// Whether the bar has no action to offer.
-    package var isEmpty: Bool {
-        entries.isEmpty
+    /// The cell buttons (the row's accessibility children while the bar shows).
+    package var cellButtons: [NSButton] {
+        buttons
     }
 
-    /// The bar's buttons, for the row's accessibility children while the bar shows.
-    package var buttons: [NSButton] {
-        entries.map(\.button)
+    /// The bar's width for the cells shown.
+    package var width: CGFloat {
+        Self.width(of: cells)
     }
 
-    /// Shows a button per action, in `TimelineRowAction` order.
-    package func show(_ actions: [TimelineRowAction]) {
-        guard actions != entries.map(\.action) else {
+    /// The width of a bar of `cells`: the cells, the separators between the emoji and the actions and before More, and
+    /// the capsule's inset.
+    package static func width(of cells: [Cell]) -> CGFloat {
+        let separators = separatorPositions(of: cells).count
+        return inset * 2 + CGFloat(cells.count) * cellSide + CGFloat(separators) * (separatorSpace * 2 + 1)
+    }
+
+    /// The indices before which a separator sits: after the emoji, and before More when actions precede it.
+    package static func separatorPositions(of cells: [Cell]) -> [Int] {
+        var positions: Set<Int> = []
+        if let firstAction = cells.firstIndex(where: { if case .emoji = $0 { false } else { true } }), firstAction > 0 {
+            positions.insert(firstAction)
+        }
+        if let more = cells.firstIndex(of: .more), more > 0 {
+            positions.insert(more)
+        }
+        return positions.sorted()
+    }
+
+    /// Shows `cells`, with `disabled` among them disabled and `selected` emoji drawn pressed (the account gave them).
+    package func show(_ cells: [Cell], disabled: Set<Cell>, selected: Set<String> = []) {
+        guard cells != self.cells || disabled != self.disabled else {
             return
         }
-        for entry in entries {
-            removeArrangedSubview(entry.button)
-            entry.button.removeFromSuperview()
+        self.cells = cells
+        self.disabled = disabled
+        buttons.forEach { $0.removeFromSuperview() }
+        buttons = cells.map { cell in
+            let button = HoverCellButton(cell: cell)
+            button.target = self
+            button.action = #selector(pressed(_:))
+            button.isEnabled = !disabled.contains(cell)
+            if case .emoji(let key) = cell {
+                button.isPressedLook = selected.contains(key)
+            }
+            content.addSubview(button)
+            return button
         }
-        entries = actions.map { action in
-            let button = NSButton(title: action.title, target: nil, action: nil)
-            button.bezelStyle = .accessoryBarAction
-            button.controlSize = .small
-            button.setAccessibilityLabel(action.title)
-            return HoverEntry(action: action, button: button)
-        }
-        for entry in entries {
-            entry.button.target = self
-            entry.button.action = #selector(pressed(_:))
-            addArrangedSubview(entry.button)
-        }
+        needsLayout = true
     }
 
-    /// The background follows the appearance.
-    package override func updateLayer() {
-        layer?.backgroundColor = LegacyStyle.windowBackground.cgColor
+    /// Lays the cells and separators out in the capsule.
+    override package func layout() {
+        super.layout()
+        glass.frame = bounds
+        content.frame = glass.bounds
+        let positions = Self.separatorPositions(of: cells)
+        var x = Self.inset
+        separators = []
+        for (index, button) in buttons.enumerated() {
+            if positions.contains(index) {
+                separators.append(x + Self.separatorSpace)
+                x += Self.separatorSpace * 2 + 1
+            }
+            button.frame = CGRect(x: x, y: (bounds.height - Self.cellSide) / 2, width: Self.cellSide, height: Self.cellSide)
+            x += Self.cellSide
+        }
+        content.separators = separators
+        content.needsDisplay = true
     }
 
-    /// A button was pressed.
-    @objc private func pressed(_ sender: NSButton) {
-        guard let entry = entries.first(where: { $0.button === sender }) else {
-            return
+    /// Tracks the pointer leaving the bar.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
         }
-        onAction(entry.action)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer left the bar.
+    override package func mouseExited(with event: NSEvent) {
+        onExit(event.locationInWindow)
+    }
+
+    /// A cell was pressed.
+    @objc private func pressed(_ sender: HoverCellButton) {
+        onCell(sender.barCell, sender)
     }
 }
 
-/// One button of the bar with its action.
-nonisolated private struct HoverEntry {
-    /// The action.
-    let action: TimelineRowAction
-    /// The button.
-    let button: NSButton
+/// The capsule's content: the cells and the vibrant separators between groups.
+final class HoverBarContent: NSView {
+    /// The separators' x positions.
+    var separators: [CGFloat] = []
+
+    /// The separators.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.hairline).setFill()
+        let height = TimelineHoverBar.separatorHeight
+        for x in separators {
+            CGRect(x: x, y: (bounds.height - height) / 2, width: 1, height: height).fill()
+        }
+    }
+}
+
+/// One cell: a borderless 31 pt button with a 15 pt symbol in `labelColor`, or an emoji, with a 15.5 pt-radius hover
+/// and pressed fill.
+final class HoverCellButton: NSButton {
+    /// The cell.
+    let barCell: TimelineHoverBar.Cell
+    /// Whether the cell draws the pressed fill at rest (an emoji the account already gave).
+    var isPressedLook = false {
+        didSet { needsDisplay = true }
+    }
+    /// Whether the pointer is over the cell.
+    private var hovering = false
+    /// The hover tracking area.
+    private var tracking: NSTrackingArea?
+
+    /// A cell of `cell`.
+    init(cell: TimelineHoverBar.Cell) {
+        barCell = cell
+        super.init(frame: .zero)
+        identifier = NSUserInterfaceItemIdentifier("fabric.part.hover-cell")
+        isBordered = false
+        imagePosition = .imageOnly
+        title = ""
+        let name: String
+        switch cell {
+        case .emoji(let key):
+            attributedTitle = NSAttributedString(string: key, attributes: [.font: FabricFont.font(size: 16, weight: .regular, design: .standard)])
+            imagePosition = .noImage
+            name = L10n.actionsReactWith(key: key)
+        case .addReaction:
+            image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 15))
+            name = L10n.actionsAddReaction()
+            toolTip = L10n.actionsTooltipWithKeys(action: name, keys: "⌘T")
+        case .reply:
+            image = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, 15))
+            name = L10n.actionReply()
+            toolTip = L10n.actionsTooltipWithKeys(action: name, keys: "⌘R")
+        case .replyInThread:
+            image = FabricSymbol.image(SymbolUse(.textBubble, 15))
+            name = L10n.actionReplyInThread()
+            toolTip = L10n.actionsTooltipWithKeys(action: name, keys: "⇧⌘R")
+        case .more:
+            image = FabricSymbol.image(SymbolUse(.ellipsis, 15))
+            name = L10n.actionsMoreActions()
+        }
+        if toolTip == nil {
+            toolTip = name
+        }
+        contentTintColor = FabricColor.color(.glassLabel)
+        setAccessibilityLabel(name)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The hover or pressed fill under the symbol.
+    override func draw(_ dirtyRect: NSRect) {
+        if hovering || isPressedLook || isHighlighted {
+            let radius = FabricMetric[.hoverCellRadius]
+            let fill = bounds.insetBy(dx: (bounds.width - radius * 2) / 2, dy: (bounds.height - radius * 2) / 2)
+            FabricColor.color(isHighlighted || isPressedLook ? .hairline : .rowHover).setFill()
+            NSBezierPath(roundedRect: fill, xRadius: radius, yRadius: radius).fill()
+        }
+        super.draw(dirtyRect)
+    }
+
+    /// Tracks the pointer for the hover fill.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer entered.
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        needsDisplay = true
+    }
+
+    /// The pointer left.
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        needsDisplay = true
+    }
 }

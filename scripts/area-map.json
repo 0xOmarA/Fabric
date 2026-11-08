@@ -101,6 +101,7 @@
         "Media": ["FabricUI/Media", "FabricMedia"],
         "Menus": ["FabricUI/Menus", "FabricStrings"],
         "RoomList": ["FabricUI/RoomList", "FabricPresentation/RoomList", "FabricPresentation/Search"],
+        "Shell": ["FabricUI/Shell"],
         "Support": [],
         "Timeline": ["FabricUI/Timeline", "FabricPresentation/Timeline", "FabricTextLayout"]
       }

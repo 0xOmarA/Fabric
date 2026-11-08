@@ -85,11 +85,13 @@ nonisolated package enum InspectorContent: Sendable, Equatable {
     case search
     /// A user's profile (a user pill or link).
     case profile(UserId)
+    /// The thread of this root in this room, in the thread card (DESIGN.md C54).
+    case thread(RoomId, root: EventId)
 
     /// The room the content belongs to, if it belongs to one.
     package var room: RoomId? {
         switch self {
-        case .members(let room), .threads(let room), .roomInfo(let room): room
+        case .members(let room), .threads(let room), .roomInfo(let room), .thread(let room, _): room
         case .empty, .search, .profile: nil
         }
     }

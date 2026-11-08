@@ -52,6 +52,8 @@ package final class AccountCalls {
     package let turnRequests: TurnRequests
     /// The live sessions by room, as the registry last reported them.
     package private(set) var live: [RoomId: CallSessionSnapshot] = [:]
+    /// Called after every session change, so the window's call items follow the calls (DESIGN.md 3.29).
+    package var changed: () -> Void = {}
     /// What the account may do (ES 1.4.7), shared with the account's session, which keeps it on the registry row and
     /// the stored server facts: a call is placed only while it offers `placeCall`.
     private let capabilities: LiveCapabilities
@@ -288,6 +290,7 @@ package final class AccountCalls {
         if before != name {
             recording.record(.callPhase(room: room, phase: name))
         }
+        changed()
     }
 }
 

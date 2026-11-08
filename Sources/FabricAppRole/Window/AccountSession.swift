@@ -53,6 +53,8 @@ package final class AccountSession {
     package let actions: RoomActions
     /// The account's calls.
     package let calls: AccountCalls
+    /// The per-room notification edits of Conversation › Hide Alerts (W7.2's backend, DESIGN.md 3.29).
+    package let alerts: NotificationSettingsBackend
     /// The account's verification flows and their sheets.
     package let verifications: AccountVerifications
     /// The account's Settings panes.
@@ -86,7 +88,13 @@ package final class AccountSession {
     /// The banner of a running migration.
     package let migrationBanner = MigrationBannerView()
     /// The room shown.
-    package private(set) var shown = ShownRoom.none
+    package private(set) var shown = ShownRoom.none {
+        didSet { shownChanged() }
+    }
+    /// Called when the shown room changed, so the window's chip, title, toolbar and menus follow it.
+    package var shownChanged: () -> Void = {}
+    /// Called after the list's filter changed (a rail tab, a space tile, a View menu item).
+    package var filterChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
@@ -126,7 +134,7 @@ package final class AccountSession {
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
             choose: { filter in filtered.setFilter(filter) })
-        sidebar = SessionSidebarController(rail: rail, list: list)
+        sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
             sends: surface.sends, owner: surface.owner)
@@ -147,9 +155,15 @@ package final class AccountSession {
         let flows = verifications
         let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
         self.settings = settings
+        alerts = NotificationSettingsBackend(
+            user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
+            preferences: context.settings.preferences)
         health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
+        }
+        rail.choose = { [weak self] filter in
+            self?.chooseFilter(filter)
         }
         list.show(listModel)
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
@@ -293,9 +307,20 @@ package final class AccountSession {
         guard rail.displayed.indices.contains(index) else {
             return false
         }
-        rail.table.selectRowIndexes(IndexSet(integer: index + 1), byExtendingSelection: false)
-        listModel.setFilter(.space(rail.displayed[index].id))
+        chooseFilter(.space(rail.displayed[index].id))
         return true
+    }
+
+    /// Shows `filter` in the list, rings the chosen space in the rail (or none), and tells the window, whose rail
+    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected).
+    package func chooseFilter(_ filter: RoomListFilter) {
+        listModel.setFilter(filter)
+        if case .space(let space) = filter {
+            rail.mark(space)
+        } else {
+            rail.mark(nil)
+        }
+        filterChanged()
     }
 
     /// The banner above the timeline: the health banner while one is selected (it names something wrong), else the
@@ -371,6 +396,27 @@ package final class AccountSession {
                 Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
             }
         }
+    }
+
+    /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at the live end and a
+    /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
+    package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
+        let thread = ThreadSelection.thread(root: root)
+        let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: .liveEnd)
+        let composerModel = ComposerModel(
+            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
+            capabilities: capabilities, rules: .live(model.roomCapabilities))
+        let composer = ComposerController(
+            configuration: ComposerConfiguration(
+                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                time: surface.time, presentation: services.presentation))
+        composer.signalSink = composing
+        tasks.spawn {
+            await composer.restoreDraft()
+        }
+        return (model, composer)
     }
 
     /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the

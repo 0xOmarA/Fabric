@@ -1,24 +1,18 @@
 package import AppKit
 package import FabricUI
 
-/// The sidebar of a shown account (ES 1.8.2): the spaces rail beside the room list. Choosing Home or a space in the
-/// rail, or Go › Space 1 to 9, filters the list to that space's rooms.
+/// The list pane's content for a shown account (ES 1.8.2, DESIGN.md 3.3.3): the room list. The spaces moved to the
+/// window's rail (`RailView`), outside the list pane, so collapsing the pane leaves them.
 ///
 /// ```swift
-/// sidebar.show(SessionSidebarController(rail: session.rail, list: session.list))
+/// sidebar.show(SessionSidebarController(list: session.list))
 /// ```
 package final class SessionSidebarController: NSViewController {
-    /// The rail's width.
-    package static let railWidth: CGFloat = 56
-
-    /// The spaces rail.
-    package let rail: SpacesRailViewController
     /// The room list.
     package let list: RoomListViewController
 
-    /// The sidebar of `rail` and `list`.
-    package init(rail: SpacesRailViewController, list: RoomListViewController) {
-        self.rail = rail
+    /// The pane's content over `list`.
+    package init(list: RoomListViewController) {
         self.list = list
         super.init(nibName: nil, bundle: nil)
     }
@@ -28,22 +22,29 @@ package final class SessionSidebarController: NSViewController {
         nil
     }
 
-    /// Puts the rail and the list into one container.
+    /// The list over the wash: the table and its scroll view draw no background of their own, so the wash shows
+    /// (2.9.5). Until W14.4 redraws the rows with the list roles, the list takes the pane's tone (`PaneTone`), so its
+    /// system colours read on the dark wash.
     package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
-        addChild(rail)
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 600))
         addChild(list)
-        container.addSubview(rail.view)
         container.addSubview(list.view)
+        list.table.backgroundColor = .clear
+        list.table.enclosingScrollView?.drawsBackground = false
         view = container
     }
 
-    /// The rail on the left at its width, the list in the rest.
+    /// The list takes the pane's tone in the new appearance.
+    package override func viewWillLayout() {
+        super.viewWillLayout()
+        let appearance = DesignAppearance(view.effectiveAppearance, contrast: .standard)
+        let tone = PaneTone.listPane(in: appearance)
+        list.view.appearance = tone.controlAppearance(contrast: appearance)
+    }
+
+    /// The list fills the pane.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let bounds = view.bounds
-        let railWidth = min(Self.railWidth, bounds.width)
-        rail.view.frame = NSRect(x: 0, y: 0, width: railWidth, height: bounds.height)
-        list.view.frame = NSRect(x: railWidth, y: 0, width: max(bounds.width - railWidth, 0), height: bounds.height)
+        list.view.frame = view.bounds
     }
 }

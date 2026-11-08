@@ -3422,6 +3422,7 @@ forms built entirely from standard controls, hosted in `NSHostingController`.
 | Spaces rail, room list, member list, timeline, thread timeline, search results, gallery | AppKit (`NSTableView`, `NSCollectionView`, layer-backed cells, Core Text drawing) | Cell reuse, constant-time heights, anchored updates, in-process accessibility audit. |
 | Composer (main, thread, edit) | AppKit `NSTextView` (TextKit 2) | The platform text system: input methods, dictation, spell check, autocorrect, services, undo (Law 18). |
 | Quick switcher, autocomplete, emoji picker | AppKit (`NSPanel`, table) | Must take first responder synchronously (DESKTOP-05). |
+| Details panel, tapback picker, reply overlay, photo grid, New Message pane (CR-W14-11) | AppKit (`NSSplitViewItem` inspector, `NSPanel`, views in the content pane's overlay slot) | Custom-drawn over the transcript or beside it, with glass, dims and focus return that SwiftUI hosting would not give in-process. |
 | Call window | AppKit with `RTCMTLNSVideoView` | WebRTC renderer is an `NSView`. |
 | Image viewer, files | Quick Look (`QLPreviewView` in a Fabric-owned window, CR-W11-2) over local files; `AVPlayerView` | System zoom, share, full screen; no tokens leave the process. |
 | Sign-in, registration, settings, notifications settings, sessions, security and recovery setup, verification sheets, room settings, create room, invite, directory, space explorer, report, log export | SwiftUI in `NSHostingController` | Forms of standard, inherently accessible controls; lint ES4 requires every `Button`, `Toggle`, `Image` and `TextField` in FabricUI's SwiftUI files to carry a text label or `.accessibilityLabel`. |
@@ -3445,17 +3446,42 @@ lists a room version with `restricted` (version 8 on) or `additional_creators` (
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ Toolbar: room avatar · name · topic │ call │ threads │ search │ inspector    │
-├──────┬───────────────────┬─────────────────────────────────┬─────────────────┤
-│Spaces│ Room list         │ Health banner (one at a time)   │ Inspector:      │
-│ rail │ filter field      │ Timeline (NSTableView)          │ thread, members,│
-│      │ (NSTableView)     │ typing row (fixed height)       │ room info,      │
-│      │                   │ Composer (NSTextView)           │ search results  │
-└──────┴───────────────────┴─────────────────────────────────┴─────────────────┘
+│ ● ● ●  (▤)        (‹ ›) ( ⌕ Search example.org )        (in-call item)       │ band 40: the field
+│ ┌──┐ ╭────────────────╮ ╭──────────────────────────────╮ ╭──────────────╮    │
+│ │E │ │ list pane      │ │ header slot [C35] (78 pt)    │ │ right card   │    │
+│ │⌂ │ │ (the wash,     │ │ status card slot [C37]       │ │ (thread [C54]│    │
+│ │💬│ │  2.9.5)        │ │ transcript                   │ │  or profile  │    │
+│ │@ │ │                │ │ overlay slot                 │ │  [S13])      │    │
+│ │+ │ │                │ │ composer slot [C55] / [C60]  │ │              │    │
+│ └──┘ ╰────────────────╯ ╰──────────────────────────────╯ ╰──────────────╯    │
+└──────────────────────────────────────────────────────────────────────────────┘
+ rail   list pane          conversation card                right card
 ```
 
-`MainSplitViewController` (sidebar, content, inspector items, frame autosave
-names). Navigation is typed:
+(CR-W14-64, revising CR-W14-1 for DESIGN.md revision 3.) The window's content view
+controller is `ShellRootController` (FabricUI `Shell/`), whose view is the field
+(`FieldView`, C30): it holds exactly the rail (`RailView`, C31, x 0 to 72 below the
+40 pt band) and the split view. `MainSplitViewController` holds the list pane
+(`ListPaneController`: the wash over the whole sidebar item, the account's list
+on it; 260 pt, 200 to 420, a drag below 200 snapping to the 56 pt icon-only list),
+the conversation card and the right card (`CardHostController`s drawing a
+`FloatingCardView` each; the right card 400 pt, 320 to 520, collapsed until a
+thread, a profile or another of its contents opens; below 1100 pt opening it
+collapses the list pane, and closing it brings the pane back only when the shell
+collapsed it). The split view (`ShellSplitView`) has a clear 0 pt divider whose
+drag area covers the 8 pt gutter; in the floating layout it stops 8 pt above the
+window's bottom and each card insets itself 8 pt from the list pane, the rail or
+the window edge and 4 pt from an edge it shares with the other card; below 980 pt,
+or when `ShellLayout.floatingAllowed` is false, the shell is edge to edge. The
+toolbar is DESIGN.md 3.3.2's compact one (`MainToolbar`: Show Sidebar, Back and
+Forward in one group, the centred `NSSearchToolbarItem`, and the in-call item
+while a call runs). The conversation card's content is `ConversationCardController`,
+whose `ContentPaneSlots` (header, status card, composer, overlay) are laid out
+inside the card; the shell fills the header slot with the conversation header
+(`ConversationHeaderView`, C35). The space tiles are the rail's region
+(`SpacesRailViewController`, moved to `Shell/`); the list pane holds only the
+list. Threads and profiles open in the right card; search results are W14.18's
+results card (DESIGN.md 3.6). Navigation is typed:
 
 ```swift
 /// Where navigation goes: parsed from `matrix:` URIs, matrix.to links, notification activations,
@@ -3877,19 +3903,15 @@ package enum ComposerMode: Sendable, Equatable {
 #### 1.8.7 Focus
 
 ```swift
-/// The field that owns keyboard focus in a window (DESKTOP-05).
+/// The field that owns keyboard focus in a window (DESKTOP-05; CR-W14-5).
 package enum FocusOwner: Sendable, Hashable {
     /// A room's main composer.
     case mainComposer(RoomId)
-    /// A thread composer in the inspector.
-    case threadComposer(RoomId, root: EventId)
-    /// The inline edit composer.
-    case editComposer(RoomId, EventId)
-    /// The room list filter.
-    case roomFilter
-    /// The quick switcher.
-    case quickSwitcher
-    /// The search field.
+    /// The composer of the reply overlay [C27], replying to `root` or in its thread.
+    case overlayComposer(RoomId, root: EventId)
+    /// The field of a message being edited in place [C26].
+    case editField(RoomId, EventId)
+    /// The toolbar's search field (DESIGN.md 3.3.2, 3.6), which replaces the quick switcher and the room filter.
     case searchField
     /// A sheet or popover.
     case transient(TransientSurface)
@@ -3900,13 +3922,14 @@ package enum FocusOwner: Sendable, Hashable {
 }
 ```
 
-Opening a room by a pointer click in the room list, the quick switcher or a
+Opening a room by a pointer click in the room list, a search result or a
 link moves focus to that room's main composer (`mainComposer(room)`); opening
 it from the keyboard inside the list (Return or Space on a focused row) keeps
 focus in the list so the user can continue navigating, and Escape or Tab moves
 on. `FocusCoordinator` (one per window) keeps a stack of owners. Transient
-surfaces push and restore the previous owner on dismissal; a panel opened by a
-shortcut becomes first responder inside the shortcut handler before it returns,
+surfaces and the overlay composer push and restore the previous owner on dismissal
+(`close(_:)`); a field focused by a shortcut (⌘F, the search field) becomes first
+responder inside the shortcut handler before it returns,
 so every following key event reaches it in order (no timing); typing while the
 timeline has focus forwards the event, first character included, to the active
 composer; Escape returns to the previous owner.
@@ -3918,21 +3941,28 @@ independent, localised, discoverable); no `keyDown` handler intercepts keys
 owned by menus or the text system, and no macOS reserved combination is reused
 (DESKTOP-04).
 
-| Menu | Command | Key |
-|------|---------|-----|
-| Fabric | Settings | ⌘, |
-| File | New Message, New Room, Join Room, Close Window | ⌘N, ⇧⌘N, ⌘J, ⌘W |
-| Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Paste as Formatted Markdown, Select All, Find (Find in Room, Use Selection for Find), Search All Rooms, Spelling and Grammar, Substitutions, Speech | standard text-system equivalents (⌥⇧⌘V match style, ⌘F, ⌘E), ⇧⌘F |
-| Format | Bold, Italic, Underline, Strikethrough, Link, Inline Code, Quote, Bulleted List, Numbered List, Code Block | ⌘B, ⌘I, ⌘U, ⇧⌘X, ⇧⌘K, ⌥⌘K, none for blocks |
-| View | Toggle Sidebar, Toggle Inspector, Threads, Members, Bigger, Smaller, Actual Size | ⌃⌘S, ⌥⌘0, ⇧⌘T, ⇧⌘M, ⌘+, ⌘−, ⌘0 |
-| Go | Quick Switcher, Back, Forward, Previous Room, Next Room, Previous Unread, Next Unread, Jump to Latest, Jump to First Unread, Spaces 1 to 9 | ⌘K, ⌘[, ⌘], ⌥↑, ⌥↓, ⌥⇧↑, ⌥⇧↓, ⌘↓, ⇧PageUp, ⌘1 to ⌘9 |
-| Room | Reply, Reply in Thread, React, Mark as Read, Room Info, Start Voice Call, Start Video Call, Leave (editing the last message is Up in an empty composer) | ⌘R, ⇧⌘R, ⌥⌘R, ⇧⌘U, ⌥⌘I, none, none, none |
-| Window | Minimize, Zoom, Bring All to Front, Fabric Main Window, Call Window | ⌘M (system), none |
-| Help | Fabric Help, Export Logs…, Report a Problem (opens the export plus instructions) | none |
+(CR-W14-6, CR-W14-24.) The menu bar is DESIGN.md 3.29's table, in Messages'
+order (Fabric, File, Edit, View, Conversation, Format, Window, Help); the Go
+and Room menus go and their items move as listed there; Find in Room becomes
+Edit › Find › Find in Conversation ⌥⌘F, and ⌘F is Search (the sidebar's field).
+Every Fabric item sends a selector of `FabricMenuActions` (an `@objc` protocol in
+`Sources/FabricUI/Menus/`) with no target, so the responder chain reaches the
+main window's delegate, `FabricMenuRouter`, which hands the action to the
+responder registered for it. Each surface package registers its own responders;
+an action nobody has registered for is not answered, so its item is visible and
+disabled. Items gated by a server, room or account fact are hidden instead
+(owner decision 15): the Conversation and Help menus ask the window from
+`menuNeedsUpdate(_:)` (`MenuBarFacts`, `ConversationMenuRules`), and a responder
+that adopts `FabricMenuVisibility` answers for its own gated items (Contact
+Server Support…, the four message items). A key whose item is hidden or
+disabled beeps, except ⌥⌘M for a guest over a joined conversation, which
+explains that guest accounts can't change alerts.
 
-Composition of the commands (W12.1, CR-W12-4): the main window's controller is
-the one `MenuCommandHandling` and enables a command exactly when it can act on
-what the window shows. Room commands are commands of the shown account in its
+Composition of the commands (W12.1, CR-W12-4, CR-W14-6): the shell's own responder
+(`MenuCommandResponder`, registered with the router for the actions W14.3
+answers) maps each to a `MenuCommand` of the main window's controller, the one
+`MenuCommandHandling`, which enables a command exactly when it can act on what the
+window shows. Room commands are commands of the shown account in its
 inbox (Mark as Read `sync.markRoomRead`; Mark as Unread `sync.setMarkedUnread`
 with the flag set, which sends no receipt and leaves `m.fully_read` alone
 (`read_markers.md`); Pin, Unpin, Move to Low Priority and Remove from Low
@@ -3961,11 +3991,11 @@ timeline's text size from 9 to 40 pt (13 pt actual size), kept in the app's
 user defaults. Fabric ships no help book: Help › Fabric Help opens a window
 listing the commands of the main menu with their shortcuts.
 
-A test enumerates `NSApp.mainMenu`: key equivalents unique, none in the
+A test enumerates the menu bar: key equivalents unique, none in the
 reserved list (⌘`, ⇧⌘`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, ⌘M as minimise only), the
-text system's standard equivalents (⌘B, ⌘I, ⌘U, ⌘E, ⌘F, ⌘G, ⌘Z) bound only to
-their standard actions, every item with an action reachable in the responder
-chain.
+text system's standard equivalents (⌘B, ⌘I, ⌘U, ⌘G, ⌘Z) bound only to their
+standard actions, with the two exceptions of CR-W14-6, ⌘F (Search) and ⌘E (Edit
+Last Message), and every Fabric item without a registered responder disabled.
 
 #### 1.8.9 Accessibility
 

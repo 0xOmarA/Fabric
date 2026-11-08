@@ -1,35 +1,33 @@
 package import AppKit
 package import FabricStrings
 
-/// Builds the main menu in code (ES 1.8.1: menus in code, no nibs) from `MenuLayout`, with titles from the strings
-/// table in the user's language.
+/// Builds the menu bar in code (ES 1.8.1: menus in code, no nibs) from `MenuLayout`, with titles from the strings table
+/// in the user's language.
+///
+/// A Fabric item sends its `FabricMenuActions` selector with no target, so AppKit walks the responder chain from the
+/// focused view to the window's delegate, the window's `FabricMenuRouter`, which hands it to the registered responder;
+/// with none registered AppKit finds no target and the item is disabled (DESIGN.md 3.29's stub validation).
 ///
 /// ```swift
-/// let built = MainMenuBuilder.build()
-/// NSApp.mainMenu = built.menu
-/// NSApp.servicesMenu = built.servicesMenu
-/// NSApp.windowsMenu = built.windowsMenu
+/// let bar = MainMenuBuilder.build()
+/// bar.facts = windowController           // the Conversation and Help menus ask it from menuNeedsUpdate(_:)
+/// NSApp.mainMenu = bar.menu
 /// ```
 package enum MainMenuBuilder {
-    /// The main menu.
-    package static func build(resolver: L10nResolver = .main) -> BuiltMainMenu {
-        let menu = NSMenu(title: "")
-        let services = NSMenu(title: resolver.render(.menuServices, arguments: []))
-        var windows = NSMenu(title: "")
-        var help = NSMenu(title: "")
+    /// The menu bar.
+    package static func build(resolver: L10nResolver = .main) -> FabricMenuBar {
+        let bar = FabricMenuBar(resolver: resolver)
         for spec in MenuLayout.menus {
-            let submenu = self.menu(spec, resolver: resolver, services: services)
+            let submenu = menu(spec, resolver: resolver, bar: bar)
             let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
             item.submenu = submenu
-            menu.addItem(item)
-            if spec.title == .menuWindow { windows = submenu }
-            if spec.title == .menuHelp { help = submenu }
+            bar.menu.addItem(item)
         }
-        return BuiltMainMenu(menu: menu, servicesMenu: services, windowsMenu: windows, helpMenu: help)
+        return bar
     }
 
-    /// One menu.
-    private static func menu(_ spec: MenuSpec, resolver: L10nResolver, services: NSMenu) -> NSMenu {
+    /// One menu, registered with `bar` under its role.
+    private static func menu(_ spec: MenuSpec, resolver: L10nResolver, bar: FabricMenuBar) -> NSMenu {
         let menu = NSMenu(title: resolver.render(spec.title, arguments: []))
         for entry in spec.entries {
             switch entry {
@@ -37,16 +35,22 @@ package enum MainMenuBuilder {
                 menu.addItem(self.item(item, resolver: resolver))
             case .submenu(let inner):
                 let holder = NSMenuItem(title: resolver.render(inner.title, arguments: []), action: nil, keyEquivalent: "")
-                holder.submenu = self.menu(inner, resolver: resolver, services: services)
+                holder.submenu = self.menu(inner, resolver: resolver, bar: bar)
                 menu.addItem(holder)
             case .services:
-                let holder = NSMenuItem(title: services.title, action: nil, keyEquivalent: "")
-                holder.submenu = services
+                let holder = NSMenuItem(title: bar.servicesMenu.title, action: nil, keyEquivalent: "")
+                holder.submenu = bar.servicesMenu
+                menu.addItem(holder)
+            case .tags:
+                let holder = NSMenuItem(title: resolver.render(.menuTags, arguments: []), action: nil, keyEquivalent: "")
+                holder.identifier = FabricMenuBar.tagsIdentifier
+                holder.submenu = bar.tagsMenu
                 menu.addItem(holder)
             case .separator:
                 menu.addItem(.separator())
             }
         }
+        bar.adopt(menu, as: spec.role)
         return menu
     }
 
@@ -55,19 +59,18 @@ package enum MainMenuBuilder {
         let title: String =
             switch spec.title {
             case .key(let key): resolver.render(key, arguments: [])
-            case .space(let slot): L10n.menuSpace(number: slot.rawValue, resolver: resolver)
+            case .space(let space): L10n.menuSpace(number: space.rawValue, resolver: resolver)
+            case .pinned(let pin): L10n.menuGoToPinned(number: pin.rawValue, resolver: resolver)
             }
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: spec.key?.key ?? "")
         item.keyEquivalentModifierMask = spec.key?.modifiers.mask ?? []
         switch spec.action {
-        case .fabric(let command):
-            item.action = #selector(MenuCommandResponder.performFabricCommand(_:))
-            item.representedObject = MenuCommandBox(command)
+        case .fabric(let action, let tag):
+            item.action = action.selector
+            item.tag = tag
         case .responderChain(let selector, let tag):
             item.action = NSSelectorFromString(selector)
             item.tag = tag
-        case .composer(let selector):
-            item.action = NSSelectorFromString(selector)
         case .fontTrait(let trait):
             item.action = #selector(NSFontManager.addFontTrait(_:))
             item.tag = Int(trait.rawValue)
@@ -80,25 +83,137 @@ package enum MainMenuBuilder {
     }
 }
 
-/// The built main menu and the submenus the application object must know.
-package struct BuiltMainMenu {
+/// The built menu bar: the menus AppKit must know, and the delegate of the menus whose items the shell shows or hides
+/// each time they open (DESIGN.md 3.29: the Conversation menu's gated items and Tags ›, Help › Contact Server Support…).
+@MainActor
+package final class FabricMenuBar: NSObject, NSMenuDelegate {
+    /// The identifier of Conversation › Tags ›.
+    nonisolated package static let tagsIdentifier = NSUserInterfaceItemIdentifier("fabric.menu.tags")
+
     /// The menu bar.
-    package let menu: NSMenu
+    package let menu = NSMenu(title: "")
     /// The Services submenu (`NSApp.servicesMenu`).
     package let servicesMenu: NSMenu
+    /// Conversation › Tags ›, whose items W14.4 fills from the submenu's own `menuNeedsUpdate(_:)`.
+    package let tagsMenu: NSMenu
+    /// The menus by role.
+    private var menus: [MenuRole: NSMenu] = [:]
+    /// The base titles of the Conversation and Help menus' items, restored when a fact gives no title of its own.
+    private var baseTitles: [ObjectIdentifier: String] = [:]
+    /// Who decides what the gated items show: the main window's controller.
+    package weak var facts: (any MenuBarFacts)?
+    /// Counts for checks.
+    package private(set) var updates = 0
+
+    /// An empty bar whose titles come from `resolver`.
+    init(resolver: L10nResolver) {
+        servicesMenu = NSMenu(title: resolver.render(.menuServices, arguments: []))
+        tagsMenu = NSMenu(title: resolver.render(.menuTags, arguments: []))
+        super.init()
+    }
+
     /// The Window menu (`NSApp.windowsMenu`).
-    package let windowsMenu: NSMenu
+    package var windowsMenu: NSMenu? {
+        menus[.window]
+    }
+
     /// The Help menu (`NSApp.helpMenu`).
-    package let helpMenu: NSMenu
+    package var helpMenu: NSMenu? {
+        menus[.help]
+    }
+
+    /// The menu of `role`, if the bar has one.
+    package func menu(_ role: MenuRole) -> NSMenu? {
+        menus[role]
+    }
+
+    /// Records a built menu; the Conversation and Help menus get this bar as their delegate.
+    func adopt(_ built: NSMenu, as role: MenuRole) {
+        switch role {
+        case .conversation, .help:
+            built.delegate = self
+            for item in built.items {
+                baseTitles[ObjectIdentifier(item)] = item.title
+            }
+        case .application, .file, .edit, .find, .view, .format, .window, .other:
+            break
+        }
+        if role != .other, menus[role] == nil {
+            menus[role] = built
+        }
+    }
+
+    /// Shows, hides and titles the gated items from the facts as the menu opens; with no facts every item shows with its
+    /// base title (and validation disables what nobody answers).
+    package func menuNeedsUpdate(_ menu: NSMenu) {
+        updates += 1
+        for item in menu.items {
+            let subject: MenuBarItem
+            if item.identifier == Self.tagsIdentifier {
+                subject = .tags
+            } else if let selector = item.action, let action = FabricMenuAction(selector: selector) {
+                subject = .action(action)
+            } else {
+                continue
+            }
+            let appearance = facts?.appearance(of: subject) ?? .shown
+            let base = baseTitles[ObjectIdentifier(item)] ?? item.title
+            switch appearance {
+            case .absent:
+                item.isHidden = true
+            case .shown:
+                item.isHidden = false
+                item.title = base
+            case .titled(let title):
+                item.isHidden = false
+                item.title = title
+            }
+        }
+        hideStrandedSeparators(in: menu)
+    }
+
+    /// Hides separators with no shown item between them and the previous shown separator, or at either end, so hiding
+    /// a group of items leaves no doubled line.
+    private func hideStrandedSeparators(in menu: NSMenu) {
+        var previousShownIsSeparator = true
+        var lastShownSeparator: NSMenuItem?
+        for item in menu.items {
+            if item.isSeparatorItem {
+                item.isHidden = previousShownIsSeparator
+                if !item.isHidden {
+                    lastShownSeparator = item
+                    previousShownIsSeparator = true
+                }
+            } else if !item.isHidden {
+                previousShownIsSeparator = false
+                lastShownSeparator = nil
+            }
+        }
+        lastShownSeparator?.isHidden = true
+    }
 }
 
-/// A menu command as a menu item's represented object.
-nonisolated final class MenuCommandBox: NSObject {
-    /// The command.
-    let command: MenuCommand
+/// An item of the menu bar whose appearance a fact decides.
+nonisolated package enum MenuBarItem: Sendable, Hashable {
+    /// The item sending `action`.
+    case action(FabricMenuAction)
+    /// Conversation › Tags ›.
+    case tags
+}
 
-    /// A box of `command`.
-    init(_ command: MenuCommand) {
-        self.command = command
-    }
+/// How a gated item appears when its menu opens.
+nonisolated package enum MenuItemAppearance: Sendable, Equatable {
+    /// Hidden: its fact says the action cannot work here (owner decision 15).
+    case absent
+    /// Shown with its base title.
+    case shown
+    /// Shown with this title (Unpin, Show Alerts, Remove from Low Priority, Mark as Unread, Verify Alice…).
+    case titled(String)
+}
+
+/// Who decides the gated items of the menu bar: the main window's controller, from the shown conversation's facts and
+/// the registered responders' `FabricMenuVisibility`.
+@MainActor package protocol MenuBarFacts: AnyObject {
+    /// How `item` appears now.
+    func appearance(of item: MenuBarItem) -> MenuItemAppearance
 }

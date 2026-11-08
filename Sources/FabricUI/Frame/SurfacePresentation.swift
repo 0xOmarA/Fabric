@@ -4,16 +4,16 @@ package import AppKit
 /// them on screen, while in-process tests and the app scene record them off screen, so no test depends on the attached
 /// displays, the window server's load or another test's panels.
 ///
-/// The quick switcher, the autocomplete popup and the composer's sheets take one value from their owner. Off screen a
+/// The autocomplete popup and the composer's sheets take one value from their owner. Off screen a
 /// panel still becomes the home of the first responder (focus works without a window device) and its content is laid
 /// out; only the ordering is replaced by an entry in the recorder, and a sheet waits in the recorder for the test to
 /// answer it. The app role's windows use the same value through `InterfaceParts.presentation`.
 ///
 /// ```swift
 /// let recorder = SurfaceRecorder()
-/// let switcher = QuickSwitcherController(source: rooms, presentation: .offscreen(recorder))
-/// switcher.show(focus: focus)
-/// #expect(recorder.isVisible(.quickSwitcher))
+/// let composer = ComposerController(..., presentation: .offscreen(recorder))
+/// composer.textView.insertText("@al")
+/// #expect(recorder.isVisible(.autocompletePopup))
 /// ```
 nonisolated package enum SurfacePresentation: Sendable, Equatable {
     /// The running app: panels are ordered front and sheets run on their window.
@@ -33,8 +33,6 @@ nonisolated package enum SurfacePresentation: Sendable, Equatable {
 
 /// A panel or sheet FabricUI shows on its own: what a `SurfaceRecorder` names.
 nonisolated package enum PresentedSurface: Sendable, Hashable {
-    /// The ⌘K quick switcher panel.
-    case quickSwitcher
     /// The composer's autocomplete popup.
     case autocompletePopup
     /// A question of the composer as a sheet (unknown command, send as file, link address).
