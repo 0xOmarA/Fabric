@@ -60,7 +60,8 @@ struct RowInteractionKindsTests {
     }
 
     /// A location and a poll, each a reply carrying a reaction and rooting a thread, draw the context, the quote, the pills
-    /// and the replies bar, and their rows are tall enough for them; a location with none of them stays one line.
+    /// and the replies bar, and their rows are taller by exactly those lines; a location with none of them is its header
+    /// and one notice line.
     @Test func locationAndPollRowsDrawTheirReplyReactionsAndReplies() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -77,6 +78,8 @@ struct RowInteractionKindsTests {
             content: .location(LocationItem(header: try Self.header(Self.subject), body: UserText("The cafe"), geoUri: "geo:51.5,-0.1", reply: .none)))
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
         let lines = RowInteractionsLayout.quoteHeight(of: reply) + RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
+        let headerAndLine = TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody
+            + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.runBottom
 
         // Act
         let rows = [location, poll].map { Self.row($0, handler: handler) }
@@ -93,9 +96,9 @@ struct RowInteractionKindsTests {
             #expect(row.openableQuote?.event == Self.original)
         }
         #expect(lines > 0)
-        #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == TimelineRowMetrics.compactHeight + lines)
-        #expect(TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth) == TimelineRowMetrics.compactHeight + lines)
-        #expect(plainRow.bounds.height == TimelineRowMetrics.compactHeight)
+        #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == headerAndLine + lines)
+        #expect(TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth) == headerAndLine + lines)
+        #expect(plainRow.bounds.height == headerAndLine)
         #expect(plainRow.replyContext.isHidden && plainRow.pills.isHidden && plainRow.repliesBar.isHidden)
     }
 

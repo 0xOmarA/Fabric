@@ -234,7 +234,7 @@ struct SignInModelTests {
 
         // Assert
         #expect(state == .choosing(Self.shown(Self.passwordAndSSO), nil))
-        #expect(backend.calls.last == .singleSignOn(.identityProvider("github")))
+        #expect(backend.calls.last == .singleSignOn(.identityProvider("github"), .signIn))
     }
 
     /// A server that signed the user in but whose account cannot be created locally says so and offers the methods again.
@@ -494,7 +494,8 @@ struct SignInModelTests {
     }
 
     /// A server without the OAuth API whose `m.login.sso` prefers OAuth offers only that single sign-on, as the spec asks
-    /// of an OAuth 2.0 aware client: no password form, no legacy registration and no guest.
+    /// of an OAuth 2.0 aware client: no password form, no legacy registration and no guest; Create Account… opens the
+    /// server's own registration page (`/login/sso/redirect` with `action=register`, DESIGN 3.22.5 route 2).
     @Test func legacyServerWhoseSingleSignOnPrefersOAuthOffersOnlyThatFlow() {
         // Arrange
         let profile = AuthFixtures.legacyProfile([LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth, LoginFlow(type: .token)])
@@ -506,7 +507,7 @@ struct SignInModelTests {
         #expect(options.singleSignOn == [.homeserverChoice])
         #expect(!options.password)
         #expect(options.oauth == nil)
-        #expect(options.accountCreation == nil)
+        #expect(options.accountCreation == .singleSignOn)
         #expect(!options.guest)
         #expect(options.controls == [.singleSignOn(.homeserverChoice)])
     }
@@ -699,6 +700,119 @@ struct SignInModelTests {
         // Assert
         #expect(harness.model.state == .choosing(Self.shown(profile), nil))
         #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
+    }
+
+    /// A legacy profile listing `flows` and advertising `versions`.
+    nonisolated private static func profile(_ flows: [LoginFlow], versions: [String]) -> HomeserverProfile {
+        HomeserverProfile(
+            baseURL: AuthFixtures.homeserver, identityServer: .none, versions: SupportedVersions(versions: versions), auth: .legacy(LoginFlows(flows: flows)))
+    }
+
+    /// Create Account…'s route 2 (DESIGN 3.22.5): a v1.18 server listing `m.login.sso` without `m.login.password` creates
+    /// the account in the browser on the server's own page with the sign-up intent (`action=register`), and the
+    /// session becomes the account; no registration form is handed over.
+    @Test func createAccountInBrowserSignsUpOnTheServersOwnPage() async throws {
+        // Arrange
+        let session = try AuthFixtures.session()
+        var script = ScriptedSignInBackend.Script()
+        script.singleSignOn = { session }
+        let harness = await Self.harness(script, profile: Self.profile([LoginFlow(type: .sso)], versions: ["v1.18"]))
+
+        // Act
+        harness.model.createAccountInBrowser()
+        await harness.model.settled()
+
+        // Assert
+        #expect(harness.backend.calls.last == .singleSignOn(.homeserverChoice, .signUp))
+        #expect(harness.model.state == .signedIn(Self.account))
+    }
+
+    /// Route 2 applies to a server whose `m.login.sso` prefers OAuth whatever its version, and to one listing
+    /// `m.login.sso` without `m.login.password` only from v1.18, the version that added `action`; a server that also
+    /// takes passwords, or lists no `m.login.sso`, never takes it.
+    @Test func singleSignOnRegistrationNeedsV118WithoutAPassword() {
+        // Arrange
+        let sso = LoginFlow(type: .sso)
+        let password = LoginFlow(type: .password)
+        let cases: [([LoginFlow], [String], Bool)] = [
+            ([sso], ["v1.18"], true),
+            ([sso], ["v1.11", "v1.17"], false),
+            ([sso, password], ["v1.18"], false),
+            ([password], ["v1.18"], false),
+            ([AuthFixtures.ssoPreferringOAuth], ["v1.11"], true),
+        ]
+
+        // Act
+        let applies = cases.map { flows, versions, _ in
+            SingleSignOnRegistration.applies(flows: LoginFlows(flows: flows), versions: SupportedVersions(versions: versions))
+        }
+
+        // Assert
+        #expect(applies == cases.map(\.2))
+        #expect(SingleSignOnRegistration.applies(flows: nil, versions: SupportedVersions(versions: ["v1.18"])) == false)
+    }
+
+    /// Use Anyway of the callout (DESIGN 3.22.4): a server whose `.well-known` could not be read is looked up at its own
+    /// address, `https://<server name>`, so the callout does not come back; the Matrix ID step 1 gave stays, so the
+    /// method page still names it.
+    @Test func useServerAnywayLooksTheServerUpAtItsOwnAddress() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { input in
+            if case .url = input { .ready(Self.passwordAndSSO) } else { .prompt(.wellKnownUnavailable(.serverUnavailable(status: 503))) }
+        }
+        let backend = ScriptedSignInBackend(script)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
+        model.submitServer("@noor:example.org")
+        await model.settled()
+        let prompted = model.state
+
+        // Act
+        model.useServerAnyway()
+        await model.settled()
+
+        // Assert
+        #expect(prompted == .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))))
+        #expect(model.state == .choosing(Self.shown(Self.passwordAndSSO), nil))
+        #expect(backend.calls.contains(.discover(.url(try HomeserverURL(validating: "https://example.org")))))
+        #expect(model.enteredUser == (try UserId("@noor:example.org")))
+        #expect(model.serverName == "example.org")
+    }
+
+    /// Change clears the callout or the look-up's problem and asks for the server again; on any other page it does
+    /// nothing.
+    @Test func changeServerClearsTheCalloutAndTheProblem() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { input in
+            switch input {
+            case .serverName(let name) where name.rawValue == "broken.org": .failed(.identityServerInvalid)
+            default: .prompt(.wellKnownInvalid)
+            }
+        }
+        let model = SignInModel(
+            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
+            time: ManualTimeSource().timeSource)
+        model.submitServer("example.org")
+        await model.settled()
+        let prompted = model.state
+
+        // Act
+        model.changeServer()
+        let afterCallout = model.state
+        model.submitServer("broken.org")
+        await model.settled()
+        let failed = model.state
+        model.changeServer()
+        let afterProblem = model.state
+        model.changeServer()
+
+        // Assert
+        #expect(prompted == .confirmingServer(.wellKnownInvalid))
+        #expect(afterCallout == .askingServer(nil))
+        #expect(failed == .askingServer(.discovery(.identityServerInvalid)))
+        #expect(afterProblem == .askingServer(nil))
+        #expect(model.state == .askingServer(nil))
     }
 }
 

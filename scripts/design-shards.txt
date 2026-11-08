@@ -15,5 +15,8 @@ replica SlackReplicaRenders
 sidebar SidebarRenders
 transcript TranscriptRenders
 composer ComposerRenders
+security SecuritySettingsRenders
 details DetailsRenders
 calls CallWindowRenders,CallCorpusRenders
+setup SetupWindowRenders
+forms FormsRenders

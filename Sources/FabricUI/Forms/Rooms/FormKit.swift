@@ -1,0 +1,780 @@
+package import AppKit
+
+/// The pieces the room forms of DESIGN.md 3.15 to 3.18 share, in AppKit: Slack's modal anatomy (a 22 pt Bold title, the
+/// close ×, the controls, the step at the footer's leading end and the buttons at its trailing end), its 36 pt bordered
+/// field, its radio list with a grey line under each choice, and the switch row. Every colour is a role of DESIGN.md
+/// 2.6 resolved in the view's own appearance, so one view draws light, dark and Increase Contrast alike.
+///
+/// ```swift
+/// let name = FormKit.label("Name", font: FormKit.fieldLabelFont, ink: .bodyText)
+/// ```
+@MainActor
+package enum FormKit {
+    /// A field's label above it: 14 pt Semibold ([C69]).
+    package static var fieldLabelFont: NSFont {
+        FabricFont.font(size: 14, weight: .semibold, design: .standard)
+    }
+
+    /// A row's help line: 12.5 pt.
+    package static var helpFont: NSFont {
+        FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+    }
+
+    /// Body text in a sheet: 14 pt.
+    package static var bodyFont: NSFont {
+        FabricFont.font(size: 14, weight: .regular, design: .standard)
+    }
+
+    /// Secondary text: 13 pt.
+    package static var metaFont: NSFont {
+        FabricFont.font(size: 13, weight: .regular, design: .standard)
+    }
+
+    /// A non-editable label of `text` in `font` and `ink`, wrapping over at most `lines` lines (0 for any number).
+    package static func label(_ text: String, font: NSFont, ink: ColourRole, lines: Int = 1) -> NSTextField {
+        let label = lines == 1 ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)
+        label.font = font
+        label.textColor = FabricColor.color(ink)
+        label.maximumNumberOfLines = lines
+        label.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
+        label.isSelectable = false
+        label.drawsBackground = false
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }
+
+    /// A label whose text runs are styled: `parts` in order, each with its own font and ink.
+    package static func label(parts: [(String, NSFont, ColourRole)], lines: Int = 1) -> NSTextField {
+        let text = NSMutableAttributedString()
+        for (string, font, ink) in parts {
+            text.append(NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: FabricColor.color(ink)]))
+        }
+        let label = lines == 1 ? NSTextField(labelWithAttributedString: text) : NSTextField(wrappingLabelWithString: "")
+        if lines != 1 {
+            label.attributedStringValue = text
+        }
+        label.maximumNumberOfLines = lines
+        label.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
+        label.isSelectable = false
+        label.drawsBackground = false
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }
+
+    /// An SF Symbol of `name` at `size` in `ink`, as an image view sized to the symbol.
+    package static func symbol(_ name: SymbolName, size: CGFloat, weight: FontWeight = .regular, ink: ColourRole) -> NSImageView {
+        let view = NSImageView()
+        view.image = FabricSymbol.image(SymbolUse(name, size, weight))
+        view.contentTintColor = FabricColor.color(ink)
+        view.imageScaling = .scaleNone
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.setContentHuggingPriority(.required, for: .horizontal)
+        view.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return view
+    }
+
+    /// A content button of `style` ([C67]) at `height`, wide enough for its title and at least `minimumWidth`.
+    package static func button(_ title: String, style: ContentButtonStyle, height: CGFloat = 28, minimumWidth: CGFloat = 0) -> FormButton {
+        let button = FormButton(title: title, style: style)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        let width = max(minimumWidth, button.intrinsicContentSize.width)
+        NSLayoutConstraint.activate([
+            button.heightAnchor.constraint(equalToConstant: height),
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: width),
+        ])
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        return button
+    }
+
+    /// The window showing `view`, found among the app's windows (a view's own `window` is an unowned reference).
+    package static func window(of view: NSView) -> NSWindow? {
+        NSApp?.windows.first { window in
+            window.contentView.map { view.isDescendant(of: $0) } ?? false
+        }
+    }
+
+    /// A vertical stack of `views`, leading-aligned, `spacing` apart.
+    package static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        return stack
+    }
+
+    /// A horizontal stack of `views`, centred on one line, `spacing` apart.
+    package static func row(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = spacing
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        return stack
+    }
+
+    /// Makes every view of `stack` as wide as the stack.
+    package static func fillWidth(_ stack: NSStackView) {
+        for view in stack.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+    }
+
+    /// A clear spacer `height` tall.
+    package static func gap(_ height: CGFloat) -> NSView {
+        let view = NSView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.heightAnchor.constraint(equalToConstant: height).isActive = true
+        return view
+    }
+}
+
+/// A content button of [C67] for autolayout forms: the look of `ContentButton` (the style's fill, 1 pt `controlEdge`,
+/// radius and Semibold title, `rowHover` while hovered), applied when the appearance, the hover or the size changes and
+/// never from a frame change alone, so a layout pass that sets its frame does not start another.
+package class FormButton: NSButton {
+    /// The style.
+    package let style: ContentButtonStyle
+    /// The title's or symbol's role.
+    package let ink: ColourRole
+    /// Whether the pointer is over the button.
+    package private(set) var isHovered = false {
+        didSet { if isHovered != oldValue { applyLook() } }
+    }
+    /// The 1 pt edge.
+    private let edgeLayer = InsideEdgeLayer()
+
+    /// A text button of `style`.
+    package init(title: String, style: ContentButtonStyle) {
+        self.style = style
+        ink = style.ink
+        super.init(frame: .zero)
+        self.title = title
+        configure()
+    }
+
+    /// A symbol-only plain button in `ink`, labelled for VoiceOver and the tooltip.
+    package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
+        style = .plain
+        self.ink = ink
+        super.init(frame: .zero)
+        title = ""
+        image = FabricSymbol.image(symbol)
+        imagePosition = .imageOnly
+        setAccessibilityLabel(label)
+        toolTip = label
+        configure()
+    }
+
+    /// Buttons are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The style's metrics and the hover area.
+    private func configure() {
+        isBordered = false
+        bezelStyle = .regularSquare
+        wantsLayer = true
+        layer?.addSublayer(edgeLayer)
+        font = style.font
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+        applyLook()
+    }
+
+    /// The title's width plus the padding, at the style's height; a plain button is square.
+    override package var intrinsicContentSize: NSSize {
+        guard style != .plain else {
+            return NSSize(width: style.height, height: style.height)
+        }
+        return NSSize(width: (NSAttributedString(string: title, attributes: [.font: style.font]).size().width + 2 * style.padding).rounded(.up), height: style.height)
+    }
+
+    /// Places the edge along the new bounds.
+    override package func layout() {
+        super.layout()
+        placeEdge()
+    }
+
+    /// Hover starts.
+    override package func mouseEntered(with event: NSEvent) {
+        isHovered = true
+    }
+
+    /// Hover ends.
+    override package func mouseExited(with event: NSEvent) {
+        isHovered = false
+    }
+
+    /// Re-resolves the colours.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyLook()
+    }
+
+    /// Dims while disabled.
+    override package var isEnabled: Bool {
+        didSet { if isEnabled != oldValue { applyLook() } }
+    }
+
+    /// The appearance the button's colours resolve in.
+    private var designAppearance: DesignAppearance {
+        DesignAppearance(effectiveAppearance)
+    }
+
+    /// The edge in the current appearance.
+    private func placeEdge() {
+        edgeLayer.place(
+            in: bounds, radius: style.radius, width: style.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: designAppearance).color.cgColor)
+    }
+
+    /// Applies the fill, edge, radius and title colour.
+    private func applyLook() {
+        let appearance = designAppearance
+        layer?.cornerRadius = style.radius
+        layer?.cornerCurve = .continuous
+        let fill: ColourRole? = isHovered && (style.hasEdge || style == .plain) ? .rowHover : style.fill
+        layer?.backgroundColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
+        alphaValue = isEnabled ? 1 : 0.45
+        placeEdge()
+        let colour = FabricColor.resolved(ink, in: appearance).color
+        contentTintColor = colour
+        if !title.isEmpty {
+            attributedTitle = NSAttributedString(string: title, attributes: [.font: style.font, .foregroundColor: colour, .paragraphStyle: Self.centred])
+        }
+    }
+
+    /// A centred paragraph.
+    private static let centred: NSParagraphStyle = centredParagraph()
+
+    /// Builds the centred paragraph.
+    private static func centredParagraph() -> NSParagraphStyle {
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        return centred
+    }
+}
+
+/// A flipped, layer-backed view that paints a fill, a 1 pt inside edge and a radius from colour roles, resolved in the
+/// view's own appearance whenever it draws, so it follows light, dark and Increase Contrast.
+package class FormSurfaceView: NSView {
+    /// The fill, nil for none.
+    package var fill: ColourRole? {
+        didSet { if fill != oldValue { needsDisplay = true } }
+    }
+    /// The 1 pt edge, nil for none.
+    package var edge: ColourRole? {
+        didSet { if edge != oldValue { needsDisplay = true } }
+    }
+    /// The edge's width.
+    package var edgeWidth: CGFloat = 1 {
+        didSet { if edgeWidth != oldValue { needsDisplay = true } }
+    }
+    /// The corner radius.
+    package var radius: CGFloat {
+        didSet { if radius != oldValue { needsDisplay = true } }
+    }
+    /// The display options' contrast, which Fabric's own colours follow.
+    package var contrast: ContrastSetting = .standard {
+        didSet { if contrast != oldValue { needsDisplay = true } }
+    }
+    /// The edge, drawn inside the bounds.
+    private let edgeLayer = InsideEdgeLayer()
+
+    /// A surface of `fill` and `edge` with corners of `radius`.
+    package init(fill: ColourRole?, edge: ColourRole?, radius: CGFloat) {
+        self.fill = fill
+        self.edge = edge
+        self.radius = radius
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.addSublayer(edgeLayer)
+        translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    /// Surfaces are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The surface paints its layer.
+    override package var wantsUpdateLayer: Bool {
+        true
+    }
+
+    /// The appearance the surface's colours resolve in.
+    package var designAppearance: DesignAppearance {
+        DesignAppearance(effectiveAppearance, contrast: contrast)
+    }
+
+    /// Paints the fill, the edge and the radius.
+    override package func updateLayer() {
+        let appearance = designAppearance
+        layer?.cornerRadius = radius
+        layer?.cornerCurve = .continuous
+        layer?.backgroundColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
+        edgeLayer.place(in: bounds, radius: radius, width: edge == nil ? 0 : edgeWidth, colour: edge.map { FabricColor.resolved($0, in: appearance).color.cgColor })
+    }
+
+    /// Repaints at a new size.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
+    /// Repaints in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Slack's bordered field ([C69], `channel-management/005`): 36 pt tall, radius 8, a 1 pt `controlEdge`, and while
+/// editing the `focusRing` edge with a soft halo; an optional leading glyph (the join rule's `number` or `lock`), the
+/// text in 14 pt and a placeholder in `placeholder`. `lines` above 1 makes a wrapping field that many lines tall.
+package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
+    /// The editable text.
+    package let field: NSTextField
+    /// Called after every edit.
+    package var onChange: ((String) -> Void)?
+    /// Called on Return.
+    package var onReturn: (() -> Void)?
+    /// Whether the field is being edited (draws the focus look).
+    package private(set) var isEditing = false {
+        didSet {
+            guard isEditing != oldValue else {
+                return
+            }
+            edge = isEditing ? .focusRing : .controlEdge
+            needsDisplay = true
+        }
+    }
+
+    /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
+    /// tall: 36 pt in a sheet, 28 pt for a page's search field).
+    package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = 36) {
+        field = lines == 1 ? NSTextField(string: text) : NSTextField(wrappingLabelWithString: text)
+        super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = FormKit.bodyFont
+        field.textColor = FabricColor.color(.bodyText)
+        field.placeholderAttributedString = NSAttributedString(
+            string: placeholder, attributes: [.font: FormKit.bodyFont, .foregroundColor: FabricColor.color(.placeholder)])
+        field.setAccessibilityLabel(placeholder)
+        field.delegate = self
+        field.translatesAutoresizingMaskIntoConstraints = false
+        if lines > 1 {
+            field.cell?.wraps = true
+            field.cell?.isScrollable = false
+            field.maximumNumberOfLines = 0
+        } else {
+            field.cell?.isScrollable = true
+            field.cell?.usesSingleLineMode = true
+        }
+        layer?.masksToBounds = false
+        addSubview(field)
+        var leading = leadingAnchor
+        var inset: CGFloat = 12
+        if let glyph {
+            let image = FormKit.symbol(glyph, size: 13, weight: .medium, ink: .metaText)
+            addSubview(image)
+            NSLayoutConstraint.activate([
+                image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+                image.centerYAnchor.constraint(equalTo: topAnchor, constant: lines > 1 ? 18 : height / 2),
+            ])
+            leading = image.trailingAnchor
+            inset = 8
+        }
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: lines > 1 ? CGFloat(lines) * 20 + 16 : height),
+            field.leadingAnchor.constraint(equalTo: leading, constant: inset),
+            field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            lines > 1 ? field.topAnchor.constraint(equalTo: topAnchor, constant: 8) : field.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    /// Boxes are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The text.
+    package var text: String {
+        get { field.stringValue }
+        set { field.stringValue = newValue }
+    }
+
+    /// Draws the box as being edited, as Slack's focused field (`channel-management/032`), without taking focus: the
+    /// renders of a typed field show the look a person sees while typing.
+    package func showEditingLook(_ editing: Bool) {
+        isEditing = editing
+        if editing, let editor = field.currentEditor() {
+            editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        }
+    }
+
+    /// The edit began.
+    package func controlTextDidBeginEditing(_ notification: Notification) {
+        isEditing = true
+    }
+
+    /// The edit ended.
+    package func controlTextDidEndEditing(_ notification: Notification) {
+        isEditing = false
+    }
+
+    /// Reports the edit.
+    package func controlTextDidChange(_ notification: Notification) {
+        onChange?(field.stringValue)
+    }
+
+    /// Return presses the form's default action.
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.insertNewline(_:)), let onReturn else {
+            return false
+        }
+        onReturn()
+        return true
+    }
+
+    /// Paints the halo with the surface.
+    override package func updateLayer() {
+        super.updateLayer()
+        applyHalo()
+    }
+
+    /// The soft halo outside the focus edge while editing: the layer's shadow, a solid ring 3 pt wide.
+    private func applyHalo() {
+        guard let layer else {
+            return
+        }
+        let appearance = designAppearance
+        guard isEditing else {
+            layer.shadowOpacity = 0
+            return
+        }
+        layer.shadowPath = Shapes.continuousRoundedRect(bounds.insetBy(dx: -3, dy: -3), radius: radius + 3)
+        layer.shadowColor = FabricColor.resolved(.focusRing, in: appearance).color.withAlphaComponent(0.3).cgColor
+        layer.shadowOpacity = 1
+        layer.shadowRadius = 0
+        layer.shadowOffset = .zero
+    }
+}
+
+/// One choice of a radio list ([C69], Slack's visibility list `channel-management/006`): the system radio button, the
+/// label in 14 pt `bodyText` and a 12.5 pt `metaText` line under it aligned with the label.
+package final class FormChoiceRow: NSView {
+    /// The radio button.
+    package let radio: NSButton
+    /// The label.
+    package let label: NSTextField
+    /// The line under it.
+    package let line: NSTextField?
+    /// Where accessory views (a space's chips) go, under the line.
+    package let accessory = NSStackView()
+
+    /// A row reading `title` over `line`, selected or not, sending `action` to `target` when chosen.
+    package init(title: String, line: String?, selected: Bool, target: AnyObject?, action: Selector?) {
+        radio = NSButton(radioButtonWithTitle: "", target: target, action: action)
+        radio.state = selected ? .on : .off
+        radio.setAccessibilityLabel(line.map { "\(title), \($0)" } ?? title)
+        label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
+        self.line = line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        radio.translatesAutoresizingMaskIntoConstraints = false
+        accessory.orientation = .horizontal
+        accessory.spacing = 4
+        accessory.translatesAutoresizingMaskIntoConstraints = false
+        let text = FormKit.column([label] + [self.line].compactMap { $0 } + [accessory], spacing: 2)
+        text.setCustomSpacing(6, after: self.line ?? label)
+        addSubview(radio)
+        addSubview(text)
+        NSLayoutConstraint.activate([
+            radio.leadingAnchor.constraint(equalTo: leadingAnchor),
+            radio.firstBaselineAnchor.constraint(equalTo: label.firstBaselineAnchor),
+            text.leadingAnchor.constraint(equalTo: radio.trailingAnchor, constant: 6),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            text.topAnchor.constraint(equalTo: topAnchor),
+            text.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    /// Rows are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A click on the label chooses the row, as a radio button's title would.
+    override package func mouseDown(with event: NSEvent) {
+        radio.performClick(nil)
+    }
+}
+
+/// A switch row (Slack's settings switch, [C69]): a leading symbol, the title in 14 pt Bold with a 12.5 pt `metaText`
+/// line under it, and an `NSSwitch` at the trailing end.
+package final class FormSwitchRow: NSView {
+    /// The switch.
+    package let toggle = NSSwitch()
+
+    /// A row with `symbol`, `title` and `line`, on or off.
+    package init(symbol: SymbolName?, title: String, line: String?, isOn: Bool) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        toggle.state = isOn ? .on : .off
+        toggle.controlSize = .small
+        toggle.translatesAutoresizingMaskIntoConstraints = false
+        toggle.setAccessibilityLabel(title)
+        let titleLabel = FormKit.label(title, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: .bodyText)
+        let text = FormKit.column([titleLabel] + [line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
+        addSubview(text)
+        addSubview(toggle)
+        var leading = leadingAnchor
+        var inset: CGFloat = 0
+        if let symbol {
+            let image = FormKit.symbol(symbol, size: 14, weight: .medium, ink: .bodyText)
+            addSubview(image)
+            NSLayoutConstraint.activate([
+                image.leadingAnchor.constraint(equalTo: leadingAnchor),
+                image.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+                image.widthAnchor.constraint(equalToConstant: 18),
+            ])
+            leading = image.trailingAnchor
+            inset = 8
+        }
+        NSLayoutConstraint.activate([
+            text.leadingAnchor.constraint(equalTo: leading, constant: inset),
+            text.topAnchor.constraint(equalTo: topAnchor),
+            text.bottomAnchor.constraint(equalTo: bottomAnchor),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -12),
+            toggle.trailingAnchor.constraint(equalTo: trailingAnchor),
+            toggle.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    /// Rows are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+}
+
+/// The weather line of DESIGN.md 3.21.1: an outline `exclamationmark.triangle` and a sentence in 13 pt `metaText`, with
+/// an optional small outlined button after it (Try Again, Learn More). Never red.
+package final class FormWeatherLine: NSStackView {
+    /// The button, when the line has one.
+    package let button: FormButton?
+
+    /// A line reading `text`, with `buttonTitle` when given, sending `action` to `target`.
+    package init(_ text: String, symbol: SymbolName = .exclamationmarkTriangle, buttonTitle: String? = nil, target: AnyObject? = nil, action: Selector? = nil) {
+        button = buttonTitle.map { FormKit.button($0, style: .smallOutlined, height: 24) }
+        button?.target = target
+        button?.action = action
+        super.init(frame: .zero)
+        orientation = .horizontal
+        alignment = .centerY
+        spacing = 6
+        translatesAutoresizingMaskIntoConstraints = false
+        let label = FormKit.label(text, font: FormKit.metaFont, ink: .metaText, lines: 2)
+        for view in [FormKit.symbol(symbol, size: 13, ink: .metaText), label] + [button].compactMap({ $0 }) {
+            addArrangedSubview(view)
+        }
+        if let button {
+            setCustomSpacing(8, after: label)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+    }
+
+    /// Lines are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+}
+
+/// A sheet in Slack's modal anatomy ([C67], `channel-management/005`, `006`): 24 pt padding, the title in 22 pt Bold
+/// (`sheetTitle`) with the close × at the top trailing corner, an optional subtitle line under it, the body, then a
+/// footer holding the step ("Step 1 of 3", 14 pt `metaText`) at the leading end and the buttons at the trailing end.
+/// Its height follows the body; its width is fixed.
+package final class FormSheetView: FormSurfaceView {
+    /// The title.
+    package let titleLabel: NSTextField
+    /// The close ×, which cancels as Escape does.
+    package let close: FormButton
+    /// The body's column.
+    package let body: NSStackView
+    /// The footer's buttons, leading to trailing.
+    package let buttons: [FormButton]
+    /// The step at the footer's leading end.
+    package let step: NSTextField?
+    /// A view above the footer (the weather line of a refusal), when one shows.
+    package let notice: NSView?
+
+    /// A sheet `width` wide titled `title` (made of `titleParts` when given), with an optional `subtitle` view, the
+    /// `body` views, the footer's `step` and `buttons`, and an optional `notice` above the footer.
+    package init(
+        width: CGFloat, title: String, titleParts: [NSView] = [], subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
+        buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close
+    ) {
+        titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 2)
+        close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
+        close.action = #selector(NSResponder.cancelOperation(_:))
+        close.translatesAutoresizingMaskIntoConstraints = false
+        body = FormKit.column(views, spacing: spacing)
+        self.buttons = buttons
+        self.step = step.map { FormKit.label($0, font: FormKit.bodyFont, ink: .metaText) }
+        self.notice = notice
+        super.init(fill: .cardBackground, edge: nil, radius: 0)
+        let padding = FabricMetric[.sheetPadding]
+        let titleRow: NSView
+        if titleParts.isEmpty {
+            titleRow = titleLabel
+        } else {
+            titleRow = FormKit.row(titleParts, spacing: 6)
+        }
+        let header = FormKit.column([titleRow] + [subtitle].compactMap { $0 }, spacing: 2)
+        let footer = NSStackView()
+        footer.orientation = .horizontal
+        footer.alignment = .centerY
+        footer.spacing = 10
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        if let stepLabel = self.step {
+            footer.addArrangedSubview(stepLabel)
+        }
+        let spacer = NSView()
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        footer.addArrangedSubview(spacer)
+        for button in buttons {
+            footer.addArrangedSubview(button)
+        }
+        var stack: [NSView] = [header, body]
+        if let notice {
+            stack.append(notice)
+        }
+        stack.append(footer)
+        let column = FormKit.column(stack, spacing: 20)
+        column.setCustomSpacing(24, after: notice ?? body)
+        column.setCustomSpacing(views.isEmpty ? 0 : 20, after: header)
+        addSubview(column)
+        addSubview(close)
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: width),
+            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
+            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
+            column.topAnchor.constraint(equalTo: topAnchor, constant: padding),
+            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding),
+            header.trailingAnchor.constraint(lessThanOrEqualTo: column.trailingAnchor, constant: -32),
+            body.widthAnchor.constraint(equalTo: column.widthAnchor),
+            footer.widthAnchor.constraint(equalTo: column.widthAnchor),
+            close.widthAnchor.constraint(equalToConstant: 28),
+            close.heightAnchor.constraint(equalToConstant: 28),
+            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding + 6),
+            close.centerYAnchor.constraint(equalTo: titleRow.centerYAnchor),
+        ])
+        if let notice {
+            notice.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor).isActive = true
+        }
+        for view in views {
+            view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        }
+    }
+
+    /// Sheets are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+}
+
+/// A view controller showing one `FormSheetView` at a time, sized to it: a stepped sheet swaps its view for the next
+/// step's and the window follows the new height.
+package class FormSheetController: NSViewController {
+    /// The sheet shown.
+    package private(set) var sheet: FormSheetView?
+    /// Called when the sheet is cancelled (the close ×, Escape).
+    package var onCancel: (() -> Void)?
+
+    /// A controller with no sheet yet.
+    package init() {
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A container that takes the sheet's size.
+    override package func loadView() {
+        let container = SheetContainerView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.cancel = { [weak self] in self?.cancel() }
+        view = container
+    }
+
+    /// Shows `sheet` in place of the one shown, making `firstResponder` the first responder when given.
+    package func show(_ sheet: FormSheetView, firstResponder: NSView? = nil) {
+        self.sheet?.removeFromSuperview()
+        self.sheet = sheet
+        view.addSubview(sheet)
+        NSLayoutConstraint.activate([
+            sheet.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            sheet.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            sheet.topAnchor.constraint(equalTo: view.topAnchor),
+            sheet.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        sheet.close.target = self
+        sheet.close.action = #selector(closePressed)
+        view.layoutSubtreeIfNeeded()
+        preferredContentSize = sheet.fittingSize
+        if let firstResponder, let window = hostWindow {
+            window.makeFirstResponder(firstResponder)
+            if let field = firstResponder as? NSTextField, let editor = field.currentEditor() {
+                editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+            }
+        }
+    }
+
+    /// The window showing the sheet.
+    package var hostWindow: NSWindow? {
+        isViewLoaded ? FormKit.window(of: view) : nil
+    }
+
+    /// The close × was pressed.
+    @objc private func closePressed() {
+        cancel()
+    }
+
+    /// Cancels the sheet: the owner closes it.
+    package func cancel() {
+        onCancel?()
+    }
+}
+
+/// The sheet controller's root view, which answers Escape with the controller's cancel.
+private final class SheetContainerView: NSView {
+    /// What Escape does.
+    var cancel: (() -> Void)?
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Escape cancels the sheet.
+    override func cancelOperation(_ sender: Any?) {
+        cancel?()
+    }
+}

@@ -10,12 +10,15 @@ nonisolated package enum PasswordResetState: Sendable, Equatable {
     case askingContact(PasswordResetNotice?)
     /// The server is asked to send the link or code.
     case requesting
+    /// The server sent a link to follow (an email, or a text message with no `submit_url`): the page says where it went,
+    /// and the user follows it, then continues (DESIGN 3.22.8 step 2, "Check Your Email").
+    case followingLink(PasswordResetSession)
     /// The server sent a code to submit (`submit_url`); the user types it.
     case enteringCode(PasswordResetSession, PasswordResetNotice?)
     /// The code is being submitted.
     case submittingCode(PasswordResetSession)
-    /// The user chooses the new password: after following the link (`session.proof == .followLink`), or once the
-    /// code was accepted.
+    /// The user chooses the new password: once they said they followed the link (`session.proof == .followLink`), or
+    /// once the code was accepted.
     case choosingPassword(PasswordResetSession, PasswordResetNotice?)
     /// The new password is being set.
     case resetting(PasswordResetSession)
@@ -67,7 +70,8 @@ nonisolated package enum PasswordResetNotice: Sendable, Equatable {
 /// ```swift
 /// guard let reset = signIn.makePasswordReset() else { return }  // the server offers no reset
 /// reset.request(email: "alice@example.org")
-/// // ... .choosingPassword(session, nil) once the link was sent
+/// // ... .followingLink(session) once the link was sent; the user opens it, then continues
+/// reset.continueAfterLink()
 /// reset.reset(newPassword: typed, otherSessions: .signOut)
 /// ```
 package final class PasswordResetModel: StateModel<PasswordResetState> {
@@ -157,6 +161,15 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         }
     }
 
+    /// The user followed the link the server sent and continues to the new password. The server checks the link only
+    /// when the password is set: one not yet opened then shows `followTheLinkFirst` on the new-password page.
+    package func continueAfterLink() {
+        guard case .followingLink(let session) = state else {
+            return
+        }
+        move(to: .choosingPassword(session, nil))
+    }
+
     /// Sets the new password, keeping or signing out the account's other sessions (the spec's default signs them
     /// out). A password that misses the strength rule (`PasswordStrength`, as registration judges it) names what it
     /// misses and sends nothing.
@@ -192,7 +205,7 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         case .requesting: back = .askingContact(nil)
         case .submittingCode(let session): back = .enteringCode(session, nil)
         case .resetting(let session): back = .choosingPassword(session, nil)
-        case .askingContact, .enteringCode, .choosingPassword, .changed: return
+        case .askingContact, .followingLink, .enteringCode, .choosingPassword, .changed: return
         }
         attempt += 1
         tasks.cancelAll()
@@ -259,7 +272,7 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         case .sent(let session):
             switch session.proof {
             case .enterCode: .enteringCode(session, nil)
-            case .followLink: .choosingPassword(session, nil)
+            case .followLink: .followingLink(session)
             }
         case .contactNotFound: .askingContact(.contactNotFound)
         case .contactRefused: .askingContact(.contactRefused)

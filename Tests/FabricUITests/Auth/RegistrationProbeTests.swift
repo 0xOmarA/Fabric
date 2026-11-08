@@ -246,8 +246,9 @@ struct RegistrationProbeTests {
         #expect(harness.backend.registrationProbes.count == 2)
     }
 
-    /// When both probes wait the page has one "Checking with example.org…" line, under Create Account…; otherwise each
-    /// waiting or given-up probe has its own line under its own link, and an answered probe has none.
+    /// When both probes wait, checking or given up, the page has one line, under Create Account…: "Checking with
+    /// example.org…" while either still checks, the weather line once both gave up; otherwise the waiting or given-up
+    /// probe has its own line under its own link, and an answered probe has none.
     @Test func bothProbesWaitingShareOneCheckingLineUnderCreateAccount() {
         // Arrange
         let base = SignInOptions(Self.passwordServer)
@@ -259,6 +260,8 @@ struct RegistrationProbeTests {
         let resetWaiting = base.applying(temporaryReset, gaveUp: false).applying(registration: .offered(Self.openFlows), gaveUp: false)
         let registrationWaiting = base.applying(.offered(.email), gaveUp: false).applying(registration: temporaryRegistration, gaveUp: false)
         let resetGaveUp = base.applying(temporaryReset, gaveUp: true).applying(registration: temporaryRegistration, gaveUp: false)
+        let bothGaveUp = base.applying(temporaryReset, gaveUp: true).applying(registration: temporaryRegistration, gaveUp: true)
+        let onlyResetGaveUp = base.applying(temporaryReset, gaveUp: true).applying(registration: .notOffered, gaveUp: false)
         let bothAnswered = base.applying(.notOffered, gaveUp: false).applying(registration: .notOffered, gaveUp: false)
 
         // Assert
@@ -266,7 +269,9 @@ struct RegistrationProbeTests {
         #expect(bothWaiting.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
         #expect(resetWaiting.probeLines == ProbeLines(underForgotPassword: .checking, underCreateAccount: nil))
         #expect(registrationWaiting.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
-        #expect(resetGaveUp.probeLines == ProbeLines(underForgotPassword: .didNotAnswer, underCreateAccount: .checking))
+        #expect(resetGaveUp.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
+        #expect(bothGaveUp.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .didNotAnswer))
+        #expect(onlyResetGaveUp.probeLines == ProbeLines(underForgotPassword: .didNotAnswer, underCreateAccount: nil))
         #expect(bothAnswered.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: nil))
     }
 }

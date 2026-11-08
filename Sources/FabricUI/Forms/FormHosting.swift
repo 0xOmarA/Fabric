@@ -14,9 +14,9 @@ package import SwiftUI
 /// ```
 @MainActor
 package enum FormHosting {
-    /// The sign-in sheet.
+    /// The sign-in pages of the setup window (DESIGN 3.22), over `model`.
     package static func signIn(_ model: SignInModel) -> NSViewController {
-        NSHostingController(rootView: SignInView(model: model))
+        SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
     }
 
     /// The registration form.
@@ -79,29 +79,41 @@ package enum FormHosting {
         NSHostingController(rootView: LogExportView(model: model, chooser: chooser))
     }
 
-    /// The create-room form.
-    package static func createRoom(_ model: CreateRoomModel) -> NSViewController {
-        NSHostingController(rootView: CreateRoomView(model: model))
+    /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People
+    /// step, and closed by `close`.
+    package static func createRoom(
+        _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil, close: (() -> Void)? = nil
+    ) -> NSViewController {
+        CreateRoomSheetController(model: model, context: context, people: people, close: close)
     }
 
-    /// The invite form.
-    package static func invite(_ model: InviteModel, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: InviteView(model: model, close: close))
+    /// Add People to the room or space `title` names, naming `server` while its user directory is read.
+    package static func invite(_ model: InviteModel, title: InviteTitle? = nil, server: String = "", close: @escaping () -> Void) -> NSViewController {
+        InviteSheetController(model: model, title: title, server: server, close: close)
     }
 
     /// The room settings form.
     package static func roomSettings(_ model: RoomSettingsModel) -> NSViewController {
-        NSHostingController(rootView: RoomSettingsView(model: model))
+        RoomSettingsTabController(model: model)
     }
 
-    /// The room directory.
-    package static func directory(_ model: DirectoryModel) -> NSViewController {
-        NSHostingController(rootView: DirectoryView(model: model))
+    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; the address band's Open hands
+    /// the room it names to `open`, and its close button and Escape call `close`.
+    package static func directory(
+        _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
+        let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
+        page.openRoom = open
+        page.close = close
+        return page
     }
 
-    /// The space explorer.
-    package static func spaceExplorer(_ model: SpaceExplorerModel) -> NSViewController {
-        NSHostingController(rootView: SpaceExplorerView(model: model))
+    /// The space browser of the space named `spaceName` with `topic`, in a window of its own; its close button and
+    /// Escape call `close`.
+    package static func spaceExplorer(_ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, close: @escaping () -> Void) -> NSViewController {
+        let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
+        page.close = close
+        return page
     }
 
     /// The report form.
