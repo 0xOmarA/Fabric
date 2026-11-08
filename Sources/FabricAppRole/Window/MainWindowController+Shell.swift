@@ -669,17 +669,18 @@ extension MainWindowController: MenuBarFacts {
         toolbar.searchPlaceholder(server: user.server.rawValue)
     }
 
-    /// The rail's tabs mark the list's view: Home for every conversation, DMs for the direct messages, and none while a
-    /// space is the list's scope (3.5.1); the space tiles ring the chosen space.
+    /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for
+    /// every conversation and none while a space or a filter narrows the list. The space tiles ring the chosen space.
     func followListScope() {
         guard let session else {
             shell.rail.choose(.home)
             return
         }
-        switch session.listModel.filter {
-        case .all: shell.rail.choose(.home)
-        case .people: shell.rail.choose(.directMessages)
-        case .unread, .section, .space: shell.rail.choose(nil)
+        switch (session.listView.tab, session.listModel.filter) {
+        case (.mentions, _): shell.rail.choose(.mentions)
+        case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
+        case (.home, .all): shell.rail.choose(.home)
+        case (.home, .unread), (.home, .section), (.home, .space): shell.rail.choose(nil)
         }
     }
 

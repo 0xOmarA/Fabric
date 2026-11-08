@@ -107,8 +107,9 @@ struct PasswordResetModelTests {
         #expect(phoneOnly.backend.calls.dropFirst(2) == [.resetRequest(.phone(number))])
     }
 
-    /// Without a `submit_url` the sheet goes from the address straight to the new password (the user follows the
-    /// link), and the reset changes the password, signing the other sessions out by default; nothing signs in.
+    /// Without a `submit_url` the sheet goes from the address to "Check Your Email", where it waits until the user says
+    /// they followed the link; then to the new password, and the reset changes the password, signing the other sessions
+    /// out by default; nothing signs in. Continuing anywhere else does nothing.
     @Test func linkResetGoesFromTheAddressToTheNewPasswordToChanged() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
@@ -122,14 +123,23 @@ struct PasswordResetModelTests {
         let reset = try #require(signIn.makePasswordReset())
 
         // Act
+        reset.continueAfterLink()
+        let beforeRequest = reset.state
         reset.request(email: "alice@example.org")
         await reset.settled()
+        let following = reset.state
+        reset.reset(newPassword: "New-secret-1")
+        let resetBeforeContinuing = reset.state
+        reset.continueAfterLink()
         let choosing = reset.state
         reset.reset(newPassword: "New-secret-1")
         await reset.settled()
         let finished = reset.state
 
         // Assert
+        #expect(beforeRequest == .askingContact(nil))
+        #expect(following == .followingLink(Self.session(Self.linkValidation)))
+        #expect(resetBeforeContinuing == following)
         #expect(choosing == .choosingPassword(Self.session(Self.linkValidation), nil))
         #expect(finished == .changed)
         #expect(backend.calls.dropFirst(2) == [.resetRequest(.email("alice@example.org")), .reset("New-secret-1", .signOut)])
@@ -188,6 +198,7 @@ struct PasswordResetModelTests {
         let reset = try #require(signIn.makePasswordReset())
         reset.request(email: "alice@example.org")
         await reset.settled()
+        reset.continueAfterLink()
 
         // Act
         reset.reset(newPassword: "New-secret-1")
@@ -229,6 +240,7 @@ struct PasswordResetModelTests {
         let unknown = reset.state
         reset.request(email: "alice@example.org")
         await reset.settled()
+        reset.continueAfterLink()
         reset.reset(newPassword: "")
         let noPassword = reset.state
         reset.reset(newPassword: "1")

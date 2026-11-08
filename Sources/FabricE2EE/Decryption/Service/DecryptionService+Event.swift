@@ -129,7 +129,7 @@ extension DecryptionService {
     private func priority(of target: DecryptionTarget, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> RedecryptPriority
     {
-        if case .app(let app) = txn.context.attention, case .showing(let timeline) = app.timeline, timeline.room == target.room {
+        if case .app(let app) = txn.context.attention, app.shownTimelines.contains(where: { $0.room == target.room }) {
             return .focused
         }
         guard case .known(.candidate) = try sources.relevance.relevance(of: target.event, in: target.room, txn: txn) else {

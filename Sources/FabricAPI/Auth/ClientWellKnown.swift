@@ -8,17 +8,26 @@ package struct ClientWellKnown: JSONCodable, Sendable, Hashable {
     package let homeserverBaseURL: String
     /// The identity server base URL (`m.identity_server.base_url`), when declared.
     package let identityServerBaseURL: String?
+    /// Whether `m.identity_server` is present without a `base_url` (discovery step 6's `FAIL_PROMPT`): the document
+    /// still decodes, so discovery can prompt with the homeserver it names.
+    package let identityServerLacksBaseURL: Bool
     /// Members the specification does not define here, kept verbatim.
     package let extensions: JSONObject
 
-    /// A document.
-    package init(homeserverBaseURL: String, identityServerBaseURL: String? = nil, extensions: JSONObject = JSONObject()) {
+    /// A document; `identityServerLacksBaseURL` declares an `m.identity_server` without `base_url` where no
+    /// `identityServerBaseURL` is given.
+    package init(
+        homeserverBaseURL: String, identityServerBaseURL: String? = nil, identityServerLacksBaseURL: Bool = false, extensions: JSONObject = JSONObject()
+    ) {
         self.homeserverBaseURL = homeserverBaseURL
         self.identityServerBaseURL = identityServerBaseURL
+        self.identityServerLacksBaseURL = identityServerBaseURL == nil && identityServerLacksBaseURL
         self.extensions = extensions
     }
 
-    /// Decodes the document; a missing `m.homeserver` or `base_url` fails.
+    /// Decodes the document; a missing `m.homeserver` or `base_url` fails. An `m.identity_server` object without
+    /// `base_url` (absent or `null`) decodes with `identityServerLacksBaseURL`; one that is not an object, or whose
+    /// `base_url` is not a string, fails.
     package init(json: JSONView) throws(JSONDecodingError) {
         let homeserver = try json.member("m.homeserver")
         do {
@@ -26,8 +35,13 @@ package struct ClientWellKnown: JSONCodable, Sendable, Hashable {
         } catch {
             throw error.prefixed(with: .key("m.homeserver"))
         }
-        let identity = try json.decodeOptional(BaseURLObject.self, at: "m.identity_server")
-        identityServerBaseURL = identity?.baseURL
+        if let identity = json["m.identity_server"], identity.kind == .object, identity["base_url"]?.isNull ?? true {
+            identityServerBaseURL = nil
+            identityServerLacksBaseURL = true
+        } else {
+            identityServerBaseURL = try json.decodeOptional(BaseURLObject.self, at: "m.identity_server")?.baseURL
+            identityServerLacksBaseURL = false
+        }
         extensions = try json.unmodelledMembers(except: ["m.homeserver", "m.identity_server"])
     }
 
@@ -38,7 +52,7 @@ package struct ClientWellKnown: JSONCodable, Sendable, Hashable {
                 JSONObject.Member(key: "m.homeserver", value: BaseURLObject(baseURL: homeserverBaseURL).jsonValue()),
                 identityServerBaseURL.map {
                     JSONObject.Member(key: "m.identity_server", value: BaseURLObject(baseURL: $0).jsonValue())
-                },
+                } ?? (identityServerLacksBaseURL ? JSONObject.Member(key: "m.identity_server", value: .object(JSONObject())) : nil),
             ], extensions: extensions)
     }
 }

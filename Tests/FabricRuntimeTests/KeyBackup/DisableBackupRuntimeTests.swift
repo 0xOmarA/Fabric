@@ -18,7 +18,7 @@ import Testing
 struct DisableBackupRuntimeTests {
     /// Backup is on (version 1 trusted by the held key, a room key uploaded); the server answers `m.key_backup` with
     /// `{"enabled": true}` once, then with `{"enabled": false}`. `disableBackup` reads the flag, puts exactly
-    /// `{"enabled": false}` once and reads it back; the operation succeeds, the local preference is disabled in the
+    /// `{"enabled": false}` with this device's mark (`KeyBackupWriterMark`) once and reads it back; the operation succeeds, the local preference is disabled in the
     /// same step, nothing creates, changes or deletes a backup version or touches `m.megolm_backup.v1`, and a room key
     /// created afterwards is not uploaded.
     @Test func disableBackupWritesKeyBackupEnabledFalseAndStopsUploads() async throws {
@@ -41,6 +41,7 @@ struct DisableBackupRuntimeTests {
         launch.server.answerAlways(put, with: .response(.ok([:])))
 
         // Act
+        let device = await launch.own.device
         let operation = try await launch.startOperation(PreparedIdentityOperation.disableBackup())
         let status = try await launch.ended(operation)
         let written = launch.server.exchanges(matching: put)
@@ -54,7 +55,7 @@ struct DisableBackupRuntimeTests {
         await launch.quit()
 
         // Assert
-        #expect(bodies == [["enabled": false]])
+        #expect(bodies == [["enabled": false, "app.fabric.disabled_by": .string(device.rawValue)]])
         #expect(status == .ended(.succeeded))
         #expect(reading.state.preference == .disabled)
         #expect(reading.state.known?.version == (try BackupVersion("1")))
