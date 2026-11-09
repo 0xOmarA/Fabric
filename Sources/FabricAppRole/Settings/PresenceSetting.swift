@@ -90,6 +90,16 @@ package final class PresenceSetting {
         tasks = ModelTasks(census: feed.census)
     }
 
+    /// Stops following the stored choice and the server's reports (the account left).
+    package func stopFollowing() {
+        tasks.cancelAll()
+    }
+
+    /// The follower's tasks still running (tests check it returns to zero once stopped).
+    package var runningTasks: Int {
+        tasks.count
+    }
+
     /// Reads the stored choice now and after every commit of the account's feed. It subscribes before the first read,
     /// so a choice committed in between wakes it. With `reports`, it also follows the server's reports of the account's
     /// own presence and asks the server for it once.

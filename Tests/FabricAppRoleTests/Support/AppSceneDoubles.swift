@@ -1135,6 +1135,8 @@ final class ScriptedScreenPicker: ScreenSharePicking {
     var choice: String? = "window-1"
     /// Whether the picker cannot be shown (`ScreenPick.unavailable`), whatever `choice` says.
     var unavailable = false
+    /// Holds each pick until the test releases it, as a picker the user takes their time over; nil answers at once.
+    var gate: HeldGate?
     /// How many times the picker was shown.
     private(set) var shown = 0
     /// The selections the picker returned, in order.
@@ -1148,6 +1150,9 @@ final class ScriptedScreenPicker: ScreenSharePicking {
     /// Counts the showing and answers with the test's choice.
     func pick() async -> ScreenPick {
         shown += 1
+        if let gate {
+            await gate.pass()
+        }
         if unavailable {
             return .unavailable
         }

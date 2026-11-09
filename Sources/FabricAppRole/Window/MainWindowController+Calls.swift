@@ -49,13 +49,14 @@ extension MainWindowController {
         }
     }
 
-    /// Places a call of `media` in the shown room.
+    /// Places a call of `media` in the shown room, as work of the account's scope: the account's departure cancels it,
+    /// and its calls place nothing once it left.
     private func startCall(_ media: FabricVoIP.CallMedia, in session: AccountSession) {
         guard let room = session.shownRoom else {
             return
         }
         let calls = session.calls
-        tasks.spawn {
+        session.ui.spawn { _ in
             switch await calls.start(media, in: room) {
             case .placed: break
             case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
@@ -63,20 +64,25 @@ extension MainWindowController {
             case .belowInviteLevel: Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
             case .refused(let refusal): Log.voip.notice("a call was refused: \(String(describing: refusal), privacy: .public)")
             case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(String(describing: failure), privacy: .public)")
+            case .accountLeft: Log.voip.notice("a call was not placed: its account left")
             }
         }
     }
 
     /// Places a call sharing the screen or window the user picks in the shown room (3.25.6): a refusal by the system's
     /// privacy setting asks on this window to open System Settings, any other failure tells the user "Couldn't share your
-    /// screen"; the call window opens by itself once the call is placed.
+    /// screen"; the call window opens by itself once the call is placed. It is work of the account's scope: an account
+    /// that leaves while the picker is up places no call, captures nothing and is told nothing.
     private func shareScreen(in session: AccountSession) {
         guard let room = session.shownRoom else {
             return
         }
         let calls = session.calls
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             let outcome = await calls.placeBySharing(in: room)
+            guard ui.isLive else {
+                return
+            }
             self?.shareEnded(outcome)
         }
     }
@@ -119,10 +125,11 @@ extension MainWindowController {
         }
     }
 
-    /// A notification's call action: the room is shown, then the call window opens, or the call is answered or declined.
+    /// A notification's call action: the room is shown, then the call window opens, or the call is answered or declined,
+    /// as work of the account's scope, so an account that leaves meanwhile answers nothing.
     func handleCall(_ action: CallAction, call: CallID, in room: RoomId, of session: AccountSession) {
         let calls = session.calls
-        tasks.spawn {
+        session.ui.spawn { _ in
             await calls.handle(action, call: call, in: room)
         }
     }

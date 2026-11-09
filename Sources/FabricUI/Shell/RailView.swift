@@ -177,6 +177,22 @@ package final class RailTileButton: NSButton {
         needsLayout = true
     }
 
+    /// The account tile's letter (tests read it back).
+    package var accountInitial: String {
+        letter.stringValue
+    }
+
+    /// Names no account: the account tile's letter, the own avatar's picture and presence, and the tooltip and VoiceOver
+    /// label of either go, as on a rail that never showed an account.
+    package func showNoAccount() {
+        letter.stringValue = ""
+        avatar?.show(.defaultAvatar(userID: ""))
+        avatar?.mark = .none
+        toolTip = nil
+        setAccessibilityLabel(nil)
+        needsLayout = true
+    }
+
     /// The side of a tile of `kind`: 32 pt for a space (Slack's workspace switcher), 36 for every other tile.
     package static func side(of kind: RailTileKind) -> CGFloat {
         if case .space = kind {
@@ -491,6 +507,13 @@ package final class RailView: NSView {
     package func show(account: RailAccount) {
         accountTile.show(account: account)
         profileTile.show(avatar: .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+    }
+
+    /// Names no account (the account the window showed left, and no other is shown yet): the account tile and the own
+    /// avatar are as on a rail that never showed an account, with no letter, picture, name or presence.
+    package func showNoAccount() {
+        accountTile.showNoAccount()
+        profileTile.showNoAccount()
     }
 
     /// Shows the account's presence on the own avatar, as Slack's rail does: filled while online, a ring while away,

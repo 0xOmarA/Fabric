@@ -81,6 +81,19 @@ package final class AccountHealthBanner {
         model = HealthBannerModel(time: inputs.time)
     }
 
+    /// Stops following the account's facts (the account left): its listeners and its session's end, and a later start
+    /// does nothing.
+    package func stop() {
+        started = true
+        tasks.cancelAll()
+        session?.stop()
+    }
+
+    /// The listeners still running, the session's included (tests check it returns to zero once stopped).
+    package var runningTasks: Int {
+        tasks.count + (session?.runningTasks ?? 0)
+    }
+
     /// Starts following the account's facts.
     package func start() {
         guard !started else {
