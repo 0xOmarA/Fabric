@@ -26,9 +26,10 @@ package struct CallWindowPlacement {
         self.screen = screen
     }
 
-    /// The visible frame windows open in: the main window's screen's, else the main screen's.
+    /// The visible frame windows open in: the main window's screen's, else the built-in screen's when the run asks for
+    /// it (`WindowScreenPlacement`), else the main screen's.
     package var visibleFrame: CGRect {
-        screen() ?? NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        screen() ?? WindowScreenPlacement.process.targetVisibleFrame ?? NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
     /// The frame a window of `layout` whose frame is `size` first opens at in the visible frame `visible`: the video

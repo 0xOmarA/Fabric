@@ -48,7 +48,11 @@ extension SurfacePresentation {
     /// have been ordered front.
     package func orderFront(_ controller: NSWindowController, as surface: PresentedSurface) {
         switch self {
-        case .onScreen: controller.showWindow(nil)
+        case .onScreen:
+            if let window = controller.window {
+                WindowScreenPlacement.process.place(window)
+            }
+            controller.showWindow(nil)
         case .offscreen(let recorder): recorder.recordShown(surface)
         }
     }

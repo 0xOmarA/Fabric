@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricUI
 internal import Foundation
 internal import os
 
@@ -29,12 +30,14 @@ enum ProbeProcess {
             }
             exit(EX_SOFTWARE)
         case .interface(let activation):
+            WindowScreenWatch.installForProcess()
             let recorder = ProbeRecorder(bundleURL: bundle.bundleURL, role: .app)
             await InterfaceProbeRole(
                 recorder: recorder, bundleIdentifier: bundleIdentifier,
                 operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier), activation: activation
             ).run()
         case .glassShell:
+            WindowScreenWatch.installForProcess()
             await GlassShellRole(recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .app), bundleIdentifier: bundleIdentifier).run()
         case .oneShot(let probe):
             OneShotRunner(

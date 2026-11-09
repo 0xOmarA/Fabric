@@ -81,7 +81,7 @@ package final class RingMirrorPanel {
             panel.appearance = nil
             host = nil
             panel.parent?.removeChildWindow(panel)
-            guard let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
+            guard let visible = WindowScreenPlacement.process.targetVisibleFrame ?? (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
                 return
             }
             panel.setFrameOrigin(CGPoint(x: visible.maxX - 16 - RingMirrorView.size.width, y: visible.minY + 16))

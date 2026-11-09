@@ -155,6 +155,7 @@ package final class AccountUIScope {
         }
         if case .onScreen = presentation {
             window.center()
+            WindowScreenPlacement.process.place(window)
             window.makeKeyAndOrderFront(nil)
         }
         return entry

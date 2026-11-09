@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricCore
 internal import FabricPlatform
 internal import FabricRuntime
+internal import FabricUI
 internal import Synchronization
 internal import os
 
@@ -12,7 +13,8 @@ internal import os
 /// able to yield activation); the test-suite settings of a suite bundle; `app.lock` with a 500 ms retry. A process that
 /// finds the lock held is the activator of PN 1.8.7: it yields activation to the running UI, posts
 /// `activationRequested` and exits without creating a window, never having been a regular application. The process
-/// that holds the lock switches to `.regular` (its Dock tile appears exactly once), installs the notification response
+/// that holds the lock installs the window-screen watch when the run asks for the built-in display
+/// (`WindowScreenWatch`), switches to `.regular` (its Dock tile appears exactly once), installs the notification response
 /// router as the notification center's delegate, and runs AppKit's run loop; `applicationWillFinishLaunching` builds
 /// the menu and the window shell, and the role's one task composes the process and draws the first frame from the
 /// store before the runtime starts (`AppComposition`). The `--activation <seq>` argument of a launch by the headless
@@ -98,6 +100,7 @@ package enum AppRole {
         lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound
     ) -> Never {
         logActivation(in: arguments)
+        WindowScreenWatch.installForProcess()
         let presenter: UserNotificationPresenter
         do {
             presenter = try UserNotificationPresenter(bundle: .main)

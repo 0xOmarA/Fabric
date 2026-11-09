@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import Foundation
 import Testing
 
@@ -554,13 +555,14 @@ struct GlassProbeShell {
     /// The shell's process.
     let pid: Int32
 
-    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices and waits for its
-    /// window to be visible: the probe records `glassShellShown` when the window's occlusion state holds `.visible`
+    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices, with the run's
+    /// window-screen request, and waits for its window to be visible: the probe records `glassShellShown` when the window's occlusion state holds `.visible`
     /// and a frame has ticked.
     static func open(_ bundle: ScratchBundle) async throws(PlatformCheckError) -> GlassProbeShell {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.arguments = ["--platform-probe=glass-shell"]
+        configuration.environment = WindowScreenRequest.forwarded()
         configuration.activates = true
         let application: NSRunningApplication
         do {

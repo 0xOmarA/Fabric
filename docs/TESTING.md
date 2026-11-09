@@ -103,6 +103,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 - Windows use `defer: true`. Panels and sheets take `SurfacePresentation.offscreen(recorder)`. Frames come from the hand-driven frame source. Never `orderFront`, `NSApp.windows` or `NSPasteboard.general`. Renders use explicit pixel size, scale 2 and sRGB.
 - Call surfaces take `SurfaceDisplay.held`; their dependencies have no default display, so none goes on screen by omission.
+- Suites that do put windows on screen (the platform suite, the GUI system suites, XCUI) honour `FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets: the app and the platform probe install `WindowScreenWatch`, which moves every top-level window onto the Mac's built-in display when another display is attached. LaunchServices passes on no environment, so whatever starts a bundle (`open`, `NSWorkspace.openApplication`, the test driver, XCUI) forwards it with `WindowScreenRequest.forwarded()` or `openArguments()`. System dialogs (Keychain, authentication, privacy prompts) and other apps' windows are not ours to move.
 - No test turns the main run loop: a pass would run other tests' main-actor jobs inside it. Keys reach a field as the text system delivers them, `insertText` and `doCommand(by:)` on the first responder or its field editor, and the composer harness's `EventUndoManager` closes each simulated event's undo group itself.
 
 ## 3. Forbidden patterns (lint)
