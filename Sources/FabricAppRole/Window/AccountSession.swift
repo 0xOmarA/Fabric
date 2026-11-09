@@ -238,6 +238,9 @@ package final class AccountSession {
         rail.choose = { [weak self] scope in
             self?.chooseScope(scope)
         }
+        list.onFilterChange = { [weak self] filter in
+            self?.announce(filter.announcement)
+        }
         list.show(listModel)
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
@@ -584,7 +587,16 @@ package final class AccountSession {
         if listView.tab == .home, case .space(let space) = listModel.filter, let item = rail.displayed.first(where: { $0.id == space }) {
             words = RoomListText.title(item.title, locale: services.locale)
         }
-        services.poster.announce(words, from: rail.view)
+        announce(words)
+    }
+
+    /// Speaks `words` once, at medium priority and only while VoiceOver runs (DESIGN.md 3.32.6): a view, scope or filter
+    /// change.
+    private func announce(_ words: String) {
+        guard case .running = services.screenReader.state else {
+            return
+        }
+        services.poster.announce(words, priority: .medium, from: rail.view)
     }
 
     /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail
@@ -942,6 +954,8 @@ package struct SessionServices {
     package let focus: FocusCoordinator
     /// Accessibility notifications.
     package let poster: any AccessibilityPosting
+    /// Whether VoiceOver runs: the view, scope and filter changes are announced only then (DESIGN.md 3.32.6).
+    package let screenReader: any ScreenReaderStatus
     /// The continuous clock of pointer holds.
     package let clock: any InstantClock
     /// The clock the timelines stamp echoes with and wake their pending look on: the window's (the Mac's wall clock in the
@@ -975,7 +989,8 @@ package struct SessionServices {
     /// Parts from their values.
     package init(
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
-        poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
+        poster: any AccessibilityPosting, screenReader: any ScreenReaderStatus, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard,
+        warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
@@ -985,6 +1000,7 @@ package struct SessionServices {
         self.pane = pane
         self.focus = focus
         self.poster = poster
+        self.screenReader = screenReader
         self.clock = clock
         self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.locale = locale

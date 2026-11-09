@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "bce2a50da2e37d3603a784efe3f3324e2e388d5d5b75e4dd5b00c70bc56219db"
+    package static let baseDigest = "694cb0c6ed17bdb28bd719b02c21f21831f09886b8cda14e53dcca316abd5bee"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2096,8 +2096,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of a collapsed section header of the room list.
     case a11yListSectionCollapsed
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and what VoiceOver announces when the list's Unread filter turns on.
     case a11yUnreadOnly
+
+    /// What VoiceOver announces when the list's last filter (Unread, a tag) turns off.
+    case a11yFilterOff
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
     case spaceMenuBrowse
@@ -2618,7 +2621,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's name for the profile card a click on a person opens.
     case detailsProfileCard
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     case detailsMessagePerson
 
     /// Tooltip and accessibility label of the profile's call button.
@@ -5783,6 +5786,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yUnreadOnly:
             L10nTemplate(segments: [
                 .literal("Unread only"),
+            ])
+        case .a11yFilterOff:
+            L10nTemplate(segments: [
+                .literal("Filter off"),
             ])
         case .spaceMenuBrowse:
             L10nTemplate(segments: [
@@ -12462,12 +12469,20 @@ package enum L10n {
         resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
     }
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and what VoiceOver announces when the list's Unread filter turns on.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yUnreadOnly(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yUnreadOnly, arguments: [])
+    }
+
+    /// What VoiceOver announces when the list's last filter (Unread, a tag) turns off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yFilterOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yFilterOff, arguments: [])
     }
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
@@ -13894,7 +13909,7 @@ package enum L10n {
         resolver.render(.detailsProfileCard, arguments: [.user(name)])
     }
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.

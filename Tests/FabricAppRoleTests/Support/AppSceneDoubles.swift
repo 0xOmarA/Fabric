@@ -1418,6 +1418,8 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
 final class RecordedAnnouncements: AccessibilityPosting {
     /// The texts announced, in order.
     private(set) var spoken: [String] = []
+    /// The priority of each text announced, in order.
+    private(set) var priorities: [VoiceOverPriority] = []
     /// The notifications posted.
     private(set) var notifications = 0
 
@@ -1429,10 +1431,22 @@ final class RecordedAnnouncements: AccessibilityPosting {
         notifications += 1
     }
 
-    /// Records `text`.
-    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+    /// Records `text` at `priority`.
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         spoken.append(text)
+        priorities.append(priority)
     }
+}
+
+/// VoiceOver as the window's announcements see it (DESIGN.md 3.32.6: they go out only while it runs): running unless a
+/// test turns it off.
+@MainActor
+final class SceneScreenReader: ScreenReaderStatus {
+    /// Whether VoiceOver runs now.
+    var state = ScreenReaderState.running
+
+    /// VoiceOver running.
+    init() {}
 }
 
 /// The operating system's events as a test posts them (PN 1.3.6): what the process sees of the network path, so a test

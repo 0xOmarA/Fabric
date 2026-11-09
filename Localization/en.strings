@@ -2295,8 +2295,11 @@
 /* @args section:text, count:int */
 "a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
 
-/* VoiceOver label of the DMs view's Unread switch. */
+/* VoiceOver label of the DMs view's Unread switch, and what VoiceOver announces when the list's Unread filter turns on. */
 "a11yUnreadOnly" = "Unread only";
+
+/* What VoiceOver announces when the list's last filter (Unread, a tag) turns off. */
+"a11yFilterOff" = "Filter off";
 
 /* Space menu item (the list header's chevron in a space scope) that opens the space browser on the space. */
 "spaceMenuBrowse" = "Browse Conversations";
@@ -2852,7 +2855,7 @@
 /* @args name:user */
 "detailsProfileCard" = "Profile of %1$@";
 
-/* Accessibility label of the person page's Message button. */
+/* Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message"). */
 /* @args name:user */
 "detailsMessagePerson" = "Message %1$@";
 

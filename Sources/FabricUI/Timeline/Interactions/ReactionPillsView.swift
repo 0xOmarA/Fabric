@@ -217,7 +217,7 @@ final class AddReactionPill: NSButton {
         imagePosition = .imageOnly
         image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 16))
         toolTip = L10n.actionsAddReaction()
-        setAccessibilityLabel(L10n.actionsAddReaction())
+        setVoiceOverLabel(L10n.actionsAddReaction())
         /* The cell is what VoiceOver reads, an element of its own now that the pill shows at rest, and the custom symbol
          gives it no description to fall back to. */
         cell?.setAccessibilityLabel(L10n.actionsAddReaction())

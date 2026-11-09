@@ -157,7 +157,7 @@ package final class RoomPaneController: NSViewController {
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
-        status.setAccessibilityRole(.staticText)
+        status.setVoiceOverRole(.staticText)
         body.addSubview(status)
         view = container
         apply(content)

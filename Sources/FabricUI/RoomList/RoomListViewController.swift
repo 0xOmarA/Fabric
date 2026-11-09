@@ -284,7 +284,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .apply:
             apply(target)
             if case .frozen = pending {
-                environment.poster.announce(L10n.roomListUpdated(), from: table)
+                environment.poster.announce(L10n.roomListUpdated(), priority: .medium, from: table)
                 statistics.updateAnnouncements += 1
             }
             statistics.reorders += 1
@@ -484,6 +484,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
+    /// Called once each time the filter changes, with the new filter: the window announces it (DESIGN.md 3.32.6).
+    package var onFilterChange: (SidebarFilter) -> Void = { _ in }
+
     /// Sets the filter on top of the scope.
     package func setFilter(_ filter: SidebarFilter) {
         guard filter != self.filter else {
@@ -493,6 +496,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         model?.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
         reloadRows()
+        onFilterChange(filter)
     }
 
     /// The Filter menu (DESIGN.md 3.5.7): Unread, and Tags › listing the user tags of the listed rooms by display name

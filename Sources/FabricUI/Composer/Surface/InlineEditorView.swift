@@ -161,7 +161,7 @@ package final class InlineEditorView: ComposerFlippedView {
         notice.textColor = FabricColor.color(.composerText)
         notice.maximumNumberOfLines = 2
         notice.lineBreakMode = .byTruncatingTail
-        notice.setAccessibilityRole(.staticText)
+        notice.setVoiceOverRole(.staticText)
         noticeGlyph.isHidden = true
         notice.isHidden = true
         addSubview(noticeGlyph)
@@ -275,7 +275,7 @@ package final class InlineEditorView: ComposerFlippedView {
             notice.stringValue = reason
             notice.setVoiceOverLabel(reason)
             if !reason.isEmpty {
-                SystemAccessibilityPoster().announce(reason, from: notice)
+                SystemAccessibilityPoster().announce(reason, priority: .medium, from: notice)
             }
         }
         formattingButton.isOn = formatting.shown

@@ -1,0 +1,2 @@
+# L43 allowlist of the fixture: an entry without a tag.
+Sources/FabricUI/Shell/Toggle.swift:name  # the toggle names itself

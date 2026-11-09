@@ -214,6 +214,24 @@ struct RenderAuditTests {
         #expect(MotionAudit.findings(in: still, reduceMotion: .off).map(\.problem) == [.motionMissing(step: "receive", keyPath: "position.y")])
     }
 
+    /// The matrix's accessibility audit leaves out exactly the system parts the VoiceOver sweep leaves out (one filter,
+    /// FabricUI's `AccessibilityAudit.isSystemPart`): the traffic lights, the toolbar's item viewers and a scroller's
+    /// arrows and pages, so a main-window render reports none of them; a finding about Fabric's own control stays.
+    @Test func renderAccessibilityLeavesOutTheSweepsSystemParts() {
+        // Arrange
+        let parts = ["_NSThemeCloseWidget[0]", "NSToolbarItemViewer[2]", "NSThemeWidget[1]", "NSAccessibilityScrollerPart[0]"]
+        let system = parts.map { FabricUI.AuditFinding.missingLabel(path: ["NSThemeFrame", $0], role: "AXButton") }
+        let own = FabricUI.AuditFinding.missingLabel(path: ["FieldView", "NSButton[3]"], role: "AXButton")
+
+        // Act
+        let left = system.filter { !RenderAccessibility.isSystemWidget($0) }
+
+        // Assert
+        #expect(left.isEmpty, "\(left)")
+        #expect(!RenderAccessibility.isSystemWidget(own))
+        #expect(parts.allSatisfy { FabricUI.AccessibilityAudit.isSystemPart(named: $0) })
+    }
+
     /// `colour` resolved in the appearance `name`, in sRGB.
     static func srgb(_ colour: NSColor, in name: NSAppearance.Name) -> SRGBColour? {
         guard let appearance = NSAppearance(named: name) else {

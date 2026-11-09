@@ -248,7 +248,7 @@ final class RecordedAnnouncements: AccessibilityPosting {
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {}
 
     /// Records `text`.
-    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         spoken.append(text)
     }
 }

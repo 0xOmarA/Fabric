@@ -43,7 +43,7 @@ package final class ThreadCardHeader: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: Self.height))
         wantsLayer = true
         title.font = FabricFont.font(.headerTitle)
-        title.setAccessibilityRole(.staticText)
+        title.setVoiceOverRole(.staticText)
         room.font = FabricFont.font(.headerSubtitle)
         room.lineBreakMode = .byTruncatingTail
         room.maximumNumberOfLines = 1

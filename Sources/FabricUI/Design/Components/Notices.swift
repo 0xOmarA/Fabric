@@ -170,7 +170,7 @@ package final class BannerCardView: NSView {
             return
         }
         announcementState = .done
-        poster.announce(titleLabel.stringValue, from: self)
+        poster.announce(titleLabel.stringValue, priority: .high, from: self)
     }
 
     /// Below this width the buttons move under the text (`bannerButtonsMoveUnderTheTextWhenNarrow`).

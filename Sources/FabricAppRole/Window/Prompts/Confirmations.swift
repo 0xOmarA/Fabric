@@ -300,7 +300,7 @@ package final class SheetPrompts: WindowPrompting {
         for choice in choices {
             conversations.menu?.addItem(NSMenuItem(title: choice.name, action: nil, keyEquivalent: ""))
         }
-        conversations.setAccessibilityLabel(AppCopy.forwardQuestion)
+        conversations.setVoiceOverLabel(AppCopy.forwardQuestion)
         alert.accessoryView = conversations
         let shown = self.shown(alert, on: window)
         sheets.begin(alert, on: window) { response in

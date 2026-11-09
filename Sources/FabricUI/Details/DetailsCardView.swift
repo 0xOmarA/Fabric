@@ -411,7 +411,7 @@ package final class DetailsRowView: NSView {
             if let linked = label.link {
                 let button = NSButton(title: linked.title, target: nil, action: nil)
                 button.isBordered = false
-                button.setAccessibilityRole(.link)
+                button.setVoiceOverRole(.link)
                 link = button
             }
         case .toggle(let text, let isOn, let which):
@@ -527,7 +527,7 @@ package final class DetailsRowView: NSView {
             subviews.forEach { $0.hideFromVoiceOver() }
         case .label(let label):
             title.hideFromVoiceOver()
-            detail?.setAccessibilityLabel("\(label.label), \(label.value)")
+            detail?.setVoiceOverLabel("\(label.label), \(label.value)")
         case .toggle:
             title.hideFromVoiceOver()
             detail?.hideFromVoiceOver()

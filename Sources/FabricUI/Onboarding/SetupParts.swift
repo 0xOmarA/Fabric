@@ -272,7 +272,7 @@ enum SetupNoticeRow {
         spinner.isIndeterminate = true
         spinner.startAnimation(nil)
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .metaText, alignment: .left, lineHeight: SetupText.lineHeight), lines: 2)
-        label.setAccessibilityRole(.staticText)
+        label.setVoiceOverRole(.staticText)
         let textWidth = host.rowWidth - 18
         let height = max(SetupText.lineHeight, label.height(forWidth: textWidth))
         let lineWidth = min(textWidth, label.fittingWidth)

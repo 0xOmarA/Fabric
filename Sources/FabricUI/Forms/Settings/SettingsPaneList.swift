@@ -493,7 +493,11 @@ final class SettingsPaneRowView: NSTableRowView {
     /// Reads as `label`: an account or pane row, or Add Account…, which VoiceOver presses; the hairline is not read.
     func read(as row: SettingsListRow, label: String) {
         self.row = row
-        setAccessibilityElement(row != .separator)
+        if row == .separator {
+            hideFromVoiceOver(because: .separator)
+        } else {
+            setAccessibilityElement(true)
+        }
         setAccessibilityRole(.row)
         setAccessibilityLabel(label)
     }

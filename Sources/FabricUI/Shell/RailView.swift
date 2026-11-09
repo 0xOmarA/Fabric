@@ -167,18 +167,11 @@ package final class RailTileButton: NSButton {
         nil
     }
 
-    /// The tile's label, given to its cell too: VoiceOver reaches a borderless button through its cell, which otherwise
-    /// reads as an unlabelled button.
-    override package func setAccessibilityLabel(_ accessibilityLabel: String?) {
-        super.setAccessibilityLabel(accessibilityLabel)
-        cell?.setAccessibilityLabel(accessibilityLabel)
-    }
-
     /// Shows the account's letter and tooltip.
     package func show(account: RailAccount) {
         letter.stringValue = account.serverInitial
         toolTip = account.user
-        setAccessibilityLabel(account.user)
+        setVoiceOverLabel(account.user)
         needsLayout = true
     }
 
@@ -194,7 +187,7 @@ package final class RailTileButton: NSButton {
         avatar?.show(.defaultAvatar(userID: ""))
         avatar?.mark = .none
         toolTip = nil
-        setAccessibilityLabel(nil)
+        setVoiceOverLabel(nil)
         needsLayout = true
     }
 
@@ -220,7 +213,7 @@ package final class RailTileButton: NSButton {
     package func show(avatar content: AvatarContent, label: String) {
         avatar?.show(content)
         toolTip = label
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
     }
 
     /// Shows the own avatar's presence dot (C29), or none.
@@ -314,10 +307,10 @@ package final class RailTileButton: NSButton {
         switch spaceMark {
         case .none:
             markPill?.isHidden = true
-            setAccessibilityLabel(spaceName)
+            setVoiceOverLabel(spaceName)
         case .dot:
             markPill?.isHidden = true
-            setAccessibilityLabel([spaceName, L10n.a11yUnreadQuiet()].joined(separator: ", "))
+            setVoiceOverLabel([spaceName, L10n.a11yUnreadQuiet()].joined(separator: ", "))
         case .mentions(let count):
             if markPill == nil {
                 let pill = CountPillView(style: .rail, count: count)
@@ -326,7 +319,7 @@ package final class RailTileButton: NSButton {
             }
             markPill?.show(.count(count))
             markPill?.isHidden = false
-            setAccessibilityLabel([spaceName, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(count), locale: .autoupdatingCurrent))].joined(separator: ", "))
+            setVoiceOverLabel([spaceName, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(count), locale: .autoupdatingCurrent))].joined(separator: ", "))
         }
         needsLayout = true
         refresh()
@@ -513,7 +506,7 @@ package final class RailView: NSView {
             tile.target = self
             tile.action = #selector(tabClicked(_:))
             tile.toolTip = label.stringValue
-            tile.setAccessibilityLabel(label.stringValue)
+            tile.setVoiceOverLabel(label.stringValue)
             tile.setVoiceOverRole(.radioButton)
             label.font = FabricFont.font(.railLabel)
             label.alignment = .center
@@ -525,7 +518,7 @@ package final class RailView: NSView {
         createTile.target = self
         createTile.action = #selector(createClicked(_:))
         createTile.toolTip = L10n.railCreate()
-        createTile.setAccessibilityLabel(L10n.railCreate())
+        createTile.setVoiceOverLabel(L10n.railCreate())
         addSubview(createTile)
         profileTile.target = self
         profileTile.action = #selector(profileClicked(_:))

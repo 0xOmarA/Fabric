@@ -402,7 +402,7 @@ package final class SetupPageView: NSView {
             popUp.addItem(withTitle: name)
             popUp.lastItem?.representedObject = code
         }
-        popUp.setAccessibilityLabel(SetupCopy.regionLabel)
+        popUp.setVoiceOverLabel(SetupCopy.regionLabel)
         popUp.cell?.setAccessibilityLabel(SetupCopy.regionLabel)
         let target = ClosureButtonTarget { [weak self, weak popUp] in
             guard let code = popUp?.selectedItem?.representedObject as? String, let region = PhoneRegion(code: code) else {

@@ -20,7 +20,7 @@ package final class ComposerNoticeRow: ComposerBandView {
         sentence.textColor = FabricColor.color(.composerText)
         sentence.maximumNumberOfLines = 2
         sentence.lineBreakMode = .byTruncatingTail
-        sentence.setAccessibilityRole(.staticText)
+        sentence.setVoiceOverRole(.staticText)
         addSubview(glyph)
         addSubview(sentence)
     }
@@ -33,7 +33,7 @@ package final class ComposerNoticeRow: ComposerBandView {
     /// Shows `text`.
     package func show(_ text: String) {
         sentence.stringValue = text
-        sentence.setAccessibilityLabel(text)
+        sentence.setVoiceOverLabel(text)
         needsLayout = true
     }
 

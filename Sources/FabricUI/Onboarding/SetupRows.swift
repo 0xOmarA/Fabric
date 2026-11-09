@@ -484,7 +484,7 @@ struct SetupRowBuilder {
         let shown = SetupCopy.or.uppercased(with: Locale.current)
         let word = SetupLabel(SetupText.plain(shown, font: SetupText.dividerFont, colour: .nameText, alignment: .center), lines: 1)
         word.setAccessibilityValue(SetupCopy.or)
-        word.setAccessibilityLabel(SetupCopy.or)
+        word.setVoiceOverLabel(SetupCopy.or)
         let left = NSView()
         let right = NSView()
         host.fill(left, with: .hairline)
@@ -553,7 +553,7 @@ struct SetupRowBuilder {
         button.attributedTitle = title
         button.menu = menu
         button.isEnabled = !page.isBusy
-        button.setAccessibilityRole(.popUpButton)
+        button.setVoiceOverRole(.popUpButton)
         button.setVoiceOverLabel(SetupCopy.otherOptions)
         host.bindMenu(button, menu: menu)
         button.sizeToFit()
@@ -651,7 +651,7 @@ struct SetupRowBuilder {
         plate.layer?.cornerRadius = 8
         plate.layer?.cornerCurve = .continuous
         let text = SetupLabel(SetupText.plain(key, font: FabricFont.font(.recoveryKey), colour: .nameText, alignment: .center), lines: 2)
-        text.setAccessibilityLabel(SetupCopy.recoveryKeyLabel)
+        text.setVoiceOverLabel(SetupCopy.recoveryKeyLabel)
         plate.addSubview(text)
         let copy = stepMethodButton(SetupMethod(SetupCopy.copyKey, action: .copyRecoveryKey))
         let save = stepMethodButton(SetupMethod(SetupCopy.saveKey, action: .saveRecoveryKey))

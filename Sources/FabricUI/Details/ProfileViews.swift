@@ -92,7 +92,10 @@ package final class ProfileBodyView: NSView {
                 // Slack's profile leads with its round speech bubble, its tail at the bottom trailing corner.
                 pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage())
                 pill.drawnGlyph = DetailsGlyphs.roundBubble()
-                pill.setVoiceOverLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
+                // Its label is its title, "Message", so Voice Control's "Click Message" finds it (DESIGN.md 3.32.3);
+                // whom it messages is its help.
+                pill.setVoiceOverLabel(L10n.detailsMessage())
+                pill.setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
             case .call(let item):
                 let split = DetailsCallSplitButton(item: item)
