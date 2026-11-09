@@ -22,9 +22,12 @@ internal import os
 /// | Verify | a verification request through the account's verification flows (its sheet opens by itself) |
 /// | Withdraw a verification, accept a changed identity | EI's `e2ee.pin` command |
 ///
-/// The key the user entered stays in memory for the pane's later actions (turning on or resetting the backup writes the
-/// new backup key under it); it is never written anywhere. Every action ends in a typed result; the pane's model bounds
-/// the wait with the action's deadline.
+/// The default key the user entered stays in memory for the pane's later actions (turning on or resetting the backup
+/// writes the new backup key under it, EI 1.27), and so does what opens a default key the pane itself just made (setting
+/// up or changing recovery, resetting the identity): the recovery key it showed or the passphrase the user chose, unlocked
+/// against the synced secret storage the first time a backup action needs it, so a backup turned on right after setting
+/// up recovery is restorable with that recovery key without asking for the key just shown. Neither is ever written
+/// anywhere. Every action ends in a typed result; the pane's model bounds the wait with the action's deadline.
 ///
 /// ```swift
 /// let actions = SecurityActionModel(account: key, gateway: SecurityGateway(...), stages: UIAStageModel(), time: time)
@@ -64,19 +67,24 @@ nonisolated package struct SecurityGateway: SecurityOperating {
     package func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
         switch action {
         case .setUpRecovery(let choice):
-            return await identity(responder: responder) { () throws(OperationPreparationError) in
-                try PreparedIdentityOperation.setupRecovery(Self.secret(choice))
-            }
+            return keepingMadeKey(
+                choice,
+                await identity(responder: responder) { () throws(OperationPreparationError) in
+                    try PreparedIdentityOperation.setupRecovery(Self.secret(choice))
+                })
         case .changeRecoveryKey(let choice):
-            return await identity(responder: responder) { () throws(OperationPreparationError) in
-                try PreparedIdentityOperation.changeRecoveryKey(to: Self.secret(choice))
-            }
+            return keepingMadeKey(
+                choice,
+                await identity(responder: responder) { () throws(OperationPreparationError) in
+                    try PreparedIdentityOperation.changeRecoveryKey(to: Self.secret(choice))
+                })
         case .bootstrapCrossSigning:
             return await identity(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.bootstrapCrossSigning() }
         case .resetIdentity:
-            return await identity(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.resetIdentity() }
+            return keepingMadeKey(
+                .randomKey, await identity(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.resetIdentity() })
         case .enableBackup:
-            let key = entered.key
+            let key = await defaultKey()
             return await identity(responder: responder) { () throws(OperationPreparationError) in
                 try PreparedIdentityOperation.enableBackup(defaultKey: key)
             }
@@ -87,7 +95,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 Log.ui.fault("a backup reset reached the gateway without the user's consent")
                 return .failed(.internalFault)
             }
-            let key = entered.key
+            let key = await defaultKey()
             return await identity(responder: responder) { () throws(OperationPreparationError) in
                 try PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey: key)
             }
@@ -121,6 +129,36 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 PreparedIdentityOperation.removeOtherCopies(of: secret, under: keyIds)
             }
         }
+    }
+
+    /// Keeps what opens the default key an operation made from `choice` once `result` says it succeeded: the passphrase
+    /// the user chose, or the random key the result shows. The key entered before is no longer the default then.
+    private func keepingMadeKey(_ choice: RecoverySecretChoice, _ result: SecurityResult) -> SecurityResult {
+        guard result.succeeded else {
+            return result
+        }
+        switch (choice, result) {
+        case (.passphrase(let passphrase), _): entered.made(.passphrase(passphrase))
+        case (.randomKey, .completed(.recoveryKeyCreated(let key?))): entered.made(.recoveryKey(key))
+        case (.randomKey, _): entered.made(nil)
+        }
+        return result
+    }
+
+    /// The default key a backup action writes the new backup key under: the one the user entered, or the one the pane
+    /// made, unlocked against the synced secret storage once it names that key as its default; nil when neither is at
+    /// hand (the key storage line then offers to store the backup key, EI 1.26).
+    private func defaultKey() async -> UnlockedSecretStorageKey? {
+        if let key = entered.key {
+            return key
+        }
+        guard let made = entered.madeInput, case .success(let contents) = await secretStorage(), case .key(let defaultId) = contents.defaultKey,
+            case .success(let key) = await Self.unlock(made, against: contents), key.keyId == defaultId
+        else {
+            return nil
+        }
+        entered.remember(key)
+        return key
     }
 
     /// The new secret of the user's choice.
@@ -382,19 +420,35 @@ nonisolated private struct UnreadableSecretStorage: Error {
     let result: SecurityResult
 }
 
-/// The default key the user entered on the security pane, kept in memory only so the pane's later backup actions can
-/// write the new backup key under it (EI 1.28): it is never written to any store or file.
+/// The default key the user entered on the security pane, or what opens the default key the pane made, kept in memory
+/// only so the pane's later backup actions can write the new backup key under it (EI 1.27, 1.28): it is never written to
+/// any store or file.
 nonisolated private final class EnteredRecoveryKey: Sendable {
-    /// The key, once entered.
+    /// The key, once entered or unlocked.
     private let stored = Mutex<UnlockedSecretStorageKey?>(nil)
+    /// What opens the key the pane made last, until it is unlocked.
+    private let madeWith = Mutex<RecoveryInput?>(nil)
 
     /// The key entered, if any.
     var key: UnlockedSecretStorageKey? {
         stored.withLock { $0 }
     }
 
-    /// Keeps `key`.
+    /// What opens the key the pane made, if it made one since a key was last entered.
+    var madeInput: RecoveryInput? {
+        madeWith.withLock { $0 }
+    }
+
+    /// Keeps `key`, the default key from now on.
     func remember(_ key: UnlockedSecretStorageKey) {
+        madeWith.withLock { $0 = nil }
         stored.withLock { $0 = key }
+    }
+
+    /// The pane made a new default key, which `input` opens (nil: nothing known opens it): the key entered before is no
+    /// longer the default.
+    func made(_ input: RecoveryInput?) {
+        stored.withLock { $0 = nil }
+        madeWith.withLock { $0 = input }
     }
 }

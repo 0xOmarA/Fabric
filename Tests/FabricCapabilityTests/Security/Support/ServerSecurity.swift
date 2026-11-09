@@ -35,7 +35,7 @@ extension CapabilityServer {
         let root = try response.document().root
         return try SecurityDecoding.decoded("the devices answer") { () throws(JSONDecodingError) in
             try root.member("devices").elements().map { view throws(JSONDecodingError) in
-                ServerDevice(id: try view.decode(DeviceId.self, at: "device_id"), name: try view.decodeIfPresent(String.self, at: "display_name"))
+                ServerDevice(id: try view.decode(DeviceId.self, at: "device_id"), name: (try? view.decode(String.self, at: "display_name")))
             }
             .sorted { $0.id.rawValue < $1.id.rawValue }
         }
