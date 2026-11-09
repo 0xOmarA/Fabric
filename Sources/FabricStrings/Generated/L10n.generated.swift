@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "fb234aba6b97d2410850c1a18803599ebe461b1c516d238548cb470e74061924"
+    package static let baseDigest = "eba3bc914f02571238e6aec3756cde8168e0d4854958188c8dbdee1a6ba10efc"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -5621,11 +5621,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .listSectionDirectMessages:
             L10nTemplate(segments: [
-                .literal("Direct Messages"),
+                .literal("Direct messages"),
             ])
         case .listSectionLowPriority:
             L10nTemplate(segments: [
-                .literal("Low Priority"),
+                .literal("Low priority"),
             ])
         case .listRowRemoved:
             L10nTemplate(segments: [

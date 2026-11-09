@@ -124,7 +124,8 @@ struct ShellRenders {
 
     /// design-review shown at 1440 x 900 in a right-to-left language, light and dark, every view of the window taking
     /// the right-to-left direction as such a language gives each one (DESIGN.md 3.0, 3.3.2, 3.3.3,
-    /// `rightToLeftMirrorsTheShell`): the rail runs along the window's right edge, the list pane meets it on its left,
+    /// `rightToLeftMirrorsTheShell`): the corpus account has spaces, so their column runs along the window's right edge
+    /// and the rail just inside it, the list pane meets the rail on its left,
     /// the conversation card fills the rest to 4 pt before the left edge, and the band's search field ends where the
     /// conversation card does, read back from the render's sidecar.
     @Test func shellRendersRightToLeft() async throws {
@@ -159,12 +160,14 @@ struct ShellRenders {
             func frame(_ identifier: NSUserInterfaceItemIdentifier) -> DesignRect? {
                 views.first { $0.identifier == identifier.rawValue }?.frame
             }
+            let column = try #require(frame(ShellIdentifier.spaceColumn))
             let rail = try #require(frame(ShellIdentifier.rail))
             let list = try #require(frame(ShellIdentifier.listPane))
             let card = try #require(frame(ShellIdentifier.conversationCard))
             let search = try #require(views.first { $0.identifier == "fabric.toolbar.search" }?.frame)
-            #expect(abs(rail.x - 1368) < 0.5 && abs(rail.x + rail.width - 1440) < 0.5, "\(rail)")
-            #expect(abs(list.x + list.width - 1368) < 0.5 && abs(list.x - 1108) < 0.5, "\(list)")
+            #expect(abs(column.x - 1376) < 0.5 && abs(column.x + column.width - 1440) < 0.5, "\(column)")
+            #expect(abs(rail.x - 1304) < 0.5 && abs(rail.x + rail.width - 1376) < 0.5, "\(rail)")
+            #expect(abs(list.x + list.width - 1304) < 0.5 && abs(list.x - 1044) < 0.5, "\(list)")
             #expect(abs(card.x - 4) < 0.5 && abs(card.x + card.width - list.x) < 0.5, "\(card)")
             #expect(abs(search.x + search.width - (card.x + card.width)) < 0.5, "\(search) \(card)")
         }

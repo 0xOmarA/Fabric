@@ -167,9 +167,9 @@
       "darkIC": "#FFFFFF 40%"
     },
     "railBadge": {
-      "light": "#EABEFB",
+      "light": "#F9EDFF",
       "dark": "#CC9ED6",
-      "lightIC": "#EABEFB",
+      "lightIC": "#F9EDFF",
       "darkIC": "#CC9ED6"
     },
     "railBadgeText": {
@@ -258,7 +258,7 @@
     },
     "listSelectedText": {
       "light": "#2A0F2D",
-      "dark": "#FFFFFF",
+      "dark": "#FCD3FF",
       "lightIC": "#2A0F2D",
       "darkIC": "#FFFFFF"
     },
@@ -354,7 +354,7 @@
     },
     "listFailureOnSelected": {
       "light": "#BE1E2B",
-      "dark": "#FFFFFF",
+      "dark": "#FCD3FF",
       "lightIC": "#A3121F",
       "darkIC": "#FFFFFF"
     },
@@ -381,15 +381,15 @@
     "light": {
       "stops": [
         {
-          "colour": "#502452 84%",
+          "colour": "#5A315D 84%",
           "location": 0
         },
         {
-          "colour": "#4E2250 86%",
+          "colour": "#542457 86%",
           "location": 0.5
         },
         {
-          "colour": "#4C1F4E 88%",
+          "colour": "#4C164D 88%",
           "location": 1
         }
       ]

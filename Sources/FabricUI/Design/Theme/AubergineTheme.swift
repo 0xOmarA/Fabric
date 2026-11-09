@@ -54,7 +54,7 @@ nonisolated extension FabricTheme {
             railTileHover: Four(.white(0.14), .white(0.12), .white(0.2), .white(0.18)),
             railCreateFill: Four(.white(0.22), .white(0.2), .white(0.28), .white(0.26)),
             railHairline: Four(.white(0.26), .white(0.16), .white(0.5), .white(0.4)),
-            railBadge: Four(ThemeColour(0xEABEFB), ThemeColour(0xCC9ED6), ThemeColour(0xEABEFB), ThemeColour(0xCC9ED6)),
+            railBadge: Four(ThemeColour(0xF9EDFF), ThemeColour(0xCC9ED6), ThemeColour(0xF9EDFF), ThemeColour(0xCC9ED6)),
             railBadgeText: Four(ThemeColour(0x3B0537), ThemeColour(0x300338), ThemeColour(0x3B0537), ThemeColour(0x300338)),
             railDot: Four(ThemeColour(0xFFFFFF), ThemeColour(0xFBEFFF), ThemeColour(0xFFFFFF), ThemeColour(0xFBEFFF)),
             railRing: Four(ThemeColour(0xFFFFFF), ThemeColour(0xEDE3F0), ThemeColour(0xFFFFFF), ThemeColour(0xEDE3F0)),
@@ -69,7 +69,7 @@ nonisolated extension FabricTheme {
             listMeta: Four(ThemeColour(0xE6C0EB), ThemeColour(0xB8A8BC), ThemeColour(0xF4DAF6), ThemeColour(0xCFC2D4)),
             listHover: Four(.white(0.06), .white(0.05), .white(0.09), .white(0.08)),
             listSelected: Four(ThemeColour(0xFAEDFF), ThemeColour(0x7D3886), ThemeColour(0xFFFFFF), ThemeColour(0x7D3886)),
-            listSelectedText: Four(ThemeColour(0x2A0F2D), ThemeColour(0xFFFFFF), ThemeColour(0x2A0F2D), ThemeColour(0xFFFFFF)),
+            listSelectedText: Four(ThemeColour(0x2A0F2D), ThemeColour(0xFCD3FF), ThemeColour(0x2A0F2D), ThemeColour(0xFFFFFF)),
             listSelectedInactive: Four(.white(0.16), ThemeColour(0x3A2D3E), .white(0.16), ThemeColour(0x3A2D3E)),
             listSelectedInactiveText: Four(ThemeColour(0xFFFFFF), ThemeColour(0xE8DDEB), ThemeColour(0xFFFFFF), ThemeColour(0xFFFFFF)),
             listSelectedEdge: Four(nil, nil, ThemeColour(0x2A0F2D), .white(0.9)),
@@ -85,16 +85,16 @@ nonisolated extension FabricTheme {
             listPresence: Four(ThemeColour(0x3DBB83), ThemeColour(0x3DBB83), ThemeColour(0x5FD39F), ThemeColour(0x5FD39F)),
             listPresenceOnSelected: Four(ThemeColour(0x0A6E42), ThemeColour(0x3DBB83), ThemeColour(0x075A36), ThemeColour(0x5FD39F)),
             listFailure: Four(ThemeColour(0xFF6961), ThemeColour(0xFF6961), ThemeColour(0xFF8A80), ThemeColour(0xFF8A80)),
-            listFailureOnSelected: Four(ThemeColour(0xBE1E2B), ThemeColour(0xFFFFFF), ThemeColour(0xA3121F), ThemeColour(0xFFFFFF)),
+            listFailureOnSelected: Four(ThemeColour(0xBE1E2B), ThemeColour(0xFCD3FF), ThemeColour(0xA3121F), ThemeColour(0xFFFFFF)),
             tabUnderline: Four(ThemeColour(0x83388B), ThemeColour(0xEDBBF7), ThemeColour(0x611F69), ThemeColour(0xF7DDFB)),
             jumpFlashTint: Four(ThemeColour(0xF6ECF9), .white(0.06), ThemeColour(0xEEDCF3), .white(0.09)),
             jumpFlashBar: Four(ThemeColour(0x8C3D98), ThemeColour(0x8A8D91), ThemeColour(0x6E2079), ThemeColour(0xB0B3B7))
         ),
         listWash: AppearanceValues(
             .stops([
-                ThemeWashStop(colour: ThemeColour(0x502452, alpha: 0.84), location: 0),
-                ThemeWashStop(colour: ThemeColour(0x4E2250, alpha: 0.86), location: 0.5),
-                ThemeWashStop(colour: ThemeColour(0x4C1F4E, alpha: 0.88), location: 1),
+                ThemeWashStop(colour: ThemeColour(0x5A315D, alpha: 0.84), location: 0),
+                ThemeWashStop(colour: ThemeColour(0x542457, alpha: 0.86), location: 0.5),
+                ThemeWashStop(colour: ThemeColour(0x4C164D, alpha: 0.88), location: 1),
             ]),
             .stops([
                 ThemeWashStop(colour: ThemeColour(0x1E1122, alpha: 0.86), location: 0),

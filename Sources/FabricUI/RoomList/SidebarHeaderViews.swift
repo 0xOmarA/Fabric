@@ -188,6 +188,11 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         needsDisplay = true
     }
 
+    /// The header is VoiceOver's focus while it holds the list's keyboard cursor.
+    package override func isAccessibilityFocused() -> Bool {
+        keyboardFocused
+    }
+
     /// VoiceOver's press collapses or expands the section.
     package override func accessibilityPerformPress() -> Bool {
         guard let header else {
@@ -653,6 +658,9 @@ package final class ListSwitch: NSControl {
             setAccessibilityValue(state == .on ? 1 : 0)
         }
     }
+    /// Whether Keyboard Navigation (System Settings > Keyboard) is on, read each time AppKit asks whether the switch
+    /// takes keyboard focus.
+    package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
 
     /// An off switch.
     package init() {
@@ -706,6 +714,33 @@ package final class ListSwitch: NSControl {
             return
         }
         flip()
+    }
+
+    /// Takes keyboard focus while enabled and Keyboard Navigation is on, as the system switch it stands in for and the
+    /// header's other controls do (3.4.10): Tab and the key-view loop then stop on it. With Keyboard Navigation off it
+    /// refuses, so a click flips it and leaves keyboard focus where it was (the room list keeps its arrow keys): the
+    /// window makes a clicked view first responder whenever the view accepts.
+    package override var acceptsFirstResponder: Bool {
+        isEnabled && keyboardNavigation()
+    }
+
+    /// Space flips the switch while it has keyboard focus.
+    package override func keyDown(with event: NSEvent) {
+        guard isEnabled, event.charactersIgnoringModifiers == " " else {
+            super.keyDown(with: event)
+            return
+        }
+        flip()
+    }
+
+    /// The focus ring follows the capsule.
+    package override var focusRingMaskBounds: NSRect {
+        bounds
+    }
+
+    /// The focus ring's shape: the capsule.
+    package override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 
     /// Flips the switch as a click does.
@@ -765,10 +800,21 @@ package final class ListHeaderButton: NSButton {
         nil
     }
 
+    /// The symbol's point size: Slack's compose glyph is 18 pt across (owner-02, sidebar/046), which `square.and.pencil`
+    /// draws at 18.5 pt; Filter keeps 15 pt, Slack's 14 x 10 pt filter glyph.
+    package var symbolSize: CGFloat {
+        symbol == .squareAndPencil ? 18.5 : 15
+    }
+
+    /// The symbol's drawn ink, in points (tests read it back).
+    package var symbolInk: CGRect? {
+        image.map { GlyphInk.bounds(of: $0, key: SymbolUse(symbol, symbolSize, .regular)) }
+    }
+
     /// Applies the symbol and its colour.
     private func restyle() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        image = FabricSymbol.image(SymbolUse(symbol, 15, .regular))
+        image = FabricSymbol.image(SymbolUse(symbol, symbolSize, .regular))
         contentTintColor = FabricColor.resolved(emphasised ? .listTextUnread : .listText, in: appearance).color
         layer?.cornerRadius = RoomListRowView.pillRadius(.compact)
         layer?.backgroundColor = hovered ? FabricColor.resolved(.listHover, in: appearance).color.cgColor : nil

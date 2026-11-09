@@ -144,6 +144,8 @@ package final class AccountSession {
     private var watching = false
     /// Whether `startFollowingOwnName()` ran.
     private var followingOwnName = false
+    /// The people's presence the list's rows show, taken at the last presence change.
+    private var shownPresence = ListPresence()
     /// Whether the session's own followers stopped for good (`stopFollowing()`).
     private var stopped = false
     /// Every composer the session made that is still alive (the shown room's and the thread card's): each one's
@@ -347,19 +349,29 @@ package final class AccountSession {
     }
 
     /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;
-    /// a guest receives no presence, so its rows show none.
+    /// a guest receives no presence, so its rows show none. The relay wakes for typing and receipts too: the rows redraw
+    /// only when a presence state changed, and read it from the one snapshot taken at that change.
     private func followPresence() {
         let relay = surface.ephemeral
+        _ = shownPresence.take(relay.snapshot())
         list.presence = { [weak self] user in
-            if case .guest = self?.capabilities.current.tokenAccess {
+            guard let self else {
+                return .person(nil)
+            }
+            if case .guest = self.capabilities.current.tokenAccess {
                 return .guestAccount
             }
-            return .person(relay.snapshot().presence[user]?.state.map(PresenceState.init(wireValue:)))
+            return .person(self.shownPresence.state(of: user))
         }
         let changes = relay.changes()
         tasks.spawn { [weak self] in
             for await _ in changes {
-                self?.list.presenceChanged()
+                guard let self else {
+                    return
+                }
+                if self.shownPresence.take(relay.snapshot()) {
+                    self.list.presenceChanged()
+                }
             }
         }
     }

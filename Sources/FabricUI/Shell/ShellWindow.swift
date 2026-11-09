@@ -78,4 +78,6 @@ nonisolated package enum ShellIdentifier {
     package static let railTile = NSUserInterfaceItemIdentifier("fabric.design.rail fabric.part.rail-tile")
     /// The + circle: in the rail, but a circle, not one of the 10 pt tiles.
     package static let railCreate = NSUserInterfaceItemIdentifier("fabric.design.rail")
+    /// The space column left of the rail, Slack's workspace switcher: no region of its own (its tiles name the rail's).
+    package static let spaceColumn = NSUserInterfaceItemIdentifier("fabric.shell.space-column")
 }

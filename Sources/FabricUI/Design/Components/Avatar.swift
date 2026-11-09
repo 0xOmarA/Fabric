@@ -156,6 +156,13 @@ nonisolated package enum MonogramFace: Sendable, Hashable {
     case initials(String)
     /// An emoji the name starts with, alone on the hue.
     case emoji(String)
+
+    /// The text the face draws.
+    package var text: String {
+        switch self {
+        case .initials(let text), .emoji(let text): text
+        }
+    }
 }
 
 /// C28's initials rules for rooms and spaces.

@@ -104,7 +104,7 @@ extension MainWindowController: MenuCommandHandling {
         case .settings: openSettings(settingsModel.pane)
         case .exportLogs, .reportProblem: presentExportLogs()
         case .showMainWindow: showWindow(nil)
-        case .toggleSidebar: split.toggleSidebar(nil)
+        case .toggleSidebar: split.toggleListPane()
         case .toggleCompactRows:
             parts.preferences.compactRows.toggle()
             applyRowDensity()

@@ -3,7 +3,9 @@ package import AppKit
 /// A group direct conversation's leading glyph on a compact row, Slack's group DM mark (shell/020): the first other
 /// member's 14 pt avatar at the top leading corner of the 20 pt slot, and over its bottom trailing corner a 13 pt rounded
 /// chip holding the number of other members, "9+" above nine: dark digits on a white chip in light (shell/020), white
-/// digits on a chip of the pane's own colour in dark (sidebar/036, 056).
+/// digits on a chip of the pane's own colour in dark (sidebar/036, 056). On a selected row the chip follows the pill as
+/// the row's text does: in light the chip takes the selected text's dark plum under digits in the pill's colour, in dark
+/// the chip takes the pill's own colour under the selected text's colour.
 package final class GroupGlyphView: NSView {
     /// The first other member's avatar.
     package let avatar: AvatarView
@@ -15,6 +17,16 @@ package final class GroupGlyphView: NSView {
     package private(set) var count: Int
     /// The slot's side.
     package let side: CGFloat
+    /// The row the glyph sits on: plain, or the selected pill of a key window or of one that is not key.
+    package var row = MarkRow.unselected {
+        didSet {
+            guard row != oldValue else {
+                return
+            }
+            avatar.surface = Self.surface(on: row)
+            applyColours()
+        }
+    }
 
     /// A glyph of `side` (the row's avatar size) showing `count` other members.
     package init(count: Int, side: CGFloat) {
@@ -83,10 +95,30 @@ package final class GroupGlyphView: NSView {
         applyColours()
     }
 
-    /// The chip's and the digits' roles in `appearance`, as Slack's: in light a white chip under dark digits
-    /// (shell/020); in dark the chip takes the pane's own colour and the digits the unread white (sidebar/036, 056).
-    package static func roles(in appearance: DesignAppearance) -> (chip: ThemeColourRole, digits: ThemeColourRole) {
-        appearance.isDark ? (.listWashOpaque, .listTextUnread) : (.listTextUnread, .listCountText)
+    /// The chip's and the digits' roles in `appearance` on `row`, as Slack's: in light a chip of the row's text colour
+    /// under digits of the surface's colour (on the pane a white chip under dark digits, shell/020); in dark the chip
+    /// takes the surface's own colour and the digits the row's text colour (on the pane the pane's colour and the unread
+    /// white, sidebar/036, 056), so on the selected pill the chip never shows as a near-white or near-black square.
+    package static func roles(in appearance: DesignAppearance, on row: MarkRow = .unselected) -> (chip: ThemeColourRole, digits: ThemeColourRole) {
+        let (surface, text): (ThemeColourRole, ThemeColourRole) =
+            switch row {
+            case .unselected: (.listWashOpaque, .listTextUnread)
+            case .selected: (.listSelected, .listSelectedText)
+            case .selectedInactive: (appearance.isDark ? .listSelectedInactive : .listWashOpaque, .listSelectedInactiveText)
+            }
+        if appearance.isDark {
+            return (surface, text)
+        }
+        return row == .unselected ? (.listTextUnread, .listCountText) : (text, surface)
+    }
+
+    /// The avatar's surface on `row`, which its cut-outs and presence follow.
+    static func surface(on row: MarkRow) -> AvatarSurface {
+        switch row {
+        case .unselected: .listPane
+        case .selected: .listSelected
+        case .selectedInactive: .listSelectedInactive
+        }
     }
 
     /// The chip's colour as drawn (tests read it back).
@@ -102,7 +134,7 @@ package final class GroupGlyphView: NSView {
     /// Paints the chip and the digits in the appearance's roles.
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let roles = Self.roles(in: appearance)
+        let roles = Self.roles(in: appearance, on: row)
         chip.backgroundColor = FabricColor.resolved(roles.chip, in: appearance).color.cgColor
         digits.textColor = FabricColor.resolved(roles.digits, in: appearance).color
     }

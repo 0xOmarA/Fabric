@@ -10,7 +10,9 @@ package import Foundation
 /// snapshot.
 ///
 /// It listens to summaries, the space graph, the list order, the unread counts and the push rules, so a new space, a
-/// renamed one, a space moved under another or a room of a space turning unread reaches the rail at the next frame.
+/// renamed one, a space moved under another or a room of a space turning unread reaches the rail at the next frame;
+/// each read runs one query for the spaces, one for the unread rooms inside all of them and one for the push rules,
+/// never one per space.
 nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     /// The most spaces the rail shows.
     package static let limit = 200
@@ -33,33 +35,35 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
         ChangeMatch.touches(changes, kinds: interest)
     }
 
-    /// The top-level spaces with their summaries and marks.
+    /// The top-level spaces with their summaries and marks: one read of the spaces, one of the unread rooms inside all
+    /// of them and, when any is unread, one of the push rules, however many spaces there are.
     package func read(_ parameters: SpacesRailParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SpaceRailEntry] {
         let rows = try snapshot.query(TopLevelSpacesQuery.page, Int64(Self.limit))
+        let marks = rows.isEmpty ? [:] : try self.marks(of: Set(rows.map(\.nid)), in: snapshot)
         var entries: [SpaceRailEntry] = []
         entries.reserveCapacity(rows.count)
         for row in rows {
-            entries.append(
-                SpaceRailEntry(space: row.room, summary: try RoomSummaryRead.summary(of: row.room, in: snapshot), mark: try mark(of: row.nid, in: snapshot)))
+            entries.append(SpaceRailEntry(space: row.room, summary: try RoomSummaryRead.summary(of: row.room, in: snapshot), mark: marks[row.nid] ?? .none))
         }
         return entries
     }
 
-    /// A space's mark (3.5.3): the number of its rooms with a highlight, else a dot while one of its rooms is unread
-    /// with alerts on (a notification count, a highlight or marked unread); rooms with alerts hidden raise neither.
-    private func mark(of space: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SpaceTileMark {
-        let unread = try snapshot.query(SpaceUnreadRoomsQuery.rooms, space)
+    /// Each of `spaces`' mark (3.5.3): the number of its rooms with a highlight, else a dot while one of its rooms is
+    /// unread with alerts on (a notification count, a highlight or marked unread); rooms with alerts hidden raise
+    /// neither. The rooms of every space are read in one query and the push rules once, for all of them.
+    private func marks(of spaces: Set<Int64>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [Int64: SpaceTileMark] {
+        let unread = try snapshot.query(SpaceUnreadRoomsQuery.rooms, NoBindings()).filter { spaces.contains($0.space) }
         guard !unread.isEmpty else {
-            return .none
+            return [:]
         }
         let hidden: Set<RoomId> =
             if let account {
-                try NotificationRulesReading.roomsWithAlertsHidden(unread.map(\.room), account: account, in: snapshot)
+                try NotificationRulesReading.roomsWithAlertsHidden(Array(Set(unread.map(\.room))), account: account, in: snapshot)
             } else {
                 []
             }
-        let shown = unread.filter { !hidden.contains($0.room) }
-        return SpaceTileMark(mentionedRooms: shown.count { $0.highlight > 0 }, unreadRooms: shown.count)
+        let bySpace = Dictionary(grouping: unread.filter { !hidden.contains($0.room) }, by: \.space)
+        return bySpace.mapValues { shown in SpaceTileMark(mentionedRooms: shown.count { $0.highlight > 0 }, unreadRooms: shown.count) }
     }
 
     /// The rail's items and their diff from what the rail shows.
@@ -170,8 +174,10 @@ nonisolated struct TopLevelSpaceRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// One unread room of a space: its room ID and highlight count.
+/// One unread room inside a space: the space's room integer, the room's ID and its highlight count.
 nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
+    /// The space whose closure holds the room.
+    let space: Int64
     /// The room.
     let room: RoomId
     /// Its highlight count.
@@ -179,36 +185,38 @@ nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
 
     /// Decodes the row; a room ID that no longer validates is a corrupt row.
     init(row: borrowing RowCursor) throws(StoreFailure) {
-        let text = try row.text(0)
+        space = try row.int64(0)
+        let text = try row.text(1)
         do {
             room = try RoomId(text)
         } catch {
-            throw row.failure(0, .outOfRange)
+            throw row.failure(1, .outOfRange)
         }
-        highlight = try row.int64(1)
+        highlight = try row.int64(2)
     }
 }
 
-/// The listed rooms inside a space (its closure, subspaces' rooms included) that are unread with alerts on before the
-/// push rules are applied: a notification count, a highlight or marked unread, as the Unread filter counts them.
+/// The listed rooms inside every space (each space's closure, subspaces' rooms included), each with its space, that
+/// are unread with alerts on before the push rules are applied: a notification count, a highlight or marked unread, as
+/// the Unread filter counts them. It starts from the unread rows, which are few, and one read serves every space.
 nonisolated enum SpaceUnreadRoomsQuery: StoreQuery {
     /// The rooms.
     case rooms
 
-    /// The space's room integer.
-    typealias Bindings = Int64
-    /// One room.
+    /// No bindings.
+    typealias Bindings = NoBindings
+    /// One room in one space.
     typealias Row = SpaceUnreadRoomRow
 
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT r.room_id, u.highlight
-        FROM space_closure AS c
-        JOIN room_list_entry AS e ON e.room_nid = c.room_nid
-        JOIN room_ref AS r ON r.room_nid = c.room_nid
-        JOIN room_unread AS u ON u.room_nid = c.room_nid AND u.thread = 1 AND u.root_nid = -1
-        WHERE c.space_nid = ?1 AND c.room_nid <> ?1 AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
+        SELECT c.space_nid, r.room_id, u.highlight
+        FROM room_unread AS u
+        JOIN room_list_entry AS e ON e.room_nid = u.room_nid
+        JOIN room_ref AS r ON r.room_nid = u.room_nid
+        JOIN space_closure AS c ON c.room_nid = u.room_nid
+        WHERE u.thread = 1 AND u.root_nid = -1 AND c.space_nid <> u.room_nid AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
         """
     }
 

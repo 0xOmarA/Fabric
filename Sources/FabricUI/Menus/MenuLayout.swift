@@ -108,7 +108,7 @@ nonisolated package enum MenuLayout {
     static let view = MenuSpec(
         title: .menuView, role: .view,
         entries: [
-            .item(.standard(.menuShowSidebar, "toggleSidebar:", key: MenuKeyEquivalent("s", [.command, .control]))),
+            .item(.fabric(.menuShowSidebar, .toggleListPane, MenuKeyEquivalent("s", [.command, .control]), trace: .windowAndNavigation)),
             .item(.fabric(.menuShowDetails, .toggleDetails, MenuKeyEquivalent("i", [.command, .option]), trace: .windowAndNavigation)),
             .separator,
             .item(.fabric(.menuMessagesScope, .showMessagesScope, MenuKeyEquivalent("1", [.command, .control]), trace: .feature("Spaces"))),
