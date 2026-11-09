@@ -25,3 +25,7 @@ Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a scre
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
 Tests/FabricCapabilityTests/:BootSessionUUID  # value: the fixed boot session of the host double
 Sources/FabricTestHarness/Capability/:JSONKey  # value: the key of a request body a set-up step writes straight at tuwunel (m.direct's other user)
+Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answering call media double hands out, as WebRTCCallEngine numbers its sessions
+Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
+Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
+Sources/FabricTestHarness/Capability/:JSONNumber  # value: a number of the content a counterpart sends (a call's lifetime, a file's size)

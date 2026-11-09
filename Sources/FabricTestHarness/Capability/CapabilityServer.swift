@@ -57,14 +57,14 @@ package final class CapabilityServer: Sendable {
         try await tenant.registerUser(prefix: prefix)
     }
 
-    /// The extension folder of the counterparts' nio peers: the capability tests' own commands (`Tests/Peers/capability`).
+    /// The extension folder every counterpart's nio peer loads: the capability tests' own commands (`Tests/Peers/capability`).
     static let peerExtensions = HarnessEnvironment.current.peersDirectory.appending(path: "capability", directoryHint: .isDirectory)
 
-    /// Registers a user and logs a nio client in as it, straight at tuwunel, with the capability tests' own commands
-    /// (`peerExtensions`): one other person of the test.
-    package func counterpart(prefix: String) async throws(HarnessFailure) -> CapabilityCounterpart {
+    /// Registers a user and logs a nio client in as it, straight at tuwunel: one other person of the test, with the
+    /// capability tests' own commands (`peerExtensions`) and the peer commands of `extensions` (`mediaExtensions` for media).
+    package func counterpart(prefix: String, extensions: [URL] = []) async throws(HarnessFailure) -> CapabilityCounterpart {
         let account = try await tenant.registerUser(prefix: prefix)
-        let peer = try await NioPeer.start(account: account, homeserver: tenant.serverURL, extensions: [Self.peerExtensions])
+        let peer = try await NioPeer.start(account: account, homeserver: tenant.serverURL, extensions: [Self.peerExtensions] + extensions)
         counterparts.withLock { $0.append(peer) }
         return CapabilityCounterpart(nio: peer, server: self)
     }
