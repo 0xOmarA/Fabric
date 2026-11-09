@@ -413,7 +413,7 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
         }
     }
 
-    /// The account's own standing in `rooms` as its store holds it: joined, asked to join, or banned.
+    /// The account's own standing in `rooms` as its store holds it: joined, asked to join, banned, or asked and refused.
     func standing(in rooms: [RoomId]) async -> [RoomId: DirectoryStanding] {
         let facts = RoomFacts(account: user)
         do {
@@ -424,6 +424,10 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
                     case .known(.joined): found[room] = .joined
                     case .known(.knocked): found[room] = .requestPending
                     case .known(.banned): found[room] = .banned
+                    case .known(.left):
+                        if try facts.knockRefused(of: room, in: snapshot) {
+                            found[room] = .requestRefused
+                        }
                     default: break
                     }
                 }

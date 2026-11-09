@@ -156,7 +156,9 @@ package final class SettingsAccountModels {
     }
 
     /// Follows the account's capabilities: when its access changes (a guest's upgrade), the form, Privacy & Security and
-    /// the pane list draw a member's rows at once, and the blocked people are read.
+    /// the pane list draw a member's rows at once, and the blocked people are read. The form's redraw runs after the
+    /// change, so it reads the sign-in method the same registry row brought (`AccountSession.signIn`): the upgrade's
+    /// password makes Change Password ask for it.
     private func followAccess(renamed: @escaping @MainActor () -> Void) {
         let capabilities = session.capabilities
         let access = withObservationTracking {
@@ -280,7 +282,8 @@ package final class SettingsAccountModels {
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
-            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning)
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
+            asksCurrentPassword: session.signIn != .withoutPassword)
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -746,8 +749,6 @@ package struct SettingsWindowParts {
     package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
     /// The media caches of the opened accounts.
     package let mediaCaches: () -> [DiskMediaCache]
-    /// An account's folder on this Mac, when the process knows it.
-    package let accountFolder: (AccountKey) -> URL?
     /// The connected cameras.
     package let cameras: any CameraListing
     /// The capture permissions.
