@@ -56,6 +56,35 @@ struct AgentAppsReaderTests {
         #expect(rows.allSatisfy { $0.request == nil })
     }
 
+    /// A request whose client was answered is no longer waiting: the approved and the refused client are listed by
+    /// their decision only, and the request of a client with no decision yet is still the one waiting row, first.
+    @Test func answeredRequestIsNoLongerWaiting() throws {
+        // Arrange
+        let approved = Self.client("Claude Code", .approved)
+        let refused = Self.client("Other", .denied)
+        let undecided = Self.client("Newcomer", .approved)
+        let listing = try zip([approved, refused, undecided], ["K7Q-42F", "K7Q-43F", "K7Q-44F"]).map { client, code in
+            AccessRequestListing.verified(
+                VerifiedAccessRequest(
+                    StoredAccessRequest(
+                        fields: AccessRequestFields(
+                            identity: client.identity, teamName: nil, declaredName: nil, code: try #require(RequestCode(code)),
+                            activationHash: Array(repeating: 7, count: 32)),
+                        macs: [:]),
+                    verified: [Self.ava]))
+        }
+        let set = VerifiedGrantSet(
+            generation: 1, clients: [:], grants: [approved.identity.key: [Self.grant(approved, .read)]], damaged: [], keyUnavailable: [])
+
+        // Act
+        let rows = AgentAppsReader.rows(listing, clients: [approved, refused], grants: .verified(set))
+
+        // Assert
+        #expect(rows.map(\.name) == ["Newcomer", "Claude Code", "Other"])
+        #expect(rows.map(\.status) == [AgentsCopy.waiting, AgentsCopy.canRead, AgentsCopy.notAllowed])
+        #expect(rows.compactMap(\.request).count == 1)
+    }
+
     /// An approved app holds no grant in effect while agent access is off, and its grants cannot be checked while an
     /// account's key cannot be read; approvals that do not match their anchor read as damaged.
     @Test func approvedAppWithoutAGrantInEffectNeverReadsAsAllowed() {

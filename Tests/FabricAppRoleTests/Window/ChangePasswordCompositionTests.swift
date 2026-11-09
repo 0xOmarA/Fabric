@@ -4,6 +4,9 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRuntime
+import FabricSQLite
+import FabricStore
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -60,14 +63,17 @@ struct ChangePasswordCompositionTests {
         #expect(end == .quit)
     }
 
-    /// A guest's upgrade registers a password and records it in the registry row with the access (EI 1.36 step 5): the
-    /// open window's Change Password, which drew New and Verify alone for the guest, asks for the current password at
-    /// once, without a relaunch, though the account's surface still holds the row it opened with.
+    /// A guest's upgrade on its own device, run by the app's runtime from the server's whoami to the access change (EI
+    /// 1.36 steps 1 to 5), registers a password and records it in the registry row with the access: the open window's
+    /// Change Password, which drew New and Verify alone for the guest, asks for the current password at once, without a
+    /// relaunch, though the account's surface still holds the row it opened with.
     @Test func aGuestsUpgradeMakesChangePasswordAskForTheCurrentPassword() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
-        open.scene.transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
         let key = open.account.key
+        Self.scriptGuestUpgrade(on: open.scene.transport, account: open.account, answeredDevice: open.account.deviceId.rawValue)
+        ReauthenticationCompositionTests.answerOwnKeysQuery(
+            on: open.scene.transport, account: open.account, keys: try await ReauthenticationCompositionTests.identityKeys(of: open))
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
         _ = panes.view(for: .account(key, tab: .accountInformation))
@@ -82,19 +88,251 @@ struct ChangePasswordCompositionTests {
         }
 
         // Act
-        _ = try await registry.transitionAccess(key, from: row.sequence, to: .member)
+        let outcome = await Self.upgrade(key, in: open)
         await open.scene.settle { !models.privacy.facts.account.isGuest && models.form.facts.contacts != .loading }
         let upgraded = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
         let opened = open.session.surface.account.signIn
+        let after = try await registry.account(key)
+        let registrations = open.scene.transport.requests(.post, "/_matrix/client/v3/register").count
         await open.close()
 
         // Assert
+        #expect(outcome == .upgraded)
+        #expect(registrations == 1)
         #expect(row.signIn == .withoutPassword)
         #expect(opened == .withoutPassword)
+        guard case .found(let member) = after else {
+            Issue.record("the upgraded account has no row")
+            return
+        }
+        #expect(member.access == .member)
+        #expect(member.signIn == .password)
         #expect(asGuest.asks == false)
         #expect(asGuest.fields == [.newPassword, .newPassword], "\(asGuest.fields)")
         #expect(upgraded.asks)
         #expect(upgraded.fields == [.password, .newPassword, .newPassword], "\(upgraded.fields)")
+    }
+
+    /// A guest's upgrade that the server answers on another device (EI 1.36 step 3) creates that device's account in
+    /// the guest's place: the app's runtime records the password the upgrade registered on the new row
+    /// (`SignInFlows.upgradeGuest`'s session), the guest retires, the window shows the new account, and its Change
+    /// Password asks for the current password.
+    @Test func aGuestsUpgradeOnAnotherDeviceSignsInTheNewAccountWithItsPassword() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        let guest = open.account.key
+        Self.scriptGuestUpgrade(on: open.scene.transport, account: open.account, answeredDevice: "UPGRADEDDEV")
+        _ = await open.scene.rest()
+        let registry = try #require(open.composition.process?.registry)
+
+        // Act
+        let outcome = await Self.upgrade(guest, in: open)
+        await open.scene.settle(untilAsync: {
+            let rows = (try? await registry.accounts()) ?? []
+            return rows.contains { $0.replaces == .replacing(guest) && $0.stage == .active }
+        })
+        await open.scene.settle { open.window.session.map { $0.surface.key != guest } ?? false }
+        let rows = try await registry.accounts()
+        let window = open.window
+        let shown = window.session?.surface.key
+        guard let member = rows.first(where: { $0.replaces == .replacing(guest) }) else {
+            Issue.record("no account replaced the guest: \(rows)")
+            await open.close()
+            return
+        }
+        window.openSettings(.account(member.key, tab: .accountInformation))
+        guard let panes = window.settings?.panes else {
+            Issue.record("Settings did not open")
+            await open.close()
+            return
+        }
+        _ = panes.view(for: .account(member.key, tab: .accountInformation))
+        guard let models = panes.accountModels(member.key) else {
+            Issue.record("the new account has no Settings models")
+            await open.close()
+            return
+        }
+        _ = await open.scene.rest()
+        let asks = models.form.facts.asksCurrentPassword
+        let fields = Self.secureFields(of: models.form)
+        await open.close()
+
+        // Assert
+        guard case .upgradedOnNewDevice(let session) = outcome else {
+            Issue.record("the upgrade ended \(outcome)")
+            return
+        }
+        #expect(session.deviceId == (try DeviceId("UPGRADEDDEV")))
+        #expect(member.deviceId == (try DeviceId("UPGRADEDDEV")))
+        #expect(member.access == .member)
+        #expect(member.signIn == .password)
+        #expect(rows.first { $0.key == guest }?.stage == .retired(.replacedAtUpgrade))
+        #expect(shown == member.key)
+        #expect(asks)
+        #expect(fields == [.password, .newPassword, .newPassword], "\(fields)")
+    }
+
+    /// A re-authentication on the account's own row signs in again, perhaps another way than its first sign-in (EI
+    /// 1.11): an account that signed in with a password and signs in again through OAuth after a soft logout has no
+    /// password Fabric knows of from then on. The re-authentication records the method on the row with the stage, and
+    /// the open window's Change Password draws New and Verify alone.
+    @Test func aReauthenticationByAnotherWayChangesWhatChangePasswordAsksFor() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let key = open.account.key
+        ReauthenticationCompositionTests.scriptAuthorisationServer(
+            on: open.scene.transport, account: open.account, keys: try await ReauthenticationCompositionTests.identityKeys(of: open))
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let models = try #require(panes.accountModels(key))
+        _ = await open.scene.rest()
+        let before = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
+
+        // Act
+        let end = try await ReauthenticationCompositionTests.reauthenticate(open, registering: "client-1")
+        await open.scene.settle { !models.form.facts.asksCurrentPassword }
+        let after = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
+        let row = try await open.composition.process?.registry.account(key)
+        await open.close()
+
+        // Assert
+        #expect(before.asks)
+        #expect(before.fields == [.password, .newPassword, .newPassword], "\(before.fields)")
+        #expect(end == .resumed)
+        guard case .found(let stored)? = row else {
+            Issue.record("the account has no registry row")
+            return
+        }
+        #expect(stored.stage == .active)
+        #expect(stored.signIn == .withoutPassword)
+        #expect(after.asks == false)
+        #expect(after.fields == [.newPassword, .newPassword], "\(after.fields)")
+    }
+
+    /// A registry row from before Fabric recorded the sign-in method learns it when Settings opens: a server whose sign-in
+    /// methods offer no password leaves the account without one, so the row records it and the open form's Change Password
+    /// draws New and Verify alone once the server answered; a server that offers a password beside single sign-on tells
+    /// nothing, so the row stays not recorded and Change Password keeps asking for the current password. The form is
+    /// drawn before the server answers, so the learnt method redraws it.
+    @Test(arguments: ServerSignInMethods.allCases)
+    func aRowFromBeforeTheMethodWasRecordedLearnsItFromTheServersSignInMethods(_ methods: ServerSignInMethods) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try Self.forgetSignInMethod(of: account.key, in: scene.paths)
+        }
+        let key = open.account.key
+        let opened = open.session.signIn
+        open.scene.transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":\#(methods.flows)}"#)
+        let settings = open.session.settings
+        let registry = try #require(open.composition.process?.registry)
+
+        // Act
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let models = try #require(panes.accountModels(key))
+        let before = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
+        await open.scene.settle(untilAsync: {
+            guard case .found(let row) = try? await registry.account(key) else {
+                return false
+            }
+            return row.signIn == methods.recorded && open.session.signIn == methods.recorded
+        })
+        _ = await open.scene.rest()
+        let row = try await registry.account(key)
+        let fields = Self.secureFields(of: models.form)
+        let asks = models.form.facts.asksCurrentPassword
+        let reads = settings.statistics.signInReads
+        await open.close()
+
+        // Assert
+        #expect(opened == .notRecorded)
+        #expect(before.asks)
+        #expect(before.fields == [.password, .newPassword, .newPassword], "\(before.fields)")
+        guard case .found(let stored) = row else {
+            Issue.record("the account has no registry row")
+            return
+        }
+        #expect(stored.signIn == methods.recorded)
+        #expect(asks == methods.asks)
+        #expect(fields == methods.fields, "\(fields)")
+        #expect(reads == 1)
+    }
+
+    /// What a server offers at `GET /login`, for a row that records no sign-in method.
+    enum ServerSignInMethods: CaseIterable, CustomTestStringConvertible {
+        /// Single sign-on alone.
+        case singleSignOnOnly
+        /// A password beside single sign-on.
+        case passwordAndSingleSignOn
+
+        /// The name the test runner shows.
+        var testDescription: String {
+            switch self {
+            case .singleSignOnOnly: "single sign-on only"
+            case .passwordAndSingleSignOn: "password and single sign-on"
+            }
+        }
+
+        /// The flows the server lists.
+        var flows: String {
+            switch self {
+            case .singleSignOnOnly: #"[{"type":"m.login.sso"},{"type":"m.login.token"}]"#
+            case .passwordAndSingleSignOn: #"[{"type":"m.login.password"},{"type":"m.login.sso"},{"type":"m.login.token"}]"#
+            }
+        }
+
+        /// What the row records once Settings read them.
+        var recorded: SignInMethod {
+            self == .singleSignOnOnly ? .withoutPassword : .notRecorded
+        }
+
+        /// Whether Change Password asks for the current password.
+        var asks: Bool {
+            self == .passwordAndSingleSignOn
+        }
+
+        /// The sheet's secure fields, top to bottom.
+        var fields: [NSTextContentType?] {
+            asks ? [.password, .newPassword, .newPassword] : [.newPassword, .newPassword]
+        }
+    }
+
+    /// Turns the registry row of `account` under `paths` into one written before Fabric recorded the sign-in method
+    /// (`sign_in` 1, the column's default after the version 3 migration).
+    static func forgetSignInMethod(of account: AccountKey, in paths: FabricPaths) throws {
+        let connection = try SQLiteConnection(path: paths.registry.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        try connection.execute("UPDATE account SET sign_in = 1 WHERE account_key = '\(account.rawValue)'")
+    }
+
+    /// Answers a guest upgrade of `account` as a server that upgrades guests does: `whoami` with the guest token says
+    /// `is_guest` once and a full account from then on (the answered token's check), `GET /login` lists the password
+    /// flow, and `POST /register` answers the guest's user on `answeredDevice` with a member token.
+    static func scriptGuestUpgrade(on transport: CountingTransport, account: RegisteredAccount, answeredDevice: String) {
+        let user = account.userId.rawValue
+        let device = account.deviceId.rawValue
+        transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
+        transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
+        transport.answerOnce(.get, "/_matrix/client/v3/account/whoami", status: 200, body: #"{"user_id":"\#(user)","device_id":"\#(device)","is_guest":true}"#)
+        transport.answer(.get, "/_matrix/client/v3/account/whoami", status: 200, body: #"{"user_id":"\#(user)","device_id":"\#(answeredDevice)","is_guest":false}"#)
+        transport.answer(
+            .post, "/_matrix/client/v3/register", status: 200,
+            body: #"{"user_id":"\#(user)","access_token":"member-token","device_id":"\#(answeredDevice)"}"#)
+    }
+
+    /// Runs one upgrade attempt of the guest `key` through the app's own runtime with the password "chosen-pw", and
+    /// returns its outcome once the scene settled on it.
+    static func upgrade(_ key: AccountKey, in open: OpenWindow) async -> GuestUpgradeOutcome? {
+        guard let runtime = open.composition.process?.runtime else {
+            Issue.record("the app has no process runtime")
+            return nil
+        }
+        let upgrade = runtime.guestUpgrade(authenticator: NoUpgradeBrowser())
+        return await open.scene.settled {
+            await upgrade.attempt(key, password: Passphrase("chosen-pw"), responder: NoUpgradeStages())
+        }
     }
 
     /// How a test signs in.
@@ -195,6 +433,22 @@ struct ChangePasswordCompositionTests {
     /// Every view under `root`, depth first.
     static func descendants(of root: NSView) -> [NSView] {
         root.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+}
+
+/// An upgrade's browser: the scripted server asks for no browser stage.
+private struct NoUpgradeBrowser: WebAuthenticator {
+    /// No sheet can be shown.
+    func authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult {
+        throw .presentationUnavailable
+    }
+}
+
+/// An upgrade's stages: the scripted server asks for none, so any stage is cancelled.
+private struct NoUpgradeStages: UIAResponder {
+    /// Cancels.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        .cancel
     }
 }
 

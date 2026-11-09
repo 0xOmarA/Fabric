@@ -17,7 +17,7 @@ internal import os
 /// | Part | Value |
 /// |---|---|
 /// | Catalog | the production catalog |
-/// | Listener | `XPCAccessListener` on `<bundle id>.mcp`, admitting the bundled helper's code only |
+/// | Listener | the system's (`AgentSystem.access`): `XPCAccessListener` on `<bundle id>.mcp`, admitting the bundled helper's code only |
 /// | Accounts | the runtimes' `ProcessAccess`, which follows the newest episode |
 /// | Grants | the registry's `agent_access` module and the Keychain anchor in the channel's namespace |
 /// | Notices | the presenter, each account's privacy level read from its store |
@@ -26,23 +26,23 @@ internal import os
 /// A catalog that fails its invariants (5.8), or a registry module that cannot be opened, leaves the server off with a
 /// `fault` log; the agent keeps delivering notifications.
 enum AgentAccessComposition {
-    /// The composed service, or `nil` when it could not be composed (logged). Only the parts that reach the system are
-    /// chosen here: the XPC listener, the login Keychain and the listener's start.
+    /// The composed service, or `nil` when it could not be composed (logged). The parts that reach the system come from
+    /// the process's `AgentSystem`: the listener (the XPC listener in production) with its start, the Keychain (the login
+    /// Keychain) and the presenter.
     static func service(process: AgentProcess, runtimes: AgentRuntimes, events: AgentEventFeed) async -> AgentAccessService? {
-        let service = XPCAccessListener.serviceName(bundleIdentifier: Bundle.main.bundleIdentifier ?? "app.fabric")
-        let listener = XPCAccessListener(service: service, requirement: XPCAccessListener.helperRequirement(service: service))
+        let endpoint = process.system.access
         let parts: AgentAccessParts
         do {
             parts = try await Self.parts(
-                of: process.episodeParts, preferences: process.preferences, accounts: runtimes.accounts, events: events, listener: listener,
-                keychain: SystemKeychain(), presenter: process.presenter)
+                of: process.episodeParts, preferences: process.preferences, accounts: runtimes.accounts, events: events, listener: endpoint.listener,
+                keychain: process.system.episodes.keychain, presenter: process.presenter)
         } catch {
             Log.agentAccess.fault("agent access could not be composed: \(String(describing: error), privacy: .public)")
             return nil
         }
         do {
             let composed = try AgentAccess.compose(parts)
-            listener.start()
+            endpoint.start()
             return composed
         } catch {
             Log.agentAccess.fault("the agent-access catalog failed its checks; the server stays off: \(String(describing: error), privacy: .public)")

@@ -451,7 +451,7 @@ enum HostAccessCatalog: Sendable, Equatable {
 }
 
 /// The loopback port a host's access listener binds (agent access 3.10, 17.3).
-enum HostAccessPort: Sendable, Equatable {
+package enum HostAccessPort: Sendable, Equatable {
     /// This port, which the caller reserved.
     case fixed(UInt16)
     /// A free port the system picks at bind time, reported in `accessListening`.

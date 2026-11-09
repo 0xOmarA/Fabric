@@ -12,17 +12,18 @@ internal import FabricSync
 /// Builds the agent's runtime for each running episode (backbone 10.3; PN 1.2.5): the same `ProcessRuntime` the app
 /// and the test host run, in role `.agent`, over the platform's adapters and a fresh set of per-episode parts (request
 /// coordinator, health board, permission monitor), because a runtime that quit never runs again and its helpers'
-/// streams end with it. The process-long parts (registry, `agent.sqlite`, presenter, signals, system events) are shared.
+/// streams end with it. The process-long parts (registry, `agent.sqlite`, presenter, signals, system events, the Keychain
+/// custodian and the homeserver clocks) are shared.
 ///
 /// | Part | Value |
 /// |---|---|
 /// | Clocks | `AgentLaunchOptions.time`, for every part (coordinator, custodian, permission monitor, attention, safety pass) |
-/// | Keychain | `SystemKeychain` under the channel's namespace (or a test run's, `AgentLaunchOptions`) |
+/// | Keychain, wire, input idle, host | `AgentEpisodeSystem`: `SystemKeychain` under the channel's namespace (or a test run's, `AgentLaunchOptions`), `systemTransport` over the episode's census, `SystemInputIdle`, `HostIdentity` |
 /// | Signals | `LoopbackSignals` over `DistributedProcessSignals` |
 /// | Presenter | `UserNotificationPresenter` |
 /// | Attention | none (the agent has no attention source, C5) |
 /// | Holder probe | none (the agent never escalates) |
-/// | Activity | `ProcessActivityAssertions`: one `ProcessInfo` activity per sync batch and reconciler pass (PN 1.2.4) |
+/// | Activity | `AgentEpisodeSystem.activity`, `ProcessActivityAssertions` in production: one `ProcessInfo` activity per sync batch and reconciler pass (PN 1.2.4) |
 /// | Safety passes | the lifecycle's event feed, which reads the build on disk after each one (PN 1.4) |
 /// | Data migrations | this build's, or the suite fixture `SuiteFootprintMigration` (`AgentLaunchOptions.dataJob`) |
 ///
@@ -79,20 +80,20 @@ package struct AgentRuntimes: AgentRuntimeFactory {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryEndpoints(registry: parts.registry), credentials: credentials,
-                transport: systemTransport(appVersion: parts.appVersion, census: census), time: time, receipts: time,
+                transport: parts.system.transport.transport(census: census), time: time, receipts: time,
                 spill: .accounts(parts.paths), census: census))
         let board = HealthBoard()
-        let idle = SystemInputIdle()
+        let idle = parts.system.inputIdle
         return RuntimeEnvironment(
             role: .agent, paths: parts.paths, network: RuntimeNetwork(coordinator: coordinator), registry: parts.registry,
-            credentials: credentials, custodian: KeyCustodian(backend: SystemKeychain(), namespace: parts.options.namespace, time: time),
-            host: HostIdentity(), bindings: StoreBindingReader(profile: .agent), signals: parts.signals, systemEvents: parts.systemEvents,
+            credentials: credentials, custodian: parts.custodian,
+            host: parts.system.host, bindings: StoreBindingReader(profile: .agent), signals: parts.signals, systemEvents: parts.systemEvents,
             presenter: parts.presenter,
             authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),
             board: board, attention: AttentionSource(idle: idle, time: time), time: time, build: parts.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
             deliveredList: .shared, probe: NoHolderProbe(), resources: census,
-            activity: ProcessActivityAssertions(),
+            activity: parts.system.activity,
             safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob), serverClocks: parts.serverClocks,
             grantPresence: RegistryGrantPresence(paths: parts.paths, profile: .agent))
     }
