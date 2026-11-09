@@ -104,6 +104,7 @@ final class RuntimeUnit: Sendable {
             case .registry: .fromRegistry
             case .faulted(let faults): .through(faults.source(over: registry))
             case .firstRead(let firstRead): .through(firstRead.source(over: registry))
+            case .rowRead(let rowRead): .through(rowRead.source(over: registry))
             }
         let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
@@ -378,6 +379,8 @@ enum UnitAccountSet: Sendable {
     case faulted(AccountSetFaults)
     /// The registry, with this action run inside the first read.
     case firstRead(AccountSetFirstRead)
+    /// The registry, with this action run inside the first read of one account's row.
+    case rowRead(AccountRowReadAction)
 }
 
 /// The process signals of a unit's process.

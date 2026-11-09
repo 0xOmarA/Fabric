@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -70,7 +71,7 @@ struct ComposerPaneCompositionTests {
         #expect(afterSent == nil)
     }
 
-    /// A file the conversation card's composer sends into a thread after Reply in Thread shows in the card's upload row
+    /// A file the conversation card's composer sends into a thread after Reply in Thread shows in the card's upload pill
     /// while it uploads, though its echo is no row of the main timeline, and the row goes once the server took the file.
     @Test func uploadRowShowsAFileSentIntoAThreadFromTheCard() async throws {
         // Arrange
@@ -99,6 +100,147 @@ struct ComposerPaneCompositionTests {
         #expect(uploading != nil)
         #expect(mainEchoes == 0)
         #expect(afterSent == nil)
+    }
+
+    /// A file the thread card's own box sends into its thread never shows in the conversation's upload pill, while the
+    /// thread's timeline counts it as its card's upload: the conversation's pill shows only what its own box sent (DESIGN.md
+    /// 3.11.8, "sent from this card").
+    @Test func uploadFromTheThreadCardNeverShowsInTheConversationsPill() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        open.window.openThread(try EventId("$m0-0:fabric.test"), in: open.timelineKey)
+        let card = open.window.threadCard
+        await open.scene.settle { card.composer != nil }
+        let composer = try #require(card.composer)
+        composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
+
+        // Act
+        composer.send()
+        _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
+        await open.scene.settle { card.timeline.model?.cardUploads.isEmpty == false }
+        let threadUploads = card.timeline.model?.cardUploads.count
+        let conversation = (pill: open.window.pane.composerSurface.uploads, uploads: open.window.timeline.model?.cardUploads.count)
+        open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
+        await open.scene.settle { card.timeline.model?.cardUploads.isEmpty == true }
+        await open.close()
+
+        // Assert
+        #expect(threadUploads == 1)
+        #expect(conversation.pill == nil && conversation.uploads == 0)
+    }
+
+    /// A file the conversation's box sends into a thread with Reply in Thread while that thread is open in the thread card
+    /// shows in the conversation's upload pill and never in the thread card's, though its echo is a row of the card's
+    /// timeline: the thread card's pill shows only the files its own box sends (DESIGN.md 3.11.8, [C56]).
+    @Test func uploadFromTheConversationIntoAnOpenThreadNeverShowsInTheThreadCardsPill() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let root = try EventId("$m0-0:fabric.test")
+        open.window.openThread(root, in: open.timelineKey)
+        let card = open.window.threadCard
+        await open.scene.settle { card.composer != nil && card.timeline.model != nil }
+        let composer = try #require(open.window.pane.composer)
+        let inThread = composer.beginThread(root: root, rooting: .mayRoot)
+        composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
+
+        // Act
+        composer.send()
+        _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
+        await open.scene.settle { open.window.pane.composerSurface.uploads != nil && Self.showsAnUpload(card.timeline.model) }
+        _ = await open.scene.rest()
+        let uploading = (thread: card.composerSurface.uploads, threadUploads: card.timeline.model?.cardUploads.count, conversation: open.window.pane.composerSurface.uploads)
+        open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
+        await open.scene.settle { open.window.pane.composerSurface.uploads == nil }
+        await open.close()
+
+        // Assert
+        #expect(inThread)
+        #expect(uploading.conversation != nil)
+        #expect(uploading.threadUploads == 0)
+        #expect(uploading.thread == nil)
+    }
+
+    /// Send as File on a message the conversation's box sent into a thread (Reply in Thread) that the server refused is
+    /// chosen on its row in the thread card, the only place it shows: the file uploads in the thread card's pill, where
+    /// the user acted, and never in the conversation's, and the pill goes once the upload is over. Every send into the
+    /// room is refused, so the file's own message fails after its upload.
+    @Test func sendAsFileOnAThreadMessageUploadsInTheThreadCardsPill() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in Self.scriptRefusingServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let root = try EventId("$m0-0:fabric.test")
+        let composer = try #require(open.window.pane.composer)
+        _ = composer.beginThread(root: root, rooting: .mayRoot)
+        composer.textView.insertText("too long for a message", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.send()
+        open.window.openThread(root, in: open.timelineKey)
+        let card = open.window.threadCard
+        var refused: TimelineItem?
+        await open.scene.settle {
+            refused = card.timeline.displayed.first {
+                if case .outgoing(let echo) = $0.content, case .failed = echo.phase { true } else { false }
+            }
+            return refused != nil
+        }
+        let threadKey = try #require(card.timeline.model?.key)
+
+        // Act
+        open.window.pane.perform(.sendAsFile, on: try #require(refused), in: threadKey)
+        _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
+        await open.scene.settle { card.composerSurface.uploads != nil }
+        let uploading = (thread: card.composerSurface.uploads, conversation: open.window.pane.composerSurface.uploads)
+        open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
+        await open.scene.settle { card.composerSurface.uploads == nil }
+        await open.close()
+
+        // Assert
+        #expect(uploading.thread?.label.contains(MediaSends.pastedTextName) == true)
+        #expect(uploading.conversation == nil)
+    }
+
+    /// A file the conversation's box sends that is never recorded (it cannot be read, so it is never staged) leaves no
+    /// note of the card's uploads behind once the user was told: a note waits for its send's record, which never comes.
+    @Test func fileThatIsNeverRecordedLeavesNoNoteOnTheCard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let composer = try #require(open.window.pane.composer)
+        let missing = try TestScratch.newFolder(named: "never-written").appending(path: "missing.pdf", directoryHint: .notDirectory)
+        composer.composer(composer.textView, didPasteAttachments: [.file(missing)], changeCount: 1)
+
+        // Act
+        composer.send()
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let notes = open.window.timeline.model?.notedCardUploads
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.informations.count == 1)
+        #expect(notes == 0)
+    }
+
+    /// The server `scriptServer` scripts, refusing every send into the room as forbidden.
+    static func scriptRefusingServer(_ transport: CountingTransport) {
+        transport.answer(.get, UploadProgressCompositionTests.configPath, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"no"}"#)
+        transport.answer(.post, UploadProgressCompositionTests.createPath, status: 200, body: #"{"content_uri":"mxc://fabric.test/plan"}"#)
+        transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/!room0:fabric.test/send/", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+    }
+
+    /// Whether `model` holds an echo that is uploading now.
+    static func showsAnUpload(_ model: TimelineModel?) -> Bool {
+        model?.echoes.contains {
+            if case .outgoing(let echo) = $0.content, case .uploading = echo.phase { true } else { false }
+        } == true
     }
 
     /// Whether the window's timeline shows `far` placed, in a window that does not reach the live end.

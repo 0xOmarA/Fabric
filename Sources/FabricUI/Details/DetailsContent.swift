@@ -218,11 +218,13 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
     package let linksActive: Bool
     /// The glyph before the value: a room's `#` or padlock before its name, as Slack's "Channel name" sets it.
     package let valueGlyph: DetailsValueGlyph?
+    /// The value's bold and italic runs: a topic's HTML rendering sets some of its words in bold, as Slack's topic does.
+    package let emphasis: [DetailsEmphasis]
 
     /// A label row.
     package init(
         label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil, linksActive: Bool = false,
-        valueGlyph: DetailsValueGlyph? = nil
+        valueGlyph: DetailsValueGlyph? = nil, emphasis: [DetailsEmphasis] = []
     ) {
         self.label = label
         self.value = value
@@ -231,6 +233,27 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
         self.link = link
         self.linksActive = linksActive
         self.valueGlyph = valueGlyph
+        self.emphasis = emphasis
+    }
+}
+
+/// A run of a label row's value set in bold or italic, in the value's UTF-16 offsets.
+nonisolated package struct DetailsEmphasis: Sendable, Hashable {
+    /// Where the run starts.
+    package let location: Int
+    /// How long it is.
+    package let length: Int
+    /// Whether it is bold.
+    package let bold: Bool
+    /// Whether it is italic.
+    package let italic: Bool
+
+    /// A run of these parts.
+    package init(location: Int, length: Int, bold: Bool, italic: Bool) {
+        self.location = location
+        self.length = length
+        self.bold = bold
+        self.italic = italic
     }
 }
 

@@ -275,7 +275,7 @@ nonisolated package struct RowMark: Equatable {
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return
             }
-            let height = glyph.size.height * width / glyph.size.width
+            let height = glyph.size(width: width).height
             let target = CGRect(x: (frame.midX - width / 2).rounded(), y: (frame.midY - height / 2).rounded(), width: width, height: height)
             context.saveGState()
             FabricColor.color(colour).setStroke()

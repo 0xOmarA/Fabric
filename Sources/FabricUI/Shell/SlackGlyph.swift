@@ -53,12 +53,25 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     /// The stroke of the outlined glyphs.
     package static let stroke: CGFloat = 1.5
 
+    /// The ink's size scaled to `width` wide, its height rounded to the nearest half point: the one rule every surface
+    /// that draws a Slack glyph at another width follows (the header's, the call window's, the docked bar's and the call
+    /// rows' headphones), so the same width gives the same glyph everywhere.
+    package func size(width: CGFloat) -> CGSize {
+        CGSize(width: width, height: (size.height * width / size.width * 2).rounded() / 2)
+    }
+
     /// The glyph as a template image `label` describes to VoiceOver (empty where the glyph is decoration beside words
     /// that say it, as the header's padlock beside the title button).
     @MainActor
     package func image(label: String) -> NSImage {
+        image(width: size.width, label: label)
+    }
+
+    /// The glyph `width` wide (`size(width:)`) as a template image `label` describes to VoiceOver.
+    @MainActor
+    package func image(width: CGFloat, label: String) -> NSImage {
         let glyph = self
-        let image = NSImage(size: size, flipped: true) { rect in
+        let image = NSImage(size: size(width: width), flipped: true) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }

@@ -4,12 +4,13 @@ internal import FabricPresentation
 internal import FabricSync
 
 /// A message edited in place (DESIGN.md C61, Slack's `composer/047`): the editor stands in the message's row, over its
-/// name and body, from the top of the avatar to Cancel and Save Changes; the row takes the editor's height and Slack's
-/// faint row tint; the avatar stays in its column. The editor's cover lies in the clip view above the table, in the
-/// table's coordinates, so it scrolls with its row and no row view is ever drawn over it, and it is placed again each
-/// time the table tiles its rows. As Slack does, the list scrolls the edited row into view when the editor opens and
-/// each time it grows, so typing never goes into a box out of sight; a list following the newest message keeps following
-/// it while the row grows or shrinks.
+/// name and body, from the top of the avatar to Cancel and Save Changes, its box's edge just left of the text column so
+/// the edited text stays on the column; the row takes the editor's height and Slack's faint row tint down to the box's
+/// bottom; the avatar stays in its column. The editor's cover lies in the clip view above the table, in the table's
+/// coordinates, so it scrolls with its row and no row view is ever drawn over it, and it is placed again each time the
+/// table tiles its rows; VoiceOver finds the editor among the table's rows, right after the edited row. As Slack does,
+/// the list scrolls the edited row into view when the editor opens and each time it grows, so typing never goes into a
+/// box out of sight; a list following the newest message keeps following it while the row grows or shrinks.
 extension TimelineViewController {
     /// The box's top above the avatar's top, as Slack raises it.
     static let inlineEditRaise: CGFloat = 2
@@ -30,6 +31,8 @@ extension TimelineViewController {
         inlineEdit?.cover.removeFromSuperview()
         inlineEdit = InlineEditPlacement(item: item, cover: cover)
         scrollView.contentView.addSubview(cover, positioned: .above, relativeTo: table)
+        editor.setAccessibilityParent(table)
+        table.inlineEditor = (row: { [weak self] in self?.inlineEditRow }, element: editor as NSView)
         table.onTile = { [weak self] in
             self?.placeInlineEditor()
         }
@@ -51,6 +54,7 @@ extension TimelineViewController {
         self.inlineEdit = nil
         inlineEdit.cover.removeFromSuperview()
         table.onTile = {}
+        table.inlineEditor = nil
         remeasure(inlineEdit.item)
         if pinned {
             scrollToLiveEdge()
@@ -60,6 +64,27 @@ extension TimelineViewController {
     /// The editor shown, if any.
     package var inlineEditor: InlineEditorView? {
         inlineEdit?.cover.editor
+    }
+
+    /// The edited row's index among the rows shown, while its row is shown.
+    private var inlineEditRow: Int? {
+        guard let inlineEdit else {
+            return nil
+        }
+        return displayed.firstIndex { $0.id == inlineEdit.item }
+    }
+
+    /// Whether the edited message is going away: its row shows a removed message, a removal of it is on its way, or it
+    /// is no message any more. An edit of it would send an `m.replace` of a removed event, so its host ends the edit. A row
+    /// that is merely out of the loaded window is not going away.
+    package var inlineEditedMessageIsGone: Bool {
+        guard let inlineEdit, let item = displayed.first(where: { $0.id == inlineEdit.item }) else {
+            return false
+        }
+        switch item.content {
+        case .message(let message): return message.header.pendingRedaction != .none
+        default: return true
+        }
     }
 
     /// The editor's height changed (its text took or gave back a line): its row takes the new height and stays in view.
@@ -95,14 +120,28 @@ extension TimelineViewController {
         }
     }
 
-    /// The edited row's height: the editor's, raised to the avatar's top, with Slack's space under the buttons; `nil` for
-    /// every other row.
+    /// The edited row's height: the editor's at the width it is about to take, raised to the avatar's top, with Slack's
+    /// space under the buttons; `nil` for every other row.
     func inlineEditHeight(of item: TimelineRowID) -> CGFloat? {
-        guard let inlineEdit, inlineEdit.item == item else {
+        guard let inlineEdit else {
             return nil
         }
-        let editor = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1))
+        guard inlineEdit.item == item else {
+            return nil
+        }
+        let rows = NSScrollView.contentSize(
+            forFrameSize: scrollView.frame.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self, borderType: scrollView.borderType,
+            controlSize: .regular, scrollerStyle: scrollView.scrollerStyle
+        ).width
+        let editor = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1), width: Self.inlineEditorFrame(inRowWidth: rows).width)
         return TimelineRowMetrics.runTop - Self.inlineEditRaise + editor + Self.inlineEditBottom
+    }
+
+    /// The editor's leading edge and width in a row `width` wide: its box's edge `InlineEditorView.textInset` left of the
+    /// text column, so the text stays on the column, to Slack's 24 pt trailing margin.
+    static func inlineEditorFrame(inRowWidth width: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let leading = TimelineRowMetrics.textLeading - InlineEditorView.textInset
+        return (leading, max(width - leading - InlineEditorView.trailingMargin, 1))
     }
 
     /// Frames the cover over its row and the editor from the row's text column to the pane's trailing margin, as Slack's
@@ -132,11 +171,11 @@ extension TimelineViewController {
             cover.refocus = false
         }
         inlineEdit.cover.frame = row.offsetBy(dx: table.frame.minX, dy: table.frame.minY)
-        let leading = TimelineRowMetrics.textLeading
-        let width = max(row.width - leading - TimelineRowMetrics.trailingInset, 1)
-        let height = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1))
+        let place = Self.inlineEditorFrame(inRowWidth: row.width)
+        let height = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1), width: place.width)
         let top = TimelineRowMetrics.runTop - Self.inlineEditRaise
-        inlineEdit.cover.editor.frame = CGRect(x: leading, y: top, width: width, height: height)
+        inlineEdit.cover.editor.frame = CGRect(x: place.x, y: top, width: place.width, height: height)
+        inlineEdit.cover.needsDisplay = true
     }
 
     /// Measures the row of `item` again at the current width, as it is shown when not edited.
@@ -157,8 +196,9 @@ struct InlineEditPlacement {
     let cover: InlineEditCover
 }
 
-/// The view over an edited row: Slack's faint neutral tint across the row (`composerEditRow`), opaque from the text
-/// column on so the message's own name and body don't show around the editor, with the editor inside.
+/// The view over an edited row: Slack's faint neutral tint across the row (`composerEditRow`) down to the box's bottom,
+/// not under the buttons, opaque from the text column on so the message's own name and body don't show around the
+/// editor, with the editor inside.
 final class InlineEditCover: NSView {
     /// The editor.
     let editor: InlineEditorView
@@ -183,13 +223,18 @@ final class InlineEditCover: NSView {
         true
     }
 
-    /// The card under the text column, then the row tint across the row.
+    /// The card under the text column, then the row tint across the row down to the box's bottom.
     override func draw(_ dirtyRect: NSRect) {
         let column = TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2
         FabricColor.color(.cardBackground).setFill()
         CGRect(x: column, y: 0, width: max(bounds.width - column, 0), height: bounds.height).fill()
         FabricColor.color(.composerEditRow).setFill()
-        bounds.fill(using: .sourceOver)
+        CGRect(x: 0, y: 0, width: bounds.width, height: min(tintHeight, bounds.height)).fill(using: .sourceOver)
+    }
+
+    /// The tint's height: from the row's top to the edit box's bottom edge.
+    var tintHeight: CGFloat {
+        editor.frame.minY + editor.box.frame.maxY
     }
 
     /// The editor, and nothing behind it takes clicks over the cover.

@@ -43,6 +43,10 @@ package struct InterfaceParts {
     package let prompts: any WindowPrompting
     /// The window's own settings (the text size).
     package let preferences: any WindowPreferences
+    /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7): one choice for every box of every window
+    /// built over these parts, read from `preferences` and kept there at each change, so a change in one window's box
+    /// shows at once in every other window's and comes back after a relaunch.
+    package let formatting: ComposerFormattingPreference
     /// The process's call media engine, made on first use.
     package let calls: any CallMediaMaking
     /// Opens the System Settings panes the banners' and the Settings panes' fixes name.
@@ -95,6 +99,9 @@ package struct InterfaceParts {
         self.webSessions = webSessions
         self.prompts = prompts
         self.preferences = preferences
+        formatting = ComposerFormattingPreference(shown: preferences.formattingBarShown) { shown in
+            preferences.formattingBarShown = shown
+        }
         self.calls = calls
         self.systemSettings = systemSettings
         self.timeZone = timeZone

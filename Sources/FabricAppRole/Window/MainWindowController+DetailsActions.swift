@@ -234,7 +234,8 @@ extension MainWindowController {
     }
 
     /// Pushes `user`'s person page inside the sheet (3.13.3); its Message, Verify, Shared Conversations and menu act on
-    /// `user`.
+    /// `user`. It follows the presence reports while it is pushed, as the profile panel does, and shows the person's local
+    /// time once their shared time zone is read.
     func pushPersonPage(of user: UserId, in session: AccountSession) {
         guard let sheet = details.sheet, let room = details.room else {
             return
@@ -245,13 +246,14 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         let profile = DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
-            status: presence.status)
+            status: presence.status, localTime: localTime(of: user))
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)
         }
         details.personPage = page.profile
         sheet.push(page)
+        readTimeZone(of: user, in: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
         }
