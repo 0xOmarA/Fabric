@@ -25,11 +25,12 @@ struct AccountUIScopeCompositionTests {
     static let space = try! RoomId("!space-two:fabric.test")
 
     /// With the first account (B) and the second (A) signed in, A shows one of every kind of account UI: a View Source
-    /// window and a View Source read still in flight, Join Room's form, a verification window, Space Details, a
-    /// re-authentication still being prepared, Send Anyway's warning about a verified person, a Quick Look window and a
-    /// call window, while B keeps its own View Source window, Quick Look window and Send Anyway warning. A is removed while
-    /// the window shows it: every one of A's goes (the late read and the late re-authentication show nothing), the window
-    /// moves on to B, and none of B's closes.
+    /// window and a View Source read still in flight, Join Room's form, a verification window, Space Details, a person's
+    /// profile card, a re-authentication still being prepared, Send Anyway's warning about a verified person, a Quick Look
+    /// window, a call window and Settings' Privacy & Security with its Enter Recovery Key sheet, while B keeps its own View
+    /// Source window, Quick Look window, Send Anyway warning and Block Someone sheet. A is removed while the window shows
+    /// it: every one of A's goes (the late read and the late re-authentication show nothing, Settings drops A's panes),
+    /// the window moves on to B, and none of B's closes.
     @Test func everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays() async throws {
         // Arrange
         let others = WindowAccountSwitchTests.others
@@ -96,6 +97,14 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settle { reauthenticationGate.waiting == 1 }
         window.showSpaceDetails(Self.space)
         await open.scene.settle { window.details.form == .sheet }
+        window.showProfileCard(of: AppScene.alice, in: second, at: CGPoint(x: 10, y: 10))
+        await open.scene.settle { window.details.card != nil }
+        window.openSettings(.privacyAndSecurity, account: AppScene.secondAccount)
+        let panes = try #require(window.settings?.panes)
+        let secondPanes = try await Self.models(of: AppScene.secondAccount, in: panes, open: open)
+        let firstPanes = try await Self.models(of: open.account.key, in: panes, open: open)
+        secondPanes.privacy.showSheet(.encryption(.enterRecovery))
+        firstPanes.privacy.showSheet(.block("@bo:fabric.test"))
         let before = (
             second.ui.presented, first.ui.presented, window.sources.map(\.account), window.form?.account, window.details.account,
             window.statistics.sourcesShown, second.ui.inFlight
@@ -117,12 +126,21 @@ struct AccountUIScopeCompositionTests {
         let viewers = (second.viewing.quickLookWindows, first.viewing.quickLookWindows)
         let calls = (second.calls.coordinator.isShutDown, second.calls.coordinator.windowRooms, first.calls.coordinator.isShutDown)
         let said = prompts.informations
+        let card = window.details.card == nil
+        let settings = (
+            secondPanes.privacy.sheet, panes.accountModels(AppScene.secondAccount) == nil, window.settingsModel.accounts.map(\.key),
+            window.settingsModel.chosenAccount?.key, firstPanes.privacy.sheet
+        )
         await open.close()
 
         // Assert
-        #expect(Set(before.0) == [.mediaViewers, .callSurfaces, .composerSuggestions, .sourceWindow, .verification, .question, .form, .detailsSheet])
+        #expect(
+            Set(before.0) == [
+                .mediaViewers, .callSurfaces, .composerSuggestions, .sourceWindow, .verification, .question, .form, .detailsSheet, .profileCard,
+                .settingsPanes,
+            ])
         #expect(before.6 == 2)
-        #expect(Set(before.1) == [.mediaViewers, .callSurfaces, .composerSuggestions, .sourceWindow, .question])
+        #expect(Set(before.1) == [.mediaViewers, .callSurfaces, .composerSuggestions, .sourceWindow, .question, .settingsPanes])
         #expect(before.2 == [open.account.key, AppScene.secondAccount])
         #expect(before.3 == AppScene.secondAccount)
         #expect(before.4 == AppScene.secondAccount)
@@ -145,6 +163,141 @@ struct AccountUIScopeCompositionTests {
         #expect(calls.1.isEmpty)
         #expect(calls.2 == false)
         #expect(!said.contains(AppCopy.reauthenticationNotNeeded))
+        #expect(card)
+        #expect(settings.0 == nil)
+        #expect(settings.1)
+        #expect(settings.2 == [open.account.key])
+        #expect(settings.3 == open.account.key)
+        #expect(settings.4 == .block("@bo:fabric.test"))
+    }
+
+    /// Settings › Privacy & Security shows the second account's Enter Recovery Key sheet and Change Password waits on its
+    /// Account Information when the account is removed: both sheets close and its panes and row go at once, the pane
+    /// shows the first account under a new identity, so nothing typed for the second account reaches the first's model,
+    /// whose own pane has no sheet; the rows stay without the second account once the registry cannot be read.
+    @Test func settingsDropsADepartedAccountsPanesAndSheetsAtOnce() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let model = window.settingsModel
+        window.openSettings(.privacyAndSecurity, account: AppScene.secondAccount)
+        let panes = try #require(window.settings?.panes)
+        await open.scene.settle { model.accounts.count == 2 }
+        let second = try await Self.models(of: AppScene.secondAccount, in: panes, open: open)
+        let first = try await Self.models(of: open.account.key, in: panes, open: open)
+        second.privacy.showSheet(.encryption(.enterRecovery))
+        second.form.showPasswordSheet(.editing(newPassword: nil, other: nil))
+        let before = (model.chosenAccount?.key, SettingsColumnIdentity(row: model.pane.row, account: model.chosenAccount?.key))
+
+        // Act
+        try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
+        let after = (
+            second.privacy.sheet, second.form.passwordSheet, panes.accountModels(AppScene.secondAccount) == nil, model.accounts.map(\.key),
+            model.chosenAccount?.key, first.privacy.sheet, SettingsColumnIdentity(row: model.pane.row, account: model.chosenAccount?.key)
+        )
+        try UnreadableRegistry.make(under: open.scene.paths)
+        window.settings?.showAccounts()
+        await open.scene.settle { !model.accountsReadable }
+        let unreadable = (model.accounts.map(\.key), model.chosenAccount?.key)
+        try UnreadableRegistry.restore(under: open.scene.paths)
+        await open.close()
+
+        // Assert
+        #expect(before.0 == AppScene.secondAccount)
+        #expect(after.0 == nil)
+        #expect(after.1 == nil)
+        #expect(after.2)
+        #expect(after.3 == [open.account.key])
+        #expect(after.4 == open.account.key)
+        #expect(after.5 == nil)
+        #expect(after.6 != before.1)
+        #expect(unreadable.0 == [open.account.key])
+        #expect(unreadable.1 == open.account.key)
+    }
+
+    /// A session the window does not show, or whose account left, draws nothing into the window's timeline and pane: a
+    /// late navigation or a leave's late confirmation of the second account leaves the first account's room and composer
+    /// in place.
+    @Test func aHiddenOrDepartedSessionDrawsNothingIntoTheWindow() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let others = WindowAccountSwitchTests.others
+        let first = open.session
+        window.navigate(to: .room(AppScene.secondAccount, .room(others[0]), via: []))
+        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && window.timeline.model?.room == others[0] }
+        let second = try #require(window.session)
+        window.navigate(to: .room(open.account.key, .room(open.rooms[0]), via: []))
+        await open.scene.settle { window.session === first && window.timeline.model?.room == open.rooms[0] }
+        let composer = window.pane.composer
+
+        // Act
+        second.show(others[1], anchor: .liveEnd, thread: .main)
+        let hiddenShow = (window.timeline.model?.room, window.pane.composer === composer, second.shownRoom)
+        second.showNoRoom()
+        let hiddenNone = (window.pane.composer === composer, second.shownRoom)
+        try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
+        second.show(others[1], anchor: .liveEnd, thread: .main)
+        second.showNoRoom()
+        await open.commandsSettled()
+        let departed = (window.timeline.model?.room, window.pane.composer === composer, window.session === first)
+        await open.close()
+
+        // Assert
+        #expect(hiddenShow.0 == open.rooms[0])
+        #expect(hiddenShow.1)
+        #expect(hiddenShow.2 == others[0])
+        #expect(hiddenNone.0)
+        #expect(hiddenNone.1 == nil)
+        #expect(departed.0 == open.rooms[0])
+        #expect(departed.1)
+        #expect(departed.2)
+    }
+
+    /// The quit alert names both accounts, whose notifications would stop; the second account leaving while it shows
+    /// takes it down, and it is asked again naming only the first, whose answer decides.
+    @Test func theQuitAlertIsAskedAgainWhenAnAccountItNamesLeaves() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let board = try #require(open.composition.process?.environment.board)
+        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        await board.report(.problem(.sessionEnded), from: .session, account: AppScene.secondAccount)
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { window.quitSheet != nil }
+        let first = try #require(window.quitSheet)
+        let named = Self.named(by: first)
+
+        // Act
+        try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
+        await open.scene.settle { window.statistics.quitSheets == 2 && window.quitSheet != nil }
+        let again = window.quitSheet.map(Self.named(by:))
+        let withdrawn = first.state
+        window.quitSheet?.cancel()
+        let decision = await open.scene.result(of: asking)
+        await open.close()
+
+        // Assert
+        #expect(Set(named) == [open.account.key, AppScene.secondAccount])
+        #expect(again == [open.account.key])
+        #expect(withdrawn == .decided(.cancel))
+        #expect(decision == .stay)
+    }
+
+    /// The accounts `sheet` names.
+    static func named(by sheet: QuitSheetModel) -> [AccountKey] {
+        guard case .asking(let content) = sheet.state else {
+            return []
+        }
+        return content.reasons.flatMap(\.accounts).map(\.account)
+    }
+
+    /// The Settings models of `account`, once its panes are built (its session opened for them when needed).
+    static func models(of account: AccountKey, in panes: SettingsPanes, open: OpenWindow) async throws -> SettingsAccountModels {
+        await open.scene.settle {
+            if case .ready = panes.paneState(of: account) { true } else { false }
+        }
+        return try #require(panes.accountModels(account))
     }
 
     /// Two accounts in one room: switching accounts through the account menu from the second account's room to the first

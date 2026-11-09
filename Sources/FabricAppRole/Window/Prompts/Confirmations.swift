@@ -151,9 +151,18 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 
 /// The running app's questions: `NSAlert` sheets on the window, the reaction choice as a pop-up menu at the window's
 /// centre, with Cancel answering Escape. Without a window nothing can be asked, so the command is cancelled.
+///
+/// A dismissed question, message or person prompt ends its sheet as Cancel does, whether the sheet shows or still waits
+/// in the window's queue behind another sheet (`AccountUIScope.end(_:on:)`), so it never comes up after its account
+/// left.
 package final class SheetPrompts: WindowPrompting {
-    /// The asker.
-    package init() {}
+    /// Where the sheets begin: AppKit's in the running app.
+    private let sheets: any WindowSheets
+
+    /// The asker, beginning its sheets through `sheets`.
+    package init(sheets: any WindowSheets = AppKitSheets()) {
+        self.sheets = sheets
+    }
 
     /// A yes-or-no sheet.
     @discardableResult
@@ -163,12 +172,10 @@ package final class SheetPrompts: WindowPrompting {
             return .gone
         }
         let alert = Self.alert(asking: question)
-        let shown = Self.shown(alert, on: window)
-        alert.beginSheetModal(for: window) { response in
-            MainActor.assumeIsolated {
-                shown.answered()
-                answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
-            }
+        let shown = self.shown(alert, on: window)
+        sheets.begin(alert, on: window) { response in
+            shown.answered()
+            answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
         }
         return shown
     }
@@ -195,12 +202,10 @@ package final class SheetPrompts: WindowPrompting {
         accessory.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         accessory.frame = NSRect(x: 0, y: 0, width: 260, height: accessory.fittingSize.height)
         alert.accessoryView = accessory
-        let shown = Self.shown(alert, on: window)
-        alert.beginSheetModal(for: window) { response in
-            MainActor.assumeIsolated {
-                shown.answered()
-                answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled, box.state == .on)
-            }
+        let shown = self.shown(alert, on: window)
+        sheets.begin(alert, on: window) { response in
+            shown.answered()
+            answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled, box.state == .on)
         }
         return shown
     }
@@ -221,21 +226,18 @@ package final class SheetPrompts: WindowPrompting {
     }
 
     /// The prompt of `alert` on `window`: dismissing it ends the sheet as Cancel does.
-    private static func shown(_ alert: NSAlert, on window: NSWindow) -> ShownPrompt {
-        ShownPrompt { [weak alert, weak window] in
-            guard let alert, let window else {
+    private func shown(_ alert: NSAlert, on window: NSWindow) -> ShownPrompt {
+        ShownPrompt { [weak self, weak alert, weak window] in
+            guard let self, let alert, let window else {
                 return
             }
             end(alert, on: window)
         }
     }
 
-    /// Ends `alert`'s sheet on `window` as Cancel does, while it is one of the window's sheets.
-    private static func end(_ alert: NSAlert, on window: NSWindow) {
-        guard window.attachedSheet === alert.window || window.sheets.contains(where: { $0 === alert.window }) else {
-            return
-        }
-        window.endSheet(alert.window, returnCode: .cancel)
+    /// Ends `alert`'s sheet on `window` as Cancel does, while it is one of the window's sheets, shown or queued.
+    private func end(_ alert: NSAlert, on window: NSWindow) {
+        AccountUIScope.end(alert.window, on: sheets.holder(of: window))
     }
 
     /// A pop-up menu of the reactions; dismissing it chooses none. The menu tracks until it closes, so nothing is left
@@ -269,11 +271,9 @@ package final class SheetPrompts: WindowPrompting {
         let alert = NSAlert()
         alert.messageText = message
         alert.addButton(withTitle: AppCopy.ok)
-        let shown = Self.shown(alert, on: window)
-        alert.beginSheetModal(for: window) { _ in
-            MainActor.assumeIsolated {
-                shown.answered()
-            }
+        let shown = self.shown(alert, on: window)
+        sheets.begin(alert, on: window) { _ in
+            shown.answered()
         }
         return shown
     }
@@ -287,11 +287,11 @@ package final class SheetPrompts: WindowPrompting {
             return .gone
         }
         let slot = AlertSlot()
-        let shown = ShownPrompt { [weak window] in
-            guard let window, let alert = slot.alert else {
+        let shown = ShownPrompt { [weak self, weak window] in
+            guard let self, let window, let alert = slot.alert else {
                 return
             }
-            Self.end(alert, on: window)
+            end(alert, on: window)
         }
         ask(on: window, detail: AppCopy.newMessageDetail, slot: slot, shown: shown, answer: answer)
         return shown
@@ -309,20 +309,18 @@ package final class SheetPrompts: WindowPrompting {
         alert.addButton(withTitle: AppCopy.cancel)
         alert.window.initialFirstResponder = field
         slot.alert = alert
-        alert.beginSheetModal(for: window) { [weak self] response in
-            MainActor.assumeIsolated {
-                guard response == .alertFirstButtonReturn else {
-                    shown.answered()
-                    answer(.cancelled)
-                    return
-                }
-                switch PersonEntry.read(field.stringValue) {
-                case .person(let user):
-                    shown.answered()
-                    answer(.person(user))
-                case .notAMatrixID:
-                    self?.ask(on: window, detail: AppCopy.newMessageInvalid, slot: slot, shown: shown, answer: answer)
-                }
+        sheets.begin(alert, on: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else {
+                shown.answered()
+                answer(.cancelled)
+                return
+            }
+            switch PersonEntry.read(field.stringValue) {
+            case .person(let user):
+                shown.answered()
+                answer(.person(user))
+            case .notAMatrixID:
+                self?.ask(on: window, detail: AppCopy.newMessageInvalid, slot: slot, shown: shown, answer: answer)
             }
         }
     }

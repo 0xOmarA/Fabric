@@ -2,19 +2,21 @@
 # alert or question without going through an account's AccountUIScope. One `path:function  # tag: reason` per line; an
 # entry that lifts no finding is itself a finding. The tag is `scope:` for the scope and the prompts only it reaches,
 # `owned:` for a presenter inside a container the scope registers and closes, `app:` for a presentation that shows
-# nothing of an account, and `files:` for a panel of the Mac's own files.
+# nothing of an account, `files:` for a panel of the Mac's own files, and `unshown:` for a view the app never shows.
 Sources/FabricAppRole/AppDelegate.swift:applicationShouldHandleReopen  # app: brings the main window back when the Dock icon is clicked
-Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuit  # app: the quit alert, asked while the app quits, of the accounts the registry listed when it asked (the ones read last while it cannot be read)
+Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuit  # owned: the quit alert, which names accounts by user ID and fixes a reason for them; registered with the scope of every account it names before it shows, and taken down and asked again when one of them leaves
 Sources/FabricAppRole/Dock/MainWindowController+Dock.swift:bringForward  # app: the main window, brought forward by a Dock item
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:idle  # app: the benchmark driver's own main window and cover window
 Sources/FabricAppRole/Settings/SettingsWindowController.swift:clearMediaCache  # app: Clear Media Cache asks about every opened account's cache and names none of them
 Sources/FabricAppRole/Window/AccountUIScope.swift:open  # scope: the account's windows, registered before they show and closed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:reopen  # scope: brings back a window the scope already holds, while the account is signed in
 Sources/FabricAppRole/Window/AccountUIScope.swift:attach  # scope: the account's sheets on the main window, registered before they begin
+Sources/FabricAppRole/Window/AccountUIScope.swift:show  # scope: the account's popovers (a person's profile card), registered before they show
 Sources/FabricAppRole/Window/AccountUIScope.swift:confirm  # scope: the account's questions, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:inform  # scope: the account's messages, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseReaction  # scope: the account's reaction choice, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:askForPerson  # scope: the account's person prompt, dismissed when it leaves
+Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Calls.swift:showCallConversation  # app: brings the main window forward for the call window's name capsule
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:perform  # app: Window › Main Window
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
@@ -27,6 +29,8 @@ Sources/FabricAppRole/Window/MainWindowController.swift:showLastState  # app: br
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:confirm  # scope: the yes-or-no sheet, reached through AccountUIScope.confirm and the app's own questions above
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:inform  # scope: the message sheet, reached through AccountUIScope.inform and the app's own messages above
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:ask  # scope: New Message's person sheet, reached through AccountUIScope.askForPerson
+Sources/FabricAppRole/Window/Prompts/WindowSheets.swift:begin  # scope: AppKit's sheets, which only the scope's attach and the window's prompts begin through (each a finding of this rule)
+Sources/FabricUI/Calls/CallAlerts.swift:screenAccessRefused  # owned: an alert on the call window, which the account's call coordinator shuts down for good when its scope tears down
 Sources/FabricUI/Calls/CallWindowController.swift:present  # owned: the call window, which the account's call coordinator shuts down for good when its scope tears down (AccountSession.ownWindows)
 Sources/FabricUI/Calls/CallWindowController.swift:bringBack  # owned: the call window, as above
 Sources/FabricUI/Calls/RingMirrorPanel.swift:present  # owned: the ring mirror, which the account's call coordinator shuts down for good when its scope tears down
@@ -34,10 +38,13 @@ Sources/FabricUI/Composer/Autocomplete/AutocompletePopup.swift:show  # owned: th
 Sources/FabricUI/Composer/Controller/ComposerAlerts.swift:present  # app: FabricUI's composer questions, which name nothing of an account; the app asks them through the scope (RoomPaneController)
 Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift:openPanel  # files: the composer's open panel of the Mac's files
 Sources/FabricUI/Forms/Banners/HealthLinesView.swift:present  # owned: the footer's popover, which closes whenever the footer's lines change, as they do when the shown account leaves
+Sources/FabricUI/Forms/Settings/AccountForm.swift:body  # owned: Change Password and the add-address sheets, state of the account's AccountFormModel, which Settings registers with the account's scope; it closes them and drops the account's panes when it leaves (SettingsPanes.forget)
+Sources/FabricUI/Forms/Settings/PrivacyPane.swift:body  # owned: Privacy & Security's key, repair and Block Someone sheets, state of the account's PrivacyPaneModel, which Settings registers with the account's scope; it closes them and drops the account's panes when it leaves (SettingsPanes.forget)
 Sources/FabricUI/Forms/Rooms/AskToJoinPopover.swift:show  # owned: a popover inside Join Room or Explore Space, whose form window the scope closes with its child windows
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:open  # owned: a sheet on a details or form window, which the scope ends with it
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:present  # owned: an alert on a details or form window, which the scope ends with it
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:photoFromPanel  # files: the open panel of the Mac's pictures for a room's photo
+Sources/FabricUI/Forms/Security/SecuritySettingsView.swift:body  # unshown: the stand-alone security section, which only tests host (Settings shows Privacy & Security's own card)
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseExportDestination  # files: the save panel of a key export
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseImportSource  # files: the open panel of a key import
 Sources/FabricUI/Frame/SurfacePresentation.swift:orderFront  # owned: the on-screen half of SurfacePresentation, whose every caller is itself a finding of this rule

@@ -18,8 +18,9 @@ struct LintAccountPresentationRuleTests {
     }()
 
     /// Each fixture prints exactly its expected findings and fails only when it expects some: a window shown, a sheet
-    /// begun, a popover shown and a question asked outside a scope each name their call and function; calls on the
-    /// scope, names that only contain a call, comments and strings, an override's declaration and other targets do not.
+    /// begun, a popover shown, a question asked and a SwiftUI sheet, alert or dialog presented outside a scope each name
+    /// their call and function; calls on the scope, names that only contain a call, comments and strings, an override's
+    /// declaration, an enum case named like a SwiftUI modifier and other targets do not.
     @Test(arguments: Self.fixtures)
     func lintPrintsExactlyTheFindingsOfEachPresentationFixture(fixture: BoundaryFixture) async throws {
         // Arrange
@@ -40,7 +41,7 @@ struct LintAccountPresentationRuleTests {
         let names = Set(Self.fixtures.map(\.testDescription))
 
         // Act
-        let missing = ["L40/bad-window", "L40/bad-sheet", "L40/bad-popover", "L40/bad-prompt", "L40/bad-untagged-entry", "L40/good"]
+        let missing = ["L40/bad-window", "L40/bad-sheet", "L40/bad-popover", "L40/bad-prompt", "L40/bad-swiftui", "L40/bad-untagged-entry", "L40/good"]
             .filter { !names.contains($0) }
 
         // Assert

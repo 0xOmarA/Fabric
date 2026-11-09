@@ -9,8 +9,11 @@
 # - a sheet or modal session: `beginSheet(`, `beginSheetModal(`, `beginCriticalSheet(`, `runModal(`, and a view
 #   controller's `presentAsSheet(`, `presentAsModalWindow(` and `present(_:asPopoverRelativeTo:...)`;
 # - a popover: `show(relativeTo:...)`;
+# - a SwiftUI presentation: `.sheet(`, `.alert(`, `.popover(`, `.confirmationDialog(`, `.fileImporter(`,
+#   `.fileExporter(`, `.fullScreenCover(` and `.inspector(` with an `isPresented:` or `item:` argument (an enum case
+#   such as `.sheet(title, .repair)` is not one), whose state must belong to a model the scope reaches;
 # - a question or message of the window's prompts: `prompts.confirm(`, `prompts.inform(`, `prompts.chooseReaction(`,
-#   `prompts.askForPerson(`.
+#   `prompts.askForPerson(`, and a sheet begun through the window's sheets: `sheets.begin(` (WindowSheets).
 #
 # A new presenter therefore cannot show account content past the scope: it either calls the scope or names the reason
 # it may not need to. Matched on the code view (comments gone, string contents blanked). Each finding's symbol is the
@@ -19,10 +22,12 @@
 #
 # - `scope:` the scope itself, or the window's prompts that only the scope reaches;
 # - `owned:` a presenter inside a container the scope registers and closes (the media viewers, the call window and ring
-#   mirror, a form or details window, whose sheets and popovers end with it);
-# - `app:` a presentation that shows nothing of an account (the main window, Help, Export Logs, Settings, the sign-in,
-#   onboarding, the quit alert, a message that an account is not signed in);
-# - `files:` a panel of the Mac's own files, which names nothing of an account.
+#   mirror, a form or details window, whose sheets and popovers end with it, Settings' account panes, whose sheets are
+#   their account's models' state, the quit alert, registered with every account it names);
+# - `app:` a presentation that shows nothing of an account (the main window, Help, Export Logs, Settings' window, the
+#   sign-in, onboarding, a message that an account is not signed in);
+# - `files:` a panel of the Mac's own files, which names nothing of an account;
+# - `unshown:` a view the app never shows (only tests and renders host it).
 package Lint::Rule::L40;
 
 use strict;
@@ -31,7 +36,7 @@ use Lint::SwiftText;
 use Lint::Tags;
 
 # The tags of allowlist reasons (Lint::Tags); none takes a value.
-my %TAGS = map { $_ => 1 } qw(scope owned app files);
+my %TAGS = map { $_ => 1 } qw(scope owned app files unshown);
 
 # The folders scanned.
 my $SCANNED = qr{^Sources/(?:FabricAppRole|FabricUI)/};
@@ -49,6 +54,9 @@ my @CHECKS = (
     [qr/(?<![A-Za-z0-9_])(asPopoverRelativeTo)\s*:/a, 'presents a popover'],
     [qr/\.\s*show\s*\(\s*(relativeTo)\s*:/a, 'shows a popover'],
     [qr/(?<![A-Za-z0-9_])prompts\s*\??\s*\.\s*(confirm|inform|chooseReaction|askForPerson)\s*\(/a, 'asks a question or shows a message'],
+    [qr/(?<![A-Za-z0-9_])sheets\s*\??\s*\.\s*(begin)\s*\(/a, 'begins a sheet through the window\'s sheets'],
+    [qr/\.\s*(sheet|alert|popover|confirmationDialog|fileImporter|fileExporter|fullScreenCover|inspector)\s*\((?:[^()]|\([^()]*\))*?(?<![A-Za-z0-9_])(?:isPresented|item)\s*:/a,
+        'presents a SwiftUI sheet, alert, popover or dialog'],
 );
 
 return {

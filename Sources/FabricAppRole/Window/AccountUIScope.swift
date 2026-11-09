@@ -39,6 +39,8 @@ package final class AccountUIScope {
     private let presentation: SurfacePresentation
     /// The window's command work, which the work in flight runs in (so a test's `commandsSettled` waits for it).
     private let tasks: ModelTasks
+    /// Where its sheets begin and which window holds them.
+    private let sheets: any WindowSheets
     /// What shows now, by number.
     private var entries: [UInt64: AccountPresentation] = [:]
     /// The work in flight, by number.
@@ -48,12 +50,17 @@ package final class AccountUIScope {
     /// The presentations refused because the account had left, in order (tests and diagnostics).
     package private(set) var refusals: [AccountPresentationKind] = []
 
-    /// The scope of `account`, asking through `prompts`, showing as `presentation` says and running its work in `tasks`.
-    package init(account: AccountKey, prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks) {
+    /// The scope of `account`, asking through `prompts`, showing as `presentation` says, beginning its sheets through
+    /// `sheets` and running its work in `tasks`.
+    package init(
+        account: AccountKey, prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks,
+        sheets: any WindowSheets = AppKitSheets()
+    ) {
         self.account = account
         self.prompts = prompts
         self.presentation = presentation
         self.tasks = tasks
+        self.sheets = sheets
     }
 
     /// What shows now, oldest first (tests and diagnostics).
@@ -165,6 +172,7 @@ package final class AccountUIScope {
             refuse(kind)
             return nil
         }
+        let sheets = sheets
         let entry = register(kind) { [weak sheet, weak parent] in
             if let sheet {
                 Self.endSheets(on: sheet)
@@ -172,7 +180,7 @@ package final class AccountUIScope {
                     child.close()
                 }
                 if let parent {
-                    Self.end(sheet, on: parent)
+                    Self.end(sheet, on: sheets.holder(of: parent))
                 }
             }
             ended()
@@ -181,7 +189,7 @@ package final class AccountUIScope {
             sheet.layoutIfNeeded()
             return entry
         }
-        parent.beginSheet(sheet)
+        sheets.begin(sheet, on: parent)
         return entry
     }
 
@@ -342,7 +350,7 @@ package final class AccountUIScope {
     /// Ends `sheet` on `parent` as Cancel would, whether it is attached or still queued behind another of `parent`'s
     /// sheets (AppKit queues a sheet begun while one shows, and attaches it once that one ends); a sheet `parent` does
     /// not hold is left alone.
-    package static func end(_ sheet: NSWindow, on parent: NSWindow) {
+    package static func end(_ sheet: NSWindow, on parent: any SheetHolding) {
         guard parent.attachedSheet === sheet || parent.sheets.contains(where: { $0 === sheet }) else {
             return
         }
@@ -469,14 +477,18 @@ package final class AccountScopes {
     private let presentation: SurfacePresentation
     /// The window's command work.
     private let tasks: ModelTasks
+    /// Where the scopes' sheets begin.
+    private let sheets: any WindowSheets
     /// The live scopes, by account.
     private var live: [AccountKey: AccountUIScope] = [:]
 
-    /// The scopes of a window asking through `prompts`, showing as `presentation` says and running their work in `tasks`.
-    package init(prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks) {
+    /// The scopes of a window asking through `prompts`, showing as `presentation` says, beginning their sheets through
+    /// `sheets` and running their work in `tasks`.
+    package init(prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks, sheets: any WindowSheets = AppKitSheets()) {
         self.prompts = prompts
         self.presentation = presentation
         self.tasks = tasks
+        self.sheets = sheets
     }
 
     /// The live scope of `account`, made the first time it is asked for after the account signed in.
@@ -484,7 +496,7 @@ package final class AccountScopes {
         if let scope = live[account], scope.isLive {
             return scope
         }
-        let scope = AccountUIScope(account: account, prompts: prompts, presentation: presentation, tasks: tasks)
+        let scope = AccountUIScope(account: account, prompts: prompts, presentation: presentation, tasks: tasks, sheets: sheets)
         live[account] = scope
         return scope
     }

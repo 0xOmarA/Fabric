@@ -13686,16 +13686,27 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   windows (a file of it still downloading opens none), call window and ring
   mirror close, so do the form opened for it (New Room, Join Room, Invite
   People, Report, Explore Space, an authentication or re-authentication
-  sheet), its verification window, its details sheet (a space's included)
-  or profile panel, its composer's suggestions and every alert or question
-  it put on a window (Send Anyway's warning about a verified person among
-  them); what it was still preparing (a View Source read, a
-  re-authentication, a details read, a verification its relay hands over)
-  opens nothing. The window stops showing it at once. Its calls are hung up,
-  its Back and Forward history is forgotten, and its background work stops;
-  every other account keeps all of its own. Lint L40 refuses a window, sheet,
-  popover or prompt shown past a scope. Switching to another account closes
-  the details of the account left behind, even of a room both accounts share.
+  sheet), its verification window, its details sheet (a space's included,
+  and one still queued behind another sheet of the window, which never shows
+  later), profile panel or a person's profile card, its composer's
+  suggestions, Settings' panes of it with their sheets (Change Password,
+  the add-address sheet, Enter Recovery Key and the other key sheets, Block
+  Someone), whose row leaves the pane list at once, and every alert or
+  question it put on a window (Send Anyway's warning about a verified person
+  and Sign Out…'s question among them); the quit alert, while it names the
+  account, is taken down and asked again about the accounts that remain.
+  What it was still preparing (a View Source read, a re-authentication, a
+  details read, a verification its relay hands over, Jump to First Unread,
+  a New Message chat being made) opens nothing, and nothing of an account
+  the window no longer shows ever replaces the conversation shown. The
+  window stops showing it at once. Its calls are hung up, its Back and
+  Forward history is forgotten, and its background work stops; every other
+  account keeps all of its own. Settings' content is drawn per account, so
+  a pane that moves to another account starts with no sheet of the one
+  before. Lint L40 refuses a window, sheet, popover or prompt shown past a
+  scope, SwiftUI's sheets, alerts, popovers and dialogs included. Switching
+  to another account closes the details of the account left behind, even of
+  a room both accounts share.
   A registry that cannot be read signs no one out: every account stays, and a
   destination that needs the registry says "Fabric can't read the list of
   accounts on this Mac right now". When the window has nothing it may show
@@ -13713,7 +13724,8 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   `lockedAccountStillSwitches`; `removingTheShownAccountSwitchesToTheNext`;
   `aDraftSavedAfterASwitchComesBackInItsOwnAccount`;
   `everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays`;
-  `SignedOutAccountCompositionTests`; `AccountUIScopeCompositionTests`.
+  `SignedOutAccountCompositionTests`; `AccountUIScopeCompositionTests`;
+  `AccountSheetEndingTests`.
 - Guest accounts: the same shell. Actions that need a full account are
   absent from menus and bars (owner decision 13); where a fixed control
   needs one, the sheet explains it and offers "Create Account…" (3.22).
