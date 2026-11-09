@@ -177,7 +177,8 @@ struct DesignCorpusTests {
     /// test process, into `DesignCorpusTemplate`'s `largeAccount` template; this scene is a clone of it (a fork of its
     /// worlds, a copy of its data root and Keychain, a launch and a settle, DESIGN.md 5.4 step 1) and Fabric's store in
     /// it summarises every room and every space as a space. The template is built once, before the suite's tests
-    /// (`.designTemplates`): a request gives the same template without building it again.
+    /// (`.designTemplates`): a request gives the same template without building it again. The clone reads its store as
+    /// soon as the window shows the account: it waits for no live list, which the renders of row 20 wait for.
     @Test
     func designCorpusSeedsTheLargeAccountInItsOwnScene() async throws {
         // Arrange
@@ -185,7 +186,7 @@ struct DesignCorpusTests {
 
         // Act
         let again = try await DesignCorpusTemplate.template(.largeAccount)
-        let run = try await DesignScene.run(cloning: template) { scene, session in
+        let run = try await DesignScene.run(cloning: template, launch: .shown) { scene, session in
             var manifest = template.manifest
             manifest.made(.largeAccountTemplate)
             return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: scene))
