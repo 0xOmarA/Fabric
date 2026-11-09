@@ -114,11 +114,12 @@ final class DesignScene {
     ///
     /// With `template`, the scene is a clone of it (`DesignCorpusTemplate`, DESIGN.md 5.2): its worlds are forks of the
     /// template's on `time`, which the caller already moved to where the template's clock stopped; its data root is a
-    /// copy of the template's (copy-on-write clones on APFS); its Keychain holds the template's items under the template's
-    /// namespace; and Noor is the template's account, registered there.
+    /// copy of the template's, or of `clonedRoot` (an image of it), copy-on-write clones on APFS, less its caches, so the
+    /// window reads the media it shows from the worlds as the template's window did; its Keychain holds the template's
+    /// items under the template's namespace; and Noor is the template's account, registered there.
     init(
         presenter: DesignScenePresenter, storage kind: DesignSceneStorage, handOff: DesignHandOff, time: ManualTimeSource, template: DesignTemplate?,
-        keptAs name: String? = nil
+        root clonedRoot: URL? = nil, keptAs name: String? = nil
     ) throws {
         RenderProcess.prepare()
         self.time = time
@@ -130,7 +131,11 @@ final class DesignScene {
         if let template {
             root = try TestScratch.newFolder(named: "design-clone").appending(path: "root", directoryHint: .isDirectory)
             do {
-                try FileManager.default.copyItem(at: template.root, to: root)
+                try FileManager.default.copyItem(at: clonedRoot ?? template.root, to: root)
+                let caches = root.appending(path: "Caches", directoryHint: .isDirectory)
+                if FileManager.default.fileExists(atPath: caches.path) {
+                    try FileManager.default.removeItem(at: caches)
+                }
             } catch {
                 throw DesignSceneFailure.world("the template's data root could not be cloned: \(error)")
             }
@@ -379,7 +384,7 @@ final class DesignScene {
 
     /// The freshness a render waits for the shown list to read (`waitForRenderable()`): live, unless a render-time state
     /// that holds sets what its list reads instead.
-    var renderedFreshness = StreamFreshness.live
+    var renderedFreshness = RenderedFreshness.live
 
     /// Every move of the scene's clock, oldest first: where the continuous clock stood, how far it moved and why, so a
     /// corpus that finds the clock past its next instant names the move that took it there.
@@ -607,7 +612,7 @@ final class DesignScene {
     func waitForRenderable() async throws {
         if let session = shownSession() {
             let freshness = renderedFreshness
-            try await settle("the shown account's list to be \(freshness)") { session.listModel.freshness == freshness }
+            try await settle("the shown account's list to be \(freshness)") { freshness.reads(session.listModel.freshness) }
             if session.shownRoom != nil, let timeline = composition.window?.timeline {
                 try await settle("the shown room's rows") { timeline.table.numberOfRows > 0 }
             }
@@ -980,6 +985,27 @@ struct DesignSceneEnd: Sendable, Equatable {
             problems.append("open files \(openFiles)")
         }
         return problems
+    }
+}
+
+/// The freshness a render waits for its list to read (`DesignScene.renderedFreshness`), by kind: catching up since any
+/// commit is one.
+enum RenderedFreshness: Sendable, Equatable {
+    /// Live.
+    case live
+    /// Catching up (row 19's catch-up).
+    case catchingUp
+    /// Offline (row 17's transport failure).
+    case offline
+    /// Never loaded: the first sync's skeleton not committed whole (row 20's skeleton segments).
+    case neverLoaded
+
+    /// Whether the list's `freshness` is of this kind.
+    func reads(_ freshness: StreamFreshness) -> Bool {
+        switch (self, freshness) {
+        case (.live, .live), (.catchingUp, .catchingUp), (.offline, .offline), (.neverLoaded, .neverLoaded): true
+        default: false
+        }
     }
 }
 

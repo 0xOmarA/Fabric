@@ -157,8 +157,10 @@ extension DesignCorpus {
     /// timeline holds a gap before the earliest message the sync carried, with the first missed message absent. Fabric
     /// fills such a gap at once (the window's visible gap, the notification count's page), so the world holds the room's
     /// `/messages` while the limited sync lands and the gap is read; a store without the gap fails the corpus there.
-    /// Then the history is let through, and the fill brings the missed messages.
-    func enterTransportFailure() async throws -> CorpusStateEntry {
+    /// Then the history is let through, and the fill brings the missed messages. `atTheGap` runs while the gap is in the
+    /// store and its history held, with the room and the first event after the gap: row 17's gap row render shows the
+    /// room there.
+    func enterTransportFailure(atTheGap: @escaping @MainActor (RoomId, EventId) async throws -> Void = { _, _ in }) async throws -> CorpusStateEntry {
         let world = scene.worlds.org
         let room = try room(.launchNotes)
         let devices = world.routes.loggedInDevices(of: try user(.noor))
@@ -204,6 +206,10 @@ extension DesignCorpus {
             guard try await CorpusPresence.gap(before: last, missing: first, in: room, readers: readers) else {
                 throw CorpusFailure.unmet("no gap before the limited sync's messages in Launch Notes, or the first missed message held")
             }
+            guard let afterGap = try await CorpusPresence.firstEventAfterGap(in: room, readers: readers) else {
+                throw CorpusFailure.unmet("no event after the gap in Launch Notes")
+            }
+            try await atTheGap(room, afterGap)
             for match in history {
                 world.server.release(match)
             }

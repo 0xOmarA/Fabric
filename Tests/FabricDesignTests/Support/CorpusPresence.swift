@@ -198,6 +198,10 @@ enum CorpusPresence {
             return summary.tags.entries.contains { $0.name.wireValue == tag && $0.order == order }
         case .identityChanged(let user):
             return try TrustGraph.userIdentity(of: user, in: snapshot) == .changedUnacknowledged
+        case .identityVerified(let user):
+            return try TrustGraph.userIdentity(of: user, in: snapshot) == .verified
+        case .verifiedIdentityChanged(let user):
+            return try TrustGraph.userIdentity(of: user, in: snapshot) == .verifiedThenChanged
         case .summarised(let rooms, let spaces):
             for room in rooms {
                 guard case .summarised = try RoomSummaryRead.summary(of: room, in: snapshot) else {
@@ -253,6 +257,30 @@ enum CorpusPresence {
         }
         let gapBefore = window.items[..<index].contains { if case .gap = $0.content { true } else { false } }
         return gapBefore && !events.contains(missing)
+    }
+
+    /// The expectations of `manifest` Fabric's store does not meet once the scene settled until it meets them all or
+    /// came to rest: a clone reads them while its app is still taking up the cloned store (the runtime owning its
+    /// accounts, its readers open).
+    static func settledUnmet(_ manifest: CorpusManifest, in session: AccountSession, scene: DesignScene) async throws -> [CorpusRow: [CorpusExpectation]] {
+        do {
+            try await scene.settle("every expectation in the clone's store") { (try? await unmet(manifest, in: session, scene: scene).isEmpty) ?? false }
+        } catch DesignSceneFailure.rested {
+        }
+        return try await unmet(manifest, in: session, scene: scene)
+    }
+
+    /// The first event of `room`'s latest window that follows a gap, read as `gap(before:missing:in:readers:)` reads the
+    /// window; nil when the window holds no gap followed by an event.
+    static func firstEventAfterGap(in room: RoomId, readers: ReaderPool) async throws -> EventId? {
+        let windows = TimelineWindows(reader: RepositoryReader(readers: readers, area: .timeline, migrations: .empty))
+        guard case .window(let window) = try await windows.window(room: room, .latest(try WindowRows(TimelineWindow.maximumRows))).value else {
+            return nil
+        }
+        guard let gap = window.items.firstIndex(where: { if case .gap = $0.content { true } else { false } }) else {
+            return nil
+        }
+        return window.items[gap...].lazy.compactMap { row -> EventId? in if case .event(let stored) = row.content { stored.id } else { nil } }.first
     }
 
     /// A room display name as the list shows its text.

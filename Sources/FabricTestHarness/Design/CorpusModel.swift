@@ -542,8 +542,14 @@ package enum CorpusExpectation: Sendable, Equatable {
     /// The account registry holds a signed-in account of `user`, which the runtime owns (row 1); read from the
     /// registry, not a store.
     case account(UserId)
-    /// `user`'s identity, pinned on first sight, changed and the change is not acknowledged (row 16).
+    /// `user`'s identity, pinned on first sight, changed and the change is not acknowledged.
     case identityChanged(UserId)
+    /// `user`'s identity verified by this account: Noor's user-signing key signed their master key (row 2's Alice,
+    /// verified by SAS through the window's sheet).
+    case identityVerified(UserId)
+    /// `user`'s identity, which this account verified, changed and the change is not acknowledged (row 16's Priya,
+    /// verified by SAS and then reset).
+    case verifiedIdentityChanged(UserId)
     /// An outgoing item of Fabric's in the room is blocked by the trust policy (row 16); read from the account's echoes.
     case blockedSend(RoomId)
     /// Fabric's account publishes a cross-signing identity that has not verified this device (row 19's "This Mac isn't

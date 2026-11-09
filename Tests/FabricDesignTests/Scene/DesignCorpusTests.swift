@@ -1,27 +1,30 @@
 import FabricAppRole
 import FabricCore
+import FabricPresentation
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The design corpus (DESIGN.md 5.2) seeds what its rows list into Fabric's store through the production paths.
+/// The design corpus (DESIGN.md 5.2) seeds what its rows list into Fabric's store through the production paths. Each
+/// scene is a clone of the template its parts seeded once in the process (`DesignCorpusTemplate`), but row 21's sign-ins,
+/// whose subject is the sign-in a clone skips; the large account's and the catch-up's templates are built before the
+/// suite's tests.
 @MainActor
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .designTemplates([.largeAccount, .catchUp]))
 struct DesignCorpusTests {
     /// How many store facts each built row records when seeded whole: a row that silently stops seeding part of its
     /// table (a dropped reaction, a room no longer made) changes its count. Row 4's is the sum of its parts'.
     static let expectationCounts: [CorpusRow: Int] = [
-        .cast: 14, .aliceDirect: 6, .bobDirect: 8, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 27, .invites: 3, .tags: 11, .accountData: 4,
+        .cast: 14, .aliceDirect: 7, .bobDirect: 8, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 27, .invites: 3, .tags: 11, .accountData: 4,
         .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 2, .priyaDirect: 7, .delays: 3, .health: 4, .heldRooms: 4, .calls: 3,
     ]
 
     /// The parts owed to packages outside W14.17, pinned so a part that silently stops being built (and is moved here)
     /// shows in this list's diff.
     static let owedParts: [RowPart: CorpusOwner] = [
-        .aliceVerifiedBySAS: .peerGaps, .priyaVerified: .peerGaps,
-        .userTagThroughFabric: .setTag, .uploadProgressDrawn: .uploadProgress,
-        .healthFromFreshness: .freshnessBoard, .federationRoomTrouble: .serverTrouble,
+        .userTagThroughFabric: .setTag, .uploadProgressDrawn: .uploadProgress, .federationRoomTrouble: .serverTrouble,
     ]
 
     /// Row 4's facts by part: the room, its encryption, Ben's name and the six peer messages of the conversation; the
@@ -86,6 +89,8 @@ struct DesignCorpusTests {
                 }
             }
             #expect(owed == Self.owedParts, "\(owed)")
+            #expect(Set(owed.values).isSubset(of: Set(CorpusOwner.allCases)), "\(owed)")
+            #expect(!owed.values.contains { $0.builtInto == "W14.17b" }, "parts W14.17b still owes: \(owed)")
             let shared = Set(RowPart.allCases.filter { $0.coverage == .shared })
             #expect(Set(shared.map(\.row)) == Set(DesignCorpus.builtRows), "rows with shared parts against the built rows")
             let ownScene = RowPart.allCases.filter { if case .ownScene = $0.coverage { true } else { false } }
@@ -111,13 +116,12 @@ struct DesignCorpusTests {
     @Test
     func designCorpusSeedsTheGuestRowInItsOwnScene() async throws {
         // Arrange
-        let name = DesignCorpus.guestName
+        let recipe = DesignTemplateRecipe.guest
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signInAsGuest(named: name)
-            let manifest = try await DesignCorpus(scene: scene, session: session).seedGuest()
-            return (manifest, try await CorpusPresence.unmet(manifest, in: session, scene: scene), await scene.everyAccountIsAGuest())
+        let run = try await DesignScene.run(cloning: recipe) { scene, corpus in
+            let manifest = corpus.manifest
+            return (manifest, try await CorpusPresence.settledUnmet(manifest, in: corpus.session, scene: scene), await scene.everyAccountIsAGuest())
         }
 
         // Assert
@@ -136,11 +140,8 @@ struct DesignCorpusTests {
         let scene = CorpusScene.unverifiedMac
 
         // Act
-        let run = try await DesignScene.run { designScene in
-            try await DesignCorpus.publishNoorsIdentity(in: designScene)
-            let session = try await designScene.signIn()
-            let manifest = try await DesignCorpus(scene: designScene, session: session).seedUnverifiedMac()
-            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: designScene))
+        let run = try await DesignScene.run(cloning: .unverifiedMac) { designScene, corpus in
+            SeededGroup(manifest: corpus.manifest, unmet: try await CorpusPresence.settledUnmet(corpus.manifest, in: corpus.session, scene: designScene))
         }
 
         // Assert
@@ -175,8 +176,8 @@ struct DesignCorpusTests {
     /// Row 20: 3,000 rooms and 200 spaces made through `example.org`'s room creation before Fabric signs in, once per
     /// test process, into `DesignCorpusTemplate`'s `largeAccount` template; this scene is a clone of it (a fork of its
     /// worlds, a copy of its data root and Keychain, a launch and a settle, DESIGN.md 5.4 step 1) and Fabric's store in
-    /// it summarises every room and every space as a space. The template is built once: a second request gives the same
-    /// template without building it again.
+    /// it summarises every room and every space as a space. The template is built once, before the suite's tests
+    /// (`.designTemplates`): a request gives the same template without building it again.
     @Test
     func designCorpusSeedsTheLargeAccountInItsOwnScene() async throws {
         // Arrange
@@ -207,12 +208,9 @@ struct DesignCorpusTests {
         let parts = [CorpusPart.row(.knock)]
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            _ = try await corpus.seed(parts: parts)
+        let run = try await DesignScene.run(seeding: parts) { scene, corpus in
             let manifest = try await corpus.seedKnock()
-            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: scene))
+            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: corpus.session, scene: scene))
         }
 
         // Assert
@@ -221,15 +219,40 @@ struct DesignCorpusTests {
         #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
     }
 
+    /// Row 19's catch-up read from the freshness board: a clone of the catch-up template, whose Mac was closed while
+    /// Release Bot posted 3,204 messages into Status Feed and the world held its syncs, launches over its store; the
+    /// window's list reads catching up (the runtime feeds the board from sync, G-FRESHNESS) while the sync is held, and
+    /// once the clone lets it go the sync brings the catch-up, the store holds the last message and the list reads live.
+    @Test
+    func designCorpusSeedsTheCatchUpInItsOwnScene() async throws {
+        // Arrange
+        let scene = CorpusScene.catchUp
+
+        // Act
+        let run = try await DesignScene.run(cloning: .catchUp, launch: .shown) { designScene, corpus in
+            let list = corpus.session.listModel
+            try await designScene.settle("the list catching up") { RenderedFreshness.catchingUp.reads(list.freshness) }
+            corpus.manifest.made(.healthFromFreshness)
+            try corpus.releaseCatchUp()
+            try await designScene.settle("the list live after the catch-up") { list.freshness == .live }
+            return SeededGroup(manifest: corpus.manifest, unmet: try await CorpusPresence.settledUnmet(corpus.manifest, in: corpus.session, scene: designScene))
+        }
+
+        // Assert
+        #expect(run.value.manifest.parts.intersection(RowPart.made(in: scene)) == RowPart.made(in: scene), "\(run.value.manifest.parts)")
+        #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
+    }
+
     /// The case's parts seeded in a scene of their own; nothing for the coverage case.
     static func seeded(_ seedCase: CorpusSeedCase) async throws -> SeededGroup? {
         guard case .group(_, let parts) = seedCase else {
             return nil
         }
-        let run = try await DesignScene.run(storage: .needed(by: parts)) { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: parts)
-            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: scene))
+        /* A clone of the parts' template: the seeding ran once in the template's scene, which fails when the store
+           lacks an expectation at rest; the clone reads them again over the cloned store. Row 19's soft logout leaves the
+           account signed out softly, so the clone waits for the window, not a live list. */
+        let run = try await DesignScene.run(seeding: CorpusRecipe(parts: parts), launch: .shown) { scene, corpus in
+            SeededGroup(manifest: corpus.manifest, unmet: try await CorpusPresence.settledUnmet(corpus.manifest, in: corpus.session, scene: scene))
         }
         return run.value
     }

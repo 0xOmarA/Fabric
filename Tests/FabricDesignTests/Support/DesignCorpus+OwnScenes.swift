@@ -18,6 +18,9 @@ extension DesignCorpus {
     static let largeRoomCount = 3_000
     /// How many spaces row 20's account is in.
     static let largeSpaceCount = 200
+    /// How many of the first sync's room segments (`SegmentBudget.standard`: 100 rooms each) the large account's
+    /// skeleton image holds (`DesignTemplate.skeletonImage`): enough rooms to fill the list, far fewer than 3,200.
+    static let skeletonImageSegment = 2
 
     /// Row 20: Noor's first device on `example.org` creates `largeRoomCount` rooms and `largeSpaceCount` spaces through
     /// the world's room creation (`POST /createRoom`) before Fabric signs in; the rooms, then the spaces.

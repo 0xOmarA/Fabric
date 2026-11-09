@@ -3,41 +3,78 @@ import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricPresentation
+import FabricStrings
 import FabricRuntime
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricUI
 import Foundation
 import Testing
 
 /// The self-test renders of what today's window draws of the corpus rows whose state needs a scene of its own (DESIGN.md
-/// 5.2, PLAN W14.17b): row 19's "This Mac isn't verified" in Settings › Privacy & Security, over Noor's identity
-/// published by her first device before Fabric signs in; row 19's notifications line in the list pane's footer, over the
-/// denied presenter; row 20's list and rail at scale, in a clone of the large account's template; and row 21's sign-in
-/// states, each variant's form as the window draws it just before the step that leaves it. Each renders in light and dark with its audits' findings written beside it, and reads its picture: the
-/// state's words among the text the render draws, with ink in their frame, or, for single sign-on, the providers'
-/// pictures among its pixels.
+/// 5.2, PLAN W14.17b): row 17's gap row after the transport failure, its history held; row 19's "This Mac isn't verified"
+/// in Settings › Privacy & Security, over Noor's identity published by her first device before Fabric signed in; row 19's
+/// notifications line in the list pane's footer, over the denied presenter; row 19's catch-up, the list reading catching
+/// up; row 20's list and rail at scale and its skeleton segments, in clones of the large account's template; and row
+/// 21's sign-in states, each variant's form as the window draws it just before the step that leaves it. Each renders in
+/// light and dark with its audits' findings written beside it, and reads its picture: the state's words among the text
+/// the render draws (text runs and other drawn text, never an accessibility label), with ink in their frame, or, for
+/// single sign-on, the providers' pictures among its pixels. Every scene but row 21's, whose subject is the sign-in a
+/// clone skips, is a clone of a template (`DesignCorpusTemplate`); the large account's and the catch-up's are built
+/// before the suite's tests.
 @MainActor
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .designTemplates([.largeAccount, .catchUp]))
 struct CorpusSceneRenders {
     /// The fewest pixels (at scale 2) of a provider's picture colour a render holds once it draws the picture: a 20 pt
     /// picture is 1,600.
     static let pictureInk = 400
 
+    /// Row 17's gap row after the transport failure: once Fabric's transport is let through again, its limited sync
+    /// leaves a gap in Launch Notes before the messages it carried, and while the world holds the room's history the
+    /// window, showing the room at the first message after the gap, draws the gap row loading what is missing
+    /// ("Loading messages…"), light and dark, with ink in its frame.
+    @Test
+    func rowSeventeenRendersTheGapRowAfterTheTransportFailure() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "corpus-scenes")
+
+        // Act
+        let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
+            var outputs: [RenderOutput] = []
+            let entry = try await corpus.enterTransportFailure { room, afterGap in
+                await scene.show(room, at: .around(afterGap), in: corpus.session)
+                for appearance in RenderSet.a.appearances {
+                    let key = try RenderKey(surface: "s8", state: "row-17-gap-row", appearance: appearance)
+                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                }
+            }
+            try await entry.withdraw()
+            _ = try DesignAudits.write(outputs, surface: "s8-row-17-gap-row", context: .other, into: folder)
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
+        for output in run.value {
+            let problems = Self.drawn([L10n.timelineGapLoading()], in: output)
+            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
+        }
+    }
+
     /// Row 19's "This Mac isn't verified": Noor's first device published her cross-signing identity before Fabric signed
     /// in, so Fabric's device is not verified by it, and Settings › Privacy & Security says so in its encryption card,
-    /// light and dark: the sentence is drawn with ink in its frame.
+    /// light and dark: the card's sentence (`PrivacyCopy.macUnverified`, the line the pane draws when another device can
+    /// verify this Mac) is drawn with ink in its frame.
     @Test
     func rowNineteenRendersThisMacIsNotVerified() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "corpus-scenes")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            try await DesignCorpus.publishNoorsIdentity(in: scene)
-            let session = try await scene.signIn()
-            _ = try await DesignCorpus(scene: scene, session: session).seedUnverifiedMac()
-            await SettingsRenders.answerAccountReads(of: session, in: scene)
+        let run = try await DesignScene.run(cloning: .unverifiedMac) { scene, corpus in
+            await SettingsRenders.answerAccountReads(of: corpus.session, in: scene)
             let window = try await SettingsRenders.open(.privacyAndSecurity, in: scene)
             let model = try #require(scene.composition.window?.settings?.model)
             try await scene.settle("the Privacy & Security dot") { model.badges.macUnverified }
@@ -53,7 +90,7 @@ struct CorpusSceneRenders {
         // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
-            let problems = Self.drawn([SecurityRowCopy.thisMacUnverified], in: output)
+            let problems = Self.drawn([PrivacyCopy.macUnverified], in: output)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }
     }
@@ -68,8 +105,8 @@ struct CorpusSceneRenders {
         let expected = BannerSelection.banner(.delivery(.notificationsNotAuthorized(.denied)))
 
         // Act
-        let run = try await DesignScene.run(presenter: .denied) { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
+            let session = corpus.session
             try await scene.settle("the notifications tier") { session.health.selection == expected }
             let line = HealthLine.of(.delivery(.notificationsNotAuthorized(.denied)), wording: HealthWording(user: session.surface.account.userId))
             var outputs: [RenderOutput] = []
@@ -87,6 +124,39 @@ struct CorpusSceneRenders {
         #expect(outputs.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in outputs {
             let problems = Self.drawn(words, in: output)
+            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
+        }
+    }
+
+    /// Row 19's catch-up as the window draws it: a clone of the catch-up template, whose Mac was closed while Release Bot
+    /// posted 3,204 messages into Status Feed, launches with its syncs held, and its list reads catching up from the
+    /// freshness board: the list pane's status line says "Updating…" with ink in its frame, light and dark. Then the held
+    /// sync brings the catch-up and the list reads live.
+    @Test
+    func rowNineteenRendersTheCatchUp() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "corpus-scenes")
+
+        // Act
+        let run = try await DesignScene.run(cloning: .catchUp, launch: .shown) { scene, corpus in
+            let list = corpus.session.listModel
+            scene.renderedFreshness = .catchingUp
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s4", state: "row-19-catch-up", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            _ = try DesignAudits.write(outputs, surface: "s4-row-19-catch-up", context: .other, into: folder)
+            scene.renderedFreshness = .live
+            try corpus.releaseCatchUp()
+            try await scene.settle("the list live after the catch-up") { list.freshness == .live }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
+        for output in run.value {
+            let problems = Self.drawn([L10n.listCatchingUp()], in: output)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }
     }
@@ -118,19 +188,67 @@ struct CorpusSceneRenders {
         // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
-            let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
-            #expect(rooms.count >= Self.atScale, "\(output.sidecar.render): \(RenderedTranscript.listRows(in: output.sidecar))")
-            /* The rail lays out all 200 tiles; the render draws those inside the window. */
-            let height = Double(output.criticPixels.height / output.criticPixels.scale)
-            let tiles = output.sidecar.views.filter { view in
-                view.visibility == .shown && (view.identifier ?? "").contains(GeometryPart.railSpace.rawValue) && view.frame.y >= 0
-                    && view.frame.maxY <= height
-            }
-            #expect(tiles.count >= Self.atScale, "\(output.sidecar.render): \(tiles.count) space tiles in the window")
-            for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.criticPixels) <= 2 {
-                Issue.record("\(output.sidecar.render): the space tile at \(tile.frame) is blank")
-            }
+            let problems = Self.atScale(in: output)
+            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }
+    }
+
+    /// Row 20's skeleton segments: a clone of the large account's data root as it stood when the first sync had committed
+    /// the skeleton's head and `DesignCorpus.skeletonImageSegment` segments of rooms, launched with its syncs held, so the
+    /// store is still being created: the list shows the rooms of the committed segments, most active first, under the
+    /// pane's "Loading rooms…" line, with ink in its frame, and the rail the committed spaces, light and dark.
+    @Test
+    func rowTwentyRendersTheSkeletonSegments() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "corpus-scenes")
+        let template = try await DesignCorpusTemplate.template(.largeAccount)
+        let image = try #require(template.skeletonImage)
+
+        // Act
+        let run = try await DesignScene.run(cloning: template, root: image, launch: .shown, beforeLaunch: { scene in
+            let world = scene.worlds.org
+            for device in world.routes.loggedInDevices(of: try UserId(CorpusPerson.noor.userID)) {
+                world.model.holdSyncs(of: device)
+            }
+        }) { scene, _ in
+            scene.renderedFreshness = .neverLoaded
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s4", state: "row-20-skeleton-segments", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            _ = try DesignAudits.write(outputs, surface: "s4-row-20-skeleton-segments", context: .other, into: folder)
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
+        for output in run.value {
+            let problems = Self.drawn([L10n.roomListLoading()], in: output) + Self.atScale(in: output)
+            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
+        }
+    }
+
+    /// What a render of row 20's account fails to draw at scale: `atScale` list rows of its rooms, and `atScale` rail
+    /// space tiles inside the window, each with ink in its frame. The rail lays out every tile; the render draws those
+    /// inside the window.
+    static func atScale(in output: RenderOutput) -> [String] {
+        var problems: [String] = []
+        let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
+        if rooms.count < atScale {
+            problems.append("\(rooms.count) room rows in \(RenderedTranscript.listRows(in: output.sidecar))")
+        }
+        let height = Double(output.criticPixels.height / output.criticPixels.scale)
+        let tiles = output.sidecar.views.filter { view in
+            view.visibility == .shown && (view.identifier ?? "").contains(GeometryPart.railSpace.rawValue) && view.frame.y >= 0 && view.frame.maxY <= height
+        }
+        if tiles.count < atScale {
+            problems.append("\(tiles.count) space tiles in the window")
+        }
+        for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.criticPixels) <= 2 {
+            problems.append("the space tile at \(tile.frame) is blank")
+        }
+        return problems
     }
 
     /// Row 21: each sign-in variant's own state as the window's sign-in page draws it, in a scene of its own, light and

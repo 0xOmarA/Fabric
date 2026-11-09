@@ -17,7 +17,7 @@ import Synchronization
 import Testing
 
 /// `DesignScene` (DESIGN.md 5.2, 5.4; W14.17): the production app role over the corpus's in-process worlds on one manual
-/// clock, signed in through the sign-in form, rendering its own window offscreen. These checks hold for every window
+/// clock, a clone of the template Noor signed in to through the sign-in form, rendering its own window offscreen. These checks hold for every window
 /// wave 14 builds: a scene ends quiescent, renders are sRGB, no window is ever on screen, a render of real data is not
 /// blank, the contrast sampler reads ink from a render's pixels, and row 19's notification tier is selected from the
 /// presenter's answer alone.
@@ -33,8 +33,7 @@ struct DesignSceneTests {
         let presenter = DesignScenePresenter.quiet
 
         // Act
-        let run = try await DesignScene.run(presenter: presenter) { scene in
-            _ = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn, presenter: presenter) { scene, _ in
             await scene.rest()
         }
 
@@ -58,8 +57,7 @@ struct DesignSceneTests {
 
         // Act
         let failure = await #expect(throws: DesignSceneFailure.self) {
-            _ = try await DesignScene.run { scene in
-                _ = try await scene.signIn()
+            _ = try await DesignScene.run(cloning: .signedIn) { scene, _ in
                 let generation = release.generation
                 left.task = scene.time.activity.root("test.leftAlive") { await release.wait(since: generation) }
                 await scene.rest()
@@ -86,8 +84,7 @@ struct DesignSceneTests {
         let gate = DesignHandOffGate()
 
         // Act
-        let run = try await DesignScene.run(handOff: { gate.transport(over: $0) }) { scene in
-            _ = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn, handOff: { gate.transport(over: $0) }) { scene, _ in
             await scene.rest()
             gate.close(holding: "/_matrix/client/v3/sync")
             let answered = scene.answerParkedLongPollsNow()
@@ -124,8 +121,7 @@ struct DesignSceneTests {
         let presenter = DesignScenePresenter.quiet
 
         // Act
-        let run = try await DesignScene.run(presenter: presenter) { scene in
-            _ = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn, presenter: presenter) { scene, _ in
             let surface = try await scene.addSignIn()
             await scene.rest()
             surface.model.submitServer(scene.worlds.net.baseURL)
@@ -156,8 +152,8 @@ struct DesignSceneTests {
         let text = "A draft the scene waits for"
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
+            let session = corpus.session
             let room = try await DraftRoom.make(in: scene, session: session)
             await scene.show(room, in: session)
             await scene.rest()
@@ -191,13 +187,13 @@ struct DesignSceneTests {
         let move = DesignCorpus.awakeGap
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
+            let session = corpus.session
             let board = try #require(scene.composition.process?.freshness)
             await scene.advance(by: move)
             let parked = board.standing(of: session.surface.key)
             let parkedList = session.listModel.freshness
-            try await DesignCorpus(scene: scene, session: session).at(scene.time.continuous.now.offset + move)
+            try await corpus.at(scene.time.continuous.now.offset + move)
             return BoardAfterMoves(
                 parked: parked, parkedList: parkedList, answered: board.standing(of: session.surface.key), answeredList: session.listModel.freshness)
         }
@@ -219,9 +215,9 @@ struct DesignSceneTests {
         let folder = try DesignRenders.folder(named: "todays-window")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed([.aliceDirect])
+        let run = try await DesignScene.run(seeding: [.row(.aliceDirect)]) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let room = try #require(manifest.rooms[.aliceDirect])
             await scene.show(room, in: session)
             return try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "alice-direct", appearance: .dark)), into: folder)
@@ -253,9 +249,7 @@ struct DesignSceneTests {
         let expected = try #require(RenderAuditTests.srgb(.systemBlue, in: .aqua))
 
         // Act
-        let run = try await DesignScene.run { scene in
-            watch.look()
-            _ = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn, beforeLaunch: { _ in watch.look() }) { scene, _ in
             watch.look()
             let window = try await scene.render(RenderRequest(key: try RenderKey(surface: "s3", state: "signed-in", appearance: .light)), into: folder)
             watch.look()
@@ -287,9 +281,9 @@ struct DesignSceneTests {
         let plantedText = CorpusText.aliceConversation.last?.text ?? ""
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed([.aliceDirect])
+        let run = try await DesignScene.run(seeding: [.row(.aliceDirect)]) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let room = try #require(manifest.rooms[.aliceDirect])
             await scene.show(room, in: session)
             var outputs: [RenderOutput] = []
@@ -324,8 +318,8 @@ struct DesignSceneTests {
         let expected = BannerSelection.banner(.delivery(.notificationsNotAuthorized(.denied)))
 
         // Act
-        let run = try await DesignScene.run(presenter: .denied) { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
+            let session = corpus.session
             try await scene.settle("the notifications tier") { session.health.selection == expected }
             return session.health.selection
         }
@@ -342,8 +336,8 @@ struct DesignSceneTests {
         let presenter = DesignScenePresenter.quiet
 
         // Act
-        let run = try await DesignScene.run(presenter: presenter) { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn, presenter: presenter) { scene, corpus in
+            let session = corpus.session
             try await scene.waitForRenderable()
             return session.health.selection
         }

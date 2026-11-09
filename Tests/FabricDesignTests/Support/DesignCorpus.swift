@@ -5,6 +5,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestHarness
@@ -85,6 +86,64 @@ final class DesignCorpus {
         self.scene = scene
         self.session = session
         accounts[.noor] = scene.noorAccount
+    }
+
+    /// The corpus of a scene cloned from a template (`DesignCorpusTemplate`), acting as Noor through `session`: what
+    /// `seeded` kept of the template's corpus, its people's peers forked onto `scene`'s worlds (each a copy of the
+    /// template's device, its keys, sessions and rooms, talking to the fork from its next `/sync`), so a later step of the
+    /// scene acts on the clone as the template's own corpus would have.
+    init(scene: DesignScene, session: AccountSession, forking seeded: CorpusSnapshot) async throws {
+        self.scene = scene
+        self.session = session
+        manifest = seeded.manifest
+        senders = seeded.senders
+        publishedByTheirRow = seeded.publishedByTheirRow
+        accounts = seeded.accounts
+        lastOfNoor = seeded.lastOfNoor
+        secondAccounts = seeded.secondAccounts
+        events = seeded.events
+        members = seeded.members
+        avatars = seeded.avatars
+        fileSeed = seeded.fileSeed
+        stickers = seeded.stickers
+        noticesAccount = seeded.noticesAccount
+        skipped = seeded.skipped
+        for (person, peer) in seeded.peers {
+            peers[person] = await peer.fork(over: try world(of: person).server)
+        }
+        for (person, peer) in seeded.secondDevices {
+            secondDevices[person] = await peer.fork(over: try world(of: person).server)
+        }
+        try await resumeTyping()
+    }
+
+    /// The typing the template's corpus left (row 3's Bob), told to the clone's app again: typing reaches an app as an
+    /// ephemeral event of its sync, which the template's app took before it quit and the clone's store does not keep, so
+    /// each typist's device tells the forked world it stopped and started again, as a client that reconnects does, and the
+    /// corpus settles until the clone's account reads them typing.
+    private func resumeTyping() async throws {
+        for (_, expectations) in manifest.expectations {
+            for case .typing(let user, let room) in expectations {
+                guard let (person, account) = accounts.first(where: { $0.value.userId == user }) else {
+                    throw CorpusFailure.world("no account of \(user) to type with")
+                }
+                let world = try self.world(of: person)
+                let path = "rooms/\(Self.segment(room.rawValue))/typing/\(Self.segment(user.rawValue))"
+                _ = try await request(account, on: world, .put, path, body: ["typing": false])
+                _ = try await request(account, on: world, .put, path, body: ["typing": true, "timeout": .number(JSONNumber(Self.bobTypingTimeout))])
+                let ephemeral = session.surface.ephemeral
+                try await scene.settle("\(user) typing in the clone") { ephemeral.snapshot().typing[room]?.contains(user) == true }
+            }
+        }
+    }
+
+    /// What this corpus holds once it seeded, for a template to give its clones: the manifest, the people's accounts
+    /// and peers, the events later steps refer to. The peers stay bound to this corpus's worlds; a clone forks them.
+    func snapshot() -> CorpusSnapshot {
+        CorpusSnapshot(
+            manifest: manifest, senders: senders, publishedByTheirRow: publishedByTheirRow, peers: peers, accounts: accounts, lastOfNoor: lastOfNoor,
+            secondDevices: secondDevices, secondAccounts: secondAccounts, events: events, members: members, avatars: avatars, fileSeed: fileSeed,
+            stickers: stickers, noticesAccount: noticesAccount, skipped: skipped)
     }
 
     /// Seeds whole `rows` (Design Review's three parts for row 4) and what they build on; the manifest.
@@ -246,7 +305,8 @@ final class DesignCorpus {
         }
     }
 
-    /// Row 2: the encrypted DM with Alice Chen, 20 messages in runs over two days, Noor's last one read by Alice at 9:41.
+    /// Row 2: the encrypted DM with Alice Chen, Alice verified by SAS through the window's sheet, 20 messages in runs over
+    /// two days, Noor's last one read by Alice at 9:41.
     private func setUpAliceDirect() async throws -> [CorpusStep] {
         try await at(CorpusTime.monday(hour: 9, minute: 2))
         let alice = try await peer(.alice)
@@ -265,7 +325,17 @@ final class DesignCorpus {
             CorpusStep(row: .aliceDirect, room: room, line: line, kind: .message(index < 2 || index == lines.count - 1 ? .decrypted : .none))
         }
         let read = CorpusStep(row: .aliceDirect, room: room, line: CorpusLine(from: .alice, at: CorpusTime.wednesday(hour: 9, minute: 41), text: ""), kind: .receipt)
-        return messages + [aliceDirectPhotoStep(), read]
+        /* Alice verified by SAS through the window's sheet before the conversation starts; a corpus whose people publish
+           no identity has no master key of Alice's to verify. */
+        let verify = action(at: CorpusTime.monday(hour: 9, minute: 4)) { corpus in
+            guard corpus.senders == .crossSigned else {
+                return
+            }
+            try await corpus.verifyBySas(.alice)
+            corpus.manifest.expect(.identityVerified(try corpus.user(.alice)), for: .aliceDirect)
+            corpus.manifest.made(.aliceVerifiedBySAS)
+        }
+        return [verify] + messages + [aliceDirectPhotoStep(), read]
     }
 
     /// Row 4: `#design-review`, encrypted and invite-only, eight members, with a conversation across Tuesday and Wednesday
@@ -747,8 +817,42 @@ enum CorpusText {
     ]
 }
 
+/// What a corpus holds once it seeded (`DesignCorpus.snapshot()`), kept by a template for its clones.
+struct CorpusSnapshot: Sendable {
+    /// What was seeded.
+    let manifest: CorpusManifest
+    /// Whether the cast publish cross-signing identities.
+    let senders: CorpusSenders
+    /// The people whose identity their own row publishes.
+    let publishedByTheirRow: Set<CorpusPerson>
+    /// The peers, by person, on the template's worlds.
+    let peers: [CorpusPerson: InProcessPeer]
+    /// Each person's first device.
+    let accounts: [CorpusPerson: ModelAccount]
+    /// Noor's latest message in each room.
+    let lastOfNoor: [RoomId: EventId]
+    /// The second devices, on the template's worlds.
+    let secondDevices: [CorpusPerson: InProcessPeer]
+    /// The accounts of the second devices.
+    let secondAccounts: [CorpusPerson: ModelAccount]
+    /// The events later steps refer to.
+    let events: [String: EventId]
+    /// The 60 members of row 7.
+    let members: [Int: ModelAccount]
+    /// The photographed people's photos.
+    let avatars: [CorpusPerson: String]
+    /// The seed of the next file's attachment key.
+    let fileSeed: UInt64
+    /// The sticker pack's image URIs.
+    let stickers: [String]
+    /// The server's notices account.
+    let noticesAccount: ModelAccount?
+    /// The parts the seeding left out.
+    let skipped: Set<RowPart>
+}
+
 /// Whether the corpus's people carry cross-signing identities.
-enum CorpusSenders: Equatable, Sendable {
+enum CorpusSenders: Hashable, Sendable {
     /// Each person publishes an identity that signs their device: the ordinary case, whose messages draw no warning.
     case crossSigned
     /// No one publishes one: every message from them draws the authenticity warning of an identityless device.

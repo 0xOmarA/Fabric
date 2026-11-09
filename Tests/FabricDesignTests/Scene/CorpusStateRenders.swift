@@ -48,10 +48,9 @@ struct CorpusStateRenders {
         let baselineFolder = RenderRunFolder(url: try TestScratch.newFolder(named: "corpus-states-before"))
 
         // Act
-        let run = try await DesignScene.run(storage: .needed(by: render.parts + [.row(render.state.row)])) { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            _ = try await corpus.seed(parts: render.parts, entering: false, skipping: render.skipping)
+        let recipe = CorpusRecipe(
+            parts: render.parts, entering: false, skipping: render.skipping, storage: .needed(by: render.parts + [.row(render.state.row)]))
+        let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
             var before: [RenderOutput] = []
             let entry = try await corpus.enter(render.state) { window in
                 for appearance in RenderSet.a.appearances {
