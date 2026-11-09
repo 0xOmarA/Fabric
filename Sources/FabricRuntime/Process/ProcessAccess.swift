@@ -16,12 +16,15 @@ internal import os
 /// received by an idle process still reaches the account's inbox (the inbox never refuses a writer, backbone 3.8). A
 /// request sender has no such stand-in: a never-run runtime's coordinator has no lease's tokens to refresh, so
 /// `requestSender(for:)` waits until an episode is switched in (in `serving(.onDemand)` the episode a call's demand
-/// starts, agent access 2.4), and the caller bounds the wait by its own deadline.
+/// starts, agent access 2.4), and the caller bounds the wait by its own deadline. Every episode has its own credential
+/// store, the one its coordinator reads tokens from, so `requestSender(for:)` makes the account's credentials readable
+/// in that episode's store before it hands the sender out (agent access 6.2).
 ///
 /// | Part | While an episode runs | While idle |
 /// |------|-----------------------|------------|
 /// | readers, inbox | the episode's `ProcessAccounts` | the never-run runtime's |
 /// | request sender | the episode's | waits for an episode |
+/// | credentials for reads | attached in the episode's own credential store, never refreshed by a non-owner | none: the sender waits |
 /// | ownership | the episode's coordinator | `notOwned` |
 /// | change source | from the store version the current source's readers showed when `changes(of:)` handed it out, an `AccountFeedRelay` over the episode's coordinator, restarted at each switch from the version it reached | the same over the never-run coordinator, which owns nothing, so the relay watches commits across processes |
 /// | facts | `ServerFactsRecord` from the account's store and `AccountCapabilities` with its registry row's access | the same |
@@ -42,12 +45,15 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         package let sender: any RequestSender
         /// The episode's ownership coordinator.
         package let coordinator: OwnershipCoordinator
+        /// The credential store the episode's request sender reads tokens from.
+        package let credentials: CredentialStore
 
         /// The parts `runtime` lends.
         package init(runtime: ProcessRuntime) {
             accounts = runtime.accounts
             sender = runtime.environment.network.sender
             coordinator = runtime.coordinator
+            credentials = runtime.environment.credentials
         }
     }
 
@@ -104,30 +110,34 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         await current.accounts.ensureSealingKey(of: account)
     }
 
-    /// Makes `account`'s credentials readable in this process for the authenticated idempotent reads any process may
-    /// make (agent access 6.2, BB 3.4: people search, the public room directory, profiles, alias resolution), whoever
-    /// owns the account: only an owner's runtime attaches them, so without this a non-owner's read waits for a token
-    /// forever. The sealing key is made available first; an attachment an owner made is kept, with its refresher.
-    package func attachCredentialsForReads(of account: AccountKey) async {
-        await ensureSealingKey(of: account)
-        guard case .readers(let readers) = await readers(for: account) else {
-            return
+    /// The running episode's request sender for the authenticated idempotent reads any process may make (agent access
+    /// 6.2, BB 3.4: people search, the public room directory, profiles, alias resolution, room summaries), with
+    /// `account`'s credentials made readable in that episode's credential store first, whoever owns the account: only
+    /// an owner's runtime attaches them, so without this a non-owner's read waits for a token until its deadline. The
+    /// sealing key is made available first; an attachment the episode's owner made is kept, with its refresher, and a
+    /// non-owner's never refreshes: a token the server rejects waits for the owner's refresh. Waits until an episode
+    /// runs, or `.cancelled` when the calling task is cancelled first (a call's deadline, which answers the retryable
+    /// `waiting_for_owner`).
+    package func requestSender(for account: AccountKey) async -> SenderLookup {
+        guard let episode = await runningEpisode() else {
+            return .cancelled
         }
-        await environment.credentials.attachForReads(account, readers: readers, route: .nonOwner(PassiveRefreshRequests()))
+        await episode.accounts.ensureSealingKey(of: account)
+        if case .readers(let readers) = await episode.accounts.readers(for: account) {
+            await episode.credentials.attachForReads(account, readers: readers, route: .nonOwner(PassiveRefreshRequests()))
+        }
+        return .sender(episode.sender)
     }
 
-    /// The running episode's request sender for `account`, waiting until an episode runs, or `.cancelled` when the
-    /// calling task is cancelled first (a call's deadline, which answers the retryable `waiting_for_owner`, agent
-    /// access 6.2).
-    package func requestSender(for account: AccountKey) async -> SenderLookup {
-        while !Task.isCancelled {
-            let generation = switched.generation
-            if case .running(let episode) = source {
-                return .sender(episode.sender)
-            }
-            await switched.wait(since: generation)
+    /// Whether a read of `account` that has not answered yet waits for an owner (agent access 2.4, 6.2): no episode runs,
+    /// so its sender has not started yet, or the running episode's credential store holds a token the server rejected
+    /// whose refresh by the owner has not been read yet. A directory read whose deadline passes while this holds
+    /// answers the retryable `waiting_for_owner`, not `server_unreachable`.
+    package func awaitsOwner(of account: AccountKey) async -> Bool {
+        guard case .running(let episode) = source else {
+            return true
         }
-        return .cancelled
+        return await episode.credentials.awaitsOwnerRefresh(of: account)
     }
 
     /// Whether this process owns `account` now: the running episode's coordinator owns it. An idle process owns nothing.
@@ -179,6 +189,11 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         return AccountChangeSource(account: account, access: self, time: environment.time, start: start)
     }
 
+    /// The process's clocks and tracked activity, on which directory reads time their deadlines (agent access 6.2).
+    package nonisolated var time: TimeSource {
+        environment.time
+    }
+
     /// Every account's homeserver clock as this process's account contexts estimate it (agent access 12.1).
     package nonisolated var serverClocks: HomeserverClockBook {
         environment.serverClocks
@@ -227,6 +242,18 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
             account: account, ownership: episode.coordinator, readers: readers, feed: feed, signals: environment.signals,
             sealing: environment.custodian.sealingKey(for: account), time: environment.time, position: position)
         return .relay(relay, generation)
+    }
+
+    /// The running episode, waiting until one runs; `nil` when the calling task is cancelled first.
+    private func runningEpisode() async -> Episode? {
+        while !Task.isCancelled {
+            let generation = switched.generation
+            if case .running(let episode) = source {
+                return episode
+            }
+            await switched.wait(since: generation)
+        }
+        return nil
     }
 
     /// Returns at the first switch after `generation`, or when the calling task is cancelled.
