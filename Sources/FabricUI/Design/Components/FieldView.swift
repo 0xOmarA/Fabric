@@ -235,6 +235,11 @@ package final class ListWashView: NSView, FieldDrawer {
         needsDisplay = true
     }
 
+    /// The rounded corners and the rim change sides with the direction.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet { needsDisplay = true }
+    }
+
     /// The pane's rectangle in the field's window coordinates.
     package var paneRectInField: CGRect {
         guard let field else {
@@ -259,13 +264,14 @@ package final class ListWashView: NSView, FieldDrawer {
         context.translateBy(x: -pane.minX, y: -pane.minY)
         let painter = painter
         painter.draw(in: context, rect: pane)
-        painter.drawWash(in: context, paneRect: pane, clip: corners.path(in: pane))
+        painter.drawWash(in: context, paneRect: pane, clip: corners.path(in: pane, leftToRight: userInterfaceLayoutDirection == .leftToRight))
         drawRim(in: context, pane: pane)
         context.restoreGState()
     }
 
     /// In dark, inside Slack's container, its rim along the pane's leading, top and bottom edges in `cardRim`: the
-    /// conversation card's own rim draws the edge they share. Light, edge to edge and Increase Contrast draw none.
+    /// conversation card's own rim draws the edge they share. Light, edge to edge and Increase Contrast draw none. The
+    /// leading edge is the right one in a right-to-left language.
     private func drawRim(in context: CGContext, pane: CGRect) {
         let appearance = DesignAppearance(effectiveAppearance, contrast: state.options.contrast)
         guard corners == .floating, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.cardRim, in: appearance),
@@ -275,11 +281,13 @@ package final class ListWashView: NSView, FieldDrawer {
         }
         let radius = FabricMetric[.cardRadius]
         let inset = pane.insetBy(dx: width / 2, dy: width / 2)
+        let leftToRight = userInterfaceLayoutDirection == .leftToRight
+        let (open, leading) = leftToRight ? (pane.maxX, inset.minX) : (pane.minX, inset.maxX)
         let rim = CGMutablePath()
-        rim.move(to: CGPoint(x: pane.maxX, y: inset.minY))
-        rim.addArc(tangent1End: CGPoint(x: inset.minX, y: inset.minY), tangent2End: CGPoint(x: inset.minX, y: inset.maxY), radius: max(radius - width / 2, 0))
-        rim.addArc(tangent1End: CGPoint(x: inset.minX, y: inset.maxY), tangent2End: CGPoint(x: pane.maxX, y: inset.maxY), radius: max(radius - width / 2, 0))
-        rim.addLine(to: CGPoint(x: pane.maxX, y: inset.maxY))
+        rim.move(to: CGPoint(x: open, y: inset.minY))
+        rim.addArc(tangent1End: CGPoint(x: leading, y: inset.minY), tangent2End: CGPoint(x: leading, y: inset.maxY), radius: max(radius - width / 2, 0))
+        rim.addArc(tangent1End: CGPoint(x: leading, y: inset.maxY), tangent2End: CGPoint(x: open, y: inset.maxY), radius: max(radius - width / 2, 0))
+        rim.addLine(to: CGPoint(x: open, y: inset.maxY))
         context.addPath(rim)
         context.setStrokeColor(FabricColor.resolved(.cardRim, in: appearance).color.cgColor)
         context.setLineWidth(width)
@@ -294,14 +302,17 @@ nonisolated package enum PaneCorners: Sendable, Hashable, CaseIterable {
     /// Edge to edge: `cardRadius` at the top leading corner, every other corner square.
     case edgeToEdge
 
-    /// The pane's outline in `rect` (top-left coordinates, left to right).
-    package func path(in rect: CGRect) -> CGPath {
+    /// The pane's outline in `rect` (top-left coordinates), its leading corners on the left, or on the right when not
+    /// `leftToRight`.
+    package func path(in rect: CGRect, leftToRight: Bool = true) -> CGPath {
         let radius = FabricMetric[.cardRadius]
         switch self {
         case .floating:
-            return FloatingCardView.path(in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: radius, bottomTrailing: 0), flipped: true)
+            return FloatingCardView.path(
+                in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: radius, bottomTrailing: 0), flipped: true, leftToRight: leftToRight)
         case .edgeToEdge:
-            return FloatingCardView.path(in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0), flipped: true)
+            return FloatingCardView.path(
+                in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0), flipped: true, leftToRight: leftToRight)
         }
     }
 }

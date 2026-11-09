@@ -1,9 +1,12 @@
 package import AppKit
 
 /// The main window's content view controller (DESIGN.md 3.3.1, 3.3.3, C30): its view is the field, the window's root,
-/// holding exactly two children: the rail from x 0 to 72 below the band, and the split view from x 72 to the trailing
-/// edge. The list pane and the cards sit in the split view; the field shows in the band, the rail, the gutters and the
-/// corners outside the rounded list pane.
+/// holding exactly two children: the rail, 72 pt along the window's leading edge below the band, and the split view
+/// from the rail to the trailing edge. The list pane and the cards sit in the split view; the field shows in the band,
+/// the rail, the gutters and the corners outside the rounded list pane. In a right-to-left language the shell mirrors
+/// as the band over it does: the rail runs along the window's right edge, the split view (which lays its items out from
+/// its right edge) fills the rest, the field's glows mirror, and the conversation starts `conversationLeading` from the
+/// window's right edge, where the band starts its search field.
 ///
 /// Above the narrow width the list pane and the cards are one container, as Slack's sidebar, conversation and thread
 /// are: they meet one another with no field between them, and the container stops `cardGutter` (4 pt) of field before
@@ -93,18 +96,21 @@ package final class ShellRootController: NSViewController {
         view = field
     }
 
-    /// Places the rail and the split view, then the cards.
+    /// Places the rail along the window's leading edge and the split view after it, then the cards.
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = field.bounds
         let band = FabricMetric[.toolbarBand]
         let railWidth = FabricMetric[.railWidth]
+        let rightToLeft = field.userInterfaceLayoutDirection == .rightToLeft
         layout = Self.layout(width: bounds.width, fullScreen: isFullScreen)
         split.windowWidth = bounds.width
+        fieldState.direction = rightToLeft ? .rightToLeft : .leftToRight
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
         let bar = dockBar == nil ? 0 : Self.dockBarHeight
-        rail.frame = CGRect(x: 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
-        split.view.frame = CGRect(x: railWidth, y: band, width: max(bounds.width - railWidth, 0), height: max(bounds.height - band - gutter - bar, 0))
+        rail.frame = CGRect(x: rightToLeft ? bounds.width - railWidth : 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
+        split.view.frame = CGRect(
+            x: rightToLeft ? 0 : railWidth, y: band, width: max(bounds.width - railWidth, 0), height: max(bounds.height - band - gutter - bar, 0))
         dockBar?.frame = CGRect(x: 0, y: bounds.height - bar, width: bounds.width, height: bar)
         placeCards()
     }
@@ -137,9 +143,11 @@ package final class ShellRootController: NSViewController {
         contentLeadingChanged(conversationLeading, field.bounds.width)
     }
 
-    /// The window x at which the conversation card starts: after the list pane, or after the rail while the list pane
-    /// is collapsed. While search's results hold the list pane's place it is where the conversation started before, so
-    /// the toolbar's field, which starts there, stays under the query being typed.
+    /// How far from the window's leading edge the conversation card starts: after the list pane, or after the rail
+    /// while the list pane is collapsed. It is a window x in a left-to-right language, and measured from the window's
+    /// right edge in a right-to-left one, as the band measures it.
+    /// While search's results hold the list pane's place it is where the conversation started before, so the toolbar's
+    /// field, which starts there, stays under the query being typed.
     package var conversationLeading: CGFloat {
         let list: CGFloat =
             switch split.listCollapse {
@@ -212,10 +220,12 @@ package final class CardHostController: NSViewController {
         placeCard()
     }
 
-    /// Frames the card by the insets at once, so a change of what is open never waits for another layout pass.
+    /// Frames the card by the insets at once, so a change of what is open never waits for another layout pass. The
+    /// leading inset is on the right in a right-to-left language, where the split view lays its items out mirrored.
     private func placeCard() {
         let bounds = view.bounds
-        card.frame = CGRect(x: insets.leading, y: 0, width: max(bounds.width - insets.leading - insets.trailing, 0), height: bounds.height)
+        let left = view.userInterfaceLayoutDirection == .rightToLeft ? insets.trailing : insets.leading
+        card.frame = CGRect(x: left, y: 0, width: max(bounds.width - insets.leading - insets.trailing, 0), height: bounds.height)
         content.view.frame = card.contentView.bounds
     }
 }
@@ -273,7 +283,7 @@ package final class ListPaneController: NSViewController {
 }
 
 /// A view that clips its subviews to the list pane's corners (2.4): the two leading corners in Slack's container, the
-/// top leading corner only edge to edge, the circular corners `PaneCorners.path(in:)` draws the wash in.
+/// top leading corner only edge to edge, the circular corners `PaneCorners.path(in:leftToRight:)` draws the wash in.
 package final class PaneClipView: NSView {
     /// The corners clipped.
     package var corners = PaneCorners.floating {
@@ -292,6 +302,11 @@ package final class PaneClipView: NSView {
     /// Clips are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The leading corners change sides with the direction.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet { applyCorners() }
     }
 
     /// The layer's corner radius and the corners it rounds (the layer's y runs up, so the top is `maxY`).

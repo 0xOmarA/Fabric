@@ -8,33 +8,37 @@ internal import FabricStore
 internal import FabricSync
 internal import FabricUI
 
-/// A one-to-one conversation's person's presence as the header draws it (DESIGN.md 3.7.1 items 2 and 6, C29): the state
-/// their latest report gives, and their status message.
+/// A one-to-one conversation's person's presence as the header draws it (DESIGN.md 3.7.1 item 2, C29): the state their
+/// latest report gives. Their status message is not the header's: Slack's DM header shows none, and the profile shows it.
 nonisolated package struct PeerPresence: Sendable, Equatable {
     /// `presence`, when reported.
     package let state: PresenceState?
-    /// `status_msg`, when set.
-    package let status: String?
 
-    /// A presence from its parts.
-    package init(state: PresenceState?, status: String?) {
+    /// A presence of `state`.
+    package init(state: PresenceState?) {
         self.state = state
-        self.status = status
     }
 }
 
 /// Follows one person's presence while their one-to-one conversation is shown: wakes `changed` after each report of
 /// theirs that differs from the last (the account's typing and other people's reports wake the relay too, and are let
-/// through only when this person's entry changed). Showing the conversation asks the server once for the person's
-/// presence (`GET /presence/{userId}/status`, `presence.md`, C29), so a person sync has not reported, or reported long
-/// ago, shows what the server holds now; the answer arrives through the same relay. A guest asks nothing.
+/// through only when this person's entry changed). Showing the conversation asks the server for the person's presence
+/// (`GET /presence/{userId}/status`, `presence.md`, C29), so a person sync has not reported, or reported long ago, shows
+/// what the server holds now; and while the conversation stays shown it asks again whenever the person's latest report
+/// (from sync or from a read) is `refreshAfter` old, so a state sync never updates (an "online" whose end no server
+/// sends) does not stay on screen for as long as the conversation is open. A newer report pushes the next read back.
+/// The answers arrive through the same relay. A guest asks nothing.
 @MainActor
 final class PeerPresenceWatch {
+    /// How old the person's latest report may grow while shown before the server is asked again: five minutes, the
+    /// idle time after which a server reports an online person away.
+    static let refreshAfter = Duration.seconds(300)
+
     /// The person.
     let peer: UserId
     /// Their account.
     let account: AccountKey
-    /// The listener, counted in the account feed's census, so a scene at rest has heard every report.
+    /// The listener and the reads, counted in the account feed's census, so a scene at rest has heard every report.
     private let tasks: ModelTasks
 
     /// Follows `peer` in `session`'s account.
@@ -46,8 +50,28 @@ final class PeerPresenceWatch {
         let changes = relay.changes()
         let initial = relay.snapshot().presence[peer]
         let reads = session.surface.presence
+        let time = session.surface.time
+        let clock = OpenedClock.continuous(of: time).counted(in: session.surface.feed.census)
         tasks.spawn {
-            _ = await reads.refresh(peer)
+            var asked = time.continuousNow
+            guard await reads.refresh(peer) != .notOffered else {
+                return
+            }
+            while true {
+                let latest = relay.snapshot().presence[peer]?.received
+                let due = max(latest ?? asked, asked).advanced(by: Self.refreshAfter)
+                let now = time.continuousNow
+                guard now >= due else {
+                    do throws(CancellationError) {
+                        try await clock.sleep(for: now.duration(to: due))
+                    } catch {
+                        return
+                    }
+                    continue
+                }
+                asked = now
+                _ = await reads.refresh(peer)
+            }
         }
         tasks.spawn {
             var last = initial
