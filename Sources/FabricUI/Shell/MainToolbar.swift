@@ -4,9 +4,10 @@ internal import FabricStrings
 internal import FabricCore
 
 /// The main window's compact toolbar (DESIGN.md 3.3.2): the band's controls as Slack's title bar draws them (plain
-/// Back and Forward arrows, the search field from the conversation's leading edge, and Help at the trailing end), and
-/// the in-call item after the band only while a call runs. No Show Sidebar and no history clock; the title is the
-/// conversation header's and calls are the header's call split button.
+/// Back and Forward arrows, the search field from the conversation's leading edge, and Help at the trailing end). No
+/// Show Sidebar and no history clock; the title is the conversation header's, and calls are the header's call split
+/// button and the docked call bar: Slack's title bar carries nothing for a huddle (`huddles/038`, `huddles/031`), so
+/// neither does this one, and a call's ticking duration never touches the toolbar.
 ///
 /// The controls are one toolbar item, `ToolbarBandView`, that fills the toolbar and places its parts by the window's
 /// geometry; nothing in it is glass, as nothing in Slack's title bar is.
@@ -14,7 +15,7 @@ internal import FabricCore
 /// ```swift
 /// let toolbar = MainToolbar()
 /// window.toolbar = toolbar.toolbar
-/// toolbar.apply(.shown(call: .none))
+/// toolbar.apply(.shown)
 /// toolbar.history(ToolbarNavigation(back: .enabled, forward: .disabled))
 /// ```
 package final class MainToolbar: NSObject, NSToolbarDelegate {
@@ -26,16 +27,14 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package var searchField: NSSearchField {
         band.searchField
     }
-    /// What the in-call item shows (3.25.2), while it shows.
-    package private(set) var inCallContent: InCallItemContent?
-    /// The window the toolbar is in, whose title bar holds the view VoiceOver reads for the in-call item.
+    /// The window the toolbar is in.
     package weak var window: NSWindow?
     /// What the toolbar shows.
-    package private(set) var state = ToolbarState.shown(call: .none)
+    package private(set) var state = ToolbarState.shown
     /// Whether Back and Forward have somewhere to go.
     package private(set) var navigation = ToolbarNavigation(back: .disabled, forward: .disabled)
-    /// Called when the in-call item is pressed.
-    package var onCall: () -> Void = {}
+    /// How often the toolbar brought its items to its state: once when it is built and once for each `apply`.
+    package private(set) var rebuilds = 0
     /// Called when the search field's text is submitted (Return), with the text and the scope it searches.
     package var onSearch: (String, ToolbarSearchScope) -> Void = { _, _ in }
     /// What the search field searches: the account, or the conversation Find in Conversation scoped it to.
@@ -54,8 +53,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
 
     /// The band: Back and Forward, the search field and Help.
     package static let bandItem = NSToolbarItem.Identifier("fabric.toolbar.band")
-    /// The in-call item.
-    package static let inCall = NSToolbarItem.Identifier("fabric.toolbar.inCall")
 
     /// A toolbar showing no call.
     override package init() {
@@ -76,12 +73,8 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// The identifiers the toolbar holds in `state`, in order.
     package static func identifiers(for state: ToolbarState) -> [NSToolbarItem.Identifier] {
         switch state {
-        case .hidden:
-            return []
-        case .shown(.none):
-            return [bandItem]
-        case .shown(.shown):
-            return [bandItem, inCall]
+        case .hidden: []
+        case .shown: [bandItem]
         }
     }
 
@@ -130,6 +123,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
 
     /// Brings the toolbar's items to the state.
     private func rebuild() {
+        rebuilds += 1
         let wanted = Self.identifiers(for: state)
         toolbar.isVisible = !wanted.isEmpty
         if currentIdentifiers != wanted {
@@ -139,15 +133,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             for (index, identifier) in wanted.enumerated() {
                 toolbar.insertItem(withItemIdentifier: identifier, at: index)
             }
-        }
-        if case .shown(.shown(let content)) = state {
-            inCallContent = content
-            if let item = item(Self.inCall) {
-                Self.show(content, in: item)
-                speak(content)
-            }
-        } else {
-            inCallContent = nil
         }
         applyNavigation()
     }
@@ -167,11 +152,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             return
         }
         onSearch(text, searchScope)
-    }
-
-    /// The in-call item's press.
-    @objc private func callPressed(_ sender: Any?) {
-        onCall()
     }
 
     // MARK: NSToolbarDelegate
@@ -194,90 +174,14 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             item.view = band
             item.autovalidates = false
             return item
-        case Self.inCall:
-            let call = NSToolbarItem(itemIdentifier: itemIdentifier)
-            call.isBordered = true
-            call.style = .prominent
-            call.backgroundTintColor = FabricColor.color(.callActive)
-            call.target = self
-            call.action = #selector(callPressed(_:))
-            call.autovalidates = false
-            if let content = inCallContent {
-                Self.show(content, in: call)
-            }
-            return call
         default:
             return nil
         }
     }
 
-    /// Shows `content` in the in-call item: the system's prominent item in Slack's huddle green, its glyph and its
-    /// label as the item's image and title, "Call with Ava Chen" as its label for VoiceOver and the overflow menu, its
-    /// tooltip, and whether it can be pressed (Join offline cannot).
-    private static func show(_ content: InCallItemContent, in item: NSToolbarItem) {
-        item.image = FabricSymbol.image(SymbolUse(content.symbol, 14, .semibold))
-        item.title = content.title
-        item.label = content.accessibilityLabel
-        item.toolTip = content.toolTip
-        item.isEnabled = content.isEnabled
-    }
-
-    /// Gives VoiceOver the in-call item's value: "Join", "Calling", "Connecting", the duration in words ("12 minutes, 4
-    /// seconds") or "On hold" (3.25.2). The system draws the prominent item in a view of its own and offers no value for
-    /// it, so the value goes on that view: the accessibility element holding the button that sends the item's action
-    /// here, found under the window's accessibility children (the toolbar's view among them). The view exists once the
-    /// window has laid the item out, so a first showing lays the window out now; the view keeps the value while the
-    /// item's title changes each second, and a new view (the item inserted again) is given it by the next showing.
-    /// Setting the value posts no announcement, so the per-second change is never spoken.
-    private func speak(_ content: InCallItemContent) {
-        guard let window else {
-            return
-        }
-        var element = inCallElement(in: window)
-        if element == nil {
-            window.layoutIfNeeded()
-            element = inCallElement(in: window)
-        }
-        element?.setAccessibilityValue(content.accessibilityValue())
-    }
-
-    /// The view the system draws the in-call item in, once the window has laid it out; nil while the item does not
-    /// show.
-    package var inCallView: NSView? {
-        guard inCallContent != nil, let window else {
-            return nil
-        }
-        return inCallElement(in: window)
-    }
-
-    /// The accessibility element VoiceOver reads for the in-call item in `window`.
-    private func inCallElement(in window: NSWindow) -> NSView? {
-        for case let view as NSView in window.accessibilityChildren() ?? [] {
-            if let found = inCallElement(in: view, nearest: nil) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    /// The nearest accessibility element at or above the button under `view` whose press reaches `callPressed(_:)`,
-    /// `nearest` being the nearest one above `view`.
-    private func inCallElement(in view: NSView, nearest: NSView?) -> NSView? {
-        let nearest = view.isAccessibilityElement() ? view : nearest
-        if let control = view as? NSControl, control.target === self, control.action == #selector(callPressed(_:)) {
-            return nearest
-        }
-        for sub in view.subviews {
-            if let found = inCallElement(in: sub, nearest: nearest) {
-                return found
-            }
-        }
-        return nil
-    }
-
     /// The items the toolbar may hold.
     package func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.bandItem, Self.inCall]
+        [Self.bandItem]
     }
 
     /// The items of the state.
@@ -298,16 +202,8 @@ nonisolated package enum ToolbarSearchScope: Sendable, Equatable {
 nonisolated package enum ToolbarState: Sendable, Equatable {
     /// Nothing: the store cannot open and the toolbar is hidden ([S31]).
     case hidden
-    /// The items of 3.3.2, with the in-call item when a call runs.
-    case shown(call: InCallItem)
-}
-
-/// The in-call item (3.3.2, 3.25.2, [S25]).
-nonisolated package enum InCallItem: Sendable, Equatable {
-    /// No call rings for the user, rings for the peer, connects, is live or held: the item is absent.
-    case none
-    /// The item follows the call: its glyph, its label and what a press does.
-    case shown(InCallItemContent)
+    /// The band of 3.3.2.
+    case shown
 }
 
 /// Whether Back and Forward have somewhere to go.

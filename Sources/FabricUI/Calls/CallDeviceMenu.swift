@@ -1,8 +1,8 @@
 package import AppKit
 internal import FabricVoIP
 
-/// The device menu of the call window (ES 1.6.7): a camera section whose entries pin the camera of the next
-/// call, with the current choice checked.
+/// The device menus of the call window (ES 1.6.7): the camera's, a camera section whose entries pin the camera of the
+/// next call, with the current choice checked, and the microphone's, which names the default microphone calls use.
 ///
 /// The menu is rebuilt each time it opens, so a camera connected during the call appears and one that was
 /// unplugged goes. Its target object owns the mapping from menu item to choice, and the items refer to it by
@@ -39,6 +39,22 @@ package final class CallDeviceMenu: NSObject {
             none.isEnabled = false
             menu.addItem(none)
         }
+        return menu
+    }
+
+    /// The microphone's menu, which its chevron opens (Slack's microphone split, `huddles/013`): its heading and the one
+    /// entry, the system default checked. Audio input follows the Mac's default (`CallDeviceChoice`), so the entry is the
+    /// choice in force and offers no other.
+    package func makeMicrophoneMenu() -> NSMenu {
+        let menu = NSMenu(title: CallStrings.chooseMicrophone)
+        menu.autoenablesItems = false
+        let heading = NSMenuItem(title: CallStrings.microphoneSection, action: nil, keyEquivalent: "")
+        heading.isEnabled = false
+        menu.addItem(heading)
+        let entry = NSMenuItem(title: CallStrings.defaultMicrophone, action: nil, keyEquivalent: "")
+        entry.state = .on
+        entry.isEnabled = false
+        menu.addItem(entry)
         return menu
     }
 

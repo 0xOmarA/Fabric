@@ -164,6 +164,9 @@ nonisolated package enum TimelineRowLines {
                 time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
             return drawing
         case .compact:
+            if case .call(let call) = item.content, TimelineRowMetrics.isCallStart(call) {
+                return callRow(of: item, width: width, textWidth: textWidth, height: height, context: context)
+            }
             return systemRow(of: item, textWidth: textWidth, height: height, context: context)
         case .intro:
             return introRow(textWidth: textWidth, context: context)
@@ -513,8 +516,11 @@ nonisolated package enum TimelineRowLines {
             }
             return drawing
         }
-        if let symbol = systemSymbol(of: item.content) {
-            let column = NSRect(x: TimelineRowMetrics.leadingInset, y: 0, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.compactHeight)
+        let column = NSRect(x: TimelineRowMetrics.leadingInset, y: 0, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.compactHeight)
+        if case .call = item.content {
+            // A call's later events take Slack's outlined headphones, as every call surface does.
+            drawing.marks.append(RowMark(frame: column, shape: .slackGlyph(.headphones, width: 15, colour: .metaText)))
+        } else if let symbol = systemSymbol(of: item.content) {
             drawing.marks.append(RowMark(frame: column, shape: .symbol(symbol, size: 15, weight: .regular, colour: .metaText)))
         }
         let font = RowLineStyle.summary.font
@@ -529,6 +535,61 @@ nonisolated package enum TimelineRowLines {
         }
         return drawing
     }
+
+    /// A call's start drawn as Slack draws a huddle in the conversation (`huddles/038`, `huddles/039`, `huddles/055`): a
+    /// message row whose avatar is a 36 pt tile of radius 8 holding Slack's outlined headphones (20 pt), the sentence in
+    /// the sender's Bold on the name row and the time after it. While the call rings, connects or runs (`liveCall`) the
+    /// tile is `callRowTile` green with white headphones, the LIVE badge (11 pt Bold white on `callLiveBadge`, radius 4)
+    /// follows the sentence, and the whole row takes Slack's mint (`callRowLive`); afterwards the tile is `tileFill`
+    /// with the headphones in `metaText`, as Slack's "A huddle happened".
+    private static func callRow(of item: TimelineItem, width: CGFloat, textWidth: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
+        var drawing = RowDrawing()
+        let live = context.liveCall == item.id
+        if live {
+            drawing.marks.append(RowMark(frame: NSRect(x: 0, y: 0, width: width, height: height), shape: .rounded(radius: 0, fill: .callRowLive, edge: nil)))
+        }
+        let side = TimelineRowMetrics.avatarSide
+        let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: side, height: side)
+        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: live ? .callRowTile : .tileFill, edge: nil)))
+        drawing.marks.append(RowMark(frame: tile, shape: .slackGlyph(.headphones, width: 20, colour: live ? .onPrimary : .metaText)))
+        let leading = TimelineRowMetrics.textLeading
+        let sentence = TimelineText.summary(of: item.content, context: context)
+        let time = TimelineRowHeader.header(of: item.content)?.time ?? ""
+        let nameFont = RowLineStyle.sender.font
+        let timeFont = RowLineStyle.secondary.font
+        let badgeFont = RowLineStyle.liveBadge.font
+        let badgeWord = live ? L10n.timelineCallLive() : ""
+        let badgeWidth = live ? ceil(measure(badgeWord, font: badgeFont)) + 2 * liveBadgePadding : 0
+        let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
+        let reserved = timeWidth + nameToTime + (live ? badgeWidth + nameToTime : 0)
+        let sentenceWidth = min(ceil(measure(sentence, font: nameFont)) + 1, max(textWidth - reserved, 0))
+        let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
+        drawing.lines.append(
+            RowLine(text: sentence, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: sentenceWidth, height: nameHeight), style: .sender))
+        var x = leading + sentenceWidth + nameToTime
+        if live {
+            let badge = NSRect(x: x, y: (nameBaseline - liveBadgeHeight + 3.5).rounded(), width: badgeWidth, height: liveBadgeHeight)
+            drawing.marks.append(RowMark(frame: badge, shape: .rounded(radius: 4, fill: .callLiveBadge, edge: nil)))
+            let badgeHeight = ceil(badgeFont.ascender - badgeFont.descender) + 1
+            drawing.lines.append(
+                RowLine(
+                    text: badgeWord, frame: NSRect(x: badge.minX, y: (badge.midY - badgeHeight / 2).rounded(), width: badge.width, height: badgeHeight),
+                    style: .liveBadge, alignment: .center))
+            x = badge.maxX + nameToTime
+        }
+        if !time.isEmpty {
+            drawing.lines.append(
+                RowLine(
+                    text: time, frame: NSRect(x: x, y: top(of: timeFont, onBaseline: nameBaseline), width: timeWidth, height: ceil(timeFont.ascender - timeFont.descender) + 1),
+                    style: .secondary))
+        }
+        return drawing
+    }
+
+    /// The LIVE badge's height (`huddles/038`: 17.5 pt).
+    static let liveBadgeHeight: CGFloat = 17
+    /// The LIVE badge's padding each side of its word.
+    static let liveBadgePadding: CGFloat = 5
 
     /// The time a system row shows after its sentence: a folded run's first change's, any other row's own.
     private static func systemTime(of item: TimelineItem) -> String {
@@ -580,7 +641,6 @@ nonisolated package enum TimelineRowLines {
             case .profile?: .pencil
             case .other?, nil: .person2
             }
-        case .call: .phone
         case .verificationRequest: .personBadgeShieldCheckmark
         case .boundary: nil
         default: nil

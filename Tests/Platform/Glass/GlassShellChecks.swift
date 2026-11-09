@@ -4,7 +4,7 @@ import Testing
 
 extension PlatformChecks {
     /// `GlassScreenCheck` on W14.16's probe shell (DESIGN.md 2.9.11, 4.2), with the on-screen probes R2, R15 and R17,
-    /// the production toolbar's band checks B1 to B5 (3.3.2), and the broken runs of the probes measured on screen: the shell shown on the real screen, captured by
+    /// the production toolbar's band checks B1 to B4 (3.3.2), and the broken runs of the probes measured on screen: the shell shown on the real screen, captured by
     /// `FabricTestDriver` with ScreenCaptureKit, the display settings switched by the driver in System Settings
     /// (journaled and restored), and each item and probe written with its numbers to the run's
     /// `glass/<check>/verdicts.json` and `glass/<check>/probes.json`. 2.9.12's rule reads items 2, 3 and 8 for
@@ -91,8 +91,8 @@ extension PlatformChecks {
         /// fills the compact toolbar and places Show Sidebar, the arrows and the search field where its rules say at
         /// window widths of 760, 1100, 1440 and 1680 pt; B2 the borderless band gets no platter, the field showing
         /// between and around its controls; B3 a drag on its empty part moves the window and B4 a double click there
-        /// acts as the title bar's (the person's Double-click a window's title bar setting); B5 the in-call item sits at
-        /// the toolbar's trailing end, after the band, with the system's margin.
+        /// acts as the title bar's (the person's Double-click a window's title bar setting). The toolbar holds nothing for
+        /// a call, as Slack's title bar holds nothing for a huddle.
         @Test func toolbarGeometryMatchesSpec() async throws {
             // Arrange
             var run = try await GlassRun.open("toolbar-band")
@@ -102,7 +102,7 @@ extension PlatformChecks {
             let restored = try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [], probes: ["B1", "B2", "B3", "B4", "B5"])
+            run.expect(failure: failure, restored: restored, items: [], probes: ["B1", "B2", "B3", "B4"])
             let failing = run.answers.filter { !$0.passes }
             #expect(failing.isEmpty, "\(failing.map { "\($0.probe) \($0.detail)" })")
         }
@@ -152,7 +152,6 @@ extension PlatformChecks {
 
         /// The broken run of B1 to B4: with the band item held to 500 pt B1 fails, with a fill behind the band (a
         /// platter's stand-in) B2, and with a view over the band's empty part that keeps the mouse to itself B3 and B4.
-        /// B5 measures the system's margin and has no broken form.
         @Test func toolbarBandChecksFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-toolbar-band")
@@ -340,8 +339,7 @@ struct GlassRun {
         answers.append(ProbeAnswer.rowSizes(sizes))
     }
 
-    /// B1 to B5 on the production toolbar in light (DESIGN.md 3.3.2); a broken run first breaks the band three ways and
-    /// leaves B5 out.
+    /// B1 to B4 on the production toolbar in light (DESIGN.md 3.3.2); a broken run first breaks the band three ways.
     mutating func measureBand(broken: Bool) async throws(PlatformCheckError) {
         _ = try await shell.perform("appearance", argument: "light")
         if broken {
@@ -363,12 +361,6 @@ struct GlassRun {
         answers.append(BandMeasure.platter(shot, rest))
         answers.append(try await gesture(.drag, on: rest))
         answers.append(try await gesture(.doubleClick, on: rest))
-        if !broken {
-            let calling = try await shell.perform("inCall", argument: "on")
-            _ = try await GlassCapture.take(calling, by: driver, into: folder, named: "toolbar-in-call")
-            answers.append(BandMeasure.inCallMargin(calling))
-            _ = try await shell.perform("inCall", argument: "off")
-        }
     }
 
     /// B3 (`drag`) or B4 (`doubleClick`): the gesture on the band's empty part, halfway from the search field's end to
@@ -906,17 +898,5 @@ enum BandMeasure {
         return ProbeAnswer(
             probe: "B4", passes: holds,
             detail: "double click at \(point) with the setting \(action): frame \(before) became \(frame.map { "\($0)" } ?? "unknown"), zoomed \(after.values["zoomed"] ?? "?"), miniaturized \(after.values["miniaturized"] ?? "?")")
-    }
-
-    /// B5: during a call the in-call item follows the band, clear of it, and ends 4 to 20 pt from the window's trailing
-    /// edge, the compact toolbar's own margin.
-    static func inCallMargin(_ facts: ShellFacts) -> ProbeAnswer {
-        guard let item = facts.frame("inCall"), let band = facts.frame("band"), let width = Double(facts.values["width"] ?? "") else {
-            return ProbeAnswer(probe: "B5", passes: false, detail: "no in-call item in the toolbar: \(facts.values["toolbarItems"] ?? "")")
-        }
-        let margin = width - item.maxX
-        return ProbeAnswer(
-            probe: "B5", passes: band.maxX <= item.minX && (4...20).contains(margin),
-            detail: "in-call item \(item.minX)...\(item.maxX), band ends \(band.maxX), trailing margin \(margin) pt")
     }
 }
