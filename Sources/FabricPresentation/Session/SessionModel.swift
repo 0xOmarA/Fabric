@@ -66,6 +66,16 @@ package final class SessionModel: Observable {
         }
     }
 
+    /// Stops following the account's credentials, the process's signals and the restrictions (the account left).
+    package func stop() {
+        tasks.cancelAll()
+    }
+
+    /// The listeners still running (tests check it returns to zero once stopped).
+    package var runningTasks: Int {
+        tasks.count
+    }
+
     /// The session state as last read.
     package var state: SessionModelState {
         registrar.access(self, keyPath: \.state)

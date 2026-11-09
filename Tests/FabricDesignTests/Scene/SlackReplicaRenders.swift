@@ -166,7 +166,8 @@ struct ReplicaCapture {
     let pixels: (width: Double, height: Double)
     /// The capture's rail and sidebar together, in its pixels.
     let sidebarPixels: Double
-    /// Words the render must show: the conversation's messages and the sidebar's rooms.
+    /// Words the render must show: the conversation's messages, the sidebar's rooms and the day divider Slack shows, which
+    /// the scene's clock (the corpus's days, never the Mac's date) names.
     let words: [String]
 
     /// Fabric's window for the capture: its pixel size times Fabric's sidebar width over the capture's.
@@ -181,7 +182,7 @@ struct ReplicaCapture {
         words: [
             "The awareness campaign slide deck looks solid. Great design, Zoe!", "Thanks! The Simply Studios brand kit made it easy.",
             "Let's run through the deck today.", "Sounds good! I'm free this afternoon.", "Thanks for the run through earlier, feeling solid!",
-            "general", "newsletter", "proj-beta-corp-launch", "team-check-in", "wins", "Matt Brewer", "Shruti Vasa",
+            "general", "newsletter", "proj-beta-corp-launch", "team-check-in", "wins", "Matt Brewer", "Shruti Vasa", "Yesterday",
         ])
 
     /// The owner's dark capture (sidebar edge at 322 of 1126 pixels).
@@ -194,7 +195,7 @@ struct ReplicaCapture {
         state: "gallery-channel-thread", reference: "gallery-2026-11/01-desktop-app/slack-product-channel-thread.jpg", pixels: (1024, 640),
         sidebarPixels: 287,
         words: [
-            "A quick social thread for the ScreenRove sample workspace.", "all-screenrove-research", "new-channel", "social",
+            "A quick social thread for the ScreenRove sample workspace.", "all-screenrove-research", "new-channel", "social", "Today",
         ])
 }
 

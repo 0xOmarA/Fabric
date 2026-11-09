@@ -83,6 +83,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private weak var window: NSWindow?
     /// Follows the window's first responder.
     private var responderObservation: NSKeyValueObservation?
+    /// Follows the field's appearance, which the scope's words and padlock are coloured in.
+    private var appearanceObservation: NSKeyValueObservation?
     /// The newest text's matches.
     private var matches: (text: String, value: [SearchConversation]) = ("", [])
     /// The recents' conversations, once read.
@@ -99,6 +101,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private var hadText = false
     /// The off-main reads.
     private let tasks: ModelTasks
+    /// Counts `forgetAccount()`: a read started before the latest one hands back nothing.
+    private var generation: UInt64 = 0
 
     /// A controller of `field`.
     package init(field: NSSearchField, census: ResourceCensus = .standalone()) {
@@ -111,13 +115,18 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         field.target = self
         field.action = #selector(fieldAction(_:))
         scopeLabel.font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
-        scopeLabel.textColor = FabricColor.color(.glassSecondary)
         scopeLabel.alignment = .right
         scopeLabel.isHidden = true
         scopeLabel.setAccessibilityElement(false)
         field.addSubview(scopeLabel)
         suggestions.clicked = { [weak self] index in
             self?.act(on: index)
+        }
+        appearanceObservation = field.observe(\.effectiveAppearance) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.applyPlaceholder()
+                self?.applyScopeLabel()
+            }
         }
         suggestions.showMore = { [weak self] in
             self?.showMorePhotos()
@@ -168,16 +177,38 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         firstResponderChanged(window?.firstResponder, from: previous)
     }
 
-    /// Forgets the account's answers: another account's search starts with none.
+    /// Forgets the account: its answers, what it read of it (recents, recent photos, thumbnails, matches) and where it
+    /// reads them from (the describer, the recents, Recent Photos, the files), its reads still on their way (cancelled,
+    /// and their answers dropped), the actions that act for it, and the placeholder naming it. Until another account's
+    /// search is configured the field reads and offers nothing, and another account's search starts with none of it.
     package func forgetAccount() {
+        tasks.cancelAll()
+        generation &+= 1
+        describer = nil
+        recents = { [] }
+        canMessage = { _ in false }
+        directConversationExists = nil
+        recentPhotos = nil
+        files = nil
+        onSubmit = { _, _ in }
+        onOpenConversation = { _ in }
+        onOpenAddress = { _ in }
+        onMessage = { _ in }
+        onOpenPhotos = { _, _ in }
         directAnswers = [:]
         directAsked = []
         returnResponder = nil
+        matches = ("", [])
         recentConversations = []
         recentPhotoList = []
         photosExpanded = false
         pictures = [:]
         picturesAsked = []
+        serverName = ""
+        basePlaceholder = ""
+        applyPlaceholder()
+        applyScopeLabel()
+        hidePanel()
     }
 
     /// Show More: Recent Photos grows in place to four rows.
@@ -242,9 +273,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return answer
         }
         if directAsked.insert(user).inserted {
+            let asked = generation
             tasks.spawn { [weak self] in
                 let exists = await directConversationExists(user)
-                self?.directAnswered(exists, for: user)
+                guard let self, self.generation == asked else {
+                    return
+                }
+                self.directAnswered(exists, for: user)
             }
         }
         return false
@@ -418,9 +453,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return
         }
         matchRequests.append(text)
+        let asked = generation
         tasks.spawn { [weak self] in
             let found = await describer.conversations(matching: text)
-            self?.matched(found, for: text)
+            guard let self, self.generation == asked else {
+                return
+            }
+            self.matched(found, for: text)
         }
     }
 
@@ -459,18 +498,25 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Reads the recents' conversations and the recent photos of the conversations opened last.
     private func readRecents() {
         let opened = recents()
+        let asked = generation
         if let describer {
             let rooms = Array(opened.prefix(SearchSuggestionRules.recentLimit))
             tasks.spawn { [weak self] in
                 let found = await describer.conversations(of: rooms)
-                self?.recentsRead(found.filter { $0.membership != .other })
+                guard let self, self.generation == asked else {
+                    return
+                }
+                self.recentsRead(found.filter { $0.membership != .other })
             }
         }
         if let recentPhotos {
             let rooms = Array(opened.prefix(Self.photoRooms))
             tasks.spawn { [weak self] in
                 let photos = await recentPhotos.photos(in: rooms, limit: SearchSuggestionRules.photoLimit)
-                self?.photosRead(photos)
+                guard let self, self.generation == asked else {
+                    return
+                }
+                self.photosRead(photos)
             }
         }
     }
@@ -494,11 +540,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         picturesAsked.insert(photo.event)
         let event = photo.event
+        let asked = generation
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
             for await state in subscription.states {
                 if case .ready(.still(let decoded)) = state {
-                    self?.pictureDecoded(decoded.image, for: event)
+                    if let self, self.generation == asked {
+                        self.pictureDecoded(decoded.image, for: event)
+                    }
                     break
                 }
                 if case .failed = state {
@@ -560,14 +609,20 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         let text = L10n.searchScopedPlaceholder(conversation: UserText(scopeName.text))
         if scopeName.isPrivate {
-            // A private room's padlock leads its name, as in the composer's placeholder.
+            // A private room's padlock leads its name, as in the composer's placeholder, in the words' own ink.
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.placeholder),
+                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: ink(.placeholder),
             ]
             field.placeholderAttributedString = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
         } else {
             field.placeholderString = text
         }
+    }
+
+    /// `role` resolved in the field's appearance: one fixed colour for the words and the padlock among them, so the
+    /// toolbar's vibrant drawing of a system colour, which the padlock's picture does not get, never sets them apart.
+    private func ink(_ role: ColourRole) -> NSColor {
+        FabricColor.resolved(role, in: DesignAppearance(field.effectiveAppearance)).color
     }
 
     /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
@@ -578,11 +633,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         guard !text.isEmpty else {
             return
         }
+        scopeLabel.textColor = ink(.glassSecondary)
         if let scopeName {
             let text = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
             if scopeName.isPrivate {
                 let attributes: [NSAttributedString.Key: Any] = [
-                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.glassSecondary),
+                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: ink(.glassSecondary),
                 ]
                 scopeLabel.attributedStringValue = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
             } else {

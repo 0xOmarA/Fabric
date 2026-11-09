@@ -188,6 +188,10 @@ nonisolated package enum FormsCopy {
     package static let banned = "You're banned from this conversation"
     /// A pending request's button (3.16.2).
     package static let cancelRequest = "Cancel Request"
+    /// A row whose earlier request to join was refused (3.16.2, [C60]).
+    package static let requestNotAccepted = "Your request to join wasn't accepted"
+    /// A refused request's button, which asks again (3.16.2, [C60]).
+    package static let askAgain = "Ask Again"
     /// A guest caption's button (3.16.2).
     package static let createAccount = "Create Account…"
     /// The needs-an-invitation caption.

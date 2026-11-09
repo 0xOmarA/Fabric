@@ -240,7 +240,7 @@ final class RuntimeUnit: Sendable {
         await writer.release()
         let homeserver = try HomeserverURL(validating: "https://silent.invalid")
         let row = try await registry.create(
-            NewRegistration(key: account, userId: user, deviceId: device, homeserver: homeserver, access: access, replaces: .original))
+            NewRegistration(key: account, userId: user, deviceId: device, homeserver: homeserver, access: access, replaces: .original, signIn: access == .guest ? .withoutPassword : .password))
         guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
         else {

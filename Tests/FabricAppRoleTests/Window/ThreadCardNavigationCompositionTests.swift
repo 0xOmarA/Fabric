@@ -204,8 +204,9 @@ struct ThreadCardNavigationCompositionTests {
     }
 
     /// Show Original in a card whose thread holds more replies than a window holds, for the oldest reply: the card reads
-    /// the thread's newest rows only, so once its window is full it stops looking and the window says so, once.
-    @Test func originalAboveTheCardsFullWindowIsReported() async throws {
+    /// the thread's newest rows first, then moves its window back through the thread's stored order until it holds the
+    /// reply, and selects it; the window never says it could not be found.
+    @Test func originalAboveTheCardsNewestRowsIsSelected() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: TimelineRows.maximum.value + 20)
         let window = open.window
@@ -216,15 +217,66 @@ struct ThreadCardNavigationCompositionTests {
         // Act
         await open.scene.settled { card.showOriginal(Self.reply) }
         await open.scene.settle { card.pendingOriginal == nil }
-        let pending = card.pendingOriginal
-        let held = card.model?.rows.contains { $0.id == .item(.event(Self.reply)) } == true
+        let selected = card.displayed.indices.contains(card.table.selectedRow) ? card.displayed[card.table.selectedRow].id : nil
         let told = open.scene.prompts.informations
         await open.close()
 
         // Assert
-        #expect(!held)
+        #expect(selected == .item(.event(Self.reply)))
+        #expect(told.isEmpty)
+    }
+
+    /// Show Original in a card whose history fill above its rows fails (the server refuses `/relations`): the card asks
+    /// once more for the user's Show Original, and when that fails too the window says the thread could not be loaded,
+    /// not that the message could not be found, and stops looking.
+    @Test func originalAboveAFailingHistoryFillIsReportedAsNotLoaded() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        let room = open.rooms[0]
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(Self.root.rawValue)", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        await open.waitUntilOwned()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let card = open.window.threadCard.timeline
+
+        // Act
+        await open.scene.settled { card.showOriginal(try! EventId("$elsewhere:fabric.test")) }
+        await open.scene.settle { card.pendingOriginal == nil }
+        let pending = card.pendingOriginal
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
         #expect(pending == nil)
-        #expect(told == [AppCopy.originalUnreachable])
+        #expect(told == [AppCopy.originalNotLoaded])
+    }
+
+    /// A notification of a reply in a thread the store holds no order for, whose first open the server refuses: the card
+    /// shows nothing stored, and the window says the thread could not be loaded, never that the message is not in it.
+    @Test func notificationOfAThreadThatFailsToOpenSaysItCouldNotLoad() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let root = SceneMessage.text(Self.root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)
+        let open = try await OpenWindow.launch(rooms: 2, extra: [root]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{}}"#, in: account.key)
+        }
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(Self.root.rawValue)", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        await open.waitUntilOwned()
+        await open.openRoom(open.rooms[1])
+        let window = open.window
+        let card = window.threadCard.timeline
+
+        // Act
+        await open.scene.settled { window.navigate(to: .event(open.account.key, room, Self.reply, .thread(root: Self.root))) }
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let pending = card.pendingOriginal
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(pending == nil)
+        #expect(told == [AppCopy.originalNotLoaded])
     }
 
     /// The server's `/relations` answer for a thread the store holds no order for: its one reply, and nothing older.

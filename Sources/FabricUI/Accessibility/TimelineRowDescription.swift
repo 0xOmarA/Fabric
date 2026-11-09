@@ -153,6 +153,9 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// The row of the call under way in the conversation, which draws Slack's live call row (its mint tint and the LIVE
     /// badge, `huddles/038`); nil while no call of the account rings, connects or runs here.
     package let liveCall: TimelineRowID?
+    /// The presence of a one-to-one conversation's person, which the intro marks after their name (C29); nil while
+    /// they are offline, their presence is unknown or the conversation is not one-to-one.
+    package let introPresence: PresenceMark?
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -160,10 +163,12 @@ nonisolated package struct TimelineRowContext: Equatable {
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
         locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main,
-        today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil
+        today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
+        introPresence: PresenceMark? = nil
     ) {
         self.intro = intro
         self.liveCall = liveCall
+        self.introPresence = introPresence
         self.capabilities = capabilities
         self.room = room
         self.thread = thread
@@ -190,6 +195,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
         guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
             lhs.liveCall == rhs.liveCall,
+            lhs.introPresence == rhs.introPresence,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {

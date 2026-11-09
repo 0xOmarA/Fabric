@@ -29,22 +29,34 @@ extension TimelineRowView {
         if interactive, let header, case .root(let replies, _) = header.thread {
             repliesBar.isHidden = false
             let inItsCard = configuration.context.thread == .thread(root: header.event)
-            repliesBar.show(replies: replies, summary: header.replies, style: inItsCard ? .divider : .bar, today: configuration.context.today)
+            repliesBar.show(
+                replies: replies, summary: header.replies, style: inItsCard ? .divider : .bar, today: configuration.context.today, photos: configuration.photos)
         } else {
             repliesBar.isHidden = true
         }
     }
 
-    /// Frames the interaction views: the context after the name row's time (`nameRowEnd`, where the row's name and time
-    /// end), the quote under the name row, the pills and the replies bar under the body (`bodyBottom`), all in the text
-    /// column.
-    func layoutInteractions(nameTop: CGFloat, nameRowEnd: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, configuration: TimelineRowConfiguration) {
+    /// The width the reply context takes after the name row's time (`nameRowEnd`): what it needs, up to the text column's
+    /// end less `badgeRoom` and `contextToBadge`, which the badge slot after it takes.
+    func replyContextWidth(after nameRowEnd: CGFloat, textWidth: CGFloat, badgeRoom: CGFloat) -> CGFloat {
+        guard !replyContext.isHidden else {
+            return 0
+        }
+        let x = nameRowEnd + FabricMetric[.timeToContext]
+        let reserved = badgeRoom > 0 ? FabricMetric[.contextToBadge] + badgeRoom : 0
+        return min(replyContext.fittingWidth, max(TimelineRowMetrics.textLeading + textWidth - x - reserved, 0))
+    }
+
+    /// Frames the interaction views: the context `contextWidth` wide after the name row's time (`nameRowEnd`, where the
+    /// row's name and time end), the quote under the name row, the pills and the replies bar under the body
+    /// (`bodyBottom`), all in the text column.
+    func layoutInteractions(
+        nameTop: CGFloat, nameRowEnd: CGFloat, contextWidth: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, configuration: TimelineRowConfiguration
+    ) {
         let item = configuration.item
         let inset = TimelineRowMetrics.textLeading
         if !replyContext.isHidden {
-            let x = nameRowEnd + FabricMetric[.timeToContext]
-            let available = max(inset + textWidth - x, 0)
-            replyContext.frame = CGRect(x: x, y: nameTop, width: min(replyContext.fittingWidth, available), height: TimelineRowMetrics.headerHeight)
+            replyContext.frame = CGRect(x: nameRowEnd + FabricMetric[.timeToContext], y: nameTop, width: contextWidth, height: TimelineRowMetrics.headerHeight)
         }
         if !replyQuote.isHidden {
             replyQuote.frame = CGRect(

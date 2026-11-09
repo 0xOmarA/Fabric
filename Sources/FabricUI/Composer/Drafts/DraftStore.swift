@@ -7,24 +7,30 @@ package import Foundation
 /// actor, so saving a draft never touches the keystroke path.
 ///
 /// A draft is the composer's document as HTML (Fabric's subset round-trips losslessly, pills as matrix.to links),
-/// sealed with the account's sealing key because it is user text, keyed by account, room and thread. A draft larger
-/// than 256 KiB is not saved (the previous one stays), and saving an empty document deletes the draft. A sealing key
-/// that is not available makes a save fail with nothing written and a read fail rather than report no draft (C29).
+/// sealed with its own account's sealing key because it is user text (`DraftSealingKeys`), whichever account the
+/// window shows when the save runs, keyed by account, room and thread. A draft larger than 256 KiB is not saved (the
+/// previous one stays), and saving an empty document deletes the draft. A sealing key that is not available makes a
+/// save fail with nothing written and a read fail rather than report no draft (C29).
 ///
 /// ```swift
 /// try await drafts.save(document, for: DraftKey(account: key, room: room, thread: .main))
 /// if case .saved(let document) = try await drafts.draft(for: draftKey) { composer.setDocument(document) }
 /// ```
 package actor DraftStore: DraftStoring {
-    /// `ui.sqlite`, opened by the composition root with every module of the file.
+    /// `ui.sqlite`, opened by the composition root with every module of the file, its rows sealed with their own keys
+    /// (`DatabaseSealing.perRowKeys`).
     let database: SharedDatabase
+    /// The sealing key of each draft's account.
+    let keys: DraftSealingKeys
 
-    /// A store over the open `ui.sqlite`, whose sealing provider is the account's.
-    package init(database: SharedDatabase) {
+    /// A store over the open `ui.sqlite` whose drafts are sealed with `keys`, each with its own account's key.
+    package init(database: SharedDatabase, keys: DraftSealingKeys) {
         self.database = database
+        self.keys = keys
     }
 
-    /// Opens `url` with only the drafts module (the composer's tests; the app opens `ui.sqlite` with all its modules).
+    /// Opens `url` with only the drafts module, every account's drafts sealed with `sealing` (the composer's tests; the
+    /// app opens `ui.sqlite` with all its modules).
     package static func open(_ url: URL, sealing: any SealingKeyProvider) async throws(StoreFailure) -> DraftStore {
         let modules: SchemaModuleSet
         do {
@@ -32,8 +38,8 @@ package actor DraftStore: DraftStoring {
         } catch {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "draft module set: \(error)"))
         }
-        let opening = try await SharedDatabase.open(url, kind: .uiState, modules: modules, profile: .app, sealing: .provider(sealing))
-        return DraftStore(database: opening.database)
+        let opening = try await SharedDatabase.open(url, kind: .uiState, modules: modules, profile: .app, sealing: .perRowKeys)
+        return DraftStore(database: opening.database, keys: DraftSealingKeys { _ in sealing })
     }
 
     /// Saves `document` as the draft of `key`; an empty document deletes it.
@@ -51,9 +57,10 @@ package actor DraftStore: DraftStoring {
             throw .tooLarge(bytes: html.count)
         }
         let row = key.row
+        let sealing = keys.key(for: key.account)
         do {
             try await database.write { txn throws(StoreFailure) in
-                let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey)
+                let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
                 try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
             }
         } catch {
@@ -64,11 +71,12 @@ package actor DraftStore: DraftStoring {
     /// The draft of `key`.
     package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
         let row = key.row
+        let sealing = keys.key(for: key.account)
         let html: [UInt8]? = try await database.read { txn throws(StoreFailure) in
             guard let stored = try txn.query(DraftQuery.document, DraftBindings(key: row, document: .none)).first else {
                 return nil
             }
-            return try txn.unseal(stored.document, column: DraftModule.documentColumn, rowKey: row.sealingKey)
+            return try txn.unseal(stored.document, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
         }
         guard let html else {
             return .none
@@ -93,6 +101,28 @@ nonisolated package protocol DraftStoring: Sendable {
     func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead
     /// Deletes the draft of `key`.
     func delete(_ key: DraftKey) async throws(StoreFailure)
+}
+
+/// The sealing key of each account's drafts (ES 1.8.14): a draft is sealed and opened with the key of the account it
+/// belongs to (`DraftKey.account`), never with the key of whichever account the window shows, so a save that runs after
+/// the window moved to another account still seals with its own account's key.
+///
+/// ```swift
+/// let keys = DraftSealingKeys { account in custodian.sealingKey(for: account) }
+/// ```
+nonisolated package struct DraftSealingKeys: Sendable {
+    /// The key of an account.
+    private let provider: @Sendable (AccountKey) -> any SealingKeyProvider
+
+    /// The keys `provider` gives for each account.
+    package init(_ provider: @escaping @Sendable (AccountKey) -> any SealingKeyProvider) {
+        self.provider = provider
+    }
+
+    /// The sealing key of `account`'s drafts.
+    package func key(for account: AccountKey) -> any SealingKeyProvider {
+        provider(account)
+    }
 }
 
 /// Which draft: an account's room and thread.

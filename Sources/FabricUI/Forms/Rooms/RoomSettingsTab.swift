@@ -52,11 +52,13 @@ package final class SettingsCardView: FormSurfaceView {
         }
         FormKit.fillWidth(stack)
         addSubview(stack)
+        // The card's edge sits outside its rows, as Slack's (`channel-header/043`): a label row keeps its 76 pt between
+        // the edge's 1 pt above and below.
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: DetailsMetrics.cardLine),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -DetailsMetrics.cardLine),
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -696,8 +698,7 @@ package final class SettingsEditSheet: FormSheetController {
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(name: text)) }
             box = field
             first = field.field
-            let column = FormKit.column([FormKit.label(FormsCopy.nameLabel, font: FormKit.fieldLabelFont, ink: .bodyText), field], spacing: 8)
-            FormKit.fillWidth(column)
+            let column = FormKit.labelled(FormsCopy.nameLabel, field)
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
             title = "Edit Topic"
@@ -706,8 +707,7 @@ package final class SettingsEditSheet: FormSheetController {
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
             box = field
             first = field.field
-            let column = FormKit.column([FormKit.label(FormsCopy.topicLabel, font: FormKit.fieldLabelFont, ink: .bodyText), field], spacing: 8)
-            FormKit.fillWidth(column)
+            let column = FormKit.labelled(FormsCopy.topicLabel, field)
             body = [column]
         case .joinRule:
             title = "Who Can Join"

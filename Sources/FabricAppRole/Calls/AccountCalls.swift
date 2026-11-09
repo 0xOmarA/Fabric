@@ -92,6 +92,9 @@ package final class AccountCalls {
     private var peers: [RoomId: UserId] = [:]
     /// The number of the latest reading of each room's facts, so an older reading that returns late is dropped.
     private var readings: [RoomId: Int] = [:]
+    /// Whether the account left (`closeSurfaces()`): from then on no call is placed, so nothing is captured or sent with
+    /// no call window to show or end it.
+    package private(set) var isClosed = false
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
@@ -196,8 +199,12 @@ package final class AccountCalls {
 
     /// Room › Start Voice Call and Start Video Call, and an ended window's Call Back: places a call to the room's other
     /// user under the placing fact (3.25.5's first row); nothing is sent while the account is not offered calls, the
-    /// room is not one to one, or its power levels refuse the user the invite.
+    /// room is not one to one, or its power levels refuse the user the invite, and nothing once the account left
+    /// (`accountLeft`, also when it left while the room was read).
     package func start(_ media: FabricVoIP.CallMedia, in room: RoomId) async -> CallStartOutcome {
+        guard !isClosed else {
+            return .accountLeft
+        }
         guard offersCalls else {
             return .needsFullAccount
         }
@@ -212,6 +219,9 @@ package final class AccountCalls {
             case .voice: CapturePlan(audio: .microphone, video: .none)
             case .video: CapturePlan(audio: .microphone, video: .camera(devices.camera))
             }
+        guard !isClosed else {
+            return .accountLeft
+        }
         do {
             let call = try await registry.startCall(in: room, target: .user(other), media: media, capture: plan)
             coordinator.reopen(room)
@@ -234,15 +244,23 @@ package final class AccountCalls {
     ///
     /// The call window opens as the coordinator takes the new session's snapshot (`CallSurfacePlan`), so nothing here
     /// reopens it: `reopen` only undoes the user's closing of a call's window, and a room the registry let a new call
-    /// start in has no call whose window could be closed.
+    /// start in has no call whose window could be closed. Once the account left nothing is placed or captured
+    /// (`accountLeft`), whenever the picker that chose `selection` closed.
     package func startScreenShare(_ selection: ScreenShareSelection, in room: RoomId) async -> CallStartOutcome {
+        guard !isClosed else {
+            return .accountLeft
+        }
         guard offersCalls else {
             return .needsFullAccount
         }
         guard await mayInvite(in: room) else {
             return .belowInviteLevel
         }
-        return await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
+        let peer = await peer(in: room)
+        guard !isClosed else {
+            return .accountLeft
+        }
+        return await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: peer, in: room)
     }
 
     /// The call window's Share My Screen (3.25.6): shows the system's picker, then shares what the user chose in the
@@ -274,7 +292,8 @@ package final class AccountCalls {
 
     /// Conversation › Share My Screen…, before any call (3.25.6, CR-W14-24): shows the system's picker, then places a
     /// call sharing what the user chose. Cancelling places nothing; ScreenCaptureKit's user-declined error is
-    /// `refusedAccess`, any other failure before the invite is sent `failed`, and neither places a call.
+    /// `refusedAccess`, any other failure before the invite is sent `failed`, and neither places a call. An account that
+    /// left while the picker was up places nothing and has nothing to say (`cancelled`).
     package func placeBySharing(in room: RoomId) async -> ShareChange {
         let selection: ScreenShareSelection
         switch await picker.pick() {
@@ -285,6 +304,7 @@ package final class AccountCalls {
         switch await startScreenShare(selection, in: room) {
         case .placed: return .done
         case .captureFailed(let failure): return Self.shareFailure(failure)
+        case .accountLeft: return .cancelled
         case .notOneToOne, .needsFullAccount, .belowInviteLevel, .refused: return .failed
         }
     }
@@ -352,8 +372,12 @@ package final class AccountCalls {
     /// process has not presented yet (it arrived before the app started) is read from the store first, while its call is
     /// still only invited. While the account is not offered calls (ES 1.4.7) no invite is read and Answer and Decline
     /// send nothing: the room is shown (the window navigated to it), with no call window; Open still brings forward a
-    /// window that is already open.
+    /// window that is already open. Once the account left nothing is answered, declined or opened, also when it left
+    /// while the invite was read.
     package func handle(_ action: CallAction, call: CallID, in room: RoomId) async {
+        guard !isClosed else {
+            return
+        }
         guard offersCalls else {
             switch action {
             case .open: coordinator.reopen(room)
@@ -364,12 +388,32 @@ package final class AccountCalls {
         if live[room] == nil, case .signal(let invite, let age, let joinRule) = await intake.invite(of: CallKey(room: room, call: call)) {
             await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
         }
+        guard !isClosed else {
+            return
+        }
         switch action {
         case .open: coordinator.reopen(room)
         case .answer:
             await actions.answer(in: room)
             coordinator.reopen(room)
         case .decline: await actions.decline(in: room)
+        }
+    }
+
+    /// The account left (signed out or removed, 3.19): its call window and ring mirror close now and never open again
+    /// (`CallSurfaceCoordinator.shutDown()`), and no call is placed from now on (`accountLeft`), so nothing is captured
+    /// without a window to show it; `hangUpAll()` then ends its calls.
+    package func closeSurfaces() {
+        isClosed = true
+        coordinator.shutDown()
+    }
+
+    /// Ends every call of the account that has not ended: a placed, answered or held call is hung up and an invite still
+    /// ringing is declined (`CallSessionRegistry.hangUp(in:)`), so no call of an account that left goes on.
+    package func hangUpAll() async {
+        let rooms = Set(await registry.sessions().filter { $0.phase.activity != .finished }.map(\.call.room))
+        for room in rooms.sorted(by: { $0.rawValue < $1.rawValue }) {
+            await registry.hangUp(in: room)
         }
     }
 
@@ -611,6 +655,8 @@ nonisolated package enum CallStartOutcome: Sendable, Equatable {
     /// The capture could not start, so nothing was sent: the picked screen is unknown (`noDevice(.screen)`), the user
     /// declined screen capture (`permissionDenied(.screen)`), or capture failed otherwise.
     case captureFailed(CallMediaFailure)
+    /// The account left (signed out or removed, its call surfaces closed for good): nothing was captured or sent.
+    case accountLeft
 }
 
 /// The name of a call phase in the suite report.

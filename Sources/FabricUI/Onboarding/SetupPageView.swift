@@ -69,8 +69,9 @@ package final class SetupPageView: NSView {
     }
     /// The display options' motion: under Reduce Motion a refused field does not shake.
     package var motion: MotionSetting = DisplayOptions.reading(NSWorkspace.shared).motion
-    /// Whether Keyboard Navigation (System Settings > Keyboard) is on, read when Tab moves: with it off, Tab stops only at
-    /// the page's text fields.
+    /// Whether Keyboard Navigation (System Settings > Keyboard) is on, read when Tab moves and when a click asks the region
+    /// pop-up or a checkbox for the focus: with it off, Tab stops only at the page's text fields and neither takes the
+    /// focus.
     package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
     /// The app icon step 1 shows.
     private let appIcon: NSImage?
@@ -162,7 +163,7 @@ package final class SetupPageView: NSView {
         } else if !page.isBusy, shown.isBusy || (page.refusedField != nil && page.notice != shown.notice) {
             returnsFocus = true
         }
-        if let refused = page.refusedField, Self.shakes(refused), page.notice != shown.notice {
+        if let refused = page.refusedField, page.refusalShakes, page.notice != shown.notice {
             shakesField = refused
         }
         if !page.isBusy, !returnsFocus {
@@ -248,9 +249,10 @@ package final class SetupPageView: NSView {
         return view
     }
 
-    /// The leading button for `button`: Slack's quiet text button, which Escape presses.
+    /// The leading button for `button`: Slack's quiet text button, which Escape presses, in Slack's 18 pt "Skip this
+    /// step" on an onboarding step.
     private func quietButton(_ button: SetupFooterButton) -> SetupQuietButton {
-        let view = SetupQuietButton(title: button.title)
+        let view = SetupQuietButton(title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont)
         view.isEnabled = button.isEnabled
         bind(view, to: button.action)
         return view
@@ -309,14 +311,6 @@ package final class SetupPageView: NSView {
             return
         }
         super.keyDown(with: event)
-    }
-
-    /// Whether a refusal under `field` shakes it: the password (3.22.13) and the texted or emailed code (3.22.12).
-    static func shakes(_ field: SetupFieldID) -> Bool {
-        switch field {
-        case .password, .code: true
-        case .server, .account, .signInCode, .guestName, .userName, .newPassword, .verifyPassword, .resetContact, .lastGroup: false
-        }
     }
 
     /// How the box of field `id` is drawn: refused while the page refuses it, focused while it is being edited.
@@ -398,6 +392,7 @@ package final class SetupPageView: NSView {
     /// The region select, its pop-up's menu and its target.
     private func makeRegionSelect() -> SetupSelectBox {
         let popUp = SetupRegionPopUp()
+        popUp.keyboardNavigation = { [weak self] in self?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled }
         for (code, name) in SetupRegions.all() {
             popUp.addItem(withTitle: name)
             popUp.lastItem?.representedObject = code

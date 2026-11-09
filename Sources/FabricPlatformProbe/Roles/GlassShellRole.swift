@@ -466,11 +466,11 @@ final class GlassShell: NSObject {
         let band = toolbar.band
         values["searchField"] = frameText(band.searchField)
         values["band"] = frameText(band)
-        values["band.sidebar"] = frameText(band.sidebarButton)
+        values["band.help"] = frameText(band.help)
         values["band.back"] = frameText(band.back)
         values["band.forward"] = frameText(band.forward)
         let leading = ToolbarBandView.searchLeading(contentLeading: band.contentLeading)
-        values["bandRules"] = [ToolbarBandView.sidebarLeading, ToolbarBandView.forwardBeforeSearch, ToolbarBandView.arrowPitch].map { String(Double($0)) }
+        values["bandRules"] = [ToolbarBandView.helpTrailing, ToolbarBandView.forwardBeforeSearch, ToolbarBandView.arrowPitch].map { String(Double($0)) }
             .joined(separator: ",")
         values["searchExpected"] = "\(Double(leading)),\(Double(ToolbarBandView.searchWidth(leading: leading, windowWidth: window.frame.width)))"
         values["screenFrame"] = Self.screenFrame(of: window).text

@@ -24,8 +24,13 @@ package final class QuitAlert: FormSheetController {
     package private(set) var suppression: QuitCheckbox?
     /// The one reason's sentence, nil with several reasons.
     package private(set) var sentence: NSTextField?
+    /// The note that the reasons are those of the accounts read last, shown only while the list of accounts cannot be
+    /// read.
+    package private(set) var accountsNote: NSTextField?
     /// The one reason's code, when there is one reason.
     private let single: String?
+    /// Whether the list of accounts could not be read, so the reasons are those of the accounts read last.
+    private let unreadable: Bool
     /// The dialog's window: what a sheet or an app-modal session shows, and what renders draw.
     package private(set) lazy var window: NSWindow = makeWindow()
     /// Ends the dialog once a button decided: by default it stops the app-modal session the dialog runs in when no main
@@ -43,6 +48,7 @@ package final class QuitAlert: FormSheetController {
     package init(model: QuitSheetModel) {
         self.model = model
         let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
+        unreadable = if case .asking(let content) = model.state { content.accountsUnreadable } else { false }
         single = reasons.count == 1 ? reasons[0].code : nil
         super.init()
         end = { [weak self] in self?.close() }
@@ -65,7 +71,7 @@ package final class QuitAlert: FormSheetController {
             sentence = words
             let box = QuitCheckbox(title: BannerCopy.dontAskAgain)
             suppression = box
-            body = [words, box]
+            body = [words] + unreadableNote(unreadable) + [box]
             if let fix = Self.fixTitle(of: reason.problem) {
                 let button = FormKit.dialogButton(fix, style: .outlined)
                 button.target = self
@@ -83,7 +89,7 @@ package final class QuitAlert: FormSheetController {
                 row.checkbox.onToggle = { [weak self] in self?.model.toggleDontAskAgain(code: reason.code) }
                 return row
             }
-            body = rows
+            body = unreadableNote(unreadable) + rows
         }
         let cancel = FormKit.dialogButton(BannerCopy.quitCancel, style: .outlined)
         cancel.target = self
@@ -100,6 +106,31 @@ package final class QuitAlert: FormSheetController {
 
     /// Keeps the rows' fix targets alive.
     private var targets: [ClosureButtonTarget] = []
+
+    /// The dialog's words before its reason rows and checkbox, as one string: the one reason's sentence, then, while
+    /// the list of accounts cannot be read, the sentence that says the reasons are those of the accounts read last.
+    package var informativeText: String {
+        let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
+        let sentences = reasons.count == 1 ? [Self.sentence(of: reasons[0])] : []
+        return Self.informative(sentences, unreadable: unreadable)
+    }
+
+    /// The informative text: `sentences`, then, while the list of accounts cannot be read, the sentence that says the
+    /// reasons are those of the accounts read last.
+    static func informative(_ sentences: [String], unreadable: Bool) -> String {
+        (sentences + (unreadable ? [BannerCopy.quitAccountsUnreadable] : [])).joined(separator: " ")
+    }
+
+    /// The note that the reasons are those of the accounts read last, while the list of accounts cannot be read; none
+    /// otherwise.
+    private func unreadableNote(_ unreadable: Bool) -> [NSView] {
+        guard unreadable else {
+            return []
+        }
+        let note = FormKit.label(BannerCopy.quitAccountsUnreadable, font: FormKit.bodyFont, ink: .bodyText, lines: 0)
+        accountsNote = note
+        return [note]
+    }
 
     /// The sentence of `reason`; with several accounts, the user IDs it concerns.
     static func sentence(of reason: QuitReason) -> String {

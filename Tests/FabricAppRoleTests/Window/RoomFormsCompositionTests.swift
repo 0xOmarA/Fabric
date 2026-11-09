@@ -262,6 +262,55 @@ struct RoomFormsCompositionTests {
         #expect(shown == open.rooms[0])
     }
 
+    /// A request to join that someone refused shows in File › Join Room's directory from the account's store (DESIGN.md
+    /// 3.16.2, [C60]): a room whose stored state holds the account's knock and then Alice's leave over it (its
+    /// `unsigned.prev_content` a `knock`) reads "Your request to join wasn't accepted" with Ask Again, while a room whose
+    /// knock the account withdrew itself offers Ask to Join as before. The store, the account's directory backend and the
+    /// page's rows are the production ones; only the server's list is scripted.
+    @Test func directoryRowOfARefusedRequestOffersAskAgain() async throws {
+        // Arrange
+        let refused = try RoomId("!refused:fabric.test")
+        let withdrawn = try RoomId("!withdrawn:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in [refused, withdrawn] {
+                try await scene.knock(on: room, in: account.key)
+            }
+            try await scene.leave(refused, sender: AppScene.alice, reason: nil, over: "knock", in: account.key)
+            try await scene.leave(withdrawn, sender: AppScene.me, reason: nil, over: "knock", in: account.key)
+        }
+        let chunk = [refused, withdrawn].map { room in
+            #"{"room_id":"\#(room.rawValue)","name":"\#(room.rawValue.dropFirst().prefix { $0 != ":" })","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"knock"}"#
+        }
+        let list = #"{"chunk":[\#(chunk.joined(separator: ","))]}"#
+        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: list)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/publicRooms", status: 200, body: list)
+        await open.waitUntilOwned()
+
+        // Act
+        await open.scene.settled { open.window.perform(.joinRoom) }
+        guard case .directory(let model) = open.window.form?.kind else {
+            Issue.record("the directory is not shown")
+            await open.close()
+            return
+        }
+        await open.scene.settle { model.state.rooms.count == 2 && model.state.activity == .idle && model.isSettled }
+        let page = try #require(open.window.form?.window.contentViewController as? DirectoryPageController)
+        let rooms = model.state.rooms.sorted { $0.id.rawValue < $1.id.rawValue }
+        let offers = rooms.map(model.offer(for:))
+        let captions = offers.map(DirectoryRowsText.caption)
+        let buttons = rooms.map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
+        let standing = model.state.standing
+        await open.close()
+
+        // Assert
+        #expect(rooms.map(\.id) == [refused, withdrawn])
+        #expect(standing[refused] == .requestRefused)
+        #expect(standing[withdrawn] == nil)
+        #expect(offers == [.requestNotAccepted, .askToJoin])
+        #expect(captions == ["Your request to join wasn't accepted", nil])
+        #expect(buttons == [[FormsCopy.askAgain], [FormsCopy.askToJoin]])
+    }
+
     /// File › New Group or Room opens the stepped sheet with the people search behind its People step and the account's
     /// server named (DESIGN.md 3.17.2): suggestions come from DC 14.6's search, not only typed Matrix IDs.
     @Test func newGroupSheetSuggestsPeopleFromTheAccountsSearch() async throws {

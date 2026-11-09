@@ -80,6 +80,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// The presence of the one-to-one conversation's person, which the intro marks after their name (C29); the window
+    /// sets it from the header's presence as each report arrives.
+    package var introPresence: PresenceMark? {
+        didSet {
+            if introPresence != oldValue, isViewLoaded {
+                requestFrame()
+            }
+        }
+    }
     /// The row the hover bar shows over, which survives a reload of the rows.
     var hoveredItem: TimelineRowID?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
@@ -167,9 +176,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
     /// looks for it again and asks for older rows until it shows or none are left.
     package private(set) var pendingOriginal: EventId?
-    /// Called when Show Original's event cannot be brought into view: the timeline reached its oldest row it can show
-    /// without it.
-    package var onOriginalUnreachable: (EventId) -> Void = { _ in }
+    /// Called when Show Original's event cannot be brought into view, and why: the timeline reached the oldest row it
+    /// can show without it, or the older rows could not be loaded (DESIGN 3.8.6 keeps the two apart).
+    package var onOriginalUnreachable: (EventId, OriginalUnreachable) -> Void = { _, _ in }
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for gaps inside the window, by gap.
@@ -178,6 +187,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = TimelineViewStatistics()
+    /// The Seen by section of the message menu open now, whose people take their pictures as they arrive.
+    weak var openReceipts: MessageMenuReceipts?
     /// The search result this timeline was opened at (3.6.5): its row flashes, then rests, its matched words marked.
     package internal(set) var searchJump: TimelineSearchJump?
     /// The number of the jump shown, so a flash that ends after another result was chosen changes nothing.
@@ -214,6 +225,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         environment.media?.onImage = { [weak self] row, image in
             self?.imageArrived(image, for: row)
+        }
+        environment.people?.onPhoto = { [weak self] photo in
+            self?.photoArrived(photo)
         }
         newMessagesPill.button.target = self
         newMessagesPill.button.action = #selector(jumpToLatest(_:))
@@ -291,6 +305,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if replaced {
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
+            environment.people?.releaseAll()
             gapRequests = [:]
             displayed = []
             heights = [:]
@@ -321,6 +336,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         pendingOriginal = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
+        environment.people?.releaseAll()
         table.reloadData()
         environment.publisher.timelineChanged(.none)
     }
@@ -356,7 +372,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             thread: model.key.thread, today: today,
-            intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: roomsWithLiveCalls))
+            intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: roomsWithLiveCalls),
+            introPresence: introPresence)
         guard let width = layoutWidth else {
             return
         }
@@ -378,7 +395,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             /* A history request that ended without new rows (the thread's start reached) changes no row: Show Original
                looks again here, or it would wait for an update that never comes. */
             if let pendingOriginal {
-                showOriginal(pendingOriginal)
+                seekOriginal(pendingOriginal, asked: .again)
             }
             return
         }
@@ -504,36 +521,81 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TimelineRowConfiguration(
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
-            image: environment.media?.image(for: item.id), context: rowContext, handler: self)
+            image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:])
+    }
+
+    /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
+    func followPeoplePhotos() {
+        environment.people?.want(TimelinePeoplePhotos.wanted(by: displayed, intro: rowContext.intro))
+    }
+
+    /// A person's picture arrived: the loaded rows that show it take it, with no layout.
+    private func photoArrived(_ photo: PersonPhoto) {
+        let rows = IndexSet(
+            displayed.indices.filter { index in
+                let item = displayed[index]
+                if TimelineRowMetrics.kind(of: item) == .intro {
+                    if case .known(let intro) = rowContext.intro {
+                        return intro.personAvatar == photo.uri
+                    }
+                    return false
+                }
+                return TimelinePeoplePhotos.photos(of: item).contains(photo.uri)
+            })
+        for index in rows {
+            guard let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) else {
+                continue
+            }
+            view.configure(configuration)
+        }
+        openReceipts?.showPhotos(environment.people?.images ?? [:])
     }
 
     /// The intro's facts with a one-to-one conversation's other person: its member as read, else the first other sender
     /// among `rows`.
     static func intro(_ state: TranscriptIntroState, among rows: [TimelineItem]) -> TranscriptIntroState {
-        guard case .known(var intro) = state, intro.direct, intro.person == nil else {
+        guard case .known(var intro) = state, intro.isOneToOne, intro.person == nil else {
             return state
         }
-        intro.person = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }?.sender
+        let sender = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }
+        intro.person = sender?.sender
+        intro.personAvatar = sender?.senderAvatar
         return .known(intro)
     }
 
     /// Scrolls to `event` and selects it, as Show Original does (DESIGN.md 3.9); while the rows do not hold it yet, it is
     /// kept and the next updates look for it again, asking for older rows (a thread card opens at its newest replies)
     /// until it shows. When neither the window holds it nor the timeline can bring an older row
-    /// (`TimelineModel.canLoadOlder`), the search ends and `onOriginalUnreachable` says so, rather than waiting for as
-    /// long as the timeline is shown.
+    /// (`TimelineModel.olderRows`), the search ends and `onOriginalUnreachable` says why, rather than waiting for as long
+    /// as the timeline is shown: not found once the timeline reached its first row, not loaded when the request for the
+    /// older rows failed. Asked while that request stands failed, Show Original asks for them again first, and says they
+    /// could not be loaded only when that request fails too.
     package func showOriginal(_ event: EventId) {
+        seekOriginal(event, asked: .byTheUser)
+    }
+
+    /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
+    func seekOriginal(_ event: EventId, asked: OriginalSeek) {
         let target = TimelineRowID.item(.event(event))
         guard let index = displayed.firstIndex(where: { $0.id == target }) else {
             let held = model?.rows.contains { $0.id == target } == true || threadRoot?.id == target
-            guard held || model?.canLoadOlder == true else {
-                pendingOriginal = nil
-                onOriginalUnreachable(event)
+            if held {
+                pendingOriginal = event
                 return
             }
-            pendingOriginal = event
-            if !held {
+            switch model?.olderRows {
+            case .coming?:
+                pendingOriginal = event
                 model?.loadOlder()
+            case .failed? where asked == .byTheUser:
+                pendingOriginal = event
+                model?.retryOlder()
+            case .failed?:
+                pendingOriginal = nil
+                onOriginalUnreachable(event, .notLoaded)
+            case .none?, nil:
+                pendingOriginal = nil
+                onOriginalUnreachable(event, .notFound)
             }
             return
         }
@@ -833,16 +895,20 @@ package struct TimelineEnvironment {
     package let census: ResourceCensus
     /// Where day dividers read the current local day from (DESIGN C45).
     package let today: any TranscriptDayReading
+    /// The people's pictures the rows show (C28), when pictures are shown; without it every person keeps the default
+    /// avatar.
+    package let people: TimelinePeoplePhotos?
 
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
-        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay()
+        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil
     ) {
         self.census = census
         self.today = today
+        self.people = people
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher
@@ -855,6 +921,22 @@ package struct TimelineEnvironment {
         self.locale = locale
         self.typing = typing
     }
+}
+
+/// Why Show Original's event could not be brought into view (DESIGN 3.8.6 keeps not found and not loaded apart).
+nonisolated package enum OriginalUnreachable: Sendable, Equatable {
+    /// The timeline reached the oldest row it can show without it.
+    case notFound
+    /// The older rows could not be loaded: a history fill or a thread's first open failed, and can be tried again.
+    case notLoaded
+}
+
+/// Who looks for Show Original's event: the user's Show Original, or an update looking again for the one asked.
+nonisolated enum OriginalSeek: Sendable, Equatable {
+    /// The user asked.
+    case byTheUser
+    /// An update looks again.
+    case again
 }
 
 /// The timeline's root view: it re-measures every row at the final width when a live resize ends (ES 1.8.5).

@@ -232,7 +232,9 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
     }
 
     /// How many bands `sheet` is drawn in (`GalleryBand.regions(in:)`), so the cases of every band exist before any
-    /// sheet is laid out; a render case fails when a sheet's layout gives it another number.
+    /// sheet is laid out; a render case fails when a sheet's layout gives it another number. The colours and symbols
+    /// sheets draw one cell per role or symbol, so theirs follow from those lists and a new role or symbol needs no
+    /// change here.
     static func bands(of sheet: GallerySheet) -> Int {
         switch sheet {
         case .avatars: 6
@@ -244,9 +246,23 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
         case .sheets: 2
         case .preferencesRows: 6
         case .typography: 10
-        case .colours: 13
-        case .symbols: 12
+        case .colours: bands(ofSmallCells: ColourRole.allCases.count + ThemeColourRole.allCases.count)
+        case .symbols: bands(ofSmallCells: SymbolName.allCases.count)
         }
+    }
+
+    /// How many bands a sheet of `count` cells is drawn in whose components are 28 pt tall (a 64 x 28 pt colour swatch,
+    /// a 28 pt symbol): two to a row (a cell is 310 pt wide in the 960 pt sheet, 12 pt padding around and between),
+    /// each row 68 pt tall (the component, its 16 pt caption and 12 pt padding above and below) and 12 pt below the
+    /// last, cut by `GalleryBand.regions(in:)` itself. A layout that places these cells otherwise changes the cut, and
+    /// its render cases fail.
+    static func bands(ofSmallCells count: Int) -> Int {
+        let rows = (count + 1) / 2
+        let tops = (0..<rows).map { 12 + Double($0) * 80 }
+        guard let sidecar = try? BandSheet.sidecar(tops: tops, height: 12 + Double(rows) * 80) else {
+            return 0
+        }
+        return GalleryBand.regions(in: sidecar).count
     }
 }
 
@@ -293,6 +309,12 @@ enum BandSheet: CaseIterable, Sendable {
 
     /// A 960 pt wide sidecar of the sheet: one 60 pt tall cell at each top, without views, as a render's JSON holds it.
     func sidecar() throws -> GallerySidecar {
+        try Self.sidecar(tops: tops, height: height)
+    }
+
+    /// A 960 pt wide sheet `height` points tall with one 60 pt tall cell at each of `tops`, alternating between the
+    /// two columns, without views, as a render's JSON holds it.
+    static func sidecar(tops: [Double], height: Double) throws -> GallerySidecar {
         let cells = tops.enumerated().map { index, top in
             #"{"state":"cell-\#(index)","frame":{"x":\#(index % 2 == 0 ? 12 : 334),"y":\#(top),"width":310,"height":60},"views":[]}"#
         }

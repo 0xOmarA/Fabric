@@ -40,6 +40,14 @@ nonisolated package enum RegistrationProblem: Sendable, Equatable {
     case failed(SignInNotice)
 }
 
+/// A field of the legacy registration form that a submission can find empty.
+nonisolated package enum RegistrationField: Sendable, Equatable {
+    /// The user name.
+    case name
+    /// The password.
+    case password
+}
+
 /// The model of the legacy registration form: local checks first (the password's strength among them, so a weak password
 /// sends nothing), then the availability check, then `POST /register`
 /// through the UIA engine with the `UIAStageModel` as its responder (each registration token checked against the
@@ -120,6 +128,17 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
             }
             let result = await Self.registered(username, secret, on: hosts, deviceName: deviceName, stages: stages, backend: backend)
             self.finished(result, attempt: mine)
+        }
+    }
+
+    /// The user typed into `field`: the refusal that asked for it to be filled goes, as the sign-in page's empty-field
+    /// refusals go on the next edit (DESIGN 3.22.6). Every other problem stays until the next submission.
+    package func edited(_ field: RegistrationField) {
+        switch (state, field) {
+        case (.filling(.nameEmpty?), .name), (.filling(.passwordEmpty?), .password):
+            move(to: .filling(nil))
+        default:
+            return
         }
     }
 

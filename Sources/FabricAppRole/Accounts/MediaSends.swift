@@ -61,8 +61,11 @@ nonisolated package struct MediaSends: Sendable {
         return await send(attachment, in: room, placement: placement, caption: .none)
     }
 
-    /// Sends `attachment` as one media message of `room` placed as `placement` says, with `caption`.
-    package func send(_ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption) async -> MediaSendOutcome {
+    /// Sends `attachment` as one media message of `room` placed as `placement` says, with `caption`, under `transaction`
+    /// (a new one unless the caller names it, as Send as File does).
+    package func send(
+        _ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption, transaction: TransactionId = .generate()
+    ) async -> MediaSendOutcome {
         let prepared: PreparedAttachment
         switch attachment {
         case .file(let url):
@@ -97,7 +100,7 @@ nonisolated package struct MediaSends: Sendable {
         let relation = placement.relation(fallback: fallback)
         let content = relation.applied(to: AttachmentContent.content(of: prepared, caption: caption.sent(by: media.user)))
         let command = SendRoomEventCommand(
-            room: room, transaction: .generate(), eventType: message, content: content, target: relation.target, thread: relation.sendThread,
+            room: room, transaction: transaction, eventType: message, content: content, target: relation.target, thread: relation.sendThread,
             attachment: .media(prepared.files))
         do {
             _ = try await sends.submit(command, origin: .ui)
