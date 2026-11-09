@@ -36,7 +36,7 @@ struct WindowShellTests {
         #expect(window.title == "Fabric")
     }
 
-    /// The toolbar holds the band (Show Sidebar, Back, Forward and the search field, as Slack's title bar) and nothing
+    /// The toolbar holds the band (Back, Forward, the search field and Help, as Slack's title bar) and nothing
     /// else with no call, the in-call item after it with one; nothing is centred, it cannot be customised and shows
     /// icons only, and nothing in the band is glass.
     @Test func toolbarItemsAreInOrder() throws {
@@ -53,7 +53,7 @@ struct WindowShellTests {
         #expect(identifiers == [MainToolbar.bandItem])
         #expect(toolbar.centeredItemIdentifiers.isEmpty)
         let band = controller.toolbar.band
-        #expect([band.sidebarButton, band.back, band.forward, band.searchField].allSatisfy { $0.isDescendant(of: band) })
+        #expect(band.subviews.map(ObjectIdentifier.init) == [band.back, band.forward, band.searchField, band.help].map(ObjectIdentifier.init))
         #expect(band.subviews.allSatisfy { !($0 is NSGlassEffectView) })
         #expect(toolbar.allowsUserCustomization == false)
         #expect(toolbar.displayMode == .iconOnly)
@@ -269,11 +269,40 @@ struct WindowShellTests {
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
     }
 
-    /// The band is wired to the shell: pressing its Show Sidebar collapses the list pane and pressing it again brings
-    /// the pane back, and the band hears the conversation's leading edge (the list pane's trailing edge, or the rail's
-    /// while the pane is collapsed) and the window's width, from which it places the search field (its placing is
-    /// `ToolbarBandTests`'). Toolbar items do not lay out offscreen (3.3.2), so the field's start is read from the
-    /// band's own placing of what it heard.
+    /// The full page of a store that cannot open follows Increase Contrast ([S31], 2.6): in a dark window with the
+    /// display options' contrast increased, its sentence takes `metaText`'s high-contrast dark value, not the standard
+    /// dark one, as every other surface of the shell does.
+    @Test func storePageFollowsIncreaseContrast() throws {
+        // Arrange
+        let scene = try AppScene()
+        var parts = scene.parts
+        parts.displayOptions = .fixed(DisplayOptions(contrast: .increased))
+        let controller = MainWindowController(parts: parts)
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: .darkAqua)
+        controller.present()
+
+        // Act
+        controller.showStoreUnavailable(AppCopy.storeUnavailable)
+        let page = try #require(controller.storePage)
+        let label = try AttributedString(try #require(page.sentenceLabels.first).attributedStringValue, including: \.appKit)
+        let colour = label.runs.first?.appKit.foregroundColor
+        var sentence: UInt32?
+        page.effectiveAppearance.performAsCurrentDrawingAppearance {
+            sentence = colour?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
+        }
+
+        // Assert
+        #expect(FabricColor.resolved(.metaText, in: .highContrastDark) != FabricColor.resolved(.metaText, in: .dark))
+        #expect(sentence == FabricColor.resolved(.metaText, in: .highContrastDark).hex)
+    }
+
+    /// The band is wired to the shell: View › Show Sidebar collapses the list pane and brings it back (the band has no
+    /// Show Sidebar of its own, as Slack's has none), the band hears the conversation's leading edge (the list pane's
+    /// trailing edge, or the rail's while the pane is collapsed) and the window's width, from which it places the search
+    /// field (its placing is `ToolbarBandTests`'), and its Help opens Fabric Help as Help › Fabric Help does. Toolbar
+    /// items do not lay out offscreen (3.3.2), so the field's start is read from the band's own placing of what it
+    /// heard.
     @Test func bandFollowsTheShell() throws {
         // Arrange
         let scene = try AppScene()
@@ -286,17 +315,19 @@ struct WindowShellTests {
         let open = (leading: band.contentLeading, width: band.windowWidth)
 
         // Act
-        band.sidebarButton.performClick(nil)
+        controller.perform(.toggleSidebar)
         window.layoutIfNeeded()
         controller.split.view.layoutSubtreeIfNeeded()
         let collapsed = (pane: controller.split.listItem.isCollapsed, leading: band.contentLeading)
-        band.sidebarButton.performClick(nil)
+        controller.perform(.toggleSidebar)
         window.layoutIfNeeded()
         controller.split.view.layoutSubtreeIfNeeded()
         let reopened = (pane: controller.split.listItem.isCollapsed, leading: band.contentLeading)
         window.setContentSize(NSSize(width: 1500, height: 900))
         window.layoutIfNeeded()
         let wider = band.windowWidth
+        band.help.performClick(nil)
+        let helpOpened = controller.statistics.helpOpened
 
         // Assert
         let card = controller.shell.conversationCard.card
@@ -311,6 +342,7 @@ struct WindowShellTests {
         #expect(reopened.leading == open.leading)
         #expect(abs(card.convert(card.bounds, to: nil).minX - reopened.leading) < 0.5)
         #expect(wider == 1500)
+        #expect(helpOpened == 1)
     }
 
     /// Stand-in controllers registered in the conversation card's slots appear in the card: the header at the top, 87

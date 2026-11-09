@@ -363,6 +363,61 @@ struct HeaderInkTests {
         #expect(header.underline.frame.maxX == tabs[0].maxX + 8.5)
     }
 
+    /// The selected tab's 2 pt underline lies over the hairline, as Slack's (owner/02, channel-header/001): their bottom
+    /// edges meet at the header's foot, the hairline's row under the tab is the underline's colour with no grey of the
+    /// hairline below it, and the underline's top is 12 pt under the labels' baseline (the ink foot of "Threads", which
+    /// has no descender).
+    @Test func underlineLiesOverTheHairlineAsSlacks() throws {
+        // Arrange
+        let content = ConversationHeaderViewTests.room("!a")
+
+        // Act
+        let (header, grid) = try Self.drawn(content)
+        let underline = header.underline.frame
+        let row = (ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline - 8)...(ConversationHeaderView.height - 6)
+        let runs = Self.inkRuns(grid, rows: row, from: 0, to: 500, gap: 2.5)
+        let column = Int(underline.midX * 2)
+        let foot = (0..<4).map { grid[x: column, y: Int(ConversationHeaderView.height * 2) - 1 - $0] }
+        let labelsBottom = Int(underline.minY * 2) - 2
+        var threadsFoot = 0
+        if runs.count >= 4 {
+            for x in Int(runs[3].lowerBound * 2)..<Int(runs[3].upperBound * 2) {
+                for y in 0..<labelsBottom where grid[x: x, y: y].green < 0.6 {
+                    threadsFoot = max(threadsFoot, y + 1)
+                }
+            }
+        }
+
+        // Assert
+        try #require(runs.count >= 4, "\(runs)")
+        #expect(underline.maxY == ConversationHeaderView.height)
+        #expect(underline.height == 2)
+        #expect(foot.allSatisfy { $0.deltaE(to: foot[0]) < 1 } && foot[0].green < 0.5, "\(foot.map { String($0.hex, radix: 16) })")
+        #expect(abs(underline.minY - CGFloat(threadsFoot) / 2 - 12) <= 0.5, "\(underline) \(threadsFoot)")
+    }
+
+    /// A topic holding line breaks (`m.room.topic` may) draws on one line, as Slack's header does: the breaks become
+    /// spaces, the field is one line high on the name's baseline and cut at its end, and the tooltip keeps the topic as
+    /// written.
+    @Test func multiLineTopicDrawsOnOneLine() throws {
+        // Arrange
+        let topic = "Weekly critique\nof the shell\r\n\n  and its cards"
+        let content = ConversationHeaderContent(
+            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, topic: topic, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!a")
+        let single = ConversationHeaderViewTests.header(showing: HeaderSlackTitleTests.room(name: "design-review", topic: "Weekly critique"))
+
+        // Act
+        let header = ConversationHeaderViewTests.header(showing: content)
+
+        // Assert
+        #expect(header.topic.stringValue == "Weekly critique of the shell and its cards")
+        #expect(header.topic.toolTip == topic)
+        #expect(!header.topic.isHidden)
+        #expect(header.topic.frame.height == single.topic.frame.height)
+        #expect(header.topic.frame.maxY <= ConversationHeaderView.titleRow)
+    }
+
     /// The bell, Find, More, the member count and the unselected tabs take Slack's grey `headerGlyph`, not the label
     /// colour or the body text's, and the bell and Find are Slack's 17 pt.
     @Test func headerButtonsTakeSlacksGrey() throws {

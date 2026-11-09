@@ -261,7 +261,7 @@ package final class MainWindowController: NSWindowController {
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
-        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
+        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: parts.displayOptions)
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane
@@ -293,9 +293,6 @@ package final class MainWindowController: NSWindowController {
         menuBar.facts = self
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
-        toolbar.band.onToggleSidebar = { [weak self] in
-            self?.split.toggleListPane()
-        }
         shell.contentLeadingChanged = { [weak self] leading, width in
             self?.toolbar.band.contentLeading = leading
             self?.toolbar.band.windowWidth = width
@@ -535,11 +532,13 @@ package final class MainWindowController: NSWindowController {
             storePageCollapsedTheList = true
         }
         storePage?.removeFromSuperview()
-        let dark = window?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        // The four appearances, so Increase Contrast (the system's high-contrast appearance, or the display options)
+        // gives the page its high-contrast colours.
+        let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
         let page = FullPageStateView.storeCannotOpen(
             sentence: text,
             actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }),
-            appearance: dark ? .dark : .light)
+            appearance: appearance)
         page.frame = pane.view.bounds
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)

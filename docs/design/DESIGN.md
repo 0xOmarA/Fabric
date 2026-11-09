@@ -526,7 +526,7 @@ exclusions of 1.4, is a defect for the rubric.
 | People and Unread filters (ES 1.8.4 indexed queries) | People is the rail's DMs tab, drawn as Slack's DMs list with previews. Unread and one user tag are in the list header's Filter menu, and the button changes shape while a filter is on [S4], [S5]. | Slack has no list filters of this kind; its DMs tab is the nearest place for People. |
 | Notification levels (`push.md`, PN) | The header's bell shows the room's level and opens a menu with only the levels Fabric offers there: every message (in rooms whose default is mentions only), mentions and keywords (the account default), and Hide Alerts; [S7] gives the wording. Rows with hidden alerts are dimmed with `bell.slash` [S4], [S7]. | Slack's levels and its timed mute are its own; Matrix push rules decide what exists. |
 | Large and public rooms (DC 9.3, ES 1.8.5) | Membership churn collapsed or hidden; mentions-only notifications by default; the jump pills "↓ N new messages" and "@ N" under the header [C62 Jump pills], [S8.2]. | A 5,000-member room needs a way back to unread and to mentions; Slack's "Unread mentions" capsule only covers the list. |
-| Presence and status (`presence.md`) | Online is a dot cut into the avatar's corner, away a hollow ring, offline nothing. The status message is plain text after the name in DM headers and in the profile card; "Show when I'm online" is in the profile menu [C28 Avatar and monogram], [S13]. | Matrix status messages are text only: no status emoji, durations or schedules (1.4). |
+| Presence and status (`presence.md`) | Online is a dot cut into the avatar's corner, away a hollow ring, offline nothing. The status message is plain text in the profile card (Slack's DM header shows none); "Show when I'm online" is in the profile menu [C28 Avatar and monogram], [S13]. | Matrix status messages are text only: no status emoji, durations or schedules (1.4). |
 | People without a photo (`profile.yaml`: no `avatar_url`) | A rounded-square monogram on one of eight hues picked from the Matrix ID [D23], [D35]. | Slack's default avatars are its own art, which Fabric may not ship. The Matrix ID is stable across servers and name changes. |
 | Polls (DC 8.10, DC 12.x; `m.poll`) | A bordered card: the question, option rows with a radio and a share bar, the voters' facepile, "12 votes", End Poll for the creator; undisclosed polls show no bars until they end [C44 Poll]. | Slack's polls are third-party apps (1.4) [Inv]. |
 | Stickers, image packs and custom emotes (`stickers.md`, `image_packs.md`) | Stickers unframed up to 160 pt; the emoji picker's frame with one tab per pack; custom emotes in the picker and in ":" autocomplete; no GIFs, skin tones or Add Emoji [C50 Reaction picker], [C57 Add menu]. | Matrix image packs take the place of Slack's workspace emoji. |
@@ -968,7 +968,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D29 | The details sheet, the right card and the profile card are AppKit; forms inside sheets may use SwiftUI `Form` (2.11's sheet forms). | ES 1.8.1: surfaces audited in process are AppKit. | Stands, amended 2026-10-28 (the sheet and right card replace the panel). |
 | D30 | Every run shows its sender's 36 pt avatar and name, in DMs and groups alike, your own included. | Slack's rows have no sides. | Revised 2026-10-28 (was: avatars and names only in groups). |
 | D31 | Consecutive images and videos from one sender, each within 60 s of the last with nothing between them, form one group [C43 Photo group]: two to four as square tiles in one line, five or more as the first four with "+N" on the fourth. `TranscriptRules.photoStackWindow` keeps the 60 s rule. | Matrix sends one event per image; Slack shows several images as one row of tiles (`rich-content/046`). | Revised 2026-10-28 (was: photo stacks). [CP2] |
-| D32 | The channel header's title row holds a star toggle, `number` or `lock`, the name in 17 pt Bold, a chevron to the details sheet, the badge slot ("Not encrypted"; in DMs the verified seal and the status message) and the topic in 13 pt `metaText`, with the facepile and actions capsules on the trailing side. Its tab row holds Messages, Threads (a 6 pt accent dot while a thread is unread), Pins with its count, and Files. The room intro (address, encryption line) heads the history of every conversation. | Slack's header and channel intro. | Revised 2026-10-28 (was: two centred 10 pt lines, and the full intro only in empty rooms). |
+| D32 | The channel header's title row holds a star toggle, `number` or `lock`, the name in 17 pt Bold, a chevron to the details sheet, the badge slot ("Not encrypted"; in DMs the verified seal) and, in rooms, the topic in 13 pt `metaText` (DMs show no status message, as Slack's; revised 2026-11-09), with the facepile and actions capsules on the trailing side. Its tab row holds Messages, Threads (a 6 pt accent dot while a thread is unread), Pins with its count, and Files. The room intro (address, encryption line) heads the history of every conversation. | Slack's header and channel intro. | Revised 2026-10-28 (was: two centred 10 pt lines, and the full intro only in empty rooms). |
 | D33 | Empty states are text only, centred in the card ("No Conversation Selected" in 17 pt Bold; "No Threads" with one `metaText` line). The full-page layout (48 pt symbol, 22 pt headline, one sentence, one primary button) is only for a locked account and a store that cannot open. Loading shows nothing for 150 ms, then skeleton rows, never a shimmer or a centred spinner. | Slack's empty and failure pages; Fabric's loading rule. | Revised 2026-10-28 (was: two kinds by pane). |
 | D34 | Light and dark are each designed from Slack's own mode (principle 12): light from the light captures, dark from the dark captures and principle 14's measured anchors [D42]. System colours are used by name only where the role is the system's; body text, hairlines and the reds are Fabric roles with four values (2.6). | The owner asked for both modes, and Slack has its own light look; light values no longer come from the system alone. | Revised 2026-10-28 (owner decision 19 supersedes owner decision 3). |
 | D35 | A person without a photo shows Slack's default avatar: a plain person figure (a round head over rounded shoulders) in one of Slack's 26 background and figure colour pairs, picked by a stable hash of the full Matrix user ID, on a rounded square (radius 8 at 36 pt, in proportion at smaller sizes; C28 keeps 72 pt and larger below proportion, as Slack's profile photos are), drawn as a vector so it is the same at every size. Rooms and spaces without a photo keep a monogram on one of eight hues from the same hash, as Slack's workspace icons are letter tiles. | The owner noticed that Fabric's default user icon differs from Slack's; the bar is Slack's look. | Revised 2026-11-08 by the product owner (replaces owner decision 21's person monograms; owner decision 21 still sets the room and space hues). |
@@ -1554,10 +1554,11 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `narrowWidth` | 980 | below it the shell goes edge to edge (2.9.12) and search results replace the conversation | [Dir 4.4]; 3.3.1 |
 | `listCollapseWidth` | 1100 | below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`) | [Dir 4.4]; 3.3.3 |
 | `toolbarBand` | 40 | the window's `.unifiedCompact` toolbar; the field shows under its transparent band | [Dir 4.2]; [SM2] |
-| `toolbarItem` | 28 | every control in the band: Show Sidebar, Back, Forward, the search field, the in-call item | [Dir 4.2]; [SM3]; shell/002 |
-| `showSidebarLeading` | 84 | the plain Show Sidebar button's leading edge from the window's leading edge | 3.3.2; shell/063 |
+| `toolbarItem` | 28 | every control in the band: Back, Forward, the search field, Help, the in-call item | [Dir 4.2]; [SM3]; shell/002 |
+| `bandArrowsFloor` | 84 | Back's leading edge at the least, from the window's leading edge, clear of the traffic lights (the zoom button ends at x 72) | 3.3.2 |
+| `bandHelpTrailing` | 21 | Help's centre before the window's trailing edge; Slack's band has no Show Sidebar | 3.3.2; owner/02 |
 | `backForward` | 28; centres 32 apart; Forward's centre 25 before the search field | plain arrows, no capsule, as Slack's title bar draws them | 3.3.2; owner/02 |
-| `searchFieldWidth` | 200 to 680 | the band's search field, from the conversation's leading edge (later only when the list pane is too narrow for the arrows): three fifths of the room to the window's trailing edge, within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `bandSearchFill` | 3.3.2; [SM4]; owner/02, shell/002 |
+| `searchFieldWidth` | 200 to 680 | the band's search field, from the conversation's leading edge (later only when the list pane is too narrow for the arrows): half the room to the window's trailing edge (owner/02: 406 of 803 pt), within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `bandSearchFill` | 3.3.2; [SM4]; owner/02, shell/002 |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
 | `railTile` | 36 | the account tile, tab tiles, the + circle and the own avatar | [C31]; [SM6] |
 | `railSpaceTile` | 32 | a space tile, as Slack's workspace switcher draws a workspace (shell/020 at 2x: tiles x 32 to 95 px, y 212 to 275 px) | [C31] |
@@ -2376,10 +2377,10 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 
 | Job | Symbol | Where | Size, weight and rendering | Source |
 |-----|--------|-------|----------------------------|--------|
-| Show Sidebar | none: Slack's panel, its leading column filled with three bars cut out, a 17 x 15 pt vector (SlackGlyph.sidebarToggle), as SF Symbols has no match | the band, a plain button | in `railGlyph` | 3.3.2; shell/063 |
 | Back, Forward | `arrow.left`, `arrow.right` | the band, plain arrows | 15.5 regular (14 x 11.5 pt of ink, Slack's 14 x 12, a 1.5 pt stroke) in `railGlyph`; at 42 percent when unavailable | 3.3.2; owner/02, shell/063 |
 | Search | `magnifyingglass` | the band's field (13.5 regular, 13 pt square of ink as Slack's, `railLabel`), Find in Conversation in the header (17.5, 17 pt of ink as Slack's), Search Older Messages on the Server (12.5 semibold), a picker's search field | template | 3.3.2, [C35], [C64] |
 | Clear search | `xmark.circle.fill` | the toolbar field while it holds text | 13 regular | [C63] |
+| Help | `questionmark.circle` | the band's trailing end, a plain button that opens Fabric Help | 18 regular (18 pt of ink, as Slack's) in `railGlyph` | 3.3.2; owner/02 |
 | Rail Home | none: Slack's house, 17 x 17 pt vectors (SlackGlyph.home, an outline with a dot for the window; SlackGlyph.homeFilled when selected, the window cut out), as SF Symbols has no match | rail tab | in `railGlyph` | [C31]; shell/002, shell/017 |
 | Rail DMs | none: Slack's two speech bubbles, 17 x 17 pt vectors (SlackGlyph.directMessages; SlackGlyph.directMessagesFilled when selected), as SF's pair is 21 pt wide | rail tab | in `railGlyph` | [C31]; shell/002, owner/02 |
 | Empty account | `bubble.left.and.bubble.right` | the list's empty state | [C38]'s size | [C38] |
@@ -3754,7 +3755,7 @@ Title row, leading to trailing, vertically centred on y 22:
 | Chevron | `chevron.down` 10.5 pt Bold `metaText`, 2 pt after the name | where the conversation has details to open (3.7.1: not in a preview or an invite) |
 | Title button | kind, name and chevron are one button: 4 pt padding, `rowHover` on hover, radius 6; tooltip "Conversation Details ⌥⌘I" | with the chevron; otherwise the three are plain text |
 | Badge slot | 6 pt after the chevron (or the name): the verified seal, then the "Not encrypted" badge | below |
-| Topic | 12 pt after the badge slot: 13 pt `metaText`, one line, tail-truncated; links in `accent`; the whole text as tooltip. A one-to-one conversation shows the person's status message here instead, without links [D32] | while the card is at least 600 pt wide |
+| Topic | 12 pt after the badge slot: 13 pt `metaText`, one line (a topic's line breaks become spaces, `multiLineTopicDrawsOnOneLine`), tail-truncated; links in `accent`; the whole text as tooltip. A one-to-one conversation shows none, as Slack's DM header: no status message and not the room's topic (round 1, 2026-11-09) [D32] | in a room, while the card is at least 600 pt wide |
 | Capsules | 12 pt after the topic, ending 12 pt before the card's trailing edge | below |
 
 - Badge slot:
@@ -3796,11 +3797,12 @@ Title row, leading to trailing, vertically centred on y 22:
   | Files | `square.3.layers.3d` | | joined and held conversations |
 
   Unselected tabs draw symbol and label in `metaText`, and in `bodyText` on hover. The selected tab draws them in
-  `bodyText` with the filled symbol and a 2 pt `tabUnderline` underline (radius 1) under symbol and label, sitting on
-  the hairline; `tabUnderlineNotKey` while the window is not key. A preview or an invitation shows Messages alone.
+  `bodyText` with the filled symbol and a 2 pt `tabUnderline` underline (radius 1) under symbol and label, drawn over
+  the hairline so their bottom edges meet, its top 12 pt under the labels' baseline (owner/02, channel-header/001;
+  `underlineLiesOverTheHairlineAsSlacks`); `tabUnderlineNotKey` while the window is not key. A preview or an invitation shows Messages alone.
   The row never inserts a tab late, so it never moves (3.7.3).
 - States (3.7.4 gives the full table): a room, encrypted or not; a one-to-one conversation (avatar and presence, the
-  seal, the status message, the call split button where offered; no facepile); an unnamed group (the member stack and
+  seal, the call split button where offered; no facepile and no status message, as Slack's DM header); an unnamed group (the member stack and
   DC's name); a preview or invitation (plain kind and name, no star, chevron, facepile or bell; Find and More; one
   tab); joining (as the preview); held (no star and no bell; the facepile, Find and More; all four tabs); a name or
   topic change (crossfade over `quick`, at once under Reduce Motion); the narrow card; the window not key (the
@@ -5551,7 +5553,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   28 pt glass capsule with ⋯ and close (`xmark`) in 30 pt cells; a 34 pt row
   with the room's `number` or `lock` at 12.5 pt and its name in 12.5 pt
   `metaText`, a link that scrolls the conversation card to the root and
-  flashes it. A `hairline` under both (`threads/006`, `threads/009`).
+  flashes it. A one-to-one conversation's thread shows the person's name with
+  no glyph (Slack never puts a padlock on a DM), and nothing, glyph included,
+  shows before the room's facts give its name and kind
+  (`threadHeaderPutsNoPadlockOnADirectMessageOrAnUnnamedRoom`). A `hairline` under both (`threads/006`, `threads/009`).
 - Content: the root as a full row [C40] with its reactions and no replies
   bar; a 24 pt divider, "4 replies" in 12.5 pt `metaText` followed by a
   `hairline` to the card's trailing edge; the replies as rows [C40] with runs,
@@ -7483,19 +7488,24 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 
 #### 3.3.2 Toolbar
 
-> Revision of 2026-11-08 (owner/02, shell/002, shell/063). The toolbar holds one item, the band (`ToolbarBandView`),
-> and the in-call item after it during a call. The band draws Slack's title bar, with nothing in it glass: Show
-> Sidebar as Slack's plain 17 x 15 pt panel glyph (2.8) in a 28 pt cell at x 84; plain `arrow.left` and `arrow.right`
-> arrows, 14 pt of ink as Slack's (28 pt cells, centres 32 apart, Forward's 25 before the field, a disabled arrow at
-> 42 percent); and the search field, a flat 28 pt field with 6 pt corners in `bandSearchFill`, the magnifier's ink 9 pt
-> in and the placeholder's ink 31.5 pt in at 13 pt Lato in `railLabel` (shell/002). Check: `bandInkMatchesSlacksTitleBar`;
-> the band's wiring to the shell, `bandFollowsTheShell`.
+> Revision of 2026-11-09 (owner/02, shell/002, shell/063; round 1's toolbar items 01, 02 and 07). The toolbar holds
+> one item, the band (`ToolbarBandView`), and the in-call item after it during a call. The band draws Slack's title
+> bar, with nothing in it glass: no Show Sidebar, as Slack's band has none (View › Show Sidebar and ⌃⌘S remain);
+> plain `arrow.left` and `arrow.right` arrows, 14 pt of ink as Slack's (28 pt cells, centres 32 apart, Forward's 25
+> before the field, Back never starting before x 84, `bandArrowsFloor`, a disabled arrow at 42 percent); the search
+> field, a flat 28 pt field with 6 pt corners in `bandSearchFill`, the magnifier's ink 9 pt in and the placeholder's
+> ink 31.5 pt in at 13 pt Lato in `railLabel` (shell/002); and Help, Slack's plain question mark in a circle (2.8)
+> centred 21 pt before the window's trailing edge (`bandHelpTrailing`), which opens Fabric Help as Help › Fabric Help
+> does. Check: `bandInkMatchesSlacksTitleBar`; the band's wiring to the shell, `bandFollowsTheShell`.
 > The field starts at the conversation's leading edge (later only when the list pane is too narrow for the arrows) and
-> takes three fifths of the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`). A drag on the
-> band's empty part moves the window and a double click acts as the title bar's. No history clock and no help button
-> (Fabric has neither). Check: `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Should the
-> toolbar give the band less room than its window positions need, the field keeps what there is up to its 200 pt
-> minimum, ending 8 pt inside the band, and the arrows move with it, so search never disappears
+> takes half the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`), as Slack's on owner/02 (406
+> of the 803 pt from x 323). A drag on the band's empty part moves the window and a double click acts as the title
+> bar's. No history clock (Fabric has none). In a right-to-left language every part takes the mirrored place,
+> measured from the window's right edge, and Back points right (`bandMirrorsForRightToLeft`). Check:
+> `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Should the
+> toolbar give the band less room than its window positions need, Help keeps the band's trailing end and the field
+> keeps what there is up to its 200 pt minimum, ending 8 pt before Help, and the arrows move with it, so search never
+> disappears
 > (`narrowBandKeepsTheSearchField`). On screen, as toolbar items do not lay out offscreen, the probe shell carries
 > this toolbar (`MainToolbar`) and `toolbarGeometryMatchesSpec` checks B1 the band item's real width and its
 > controls' places at 760, 1100, 1440 and 1680 pt, B2 that the borderless item gets no platter, B3 that a drag on
@@ -9137,12 +9147,13 @@ are glass (DIR §5.2 and §5.3).
      (`channel-management/020`). Previews and invites offer no details: there the kind and name are plain text and
      there is no chevron.
   5. The badge slot, 6 pt after the chevron (3.7.2).
-  6. The topic, 12 pt after the badge slot: 13 pt `metaText`, one line, tail-truncated, from `m.room.topic` in its
-     plain-text form, links active in `link`, the full text as tooltip. In a one-to-one conversation the topic slot
-     shows the person's `status_msg` (13 pt `metaText`, one line, tail-truncated, no links, the full text as tooltip;
-     hidden below 600 pt; absent with no status) [D32]. The topic hides when the card is narrower than 600 pt. Check:
-     `dmHeaderShowsTheStatusMessage` (a status set, none, and one too long for the slot: tail-truncated with the full
-     text as tooltip; the slot follows a presence update that sets or clears it).
+  6. The topic, 12 pt after the badge slot: 13 pt `metaText`, one line (its line breaks become spaces),
+     tail-truncated, from `m.room.topic` in its plain-text form, links active in `link`, the full text as tooltip. A
+     one-to-one conversation shows no topic: neither the person's `status_msg` nor the room's topic, as Slack's DM
+     header (revised 2026-11-09) [D32]. The topic hides when the card is narrower than 600 pt. Check:
+     `dmHeaderShowsNoStatusMessage` (a status set and cleared by presence updates, and a room topic, none shown),
+     `multiLineTopicDrawsOnOneLine`; the presence dot is read again while shown once the person's report is five
+     minutes old (`dmHeaderReadsAgainWhenThePresenceReportAges`).
   7. Trailing, 12 pt after the topic: the facepile capsule, the call split button and the actions capsule, placed 8 pt
      apart, in one container, `let c = NSGlassEffectContainerView(); c.spacing = 0`, so they stay separate shapes
      at rest (2.9.2, 2.9.7 rule 2, [C35 Channel header]; 3.7.2; GlassScreenCheck item 5).
@@ -9243,7 +9254,7 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | No conversation selected | No header. The card holds the text-only state of [C38 Empty, loading and locked states], "No Conversation Selected". |
 | Room, encrypted | Star, `number` or `lock`, name, chevron, topic, facepile, actions, four tabs. |
 | Room, not encrypted | The same with the "Not encrypted" badge. |
-| One-to-one | Star, the person's avatar with presence, name, chevron, the seal when verified, the badge when not encrypted, the status message in the topic's place (none without a status); no facepile; the call split button where offered. |
+| One-to-one | Star, the person's avatar with presence, name, chevron, the seal when verified, the badge when not encrypted; no topic and no status message, as Slack's DM header; no facepile; the call split button where offered. |
 | Unnamed group | The count tile and DC's member-based name. |
 | No avatar | [C28 Avatar and monogram]'s colour monogram, its hue from the Matrix ID. |
 | Preview or invite | Kind and name as plain text, the badge where it applies, the topic; no star, chevron, facepile, bell or Find; an actions capsule holding More, whose menu holds what [S29] offers there (Copy Link to Conversation); the Messages tab only. |
@@ -9261,7 +9272,7 @@ text. The capsules' buttons have labels; the facepile reads its count.
 
 #### 3.7.5 Checks
 
-All named above (`dmHeaderShowsTheStatusMessage` among them), plus renders of every row of 3.7.4 in light and dark,
+All named above (`dmHeaderShowsNoStatusMessage` among them), plus renders of every row of 3.7.4 in light and dark,
 and rubric "the header reads as Slack's two-row channel header with plain title and tabs and glass only on the action capsules".
 
 Retired with the chip: `titleChipGeometryMatchesReference`, `titleChipTakesClicksInItsOverhang`,
@@ -11761,7 +11772,7 @@ under their old names; each has its replacement named above.
 | Notification level per conversation | `push.md` room and override rules, `pushrules.yaml`, PN | notification level menu |
 | Per-room read receipt override, which also covers typing notifications | `receipts.md`, `typing_notifications.md`, [D17] | Send Read Receipts |
 | Shared history indication and key sharing per conversation | `end_to_end_encryption.md`, `history_visibility.md`, EI 1.18 and 1.30, owner decision 16 answer 15 | Encryption row and page |
-| Presence and status messages | `presence.md`, `presence.yaml` | presence line; the one-to-one header's status message (3.7.1) |
+| Presence and status messages | `presence.md`, `presence.yaml` | presence line; the one-to-one header's presence dot (3.7.1), read again while shown once the report is five minutes old |
 | A person's local time | `profile.yaml` `m.tz`, owner decision 16 answer 7 | Local Time line |
 | Mutual rooms | `mutual_rooms.md` | Shared Conversations |
 | Ignore users | `ignore_users.md` | Block and Unblock |
@@ -20202,7 +20213,7 @@ owns the section brings its text in line in its change record (4.5).
 14. `ringGap` is dropped. Rings and badges are separated by cut-outs (C28).
 15. Avatar radii: 72 pt and larger avatars stay below proportion (12 at 72, 14 at 96), as [D35] now allows.
 16. Icon-only rows show rooms' avatars or monograms, since a column of `#` glyphs cannot tell rooms apart.
-17. A one-to-one header shows the person's status message in the topic's place ([D32], 3.7.1).
+17. A one-to-one header shows no status message and no topic, as Slack's DM header ([D32], 3.7.1; revised 2026-11-09).
 18. The selected row's draft pencil and the Mentions row's name-and-message line are C34's.
 19. The padlock rule everywhere: `lock` appears only at the join-rule positions, and `lock.fill`, `lock.open`,
     `lock.slash`, `lock.circle.dotted` and `lock.shield` appear nowhere (2.8's `encryptionNeverUsesThePadlock`,

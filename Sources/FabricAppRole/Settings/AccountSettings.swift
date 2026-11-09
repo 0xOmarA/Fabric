@@ -45,6 +45,10 @@ package final class AccountSettings {
     package var openPage: (URL) -> Void = { _ in }
     /// The own profile's backend, once asked for.
     private var profileModel: ProfileSettings?
+    /// The user's own profile as the server holds it, read once per occasion for the account's own name and Settings'
+    /// profile alike (`GET /profile/{userId}`, R094): the account's name in the account menu, the profile menu and the
+    /// rail (3.19, 3.3.4), never a room's nickname, which a member event of one room may state.
+    package let ownProfile: OwnProfileReads
     /// The password and account-ending actions, once asked for.
     private var accountSecurityModel: AccountSecuritySettings?
     /// Email and phone, once asked for.
@@ -82,6 +86,18 @@ package final class AccountSettings {
         self.capabilities = capabilities
         self.context = context
         self.verify = verify
+        let sender = context.environment.network.sender
+        let (user, key, readers) = (surface.account.userId, surface.key, surface.readers)
+        ownProfile = OwnProfileReads(
+            feed: surface.feed, read: { await OwnProfileReads.profile(of: user, account: key, sender: sender) },
+            storedName: {
+                do {
+                    return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+                } catch {
+                    Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
+                    return nil
+                }
+            })
         followStages()
     }
 
@@ -122,24 +138,6 @@ package final class AccountSettings {
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, opener: SettingsPageOpener(settings: self))
     }
 
-    /// The user's own display name as the server's profile holds it (`GET /profile/{userId}`), the account's name in the
-    /// account menu, the profile menu and the rail (3.19, 3.3.4): never a room's nickname, which a member event of one
-    /// room may state. Nil when the profile names no one or cannot be read.
-    package func readOwnDisplayName() async -> OwnDisplayNameRead {
-        do throws(NetworkFailure) {
-            let received = try await context.environment.network.sender.read(
-                GetUserProfile(userId: surface.account.userId), scope: .account(surface.key),
-                options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random())))
-            guard let name = received.value.displayname, !name.isEmpty else {
-                return .unnamed
-            }
-            return .named(UserText(name))
-        } catch {
-            Log.ui.notice("the own profile could not be read: \(String(describing: error), privacy: .public)")
-            return .unreadable
-        }
-    }
-
     /// Settings › Accounts' own profile (display name, photo, "Share my time zone"), for W14.9's Accounts form: read the
     /// first time it is asked for, following the account's own member events and the Mac's time zone (the context's
     /// `timeZone`) from then on.
@@ -150,7 +148,7 @@ package final class AccountSettings {
         let model = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).stagingFolder,
-            zone: context.timeZone.current, opener: SettingsPageOpener(settings: self))
+            zone: context.timeZone.current, opener: SettingsPageOpener(settings: self), reads: ownProfile)
         profileModel = model
         model.startFollowing()
         followSystemTimeZone(of: model)
@@ -492,12 +490,3 @@ package enum NotificationsPane {
     case unreadable(StoreUnavailability)
 }
 
-/// How a read of the user's own display name ended.
-nonisolated package enum OwnDisplayNameRead: Sendable, Equatable {
-    /// The profile names the user so.
-    case named(UserText)
-    /// The profile holds no display name.
-    case unnamed
-    /// The profile could not be read; what was known stays.
-    case unreadable
-}

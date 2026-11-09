@@ -20,8 +20,9 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct SettingsCensusTests {
-    /// Starting to follow the own profile counts one task in its feed's census: the follower of the account's own member
-    /// events. A profile whose root counted elsewhere would leave the census at zero.
+    /// Starting to follow the own profile counts one task in its feed's census: the first reading, which starts the
+    /// reads' follower of the account's own member events. A profile whose root counted elsewhere would leave the
+    /// census at zero.
     @Test func ownProfileCountsItsMemberFollowerInItsFeedCensus() async throws {
         // Arrange
         let clock = ManualTimeSource()

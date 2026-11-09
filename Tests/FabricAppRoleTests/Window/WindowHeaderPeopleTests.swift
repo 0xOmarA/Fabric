@@ -97,11 +97,10 @@ struct WindowHeaderPeopleTests {
         #expect(afterInvite == DetailsForm.none)
     }
 
-    /// A one-to-one conversation's header shows Alice's status message in the topic's place, follows a presence report
-    /// that clears it, and never shows the room's own topic there; her presence dot follows her presence. A status too
-    /// long for the slot is cut off at its end on one line, with the full text as its tooltip (3.7.1 item 6). The
-    /// facepile is absent and the kind is her avatar named by her member event.
-    @Test func dmHeaderShowsTheStatusMessage() async throws {
+    /// A one-to-one conversation's header shows no topic, as Slack's DM header: not Alice's status message, however
+    /// her presence reports set and clear it, and never the room's own topic; her presence dot follows her presence
+    /// (3.7.1 items 2 and 6). The facepile is absent and the kind is her avatar named by her member event.
+    @Test func dmHeaderShowsNoStatusMessage() async throws {
         // Arrange
         let topic = SceneState(type: "m.room.topic", content: #"{"topic":"The room's own topic"}"#)
         let open = try await OpenWindow.launch(rooms: 2, state: [1: [topic]]) { scene, account in
@@ -115,16 +114,10 @@ struct WindowHeaderPeopleTests {
 
         // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
-        await open.scene.settle { window.header.content?.topic == "In a meeting" }
+        await open.scene.settle { window.header.content?.kindPresence == .online }
         let set = window.header.content
-        let long = String(repeating: "Out of office until the end of the month, ", count: 8)
-        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1b", #"{"presence":"online","status_msg":"\#(long)"}"#))
-        await open.scene.settle { window.header.content?.topic == long }
         window.header.layoutSubtreeIfNeeded()
-        let slot = try #require(Self.labels(in: window.header).first { $0.stringValue == long })
-        let cut = (
-            slot.isHidden, slot.toolTip, slot.lineBreakMode, slot.maximumNumberOfLines, slot.frame.width < slot.attributedStringValue.size().width
-        )
+        let shownTexts = Self.labels(in: window.header).filter { !$0.isHidden }.map(\.stringValue)
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p2", #"{"presence":"unavailable"}"#))
         await open.scene.settle { window.header.content?.kindPresence == .away }
         let cleared = window.header.content
@@ -135,15 +128,12 @@ struct WindowHeaderPeopleTests {
         #expect(before?.topic == nil)
         #expect(before?.kindPresence == nil)
         #expect(before?.members == nil)
-        #expect(set?.topic == "In a meeting")
+        #expect(set?.topic == nil)
         #expect(set?.kindPresence == .online)
+        #expect(!shownTexts.contains("In a meeting"))
+        #expect(!shownTexts.contains("The room's own topic"))
         #expect(cleared?.topic == nil)
         #expect(cleared?.kindPresence == .away)
-        #expect(cut.0 == false)
-        #expect(cut.1 == long)
-        #expect(cut.2 == .byTruncatingTail)
-        #expect(cut.3 == 1)
-        #expect(cut.4)
     }
 
     /// Every text field under `view`, depth first.
@@ -153,7 +143,7 @@ struct WindowHeaderPeopleTests {
 
     /// Showing a one-to-one conversation asks the server once for the person's presence (`presence.md`, C29), so an old
     /// report does not stay: sync reported Alice online a second before her conversation was shown; the server now
-    /// holds her away with a status message, and the header shows that.
+    /// holds her away, and the header shows that.
     @Test func dmHeaderReadsThePersonsPresenceWhenShown() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -178,8 +168,51 @@ struct WindowHeaderPeopleTests {
 
         // Assert
         #expect(shown?.kindPresence == .away)
-        #expect(shown?.topic == "Back at two")
         #expect(reads.count == 1)
+    }
+
+    /// While a one-to-one conversation stays shown, the header asks the server again once the person's latest report
+    /// is five minutes old, so an "online" sync never updates does not stay (`presence.md`, C29): the read on showing
+    /// says Alice is online; four minutes later nothing more is asked; at five the server, now holding her away, is
+    /// asked once more and the header follows. A sync report at six minutes pushes the next read back to eleven.
+    @Test func dmHeaderReadsAgainWhenThePresenceReportAges() async throws {
+        // Arrange
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: Self.direct, in: account.key)
+        }
+        await open.waitUntilOwned()
+        let window = open.window
+        let transport = open.scene.transport
+        transport.answer(.get, pathPrefix: Self.presenceReads, status: 200, body: #"{"presence":"online"}"#)
+        try await open.showHeader(of: open.rooms[1])
+        await open.scene.settle { window.header.content?.kindPresence == .online }
+        let shown = transport.paths(.get, prefix: Self.presenceReads).count
+
+        // Act
+        await clock.advance(by: .seconds(240))
+        let afterFour = transport.paths(.get, prefix: Self.presenceReads).count
+        transport.answer(.get, pathPrefix: Self.presenceReads, status: 200, body: #"{"presence":"unavailable"}"#)
+        await clock.advance(by: .seconds(60))
+        await open.scene.settle { window.header.content?.kindPresence == .away }
+        let afterFive = (transport.paths(.get, prefix: Self.presenceReads).count, window.header.content?.kindPresence)
+        await clock.advance(by: .seconds(60))
+        transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1", #"{"presence":"online"}"#))
+        await open.scene.settle { window.header.content?.kindPresence == .online }
+        await clock.advance(by: .seconds(240))
+        let beforeEleven = transport.paths(.get, prefix: Self.presenceReads).count
+        await clock.advance(by: .seconds(60))
+        await open.scene.settle { transport.paths(.get, prefix: Self.presenceReads).count == 3 }
+        let atEleven = transport.paths(.get, prefix: Self.presenceReads).count
+        await open.close()
+
+        // Assert
+        #expect(shown == 1)
+        #expect(afterFour == 1)
+        #expect(afterFive.0 == 2)
+        #expect(afterFive.1 == .away)
+        #expect(beforeEleven == 2)
+        #expect(atEleven == 3)
     }
 
     /// The path every on-demand presence read starts with.
@@ -194,9 +227,9 @@ struct WindowHeaderPeopleTests {
     }
 
     /// The header's parts from the stored facts of people: a one-to-one conversation's kind is the person's picture once
-    /// decoded, else their named monogram, with their presence dot and status message, none of which a guest is shown;
-    /// a room's facepile shows each face's picture or named monogram and counts the requests to join; a room's topic is
-    /// its own.
+    /// decoded, else their named monogram, with their presence dot, which a guest is not shown, and no topic, neither
+    /// the room's nor a status message; a room's facepile shows each face's picture or named monogram and counts the
+    /// requests to join; a room's topic is its own.
     @Test func headerContentShowsThePeoplesNamesPicturesAndPresence() throws {
         // Arrange
         let room = try RoomId("!room:fabric.test")
@@ -217,7 +250,7 @@ struct WindowHeaderPeopleTests {
             asked: 2)
         let joined = MenuConversation.joined(JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .read(.alerting)))
         let guest = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
-        let status = PeerPresence(state: .online, status: "Out until Monday")
+        let status = PeerPresence(state: .online)
         func content(
             _ header: StoredHeaderFacts, _ directness: Directness, _ capabilities: AccountCapabilities = .member, images: [MxcUri: CGImage] = [:]
         ) -> ConversationHeaderContent {
@@ -236,7 +269,7 @@ struct WindowHeaderPeopleTests {
         // Assert
         #expect(named.kind == .person(.defaultAvatar(userID: alice.rawValue)))
         #expect(named.kindPresence == .online)
-        #expect(named.topic == "Out until Monday")
+        #expect(named.topic == nil)
         #expect(named.members == nil)
         #expect(pictured.kind == .person(.photo(image)))
         #expect(guestView.kindPresence == nil)

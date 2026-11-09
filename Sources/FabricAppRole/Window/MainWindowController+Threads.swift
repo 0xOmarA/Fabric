@@ -3,7 +3,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricStore
 internal import FabricSync
-internal import FabricUI
+package import FabricUI
 
 /// The thread card and the rows' interactions (DESIGN.md C49 to C54): a reaction pill or emoji toggles the account's
 /// reaction, Add Reaction opens the picker, the replies bar and Reply in Thread open the thread card beside the
@@ -218,12 +218,15 @@ extension MainWindowController {
         threadCard.focusComposer()
     }
 
-    /// The glyph the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
-    /// public room, the padlock otherwise and while the room's kind is not known yet.
-    static func threadKind(_ kind: HeaderKind?) -> ThreadRoomKind {
+    /// The kind the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
+    /// public room, the padlock for a private one, no glyph for a one-to-one conversation (Slack never puts a padlock
+    /// on a DM) or while the room's kind is not known yet.
+    package static func threadKind(_ kind: HeaderKind?) -> ThreadRoomKind {
         switch kind {
         case .publicRoom?: .channel
-        case .privateRoom?, .person?, nil: .privateRoom
+        case .privateRoom?: .privateRoom
+        case .person?: .directMessage
+        case nil: .unknown
         }
     }
 

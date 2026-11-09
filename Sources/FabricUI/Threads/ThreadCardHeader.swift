@@ -5,8 +5,8 @@ package import FabricPresentation
 /// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it (threads/002, /006, /009): a 51 pt title
 /// row with a hard edge and no rule under it, "Thread" in 18 pt Black at the header's leading inset, centred where the
 /// conversation's title is, then the thread's room in 13 pt `headerSecondary` on the title's baseline, its ink 11 pt
-/// after the title's: "# name" for a channel, Slack's padlock and the name for a private room, truncated before the
-/// buttons. Trailing, ⋮ and close as plain glyphs, close centred 25 pt from the trailing edge and ⋮ 36 pt before it.
+/// after the title's: "# name" for a channel, Slack's padlock and the name for a private room, the name alone for a
+/// one-to-one conversation, truncated before the buttons. Trailing, ⋮ and close as plain glyphs, close centred 25 pt from the trailing edge and ⋮ 36 pt before it.
 package final class ThreadCardHeader: NSView {
     /// The header's height: the title row, and the point under it the conversation's header gives its hairline.
     package static let height = ConversationHeaderView.titleOnlyHeight
@@ -79,15 +79,21 @@ package final class ThreadCardHeader: NSView {
         true
     }
 
-    /// Shows the room of `content` after the title, and gives it to VoiceOver as the header's value.
+    /// Shows the room of `content` after the title, and gives it to VoiceOver as the header's value: a channel's name
+    /// after "# ", a private room's after the padlock, a one-to-one conversation's alone (Slack never puts a padlock on
+    /// a DM); nothing, glyph included, while the room's name is not known.
     package func show(_ content: ThreadCardContent) {
+        let named = !content.roomName.isEmpty
         switch content.kind {
         case .channel:
-            room.stringValue = "# " + content.roomName
+            room.stringValue = named ? "# " + content.roomName : ""
             padlock.isHidden = true
         case .privateRoom:
             room.stringValue = content.roomName
-            padlock.isHidden = false
+            padlock.isHidden = !named
+        case .directMessage, .unknown:
+            room.stringValue = content.roomName
+            padlock.isHidden = true
         }
         room.toolTip = content.roomName
         setAccessibilityValue(content.roomName)

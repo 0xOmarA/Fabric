@@ -56,6 +56,36 @@ struct SideHeaderTests {
         #expect(Self.markedRowsUnderTheTitle(grid).isEmpty, "a rule under the title row")
     }
 
+    /// A thread in a one-to-one conversation names the person alone, as Slack's thread pane never puts a padlock on a
+    /// DM, and its reply box has no glyph either; before the room's facts are read (no name, its kind not known) the
+    /// header shows nothing after "Thread", padlock included, and a private room whose name is not read yet shows no
+    /// lone padlock.
+    @Test func threadHeaderPutsNoPadlockOnADirectMessageOrAnUnnamedRoom() throws {
+        // Arrange
+        let leading = FabricMetric[.headerLeading]
+
+        // Act
+        let (direct, directGrid) = try Self.thread(.directMessage, name: "Ava Chen")
+        let directRuns = HeaderInkTests.inkRuns(directGrid, rows: 10...40, from: leading - 4, to: 300, gap: 2.5)
+        let (unknown, unknownGrid) = try Self.thread(.unknown, name: "")
+        let unknownRuns = HeaderInkTests.inkRuns(unknownGrid, rows: 10...40, from: leading - 4, to: 300, gap: 2.5)
+        let (unnamed, _) = try Self.thread(.privateRoom, name: "")
+        let (unnamedChannel, _) = try Self.thread(.channel, name: "")
+        let titleInkEnd = unknown.title.frame.maxX
+        let subject = ThreadCardContent(
+            room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: "Ava Chen", kind: .directMessage, notEncrypted: false,
+            repliesWords: "4 replies")
+
+        // Assert
+        #expect(direct.padlock.isHidden && direct.room.stringValue == "Ava Chen")
+        #expect(directRuns.count >= 2 && directRuns[1].lowerBound >= direct.room.frame.minX, "\(directRuns)")
+        #expect(unknown.padlock.isHidden && unknown.room.stringValue.isEmpty)
+        #expect(unknownRuns.allSatisfy { $0.upperBound <= titleInkEnd + 0.5 }, "\(unknownRuns)")
+        #expect(unnamed.padlock.isHidden)
+        #expect(unnamedChannel.room.stringValue.isEmpty)
+        #expect(subject.composerSubject.glyph == nil)
+    }
+
     /// The right card's own header draws nothing under its title row either.
     @Test func sideCardHeaderDrawsNoRule() throws {
         // Arrange

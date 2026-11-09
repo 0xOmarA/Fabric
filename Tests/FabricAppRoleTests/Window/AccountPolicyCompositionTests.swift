@@ -195,18 +195,20 @@ struct AccountPolicyCompositionTests {
 
     /// Settings' profile follows the account's own member events (R094): a commit that renames the user's member event
     /// (another device renamed the user) makes the composed profile read `GET /profile/{user}` again, once, and show
-    /// the server's new name. The account's own name (`AccountSession.ownName`) reads the same profile at launch and
-    /// again at the rename, so the wire carries one read of each per occasion.
+    /// the server's new name. The account's own name (`AccountSession.ownName`) and Settings' profile share the
+    /// account's reads, so the wire carries one read per occasion: one at launch, which Settings shows without asking
+    /// again, and one at the rename, after which both show the new name.
     @Test func settingsProfileIsReadAgainWhenACommitRenamesTheOwnMemberEvent() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Before"}"#)
+        }
         await open.waitUntilOwned()
         let transport = open.scene.transport
         Self.answerLegacyFacts(transport, capabilities: "{}")
-        transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Before"}"#)
         let profile = open.session.settings.profile
-        await open.scene.settle { profile.profile != .notLoaded }
-        let before = profile.profile
+        await open.scene.settle { profile.profile != .notLoaded && open.session.ownName != nil }
+        let before = (profile.profile, open.session.ownName)
         let readsBefore = transport.count(.get, Self.profilePath)
         transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Renamed elsewhere"}"#)
 
@@ -214,14 +216,16 @@ struct AccountPolicyCompositionTests {
         try await Self.renameOwnMemberEvent(of: open, to: "Renamed elsewhere")
         await open.scene.settle { profile.statistics.renamesFollowed == 1 }
         let readsAfter = transport.count(.get, Self.profilePath)
-        let shown = profile.profile
+        let shown = (profile.profile, open.session.ownName)
         await open.close()
 
         // Assert
-        #expect(before == Self.named("Before"))
-        #expect(readsBefore == 2)
-        #expect(readsAfter == 4)
-        #expect(shown == Self.named("Renamed elsewhere"))
+        #expect(before.0 == Self.named("Before"))
+        #expect(before.1 == UserText("Before"))
+        #expect(readsBefore == 1)
+        #expect(readsAfter == 2)
+        #expect(shown.0 == Self.named("Renamed elsewhere"))
+        #expect(shown.1 == UserText("Renamed elsewhere"))
     }
 
     /// Settings' profile keeps a shared time zone current through the composition (owner decision 7): the Mac moving

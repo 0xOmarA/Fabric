@@ -1,46 +1,55 @@
 package import AppKit
 internal import FabricStrings
 
-/// The band's controls as Slack's title bar draws them (DESIGN.md 3.3.2): Show Sidebar as Slack's plain panel glyph
-/// beside the traffic lights, plain Back and Forward arrows (14 pt of ink, as Slack's), and the
-/// search field, a flat rounded field in `bandSearchFill` that starts where the conversation starts. Nothing in the
-/// band is glass.
+/// The band's controls as Slack's title bar draws them (DESIGN.md 3.3.2): plain Back and Forward arrows (14 pt of ink,
+/// as Slack's), the search field, a flat rounded field in `bandSearchFill` that starts where the conversation starts,
+/// and Help, Slack's plain question mark in a circle at the band's trailing end. No Show Sidebar: Slack's title bar has
+/// none (View › Show Sidebar and ⌃⌘S remain). Nothing in the band is glass.
 ///
-/// The band is one toolbar item that fills the toolbar, so it places its parts in window coordinates: Show Sidebar
-/// centred on x 98; the search field from the conversation's leading edge (`contentLeading`), or later when the list
-/// pane is too narrow for the arrows, 28 pt high with 6 pt corners, 60 percent of the room to the window's trailing
-/// edge (200 to 680 pt); Forward centred 25 pt before the field and Back 32 pt before Forward, as Slack places its
-/// arrows before the field. The band's empty part moves the window, as the title bar does.
+/// The band is one toolbar item that fills the toolbar, so it places its parts in window coordinates: the search field
+/// from the conversation's leading edge (`contentLeading`), or later when the list pane is too narrow for the arrows,
+/// 28 pt high with 6 pt corners, half the room to the window's trailing edge (200 to 680 pt), as Slack's field on the
+/// owner's capture (owner/02: 406 of 803 pt); Forward centred 25 pt before the field and Back 32 pt before Forward, as
+/// Slack places its arrows before the field, Back never starting before x 84, clear of the traffic lights; Help
+/// centred 21 pt before the window's trailing edge. In a right-to-left language every part takes the mirrored place,
+/// measured from the trailing edge, and the arrows point the other way, so Back still points to where the person came
+/// from. The band's empty part moves the window, as the title bar does.
 ///
 /// ```swift
 /// let band = ToolbarBandView()
 /// band.contentLeading = 332
-/// band.onToggleSidebar = { split.toggleListPane() }
 /// ```
 package final class ToolbarBandView: NSView {
-    /// The controls' height: Slack's 28 pt field, arrows and toggle.
+    /// The controls' height: Slack's 28 pt field and arrows.
     package static let controlHeight = FabricMetric[.toolbarItem]
-    /// Show Sidebar's leading edge in the window.
-    package static let sidebarLeading = FabricMetric[.showSidebarLeading]
+    /// The least leading edge Back's 28 pt square takes in the window: clear of the traffic lights (the zoom button
+    /// ends at x 72), where the list pane is too narrow for the arrows before the field.
+    package static let arrowsFloor = FabricMetric[.bandArrowsFloor]
+    /// Help's centre before the window's trailing edge (owner/02).
+    package static let helpTrailing = FabricMetric[.bandHelpTrailing]
     /// Forward's centre before the field's leading edge.
     package static let forwardBeforeSearch = MetricToken.backForward.numbers[2]
     /// Back's centre before Forward's.
     package static let arrowPitch = MetricToken.backForward.numbers[1]
-    /// The field's share of the room from its leading edge to the window's trailing edge: three fifths.
-    package static let searchShare: CGFloat = 3 / 5
+    /// The field's share of the room from its leading edge to the window's trailing edge: half, as Slack's on owner/02.
+    package static let searchShare: CGFloat = 1 / 2
     /// The field's narrowest and widest.
     package static let searchWidths = MetricToken.searchFieldWidth.numbers[0]...MetricToken.searchFieldWidth.numbers[1]
+    /// The least room between the field's end and Help.
+    package static let searchBeforeHelp: CGFloat = 8
+    /// Help's glyph: Slack's question mark in a circle, 18 pt of ink as Slack's (owner/02).
+    package static let helpGlyph = SymbolUse(.questionmarkCircle, 18)
 
-    /// Show Sidebar.
-    package let sidebarButton = BandGlyphButton(glyph: SlackGlyph.sidebarToggle.image(label: L10n.menuShowSidebar()), label: L10n.menuShowSidebar())
     /// Back.
-    package let back = BandGlyphButton(glyph: FabricSymbol.image(ToolbarBandView.arrow(.arrowLeft)), label: L10n.toolbarBack())
+    package let back = BandGlyphButton(glyph: nil, label: L10n.toolbarBack())
     /// Forward.
-    package let forward = BandGlyphButton(glyph: FabricSymbol.image(ToolbarBandView.arrow(.arrowRight)), label: L10n.toolbarForward())
+    package let forward = BandGlyphButton(glyph: nil, label: L10n.toolbarForward())
+    /// Help: opens Fabric Help, as Help › Fabric Help does.
+    package let help = BandGlyphButton(glyph: FabricSymbol.image(ToolbarBandView.helpGlyph), label: L10n.menuFabricHelp())
     /// The search field.
     package let searchField = BandSearchField()
-    /// The window x at which the conversation starts: the list pane's trailing edge, or the rail's while the list pane
-    /// is collapsed.
+    /// The window x at which the conversation starts, measured from the window's leading edge: the list pane's
+    /// trailing edge, or the rail's while the list pane is collapsed.
     package var contentLeading: CGFloat = 332 {
         didSet {
             if contentLeading != oldValue {
@@ -57,8 +66,8 @@ package final class ToolbarBandView: NSView {
             }
         }
     }
-    /// Show Sidebar was pressed.
-    package var onToggleSidebar: () -> Void = {}
+    /// The layout direction the arrows were last drawn for.
+    private var arrowsDirection: NSUserInterfaceLayoutDirection?
 
     /// An arrow as Slack's title bar draws it: 15.5 pt regular, 14 x 11.5 pt of ink (Slack's 14 x 12) with a 1.5 pt
     /// stroke.
@@ -71,13 +80,13 @@ package final class ToolbarBandView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.controlHeight))
         identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.band")
         setAccessibilityElement(false)
-        sidebarButton.target = self
-        sidebarButton.action = #selector(sidebarPressed(_:))
         back.action = FabricMenuAction.goBack.selector
         forward.action = FabricMenuAction.goForward.selector
-        for view in [sidebarButton, back, forward, searchField] as [NSView] {
+        help.action = FabricMenuAction.showFabricHelp.selector
+        for view in [back, forward, searchField, help] as [NSView] {
             addSubview(view)
         }
+        pointArrows()
     }
 
     /// Bands are built in code only.
@@ -95,35 +104,44 @@ package final class ToolbarBandView: NSView {
         NSSize(width: NSView.noIntrinsicMetric, height: Self.controlHeight)
     }
 
-    /// The field's leading edge in the window for a conversation starting at `contentLeading`: there, or far enough
-    /// right that Back clears Show Sidebar.
+    /// The field's leading edge in the window, from the window's leading edge, for a conversation starting at
+    /// `contentLeading`: there, or far enough on that Back starts at the arrows' floor.
     package static func searchLeading(contentLeading: CGFloat) -> CGFloat {
-        let backMinimum = sidebarLeading + controlHeight + 4
         let arrowsReach = forwardBeforeSearch + arrowPitch + controlHeight / 2
-        return max(contentLeading, backMinimum + arrowsReach)
+        return max(contentLeading, arrowsFloor + arrowsReach)
     }
 
-    /// The field's width from `leading` in a window `windowWidth` wide, before the band's own end trims it.
+    /// The field's width from `leading` in a window `windowWidth` wide, before Help and the band's own end trim it.
     package static func searchWidth(leading: CGFloat, windowWidth: CGFloat) -> CGFloat {
         min(max((windowWidth - leading) * searchShare, searchWidths.lowerBound), searchWidths.upperBound).rounded()
     }
 
-    /// Places the parts at their window positions. When the toolbar gives the band less room than its window positions
-    /// need (its item narrower, or starting later, than the window's width suggests), the field keeps what room there
-    /// is up to its 200 pt minimum: it ends 8 pt inside the band and moves left as far as the arrows' floor allows, and
-    /// the arrows move with it, so search never shrinks to nothing.
+    /// Places the parts at their window positions, measured from the window's leading edge, which is its right edge in
+    /// a right-to-left language. When the toolbar gives the band less room than its window positions need (its item
+    /// narrower, or starting later, than the window's width suggests), Help keeps the band's trailing end and the field
+    /// keeps what room there is up to its 200 pt minimum: it ends 8 pt before Help and moves toward the leading edge as
+    /// far as the arrows' floor allows, and the arrows move with it, so search never shrinks to nothing.
     override package func layout() {
         super.layout()
-        let origin = convert(CGPoint.zero, to: nil).x
-        let windowWidth = windowWidth > 0 ? windowWidth : origin + bounds.width
+        pointArrows()
+        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        let left = convert(CGPoint.zero, to: nil).x
+        let windowWidth = windowWidth > 0 ? windowWidth : left + bounds.width
+        // The band's leading edge, from the window's leading edge.
+        let origin = rightToLeft ? windowWidth - (left + bounds.width) : left
         let height = Self.controlHeight
         let top = ((bounds.height - height) / 2).rounded()
         func local(_ windowX: CGFloat) -> CGFloat {
             (windowX - origin).rounded()
         }
-        sidebarButton.frame = CGRect(x: local(Self.sidebarLeading), y: top, width: height, height: height)
+        func place(_ view: NSView, at leading: CGFloat, width: CGFloat) {
+            let x = rightToLeft ? bounds.width - leading - width : leading
+            view.frame = CGRect(x: x.rounded(), y: top, width: max(width, 0), height: height)
+        }
+        let helpLeading = min(local(windowWidth - Self.helpTrailing - height / 2), bounds.width - height)
+        place(help, at: helpLeading, width: height)
         let leading = Self.searchLeading(contentLeading: contentLeading)
-        let end = bounds.width - 8
+        let end = helpLeading - Self.searchBeforeHelp
         let floor = local(Self.searchLeading(contentLeading: 0))
         var start = local(leading)
         var width = min(Self.searchWidth(leading: leading, windowWidth: windowWidth), end - start)
@@ -132,10 +150,32 @@ package final class ToolbarBandView: NSView {
             start = max(floor, end - least)
             width = end - start
         }
-        let forwardCentre = origin + start - Self.forwardBeforeSearch
-        forward.frame = CGRect(x: local(forwardCentre - height / 2), y: top, width: height, height: height)
-        back.frame = CGRect(x: local(forwardCentre - Self.arrowPitch - height / 2), y: top, width: height, height: height)
-        searchField.frame = CGRect(x: start, y: top, width: max(width, 0), height: height)
+        let forwardCentre = start - Self.forwardBeforeSearch
+        place(forward, at: forwardCentre - height / 2, width: height)
+        place(back, at: forwardCentre - Self.arrowPitch - height / 2, width: height)
+        place(searchField, at: start, width: width)
+    }
+
+    /// The direction changed: the arrows point the other way.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            needsLayout = true
+        }
+    }
+
+    /// Back points to the leading edge and Forward to the trailing one: left and right, or right and left in a
+    /// right-to-left language.
+    private func pointArrows() {
+        let direction = userInterfaceLayoutDirection
+        guard direction != arrowsDirection else {
+            return
+        }
+        arrowsDirection = direction
+        let (backward, onward) = direction == .rightToLeft ? (SymbolName.arrowRight, SymbolName.arrowLeft) : (.arrowLeft, .arrowRight)
+        back.image = FabricSymbol.image(Self.arrow(backward))
+        forward.image = FabricSymbol.image(Self.arrow(onward))
+        back.needsDisplay = true
+        forward.needsDisplay = true
     }
 
     /// The band's empty part is the title bar's: a drag there moves the window, and the toolbar under it answers a
@@ -143,14 +183,9 @@ package final class ToolbarBandView: NSView {
     override package var mouseDownCanMoveWindow: Bool {
         true
     }
-
-    /// Show Sidebar was pressed.
-    @objc private func sidebarPressed(_ sender: NSButton) {
-        onToggleSidebar()
-    }
 }
 
-/// A plain glyph button of the band (Slack's title-bar arrows and toggle): no bezel and no glass, the glyph in
+/// A plain glyph button of the band (Slack's title-bar arrows and Help): no bezel and no glass, the glyph in
 /// `railGlyph` centred in a 28 pt square at the size it was made, drawn at 42 percent while disabled.
 package final class BandGlyphButton: NSButton {
     /// A button showing the template image `glyph`, labelled `label`.

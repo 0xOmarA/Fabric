@@ -135,6 +135,8 @@ package final class AccountSession {
     private var watching = false
     /// Whether `startFollowingOwnName()` ran.
     private var followingOwnName = false
+    /// The listening to the account's own profile reads, kept while the session follows the own name.
+    private var ownProfileListening: OwnProfileRegistration?
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
@@ -324,55 +326,31 @@ package final class AccountSession {
     }
 
     /// Starts following the user's own display name, which asks the server: once the runtime runs, so a quit during the
-    /// launch sends nothing.
+    /// launch sends nothing. The name comes from the account's shared profile reads (`AccountSettings.ownProfile`),
+    /// which read the profile when they start and again whenever a commit changes the name the user's own member events
+    /// state (a rename on another device), once for this name and Settings' profile together.
     package func startFollowingOwnName() {
         guard !followingOwnName else {
             return
         }
         followingOwnName = true
-        readOwnName()
+        let reads = settings.ownProfile
+        ownProfileListening = reads.observe { [weak self] state, _ in
+            self?.ownProfileRead(state)
+        }
+        if case .loaded = reads.latest {
+            ownProfileRead(reads.latest)
+        }
+        reads.startFollowing()
     }
 
-    /// Reads the user's own display name from the server's profile, and follows the account's own member events: a
-    /// commit that changes the name they state reads the profile again. It subscribes, then notes the stored name, then
-    /// reads, so a rename committed in between is in the read, and a later one wakes the follower with a new name.
-    private func readOwnName() {
-        let readers = surface.readers
-        let user = surface.account.userId
-        let subscription = surface.feed.subscribe([.membership])
-        tasks.spawn { [weak self] in
-            var stored = await Self.storedOwnName(of: user, readers: readers)
-            await self?.readOwnProfileName()
-            for await _ in subscription.wakeups {
-                _ = subscription.drain()
-                let now = await Self.storedOwnName(of: user, readers: readers)
-                guard now != stored else {
-                    continue
-                }
-                stored = now
-                await self?.readOwnProfileName()
-            }
+    /// A read of the own profile ended: its display name is the account's name, none when it names no one; an
+    /// unreadable profile keeps what was known.
+    private func ownProfileRead(_ state: OwnProfileState) {
+        guard case .loaded(let profile) = state else {
+            return
         }
-    }
-
-    /// The name the user's own stored member events state now; nil when they cannot be read.
-    private nonisolated static func storedOwnName(of user: UserId, readers: ReaderPool) async -> StoredMemberName? {
-        do {
-            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
-        } catch {
-            Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
-            return nil
-        }
-    }
-
-    /// Reads the profile's display name; an unreadable profile keeps what was known.
-    private func readOwnProfileName() async {
-        let name: UserText?
-        switch await settings.readOwnDisplayName() {
-        case .named(let named): name = named
-        case .unnamed: name = nil
-        case .unreadable: return
-        }
+        let name = profile.displayName.flatMap { $0.isEmpty ? nil : UserText($0) }
         guard name != ownName else {
             return
         }
