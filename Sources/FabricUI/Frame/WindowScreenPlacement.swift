@@ -195,13 +195,24 @@ package final class WindowScreenWatch {
     /// The watch of this process, absent until installed.
     private static var installed: WindowScreenWatch?
 
-    /// Installs the process's watch once, when its environment asks for the built-in display; nothing otherwise.
-    package static func installForProcess() {
-        guard installed == nil, WindowScreenPlacement.process.isRequested else {
+    /// Installs the process's watch once, applying `placement`, when it asks for the built-in display; nothing
+    /// otherwise. A process launchd or LaunchServices may start without the run's environment passes a placement over
+    /// the environment it takes the request on into (the platform probe's UI roles, `ProbeWindowScreen`).
+    package static func installForProcess(placement: WindowScreenPlacement = .process) {
+        guard installed == nil, let watch = started(for: placement) else {
             return
         }
-        let watch = WindowScreenWatch(placement: .process)
-        watch.start()
         installed = watch
+    }
+
+    /// A watch observing `center` for `placement`, started, or nil when `placement` does not ask for the built-in
+    /// display (`installForProcess(placement:)` keeps the one it gets).
+    package static func started(for placement: WindowScreenPlacement, center: NotificationCenter = .default) -> WindowScreenWatch? {
+        guard placement.isRequested else {
+            return nil
+        }
+        let watch = WindowScreenWatch(placement: placement, center: center)
+        watch.start()
+        return watch
     }
 }

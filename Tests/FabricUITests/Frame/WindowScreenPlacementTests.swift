@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricUI
 import Testing
 
@@ -220,5 +221,37 @@ struct WindowScreenPlacementTests {
         // Assert
         #expect(window.frame == CGRect(x: 880, y: 400, width: 800, height: 615))
         #expect(watch.moves == 0)
+    }
+
+    /// A process started without the run's environment (a UI role macOS starts itself) that takes the stored request
+    /// on gets a started watch, and it moves a window that became key on the external display to the built-in one.
+    @Test func storedRequestTakenOnStartsAWatchThatPlacesWindows() throws {
+        // Arrange
+        let center = NotificationCenter()
+        let environment = WindowScreenRequest.adopting("builtin\n", into: ["HOME": "/Users/someone"])
+        let placement = WindowScreenPlacement(environment: environment, screens: { [Self.external, Self.builtin] })
+        let window = Self.window(CGRect(x: 880, y: 400, width: 800, height: 615))
+
+        // Act
+        let watch = try #require(WindowScreenWatch.started(for: placement, center: center))
+        center.post(name: NSWindow.didBecomeKeyNotification, object: window)
+
+        // Assert
+        #expect(placement.target == Self.builtin)
+        #expect(window.frame == CGRect(x: 2916, y: 197, width: 800, height: 615))
+        #expect(watch.moves == 1)
+    }
+
+    /// A process with no request of its own and none stored gets no watch.
+    @Test func noWatchStartsWithoutAStoredRequest() {
+        // Arrange
+        let environment = WindowScreenRequest.adopting(nil, into: ["HOME": "/Users/someone"])
+        let placement = WindowScreenPlacement(environment: environment, screens: { [Self.external, Self.builtin] })
+
+        // Act
+        let watch = WindowScreenWatch.started(for: placement, center: NotificationCenter())
+
+        // Assert
+        #expect(watch == nil)
     }
 }

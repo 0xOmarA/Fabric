@@ -30,14 +30,14 @@ enum ProbeProcess {
             }
             exit(EX_SOFTWARE)
         case .interface(let activation):
-            WindowScreenWatch.installForProcess()
+            WindowScreenWatch.installForProcess(placement: ProbeWindowScreen.placement())
             let recorder = ProbeRecorder(bundleURL: bundle.bundleURL, role: .app)
             await InterfaceProbeRole(
                 recorder: recorder, bundleIdentifier: bundleIdentifier,
                 operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier), activation: activation
             ).run()
         case .glassShell:
-            WindowScreenWatch.installForProcess()
+            WindowScreenWatch.installForProcess(placement: ProbeWindowScreen.placement())
             await GlassShellRole(recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .app), bundleIdentifier: bundleIdentifier).run()
         case .oneShot(let probe):
             OneShotRunner(
