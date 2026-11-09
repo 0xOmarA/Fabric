@@ -74,10 +74,3 @@ struct ProfileCapabilityTests {
         }
     }
 }
-
-/// Pictures a capability test uploads.
-enum CapabilityPictures {
-    /// A 1 by 1 pixel opaque PNG.
-    static let png = Data(
-        base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==") ?? Data()
-}

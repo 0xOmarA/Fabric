@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricJSON
-package import Foundation
+internal import Foundation
 
 /// What a capability test of people and accounts reads at tuwunel (PLAN W15.2): profiles, member events, the user
 /// directory, tuwunel's own message search, presence, media, devices and access tokens, each as the server serves them
@@ -81,14 +81,6 @@ extension CapabilityServer {
         let path = "/_matrix/client/v3/presence/\(Self.escaped(account.userID.rawValue))/status"
         let body: JSONValue = ["presence": .string(presence), "status_msg": .string(status)]
         _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: account).requiring(status: 200..<300, path: path)
-    }
-
-    /// Uploads `data` as `account` straight at tuwunel (`POST /media/v3/upload`); its `mxc://` URI.
-    package func upload(_ data: Data, contentType: String, as account: TestAccount) async throws(HarnessFailure) -> String {
-        let path = "/_matrix/media/v3/upload"
-        let request = RawAdminRequest(method: .post, path: path, upload: RawAdminRequest.Upload(data: data, contentType: contentType))
-        let root = try await tenant.request(request, as: account).requiring(status: 200..<300, path: path).document().root
-        return try Self.decoded("the upload answer") { () throws(JSONDecodingError) in try root.decode(String.self, at: "content_uri") }
     }
 
     /// The media `uri` (an `mxc://` URI) names, as tuwunel serves it to `reader` (`GET /_matrix/client/v1/media/download`):

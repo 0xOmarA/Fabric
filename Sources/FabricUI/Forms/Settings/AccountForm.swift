@@ -3,7 +3,6 @@ package import FabricPresentation
 internal import AppKit
 package import Foundation
 package import SwiftUI
-internal import UniformTypeIdentifiers
 
 /// The sentences of an account's form (3.24.2 to 3.24.4).
 nonisolated package enum AccountFormCopy {
@@ -127,6 +126,8 @@ nonisolated package enum AccountFormCopy {
         "\(server) manages your name."
     }
 
+    /// The profile photo, as VoiceOver names it.
+    package static let profilePhoto = "Profile photo"
     /// The photo menu's first item (3.24.2).
     package static let choosePhoto = "Choose Photo…"
     /// The photo menu's item while the account has a photo.
@@ -880,16 +881,17 @@ private struct ProfilePhoto: View {
                         model.perform(.choosePhoto(file))
                     }
                 }
+                .accessibilityLabel(AccountFormCopy.choosePhoto)
                 if facts.hasPhoto {
-                    Button(AccountFormCopy.removePhoto) { model.perform(.removePhoto) }
+                    Button(AccountFormCopy.removePhoto) { model.perform(.removePhoto) }.accessibilityLabel(AccountFormCopy.removePhoto)
                 }
             } label: {
                 picture
             }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
-            .accessibilityLabel("Profile photo")
+            .accessibilityLabel(AccountFormCopy.profilePhoto)
         } else {
-            picture.accessibilityLabel("Profile photo")
+            picture
         }
     }
 
@@ -900,14 +902,15 @@ private struct ProfilePhoto: View {
         )
         .resizable().frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.side), style: .continuous))
+        .accessibilityLabel(AccountFormCopy.profilePhoto)
     }
 
-    /// The picture file the system's open panel gives for one image, nil when cancelled.
+    /// The picture file the system's open panel gives for one file, nil when cancelled; a file that is not a picture
+    /// Fabric reads ends in the photo's failure line.
     private static func pictureFromPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.image]
         guard panel.runModal() == .OK else {
             return nil
         }

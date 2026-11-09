@@ -104,7 +104,7 @@ struct SettingsAccountModelsTests {
     /// without Try Again, a server that manages the photo, a connection failure with Try Again.
     @Test func failedPhotoWritesSayWhyUnderThePhoto() throws {
         // Arrange
-        let retry = AccountFormAction.choosePhoto(try #require(URL(string: "file:///tmp/picked.png")))
+        let retry = AccountFormAction.choosePhoto(try #require(URL(string: "file:///Users/ava/Pictures/picked.png")))
 
         // Act
         let tooLarge = SettingsAccountModels.failure(of: .tooLarge, row: .photo, retry: retry, server: "example.org", attempt: 1)
