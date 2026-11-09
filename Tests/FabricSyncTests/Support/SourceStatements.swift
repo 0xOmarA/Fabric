@@ -10,6 +10,9 @@ import Foundation
 /// creation DDL of schema modules). A type whose heat body names both `.hot` and `.ordinary` is reported,
 /// because the scan cannot tell which case is hot; such a type is split into one hot and one ordinary enum.
 ///
+/// Files under a `Generated` folder are skipped: they hold generated data (an encoded image, say) in the same
+/// `[StaticString]` shape as creation DDL, and declare no statements.
+///
 /// Every test reads `shared`, the one scan of the process. Files whose bytes name neither `StaticString` nor
 /// `StatementHeat` are skipped unlexed, which leaves about a tenth of `Sources/` to lex, and the lexer works on
 /// UTF-8 bytes (`SourceLexer`).
@@ -40,7 +43,8 @@ struct SourceStatements {
         guard let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil) else {
             throw .unreadable(sources.path(percentEncoded: false))
         }
-        let files = enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = enumerator.compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift" && !$0.path(percentEncoded: false).contains("/Generated/") }
             .sorted { $0.path(percentEncoded: false) < $1.path(percentEncoded: false) }
         var scans: [FileScan] = []
         for file in files {

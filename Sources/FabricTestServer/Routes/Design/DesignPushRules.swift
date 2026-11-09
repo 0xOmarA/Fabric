@@ -18,6 +18,12 @@ final class DesignPushRules: Sendable {
     /// An empty store.
     init() {}
 
+    /// Puts a copy of every user's rule set into `other`, a fork's store.
+    func copy(into other: DesignPushRules) {
+        let sets = sets.withLock { $0 }
+        other.sets.withLock { $0 = sets }
+    }
+
     /// `user`'s rule set now (`{"global": {...}}`), the content of their `m.push_rules` account data.
     func rules(of user: String) -> JSONValue {
         .object(sets.withLock { $0[user] } ?? Self.defaults(of: user))

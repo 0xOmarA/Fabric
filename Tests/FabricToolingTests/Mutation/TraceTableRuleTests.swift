@@ -2,10 +2,10 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The documents and tests of a scratch root for lint L41: a REQUIREMENTS.md with one section, a trace table and test
+/// The documents and tests of a scratch root for lint L43: a REQUIREMENTS.md with one section, a trace table and test
 /// files, each written whole by a case.
 enum TraceFixture {
-    /// The section headings of REQUIREMENTS.md that L41 reads, without "Hard rules"; a document that is present must
+    /// The section headings of REQUIREMENTS.md that L43 reads, without "Hard rules"; a document that is present must
     /// hold every one.
     static let otherSections = [
         "## Owner's requirements (verbatim intent)", "## Notifications", "## Owner decisions", "## Agent access",
@@ -13,7 +13,7 @@ enum TraceFixture {
     ]
 
     /// A REQUIREMENTS.md whose "Hard rules" section, the last one, holds `items`, one bullet each; the other sections
-    /// L41 reads are empty.
+    /// L43 reads are empty.
     static func requirements(_ items: [String]) -> String {
         """
         # Requirements
@@ -58,7 +58,7 @@ enum TraceFixture {
     }
 }
 
-/// Lint L41 (PLAN W15.1, BB 1.7): every requirement of the design documents has a row of docs/TRACE.md, and every test
+/// Lint L43 (PLAN W15.1, BB 1.7): every requirement of the design documents has a row of docs/TRACE.md, and every test
 /// a row names exists, is unambiguous and runs in a default suite or carries its gate.
 @Suite(.scratchDirectory)
 struct TraceTableRuleTests {
@@ -71,12 +71,12 @@ struct TraceTableRuleTests {
             files: ["Tests/FabricCalcTests/CalcTests.swift": TraceFixture.tests(suite: "CalcTests", [" func addsTwoNumbers()"])])
 
         // Act
-        let result = try await root.lint(["--rules", "L41"])
+        let result = try await root.lint(["--rules", "L43"])
 
         // Assert
         #expect(
             result.standardOutput
-                == "L41 docs/TRACE.md:5: row REQ-HARD-1: `FabricCalcTests/subtractsTwoNumbers` names no test of Tests/FabricCalcTests (traceTableNamesOnlyExistingTests)\n")
+                == "L43 docs/TRACE.md:5: row REQ-HARD-1: `FabricCalcTests/subtractsTwoNumbers` names no test of Tests/FabricCalcTests (traceTableNamesOnlyExistingTests)\n")
         #expect(result.status == 1)
     }
 
@@ -96,11 +96,11 @@ struct TraceTableRuleTests {
             files: calc)
 
         // Act
-        let missing = try await partial.lint(["--rules", "L41"])
-        let complete = try await whole.lint(["--rules", "L41"])
+        let missing = try await partial.lint(["--rules", "L43"])
+        let complete = try await whole.lint(["--rules", "L43"])
 
         // Assert
-        #expect(missing.standardOutput == "L41 docs/REQUIREMENTS.md:20: REQ-HARD-2 has no row in docs/TRACE.md (everyRequirementHasARow)\n")
+        #expect(missing.standardOutput == "L43 docs/REQUIREMENTS.md:20: REQ-HARD-2 has no row in docs/TRACE.md (everyRequirementHasARow)\n")
         #expect(missing.status == 1)
         #expect(complete.standardOutput == "")
         #expect(complete.status == 0)
@@ -131,14 +131,14 @@ struct TraceTableRuleTests {
             ])
 
         // Act
-        let result = try await root.lint(["--rules", "L41"])
+        let result = try await root.lint(["--rules", "L43"])
 
         // Assert
         #expect(
             result.standardOutput == """
-                L41 docs/TRACE.md:5: row REQ-HARD-1: `FabricDesignTests/rendersTheWindow` runs only in the design suite; write `FabricDesignTests/rendersTheWindow` (design)
-                L41 docs/TRACE.md:6: row REQ-HARD-2: `FabricCalcTests/addsTwoNumbers` runs in a default suite; drop its (opt-in)
-                L41 docs/TRACE.md:7: row REQ-HARD-3: `FabricCalcTests/neverRuns` is disabled, so it never runs (Tests/FabricCalcTests/CalcTests.swift:11)
+                L43 docs/TRACE.md:5: row REQ-HARD-1: `FabricDesignTests/rendersTheWindow` runs only in the design suite; write `FabricDesignTests/rendersTheWindow` (design)
+                L43 docs/TRACE.md:6: row REQ-HARD-2: `FabricCalcTests/addsTwoNumbers` runs in a default suite; drop its (opt-in)
+                L43 docs/TRACE.md:7: row REQ-HARD-3: `FabricCalcTests/neverRuns` is disabled, so it never runs (Tests/FabricCalcTests/CalcTests.swift:11)
 
                 """)
         #expect(result.status == 1)
@@ -162,15 +162,15 @@ struct TraceTableRuleTests {
             ])
 
         // Act
-        let result = try await root.lint(["--rules", "L41"])
+        let result = try await root.lint(["--rules", "L43"])
 
         // Assert
         #expect(
             result.standardOutput == """
-                L41 docs/TRACE.md:5: row REQ-HARD-1: `FabricCalcTests/checksIt` names 2 tests (Tests/FabricCalcTests/AddTests.swift:5, Tests/FabricCalcTests/SubTests.swift:5); name the suite, Target/Suite/test
-                L41 docs/TRACE.md:6: row REQ-HARD-1 repeats the row on line 5
-                L41 docs/TRACE.md:7: row REQ-HARD-2 names no test and no gap; name its tests or the package that owes them
-                L41 docs/TRACE.md:8: row REQ-HARD-9 names no requirement of the design documents; delete it or fix its id
+                L43 docs/TRACE.md:5: row REQ-HARD-1: `FabricCalcTests/checksIt` names 2 tests (Tests/FabricCalcTests/AddTests.swift:5, Tests/FabricCalcTests/SubTests.swift:5); name the suite, Target/Suite/test
+                L43 docs/TRACE.md:6: row REQ-HARD-1 repeats the row on line 5
+                L43 docs/TRACE.md:7: row REQ-HARD-2 names no test and no gap; name its tests or the package that owes them
+                L43 docs/TRACE.md:8: row REQ-HARD-9 names no requirement of the design documents; delete it or fix its id
 
                 """)
         #expect(result.status == 1)
@@ -227,14 +227,14 @@ struct TraceTableRuleTests {
             files: ["docs/architecture/20-data-core.md": dataCore])
 
         // Act
-        let result = try await root.lint(["--rules", "L41"])
+        let result = try await root.lint(["--rules", "L43"])
 
         // Assert
         #expect(
             result.standardOutput == """
-                L41 docs/architecture/20-data-core.md:8: DC-B2 has no row in docs/TRACE.md (everyRequirementHasARow)
-                L41 docs/architecture/20-data-core.md:23: DC-M2 has no row in docs/TRACE.md (everyRequirementHasARow)
-                L41 docs/architecture/20-data-core.md:27: DC-PROP-sortKeyIsTotal has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/20-data-core.md:8: DC-B2 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/20-data-core.md:23: DC-M2 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/20-data-core.md:27: DC-PROP-sortKeyIsTotal has no row in docs/TRACE.md (everyRequirementHasARow)
 
                 """)
         #expect(result.status == 1)
@@ -251,12 +251,12 @@ struct TraceTableRuleTests {
         try bare.write("Tests/FabricCalcTests/CalcTests.swift", TraceFixture.tests(suite: "CalcTests", [" func addsTwoNumbers()"]))
 
         // Act
-        let result = try await renamed.lint(["--rules", "L41"])
-        let nothing = try await bare.lint(["--rules", "L41"])
+        let result = try await renamed.lint(["--rules", "L43"])
+        let nothing = try await bare.lint(["--rules", "L43"])
 
         // Assert
-        #expect(result.standardOutput.contains("L41 docs/REQUIREMENTS.md:1: no section matches"))
-        #expect(result.standardOutput.contains("(REQ-HARD-...); L41 cannot read those requirements\n"))
+        #expect(result.standardOutput.contains("L43 docs/REQUIREMENTS.md:1: no section matches"))
+        #expect(result.standardOutput.contains("(REQ-HARD-...); L43 cannot read those requirements\n"))
         #expect(result.status == 1)
         #expect(nothing.standardOutput == "")
         #expect(nothing.status == 0)

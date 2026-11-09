@@ -130,6 +130,9 @@ package final class MainWindowController: NSWindowController {
     package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
+    /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
+    /// page that contrast's colours.
+    private var storePageOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
@@ -352,6 +355,9 @@ package final class MainWindowController: NSWindowController {
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
+        }
+        window.regionKeys = { [weak self] direction in
+            self?.cycleRegions(direction) ?? .notHandled
         }
         configureShell()
         fullScreenObservation = NotificationObservation(
@@ -638,6 +644,10 @@ package final class MainWindowController: NSWindowController {
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)
         storePage = page
+        storePageOptions?.cancel()
+        storePageOptions = shell.options.observe { [weak page] options in
+            page?.contrast = options.contrast
+        }
     }
 
     /// Takes down the store page, if it is up.
@@ -647,6 +657,8 @@ package final class MainWindowController: NSWindowController {
         }
         page.removeFromSuperview()
         storePage = nil
+        storePageOptions?.cancel()
+        storePageOptions = nil
         storePageAccount = nil
         shell.rail.showsOnlyTheAccount = false
         if storePageCollapsedTheList {
@@ -944,7 +956,7 @@ package final class SidebarController: NSViewController {
     package func showStatus(_ text: String) {
         remove()
         status.stringValue = text
-        status.setAccessibilityLabel(text)
+        status.setVoiceOverLabel(text)
         status.isHidden = false
         view.needsLayout = true
     }
@@ -1076,12 +1088,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// Conversation links Copy Link to Conversation put on the pasteboard.
+    package var conversationLinksCopied = 0
     /// Readings of the shown conversation's menu facts that changed what the menu shows.
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
-    /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
-    package var beeps = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

@@ -3,12 +3,12 @@
 
 Reserved. The rows of the redesigned interface (DESIGN.md's design system, shared components and surfaces, 2.1 to
 3.32, and the checks of section 5) are traced once W14.15 has landed the last Slack screens, so the table names the
-tests those screens end with rather than the tests of a round that is still being rewritten. Until then L41 reads no
+tests those screens end with rather than the tests of a round that is still being rewritten. Until then L43 reads no
 requirement from DESIGN.md, surface-map.md or apple-design-language.md, and this section holds no trace table.
 
 DESIGN.md numbers its shared components C28 to C70 (revision 2's C1 to C27 are retired, and tests still cite some of
 them), the same `C<n>` that PLAN 3 gives its failure modes. Their rows here will be `DS-C<n>` (`DS-C40` for the
-message row), so no row of this section repeats or shadows a C row of section 3, and the source L41 gains for
+message row), so no row of this section repeats or shadows a C row of section 3, and the source L43 gains for
 DESIGN.md gives that prefix. This trace left these out of the C rows of section 3, and they are this section's first
 candidates: @DESIGNCITED@.
 

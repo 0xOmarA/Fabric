@@ -43,7 +43,9 @@ extension MainWindowController: MenuBarFacts {
             connection: session?.health.isOffline == true ? .offline : .online,
             registered: { action in router.isRegistered(action) },
             callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
-            panes: MenuPanes(listPaneShown: !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil))
+            panes: MenuPanes(listPaneShown: !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil),
+            read: shownReadState, person: verifiablePerson.map { $0.name ?? $0.user.rawValue },
+            spaces: session.map { session in session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:)) } ?? [])
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
@@ -146,7 +148,9 @@ extension MainWindowController: MenuBarFacts {
 
     /// Where the ring mirror sits (3.25.3): a child panel of this window at the foot of the list pane, 8 pt after the rail
     /// and 8 pt above the list pane's bottom edge (also while the list pane is collapsed), while the window is open, not
-    /// minimised and on the active Space; otherwise the screen's bottom trailing corner.
+    /// minimised and on the active Space; otherwise the screen's bottom trailing corner. "After the rail" follows the
+    /// shell's direction: in a right-to-left language the rail is at the window's right edge and the mirror sits to its
+    /// left.
     func ringAnchor() -> RingMirrorAnchor {
         guard let window else {
             return .screen
@@ -170,7 +174,8 @@ extension MainWindowController: MenuBarFacts {
         let footer = windowHealth.footer
         let shown = !footer.lines.isEmpty && !footer.isHiddenOrHasHiddenAncestor && footer.isDescendant(of: shell.view)
         let footerTop = shown ? footer.convert(footer.bounds, to: nil).maxY : split.minY
-        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: footerTop))
+        let direction = shell.field.userInterfaceLayoutDirection
+        return .window(window, origin: RingMirrorAnchor.listPaneFoot(rail: rail, footerTop: footerTop, direction: direction))
     }
 
     /// The header's facts of the shown conversation, once read.
@@ -885,10 +890,7 @@ extension MainWindowController: MenuBarFacts {
             case .mentions: .showMentions
             }
         guard router.perform(action, sender: nil) == .delivered else {
-            statistics.beeps += 1
-            if case .onScreen = parts.presentation {
-                NSSound.beep()
-            }
+            parts.sounds.play(.beep)
             return
         }
         followListScope()
@@ -916,10 +918,7 @@ extension MainWindowController: MenuBarFacts {
             session?.ui.inform(L10n.guestAlertsExplanation(), on: window)
             return .handled
         }
-        statistics.beeps += 1
-        if case .onScreen = parts.presentation {
-            NSSound.beep()
-        }
+        parts.sounds.play(.beep)
         return .handled
     }
 

@@ -91,8 +91,8 @@ package final class CountPillView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         label.alignment = .natural
-        label.setAccessibilityElement(false)
-        at.setAccessibilityElement(false)
+        label.hideFromVoiceOver()
+        at.hideFromVoiceOver()
         addSubview(label)
         addSubview(at)
         setAccessibilityElement(false)
@@ -478,6 +478,17 @@ package final class TypingDotsView: NSView {
 /// An image view that is never an accessibility element and has no label: a mark's glyph, whose meaning is in the
 /// label of its row or tile (C29), so the system's description of the symbol ("connect" for `at`) is never read.
 package final class DecorativeImageView: NSImageView {
+    /// An image VoiceOver skips: its cell, the element VoiceOver reads of an image view, is not one either.
+    override package init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        cell?.setAccessibilityElement(false)
+    }
+
+    /// Images are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
     /// Not an element.
     override package func isAccessibilityElement() -> Bool {
         false

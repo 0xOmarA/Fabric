@@ -30,12 +30,12 @@ final class GalleryItem: NSCollectionViewItem {
         root.owner = self
         picture.imageScaling = .scaleProportionallyUpOrDown
         picture.translatesAutoresizingMaskIntoConstraints = false
-        picture.setAccessibilityElement(false)
+        picture.hideFromVoiceOver()
         nameLabel.lineBreakMode = .byTruncatingMiddle
         nameLabel.alignment = .center
         nameLabel.font = LegacyStyle.galleryItemNameFont
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.setAccessibilityElement(false)
+        nameLabel.hideFromVoiceOver()
         root.addSubview(picture)
         root.addSubview(nameLabel)
         NSLayoutConstraint.activate([

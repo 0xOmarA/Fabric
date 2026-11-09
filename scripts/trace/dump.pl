@@ -1,4 +1,4 @@
-# Dumps what lint L41 reads (scripts/lint/lib/Lint/Trace.pm) as JSON for scripts/trace/gen_trace.py: the requirement
+# Dumps what lint L43 reads (scripts/lint/lib/Lint/Trace.pm) as JSON for scripts/trace/gen_trace.py: the requirement
 # ids and their rows, every @Test function under Tests/ with the gate its suites give it, and the trace table's rows.
 #
 # Run from the repository root (gen_trace.py's header gives the whole pipeline):

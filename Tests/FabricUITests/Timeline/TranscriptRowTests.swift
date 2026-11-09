@@ -291,6 +291,41 @@ struct TranscriptRowTests {
         #expect(!drawings[0].lines.contains { $0.style == .status || $0.style == .failure })
     }
 
+    /// A message the trust policy holds for two people says so in long words; in the thread card's narrow column the
+    /// words give way, ending in an ellipsis, so Review Devices, the dot and Delete keep their width and Delete ends inside
+    /// the text column. In a wide column the whole sentence shows and nothing moves.
+    @Test func longFailureWordsGiveWayToTheirControls() throws {
+        // Arrange
+        let transaction = try TransactionId("held")
+        var held = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: .blocked(.trustPolicy), queue: .waiting)
+        held.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
+        held.heldBy = [UserText("Ava Chen"), UserText("Ben Ortiz")]
+        let row = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(held))
+        let font = RowLineStyle.failure.font
+        func drawn(inTableOf width: CGFloat) throws -> (words: RowLine, delete: InlineFix, fix: InlineFix, textEnd: CGFloat) {
+            let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
+            let height = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: textWidth)
+            let drawing = TimelineRowLines.drawing(for: row, width: width, height: height, context: Self.context(), reveal: .resting)
+            let words = try #require(drawing.lines.first { $0.style == .failure })
+            let delete = try #require(drawing.failure?.delete)
+            let fix = try #require(drawing.failure?.fix)
+            return (words, delete, fix, TimelineRowMetrics.textLeading + textWidth)
+        }
+
+        // Act
+        let narrow = try drawn(inTableOf: 360)
+        let wide = try drawn(inTableOf: 1_100)
+
+        // Assert
+        let full = ceil((narrow.words.text as NSString).size(withAttributes: [.font: font]).width) + 1
+        #expect(narrow.words.text.contains("Ava Chen") && narrow.words.text.contains("Ben Ortiz"))
+        #expect(narrow.words.frame.width < full)
+        #expect(narrow.fix.action == .reviewDevices && narrow.fix.frame.minX == narrow.words.frame.maxX + 8)
+        #expect(narrow.delete.action == .deleteUnsent && narrow.delete.frame.maxX <= narrow.textEnd)
+        #expect(wide.words.frame.width == full)
+        #expect(wide.delete.frame.maxX < wide.textEnd)
+    }
+
     /// An echo starting a run shows the account's avatar (by its user ID, so the colour does not change when the server
     /// places it), the account's name and the time the timeline first showed it.
     @Test func echoNameRowShowsTheAccountAndItsTime() throws {

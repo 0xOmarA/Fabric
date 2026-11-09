@@ -8,11 +8,11 @@ How to run, from the repository root (every step but the last writes into .build
     python3 scripts/trace/survivors.py . .build/trace/survivors.md 34 d94947bfc f7dbaade0
     python3 scripts/trace/fill.py .
 
-dump.pl reads the requirement ids L41 reads (scripts/lint/lib/Lint/Trace.pm) and every @Test function; this script
+dump.pl reads the requirement ids L43 reads (scripts/lint/lib/Lint/Trace.pm) and every @Test function; this script
 writes sections 1 to 12 and .build/trace/stats.json; survivors.py writes section 15 from the mutation sample's reports
 (scripts/trace/mutation-sample/; its arguments are the second part's minutes and runner commit and the third part's
 runner commit); fill.py joins intro.md, the sections and outro.md into docs/TRACE.md with section 14's counts.
-scripts/lint.sh (L41) then judges the table. scripts/trace/proofs/ holds the scripts that showed each new test fails
+scripts/lint.sh (L43) then judges the table. scripts/trace/proofs/ holds the scripts that showed each new test fails
 under a mutant of the code it guards.
 
 What changed from the first pass:

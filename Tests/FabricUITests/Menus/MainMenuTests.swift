@@ -49,7 +49,7 @@ struct MainMenuTests {
             [
                 item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…", MenuKeyEquivalent("n", [.command, .shift])),
                 item("Create Space…"), item("Browse Public Rooms…", MenuKeyEquivalent("j", [.command])),
-                item("Close Window", MenuKeyEquivalent("w", [.command])), item("Print…", MenuKeyEquivalent("p", [.command])),
+                item("Close Window", MenuKeyEquivalent("w", [.command])),
             ]
         ),
         (

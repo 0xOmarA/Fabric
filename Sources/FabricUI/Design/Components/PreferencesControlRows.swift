@@ -353,7 +353,7 @@ struct StepSlider: NSViewRepresentable {
     /// Updates the value, the label and the value's words.
     func updateNSView(_ slider: NSSlider, context: Context) {
         slider.integerValue = step
-        slider.setAccessibilityLabel(label)
+        slider.setVoiceOverLabel(label)
         slider.setAccessibilityValueDescription(valueDescription)
         context.coordinator.changed = changed
     }

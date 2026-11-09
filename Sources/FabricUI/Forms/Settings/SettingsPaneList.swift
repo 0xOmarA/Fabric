@@ -559,7 +559,7 @@ class SettingsRowCell: NSTableCellView {
     /// The row view reads the row whole, so none of the cell's parts is read on its own.
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        subview.setAccessibilityElement(false)
+        subview.hideFromVoiceOver()
     }
 
     /// Cells are never decoded from archives.
@@ -770,7 +770,7 @@ final class SettingsPlusTile: NSView {
         glyph.image = FabricSymbol.image(SymbolUse(.plus, SettingsListMetrics.plusSize, .regular))
         glyph.imageScaling = .scaleNone
         glyph.contentTintColor = FabricColor.color(.metaText)
-        glyph.setAccessibilityElement(false)
+        glyph.hideFromVoiceOver()
         addSubview(glyph)
         setAccessibilityElement(false)
     }
@@ -826,7 +826,7 @@ final class SettingsNoteCell: SettingsRowCell {
         self.text = text
         super.init(frame: .zero)
         line.maximumNumberOfLines = 2
-        line.setAccessibilityElement(false)
+        line.hideFromVoiceOver()
         addSubview(line)
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
@@ -880,7 +880,7 @@ final class SettingsBadgeView: NSView {
     init() {
         super.init(frame: .zero)
         digits.alignment = .center
-        digits.setAccessibilityElement(false)
+        digits.hideFromVoiceOver()
         addSubview(digits)
         setAccessibilityElement(false)
     }

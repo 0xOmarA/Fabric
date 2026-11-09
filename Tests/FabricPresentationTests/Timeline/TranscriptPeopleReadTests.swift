@@ -1,4 +1,5 @@
 import FabricCore
+import FabricRichText
 import FabricStore
 import FabricTestScratchTesting
 import Foundation
@@ -107,8 +108,38 @@ struct TranscriptPeopleReadTests {
         await store.release()
     }
 
+    /// A picture's row draws its file name, never its caption, so a pill in a highlighted picture's caption says
+    /// nothing on screen: a caption holding a pill of the account's user and one holding `@room` each keep the badge and
+    /// start a run, as a picture with a plain caption does.
+    @Test func captionPillsOfAHighlightedPictureKeepTheBadge() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "People", members: [PresentationStore.alice])
+        try await store.syncPushRules(
+            #"{"global":{"content":[{"rule_id":"deploy","pattern":"deploy","enabled":true,"default":false,"actions":["notify",{"set_tweak":"highlight"}]}]}}"#)
+        try await store.sync([
+            TestMessage("$first", in: Self.room, from: PresentationStore.alice, body: "morning", at: Self.at),
+            TestMessage("$you", in: Self.room, from: PresentationStore.alice, content: Self.pictureNamingYou, at: Self.at + 10_000),
+            TestMessage("$everyone", in: Self.room, from: PresentationStore.alice, content: Self.pictureNamingTheRoom, at: Self.at + 20_000),
+        ])
+
+        // Act
+        let rows = await TimelineProbe.open(store, room: Self.room).model.rows
+        let row = { (id: String) in rows.first { $0.id == .item(.event(try! EventId(id))) } }
+        let pictures = [row("$you"), row("$everyone")]
+
+        // Assert
+        #expect(pictures[0]?.content.mediaItem?.caption?.mentions.users == [PresentationStore.me])
+        #expect(pictures[1]?.content.mediaItem?.caption?.mentions.room == .present)
+        #expect(pictures.map { $0?.content.mediaItem?.mentionsOfYou.highlight } == [.highlighted, .highlighted])
+        #expect(pictures.map { $0?.content.mediaItem?.mentionsOfYou.badge } == [.shown, .shown])
+        #expect(pictures.map { $0?.placement.run } == [.first, .first])
+        await store.release()
+    }
+
     /// A one-to-one conversation whose room carries its own name (a bridged DM's `m.room.name`) titles its intro with the
-    /// person's name, as their rows name them; one with two other members is a group, with no one person.
+    /// person's name, as their rows name them, and carries that name for the line under the title; one with two other
+    /// members is a group, with no one person.
     @Test func directIntroIsTitledByItsPersonAndGroupsAreMarked() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -131,6 +162,7 @@ struct TranscriptPeopleReadTests {
         let picture = try MxcUri("mxc://example.org/alice")
         #expect(one?.title == .plain(UserText("Alice Bridge")))
         #expect(one?.person == PresentationStore.alice && one?.personAvatar == picture && one?.isOneToOne == true)
+        #expect(one?.personName == UserText("Alice Bridge"))
         #expect(many?.direct == true && many?.group == true && many?.person == nil && many?.isOneToOne == false)
         await store.release()
     }
@@ -141,6 +173,12 @@ struct TranscriptPeopleReadTests {
     /// A reply to `$first` that says "deploy" itself, below a fallback.
     static let replySayingIt =
         #"{"msgtype":"m.text","body":"> <@bob:example.org> hi\n\nthe deploy is on","m.relates_to":{"m.in_reply_to":{"event_id":"$first"}}}"#
+    /// A picture whose caption names the account's user in a pill and says "deploy".
+    static let pictureNamingYou =
+        #"{"msgtype":"m.image","body":"Me: the deploy board","format":"org.matrix.custom.html","formatted_body":"<a href=\"https://matrix.to/#/@me:example.org\">Me</a>: the deploy board","filename":"board.png","url":"mxc://example.org/board","m.mentions":{"user_ids":["@me:example.org"]}}"#
+    /// A picture whose caption holds `@room` and says "deploy".
+    static let pictureNamingTheRoom =
+        #"{"msgtype":"m.image","body":"@room the deploy board","filename":"board.png","url":"mxc://example.org/board"}"#
     /// A picture whose caption says "deploy".
     static let captionedPicture = #"{"msgtype":"m.image","body":"the deploy board","filename":"board.png","url":"mxc://example.org/board"}"#
 

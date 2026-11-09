@@ -166,6 +166,7 @@ extension MainWindowController {
             self?.openSearchResult(destination)
         }
         results.server = reach
+        results.poster = parts.poster
         results.online = { [weak session] in
             session?.listModel.freshness != .offline
         }

@@ -231,7 +231,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.photoArrived(photo)
         }
         newMessagesPill.button.target = self
-        newMessagesPill.button.action = #selector(jumpToLatest(_:))
+        newMessagesPill.button.action = #selector(jumpToLatestRows(_:))
         newMessagesPill.isHidden = true
         unreadAbovePill.button.target = self
         unreadAbovePill.button.action = #selector(jumpToNewLine(_:))
@@ -561,6 +561,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let sender = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }
         intro.person = sender?.sender
         intro.personAvatar = sender?.senderAvatar
+        if case .named(let name)? = sender?.senderLabel {
+            intro.personName = name
+        }
         return .known(intro)
     }
 
@@ -605,8 +608,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
     }
 
-    /// Shows the newest rows (the pill, Jump to Latest).
-    @objc package func jumpToLatest(_ sender: Any?) {
+    /// Shows the newest rows (the pill, Conversation › Jump to Latest). Its name is not the menu's `jumpToLatest(_:)`,
+    /// so the item reaches the window's menu router whatever has focus, never this controller first (DESIGN.md 3.29.10).
+    @objc package func jumpToLatestRows(_ sender: Any?) {
         model?.jumpToLatest()
         scrollToLiveEdge()
         hideJumpPill()

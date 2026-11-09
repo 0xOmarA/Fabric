@@ -84,8 +84,8 @@ package enum MainMenuBuilder {
 }
 
 /// The built menu bar: the menus AppKit must know, and the delegate of the menus whose items the shell shows, hides or
-/// titles each time they open (DESIGN.md 3.29: View › Show Sidebar or Hide Sidebar and Show Details or Hide Details, the
-/// Conversation menu's gated items and Tags ›, Help › Contact Server Support…).
+/// titles each time they open (DESIGN.md 3.29: View › Show Sidebar or Hide Sidebar, Show Details or Hide Details and the
+/// space items, the Conversation menu's gated items and Tags ›, Help › Contact Server Support…).
 @MainActor
 package final class FabricMenuBar: NSObject, NSMenuDelegate {
     /// The identifier of Conversation › Tags ›.
@@ -152,6 +152,8 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
             let subject: MenuBarItem
             if item.identifier == Self.tagsIdentifier {
                 subject = .tags
+            } else if item.action == FabricMenuAction.showSpace.selector, let slot = SpaceSlot(rawValue: item.tag) {
+                subject = .space(slot)
             } else if let selector = item.action, let action = FabricMenuAction(selector: selector) {
                 subject = .action(action)
             } else {
@@ -200,6 +202,8 @@ nonisolated package enum MenuBarItem: Sendable, Hashable {
     case action(FabricMenuAction)
     /// Conversation › Tags ›.
     case tags
+    /// One of View's space items, shown while the rail has a space in its place.
+    case space(SpaceSlot)
 }
 
 /// How a gated item appears when its menu opens.

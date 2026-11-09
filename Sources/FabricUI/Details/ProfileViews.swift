@@ -92,7 +92,7 @@ package final class ProfileBodyView: NSView {
                 // Slack's profile leads with its round speech bubble, its tail at the bottom trailing corner.
                 pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage())
                 pill.drawnGlyph = DetailsGlyphs.roundBubble()
-                pill.setAccessibilityLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
+                pill.setVoiceOverLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
             case .call(let item):
                 let split = DetailsCallSplitButton(item: item)
@@ -108,7 +108,7 @@ package final class ProfileBodyView: NSView {
                 // Slack's profile overflow is the vertical ⋮.
                 pill = DetailsPillButton(symbol: .ellipsis, title: nil)
                 pill.drawnGlyph = DetailsGlyphs.verticalEllipsis()
-                pill.setAccessibilityLabel(L10n.detailsMoreActions())
+                pill.setVoiceOverLabel(L10n.detailsMoreActions())
                 pill.toolTip = L10n.detailsMoreActions()
                 pill.action = #selector(overflowClicked(_:))
             }
@@ -353,7 +353,7 @@ package final class ProfilePanelHeaderView: NSView {
         close.imagePosition = .imageOnly
         close.title = ""
         close.toolTip = L10n.detailsClose()
-        close.setAccessibilityLabel(L10n.detailsClose())
+        close.setVoiceOverLabel(L10n.detailsClose())
         close.target = self
         close.action = #selector(closeClicked(_:))
         closeGlass.cornerRadius = DetailsMetrics.closeSide / 2
@@ -365,7 +365,7 @@ package final class ProfilePanelHeaderView: NSView {
         back.imagePosition = .imageOnly
         back.title = ""
         back.toolTip = L10n.detailsBack()
-        back.setAccessibilityLabel(L10n.detailsBack())
+        back.setVoiceOverLabel(L10n.detailsBack())
         back.target = self
         back.action = #selector(backClicked(_:))
         back.isHidden = true

@@ -27,7 +27,7 @@ package final class DetailsCheckbox: NSButton {
         state = isOn ? .on : .off
         focusRingType = .exterior
         setAccessibilityRole(.checkBox)
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
     }
 
     /// Checkboxes are built in code only.
@@ -116,7 +116,7 @@ package final class DetailsSelectBox: NSButton {
         target = self
         action = #selector(open(_:))
         setAccessibilityRole(.popUpButton)
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
     }
 
     /// Boxes are built in code only.

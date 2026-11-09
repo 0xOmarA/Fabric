@@ -1,4 +1,4 @@
-# The trace table of PLAN W15.1 (docs/TRACE.md) as lint rule L41 reads it: the requirement ids the design documents
+# The trace table of PLAN W15.1 (docs/TRACE.md) as lint rule L43 reads it: the requirement ids the design documents
 # define, the tests the test targets declare with the suite that runs each, and the rows of the table.
 #
 # A requirement id comes from one of the sources in @SOURCES: a numbered or bulleted item of a section of
@@ -169,7 +169,7 @@ sub requirements {
         my @range = section($lines, $source->{heading}, $source->{kind} eq 'list');
         if (!@range) {
             push @errors, { path => $rel, line => 1,
-                message => "no section matches $source->{heading} ($source->{prefix}...); L41 cannot read those requirements" };
+                message => "no section matches $source->{heading} ($source->{prefix}...); L43 cannot read those requirements" };
             next;
         }
         my ($start, $end) = @range;

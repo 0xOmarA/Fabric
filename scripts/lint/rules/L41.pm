@@ -1,130 +1,134 @@
-# L41 Trace table (PLAN W15.1; docs/TRACE.md): every requirement id of the design documents has a row in
-# docs/TRACE.md, every row names a requirement (or is one of the table's own capability rows), and every test a row
-# names exists and runs: in a default suite of scripts/test.sh, or in the suite its gate names (scripts/lint/lib/Lint/
-# Trace.pm reads the documents, the tests and the rows). A row without tests says why: `n/a: <reason>` for a rule no
-# test can break, or `none` with the package that owes the test in its Gap cell.
+# L41 Real devices in tests (ES 1.6.6, E5; docs/TESTING.md section 2 "Devices", section 3): a test never makes a sound,
+# reads a microphone or camera, captures a screen or raises a permission prompt, on a server without speakers as on the
+# Mac. Test code (Tests/, the test-support targets of Lint::SwiftText and the test host's FabricHostKit) builds every
+# call engine with a test configuration (`.automated`, whose audio is the silent device), every window composition
+# with silent alert sounds, and names no API that plays to the Mac's output or captures from its inputs, outside
+# scripts/allow/L41.txt:
+#
+# - the shipping app's choices: `CallMediaConfiguration.app` or `configuration: .app`, `CallAudioDevices.system` or
+#   `audio: .system`, `AppDevices.system` or `devices: .system`, `AppLaunchOptions.production.devices`, and
+#   `SystemAlertSounds(` (or `.init(`, or with a trailing closure);
+# - a media viewer on screen, whose player plays to the Mac's output: `MediaViewing(`, `AVMediaViewers(` or
+#   `QuickLookPresenter(` with `.onScreen` among its arguments (none has a default presentation);
+# - a WebRTC factory of its own, `RTCPeerConnectionFactory(` (`.init(` included), which plays and records through
+#   WebRTC's default audio device module, the Mac's speakers and microphone; a test takes a test engine's;
+# - sound output: `NSSound`, `NSBeep(`, `AVAudioPlayer`, `AVPlayer(`, `AVQueuePlayer`, `AVAudioEngine(`,
+#   `AudioServicesPlaySystemSound`, `AudioServicesPlayAlertSound`, `AVSpeechSynthesizer`, `NSSpeechSynthesizer`;
+# - capture and its prompts: `AVCaptureDevice`, `AVCaptureSession(`, `SCStream(`, `SCShareableContent`,
+#   `SCScreenshotManager`, `SCContentSharingPicker`, `CGDisplayStream`, `CGRequestScreenCaptureAccess(`, and Fabric's
+#   adapters over them, `SystemCaptureAccess(`, `SystemContentSharingPicker(`, `SystemCameras(`, `CameraCapture(`,
+#   `ScreenShareCapturer(` (whose default stream is a real `SCStream`);
+# - real notifications, whose sounds the system plays: `UNUserNotificationCenter`, `UserNotificationPresenter(`.
+#
+# The runtime half of the guard is `SystemDeviceGate`: whatever a test builds, outside the shipping app an engine for the
+# Mac's devices refuses every call, `SystemAlertSounds` records the sound it refused instead of beeping, a media viewer
+# shown on screen keeps its player paused, and a suite bundle's notifications carry no sound (`NotificationSounds`).
+# Matched on the code view (comments gone, string
+# contents blanked). Each finding's symbol is the function, initialiser or computed property it stands in, so an
+# allowlist entry `path:function  # tag: reason` lifts the names of one function.
+#
+# Every allowlist entry's reason starts with a tag (Lint::Tags):
+#
+# - `witness:` the name is read only to prove the guard refuses it or to compare a choice, never to play or capture.
+# - `stand-in:` the adapter is built over a recording stand-in (a capturer over a recording stream), never the device.
+# - `approved:` a real device the product owner approved as an exception, listed in docs/TESTING.md section 2
+#   "Devices": the reason names the decision as `product owner YYYY-MM-DD`, and the path lies in the opt-in code that
+#   no default, affected or merge run starts (@OPT_IN), so an approval never lifts a name in a test that runs by
+#   default. Opt-in code has no tag of its own: it opens a real device only under an approval.
 package Lint::Rule::L41;
 
 use strict;
 use warnings;
-use Lint::Trace;
+use Lint::SwiftText;
+use Lint::Tags;
 
-my %GATES = map { $_ => 1 } qw(default design platform keychain gui report opt-in);
-my $OWNER = qr/^W\d+\.\d+[a-z]?:\s*\S/;
+# The tags of allowlist reasons (Lint::Tags); none takes a value.
+my %TAGS = map { $_ => 1 } qw(witness stand-in approved);
+
+# The opt-in code an `approved:` entry may name: the platform and gui automation and the GUI test driver, which only
+# `scripts/test.sh platform --opt-in` and `gui --opt-in` start.
+my @OPT_IN = ('Tests/Platform/', 'Tests/XCUI/', 'Sources/FabricTestDriver/');
+
+# The citation an `approved:` reason carries: the product owner's decision and its date.
+my $DECISION = qr/\bproduct owner \d{4}-\d{2}-\d{2}\b/a;
+
+# The message tail every finding shares.
+my $WHY = 'a test never makes a sound or opens a real device (docs/TESTING.md 2 "Devices")';
+
+# The production target of the test host, scanned besides the test code of Lint::SwiftText.
+my $HOST_KIT = 'Sources/FabricHostKit/';
+
+# The fixes.
+my $CONFIGURATION = 'the shipping app\'s choice opens the Mac\'s speakers, microphone, cameras and screens; a test takes the silent one (.automated, .silent, SilentAlertSounds)';
+my $FACTORY = 'a WebRTC factory of its own plays and records through the Mac\'s speakers and microphone; take a test engine\'s factory';
+my $SOUND = 'plays to the Mac\'s output device; inject a silent player and assert what it recorded';
+my $CAPTURE = 'captures from a real camera, microphone or screen or asks for access; use the synthetic source or a recording stand-in';
+my $NOTIFY = 'posts real notifications, whose sounds the system plays; use RecordingPresenter';
+my $VIEWER = 'a media viewer on screen plays through the Mac\'s speakers and shows a window; pass .offscreen(SurfaceRecorder())';
+
+# The names: pattern (its first group locates the finding and fills the `%s` of the name a finding gives it), the name,
+# the fix, and optionally a pattern the second group (a call's balanced argument list) must match for a finding.
+my @CHECKS = (
+    [qr/(?<![A-Za-z0-9_])CallMediaConfiguration\s*\.\s*(app)(?![A-Za-z0-9_])/a, 'CallMediaConfiguration.%s', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(AppLaunchOptions)\s*\.\s*production\s*\.\s*devices(?![A-Za-z0-9_])/a, '%s.production.devices', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(MediaViewing|AVMediaViewers|QuickLookPresenter)\s*(\((?:[^()]++|(?2))*\))/a, '%s on screen', $VIEWER,
+        qr/\.\s*onScreen(?![A-Za-z0-9_])/a],
+    [qr/(?<![A-Za-z0-9_])(configuration)\s*:\s*\.\s*app(?![A-Za-z0-9_])/a, '%s: .app', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(CallAudioDevices|AppDevices)\s*\.\s*system(?![A-Za-z0-9_])/a, '%s.system', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(audio|devices)\s*:\s*\.\s*system(?![A-Za-z0-9_])/a, '%s: .system', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(SystemAlertSounds)\s*(?:\.\s*init\s*)?[({]/a, '%s', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(RTCPeerConnectionFactory)\s*(?:\.\s*init\s*)?\(/a, '%s', $FACTORY],
+    [qr/(?<![A-Za-z0-9_])(NSSound|AVAudioPlayer|AVQueuePlayer|AVSpeechSynthesizer|NSSpeechSynthesizer)(?![A-Za-z0-9_])/a, '%s', $SOUND],
+    [qr/(?<![A-Za-z0-9_])(NSBeep|AVPlayer|AVAudioEngine|AudioServicesPlaySystemSound|AudioServicesPlayAlertSound)\s*\(/a, '%s', $SOUND],
+    [qr/(?<![A-Za-z0-9_])(AVCaptureDevice|SCShareableContent|SCScreenshotManager|SCContentSharingPicker|CGDisplayStream[A-Za-z]*)(?![A-Za-z0-9_])/a, '%s', $CAPTURE],
+    [qr/(?<![A-Za-z0-9_])(AVCaptureSession|SCStream|CGRequestScreenCaptureAccess|SystemCaptureAccess|SystemContentSharingPicker|SystemCameras|CameraCapture|ScreenShareCapturer)\s*\(/a, '%s', $CAPTURE],
+    [qr/(?<![A-Za-z0-9_])(UNUserNotificationCenter)(?![A-Za-z0-9_])/a, '%s', $NOTIFY],
+    [qr/(?<![A-Za-z0-9_])(UserNotificationPresenter)\s*\(/a, '%s', $NOTIFY],
+);
 
 return {
     id => 'L41',
-    whole_tree => 1,
-    wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^Tests/[^/]+/} },
+    bases => ['Tests'],
+    lists => { allow => 1, debt => 0, folders => 0 },
+    wants => sub {
+        my ($rel, $kind) = @_;
+        return $kind eq 'swift' && (Lint::SwiftText::is_test_code($rel) || substr($rel, 0, length $HOST_KIT) eq $HOST_KIT);
+    },
     scan => sub {
         my ($file) = @_;
-        my $found = Lint::Trace::scan_tests($file->rel, $file->l16->{code});
-        return ([]) unless @{ $found->{tests} } || @{ $found->{suites} };
-        return ([], $found);
+        my $rel = $file->rel;
+        my $text = Lint::SwiftText::text($file);
+        my $string = $text->{text};
+        my @findings;
+        for my $check (@CHECKS) {
+            my ($pattern, $label, $message, $arguments) = @$check;
+            while ($string =~ /$pattern/g) {
+                my ($at, $name, $call) = ($-[1], sprintf($label, $1), $2);
+                next if $arguments && $call !~ $arguments;
+                my $function = Lint::SwiftText::function_before($string, $at);
+                my $line = Lint::SwiftText::line_of($text, $at);
+                push @findings, {
+                    at => $at, path => $rel, symbol => $function,
+                    text => Lint::finding('L41', $rel, $line, "$name in $function: $message; $WHY"),
+                };
+            }
+        }
+        @findings = sort { $a->{at} <=> $b->{at} } @findings;
+        delete $_->{at} for @findings;
+        return (\@findings);
     },
     finish => sub {
         my ($context) = @_;
-        my $root = $context->{root};
-        my ($requirements, $errors) = Lint::Trace::requirements($root);
-        my $rows = Lint::Trace::trace_rows($root);
-        my @findings;
-        my $add = sub {
-            my ($path, $line, $message) = @_;
-            push @findings, { text => Lint::finding('L41', $path, $line, $message), path => $path };
-        };
-        $add->($_->{path}, $_->{line}, $_->{message}) for @$errors;
-        return \@findings unless @$requirements || $rows;
-        if (!$rows) {
-            $add->($Lint::Trace::TRACE, 1, 'the trace table is missing; every requirement of the design documents needs a row (PLAN W15.1)');
-            return \@findings;
-        }
-
-        # The tests of every target, by target and name, and the traits of every suite type, by target and name.
-        my (%tests, %traits);
-        for my $fact (@{ $context->{facts} }) {
-            my (undef, $rel, $value) = @$fact;
-            my ($target) = $rel =~ m{^Tests/([^/]+)/};
-            push @{ $traits{$target}{ $_->{type} } }, $_->{traits} for @{ $value->{suites} };
-            push @{ $tests{$target}{ $_->{name} } }, { %$_, file => $rel } for @{ $value->{tests} };
-        }
-
-        my (%row_of, %required);
-        $required{ $_->{id} } //= $_ for @$requirements;
-        for my $row (@$rows) {
-            my ($id, $line) = ($row->{id}, $row->{line});
-            if (!Lint::Trace::row_id_ok($id)) {
-                $add->($Lint::Trace::TRACE, $line, "`$id` is not a row id (letters, digits, dashes and dots, such as BB-A1)");
-                next;
-            }
-            if ($row_of{$id}) {
-                $add->($Lint::Trace::TRACE, $line, "row $id repeats the row on line $row_of{$id}");
-                next;
-            }
-            $row_of{$id} = $line;
-            if (!$required{$id} && $id !~ $Lint::Trace::OWN_ROWS) {
-                $add->($Lint::Trace::TRACE, $line, "row $id names no requirement of the design documents; delete it or fix its id");
-            }
-            my $gap = $row->{gap};
-            if ($gap ne '' && $gap !~ $OWNER) {
-                $add->($Lint::Trace::TRACE, $line, "row $id: a gap starts with the package that closes it (`W15.3: why`)");
-            }
-            my $cell = Lint::Trace::tests_cell($row->{tests});
-            if ($cell->{kind} eq 'none') {
-                $add->($Lint::Trace::TRACE, $line, "row $id names no test and no gap; name its tests or the package that owes them") if $gap eq '';
-                next;
-            }
-            if ($cell->{kind} eq 'na') {
-                $add->($Lint::Trace::TRACE, $line, "row $id: n/a needs a reason") if $cell->{reason} !~ /\S/;
-                next;
-            }
-            if (!@{ $cell->{refs} } || $cell->{rest} ne '') {
-                $add->($Lint::Trace::TRACE, $line, "row $id: the Tests cell holds `Target/test` references separated by commas, `n/a: reason` or `none`");
-                next;
-            }
-            for my $entry (@{ $cell->{refs} }) {
-                my ($ref, $marked) = ($entry->{ref}, $entry->{gate});
-                my @parts = split m{/}, $ref;
-                if (@parts < 2 || grep { $_ !~ /^[A-Za-z_][A-Za-z0-9_]*$/ } @parts) {
-                    $add->($Lint::Trace::TRACE, $line, "row $id: `$ref` is not a test reference (Target/test or Target/Suite/test)");
-                    next;
-                }
-                my ($target, $name, @suite) = ($parts[0], $parts[-1], @parts[1 .. $#parts - 1]);
-                my @candidates = @{ $tests{$target}{$name} || [] };
-                if (@suite) {
-                    my $want = join('/', @suite);
-                    @candidates = grep { my $types = join('/', @{ $_->{types} }); $types eq $want || $types =~ m{/\Q$want\E$} } @candidates;
-                }
-                if (!@candidates) {
-                    $add->($Lint::Trace::TRACE, $line, "row $id: `$ref` names no test of Tests/$target (traceTableNamesOnlyExistingTests)");
-                    next;
-                }
-                if (@candidates > 1) {
-                    my $where = join(', ', map { "$_->{file}:$_->{line}" } @candidates);
-                    $add->($Lint::Trace::TRACE, $line, "row $id: `$ref` names " . scalar(@candidates) . " tests ($where); name the suite, Target/Suite/test");
-                    next;
-                }
-                my $test = $candidates[0];
-                my $runs = Lint::Trace::gate($target, $test->{file}, $test, $traits{$target} || {});
-                if ($runs eq 'disabled') {
-                    $add->($Lint::Trace::TRACE, $line, "row $id: `$ref` is disabled, so it never runs ($test->{file}:$test->{line})");
-                    next;
-                }
-                if (!$GATES{$marked}) {
-                    $add->($Lint::Trace::TRACE, $line, "row $id: `$ref` carries the unknown gate ($marked); gates are " . join(', ', grep { $_ ne 'default' } sort keys %GATES));
-                    next;
-                }
-                next if $runs eq $marked;
-                if ($runs eq 'default') {
-                    $add->($Lint::Trace::TRACE, $line, "row $id: `$ref` runs in a default suite; drop its ($marked)");
-                } else {
-                    $add->($Lint::Trace::TRACE, $line, "row $id: `$ref` runs only in the $runs suite; write `$ref` ($runs)");
-                }
-            }
-        }
-        for my $requirement (sort { $a->{path} cmp $b->{path} || $a->{line} <=> $b->{line} } values %required) {
-            next if $row_of{ $requirement->{id} };
-            $add->($requirement->{path}, $requirement->{line}, "$requirement->{id} has no row in $Lint::Trace::TRACE (everyRequirementHasARow)");
-        }
-        return \@findings;
+        my $changed = $context->{changed};
+        return [] if $changed && !$changed->{'scripts/allow/L41.txt'};
+        return [Lint::Tags::check($context, 'L41', \%TAGS, sub {
+            my ($entry, $word, $value, $add) = @_;
+            return unless $word eq 'approved';
+            my $path = $entry->{path};
+            $add->($entry, "allowlist entry $entry->{key} is approved: without the decision; name it as `product owner YYYY-MM-DD` (docs/TESTING.md 2 \"Devices\")")
+                unless $entry->{reason} =~ $DECISION;
+            $add->($entry, "allowlist entry $entry->{key} is approved: outside the opt-in code (" . join(', ', @OPT_IN) . "); a test that runs by default never opens a real device (docs/TESTING.md 2 \"Devices\")")
+                unless grep { substr($path, 0, length $_) eq $_ } @OPT_IN;
+        })];
     },
 };

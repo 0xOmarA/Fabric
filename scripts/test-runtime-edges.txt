@@ -31,18 +31,18 @@ Tests/Peers/ -> @FabricTestHarness/Environment  # HarnessEnvironment locates the
 Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Backup FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN  # identity drivers, the vodozemac oracle and ext_ei_ commands
 Tests/Peers/calls/ -> FabricCallMediaTests FabricSystemTests/AppRole  # the aiortc call peer and its frame code
 Tests/Peers/mcp/ -> @FabricTestHarness/AgentAccess  # the MCP client peer
-Tests/Peers/media/ -> FabricIntegrationTests/Media FabricInteropTests/AgentAccess  # the fixture HTTP server and ext_media_ commands
+Tests/Peers/media/ -> FabricIntegrationTests/Media FabricInteropTests/AgentAccess FabricSystemTests/AgentAccess  # the fixture HTTP server and ext_media_ commands
 Tests/Peers/nio/ -> FabricCallMediaTests FabricSystemTests/AppRole @FabricTestHarness/AgentAccess @FabricTestHarness/Peers  # the nio peer every NioPeer starts
 Tests/Peers/platform/ -> FabricSystemTests/AgentRole  # the allocator probe
 Tests/Peers/proxy/ -> FabricAPITests FabricIntegrationTests/Harness @FabricTestHarness/Proxy @FabricTestHarness/Support  # the fault proxy and its rules
 Tests/Peers/seed/ -> @FabricTestHarness/Seeded  # the large-account seeder
-Tests/Peers/send/ -> FabricIntegrationTests/Send FabricInteropTests/AgentAccess FabricSystemTests/Send  # ext_send_ commands
+Tests/Peers/send/ -> FabricIntegrationTests/Send FabricInteropTests/AgentAccess FabricSystemTests/AgentAccess FabricSystemTests/Send  # ext_send_ commands
 Tests/Peers/soak/ -> FabricSystemTests/AgentRole FabricSystemTests/Hardening  # ext_soak_ commands
 Tests/Peers/sync/ -> FabricIntegrationTests/Send FabricIntegrationTests/SyncEngine FabricSystemTests/PN  # ext_sync_ commands
 
 # Repository files tests read.
 Tests/Peers/proxy/ -> FabricToolingTests  # LintTimeRuleTests names the proxy clock and rules files that L28 exempts, in its cases and finding text
-Tests/Fixtures/spec/ -> FabricAPITests lint  # SpecFixtures reads the checked-in spec manifest, error codes and examples; lint L41 reads the manifest's operations, each a row of docs/TRACE.md
+Tests/Fixtures/spec/ -> FabricAPITests lint  # SpecFixtures reads the checked-in spec manifest, error codes and examples; lint L43 reads the manifest's operations, each a row of docs/TRACE.md
 Tests/Fixtures/push/ -> FabricIntegrationTests/Push  # PushEvaluatorGoldenTests reads the push decisions recorded from tuwunel
 Tests/Fixtures/unicode/ -> FabricSyncTests  # ReactionKeyTests reads emoji-variation-sequences.txt
 Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema fixtures shared with the runtime and sync tests
@@ -66,6 +66,9 @@ Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleMa
 Sources/FabricStore/Files/StoreFileKind.swift -> FabricToolingTests lint  # L25 counts the store: entries of scripts/allow/L25.txt against its cases; LintBoundaryRuleTests names its path in fixtures and finding text
 Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
+Sources/FabricTestDriver/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver is the one code that may name its permission requests
+Tests/FabricTestDriverTests/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver's own tests may name its permission requests
+Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)
