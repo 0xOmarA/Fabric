@@ -17,8 +17,8 @@ import Testing
 /// The effect is read where it is: tuwunel's sync of Alice's left rooms (a forgotten room is no longer listed), the room
 /// list of her window, and her account's store on this Mac.
 ///
-/// Breakage (recorded 2026-11-09): with the forgotten-room reason dropped from `CompactionTrigger.decide` the test fails:
-/// the app comes to rest with the forgotten conversation's messages still on this Mac.
+/// Breakage (recorded 2026-11-09): with the forgotten-room reason dropped from `CompactionTrigger.decide` the test
+/// fails: the app comes to rest with the forgotten conversation's messages still on this Mac.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct StorageCleanupCapabilityTests {

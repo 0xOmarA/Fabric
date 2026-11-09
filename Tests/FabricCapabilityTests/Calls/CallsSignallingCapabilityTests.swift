@@ -18,9 +18,9 @@ import Testing
 /// their effect is read where Alice sees it: the ring mirror, the call window, the engine's descriptions and her
 /// timeline's call rows.
 ///
-/// Breakage (recorded 2026-11-09): with the account's call work unwired from the composition root (`AccountHelpers.run()`
-/// no longer runs `calls.run()`), every test here fails: the app comes to rest before Alice's invite is sent or Bob's call
-/// rings.
+/// Breakage (recorded 2026-11-09): with the account's call work unwired from the composition root
+/// (`AccountHelpers.run()` no longer runs `calls.run()`), every test here fails: the app comes to rest before Alice's
+/// invite is sent or Bob's call rings.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CallsSignallingCapabilityTests {

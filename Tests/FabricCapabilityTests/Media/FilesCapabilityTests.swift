@@ -13,8 +13,8 @@ import Testing
 ///
 /// A file is compared byte for byte: what nio downloads of Alice's upload, and what Alice's app fetched of Bob's.
 ///
-/// Breakage (recorded 2026-11-09): with the composer's file sends unwired (`MainWindowController.sendFiles` sends none of
-/// its files) the send test fails before Alice's file is placed; with the account's media helper unwired from the
+/// Breakage (recorded 2026-11-09): with the composer's file sends unwired (`MainWindowController.sendFiles` sends none
+/// of its files) the send test fails before Alice's file is placed; with the account's media helper unwired from the
 /// composition root (`AccountHelpers.run()` no longer runs `media.run`) the open test fails before Quick Look opens.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
