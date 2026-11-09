@@ -31,12 +31,12 @@ Tests/Peers/ -> @FabricTestHarness/Environment  # HarnessEnvironment locates the
 Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Backup FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN  # identity drivers, the vodozemac oracle and ext_ei_ commands
 Tests/Peers/calls/ -> FabricCallMediaTests FabricSystemTests/AppRole  # the aiortc call peer and its frame code
 Tests/Peers/mcp/ -> @FabricTestHarness/AgentAccess  # the MCP client peer
-Tests/Peers/media/ -> FabricIntegrationTests/Media FabricInteropTests/AgentAccess  # the fixture HTTP server and ext_media_ commands
+Tests/Peers/media/ -> FabricIntegrationTests/Media FabricInteropTests/AgentAccess FabricSystemTests/AgentAccess  # the fixture HTTP server and ext_media_ commands
 Tests/Peers/nio/ -> FabricCallMediaTests FabricSystemTests/AppRole @FabricTestHarness/AgentAccess @FabricTestHarness/Peers  # the nio peer every NioPeer starts
 Tests/Peers/platform/ -> FabricSystemTests/AgentRole  # the allocator probe
 Tests/Peers/proxy/ -> FabricAPITests FabricIntegrationTests/Harness @FabricTestHarness/Proxy @FabricTestHarness/Support  # the fault proxy and its rules
 Tests/Peers/seed/ -> @FabricTestHarness/Seeded  # the large-account seeder
-Tests/Peers/send/ -> FabricIntegrationTests/Send FabricInteropTests/AgentAccess FabricSystemTests/Send  # ext_send_ commands
+Tests/Peers/send/ -> FabricIntegrationTests/Send FabricInteropTests/AgentAccess FabricSystemTests/AgentAccess FabricSystemTests/Send  # ext_send_ commands
 Tests/Peers/soak/ -> FabricSystemTests/AgentRole FabricSystemTests/Hardening  # ext_soak_ commands
 Tests/Peers/sync/ -> FabricIntegrationTests/Send FabricIntegrationTests/SyncEngine FabricSystemTests/PN  # ext_sync_ commands
 
