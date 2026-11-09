@@ -32,7 +32,10 @@ struct OperationChecks {
 
     /// Whether the check has nothing to read for `payload` and is skipped: `enableBackup` that found a version before
     /// it created one created nothing, so its read-back after the create has nothing to compare (EI 1.27: it adopts
-    /// that version, whose key step 6 reads).
+    /// that version, whose key step 6 reads); and a backup operation the user started without entering the default key
+    /// wrote no copy of the new backup key to secret storage (step 8 plans no patch without a target), so there is no
+    /// copy to read back: the key stays held on this device, and the configuration verdict offers to store it (EI 1.26
+    /// `backupKeyMissingFromSecretStorage`).
     static func isSkipped(_ kind: CheckKind, for payload: IdentityOperationPayload) -> Bool {
         switch kind {
         case .winnerKey:
@@ -52,8 +55,13 @@ struct OperationChecks {
                 return true
             }
             return false
-        case .stillWinning, .backupKeyStored:
+        case .stillWinning:
             if case .some(.ours) = payload.facts.backup.winner {
+                return false
+            }
+            return true
+        case .backupKeyStored:
+            if case .some(.ours) = payload.facts.backup.winner, payload.facts.target != nil {
                 return false
             }
             return true
