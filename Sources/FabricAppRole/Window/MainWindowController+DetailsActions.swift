@@ -115,10 +115,10 @@ extension MainWindowController {
         }
     }
 
-    /// Turns a switch of `room` (3.13.2): Send Read Receipts off sends private receipts and no typing notifications from
+    /// Turns a switch of `room` (3.13.2; View › Show Joins and Leaves turns the second): Send Read Receipts off sends private receipts and no typing notifications from
     /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the churn of the room's
     /// transcript at once. Both are settings of this Mac, kept per conversation; the details show the new value.
-    private func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
+    func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
         let key = session.surface.key
         switch toggle {
         case .readReceipts:
@@ -196,11 +196,11 @@ extension MainWindowController {
         }
     }
 
-    /// Forget Conversation… on a conversation the account is no longer in (3.13.17): asks once about `name`, the name the
+    /// Forget Conversation… on a conversation the account is no longer in (3.13.17, and the Conversation menu's item): asks once about `name`, the name the
     /// details showed it by (named before they close, whose facts go with them), then forgets it through
     /// `RoomActions.forget`, its switches leaving this Mac once the user confirmed; once the server agreed the
     /// conversation leaves the window.
-    private func confirmForget(_ room: RoomId, named name: String, in session: AccountSession) {
+    func confirmForget(_ room: RoomId, named name: String, in session: AccountSession) {
         let question = Confirmation(message: L10n.detailsForgetQuestion(name: name), detail: L10n.detailsForgetDetail(), confirmTitle: L10n.detailsForgetConfirm())
         session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {

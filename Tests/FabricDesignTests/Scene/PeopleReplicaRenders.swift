@@ -40,9 +40,8 @@ struct PeopleReplicaRenders {
         let capture = PeopleCapture.aboutTab
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "sieun")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("sieun")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "sieun")
             try await world.at(CorpusTime.monday(hour: 9, minute: 0))
             let room = try await world.ownRoom("sglab-launch-1007")
             let topic = "Launch Oct 14 \u{1F680} on track runbook https://example.com/runbook"
@@ -69,9 +68,8 @@ struct PeopleReplicaRenders {
         let capture = PeopleCapture.settingsTab
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "sieun")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("sieun")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "sieun")
             try await world.at(CorpusTime.monday(hour: 9, minute: 0))
             let room = try await world.ownRoom("sg1003-private-test")
             try await PeopleReplica.state("m.room.join_rules", ["join_rule": "invite"], of: room, in: scene)
@@ -93,9 +91,8 @@ struct PeopleReplicaRenders {
         let capture = PeopleCapture.profileCard
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "sieun")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("sieun")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "sieun")
             try await world.at(CorpusTime.monday(hour: 10, minute: 24))
             let carmen = try await world.person("carmen", "Carmen Vega")
             let room = try await world.ownRoom("channel")
@@ -115,9 +112,8 @@ struct PeopleReplicaRenders {
         let capture = PeopleCapture.membersTab
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "noah.tremblay11")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("noah.tremblay11")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "noah.tremblay11")
             try await world.at(CorpusTime.monday(hour: 9, minute: 0))
             let info = try await world.person("infosolutions", "InfoSolutions")
             let room = try await world.ownRoom("proj-01")
@@ -141,9 +137,8 @@ struct PeopleReplicaRenders {
         let capture = PeopleCapture.profilePane
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "Research")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("Research")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "Research")
             try await world.at(CorpusTime.monday(hour: 20, minute: 29))
             let person = try await world.person("research", "Research account")
             let direct = try await world.directRoom(with: person)
@@ -168,9 +163,8 @@ struct PeopleReplicaRenders {
         let capture = PeopleCapture.search
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "Research")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("Research")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "Research")
             try await world.at(CorpusTime.monday(hour: 20, minute: 29))
             let social = try await world.ownRoom("social")
             try await world.at(CorpusTime.monday(hour: 20, minute: 38))

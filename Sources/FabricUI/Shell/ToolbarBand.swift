@@ -199,7 +199,7 @@ package final class BandGlyphButton: NSButton {
         imagePosition = .imageOnly
         image = glyph
         toolTip = label
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
         setButtonType(.momentaryChange)
     }
 

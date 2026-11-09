@@ -153,9 +153,7 @@ struct FormsRenders {
         ]
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            _ = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
+        let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             let window = try #require(scene.composition.window)
             var outputs: [(RenderOutput, [String])] = []
             for entry in cases {
@@ -277,9 +275,7 @@ struct FormsRenders {
         ]
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            _ = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
+        let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             let window = try #require(scene.composition.window)
             var outputs: [(RenderOutput, [String])] = []
             for entry in cases {

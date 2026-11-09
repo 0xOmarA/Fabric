@@ -97,6 +97,40 @@ extension DesignCorpus {
         manifest.made(.catchUp)
     }
 
+    /// Row 19's catch-up as a Mac closed meanwhile meets it: the world holds every sync of Noor's devices from now on and
+    /// Release Bot sends `catchUpCount` messages into Status Feed. The syncs stay held, so a template built with it
+    /// (`DesignTemplateRecipe.catchUp`) keeps them held in every clone (`ServerModel.fork(onto:)` copies the model's held
+    /// syncs), whose app launches over the store and reads its list as catching up until the clone lets them go
+    /// (`releaseCatchUp()`). The manifest expects the last message in Fabric's store.
+    func holdCatchUp() async throws {
+        let world = scene.worlds.org
+        let room = try room(.statusFeed)
+        let devices = world.routes.loggedInDevices(of: try user(.noor))
+        guard !devices.isEmpty else {
+            throw CorpusFailure.world("Noor signed in no device")
+        }
+        for device in devices {
+            world.model.holdSyncs(of: device)
+        }
+        let bot = try account(.releaseBot)
+        var last: EventId?
+        for number in 1...Self.catchUpCount {
+            last = try await rawSend(as: bot, in: room, type: "m.room.message", content: ["msgtype": "m.notice", "body": .string("Build \(number) passed.")])
+        }
+        guard let last else {
+            throw CorpusFailure.world("the catch-up sent nothing")
+        }
+        manifest.expect(.event(last, in: room), for: .health)
+    }
+
+    /// Lets the syncs `holdCatchUp()` held go: the held sync is answered with the catch-up.
+    func releaseCatchUp() throws {
+        let world = scene.worlds.org
+        for device in world.routes.loggedInDevices(of: try user(.noor)) {
+            world.model.releaseSyncs(of: device)
+        }
+    }
+
     // MARK: States
 
     /// The pinned notice shown: the window's server notices hold it.

@@ -54,13 +54,13 @@ def swift(png, digest, input)
   lines << "    package static let inputDigest = \"#{digest}\""
   lines << ''
   lines << "    /// The PNG's base64, in lines of #{CHUNK} characters."
-  lines << '    private static let base64: [StaticString] = ['
+  lines << '    private static let base64: [String] = ['
   chunks.each { |chunk| lines << "        \"#{chunk}\"," }
   lines << '    ]'
   lines << ''
   lines << "    /// The icon, #{PIXELS} × #{PIXELS} pixels."
   lines << '    package static let icon = ServerIcon('
-  lines << "        dataURI: \"data:image/png;base64,\" + base64.map { $0.description }.joined(), sizes: \"#{PIXELS}x#{PIXELS}\")"
+  lines << "        dataURI: \"data:image/png;base64,\" + base64.joined(), sizes: \"#{PIXELS}x#{PIXELS}\")"
   lines << '}'
   "#{lines.join("\n")}\n"
 end

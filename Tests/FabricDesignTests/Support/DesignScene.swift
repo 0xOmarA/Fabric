@@ -18,6 +18,7 @@ import FabricTestStore
 import FabricTestTime
 import FabricUI
 import Foundation
+import Testing
 
 /// The production app role over the corpus's in-process worlds (DESIGN.md 5.2, 5.4; W14.17): the app's
 /// `AppComposition`, `AppProcess`, runtime, stores, launch path and window, composed as U-APP-SCENE's deterministic
@@ -27,10 +28,16 @@ import Foundation
 /// and fails at quiescence; `InterfaceParts(presentation: .offscreen, ...)`; a Keychain in memory; the quiet presenter
 /// or row 19's denied one. The scene starts no process and opens no socket.
 ///
+/// Every settle and rest holds the rest rule (BB 3.7, CR-W13-168): once the composition is at rest and the main queue
+/// drained, the exchanges FabricNet has on the wire (the census's `net.inFlight`) must equal the requests the worlds hold
+/// (`DesignWire.heldByWorlds`). A wait that finds them differing ends there, naming both counts, without moving the clock:
+/// something is on its way between FabricNet and the worlds that no tracked task waits for.
+///
 /// Noor Haddad signs in through the window's sign-in form with her password (`signIn()`), so every message a render
 /// shows came through Fabric's sign-in, sync, decryption and send paths. A scene is used through
-/// `DesignScene.run(presenter:_:)`, which quits the app and shuts the worlds down whatever the body does and returns how
-/// the scene ended (`DesignSceneEnd`), which `designSceneEndsQuiescent` reads.
+/// `DesignScene.run(presenter:_:)`, which quits the app and shuts the worlds down whatever the body does, and fails the
+/// scene unless it ended quiescent (`DesignSceneEnd.problems`): its app quit, no sleeper on its clock, no tracked task
+/// alive and no file the app opened still open, so every design scene checks its end as `designSceneEndsQuiescent` does.
 @MainActor
 final class DesignScene {
     /// Fabric's account.
@@ -44,10 +51,14 @@ final class DesignScene {
     let worlds: DesignWorlds
     /// Fabric's wire to the worlds.
     let wire: DesignWire
+    /// The exchanges FabricNet has on the wire (`net.inFlight` of `system.census`).
+    private let inFlight: LiveCounter
     /// The data root.
     let paths: FabricPaths
+    /// The data root's folder.
+    let root: URL
     /// The Keychain.
-    let keychain = MemoryKeychain()
+    let keychain: MemoryKeychain
     /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
     /// The launch milestones.
@@ -71,6 +82,8 @@ final class DesignScene {
     let noorAccount: ModelAccount
     /// The app role's run, once launched.
     private var appRun: Task<AppRunEnd, Never>?
+    /// The media reads a clone's template's worlds answered (`mediaReads()`); none for a scene of its own.
+    private let inheritedMediaReads: [MediaRead]
     /// The sign-in surfaces the corpus added over the scene's process (row 1's further accounts), each built inside a
     /// scene operation (`addSignIn()`); the rest report names each one's state.
     private(set) var addedSignIns: [SignInSurface] = []
@@ -97,22 +110,53 @@ final class DesignScene {
 
     /// The scene's parts, composed but not launched, on a fresh clock whose worlds start at the corpus's first instant
     /// (`MemoryHomeserver.defaultEpoch`, Monday 2026-10-26 09:00 UTC), posting through `presenter`, with the account
-    /// stores on the test file system when `storage` asks for it.
-    private init(presenter: DesignScenePresenter, storage kind: DesignSceneStorage) throws {
+    /// stores on the test file system when `storage` asks for it. The process reaches the wire through what `handOff`
+    /// makes of it: the wire itself, unless a test of the rest rule puts a gate of its own in between, which stands for a
+    /// hand-off FabricNet's activity does not track.
+    ///
+    /// With `template`, the scene is a clone of it (`DesignCorpusTemplate`, DESIGN.md 5.2): its worlds are forks of the
+    /// template's on `time`, which the caller already moved to where the template's clock stopped; its data root is a
+    /// copy of the template's, or of `clonedRoot` (an image of it), copy-on-write clones on APFS, its media caches
+    /// included, so the window draws the photos the template's window read; its Keychain holds the template's items under
+    /// the template's namespace; and Noor is the template's account, registered there.
+    init(
+        presenter: DesignScenePresenter, storage kind: DesignSceneStorage, handOff: DesignHandOff, time: ManualTimeSource, template: DesignTemplate?,
+        root clonedRoot: URL? = nil, keptAs name: String? = nil
+    ) throws {
         RenderProcess.prepare()
-        let time = ManualTimeSource()
         self.time = time
-        worlds = DesignWorlds(time: time)
+        worlds = template.map { DesignWorlds(forking: $0.worlds, time: time) } ?? DesignWorlds(time: time)
+        inheritedMediaReads = template.map { Self.mediaReads(of: $0.worlds).filter { $0.answer == .answered(200) } } ?? []
         wire = DesignWire(worlds: worlds, wake: wake)
         milestones = RecordedMilestones(wake: wake)
         frames = HandFrames(wake: wake)
-        let root = try TestScratch.newFolder(named: "design-app-root")
+        let root: URL
+        if let template {
+            root = try TestScratch.newFolder(named: "design-clone").appending(path: "root", directoryHint: .isDirectory)
+            do {
+                try FileManager.default.copyItem(at: clonedRoot ?? template.root, to: root)
+            } catch {
+                throw DesignSceneFailure.world("the template's data root could not be cloned: \(error)")
+            }
+        } else if let name {
+            /* A template's data root outlives the test that builds it: every later scene of the process clones it. */
+            root = try TestScratch.processFolder().appending(path: "design-templates/\(name)", directoryHint: .isDirectory)
+            do {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            } catch {
+                throw DesignSceneFailure.world("the template's data root could not be made: \(error)")
+            }
+        } else {
+            root = try TestScratch.newFolder(named: "design-app-root")
+        }
+        self.root = root
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         switch kind {
         case .plain: storage = nil
         case .faultable: storage = try TestStorage.world(at: paths.accounts)
         }
-        namespace = KeychainNamespace.testRun("w1417-\(UUID().uuidString.prefix(8))")
+        keychain = template?.keychain.duplicate() ?? MemoryKeychain()
+        namespace = template?.namespace ?? KeychainNamespace.testRun("w1417-\(UUID().uuidString.prefix(8))")
         let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
         let notifications: any NotificationPresenter =
             switch presenter {
@@ -120,10 +164,11 @@ final class DesignScene {
             case .denied: DeniedPresenter()
             }
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: wire, presenter: notifications,
+            paths: paths, namespace: namespace, keychain: keychain, transport: handOff(wire), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
             build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
             syncJitter: .none)
+        inFlight = system.census.counter(CensusName("net.inFlight"))
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
@@ -131,6 +176,10 @@ final class DesignScene {
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
             appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
+        if let template {
+            noorAccount = template.noorAccount
+            return
+        }
         guard let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
         else {
             throw DesignSceneFailure.world("register \(Self.noor.userID)")
@@ -149,24 +198,48 @@ final class DesignScene {
     static let agentHelperPath = "/Applications/Fabric.app/Contents/Helpers/fabric-mcp"
 
     /// Composes a scene with `presenter`, runs `body`, then quits the app and shuts the worlds down whatever `body` did;
-    /// the body's value and how the scene ended.
+    /// the body's value and how the scene ended. The body's error is thrown first; a scene whose body returned and that
+    /// did not end quiescent (`DesignSceneEnd.problems`: the app not quit, a sleeper left on the clock, a tracked task
+    /// alive, a file the app opened still open) throws `DesignSceneFailure.notQuiescentAtEnd`, so every design scene
+    /// checks its end as `designSceneEndsQuiescent` does.
     static func run<Value>(
-        presenter: DesignScenePresenter = .quiet, storage: DesignSceneStorage = .plain, _ body: (DesignScene) async throws -> Value
+        presenter: DesignScenePresenter = .quiet, storage: DesignSceneStorage = .plain, handOff: @escaping DesignHandOff = { $0 },
+        _ body: (DesignScene) async throws -> Value
     ) async throws -> DesignRun<Value> {
+        try await run(composing: { try DesignScene(presenter: presenter, storage: storage, handOff: handOff, time: ManualTimeSource(), template: nil) }, body)
+    }
+
+    /// Composes the scene `compose` makes, runs `body`, quits its app, shuts its worlds down and checks its end, as
+    /// `run(presenter:storage:handOff:_:)` says.
+    static func run<Value>(composing compose: () throws -> DesignScene, _ body: (DesignScene) async throws -> Value) async throws -> DesignRun<Value> {
         let outcome: Result<Value, any Error>
         let ending: DesignSceneEnding
         do {
             /* The scene's scope ends with this block, so nothing of this function keeps its app alive past it. */
-            let scene = try DesignScene(presenter: presenter, storage: storage)
+            var scene: DesignScene? = try compose()
             do {
-                outcome = .success(try await body(scene))
+                outcome = .success(try await body(scene!))
             } catch {
                 outcome = .failure(error)
             }
-            ending = await scene.finish()
+            ending = await scene!.finish()
+            /* AppKit autoreleases the windows and controllers the scene's app made (a Settings window, a form's
+               sheet); released inside a pool of its own, the scene takes them, and the models whose tasks they own,
+               with it now rather than when the main queue's current block ends. */
+            autoreleasepool { scene = nil }
         }
-        _ = await ending.time.activity.quiescent(waitingOnlyOn: Self.endWaits)
-        return DesignRun(value: try outcome.get(), end: ending.end())
+        await ending.settle()
+        let value = try outcome.get()
+        let end = ending.end()
+        guard end.problems.isEmpty else {
+            throw DesignSceneFailure.notQuiescentAtEnd(end.problems, report: end.report)
+        }
+        return DesignRun(value: value, end: end)
+    }
+
+    /// A Keychain holding the items this scene's Keychain holds now, for a template to give its clones.
+    func keychainCopy() -> MemoryKeychain {
+        keychain.duplicate()
     }
 
     /// Launches the app role as `applicationWillFinishLaunching` does, its run a tracked task of the scene's clock.
@@ -179,8 +252,9 @@ final class DesignScene {
     }
 
     /// Launches the app role and signs Noor in through the window's sign-in form with her password, then settles until
-    /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it.
-    func signIn() async throws -> AccountSession {
+    /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it. `atItsForm` is
+    /// called with the form showing the server's methods, just before the password is submitted.
+    func signIn(atItsForm: (SignInSurface) async throws -> Void = { _ in }) async throws -> AccountSession {
         launch()
         let composition = composition
         try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
@@ -191,6 +265,7 @@ final class DesignScene {
         try await settle("the server's sign-in methods") {
             if case .choosing = form.model.state { true } else { false }
         }
+        try await atItsForm(form)
         form.model.signIn(user: Self.noor.userID, password: Self.noor.password)
         try await settle("the signed-in account") { composition.window?.session != nil }
         guard let session = composition.window?.session else {
@@ -289,6 +364,8 @@ final class DesignScene {
                 throw CancellationError()
             case .framingAtRest(let frames):
                 throw DesignSceneFailure.framingAtRest(what, frames: frames)
+            case .exchangesUnmatched(let exchanges):
+                throw DesignSceneFailure.exchangesUnmatched(what, exchanges)
             case .resting:
                 break
             }
@@ -303,6 +380,10 @@ final class DesignScene {
         }
         throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(await restReport())")
     }
+
+    /// The freshness a render waits for the shown list to read (`waitForRenderable()`): live, unless a render-time state
+    /// that holds sets what its list reads instead.
+    var renderedFreshness = RenderedFreshness.live
 
     /// Every move of the scene's clock, oldest first: where the continuous clock stood, how far it moved and why, so a
     /// corpus that finds the clock past its next instant names the move that took it there.
@@ -338,7 +419,7 @@ final class DesignScene {
         let added = addedSignIns.enumerated().map { index, surface in "added \(index + 1): \(SceneReport.state(of: surface.model))" }
         return """
             \(time.report)
-               parked requests: \(parked), exchanges tracked tasks wait on: \(exchangeWaits)
+               parked requests: \(parked), exchanges tracked tasks wait on: \(exchangeWaits), \(exchanges)
                accounts: \(accounts)
                shown list: \(list)
                sign-in surfaces: \(windowSignIn + added)
@@ -378,9 +459,31 @@ final class DesignScene {
         }
     }
 
-    /// Settles until the composition is at rest with no deadline within the patience; never fails.
+    /// Settles until the composition is at rest with no deadline within the patience. A rest that breaks the rest rule
+    /// (`restEnd()`'s `exchangesUnmatched`) records an issue naming both counts; it fails no other way.
     func rest() async {
-        try? await settle("rest") { false }
+        if case .exchangesUnmatched(let exchanges) = await restEnd() {
+            Issue.record("the scene came to rest with \(exchanges): \(await restReport())")
+        }
+    }
+
+    /// Settles until the composition is at rest with no deadline within the patience, and says how the rest ended: at
+    /// rest, or with FabricNet's exchanges on the wire and the requests the worlds hold differing, where the wait ended
+    /// without moving the clock (the rest rule, CR-W13-168).
+    func restEnd() async -> DesignRestEnd {
+        do {
+            try await settle("rest") { false }
+            return .rested
+        } catch DesignSceneFailure.exchangesUnmatched(_, let exchanges) {
+            return .exchangesUnmatched(exchanges)
+        } catch {
+            return .rested
+        }
+    }
+
+    /// The process's exchanges now: what FabricNet has on the wire and how many requests the worlds hold.
+    var exchanges: DesignExchanges {
+        DesignExchanges(onTheWire: inFlight.current, heldByWorlds: wire.heldByWorlds)
     }
 
     /// Moves the scene's clock by `duration` (the corpus's time between two events), then lets the composition come to
@@ -436,7 +539,14 @@ final class DesignScene {
                 guard await mainActorWorkEnded(since: generation) else {
                     continue
                 }
-                return await plain() ? .held : .resting
+                if await plain() {
+                    return .held
+                }
+                let exchanges = self.exchanges
+                guard exchanges.matched else {
+                    return .exchangesUnmatched(exchanges)
+                }
+                return .resting
             }
         }
         return .cancelled
@@ -496,10 +606,12 @@ final class DesignScene {
     /// each account's stream standing to the window's freshness board (CR-W13-169), so a list that never loaded, is
     /// catching up or is offline is waited for and fails the render at rest, naming the account's standing
     /// (`restReport()`). The corpus ends each move of its clock with the worlds' answer to Fabric's parked long polls
-    /// (`answerParkedLongPolls()`), so a seeded scene reaches its render with its list live.
+    /// (`answerParkedLongPolls()`), so a seeded scene reaches its render with its list live. A state whose list is meant
+    /// to read otherwise (row 17's transport failure, offline) sets `renderedFreshness` while it holds.
     func waitForRenderable() async throws {
         if let session = shownSession() {
-            try await settle("the shown account's list to be live") { session.listModel.freshness == .live }
+            let freshness = renderedFreshness
+            try await settle("the shown account's list to be \(freshness)") { freshness.reads(session.listModel.freshness) }
             if session.shownRoom != nil, let timeline = composition.window?.timeline {
                 try await settle("the shown room's rows") { timeline.table.numberOfRows > 0 }
             }
@@ -567,6 +679,15 @@ final class DesignScene {
     /// device's syncs (row 19's catch-up holds and releases them within one step).
     @discardableResult
     func answerParkedLongPolls() async -> Int {
+        let answered = answerParkedLongPollsNow()
+        await rest()
+        return answered
+    }
+
+    /// Answers every long poll Fabric left parked on the worlds as `answerParkedLongPolls()` does, without resting
+    /// after; how many it answered.
+    @discardableResult
+    func answerParkedLongPollsNow() -> Int {
         var answered = 0
         for world in worlds.all {
             world.server.update { context in
@@ -581,7 +702,6 @@ final class DesignScene {
                 }
             }
         }
-        await rest()
         return answered
     }
 
@@ -670,8 +790,14 @@ final class DesignScene {
 
     /// The media reads the worlds received (downloads and thumbnails on the authenticated media routes), each with the
     /// media ID its path names and how it was answered: what the window fetched to draw photos, files, stickers and
-    /// previews.
+    /// previews. A clone's include the reads its template's worlds answered: its app keeps what the template's app read
+    /// in its own media store, so it draws them without reading them again.
     func mediaReads() -> [MediaRead] {
+        inheritedMediaReads + Self.mediaReads(of: worlds)
+    }
+
+    /// The media reads `worlds` received, each with its media ID and how it was answered.
+    nonisolated static func mediaReads(of worlds: DesignWorlds) -> [MediaRead] {
         let reads = RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/")
         return worlds.all.flatMap { world in
             world.server.exchanges(matching: reads).compactMap { exchange in
@@ -702,9 +828,10 @@ final class DesignScene {
     }
 
     /// Quits the app (its quit a tracked task, the clock moved to each next deadline of the teardown), shuts the worlds
-    /// down and reads how the scene ended. A quit that comes to rest without ending is cancelled, never awaited, so it
-    /// shows as the end's phase and live tasks instead of hanging the test.
-    private func finish() async -> DesignSceneEnding {
+    /// down unless `keepingWorlds` (a template's, which scenes fork) and reads how the scene ended. A quit that comes to
+    /// rest without ending is cancelled, never awaited, so it shows as the end's phase and live tasks instead of hanging
+    /// the test.
+    func finish(keepingWorlds: Bool = false) async -> DesignSceneEnding {
         var ran = false
         if let appRun {
             ran = true
@@ -731,7 +858,9 @@ final class DesignScene {
                 appRun.cancel()
             }
         }
-        worlds.shutDown()
+        if !keepingWorlds {
+            worlds.shutDown()
+        }
         return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)
     }
 
@@ -782,6 +911,30 @@ struct DesignSceneEnding {
     /// The app's census.
     let census: ResourceCensus
 
+    /// The most rounds `settle()` runs before the end is read as it stands.
+    static let settleRounds = 1_000
+
+    /// Waits until the scene's activity stays as it is: quiescent but for the waits only the test ends, and unchanged by
+    /// a hop to the end of the main queue. The models the scene's windows owned cancel their tasks as they go, and a
+    /// task cancelled at a wait is busy until it ends on the main actor, so each round awaits quiescence, lets the main
+    /// queue run what was queued and compares the activity before and after; a round that changed nothing ends it.
+    @MainActor
+    func settle() async {
+        for _ in 0..<Self.settleRounds {
+            _ = await time.activity.quiescent(waitingOnlyOn: DesignScene.endWaits)
+            let before = time.activity.snapshot
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async {
+                    continuation.resume()
+                }
+            }
+            let after = time.activity.snapshot
+            if before == after && after?.busy == 0 {
+                return
+            }
+        }
+    }
+
     /// How the scene ended, read now.
     func end() -> DesignSceneEnd {
         DesignSceneEnd(
@@ -819,6 +972,46 @@ struct DesignSceneEnd: Sendable, Equatable {
     let openFiles: [String]
     /// The clock's report at the end, for a failure's message.
     let report: String
+
+    /// What the end leaves short of quiescent, as `designSceneEndsQuiescent` reads it: a launched app that did not end,
+    /// sleepers on the clock, tracked tasks busy or alive, files the app opened still open. Empty for a quiescent end.
+    var problems: [String] {
+        var problems: [String] = []
+        if launched && phase != "ended" {
+            problems.append("the app's phase is \(phase)")
+        }
+        if !sleepers.isEmpty {
+            problems.append("sleepers \(sleepers)")
+        }
+        if busyTasks != 0 || liveTasks != 0 {
+            problems.append("\(busyTasks) tracked tasks busy, \(liveTasks) alive")
+        }
+        if !openFiles.isEmpty {
+            problems.append("open files \(openFiles)")
+        }
+        return problems
+    }
+}
+
+/// The freshness a render waits for its list to read (`DesignScene.renderedFreshness`), by kind: catching up since any
+/// commit is one.
+enum RenderedFreshness: Sendable, Equatable {
+    /// Live.
+    case live
+    /// Catching up (row 19's catch-up).
+    case catchingUp
+    /// Offline (row 17's transport failure).
+    case offline
+    /// Never loaded: the first sync's skeleton not committed whole (row 20's skeleton segments).
+    case neverLoaded
+
+    /// Whether the list's `freshness` is of this kind.
+    func reads(_ freshness: StreamFreshness) -> Bool {
+        switch (self, freshness) {
+        case (.live, .live), (.catchingUp, .catchingUp), (.offline, .offline), (.neverLoaded, .neverLoaded): true
+        default: false
+        }
+    }
 }
 
 /// A finished scene: the body's value and how the scene ended.
@@ -864,6 +1057,42 @@ enum DesignSceneFailure: Error, Equatable {
     case rested(String, report: String)
     /// The named wait ran `frames` frames in a row at rest without its condition holding.
     case framingAtRest(String, frames: Int)
+    /// The named wait found the composition at rest with FabricNet's exchanges on the wire and the requests the worlds
+    /// hold differing, and ended there without moving the clock (the rest rule, CR-W13-168).
+    case exchangesUnmatched(String, DesignExchanges)
+    /// The scene's body returned and the scene did not end quiescent: what was left, and the clock's report.
+    case notQuiescentAtEnd([String], report: String)
+}
+
+/// What the scene's process reaches the wire through: the wire itself, or a gate a test of the rest rule puts between.
+typealias DesignHandOff = @Sendable (any HTTPTransport) -> any HTTPTransport
+
+/// How `DesignScene.restEnd()` ended.
+enum DesignRestEnd: Sendable, Equatable {
+    /// At rest.
+    case rested
+    /// At rest but for the rest rule: FabricNet's exchanges on the wire and the requests the worlds hold differ.
+    case exchangesUnmatched(DesignExchanges)
+}
+
+/// The process's exchanges at a moment: what FabricNet has on the wire (`net.inFlight` of the scene's census) and how
+/// many requests the worlds hold unanswered (`DesignWire.heldByWorlds`). Both sides of the wire act on the thread that
+/// hands a request over or answers it, so at rest they are equal.
+struct DesignExchanges: Sendable, Equatable, CustomStringConvertible {
+    /// The exchanges FabricNet has on the wire.
+    let onTheWire: Int
+    /// The requests the worlds received whose reply FabricNet's observer has not heard yet.
+    let heldByWorlds: Int
+
+    /// Whether every exchange on the wire is a request the worlds hold, and the other way round.
+    var matched: Bool {
+        onTheWire == heldByWorlds
+    }
+
+    /// `2 on the wire, 1 held by the worlds`, for a failure's message.
+    var description: String {
+        "\(onTheWire) on the wire, \(heldByWorlds) held by the worlds"
+    }
 }
 
 /// Why `waitForEvents` stopped.
@@ -874,6 +1103,8 @@ private enum DesignWaitEnd {
     case resting
     /// A frame source kept asking for frames at rest.
     case framingAtRest(frames: Int)
+    /// The composition looked at rest with its exchanges on the wire and the requests the worlds hold differing.
+    case exchangesUnmatched(DesignExchanges)
     /// The test was cancelled.
     case cancelled
 }

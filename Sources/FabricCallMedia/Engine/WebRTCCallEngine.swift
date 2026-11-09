@@ -19,7 +19,11 @@ internal import WebRTC
 /// captures, tracked roots of `time`'s activity that their part owns and cancels (BB 6.4, 3.7); each session's events
 /// are a `TrackedStream`, so the registry's follower parks as a tracked wait between them.
 ///
-/// The factory is created when the first call is prepared or when a ring arrives (`prewarm()`), never at launch.
+/// The factory is created when the first call is prepared or when a ring arrives (`prewarm()`), never at launch, over the
+/// audio devices the configuration names: WebRTC's default module over the Mac's speakers and microphone in the app, the
+/// `SilentAudioDevice` everywhere else, whose `SilentAudioPump` ticks on `time` while a session's media is connected. An
+/// engine whose configuration names the Mac's devices in a process that is not the shipping app (`SystemDeviceGate`)
+/// refuses every call before it asks for access or creates a factory, so no test can make a sound or open a device.
 /// Each session's media is described by `MediaSession`; `end(_:)` releases all of it on every path. The SDP and
 /// candidates the session machine hands over stay wrapped in `SignallingPayload` until `EngineSignalling`, the one
 /// file that reveals them.
@@ -36,6 +40,9 @@ package final class WebRTCCallEngine {
     private let time: TimeSource
     /// Narrows or authorises capture plans.
     private let authorizer: CaptureAuthorizer
+    /// Whether this process lets the engine open the devices its configuration names (`SystemDeviceGate`); always
+    /// allowed for a configuration that names none.
+    private let devices: SystemDeviceGate
     /// The factory, once created.
     private var factory: FactoryState = .notCreated
     /// Live media sessions.
@@ -59,17 +66,30 @@ package final class WebRTCCallEngine {
         self.time = time
         self.sharing = sharing
         authorizer = CaptureAuthorizer(policy: configuration.captureAccess, access: access)
+        devices = configuration.opensSystemDevices ? SystemDeviceGate.standing(of: .main) : .allowed
     }
 
-    /// Creates the factory ahead of a call, when a ring arrives, so answering does not pay for it.
+    /// Creates the factory ahead of a call, when a ring arrives, so answering does not pay for it; an engine refused the
+    /// Mac's devices creates none.
     package func prewarm() {
+        guard devices == .allowed else {
+            Self.logRefusal()
+            return
+        }
         _ = ensureFactory()
     }
 
     /// Creates a peer connection with the plan's local media; the plan is authorised or narrowed first. Every local
     /// track joins the one stream the requested plan describes (`CapturePlan.stream`), whose ID the session machine
     /// writes into `sdp_stream_metadata`.
+    ///
+    /// An engine refused the Mac's devices (`SystemDeviceGate.refused`) fails every plan with
+    /// `deviceUnavailable(.microphone)` before anything is asked or created.
     package func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
+        guard devices == .allowed else {
+            Self.logRefusal()
+            throw .deviceUnavailable(.microphone)
+        }
         let plan = try await authorizer.resolve(request.capture)
         let stream = request.capture.stream.id.rawValue
         let factory = ensureFactory()
@@ -326,6 +346,7 @@ package final class WebRTCCallEngine {
             return
         }
         await media.release()
+        followConnections()
         Log.voip.info("media session ended: \(session.description, privacy: .public)")
     }
 
@@ -354,18 +375,57 @@ package final class WebRTCCallEngine {
         return media
     }
 
-    /// The factory, created on first use with WebRTC's default codecs (call tests build their stand-in peers on it).
+    /// The factory, created on first use with WebRTC's default codecs over the configuration's audio devices (call tests
+    /// build their stand-in peers on it). The Mac's devices are used only when the configuration names them and the
+    /// process may open them; otherwise the factory plays and records through a `SilentAudioDevice`.
     func ensureFactory() -> RTCPeerConnectionFactory {
         switch factory {
-        case .created(let existing):
+        case .created(let existing, _):
             return existing
         case .notCreated:
-            let created = RTCPeerConnectionFactory(
-                encoderFactory: RTCDefaultVideoEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
-            factory = .created(created)
+            let encoders = RTCDefaultVideoEncoderFactory()
+            let decoders = RTCDefaultVideoDecoderFactory()
+            let created: RTCPeerConnectionFactory
+            let audio: EngineAudio
+            switch (configuration.audio, devices) {
+            case (.system, .allowed):
+                created = RTCPeerConnectionFactory(encoderFactory: encoders, decoderFactory: decoders)
+                audio = .system
+            case (.system, .refused), (.silent, _):
+                let device = SilentAudioDevice()
+                created = RTCPeerConnectionFactory(encoderFactory: encoders, decoderFactory: decoders, audioDevice: device)
+                audio = .silent(SilentAudioPump(device: device, time: time))
+            }
+            factory = .created(created, audio)
             Log.voip.notice("WebRTC factory created")
             return created
         }
+    }
+
+    /// The audio devices of the factory, once created.
+    var audio: EngineAudio {
+        switch factory {
+        case .notCreated: .none
+        case .created(_, let audio): audio
+        }
+    }
+
+    /// Runs the silent device's pump while a session's media is connected, the only time audio can flow, and stops it
+    /// otherwise, so an engine with no connected call keeps no tick loop on its clock.
+    private func followConnections() {
+        guard let pump = audio.pump else {
+            return
+        }
+        if sessions.values.contains(where: \.isConnected) {
+            pump.start()
+        } else {
+            pump.stop()
+        }
+    }
+
+    /// Logs an engine refused the Mac's devices.
+    private static func logRefusal() {
+        Log.voip.fault("a call engine configured for the Mac's devices was refused them: this process is not the shipping app")
     }
 
     /// The delivery closure of a session: re-enqueues each event on the main queue for the engine to apply.
@@ -387,7 +447,9 @@ package final class WebRTCCallEngine {
         switch event {
         case .localCandidate(let candidate): media.continuation.yield(.localCandidate(candidate))
         case .gatheringComplete: media.continuation.yield(.gatheringComplete)
-        case .connection(let state): media.connectionChanged(state)
+        case .connection(let state):
+            media.connectionChanged(state)
+            followConnections()
         case .receiversChanged: media.refreshRemoteMedia()
         case .firstRemoteFrame: media.finishSetup()
         case .stats(let quality): media.continuation.yield(.stats(quality))
@@ -414,6 +476,25 @@ extension WebRTCCallEngine: nonisolated CallMediaEngine {}
 private enum FactoryState {
     /// No call was prepared and no ring arrived yet.
     case notCreated
-    /// The one factory of the engine.
-    case created(RTCPeerConnectionFactory)
+    /// The one factory of the engine and the audio devices it plays and records through.
+    case created(RTCPeerConnectionFactory, EngineAudio)
+}
+
+/// The audio devices of an engine's factory.
+@MainActor
+enum EngineAudio {
+    /// No factory yet.
+    case none
+    /// WebRTC's default module over the Mac's speakers and microphone.
+    case system
+    /// The silent device and the pump that ticks it.
+    case silent(SilentAudioPump)
+
+    /// The pump of the silent device, if that is the factory's.
+    var pump: SilentAudioPump? {
+        switch self {
+        case .none, .system: nil
+        case .silent(let pump): pump
+        }
+    }
 }

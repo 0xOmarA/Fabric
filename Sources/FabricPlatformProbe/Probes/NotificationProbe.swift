@@ -24,14 +24,14 @@ enum NotificationProbe {
     }
 
     /// Posts a notification with `identifier`, naming the posting role, its pid and the identifier in its body;
-    /// the identifier is what `FabricTestDriver` finds the banner by.
+    /// the identifier is what `FabricTestDriver` finds the banner by. It carries no sound: the suite reads banners, and a
+    /// test makes no sound.
     static func post(identifier: String, role: ProbeRole, then report: @escaping @Sendable ([String: String]) -> Void) {
         let content = UNMutableNotificationContent()
         content.title = "Fabric platform probe"
         content.body =
             "Posted by the \(role.rawValue) role (pid \(ProcessInfo.processInfo.processIdentifier)) as \(identifier)."
         content.categoryIdentifier = categoryIdentifier
-        content.sound = .default
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
             report(outcome(of: error).merging(["identifier": identifier]) { current, _ in current })

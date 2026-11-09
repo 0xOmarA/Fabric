@@ -37,13 +37,20 @@ final class MCPScenario: Sendable {
     private let approved = Mutex(0)
     /// How many of the world's scratch rooms cases took.
     private let scratchTaken = Mutex(0)
+    /// How the scenario started.
+    let start: ScenarioStart
+    /// The parts of the world built on demand, the nio peers and the device pool (`WorldParts`).
+    let parts: WorldParts
 
     /// A scenario's parts.
     private init(
-        rig: ProcessRig, owner: MCPOwner, catalog: ServedCatalog, world: StandardWorld, agent: ProcessRigHost, port: UInt16, app: ProcessRigHost?
+        rig: ProcessRig, start: ScenarioStart, catalog: ServedCatalog, world: StandardWorld, parts: WorldParts, agent: ProcessRigHost, port: UInt16,
+        app: ProcessRigHost?
     ) {
         self.rig = rig
-        self.owner = owner
+        self.start = start
+        owner = start.owner
+        self.parts = parts
         self.catalog = catalog
         self.world = world
         serving = Mutex(AgentServing(host: agent, port: port))
@@ -51,36 +58,52 @@ final class MCPScenario: Sendable {
     }
 
     /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving `catalog`,
-    /// alice signed in and the rest of the standard world built at the server, and under `.app` an app host running
-    /// that owns alice's account; the rig is settled before `body` runs.
+    /// alice signed in and the rest of the standard world built at the server as `start` says, with the parts of
+    /// `world` built too, and the hosts running that `start` names; the rig is settled before `body` runs, and the
+    /// world's nio peers are closed after it.
     ///
-    /// Alice signs in through a host of the owner's role, which quits once the world is built at the server, and the
-    /// owner then starts afresh, so its first sync reads the whole world and no room of it is still on its way to the
-    /// owner when `body` runs (a settle cannot see news tuwunel has not answered a long poll with yet). Under `.app` the
-    /// agent host starts only after the app owns the account, so it never owns her account, as in production while the
-    /// app runs: it reads her homeserver's clock itself (CR-W12-114).
+    /// The world is built at the server before the owning host's first sync reads it: alice signs in through a host
+    /// (the app for `.appSignedIn`, the agent otherwise), and the owner then starts afresh (`.appSignedIn`, `.agentOwns`)
+    /// or launches after it (`.agentSignedInThenApp`), so no room of the world is still on its way to the owner when
+    /// `body` runs (a settle cannot see news tuwunel has not answered a long poll with yet). Under `.appSignedIn` the agent
+    /// host starts only after the app owns the account, so it never owns her account, as in production while the app
+    /// runs: it reads her homeserver's clock itself (CR-W12-114). A part no scenario asked for is built when a case first
+    /// names it (`WorldParts`), and a settle then carries its news to the owner.
+    ///
+    /// The default start is `ScenarioStart.standard`.
     static func with<Result: Sendable>(
-        owner: MCPOwner = .app, catalog: ServedCatalog = .production, test: String = #function, file: String = #fileID,
-        isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+        start: ScenarioStart = .standard, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [],
+        accounts: WorldAccounts = .one, test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation,
+        _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
         try await ProcessRig.with(test: test, file: file) { rig in
+            let second = try await accounts.secondServer(test: test, file: file)
+            if let second {
+                rig.addServer(named: second.serverName, second)
+            }
             let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
             try await preferences.setAgentAccess(.on)
             let agent: ProcessRigHost
             let world: StandardWorld
             let running: ProcessRigHost?
-            switch owner {
-            case .app:
+            let built: WorldParts
+            switch start {
+            case .appSignedIn:
                 let signingIn = try await rig.launch(.app)
-                world = try await StandardWorld.build(on: rig, through: signingIn)
+                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
                 running = try await rig.launch(.app, arguments: catalog.registrations)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
-            case .agent:
+            case .agentSignedInThenApp:
+                agent = try await rig.launch(.agent, arguments: catalog.arguments)
+                (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
+                try await rig.settle()
+                running = try await rig.launch(.app)
+            case .agentOwns:
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
-                world = try await StandardWorld.build(on: rig, through: signingIn)
+                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
@@ -88,8 +111,25 @@ final class MCPScenario: Sendable {
             }
             let port = try await AccessServerStart.of(agent).port
             try await rig.settle()
-            return try await body(MCPScenario(rig: rig, owner: owner, catalog: catalog, world: world, agent: agent, port: port, app: running))
+            let scenario = MCPScenario(rig: rig, start: start, catalog: catalog, world: world, parts: built, agent: agent, port: port, app: running)
+            let outcome: Swift.Result<Result, any Error>
+            do {
+                outcome = .success(try await body(scenario))
+            } catch {
+                outcome = .failure(error)
+            }
+            await built.close()
+            return try outcome.get()
         }
+    }
+
+    /// Runs `body` on a fresh scenario whose account `owner` owns: the app after `ScenarioStart.standard`, the agent
+    /// after `.agentOwns`; for the command scenarios parameterised over `MCPOwner.allCases` (agent access 17.4).
+    static func with<Result: Sendable>(
+        owner: MCPOwner, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [], accounts: WorldAccounts = .one,
+        test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+    ) async throws -> Result {
+        try await with(start: ScenarioStart.owned(by: owner), catalog: catalog, world: parts, accounts: accounts, test: test, file: file, body)
     }
 
     /// A new client approved at `scope` on alice's account through the app's writer (agent access 4.4, 4.5): its first
@@ -98,15 +138,20 @@ final class MCPScenario: Sendable {
     /// messaging someone new" and "Ask before joining conversations" as `newPeople` and `joining` say (off by default),
     /// the agent reads the new grant on the change of access the app posts, and the client connects again. Each client
     /// gets its own identity.
+    ///
+    /// With `profile`, the client connects in the profile's era with its declarations (17.3's `ClientProfile`), and
+    /// `era` is not read.
     func client(
-        _ scope: GrantScope, era: MCPClientEra = .modern, encrypted: EncryptedConversations = .included, newPeople: AskFirst = .dontAsk,
-        joining: AskFirst = .dontAsk
+        _ scope: GrantScope, era: MCPClientEra = .modern, profile: ClientProfile? = nil, encrypted: EncryptedConversations = .included,
+        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk
     ) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
             return Self.identity(number: count)
         }
-        let requester = try await connect(as: identity, era: era)
+        let era = profile?.era ?? era
+        let declaration = profile?.declaration
+        let requester = try await connect(as: identity, era: era, declaring: declaration)
         let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
         try await requester.disconnect()
         await requester.stop()
@@ -121,7 +166,7 @@ final class MCPScenario: Sendable {
             _ = try await app.command("approveAgentClient", ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)])
         }
         try await rig.settle()
-        return try await connect(as: identity, era: era)
+        return try await connect(as: identity, era: era, declaring: declaration)
     }
 
     /// Review for the client `client(_:era:)` approved last (agent access 4.2), through the app's writer as the "New
@@ -145,10 +190,10 @@ final class MCPScenario: Sendable {
     }
 
     /// A client of `identity` connected through the shipped relay, approved or not.
-    func connect(as identity: String, era: MCPClientEra = .modern) async throws -> MCPClientPeer {
+    func connect(as identity: String, era: MCPClientEra = .modern, declaring: MCPClientDeclaration? = nil) async throws -> MCPClientPeer {
         let client = try await MCPClientPeer.start()
         let port = serving.withLock { $0.port }
-        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era)
+        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, declaring: declaring)
         return client
     }
 
@@ -273,7 +318,8 @@ final class MCPScenario: Sendable {
     /// timeout.
     func answerStepAndReadItsNews(_ step: String) async throws {
         guard let running = app.withLock({ $0 }) else {
-            throw MCPScenarioFailure.noRunningApp
+            try await answerStepWithoutRunningApp(step)
+            return
         }
         try await rig.settle()
         let poll = try await running.parkedPoll()
@@ -403,6 +449,31 @@ final class MCPScenario: Sendable {
         try await rig.settle()
     }
 
+    /// Under `.agent`, answers `step` as the step sheet's Allow does through an app host launched for it, which takes
+    /// alice's account over while it runs, and returns once a state-changing request of the app's or the agent's was
+    /// accepted after the answer and the agent owns the account again (agent access 17.4's step driver under
+    /// `MCPOwner.agent`). When no host sent an accepted request, it fails at once with what the listeners logged.
+    private func answerStepWithoutRunningApp(_ step: String) async throws {
+        try await rig.settle()
+        let mark = try await requestMark()
+        let launched = try await rig.launch(.app)
+        try await rig.settle()
+        let appMark = try await launched.listener.logMark()
+        let agentMark = try await agent.listener.logMark()
+        try await Self.answer(step, allow: true, on: world.alice.key, through: launched)
+        try await rig.settle()
+        let accepted: (FaultProxy, Int) async throws -> [String] = { listener, since in
+            try await listener.finishedLog(since: since) { $0.method != "GET" && $0.path != SystemSync.path }
+                .filter { (200..<300).contains($0.status ?? 0) }.map { "\($0.method) \($0.path)" }
+        }
+        let writes = try await accepted(launched.listener, appMark) + accepted(agent.listener, agentMark)
+        try await launched.quit()
+        try await rig.settle()
+        guard !writes.isEmpty else {
+            throw MCPScenarioFailure.noAcceptedRequest(try await stateChangingRequests(since: mark))
+        }
+    }
+
     /// Runs `body` with the app host: the running one under `.app`; under `.agent` one launched for it and quit after,
     /// so the agent owns the account again.
     private func withApp(_ body: (ProcessRigHost) async throws -> Void) async throws {
@@ -430,6 +501,39 @@ enum MCPOwner: Sendable, CaseIterable {
     case app
     /// No app runs: an agent host signed alice in and quit, and the serving agent host owns her account.
     case agent
+}
+
+/// How a scenario starts (agent access 2.4, 17.3): which host signs alice in and which owns her account when the body
+/// runs, as one value, so an owner and a sign-in that contradict each other cannot be written.
+enum ScenarioStart: Sendable, CaseIterable {
+    /// Production's state: alice signed in through the app before the agent started; the app runs and owns her account,
+    /// and the agent never owned it.
+    case appSignedIn
+    /// alice signed in through the agent, which owned her account until the app launched and took it over; the app runs
+    /// and owns it.
+    case agentSignedInThenApp
+    /// alice signed in through an agent that quit; another agent owns her account and no app runs.
+    case agentOwns
+
+    /// The default start: the production state, which the agent's own homeserver clock for an account it does not own
+    /// allows (W12.7o, CR-W12-114).
+    static let standard: ScenarioStart = .appSignedIn
+
+    /// Who owns alice's account when the body runs.
+    var owner: MCPOwner {
+        switch self {
+        case .appSignedIn, .agentSignedInThenApp: .app
+        case .agentOwns: .agent
+        }
+    }
+
+    /// The start whose owner is `owner`: `standard` for the app, `.agentOwns` for the agent.
+    static func owned(by owner: MCPOwner) -> ScenarioStart {
+        switch owner {
+        case .app: standard
+        case .agent: .agentOwns
+        }
+    }
 }
 
 /// The scope a client is approved at (agent access 4.2), as `approveAgentClient` names it.
@@ -487,11 +591,39 @@ struct StandardWorld: Sendable {
     let separatedRoom: RoomId
     /// Rooms alice created and bob joined, each handed to one case (`MCPScenario.scratchRoom()`).
     let scratchRooms: [RoomId]
+    /// alice2, the account on the second server (`WorldAccounts.twoAccounts`), signed in on the rig's root; `nil` with
+    /// one account.
+    var alice2: SystemAccount? = nil
+    /// The second server, behind a listener of each host's own (`ProcessRigHost.otherListeners`); `nil` with one account.
+    var secondServer: TestTenant? = nil
 
     /// How many scratch rooms a world holds.
     static let scratchRoomCount = 2
 
-    /// Signs alice in through `host` and builds the rest at the server.
+    /// Signs alice in through `host`, builds the base at the server and the `parts` asked for (`WorldParts`), and returns
+    /// the world with its parts.
+    /// With `second`, alice2 is registered there and signed in through `host` too.
+    static func build(
+        on rig: ProcessRig, through host: ProcessRigHost, parts: Set<WorldPart>, second: TestTenant? = nil
+    ) async throws -> (StandardWorld, WorldParts) {
+        var world = try await build(on: rig, through: host)
+        if let second {
+            world.alice2 = try await rig.signIn(try await second.registerUser(prefix: "alice2"), through: host)
+            world.secondServer = second
+        }
+        let built = WorldParts(rig: rig, world: world)
+        do {
+            for part in WorldPart.allCases where parts.contains(part) {
+                try await built.build(part)
+            }
+        } catch {
+            await built.close()
+            throw error
+        }
+        return (world, built)
+    }
+
+    /// Signs alice in through `host` and builds the base at the server.
     static func build(on rig: ProcessRig, through host: ProcessRigHost) async throws -> StandardWorld {
         let alice = try await rig.signIn("alice", through: host)
         let bob = try await rig.tenant.registerUser(prefix: "bob")
@@ -503,6 +635,27 @@ struct StandardWorld: Sendable {
             scratchRooms.append(try await rig.room(createdBy: alice.user, joining: [bob]))
         }
         return StandardWorld(alice: alice, bob: bob, carol: carol, plainRoom: plainRoom, separatedRoom: separatedRoom, scratchRooms: scratchRooms)
+    }
+}
+
+/// The accounts a scenario's world signs in (agent access 7.8, 17.3): alice alone, or alice and alice2 on a second
+/// tuwunel server, each server behind a listener of each host's own, so a test rewrites one server's facts at its
+/// listener and leaves the other's (`StandardWorld(.twoAccounts)`).
+enum WorldAccounts: Sendable, Equatable {
+    /// alice only.
+    case one
+    /// alice, and alice2 on the second server.
+    case twoAccounts
+
+    /// The second server's name.
+    static let secondServerName = "second.fabric.test"
+
+    /// A tenant of the second server for `.twoAccounts`, `nil` for `.one`.
+    func secondServer(test: String, file: String) async throws -> TestTenant? {
+        switch self {
+        case .one: nil
+        case .twoAccounts: try await ServerFarm.shared.tenant(ServerConfiguration(serverName: Self.secondServerName), test: test, file: file)
+        }
     }
 }
 
@@ -522,8 +675,8 @@ enum SeparatedPowers {
     /// The `redact` level.
     static let redact: Int64 = 75
 
-    /// The room: bob creates it with these levels and invites alice and carol, who join.
-    static func room(on rig: ProcessRig, createdBy bob: TestAccount, alice: TestAccount, carol: TestAccount) async throws -> RoomId {
+    /// The room: bob creates it with these levels and invites alice and carol, who join (alice only when `aliceJoins`).
+    static func room(on rig: ProcessRig, createdBy bob: TestAccount, alice: TestAccount, carol: TestAccount, aliceJoins: Bool = true) async throws -> RoomId {
         let levels: JSONValue = [
             "users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(alice.userID.rawValue), value: .number(JSONNumber(Self.alice)))])),
             "invite": .number(JSONNumber(invite)), "kick": .number(JSONNumber(kick)), "ban": .number(JSONNumber(ban)),
@@ -540,7 +693,7 @@ enum SeparatedPowers {
         ).requiring(status: 200..<300, path: "createRoom")
         let room = try created.document().root.decode(RoomId.self, at: "room_id")
         await rig.tenant.claim(room)
-        for member in [alice, carol] {
+        for member in aliceJoins ? [alice, carol] : [carol] {
             _ = try await rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: member)
                 .requiring(status: 200..<300, path: "join")
         }

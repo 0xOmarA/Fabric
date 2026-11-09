@@ -870,7 +870,7 @@ final class RowLabel: NSTextField {
         lineBreakMode = .byTruncatingTail
         maximumNumberOfLines = 1
         cell?.truncatesLastVisibleLine = true
-        setAccessibilityElement(false)
+        hideFromVoiceOver()
     }
 
     /// Labels are built in code only.

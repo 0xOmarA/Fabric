@@ -127,7 +127,7 @@ final class ReactionPill: NSControl {
         toolTip = Self.tooltip(of: reaction, isButton: isButton)
         setAccessibilityElement(true)
         setAccessibilityRole(isButton ? .button : .staticText)
-        setAccessibilityLabel(L10n.a11yReaction(key: reaction.key, count: Int(clamping: reaction.count)))
+        setVoiceOverLabel(L10n.a11yReaction(key: reaction.key, count: Int(clamping: reaction.count)))
         setAccessibilitySelected(reaction.own != .none)
     }
 

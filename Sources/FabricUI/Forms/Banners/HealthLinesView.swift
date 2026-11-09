@@ -46,6 +46,12 @@ package final class HealthLinesView: NSView {
         true
     }
 
+    /// The footer is no element of its own, whatever its slot under the list pane sets on it: its rows are, each a
+    /// group, and an empty footer reads nothing.
+    override package func isAccessibilityElement() -> Bool {
+        false
+    }
+
     /// Shows `lines`, highest-ranked first; the same lines change nothing.
     package func show(_ lines: [HealthLine]) {
         guard lines != self.lines else {
@@ -377,7 +383,7 @@ package final class HealthLineRowView: NSView {
         label.usesSingleLineMode = false
         label.cell?.wraps = true
         label.cell?.truncatesLastVisibleLine = true
-        label.setAccessibilityElement(false)
+        label.hideFromVoiceOver()
         return label
     }
 
@@ -391,7 +397,7 @@ package final class HealthLineRowView: NSView {
             spinner.controlSize = .small
             spinner.isIndeterminate = true
             spinner.isDisplayedWhenStopped = true
-            spinner.setAccessibilityElement(false)
+            spinner.hideFromVoiceOver()
             return spinner
         case .offline: return symbolView(SymbolUse(.wifiSlash, 13), tint: palette.meta)
         case .weather: return symbolView(SymbolUse(.exclamationmarkTriangle, 13), tint: palette.meta)
@@ -415,7 +421,7 @@ package final class HealthLineRowView: NSView {
         if let tint {
             view.contentTintColor = FabricColor.color(tint)
         }
-        view.setAccessibilityElement(false)
+        view.hideFromVoiceOver()
         return view
     }
 

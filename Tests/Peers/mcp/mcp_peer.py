@@ -3,7 +3,8 @@
 One peer is one client app. Commands arrive on standard input, answers and events leave on standard output, logs go
 to standard error, and the peer exits when standard input closes.
 
-    -> {"id": 1, "cmd": "connect", "args": {"command": "...", "args": [...], "env": {...}, "era": "auto"}}
+    -> {"id": 1, "cmd": "connect", "args": {"command": "...", "args": [...], "env": {...}, "era": "auto",
+                                            "client_info": {"name": "claude-code", "version": "2.1.0"}, "elicitation": "declined"}}
     <- {"id": 1, "ok": true, "result": {"protocol_version": "2026-07-28"}}
     <- {"event": "schema_violation", "data": {"revision": "...", "message": "..."}}
 
@@ -44,6 +45,7 @@ from jsonschema.exceptions import SchemaError
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.shared.tool_name_validation import validate_tool_name
+from mcp.types import ElicitResult, Implementation
 
 LOG = logging.getLogger("mcp-peer")
 
@@ -236,6 +238,35 @@ def tap_transport():
         cls.model_dump_json = dump
 
 
+async def _declining_elicitation(context, params):
+    """Declares elicitation (form and URL, as the SDK declares both) and declines every request at once."""
+    return ElicitResult(action="decline")
+
+
+async def _silent_elicitation(context, params):
+    """Declares elicitation and never answers, as Claude Desktop is reported to (agent access 0.2): the request stays
+    open until the session closes, which cancels this wait; nothing here waits on time."""
+    await asyncio.Event().wait()
+
+
+async def _accepting_form(context, params):
+    """Declares elicitation and accepts every form with `{"confirm": true}`, as a person pressing Confirm does."""
+    return ElicitResult(action="accept", content={"confirm": True})
+
+
+async def _declining_form(context, params):
+    """Declares elicitation and declines every form, as a person pressing Decline does."""
+    return ElicitResult(action="decline", content=None)
+
+
+# The elicitation a `connect` declares (`client_info` and `elicitation` copy a client profile, agent access 17.3):
+# `none` declares no capability; `accept` and `decline` answer every form so (the fixture_confirm tests).
+ELICITATION_CALLBACKS = {
+    "none": None, "declined": _declining_elicitation, "silent": _silent_elicitation,
+    "accept": _accepting_form, "decline": _declining_form,
+}
+
+
 class Peer:
     def __init__(self, log_folder):
         self.log_folder = Path(log_folder) if log_folder else None
@@ -285,19 +316,12 @@ class Peer:
         log_path = (self.log_folder / f"server-{args.get('label', 'stdio')}.log") if self.log_folder else Path(os.devnull)
         self.errlog = self.stack.enter_context(open(log_path, "a"))
         parameters = StdioServerParameters(command=args["command"], args=args.get("args", []), env=args.get("env", {}))
-        elicitation = args.get("elicitation")
-        options = {}
-        if elicitation is not None:
-            import mcp.types as types_module
-
-            async def answer_form(context, params, __action=elicitation):
-                content = {"confirm": True} if __action == "accept" else None
-                return types_module.ElicitResult(action=__action, content=content)
-
-            options["elicitation_callback"] = answer_form
+        info = args.get("client_info")
         client = Client(
-            parameters, mode=mode, cache=None, client_info=None,
-            read_timeout_seconds=args.get("read_timeout_seconds", 60), **options)
+            parameters, mode=mode, cache=None,
+            client_info=Implementation(name=info["name"], version=info["version"]) if info else None,
+            elicitation_callback=ELICITATION_CALLBACKS.get(args.get("elicitation", "none")),
+            read_timeout_seconds=args.get("read_timeout_seconds", 60))
         client._connect = _stdio_connector(parameters, self.errlog)
         self.client = await self.stack.enter_async_context(client)
         ORACLE.settle(self.client.protocol_version)

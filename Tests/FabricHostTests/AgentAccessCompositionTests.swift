@@ -89,7 +89,7 @@ struct AgentAccessCompositionTests {
         #expect(!String(decoding: granted.encoded(), as: UTF8.self).contains("client_not_approved"))
         let listed = requests[member: "result"][member: "requests"]
         #expect(listed == [["client": approved[member: "result"][member: "client"], "name": .string(Self.client), "code": listed[0][member: "code"],
-            "accounts": [.string(world.account.rawValue)], "damaged": false]])
+            "accounts": [.string(world.account.rawValue)], "damaged": false, "declaredName": "test"]])
         #expect(world.host.lines.events(named: "presenter").filter { $0[member: "category"] == "fab1.a.request" }.count == 1)
         let approval = Self.rows(afterApproval).filter { $0[member: "outcome"] == "approval:approved" }
         #expect(approval.count == 1)

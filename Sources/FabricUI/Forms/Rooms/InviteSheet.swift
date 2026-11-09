@@ -105,7 +105,10 @@ package final class InviteSheetController: FormSheetController {
         }
         var parts: [NSView] = [FormKit.label(FormsCopy.addPeopleTo, font: font, ink: .nameText)]
         if let glyph = roomTitle.glyph {
-            parts.append(FormKit.symbol(glyph == .lock ? .lockFill : glyph, size: 18, weight: .bold, ink: .bodyText))
+            // The join rule's glyph is drawn, not read: the name after it says which room.
+            let mark = FormKit.symbol(glyph == .lock ? .lockFill : glyph, size: 18, weight: .bold, ink: .bodyText)
+            mark.hideFromVoiceOver()
+            parts.append(mark)
         }
         parts.append(FormKit.label(roomTitle.name, font: font, ink: .nameText))
         return parts

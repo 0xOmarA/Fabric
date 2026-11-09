@@ -4,127 +4,177 @@ import FabricWork
 import Foundation
 import Synchronization
 
-/// Holds the first observation check of a `HeldCheckJoinKind` inside its snapshot, so a test commits the awaited effect
-/// while that check is in flight and its snapshot predates the commit (DC 5.4). The check tells the test once it holds
-/// its snapshot and stays there until `release()`; the engine's scheduling snapshot tells the test once it shows the
-/// effect, so the test releases the check only after the engine has read the commit's changes. Nothing waits on time:
-/// the test awaits each fact as an external wait.
-final class ObservationGate: Sendable {
-    /// The checks so far, and the tests waiting for the held check and for a scheduling snapshot with the effect.
-    private let state = Mutex(ObservationGateState())
-    /// Signalled once to end the held check.
-    private let gate = DispatchSemaphore(value: 0)
-    /// The effect (`TestEffects`) whose commit the test awaits the engine's reading of.
-    let effect: String
+/// What a `HookedCheckJoinKind` calls from inside the engine's snapshots: its observation checks' and its scheduling
+/// snapshots'.
+protocol CheckHook: Sendable {
+    /// Called by the kind's `isObserved` inside a check's snapshot before it answers; a failure thrown here is the
+    /// check's storage trouble.
+    func checking() throws(StoreFailure)
+    /// Called by the kind's start order inside every scheduling snapshot of the engine that holds one of its intents.
+    func scheduled(in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+}
 
-    /// An open gate whose first check will hold, watching scheduling snapshots for `effect`.
-    init(effect: String) {
-        self.effect = effect
+/// Storage faults thrown by the next observation checks, one per check (backbone 5.2: storage trouble of a check).
+extension StoreFaults: CheckHook {
+    /// Throws the next fault, if one is left.
+    func checking() throws(StoreFailure) {
+        try raiseNext()
     }
 
-    /// The observation checks the kind answered so far, the held one included.
+    /// Nothing.
+    func scheduled(in snapshot: borrowing ReadTransaction) throws(StoreFailure) {}
+}
+
+/// Holds the first observation check of a `HookedCheckJoinKind` inside its snapshot while a change of the room's
+/// membership commits, so that check's snapshot predates the commit and the engine reads the commit while the check is
+/// in flight (DC 5.4).
+///
+/// The gate drives the interleaving itself, so a test only runs the engine to quiescence and nothing in the test waits
+/// on the gate: the first check holds, the gate commits `change` from a task of its own, and the first scheduling
+/// snapshot the engine reads after the hold began ends it, recording whether it showed the change. The engine's
+/// reconcile matches the commit against the watches after that snapshot and before it absorbs the check's answer, so
+/// the commit reaches the engine with the check still in flight. A commit that fails ends the hold at once and is
+/// recorded, so a test whose arrangement broke fails on `holdEnd` instead of hanging.
+///
+/// The hold blocks one reader of the engine's pool, and `ReaderPool` hands readers out in strict rotation: a read
+/// that rotates onto the held reader waits for the hold. The scheduling read that ends the hold is the next read, so
+/// it lands on another reader; the tests run the engine on `readers` connections, so it still does when up to
+/// `readers - 2` reads that are not scheduling snapshots come first. `release()` ends a hold for good; a test calls it
+/// in a `defer`.
+final class ObservationGate: CheckHook {
+    /// The reader connections of the pool a test runs the gated engine on.
+    static let readers = 4
+
+    /// The checks so far and where the hold stands.
+    private let state = Mutex(ObservationGateState())
+    /// Signalled once to end the hold.
+    private let gate = DispatchSemaphore(value: 0)
+    /// The effect (`TestEffects`) the gate commits while the first check holds.
+    let change: String
+    /// The room whose membership the change marks.
+    let room: RoomId
+    /// The owner the change commits through.
+    let owner: Owner
+
+    /// A gate whose first check holds while `change` commits through `owner`, marking `room`'s membership.
+    init(committing change: String, room: RoomId, owner: Owner) {
+        self.change = change
+        self.room = room
+        self.owner = owner
+    }
+
+    /// The observation checks that reached the kind so far, the held one included.
     var checks: Int {
         state.withLock { $0.checks }
     }
 
-    /// Returns once the first check holds its snapshot.
-    func checkHeld() async {
-        await ExternalWait.wait(on: "test.observationGate.check") { (resumer: TrackedResumer<Void, Never>) in
-            let held = state.withLock { state -> Bool in
-                guard state.checks > 0 else {
-                    state.checkWaiter = resumer
-                    return false
-                }
-                return true
+    /// How the hold ended; absent while no check held or the hold goes on.
+    var holdEnd: HoldEnd? {
+        state.withLock { state in
+            guard case .ended(let end) = state.stage else {
+                return nil
             }
-            if held {
-                resumer.resume(returning: ())
-            }
+            return end
         }
     }
 
-    /// Returns once a scheduling snapshot of the engine showed the effect.
-    func reconciledWithEffect() async {
-        await ExternalWait.wait(on: "test.observationGate.effect") { (resumer: TrackedResumer<Void, Never>) in
-            let seen = state.withLock { state -> Bool in
-                guard state.effectSeen else {
-                    state.effectWaiter = resumer
-                    return false
-                }
-                return true
-            }
-            if seen {
-                resumer.resume(returning: ())
-            }
-        }
-    }
-
-    /// Ends the held check.
+    /// Ends the hold for good: a hold under way ends now, and a check that comes later does not hold.
     func release() {
-        gate.signal()
+        end(.released)
     }
 
-    /// Called by the kind's `isObserved` inside a check's snapshot: the first check wakes the test and holds the
-    /// snapshot until `release()`; every later one only counts.
-    func checking() {
-        let waiter = state.withLock { state -> CheckHold in
+    /// Counts the check; the first one holds its snapshot after starting the change's commit, until a scheduling
+    /// snapshot, a failed commit or `release()` ends the hold.
+    func checking() throws(StoreFailure) {
+        let holds = state.withLock { state -> Bool in
             state.checks += 1
-            guard state.checks == 1 else {
-                return .passing
+            guard state.checks == 1, case .waiting = state.stage else {
+                return false
             }
-            defer { state.checkWaiter = nil }
-            return .holding(state.checkWaiter)
+            state.stage = .holding
+            return true
         }
-        guard case .holding(let resumer) = waiter else {
+        guard holds else {
             return
         }
-        resumer?.resume(returning: ())
+        commitChange()
         gate.wait()
     }
 
-    /// Called by the kind's start order inside a scheduling snapshot: the first one that shows the effect wakes the test.
-    func scheduled(showingEffect shows: Bool) {
-        guard shows else {
-            return
-        }
-        let waiter = state.withLock { state -> TrackedResumer<Void, Never>? in
-            guard !state.effectSeen else {
-                return nil
-            }
-            state.effectSeen = true
-            defer { state.effectWaiter = nil }
-            return state.effectWaiter
-        }
-        waiter?.resume(returning: ())
+    /// Ends a hold under way, recording whether this scheduling snapshot shows the change.
+    func scheduled(in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
+        let shows = try snapshot.query(EffectQuery.count, change).first == 1
+        end(.snapshot(showingChange: shows))
     }
+
+    /// Commits the change on a task of its own; a failure ends the hold.
+    private func commitChange() {
+        let owner = owner
+        let change = change
+        let room = room
+        Task.detached {
+            do {
+                try await owner.write { txn throws(StoreFailure) in
+                    try TestEffects.record(change, room: room, in: &txn)
+                }
+            } catch {
+                self.end(.commitFailed(String(describing: error)))
+            }
+        }
+    }
+
+    /// Ends the hold with `end` unless it has ended; a gate that never held ends only for `release()`.
+    private func end(_ end: HoldEnd) {
+        let signal = state.withLock { state -> Bool in
+            switch state.stage {
+            case .holding:
+                state.stage = .ended(end)
+                return true
+            case .waiting where end == .released:
+                state.stage = .ended(end)
+                return false
+            case .waiting, .ended:
+                return false
+            }
+        }
+        if signal {
+            gate.signal()
+        }
+    }
+}
+
+/// How an `ObservationGate`'s hold ended.
+enum HoldEnd: Sendable, Equatable {
+    /// The first scheduling snapshot after the hold began ended it; whether it showed the change.
+    case snapshot(showingChange: Bool)
+    /// The change's commit failed with this.
+    case commitFailed(String)
+    /// The test released the gate.
+    case released
 }
 
 /// Where an `ObservationGate` stands.
 private struct ObservationGateState {
     /// The checks so far.
     var checks = 0
-    /// The test waiting for the held check.
-    var checkWaiter: TrackedResumer<Void, Never>?
-    /// Whether a scheduling snapshot showed the effect.
-    var effectSeen = false
-    /// The test waiting for that snapshot.
-    var effectWaiter: TrackedResumer<Void, Never>?
+    /// The hold.
+    var stage = HoldStage.waiting
 }
 
-/// Whether one check holds at an `ObservationGate`.
-private enum CheckHold {
-    /// The first check: wake the test if it waits, then hold the snapshot.
-    case holding(TrackedResumer<Void, Never>?)
-    /// A later check: go on.
-    case passing
+/// The hold of an `ObservationGate`.
+private enum HoldStage {
+    /// No check has held yet.
+    case waiting
+    /// The first check holds its snapshot.
+    case holding
+    /// The hold ended (or the gate was released before any check came).
+    case ended(HoldEnd)
 }
 
-/// `JoinKind`'s join under another identifier whose observation checks pass an `ObservationGate` (the first one holds
-/// its snapshot) and whose start order, read in the engine's scheduling snapshot, tells the gate when that snapshot
-/// shows the join's effect.
-struct HeldCheckJoinKind: IntentKind {
-    /// `test.heldCheckJoin`.
-    static let id = IntentKindID("test.heldCheckJoin")
+/// `JoinKind`'s join under another identifier whose observation checks and scheduling snapshots reach a `CheckHook`.
+struct HookedCheckJoinKind: IntentKind {
+    /// `test.hookedCheckJoin`.
+    static let id = IntentKindID("test.hookedCheckJoin")
     /// As `JoinKind`.
     static let profile = JoinKind.profile
     /// As `JoinKind`.
@@ -138,8 +188,8 @@ struct HeldCheckJoinKind: IntentKind {
 
     /// The kind whose join this one runs.
     let join: JoinKind
-    /// The gate its checks and start orders reach.
-    let gate: ObservationGate
+    /// What its checks and scheduling snapshots call.
+    let hook: any CheckHook
 
     /// As `JoinKind`.
     func placement(of step: JoinStep) -> StepPlacement {
@@ -180,11 +230,12 @@ struct HeldCheckJoinKind: IntentKind {
         await join.verify(step, payload, trace: trace)
     }
 
-    /// Passes the gate (the first check holds its snapshot there), then answers as `JoinKind` from the same snapshot.
+    /// Calls the hook (which may hold the snapshot or fail the check), then answers as `JoinKind` from the same
+    /// snapshot.
     func isObserved(_ step: JoinStep, _ payload: RoomPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
-        gate.checking()
+        try hook.checking()
         return try join.isObserved(step, payload, in: snapshot)
     }
 
@@ -198,9 +249,9 @@ struct HeldCheckJoinKind: IntentKind {
         join.resumption(of: step)
     }
 
-    /// Tells the gate whether the scheduling snapshot shows the gate's effect, then creation order.
+    /// Calls the hook with the scheduling snapshot, then creation order.
     func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
-        gate.scheduled(showingEffect: try snapshot.query(EffectQuery.count, gate.effect).first == 1)
+        try hook.scheduled(in: snapshot)
         return .creation
     }
 }

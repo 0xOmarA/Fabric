@@ -139,7 +139,7 @@ package final class BannerCardView: NSView {
         wantsLayer = true
         glyph.image = image
         glyph.imageScaling = .scaleNone
-        glyph.setAccessibilityElement(false)
+        glyph.hideFromVoiceOver()
         for view in [glyph, titleLabel, bodyLabel] + [quoteLabel].compactMap({ $0 }) + buttons + ([closeButton].compactMap({ $0 }) as [NSView]) {
             addSubview(view)
         }
@@ -337,8 +337,8 @@ package final class LocalNoticeBandView: NSView {
         for view in leading + lines + buttons {
             addSubview(view)
         }
-        symbol.setAccessibilityElement(false)
-        eye?.setAccessibilityElement(false)
+        symbol.hideFromVoiceOver()
+        eye?.hideFromVoiceOver()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(visibilityLabel + ", " + text)
@@ -500,7 +500,7 @@ package final class InlineErrorLineView: NSView {
         }
         glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
         glyph.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
-        glyph.setAccessibilityElement(false)
+        glyph.hideFromVoiceOver()
         addSubview(glyph)
         addSubview(sentence)
     }

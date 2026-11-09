@@ -8,8 +8,9 @@ import Foundation
 import Synchronization
 
 /// Fabric's real call stack against the aiortc call peer for the media tests, waiting on events only (docs/TESTING.md
-/// section 2): `CallSessionRegistry` (FabricVoIP) driving a `WebRTCCallEngine` with the automated capture policy,
-/// signalling through a pipe to `call_peer.py` (`LinePeer`).
+/// section 2): `CallSessionRegistry` (FabricVoIP) driving a `WebRTCCallEngine` with the automated capture policy and the
+/// silent audio device, signalling through a pipe to `call_peer.py` (`LinePeer`). The peer's tone is decoded and its
+/// level measured in Fabric, then dropped: nothing reaches the Mac's speakers.
 ///
 /// Nothing polls and nothing has a deadline; a wait that never ends is a hang the test run's guard reports. The peer's
 /// output lines resume whatever waits for them (a command's answer, a `call_state` event, the pump that hands each
@@ -18,7 +19,8 @@ import Synchronization
 /// deadline passes. The engine's synthetic frames run on another manual clock that the rig advances by one frame
 /// interval for every frame the peer's video delivers to Fabric (`paceFrames`): Fabric's frames follow the peer's
 /// real-time 30 frames a second (`CounterVideoTrack`, the L28 allowance of `call_peer.py`), and each advance draws exactly
-/// one frame. ICE, DTLS and media run on the loopback interface in WebRTC's and aiortc's own threads.
+/// one frame and pulls the received audio of that interval from WebRTC (`SilentAudioPump`, every 10 ms of the clock).
+/// ICE, DTLS and media run on the loopback interface in WebRTC's and aiortc's own threads.
 ///
 /// `run` starts the peer, runs the registry's background work, the pump (a tracked task of the call clock's activity, so
 /// `settle()` covers what it hands the registry) and the frame pacing, runs the test body, then hangs up whatever is
@@ -110,7 +112,7 @@ struct CallRig {
         let callTime = ManualTimeSource()
         let engineTime = ManualTimeSource()
         let engine = await WebRTCCallEngine(
-            configuration: CallMediaConfiguration(captureAccess: .neverRequest, powerActivityReason: reason),
+            configuration: CallMediaConfiguration(captureAccess: .neverRequest, audio: .silent, powerActivityReason: reason),
             time: engineTime.timeSource)
         let sender = PipeSignalSender(peer: peer, ownUser: fabricUser)
         let registry = CallSessionRegistry(
