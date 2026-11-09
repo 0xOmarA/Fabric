@@ -154,7 +154,7 @@ struct InlineEditorTests {
         #expect(view.formattingRow.formats == bar.formats && view.formattingRow.style.groupStarts == bar.style.groupStarts)
         #expect(shown.aa && shown.fill == .composerBand && view.box.fill == .composerEditFill)
         #expect(!hidden.aa && hidden.row && hidden.text == 9)
-        #expect(shown.box - hidden.box == 39 + 8 - 9, "\(shown.box) against \(hidden.box)")
+        #expect(abs(shown.box - hidden.box - 38) < 0.001, "\(shown.box) against \(hidden.box)")
     }
 
     /// With the focus in the editor its bar's glyphs are Slack's dark focused grey and its edge darkens to the message

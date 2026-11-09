@@ -1430,7 +1430,7 @@ Density rules:
 | `dropTargetRadius` | 8 | a section's drop-target block, inset 4 | [C33] |
 | `headerButtonRadius` | 6 | the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle | [C35] |
 | `tabUnderlineRadius` | 1 | the 2 pt selected-tab underline | [C35] |
-| `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box is Slack's smaller 6 (`composer/047`) | [C55], [C61] |
+| `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box too (`message-actions/033`) | [C55], [C61] |
 | `composerFillRadius` | 0 | the bands inside the composer, square, clipped by the box's corners | [C56] |
 | `hoverCellRadius` | 6 | hover and pressed fills of the hover bar's 32 pt cells, rounded squares 2 pt inside each cell (Slack's, `message-actions/007`) | [C51]; 2.5 `hoverBar` |
 | `mediaRadius` | 8 | images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge | [C42], [C43], [C44] |
@@ -5299,52 +5299,69 @@ of the message's More actions menu [C65].
 #### C50 Reaction picker (owner W14.6; replaces C9's palette and picker)
 
 ```
- ╭──────────────────────────────────────────╮  NSPopover, 344 pt wide,
- │ 🕘 ☺ 🍃 🍴 ⚽ 🚗 💡 ♡ ⚑ [pack][pack]       │  up to 420 pt tall
- │ ( ⌕ Search Emoji                      )  │
- │ Frequently Used                          │
- │ 🎉 👀 ✅ 🔥 💜 🙌 👍 😂                  │  36 pt cells, 8 columns
- │ Smileys & People                         │
- │ 😀 😃 😄 😁 😆 🥹 😅 😂                  │
+ ╭──────────────────────────────────────────╮  NSPopover, 361 pt wide,
+ │  ☺   🍃   🍴   🚗   ⚽   💡   ♡   ⚑      │  480 pt tall (Slack's
+ │ ─────                                    │  composer/033, SM55)
+ │ ┌──────────────────────────────────────┐ │
+ │ │ Search all emoji                     │ │  36 pt field
+ │ └──────────────────────────────────────┘ │
+ │ Smileys & People                         │  15 pt bold heading
+ │ 😀 😃 😄 😁 😆 😅 🤣 😂 🙂               │  9 cells of 37 x 33 pt
+ │ 🙃 🫠 😉 😊 😇 🥰 😍 🤩 😘               │
  │──────────────────────────────────────────│
- │ 🎉  Party Popper                         │  footer, 40 pt
+ │ 😀  grinning               ✋ Skin Tone  │  52 pt footer
+ │     :grinning:                           │
  ╰──────────────────────────────────────────╯
 ```
 
 - An `NSPopover` (`behavior = .transient`) springing with its arrow from the
-  control that opened it: the Add Reaction pill [C49], the hover bar's Add
-  Reaction [C51], Add Reaction… in the message menu or ⌘T (anchored to the
-  selected row's Add Reaction position), or the composer's Emoji button
-  [C55]. The system draws its glass; Fabric sets nothing on it. 344 pt wide,
-  up to 420 pt tall.
-- Category strip, 32 pt: 24 pt cells with 15 pt symbols: `clock` (Frequently
-  Used), `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`,
-  `lightbulb`, `heart`, `flag`, then one 20 pt pack avatar per image pack
-  with emoticon usage available in this conversation (`image_packs.md`). The
-  active category carries a 2 pt `tabUnderline` bar. Clicking a cell scrolls
-  the grid to its section.
-- A focused `NSSearchField`, 28 pt, placeholder "Search Emoji". Search
-  matches Unicode short names and the shortcodes of ES's generated emoji
-  table (the table the `:` panel uses, [C58]) and, for pack images, their
-  shortcodes and `body`.
-- Grid: section headers in 12 pt Semibold `metaText` (`pickerSection`), 28 pt
-  tall;
-  36 pt cells on 8 columns with 28 pt glyphs; the hovered or keyboard-
-  selected cell takes a 32 pt `rowHover` rounded square (radius 6). The
-  sections: Frequently Used, then the groups of Unicode's `emoji-test.txt`
-  for the Unicode version the system's Apple Color Emoji draws (Smileys &
-  People, Animals & Nature, Food & Drink, Activities, Travel & Places,
-  Objects, Symbols, Flags), fully-qualified emoji only, without modifier
-  sequences; then one section per available pack, its images with emoticon
-  usage in pack order. A key the user already gave on this message shows on
-  a 32 pt `ownReactionFill` square with a 1 pt `ownReactionEdge`; choosing it
-  takes the reaction back [C49].
-- Footer, 40 pt, under a `hairline`: the hovered or selected emoji at 24 pt,
-  its name [C49 naming] in 13 pt Semibold (`pickerFooterName`) and its
-  `:shortcode:` in 12 pt `metaText` (`pickerFooterShortcode`): from ES's
-  generated emoji table for an emoji, the pack's shortcode for a pack image
-  ("Party Popper  :tada:").
-- Frequently Used shows up to 16 of the most recent `m.recent_emoji` entries
+  control that opened it: the composer's Emoji button [C55] and the edit's
+  Emoji [C61] now (`EmojiPickerController`, insertion mode); the Add Reaction
+  pill [C49], the hover bar's Add Reaction [C51] and Add Reaction… or ⌘T
+  still offer their quick reactions. The system draws its glass; Fabric sets
+  nothing on it. 361 pt wide and 480 pt tall, Slack's picker without its
+  GIFs tab (`composer/033` measured about 355 to 361 pt; SM55).
+- Section strip, 41 pt: one tab per section spread across the width, each a
+  16 pt symbol: `fabric.face.smiling`, `leaf`, `fork.knife`, `car`,
+  `sportscourt`, `lightbulb`, `heart`, `flag`, then one 20 pt pack avatar per
+  image pack with emoticon usage in this conversation once packs reach the
+  picker (`image_packs.md`). The tab of the section at the grid's top
+  carries a 2 pt `tabUnderline` bar, over a `hairline` under the strip.
+  Clicking a tab scrolls the grid to its section.
+- Search: Slack's field, 36 pt tall, 14 pt in and 14 pt under the strip,
+  radius 6, a 1 pt `pickerSearchEdge` (`composerFocusRing` while it has the
+  focus), placeholder "Search all emoji" in 15 pt `composerPlaceholder`. It
+  has the focus when the picker opens. Typing shows one "Search Results"
+  section of the emoji whose short names (Slack's `:name:`s) equal the text,
+  then start with it, then hold it, then whose Unicode names hold it, the
+  first one chosen; nothing found says "No emoji match your search". The
+  emoji and their names come from the table `scripts/gen-emoji-table.rb`
+  generates from emoji-data, the set Slack's names come from (the table the
+  `:` panel uses, [C58]): every emoji Apple Color Emoji draws, fully
+  qualified, in Unicode's order and Slack's eight sections.
+- Grid: each section under its heading in 15 pt bold `bodyText`
+  (`pickerSection`, 32 pt), then its emoji in rows of 9 cells, 37 by 33 pt,
+  from 14 pt in (`composer/033`: glyphs 74 px apart at 2x, rows 66 px apart);
+  glyphs at 22 pt. The hovered or keyboard-chosen cell takes Slack's lilac
+  `pickerCellHover` at radius 8 (`message-actions/052`, `057`). The sections:
+  Smileys & People, Nature, Food & Drink, Travel & Places, Activity, Objects,
+  Symbols, Flags; then one section per available pack once packs reach the
+  picker. A key the user already gave on this message shows on a 32 pt
+  `ownReactionFill` square with a 1 pt `ownReactionEdge` in reaction mode;
+  choosing it takes the reaction back [C49].
+- Footer, 52 pt, on `pickerFooter`: the hovered or chosen emoji at 28 pt, its
+  short name in 15 pt bold (`pickerFooterName`) over its `:name:` in 13 pt
+  `metaText` (`pickerFooterShortcode`), Slack's ("hushed", ":hushed:",
+  `message-actions/057`); at the trailing end Skin Tone: the raised hand in
+  the tone kept and "Skin Tone" in 13 pt bold `metaText`. Skin Tone shows
+  Slack's chooser over the footer, "Choose your default skin tone" over six
+  hands (the default and Unicode's five tones); the tone picked draws every
+  emoji that takes one in it, is what choosing inserts, and is kept as one
+  choice for every box of the app across launches (`emojiSkinTone`, beside
+  the formatting bar's choice).
+- Frequently Used, the grid's first section once the picker reads the
+  account's recents (the composer's picker does not yet, so its grid starts
+  at Smileys & People), shows up to 16 of the most recent `m.recent_emoji` entries
   Fabric can draw as one emoji (`recent_emoji.md`): a value that is exactly
   one emoji listed in `emoji-test.txt` for the system's Unicode version (an
   Emoji_Presentation character such as 😀, a base followed by U+FE0F such as
@@ -5367,15 +5384,13 @@ of the message's More actions menu [C65].
   this conversation." (or the guest sentence). It is not a control;
   VoiceOver reads it as the search field's help.
 - Keyboard: the popover opens with focus in the search field; typing
-  filters; ↓ moves into the grid, arrows move in it, Return chooses, Tab
-  moves between the strip, the field and the grid, Escape closes and returns
-  focus to the message (or the composer field), even when its row reloaded
-  while the picker was open. Edit > Emoji & Symbols (⌃⌘Space) while the
-  picker is open shows the system Character Viewer
-  (`NSApp.orderFrontCharacterPalette(_:)`), and an emoji chosen there acts
-  as a choice in the picker; that is how skin-tone and other sequences the
-  grid leaves out are reached. There is no skin-tone control, no GIF tab and
-  no Add Emoji button: custom emoji come from image packs [S18].
+  filters; ↓ and ↑ move the choice a row through the grid, ← and → a cell
+  once one is chosen, Return chooses, Escape closes and returns focus to the
+  message (or the composer field), even when its row reloaded while the
+  picker was open. Edit > Emoji & Symbols (⌃⌘Space) shows the
+  system Character Viewer (`NSApp.orderFrontCharacterPalette(_:)`) for the
+  sequences the grid leaves out. There is no GIF tab and no Add Emoji
+  button: custom emoji come from image packs [S18].
 - Choosing, in reaction mode: `toggleReaction` [C49], the popover closes,
   and the choice is recorded in `m.recent_emoji` (not for a guest). In
   insertion mode (from the composer): the emoji is inserted at the
@@ -5387,7 +5402,9 @@ of the message's More actions menu [C65].
   `recentRowSkipsUnrecognisedEmoji`; `pickerWithoutRecentsHasNoFrequentlyUsed`
   (replaces `paletteWithoutRecentsHoldsAddEmojiAlone`);
   `pickerGridComesFromEmojiTest`; `pickerSearchMatchesShortNamesAndShortcodes`;
-  `emojiButtonInsertsFromPicker` (3.11.7);
+  `emojiButtonInsertsFromPicker` (3.11.7); `editorEmojiInsertsIntoTheEdit`;
+  `pickerHasSlacksSectionsGridAndFooter`; `searchFiltersAndReturnChoosesTheFirstMatch`;
+  `skinToneIsDrawnInsertedAndKept`;
   `characterViewerChoiceReactsFromThePicker`; `pickerReturnsFocusToTheMessage`;
   `pickerCaptionShowsWhileAKeyIsLeftOut`; picker keys; render with and
   without recents, with a pack, with a selected key and with the caption.
@@ -6148,37 +6165,42 @@ of the message's More actions menu [C65].
   returns at most 50 results, and the panel never takes key status; arrows,
   Tab, Return and Escape reach it through `doCommand(by:)` only while it is
   visible (I18N-03).
-- Panel (`composer/005`, `composer/006`, `composer/032`): 2.9.1 layer 4's
-  menu-style panel, the same recipe as the search suggestions [C63]: a borderless,
-  non-activating child panel (`canBecomeKey` false) with a fixed 12 pt radius
-  in 2.9.9's opaque form in every appearance (`floatingPillOpaque` with a 1 pt
-  `hairline` edge; R12 in 4.2, CR-W14-57), rows drawn as plain content with
-  fills. Its
+- Panel (`message-actions/060`, `composer/005`): 2.9.1 layer 4's
+  menu-style panel: a borderless, non-activating child panel (`canBecomeKey`
+  false) in 2.9.9's opaque form in every appearance, Slack's
+  `suggestionFill` with a 1 pt `hairline` edge at a 6 pt radius, rows drawn
+  as plain content with fills, edge to edge. Its
   bottom edge is 6 pt above the composer's glass, so it never covers the
   composer; its leading edge is 12 pt before the trigger character's x,
   clamped to the card's 16 pt insets. 320 pt wide for `@`, `#` and `:`, 380
-  pt for `/`, never wider than the composer. Up to eight 32 pt rows or six
-  44 pt rows show, then it scrolls. With no result it closes; there is no "No
-  results" row.
-- Selection: the system menu selection (`accent` fill, white text,
-  secondary text white at 80 percent), the first row selected on open.
-  Return, Tab or a click chooses; Escape closes the panel and keeps the typed
-  text; typing refines. Matched characters are Semibold.
+  pt for `/`, never wider than the composer. Up to eight 36 pt rows show,
+  then it scrolls. With no result it closes; there is no "No results" row.
+- Selection: Slack's full-bleed `suggestionSelection` bar with white words,
+  drawn by the row itself (`AutocompleteRowView`), so the never-key panel
+  never shows the system's grey unemphasised selection; the first row
+  selected on open. Return, Tab or a click chooses; Escape closes the panel
+  and keeps the typed text; typing refines. The typed part of each title
+  sits on `suggestionMatch`, Slack's pale yellow, and on the chosen row on
+  `suggestionMatchSelected` in `suggestionMatchSelectedText`.
 - Rows (3.11.9 gives each row's words; the metrics are these):
-  - `@`, 32 pt: a 20 pt avatar ([C28], radius 5) with the
-    presence dot as the list draws it; the display name in 14 pt; the user ID
-    in 12 pt secondary, 8 pt after it, cut first. Choosing inserts a pill and
+  - Every row is 36 pt: a 24 pt picture 16 pt in, the title in 15 pt 12 pt
+    after it, a detail in 13 pt `metaText` 8 pt after the title, cut first
+    (`SuggestionCell`).
+  - `@`: the person's 24 pt avatar ([C28]); the display name; the user ID as
+    the detail. Choosing inserts a pill and
     adds the user to `m.mentions`. The "@room" row (`megaphone` in a 20 pt
     `tileFill` tile, "@room" Semibold, "Notify everyone in this conversation"
     in secondary) is listed only where the user's power reaches the room's
     `notifications.room` level (50 when absent), and while that is unknown,
     since below it an `m.mentions.room` notifies no one ([C41];
     `push.md` `sender_notification_permission`).
-  - `#`, 32 pt: the room's 20 pt avatar, or its `number` or `lock` glyph on
-    a 20 pt `tileFill` tile; the name; the canonical address in secondary.
+  - `#`: the room's 24 pt avatar; the address.
     Choosing inserts a link pill.
-  - `:`, 32 pt: the 20 pt emoji or pack image, `:shortcode:`, and for a pack
-    image the pack's name in secondary. Emote rules (`image_packs.md` "Emote
+  - `:`: the 24 pt emoji or pack image, Slack's `:name:`, and for a pack
+    image the pack's name as the detail. The emoji come from the generated
+    emoji table ([C50]), ordered as Slack's list: an equal short name, then
+    those starting with the text, then those holding it; choosing one
+    inserts the emoji itself, as text. Emote rules (`image_packs.md` "Emote
     picker suggestions"; CR-W14-22): `ImagePackSuggestions.matching` lists
     the images with emoticon usage in the packs available here. Two packs
     sharing a shortcode give two rows, told apart by the pack name (and the
@@ -6197,9 +6219,8 @@ of the message's More actions menu [C65].
     can see them." in 11.5 pt secondary; it is not a button, and VoiceOver
     reads it after the last row. Gating: images with emoticon usage available
     to this conversation; the v1.19 tag is not a gate [C57].
-  - `/`, 44 pt: the command and its argument in 13.5 pt Semibold
-    ("/invite @user"), its description under it in 12 pt secondary, in
-    3.11.9's order. `/invite`, `/kick`, `/ban` and `/topic` are listed only
+  - `/`: the command as the title ("/invite"), its argument and description
+    as the detail once the list carries them, in 3.11.9's order. `/invite`, `/kick`, `/ban` and `/topic` are listed only
     where `RoomCapabilities` lets the user invite, kick, ban or send
     `m.room.topic` here, and while the answer is unknown; `/unban` only where
     the user's level reaches both `ban` and `kick` (Room Settings' Unban gate
@@ -6212,8 +6233,9 @@ of the message's More actions menu [C65].
   `customEmoteSurvivesEditRoundTrip`; `packMediaWarningShowsOnlyInEncryptedRooms`;
   `malformedShortcodeIsListedAndChosen`; `slashCommandRefusalsShowNoticeAndKeepText`;
   `slashModerationSuggestionsFollowPower`; `roomMentionListedOnlyWithPower`;
-  `autocompletePanelNeverCoversComposer`; `autocompleteNeverTakesKey`; render
-  of each trigger in light and dark.
+  `autocompletePanelNeverCoversComposer`; `autocompleteNeverTakesKey`;
+  `rowsAreSlacksWithTheChosenRowFullBleed`; `emojiSearchPutsTheExactNameFirst`;
+  `emojiCompletionInsertsTheEmojiItself`; render of each trigger in light and dark.
 
 #### C59 Typing line (owner W14.5; replaces C12)
 
@@ -10677,24 +10699,27 @@ with and without Hide Preview).
 the main thread, the next keystroke cancels it, at most 50 results, and the panel never takes key status; arrows, Tab,
 Return and Escape reach it through `doCommand(by:)` only while it is visible.
 
-- Panel. The recipe of the search suggestions panel [S6]: a child panel in 2.9.9's opaque form (`floatingPillOpaque`
-  with a 1 pt `hairline` edge at its 12 pt radius; R12 in 4.2, CR-W14-57), anchored to the composer, never key. Its
+- Panel. Slack's list (`message-actions/060`, `composer/005`): a child panel in 2.9.9's opaque form, `suggestionFill`
+  with a 1 pt `hairline` edge at a 6 pt radius, its rows edge to edge, anchored to the composer, never key. Its
   bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is 12 pt before
   the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for `@`, `#` and
-  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt or 6 rows of 44 pt are visible, then it
-  scrolls. With no result it closes; there is no "No results" row.
-- Selection: the system menu selection (`accent` fill, white text, secondary text white at 80 percent), first row
-  selected on open. Return, Tab or a click chooses; Escape closes the panel and keeps the typed text; typing refines.
-  Matched characters are Semibold.
-- `@` rows (32 pt): a 20 pt avatar [C28] (rounded square, radius 5) with the presence dot as the sidebar draws it; the
-  display name in 14 pt `body`; the user ID in 12 pt secondary, 8 pt after it, cut first. Choosing inserts a pill and
+  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 36 pt are visible, then it scrolls. With no
+  result it closes; there is no "No results" row.
+- Selection: Slack's full-bleed `suggestionSelection` bar with white words, drawn by the row itself, so a panel that is
+  never key never shows the system's grey selection; first row selected on open. Return, Tab or a click chooses;
+  Escape closes the panel and keeps the typed text; typing refines. The typed part of each title sits on Slack's pale
+  yellow (`suggestionMatch`), and on the chosen row on its deeper yellow (`suggestionMatchSelected`) in dark blue
+  (`suggestionMatchSelectedText`).
+- `@` rows (36 pt): a 24 pt avatar [C28] 16 pt in; the display name in 15 pt, 12 pt after it; the user ID in 13 pt
+  `metaText`, 8 pt after it, cut first. Choosing inserts a pill and
   adds the user to `m.mentions`. An "@room" row (`megaphone` in a 20 pt tile, "@room" Semibold, "Notify everyone in
   this conversation" in secondary) is listed only where the user's power reaches the room's `notifications.room` level
   (default 50), and while it is unknown; a lower user's `@room` would notify no one (`push.md`
   `.m.rule.is_room_mention`). Check: `roomMentionListedOnlyWithPower`.
-- `#` rows (32 pt): the room's 20 pt avatar, or its `number` or `lock` glyph in a 20 pt tile; the name; the canonical
-  address in secondary. Choosing inserts a link pill to the address (the room ID with `via` servers where it has none).
-- `:` rows (32 pt): the 20 pt emoji or pack image, `:shortcode:`, and for pack images the pack's name in secondary.
+- `#` rows (36 pt): the room's 24 pt avatar; the address in 15 pt. Choosing inserts a link pill to the address (the room ID with `via` servers where it has none).
+- `:` rows (36 pt): the 24 pt emoji or pack image, Slack's `:name:` in 15 pt (`message-actions/060`), and for pack
+  images the pack's name in `metaText`. The emoji come from the generated emoji table ([C50]); choosing one inserts the
+  emoji itself, as text.
   Emote rules (`image_packs.md` "Emote picker suggestions"; CR-W14-22), all kept:
   - `:` lists the images with emoticon usage that `ImagePackSuggestions.matching` finds in the packs available here.
   - Two packs sharing a shortcode give two rows, told apart by the pack name (and the `shortcode/pack` text the
@@ -10715,8 +10740,8 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
     them."
   - Gating: images with emoticon usage available to this conversation, from room state and account data. The v1.19
     added-in tag of `image_packs.md` is not a gate ([C57] gives the reason).
-- `/` rows (44 pt): the command and its argument in 13.5 pt Semibold (`/invite @user`), its description under it in
-  12 pt secondary. Listed in this order, filtered by prefix:
+- `/` rows (36 pt): the command in 15 pt (`/invite`), its argument and description as the row's detail once the list
+  carries them. Listed in this order, filtered by prefix:
 
 | Command | Description |
 |---------|-------------|

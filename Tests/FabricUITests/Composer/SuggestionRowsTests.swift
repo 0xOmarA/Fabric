@@ -57,7 +57,7 @@ struct SuggestionRowsTests {
         let found = texts.map { EmojiTable.search($0, limit: 5).map { $0.shortNames[0] } }
 
         // Assert
-        #expect(found[0].first == "smile" && found[0].dropFirst().allSatisfy { $0.hasPrefix("smile") }, "\(found[0])")
+        #expect(found[0] == ["smile", "smiley", "smiley_cat", "smile_cat", "sweat_smile"], "\(found[0])")
         #expect(found[1].first == "+1")
         #expect(found[2].allSatisfy { $0.contains("circle") } && found[2].count == 5, "\(found[2])")
         #expect(EmojiTable.search("", limit: 5).isEmpty)

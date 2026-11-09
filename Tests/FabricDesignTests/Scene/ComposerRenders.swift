@@ -200,7 +200,7 @@ struct ComposerRenders {
     }
 
     /// Slack's edit in place and keyboard focus ring (DESIGN.md C61, C55), light and dark: with "half a thought" in the
-    /// box, Noor's newest message edited in its row with Cancel and Save Changes under its box, the editor focused, while
+    /// box, Noor's newest message edited in its yellow row with Cancel and Save inside its box, the editor focused, while
     /// the box keeps the draft and its tinted Send; the box focused from the keyboard with Slack's sky blue ring, its
     /// line on the box's edge and its halo outside with nothing of it inside the box, as the PNG shows them; and in the
     /// thread card, Noor's reply edited in place and the card's box replying to Ben's reply.
@@ -271,18 +271,103 @@ struct ComposerRenders {
             case "edit":
                 #expect(render.editing && render.draft == "half a thought" && render.tinted, "\(name)")
                 #expect(render.editorFocused, "\(name): the first responder is \(render.responder)")
-                #expect(drawn.contains("Save Changes") && drawn.contains("Cancel"), "\(name): \(drawn)")
+                #expect(drawn.contains("Save") && drawn.contains("Cancel"), "\(name): \(drawn)")
             case "focus-ring":
                 #expect(render.ring, "\(name)")
                 let ring = render.ringSample
                 #expect(ring?.lineIsSkyBlue == true && ring?.haloIsBlue == true && ring?.insideIsNeutral == true, "\(name): \(String(describing: ring))")
             case "thread-edit":
-                #expect(render.threadEditing && drawn.contains("Save Changes"), "\(name): \(drawn)")
+                #expect(render.threadEditing && drawn.contains("Save"), "\(name): \(drawn)")
                 #expect(render.editorFocused, "\(name): the first responder is \(render.responder)")
             default:
                 #expect(drawn.contains { $0.hasPrefix("Replying to") } || drawn.contains { $0.hasPrefix("Reply…") }, "\(name): \(drawn)")
             }
         }
+    }
+
+    /// The box's autocomplete list and emoji picker (DESIGN.md C58, C50), light and dark, each drawn in a window of its own
+    /// (the list's never-key panel, the picker's popover content on the card's colour, since the popover is never shown
+    /// off screen): `:circle` with its first row chosen and the typed part marked, `@` with the room's people, the picker
+    /// with the first emoji hovered and previewed, filtered by "heart", and with Skin Tone's hands open.
+    @Test func composerRendersSuggestionsAndTheEmojiPicker() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
+            try await scene.settle("design-review's composer") { window.pane.composer != nil }
+            let composer = try #require(window.pane.composer)
+            var outputs: [RenderOutput] = []
+            var lists: [[String]] = []
+            for (state, text) in [("suggestions-emoji", "Shipping it :circle"), ("suggestions-people", "@a")] {
+                await Self.clear(in: scene, window: window)
+                await Self.type(text, in: scene, window: window)
+                try await scene.settle("the \(state) list") { !composer.suggestions.isEmpty }
+                lists.append(composer.suggestions.map(\.title))
+                let panel = composer.autocompletePanel
+                for appearance in RenderSet.a.appearances {
+                    let size = DesignSize(width: Int(panel.frame.width), height: Int(panel.frame.height))
+                    let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)
+                    outputs.append(try await scene.render(RenderRequest(key: key), of: panel, into: folder))
+                }
+            }
+            await Self.clear(in: scene, window: window)
+            await scene.operate("scene.emoji") { window.pane.composerSurface.emojiButton.performClick(nil) }
+            let picker = try #require(composer.emojiPicker)
+            let host = Self.pickerWindow(picker.pickerView)
+            let grid = picker.pickerView.grid
+            let first = try #require(grid.layout.items.first)
+            await scene.operate("scene.hover") { grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY)) }
+            var previews: [String] = []
+            for (state, step) in [("emoji-picker", ""), ("emoji-picker-search", "heart"), ("emoji-picker-skin-tone", "tones")] {
+                await scene.operate("scene.pickerStep") {
+                    if step == "tones" {
+                        picker.pickerView.filter("")
+                        picker.pickerView.search.stringValue = ""
+                        picker.pickerView.skinToneButton.performClick(nil)
+                    } else if !step.isEmpty {
+                        picker.pickerView.search.stringValue = step
+                        picker.pickerView.filter(step)
+                    }
+                    picker.pickerView.layoutSubtreeIfNeeded()
+                }
+                previews.append(picker.pickerView.previewShortcode.stringValue)
+                for appearance in RenderSet.a.appearances {
+                    let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: DesignSize(width: 361, height: 480))
+                    outputs.append(try await scene.render(RenderRequest(key: key), of: host, into: folder))
+                }
+            }
+            await scene.operate("scene.closePicker") { picker.close() }
+            _ = try DesignAudits.write(outputs, surface: "s11-pickers", context: .other, into: folder)
+            return (outputs, lists, previews)
+        }
+
+        // Assert
+        let (outputs, lists, previews) = run.value
+        #expect(outputs.count == 10)
+        #expect(lists.first?.first.map { $0.contains("circle") } == true, "\(lists)")
+        #expect(lists.last?.isEmpty == false, "\(lists)")
+        #expect(previews == [":grinning:", ":heart:", ""], "\(previews)")
+        for (index, output) in outputs.prefix(4).enumerated() {
+            let drawn = RenderedTranscript.drawn(in: output.sidecar)
+            let first = lists.indices.contains(index / 2) ? lists[index / 2].first : nil
+            #expect(first.map { drawn.contains($0) } == true, "\(output.sidecar.render): \(drawn)")
+        }
+    }
+
+    /// A window that is never shown, holding `picker` on the card's colour, the opaque stand-in for the popover's glass in
+    /// a render.
+    static func pickerWindow(_ picker: NSView) -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 361, height: 480), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let card = ComposerFillView(fill: .cardBackground, radius: 0)
+        card.frame = CGRect(x: 0, y: 0, width: 361, height: 480)
+        picker.frame = card.bounds
+        card.addSubview(picker)
+        window.contentView = card
+        return window
     }
 
     /// The message an item lets the account edit: its own text message.
