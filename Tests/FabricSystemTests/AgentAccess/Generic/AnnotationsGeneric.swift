@@ -10,8 +10,8 @@ import Testing
 ///
 /// The function takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and `file`
 /// default to the generated test's, which names its tenant and its rig report. Each call builds its own `ProcessRig`,
-/// scratch scope (the generated suite's `.scratchDirectory`) and `ServerFarm` tenant, so the generated suites and their
-/// cases run side by side, without `.serialized`.
+/// scratch scope (the generated suite's `.scratchDirectory`) and `ServerFarm` tenant, so the generated suites run side
+/// by side; each runs its own cases one at a time (`.serialized`, its reason in scripts/generate-tool-case-index.sh).
 enum AnnotationsGeneric {
     /// The case's call does what its listed hints say.
     static func annotationsTellTheTruth(

@@ -16,7 +16,9 @@
 #   of their own. The file names `<Provider>.toolCases` symbolically, so it does not change when a provider gains a
 #   case, and there is one file per body and provider (never one per provider), so a later body file adds files and
 #   re-admits no old case. Each body call builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant, so the
-#   suites carry no `.serialized` and run side by side.
+#   suites run side by side. Each suite carries `.serialized` with its reason and runs its own cases one at a time:
+#   the tenants share the farm's one tuwunel, and the first full `system` run with all 174 cases free to start at once
+#   failed two tests of other suites that pass in every other recent run and hung a third (CR-W12-113).
 #
 # Nobody edits the generated files by hand; `scripts/test.sh` runs this script before building the system tests, and
 # lint L38 (AA-L8) fails on each generated file that differs from what it writes, that is missing, or that no body and
@@ -129,8 +131,10 @@ import Testing
 /// One body file's generic tests over one scenario file's cases, in both eras (agent access 17.5):
 /// \`$body\` over \`$provider.toolCases\`.
 /// Each body arranges, acts and asserts, and builds its own \`ProcessRig\`, scratch scope and \`ServerFarm\` tenant,
-/// so the suite runs without \`.serialized\`, side by side with every other generated suite.
-@Suite(.scratchDirectory)
+/// so the suite runs side by side with every other generated suite. \`.serialized\` runs its own cases one at a time:
+/// the tenants share the farm's one tuwunel, and with every generated case free to start at once the \`system\` run
+/// failed tests of other suites (agent access 17.5, CR-W12-113).
+@Suite(.scratchDirectory, .serialized)
 struct $provider${body}Tests {
 SUITE
     while IFS= read -r function; do

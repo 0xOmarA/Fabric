@@ -5062,15 +5062,18 @@ As built (CR-W12-112, CR-W12-113): AA-G1, AA-G3, AA-G4 and AA-G5 run over the re
 `ListingGenericTests` is one suite over era and scope, since the listing is one answer over the whole catalog. The
 bodies of AA-G3 and AA-G5 are static functions of `Generic/ArgumentsGeneric.swift`, and AA-G4's of
 `Generic/AnnotationsGeneric.swift`, files with no `@Test` of their own: `scripts/generate-tool-case-index.sh` also
-writes `Generic/Generated/<Body>/<Provider><Body>Tests.swift`, one `@Suite(.scratchDirectory)` per body file and
-provider holding one `@Test(arguments: <Provider>.toolCases, [MCPClientEra.modern, .legacy])` per body function. It
+writes `Generic/Generated/<Body>/<Provider><Body>Tests.swift`, one `@Suite(.scratchDirectory, .serialized)` per body
+file and provider holding one `@Test(arguments: <Provider>.toolCases, [MCPClientEra.modern, .legacy])` per body function. It
 names `<Provider>.toolCases` symbolically, so the file does not change when a provider gains a case, and writes one file
 per body and provider, so a later body file re-admits no old case. Swift Testing 6.4's `--filter` matches test IDs
 without their arguments, so separate generated functions are the only way to admit one provider's cases alone.
 Admission's declared edges (`scripts/admit-edges.txt`, `docs/TESTING.md` section 5) select every generated suite of a
 changed body file and the generated suites of a changed scenario file. Each case builds its own `ProcessRig`, scratch
-scope and `ServerFarm` tenant (`MCPScenario.with`), so neither the generated suites nor `ListingGenericTests` carries
-`.serialized` and all run side by side. `GenericKitTests` reads the generated suites as source and checks that together
+scope and `ServerFarm` tenant (`MCPScenario.with`), so the generated suites run side by side and `ListingGenericTests`
+carries no `.serialized`. Each generated suite runs its own cases one at a time (`.serialized`, its reason in the
+script): the tenants share the farm's one tuwunel, and the first full `system` run with all 174 generated cases free to
+start at once failed two tests of other suites that pass in every other recent run and hung a third, the fallback this
+package named for a flip under contention. `GenericKitTests` reads the generated suites as source and checks that together
 they run `GenericCases.all` once per body function and era, and lint L38 (AA-L8) fails on a generated suite that is
 stale, missing or edited by hand. The MCP peer's `server/discover` probe waits for its answer without the SDK's 10 s
 real-time budget, which under load switched a modern-era case to the legacy handshake (`docs/TESTING.md` rule 2). AA-G3 derives each
@@ -5426,8 +5429,8 @@ struct LeaveConversationToolTests: ToolCaseProvider {
 ```
 
 `scripts/generate-tool-case-index.sh` adds `LeaveConversationToolTests` to the index and writes its generated suites,
-`Generic/Generated/<Body>/LeaveConversationToolTests<Body>Tests.swift` for each body file, without `.serialized`, so
-they run side by side with every other suite (17.5); admission selects them as the new test files of the change.
+`Generic/Generated/<Body>/LeaveConversationToolTests<Body>Tests.swift` for each body file, each running its own cases
+one at a time and side by side with every other suite (17.5); admission selects them as the new test files of the change.
 
 What it gets for free: AA-G1 to AA-G23 run for `leave_conversation`: listing, schemas, malformed arguments, the
 annotation claims, scope with a read-only client, the `leave` account gate (classified universal in

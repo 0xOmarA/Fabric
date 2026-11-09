@@ -10,8 +10,10 @@ import Testing
 /// One body file's generic tests over one scenario file's cases, in both eras (agent access 17.5):
 /// `AnnotationsGeneric` over `SearchPeopleToolTests.toolCases`.
 /// Each body arranges, acts and asserts, and builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant,
-/// so the suite runs without `.serialized`, side by side with every other generated suite.
-@Suite(.scratchDirectory)
+/// so the suite runs side by side with every other generated suite. `.serialized` runs its own cases one at a time:
+/// the tenants share the farm's one tuwunel, and with every generated case free to start at once the `system` run
+/// failed tests of other suites (agent access 17.5, CR-W12-113).
+@Suite(.scratchDirectory, .serialized)
 struct SearchPeopleToolTestsAnnotationsGenericTests {
     /// `AnnotationsGeneric.annotationsTellTheTruth` over each case and era.
     @Test(arguments: SearchPeopleToolTests.toolCases, [MCPClientEra.modern, .legacy])

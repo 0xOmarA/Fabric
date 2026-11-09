@@ -73,7 +73,7 @@ struct ToolCaseIndexTests {
             providers.map { "\($0)AnnotationsGenericTests.swift" }, providers.map { "\($0)ArgumentsGenericTests.swift" },
             providers.map { "\($0)LaterGenericTests.swift" },
         ])
-        #expect(alpha.contains("@Suite(.scratchDirectory)\nstruct AlphaProbeToolTestsArgumentsGenericTests {\n"))
+        #expect(alpha.contains("@Suite(.scratchDirectory, .serialized)\nstruct AlphaProbeToolTestsArgumentsGenericTests {\n"))
         #expect(alpha.contains(
             "    @Test(arguments: AlphaProbeToolTests.toolCases, [MCPClientEra.modern, .legacy])\n"
                 + "    func malformedArgumentsAreRefusedWithoutEffect(toolCase: ToolCase, era: MCPClientEra) async throws {\n"))
