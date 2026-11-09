@@ -61,7 +61,8 @@ struct FixturePostStepToolTests {
             #expect(try FixturePostStepRun.waiting(report) == "waiting fixture_compare needs_you_in_fabric")
             #expect(notices == 1)
             #expect(try parked.map { "\(try $0.decode(String.self, at: "tool")) \(try $0.decode(String.self, at: "wait"))" } == ["fixture_post_step fixture_compare"])
-            #expect(try parked.map(FixturePostStepRun.requestedBy) == [FixturePostStepRun.requestedBy(client: kit.lastApprovedIdentity)])
+            let requestedBy = try parked.map(FixturePostStepRun.requestedBy)
+            #expect(requestedBy == [FixturePostStepRun.requestedBy(client: kit.lastApprovedIdentity)])
             #expect(try finished.decode(String.self, at: "state") == "succeeded")
             #expect(try finished.member("outcome").decode(Bool.self, at: "compared"))
         }
