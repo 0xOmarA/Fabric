@@ -243,6 +243,51 @@ struct TranscriptEchoTimeTests {
         await store.release()
     }
 
+    /// While the thread's read fails and its view keeps the last rows it read, its reply that failed to send keeps its
+    /// row after them, so its failure line and fixes stay.
+    @Test func failedReplyStaysWhileTheThreadsReadFails() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        let root = try EventId("$root")
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "shall we meet?", at: Self.mine),
+            Self.reply("$theirs", to: "$root", from: PresentationStore.alice, at: Self.mine + 1_000),
+        ])
+        try await ServerNoticeThreadTests.append(["$theirs"], toThreadOf: "$root", in: Self.room, store: store)
+        let echoes = SteppedEchoes(room: Self.room)
+        echoes.set([echoes.item("failed", .failed(.noAnswer), .failed(.gaveUp), thread: .thread(root: root))])
+        let reader = CountingReader(store.readers)
+        let frames = TestFrames()
+        let clock = FixedEchoClock(ServerInstant(milliseconds: Self.mine + 60_000))
+        let thread = TimelineModel(
+            context: store.timelineContext(frames: frames, reader: reader, echoes: echoes, clock: clock), room: Self.room, thread: .thread(root: root))
+        await frames.run { thread.echoes.count == 1 && thread.statistics.applications >= 1 }
+        let before = Self.transactions(in: thread.rows)
+
+        // Act
+        reader.failing(true)
+        store.feed.publish(CommitRecord(commitSeq: try CommitSeq(900), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: .everything))
+        await frames.run { thread.statistics.failedReads >= 1 }
+        let failing = thread.content
+        let during = Self.transactions(in: thread.rows)
+        let kept = thread.rows.contains { $0.id == .item(.event(try! EventId("$theirs"))) }
+
+        // Assert
+        #expect(before == ["failed"])
+        if case .failedKeeping = failing {} else {
+            Issue.record("the thread's view does not keep its rows while its read fails")
+        }
+        #expect(kept)
+        #expect(during == ["failed"])
+        await store.release()
+    }
+
+    /// The transactions of the echo rows among `rows`, in order.
+    static func transactions(in rows: [TimelineItem]) -> [String] {
+        rows.compactMap { row -> String? in if case .outgoing(let echo) = row.content { echo.transaction.rawValue } else { nil } }
+    }
+
     /// The users of `seen`, in order; nil when it cannot say.
     static func users(_ seen: SeenBy) -> [UserId]? {
         guard case .readers(let readers) = seen else {

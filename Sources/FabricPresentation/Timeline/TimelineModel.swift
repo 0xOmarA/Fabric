@@ -243,10 +243,11 @@ package final class TimelineModel: Observable {
     /// reaches the live end, or a thread's, which is always the thread's newest replies, `ThreadRowsQuery.latest`), each
     /// placed in its sender's run (`TranscriptRuns`, DESIGN C40), so a reply on its way or failed shows in its thread as a
     /// message does in the conversation. An echo of a day the window does not end on gets that day's divider before it,
-    /// as its placed event will.
+    /// as its placed event will. While a read fails and the last window stays shown, its echoes stay after it, so a
+    /// failed message keeps its row and its fixes.
     package var rows: [TimelineItem] {
         switch content {
-        case .loaded(let loaded):
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
             let output = loaded.output
             guard holdsNewest(output) else {
                 return TranscriptRuns.placed(output.items, own: output.own)
@@ -254,9 +255,6 @@ package final class TimelineModel: Observable {
             let placed = Set(output.items.map(\.id))
             let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
             return TranscriptRuns.placed(output.items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
-        case .failedKeeping(let loaded, _):
-            let output = loaded.output
-            return TranscriptRuns.placed(output.items, own: output.own)
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }

@@ -561,6 +561,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let sender = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }
         intro.person = sender?.sender
         intro.personAvatar = sender?.senderAvatar
+        if case .named(let name)? = sender?.senderLabel {
+            intro.personName = name
+        }
         return .known(intro)
     }
 
