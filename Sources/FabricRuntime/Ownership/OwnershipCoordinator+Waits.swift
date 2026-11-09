@@ -47,20 +47,22 @@ extension OwnershipCoordinator {
             census: environment.resources)
     }
 
-    /// Waits until no UI role holds `app.lock`, the process quits (`yieldAll`) or the loop is cancelled: the agent's
-    /// standby (backbone 3.3). The `flock` wait on its dedicated thread runs as abandonable work, as a blocking lease
-    /// acquisition does (`acquireUntilReleased`), so a quit returns at once while the app still runs; a group child that
-    /// only the app's quit ends would hold the loop, and so the agent's quit, until the app quit (CR-W12-114). The
-    /// abandoned thread lets go of the lock as soon as it gets it. A change of what the loop waits on does not end the
-    /// standby: the attempt after the app's quit re-reads everything, and the app's every commit (`storeCommitted`)
-    /// would otherwise run a pass and leave a thread waiting.
+    /// Waits until no UI role holds `app.lock`, the process quits (`yieldAll`) or the calling task is cancelled.
+    ///
+    /// The lock wait blocks a dedicated thread in `flock` that no cancellation reaches, so it runs as abandonable work
+    /// (`AbandonableWork`): a quit or a cancellation ends the wait at once, and the abandoned thread lets go of the
+    /// shared lock as soon as it gets it. The quit is read from the slot's `quit` signal, whose generation stays 0 until
+    /// the process quits, so a quit that came while the attempt read the registry, before this wait began, ends it too.
+    /// Nothing else ends it: what the account waits on does not matter while the app runs, and the attempt after the app
+    /// quits reads it all again (a change ending the wait would leave a blocked thread behind at every change).
     func waitForApp(slot: AccountSlot) async {
         let paths = environment.paths
         let quit = slot.quit
         let census = environment.resources
         await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
             group.addTask("ownership.appQuit") {
-                _ = await AbandonableWork.run("ownership.appQuit.lock", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }, census: census)
+                _ = await AbandonableWork.run(
+                    "ownership.appQuit.lock", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }, census: census)
             }
             group.addTask("ownership.appQuit.quit") { await quit.wait(since: 0) }
             await group.next()

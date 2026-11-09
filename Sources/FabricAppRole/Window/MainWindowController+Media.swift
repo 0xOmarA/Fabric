@@ -125,21 +125,28 @@ extension MainWindowController {
     }
 
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
-    /// message each, in order, placed as the composer's `placement` says (its thread, or the reply being written); a
-    /// file that could not be sent tells the user why.
-    func sendFiles(_ files: [FileToSend], placement: MessagePlacement) {
+    /// message each, in order, each under its planned transaction, placed as the composer's `placement` says (its
+    /// thread, or the reply being written); a file that could not be sent tells the user why. Each file whose send is
+    /// never recorded (no room shown, not staged, or not recorded) is handed to `unrecorded`.
+    func sendFiles(_ files: [PlannedFileSend], placement: MessagePlacement, unrecorded: @escaping @MainActor (TransactionId) -> Void) {
         guard let session, let room = session.shownRoom else {
+            files.forEach { unrecorded($0.transaction) }
             return
         }
         let sends = session.mediaSends
         session.ui.spawn { [weak self] ui in
-            for file in files {
-                let outcome = await sends.send(file, in: room, placement: placement, caption: .none)
+            for planned in files {
+                let outcome = await sends.send(planned.file, in: room, placement: placement, caption: .none, transaction: planned.transaction)
                 self?.statistics.filesSent += outcome == .sent ? 1 : 0
                 switch outcome {
-                case .sent: break
-                case .notPrepared(let failure): ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
-                case .notRecorded: ui.inform(AppCopy.fileNotRecorded, on: self?.window)
+                case .sent:
+                    break
+                case .notPrepared(let failure):
+                    unrecorded(planned.transaction)
+                    ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
+                case .notRecorded:
+                    unrecorded(planned.transaction)
+                    ui.inform(AppCopy.fileNotRecorded, on: self?.window)
                 }
             }
         }
@@ -156,6 +163,11 @@ extension MainWindowController {
     /// message is recorded (on its way, sent, or refused by the server), Send as File sends nothing more and only removes
     /// the message again. A message that cannot be removed is said each time; one whose stored state cannot be read is
     /// said too, and nothing is sent.
+    ///
+    /// The file is an upload of the card whose row the user chose Send as File in (DESIGN.md 3.11.8: "sent from this
+    /// card"): noted on that card's timeline before it is sent, it shows in that card's upload pill, the thread card's
+    /// for a message of a thread (one the conversation's box sent with Reply in Thread included, whose row shows only
+    /// there); a file never recorded has its note dropped again.
     func sendAsFile(_ file: FileToSend, placement: MessagePlacement, replacing transaction: TransactionId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             // The message's account is not the one shown any more (the window switched accounts, or signed it out while
@@ -173,7 +185,9 @@ extension MainWindowController {
         let fileTransaction = Self.fileTransaction(replacing: transaction)
         let recorded = RecordedFileSend(echoes: session.surface.echoes, readers: session.surface.readers)
         let ui = session.ui
-        tasks.spawn { [weak self, weak session] in
+        let card = cardTimeline(showing: timeline)
+        card?.noteCardUploads([fileTransaction])
+        tasks.spawn { [weak self, weak session, weak card] in
             defer { self?.sendingAsFile.remove(transaction) }
             switch await recorded.state(of: fileTransaction, in: timeline.room) {
             case .recorded:
@@ -183,13 +197,16 @@ extension MainWindowController {
                 case .sent:
                     self?.statistics.filesSent += 1
                 case .notPrepared(let failure):
+                    card?.forgetCardUploads([fileTransaction])
                     ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
                     return
                 case .notRecorded:
+                    card?.forgetCardUploads([fileTransaction])
                     ui.inform(AppCopy.fileNotRecorded, on: self?.window)
                     return
                 }
             case .unreadable:
+                card?.forgetCardUploads([fileTransaction])
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                 return
             }
@@ -203,6 +220,11 @@ extension MainWindowController {
                 ui.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
             }
         }
+    }
+
+    /// The timeline model of the card showing `key`: the conversation's or the thread card's; `nil` when neither shows it.
+    func cardTimeline(showing key: TimelineKey) -> TimelineModel? {
+        [timeline.model, threadCard.timeline.model].lazy.compactMap(\.self).first { $0.key == key }
     }
 
     /// The transaction ID of the file Send as File sends for the unsent message `transaction`: the message's own with

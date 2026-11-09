@@ -54,4 +54,35 @@ struct DetailsRowLinkTests {
         #expect(topic.sent() == [.openLink("https://example.org/notes")])
         #expect(address.sent().isEmpty)
     }
+
+    /// A label row's "Edit" sits on a baseline 1 pt under the label's, as Slack's About cards set it (`channel-header/039`),
+    /// and a topic's bold run from its HTML rendering draws in the row's bold face, the rest in its regular face.
+    @Test func editSitsOnSlacksBaselineAndTheTopicKeepsItsBold() throws {
+        // Arrange
+        let value = "Launch Oct 14 on track runbook"
+        let bold = (value as NSString).range(of: "on track")
+        let shown = Self.row(
+            DetailsLabelRow(
+                label: "Topic", value: value, link: DetailsLink(title: "Edit", command: .editTopic), linksActive: true,
+                emphasis: [DetailsEmphasis(location: bold.location, length: bold.length, bold: true, italic: false)]))
+
+        // Act
+        let title = shown.row.title
+        let link = try #require(shown.row.link)
+        let titleBaseline = title.frame.minY + (title.font?.ascender ?? 0)
+        let linkFont = try #require(link.attributedTitle.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont)
+        let linkBaseline = link.frame.minY + linkFont.ascender
+        let text = try #require(shown.row.detail?.attributedStringValue)
+        let weight = { (offset: Int) in
+            (text.fontAttributes(in: NSRange(location: offset, length: 1))[.font] as? NSFont).map { NSFontManager.shared.weight(of: $0) } ?? 0
+        }
+        withExtendedLifetime(shown.window) {}
+
+        // Assert
+        #expect(abs(linkBaseline - titleBaseline - 1) <= 0.5, "\(linkBaseline) against \(titleBaseline)")
+        #expect(weight(bold.location) > 6)
+        #expect(weight(bold.location + bold.length - 1) > 6)
+        #expect(weight(0) <= 6)
+        #expect(weight(bold.location + bold.length + 1) <= 6)
+    }
 }

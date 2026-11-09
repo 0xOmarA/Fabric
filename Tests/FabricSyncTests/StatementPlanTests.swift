@@ -226,6 +226,29 @@ struct StatementPlanTests {
         }
     }
 
+    /// The rail's marks (DESIGN.md 3.5.3) read the unread rooms of the top-level spaces it is given in one statement:
+    /// each space's closure is a seek on `space_closure`'s primary key and each room's main unread row a primary-key
+    /// probe, so the read never scans the closures of every space and subspace (the table has no index on `room_nid`)
+    /// and stays bounded by the rail's 200 spaces.
+    @Test func railUnreadRoomsSeekEachTopLevelSpace() throws {
+        // Arrange
+        let sources = try SourceStatements.shared.get()
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let rail = sources.statements.filter { $0.file.hasSuffix("Shell/SpacesRailDefinition.swift") && $0.sql.contains("room_unread") }
+
+        // Act
+        let plans = try rail.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(plans.count == 1)
+        let details = plans.first ?? []
+        #expect(details.contains { $0.contains("SEARCH c USING PRIMARY KEY (space_nid=?)") }, "\(details)")
+        #expect(details.contains { $0.contains("SEARCH u USING PRIMARY KEY (room_nid=? AND thread=? AND root_nid=?)") }, "\(details)")
+        #expect(!details.contains { $0.contains("SCAN c") || $0.contains("SCAN u") }, "\(details)")
+    }
+
     /// The summary's send-queue read (DC 12.3) runs for every summarised room, so it probes `outgoing_room` and
     /// builds no temporary b-tree: a `DISTINCT` over the phases opened and freed one per room.
     @Test func sendQueueReadProbesItsRoomIndexWithoutTemporaryTree() throws {

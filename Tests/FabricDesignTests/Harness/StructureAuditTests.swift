@@ -13,7 +13,8 @@ struct StructureAuditTests {
     /// Revision 3's glass rules (DESIGN.md 2.9.7, 2.9.13): glass in a card's document view is glass in content; glass
     /// in no region is outside every host; glass inside another glass view's content is glass on glass; a glass shape
     /// holding no enabled control, and a second shape of the bottom accessory outside its container, are each flagged;
-    /// a view naming a region retired with the Messages look is flagged. The composer's glass, in the bottom accessory
+    /// a view naming a region retired with the Messages look is flagged; glass in the docked call bar or the ring mirror,
+    /// which are solid as Slack's (3.25.2, 3.25.3), is glass in content. The composer's glass, in the bottom accessory
     /// with Send beside it in one container and a control inside, passes.
     @Test func glassAuditFlagsGlassInContent() throws {
         // Arrange
@@ -40,7 +41,11 @@ struct StructureAuditTests {
         capsules.contentView = outer
         header.addSubview(capsules)
         let retired = GlassFixtures.region(.composerContainer, frame: NSRect(x: 800, y: 600, width: 100, height: 40))
-        for view in [document, accessory, stray, pills, header, retired] {
+        let dock = GlassFixtures.region(.callCapsule, frame: NSRect(x: 0, y: 640, width: 700, height: 56))
+        dock.addSubview(GlassFixtures.capsule(frame: NSRect(x: 600, y: 10, width: 36, height: 36), control: true))
+        let mirror = GlassFixtures.region(.ringMirror, frame: NSRect(x: 900, y: 100, width: 244, height: 124))
+        mirror.addSubview(GlassFixtures.bezel(frame: NSRect(x: 150, y: 16, width: 78, height: 34)))
+        for view in [document, accessory, stray, pills, header, retired, dock, mirror] {
             content.addSubview(view)
         }
         let key = try RenderKey(surface: "fixture", state: "glass", appearance: .dark)
@@ -54,6 +59,7 @@ struct StructureAuditTests {
                 .glassInContent(className: "NSGlassEffectView", region: .cardDocument), .glassOutsideHost(className: "NSGlassEffectView"),
                 .glassWithoutControl(className: "NSGlassEffectView"), .glassOnGlass(className: "NSGlassEffectView"),
                 .retiredRegion(className: "NSView", region: .composerContainer),
+                .glassInContent(className: "NSGlassEffectView", region: .callCapsule), .glassInContent(className: "NSButton", region: .ringMirror),
                 .glassNotInOneContainer(className: "NSGlassEffectView", host: .bottomAccessory),
             ], "\(findings)")
     }

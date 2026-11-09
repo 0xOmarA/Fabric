@@ -268,8 +268,9 @@ struct CallWindowLookTests {
         #expect(capsule.toolTip == "Show Conversation")
     }
 
-    /// The ended window offers Close, then Call Back only where a call can be placed; Call Back asks for a call to
-    /// the room again, and the ended window draws no control row.
+    /// The ended window offers Close, then Call Back only where a call can be placed; Call Back draws Slack's outlined
+    /// headphones, as every call surface does, and asks for a call to the room again; the ended window draws no control
+    /// row.
     @Test func endedWindowOffersCallBackOnlyWhereACallCanBePlaced() async throws {
         // Arrange
         let facts = CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice)
@@ -280,6 +281,7 @@ struct CallWindowLookTests {
         let refusedActions = refused.callViewController.content.endedActions.map(\.control)
         let placingActions = placing.callViewController.content.endedActions.map(\.control)
         let callBack = placing.callViewController.button(for: .callBack)
+        let glyph = (callBack as? CallFlatButton)?.glyphName
         callBack?.performClick(nil)
         let requests = callBack == nil ? [] : await actions.next(1)
 
@@ -288,6 +290,7 @@ struct CallWindowLookTests {
         #expect(refused.callViewController.button(for: .callBack)?.isHidden == true)
         #expect(placingActions == [.close, .callBack])
         #expect(requests == [.callBack(facts.room)])
+        #expect(glyph == .headphones, "Call Back draws \(String(describing: glyph))")
         #expect(placing.callViewController.drawnRow.isEmpty)
     }
 
