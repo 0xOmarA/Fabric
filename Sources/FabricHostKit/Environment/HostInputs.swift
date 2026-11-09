@@ -81,7 +81,8 @@ private enum IdleSetting: Sendable {
 }
 
 /// Where each account's requests go (`AccountEndpoints`): the homeserver of its registry row, or one URL for every
-/// account when the host was started with `--homeserver` (a fault proxy in front of the server).
+/// account when the host was started with `--homeserver` (a fault proxy in front of the server), or the URL
+/// `--homeserver-of` names for the server of its user ID (a fault proxy in front of each server).
 struct HostEndpoints: AccountEndpoints {
     /// The registry.
     let registry: AccountRegistry
@@ -93,7 +94,11 @@ struct HostEndpoints: AccountEndpoints {
         if case .fixed(let url) = choice {
             return .found(url)
         }
-        guard let rows = try? await registry.accounts(), let row = rows.first(where: { $0.key == account }) else {
+        let row = try? await registry.accounts().first(where: { $0.key == account })
+        if case .byServer(let fallback, let servers) = choice {
+            return .found(row.flatMap { servers[$0.userId.server.rawValue] } ?? fallback)
+        }
+        guard let row else {
             return .notRegistered
         }
         return .found(row.homeserver)

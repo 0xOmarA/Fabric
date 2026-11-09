@@ -16,6 +16,8 @@ final class ProcessRigHost: HostEndpoint {
     let system: SystemHost
     /// The listener in front of the server that every request of the host goes through.
     let listener: FaultProxy
+    /// The listeners in front of the rig's other servers (`ProcessRig.addServer`), in the order they were added.
+    let otherListeners: [FaultProxy]
     /// The host on the rig's timeline.
     let member: TimelineMember
     /// The launch's real time to `ready`, for the report only.
@@ -25,10 +27,12 @@ final class ProcessRigHost: HostEndpoint {
     /// The real time from `ready` to the first `owning` event a wait returned, for the report only.
     private let owning = Mutex<DiagnosticDuration?>(nil)
 
-    /// The host `system`, behind `listener`, joined to the timeline as `member`, which took `spawnToReady` to start.
-    init(system: SystemHost, listener: FaultProxy, member: TimelineMember, spawnToReady: DiagnosticDuration) {
+    /// The host `system`, behind `listener` and `otherListeners`, joined to the timeline as `member`, which took
+    /// `spawnToReady` to start.
+    init(system: SystemHost, listener: FaultProxy, otherListeners: [FaultProxy] = [], member: TimelineMember, spawnToReady: DiagnosticDuration) {
         self.system = system
         self.listener = listener
+        self.otherListeners = otherListeners
         self.member = member
         self.spawnToReady = spawnToReady
         sinceReady = Stopwatch.start()
