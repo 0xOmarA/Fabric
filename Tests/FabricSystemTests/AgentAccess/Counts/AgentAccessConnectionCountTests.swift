@@ -17,20 +17,29 @@ struct AgentAccessConnectionCountTests {
     /// more adds the same census entries both times; each connection reads the catalog once (its listing) and the grant
     /// set twice (the connection bounds' admission and the listing's standing), with no statement on any account store;
     /// once all four disconnect, the census is the idle census again.
+    ///
+    /// The agent owns alice's account, so its own sync reads her store too, and a settle cannot see a long-poll answer
+    /// tuwunel has not sent yet: a late answer read inside a window would count as the connections' statements. So the
+    /// agent's sync is held at its listener first (`holdAgentSync()`), and each window holds news for alice that bob
+    /// wrote at the server, which the agent would read at the window's settle if its sync were not held. The store
+    /// statements are then the connections' alone on every run, however late tuwunel answers.
     @Test func connectionsHoldAFixedCensusEach() async throws {
         try await MCPScenario.with(owner: .agent, catalog: .production) { kit in
             // Arrange
+            let held = try await kit.holdAgentSync()
             let idle = try await kit.census()
             _ = try await kit.accessWork()
 
             // Act
             var clients: [MCPClientPeer] = []
+            try await kit.bobSendsNews("census-news-0")
             for number in 0..<2 {
                 clients.append(try await kit.listedConnection(as: "census-\(number)"))
             }
             try await kit.settle()
             let two = try await kit.census()
             let firstWork = try await kit.accessWork()
+            try await kit.bobSendsNews("census-news-1")
             for number in 2..<4 {
                 clients.append(try await kit.listedConnection(as: "census-\(number)"))
             }
@@ -43,6 +52,7 @@ struct AgentAccessConnectionCountTests {
             }
             try await kit.settle()
             let closed = try await kit.census()
+            let syncs = try await kit.agent.listener.log(since: held).filter { $0.path == SystemSync.path }
 
             // Assert
             let firstTwo = IdleAgentReading.changes(from: idle, to: two)
@@ -51,6 +61,8 @@ struct AgentAccessConnectionCountTests {
             #expect(secondWork == firstWork)
             #expect(firstWork == AccessWorkReading(catalogReads: 2, grantSetReads: 4, storeStatements: 0))
             #expect(IdleAgentReading.changes(from: idle, to: closed) == [:])
+            #expect(syncs.filter { $0.progress == .inFlight }.map(\.faults) == [["delay"]])
+            #expect(syncs.last?.progress == .inFlight)
         }
     }
 
@@ -155,6 +167,30 @@ extension MCPScenario {
     /// The plan the agent's `ServingStanding` reported last (`servingPlan`'s `plan`: `own`, `idle`, `stop` or `none`).
     func servingPlan() async throws -> String {
         try await agent.command("probe", ["probe": "servingPlan"]).decode(String.self, at: "plan")
+    }
+
+    /// Holds the agent's `/sync` away from tuwunel until the rig's clocks move an hour, and returns the mark of its
+    /// listener's log from before the hold. Every long poll the agent asks from now on waits an hour of the listener's
+    /// clock before the listener forwards it, and the rig advances 30 s, so the poll the agent had out ends at its
+    /// virtual timeout and its next one waits at the listener. Until a clock moves again the agent has no request at
+    /// tuwunel, so nothing tuwunel writes or answers late reaches it.
+    func holdAgentSync() async throws -> Int {
+        let mark = try await agent.listener.logMark()
+        _ = try await agent.listener.addRule(SystemSync.longPoll, .delay(.seconds(3_600), at: .request))
+        try await rig.advance(by: .seconds(30))
+        try await settle()
+        return mark
+    }
+
+    /// Bob sends `transaction` as a text message to the plain room straight at tuwunel: news for alice's sync, which
+    /// the next settle hands to a long poll of hers parked at tuwunel.
+    func bobSendsNews(_ transaction: String) async throws {
+        _ = try await rig.tenant.request(
+            RawAdminRequest(
+                method: .put, path: "/_matrix/client/v3/rooms/\(world.plainRoom.rawValue)/send/m.room.message/\(transaction)",
+                body: ["msgtype": "m.text", "body": .string(transaction)]),
+            as: world.bob
+        ).requiring(status: 200..<300, path: "send")
     }
 
     /// A client of `identity` connected (connect and discover) that read `tools/list` once, approved or not.
