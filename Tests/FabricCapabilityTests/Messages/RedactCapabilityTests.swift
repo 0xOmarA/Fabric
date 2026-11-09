@@ -43,8 +43,8 @@ struct RedactCapabilityTests {
             }
 
             // Assert
-            let atTuwunel = try await scenario.server.roomEvents(of: room, as: bob.account).filter { $0.sender == alice.userID }
-            let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID }
+            let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID }
+            let atNio = try await bob.messageEvents(in: room).filter { $0.sender == alice.userID }
             let redactions = atTuwunel.filter { $0.type == "m.room.redaction" }
             #expect(app.prompts.confirmations.count == 1)
             #expect(redactions.map(\.redacts) == [sent])

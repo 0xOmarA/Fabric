@@ -38,8 +38,8 @@ struct PinCapabilityTests {
             try await app.settle("Bob's message pinned in Alice's timeline") { Self.pinned(message, in: app) }
 
             // Assert
-            let pinStates = try await scenario.server.roomEvents(of: room, as: bob.account).filter { $0.type == "m.room.pinned_events" }
-            let atNio = try await bob.roomEvents(in: room).filter { $0.type == "m.room.pinned_events" }
+            let pinStates = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.type == "m.room.pinned_events" }
+            let atNio = try await bob.messageEvents(in: room).filter { $0.type == "m.room.pinned_events" }
             #expect(try await scenario.server.pinnedEvents(of: room, as: bob.account) == [message])
             #expect(pinStates.map(\.sender) == [alice.userID])
             #expect(atNio.map(\.event) == pinStates.map(\.event))

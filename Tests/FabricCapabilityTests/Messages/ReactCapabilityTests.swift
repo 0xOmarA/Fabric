@@ -39,8 +39,8 @@ struct ReactCapabilityTests {
             }
 
             // Assert
-            let atTuwunel = try await scenario.server.roomEvents(of: room, as: bob.account).filter { $0.type == "m.reaction" }
-            let atNio = try await bob.roomEvents(in: room).filter { $0.type == "m.reaction" }
+            let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.type == "m.reaction" }
+            let atNio = try await bob.messageEvents(in: room).filter { $0.type == "m.reaction" }
             #expect(app.prompts.reactionChoices == [MainWindowController.quickReactions])
             #expect(atTuwunel.map(\.sender) == [alice.userID])
             #expect(atTuwunel.map(\.relation) == [CapabilityRelation(type: "m.annotation", event: message, key: key)])

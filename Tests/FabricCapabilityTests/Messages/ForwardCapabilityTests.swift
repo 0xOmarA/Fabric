@@ -46,15 +46,15 @@ struct ForwardCapabilityTests {
 
             // Assert
             let copy = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
-            let atTuwunel = try await scenario.server.roomEvents(of: review, as: bob.account).messages(from: alice.userID)
-            let atNio = try await bob.roomEvents(in: review).messages(from: alice.userID)
+            let atTuwunel = try await scenario.server.messageEvents(of: review, as: bob.account).messages(from: alice.userID)
+            let atNio = try await bob.messageEvents(in: review).messages(from: alice.userID)
             #expect(app.prompts.conversationChoices.map { $0.map(\.room) } == [[review, plans]])
             #expect(atTuwunel.map(\.event) == [copy])
             #expect(atTuwunel.map(\.body) == ["Agenda: budget, venue"])
             #expect(atTuwunel.map(\.relation) == [nil])
             #expect(atNio.map(\.event) == [copy])
             #expect(atNio.map(\.body) == ["Agenda: budget, venue"])
-            #expect(try await scenario.server.roomEvents(of: plans, as: bob.account).messages(from: alice.userID).isEmpty)
+            #expect(try await scenario.server.messageEvents(of: plans, as: bob.account).messages(from: alice.userID).isEmpty)
         }
     }
 
@@ -95,8 +95,8 @@ struct ForwardCapabilityTests {
 
             // Assert
             let copy = try #require(try app.shownMessages().first { $0.sender == alice.userID })
-            let atTuwunel = try await scenario.server.roomEvents(of: review, as: bob.account).messages(from: alice.userID)
-            let atNio = try await bob.roomEvents(in: review).messages(from: alice.userID)
+            let atTuwunel = try await scenario.server.messageEvents(of: review, as: bob.account).messages(from: alice.userID)
+            let atNio = try await bob.messageEvents(in: review).messages(from: alice.userID)
             #expect(copy.text == "I will")
             #expect(atTuwunel.map(\.event) == [copy.event])
             #expect(atTuwunel.map(\.body) == ["I will"])

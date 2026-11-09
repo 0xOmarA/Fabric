@@ -7,16 +7,16 @@ internal import FabricJSON
 /// direction.
 ///
 /// ```swift
-/// let atTuwunel = try await server.roomEvents(of: room, as: bob.account)
+/// let atTuwunel = try await server.messageEvents(of: room, as: bob.account)
 /// let edit = atTuwunel.first { $0.relation?.type == "m.replace" }
 /// let reaction = try await bob.react(to: event, with: "👍", in: room)
 /// ```
 extension CapabilityServer {
     /// Every event of `room` the server serves `reader` (a member), oldest first, paged to the start with `/messages`,
     /// with its relation, replacement, redaction and pinned list.
-    package func roomEvents(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityRoomEvent] {
+    package func messageEvents(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityMessageEvent] {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/messages"
-        var collected: [CapabilityRoomEvent] = []
+        var collected: [CapabilityMessageEvent] = []
         var from: String?
         repeat {
             var query = ["dir": "b", "limit": "100"]
@@ -30,7 +30,7 @@ extension CapabilityServer {
                 (try root.member("chunk").elements(), try root.decodeIfPresent(String.self, at: "end"))
             }
             for event in page.0 {
-                collected.append(try CapabilityRoomEvent(json: event, what: "an event of /messages"))
+                collected.append(try CapabilityMessageEvent(json: event, what: "an event of /messages"))
             }
             from = page.1
         } while from != nil
@@ -98,9 +98,9 @@ extension CapabilityServer {
 extension CapabilityCounterpart {
     /// Syncs once without waiting and returns every event of `room` nio has received so far, oldest first, as its sync
     /// delivered them (a message, a reaction, a redaction, a state event alike).
-    package func roomEvents(in room: RoomId) async throws(HarnessFailure) -> [CapabilityRoomEvent] {
+    package func messageEvents(in room: RoomId) async throws(HarnessFailure) -> [CapabilityMessageEvent] {
         try await nio.syncOnce()
-        var events: [CapabilityRoomEvent] = []
+        var events: [CapabilityMessageEvent] = []
         for event in nio.peer.events where event.name == "room_message" || event.name == "room_event" {
             let data = event.data
             guard (try? data.decode(String.self, at: "room_id")) == room.rawValue, let source = data["source"],
@@ -108,7 +108,7 @@ extension CapabilityCounterpart {
             else {
                 continue
             }
-            events.append(try CapabilityRoomEvent(json: source, what: "nio's \(event.name)"))
+            events.append(try CapabilityMessageEvent(json: source, what: "nio's \(event.name)"))
         }
         return events
     }
@@ -184,8 +184,9 @@ extension CapabilityCounterpart {
     }
 }
 
-/// One room event as tuwunel serves it or a counterpart received it, with the parts the message capabilities compare.
-package struct CapabilityRoomEvent: Sendable, Equatable {
+/// One room event as tuwunel serves it or a counterpart received it, with the parts the message capabilities compare
+/// (relations, replacements, redactions, pins; the calls and media capabilities read `CapabilityRoomEvent`'s content fields).
+package struct CapabilityMessageEvent: Sendable, Equatable {
     /// The event.
     package let event: EventId
     /// Its sender.
@@ -214,7 +215,7 @@ package struct CapabilityRoomEvent: Sendable, Equatable {
             let relates = content?["m.relates_to"]
             let redactsAtTop = try json.decodeIfPresent(EventId.self, at: "redacts")
             let redactsInContent = try content?.decodeIfPresent(EventId.self, at: "redacts")
-            return CapabilityRoomEvent(
+            return CapabilityMessageEvent(
                 event: try json.decode(EventId.self, at: "event_id"), sender: try json.decode(UserId.self, at: "sender"),
                 type: try json.decode(String.self, at: "type"), body: try content?.decodeIfPresent(String.self, at: "body"),
                 formattedBody: try content?.decodeIfPresent(String.self, at: "formatted_body"),
@@ -276,10 +277,10 @@ package struct CapabilityRelation: Sendable, Equatable {
 }
 
 /// The events of a room a capability test compares, narrowed to what one user sent.
-extension [CapabilityRoomEvent] {
+extension [CapabilityMessageEvent] {
     /// The `m.room.message` events `user` sent, in order: their messages, edits, replies and thread replies, without their
     /// membership or other state.
-    package func messages(from user: UserId) -> [CapabilityRoomEvent] {
+    package func messages(from user: UserId) -> [CapabilityMessageEvent] {
         filter { $0.sender == user && $0.type == "m.room.message" }
     }
 }

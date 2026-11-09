@@ -39,8 +39,8 @@ struct ReplyCapabilityTests {
 
             // Assert
             let answer = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
-            let atTuwunel = try await scenario.server.roomEvents(of: room, as: bob.account).messages(from: alice.userID)
-            let atNio = try await bob.roomEvents(in: room).messages(from: alice.userID)
+            let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
+            let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
             #expect(atTuwunel.map(\.event) == [answer])
             #expect(atTuwunel.map(\.relation) == [CapabilityRelation(inReplyTo: question)])
             #expect(atTuwunel.map(\.body) == ["I will"])

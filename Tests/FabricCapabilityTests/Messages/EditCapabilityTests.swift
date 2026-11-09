@@ -45,8 +45,8 @@ struct EditCapabilityTests {
             }
 
             // Assert
-            let atTuwunel = try await scenario.server.roomEvents(of: room, as: bob.account).messages(from: alice.userID)
-            let atNio = try await bob.roomEvents(in: room).messages(from: alice.userID)
+            let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
+            let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
             let edits = atTuwunel.filter { $0.relation?.type == "m.replace" }
             #expect(atTuwunel.map(\.event).first == original)
             #expect(edits.map(\.relation) == [CapabilityRelation(type: "m.replace", event: original)])

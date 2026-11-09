@@ -45,8 +45,8 @@ struct ThreadCapabilityTests {
 
             // Assert
             let reply = try #require(try app.shownThreadMessages().first { $0.sender == alice.userID }).event
-            let atTuwunel = try await scenario.server.roomEvents(of: room, as: bob.account).messages(from: alice.userID)
-            let atNio = try await bob.roomEvents(in: room).messages(from: alice.userID)
+            let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
+            let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
             let relation = CapabilityRelation(type: "m.thread", event: root, inReplyTo: root, isFallingBack: true)
             #expect(atTuwunel.map(\.event) == [reply])
             #expect(atTuwunel.map(\.relation) == [relation])
@@ -114,8 +114,8 @@ struct ThreadCapabilityTests {
 
             // Assert
             let answer = try #require(try app.shownThreadMessages().first { $0.sender == alice.userID }).event
-            let atTuwunel = try await scenario.server.roomEvents(of: room, as: bob.account).messages(from: alice.userID)
-            let atNio = try await bob.roomEvents(in: room).messages(from: alice.userID)
+            let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).messages(from: alice.userID)
+            let atNio = try await bob.messageEvents(in: room).messages(from: alice.userID)
             let relation = CapabilityRelation(type: "m.thread", event: root, inReplyTo: bobsReply, isFallingBack: false)
             #expect(atTuwunel.map(\.event) == [answer])
             #expect(atTuwunel.map(\.relation) == [relation])
