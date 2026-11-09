@@ -11,6 +11,11 @@ import Testing
 /// signs in through the window, creates a space and a room inside one, and browses a space to join its rooms; Bob is a
 /// nio client of the same server. What she made is read in the space's state and hierarchy at tuwunel and in its
 /// history as Bob's nio reads it; the reverse, Bob's space, shows in the window's spaces rail and scopes the list.
+///
+/// Breakages (recorded 2026-11-09), one per test: Create Space unwired from the window's commands (the app comes to rest
+/// before the sheet); New Group or Room told the account may not add rooms to the chosen space (the room is created
+/// outside it, so no child or parent event); the space scope's query listing every room (the list never narrows); and
+/// Browse Conversations unwired from the details' commands (the app comes to rest before the browser).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SpacesCapabilityTests {

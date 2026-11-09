@@ -12,6 +12,9 @@ import Testing
 /// window, searches Join Room's directory and joins from a row; Bob is a nio client who listed the room. The listing is
 /// compared with the directory entry tuwunel serves, and the join is read in the room's state at tuwunel and in its
 /// history as Bob's nio reads it.
+///
+/// Breakage (recorded 2026-11-09): with the directory's Join sending a knock, the app comes to rest before the room is
+/// joined.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DirectoryCapabilityTests {

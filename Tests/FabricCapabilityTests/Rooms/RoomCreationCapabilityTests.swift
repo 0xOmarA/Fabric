@@ -12,6 +12,10 @@ import Testing
 /// Message; Bob is a nio client of the same server. What she made is read where Bob sees it (his invite in nio's sync,
 /// her events in the room's history as nio reads it once he joined, the room's state at tuwunel) and where tuwunel keeps
 /// it for her (the address, `m.direct`), and the window shows the new room.
+///
+/// Breakages (recorded 2026-11-09), one per test: with the window's creator sending no address (`RoomFormBackends`'s
+/// request without `room_alias_name`), Bob's join through the address is refused with `M_NOT_FOUND`; with File › New
+/// Message unwired from the window's commands, the app comes to rest before the direct chat is shown.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomCreationCapabilityTests {

@@ -14,6 +14,11 @@ import Testing
 /// own the rooms. Alice's membership is read where the room's members see it (tuwunel's room state as Bob, the room's
 /// history as Bob's nio reads it) and, for an invite she sends, where its invitee sees it (Carol's nio); the reverse,
 /// an invite Bob sends, is answered from the bar the window shows in the composer's place.
+///
+/// Breakages (recorded 2026-11-09), one per test: Join Room's Open no longer navigating to the address it names, Room ›
+/// Leave unwired from the window's commands, Invite People unwired from the details' commands, the standing bar's Accept
+/// and Decline doing nothing (Accept serves both invite tests), the directory's knock sent as a join, and the departure
+/// line drawn as the composer: each test comes to rest before its effect (the request is refused for the knock).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MembershipCapabilityTests {

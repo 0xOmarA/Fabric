@@ -11,6 +11,10 @@ import Testing
 /// window and changes a room's name and topic from its details' Settings tab; Bob is a nio client in the room. The
 /// changes are read in the room's state at tuwunel and in its history as Bob's nio reads it; the reverse, Bob renaming
 /// the room or changing its topic, shows in Alice's room list and in her open Settings tab.
+///
+/// Breakages (recorded 2026-11-09), one per test: the name written as `m.room.topic`, Since They Joined written as
+/// `invited`, the summary keeping a room's first name, and the Settings tab's watch unwired from the details sheet (the
+/// state before the fix that test found): each comes to rest before its effect or reads the wrong state at tuwunel.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomSettingsCapabilityTests {
