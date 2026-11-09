@@ -1,4 +1,3 @@
-import FabricAgentAccess
 import FabricCore
 import FabricJSON
 import FabricTestHarness
@@ -36,7 +35,7 @@ enum LongMessageRoom {
 /// block stays under the budget, the tool shrank its answer instead of refusing it, and an answer over the long-message
 /// room carried each cursor its output declares.
 enum ResultSizeFinding: Sendable, Equatable {
-    /// A text block of the answer held this many characters, at or over `ResultBudget.maximumCharacters`.
+    /// A text block of the answer held this many characters, at or over `ResultSizeOracle.budget`.
     case textOverBudget(Int)
     /// The answer was `result_too_large` instead of a smaller page.
     case refusedAsTooLarge
@@ -75,13 +74,17 @@ extension MCPScenario {
 
 /// AA-G15's oracle over one call's answer as the SDK read it (agent access 7.1, 17.5).
 enum ResultSizeOracle {
+    /// The result budget of 7.1 in characters, as AA-G15 states it (the kit reads the catalog's descriptors and the
+    /// wire only, lint L34).
+    static let budget = 48_000
+
     /// What `answer` breaks: a text block at or over the budget, a `result_too_large` refusal, or, when it is no error,
     /// a member of `cursors` its structured content leaves out.
     static func findings(of answer: JSONView, requiring cursors: [String]) -> [ResultSizeFinding] {
         var found: [ResultSizeFinding] = []
         for block in (try? answer.member("content").elements()) ?? [] {
             let characters = ((try? block.decode(String.self, at: "text")) ?? "").count
-            if characters >= ResultBudget.maximumCharacters {
+            if characters >= budget {
                 found.append(.textOverBudget(characters))
             }
         }

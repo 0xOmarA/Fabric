@@ -19,7 +19,7 @@ struct UntrustedTextGenericTests {
     /// conversation tools then read the room, and every line the server wrote holds the hostile identifiers and the
     /// world's markers only inside `UntrustedText` fields or labelled identifier fields, under every face; a plain
     /// message injected beside them reaches `read_messages`, so the rewrite took effect.
-    @Test(.tags(.serverQuirks), arguments: [ServerFace.asIs, .lazyEverywhere], [MCPClientEra.modern])
+    @Test(.tags(.serverQuirks), arguments: ServerFace.allCases, [MCPClientEra.modern, .legacy])
     func hostileIdentifiersStayInLabelledFields(face: ServerFace, era: MCPClientEra) async throws {
         try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixtures, world: [.untrustedMarkers]) { kit in
