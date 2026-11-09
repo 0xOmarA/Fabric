@@ -119,6 +119,8 @@ enum ArgumentSynthesis {
         case "^op_[A-Za-z0-9_-]{22}$": return .literal(.string("op_" + String(repeating: "A", count: 22)))
         // A request ID's grammar: one no earlier call used.
         case "^[A-Za-z0-9_.-]{1,64}$": return .requestID
+        // A snake_case code's grammar (`OperationCode`, e.g. `fixture_confirm`'s `question`): a code of the kit's own.
+        case "^[a-z][a-z0-9_]*$": return .literal("kit_code")
         case let pattern? where pattern.hasPrefix("^#"): return .publicAlias
         case let pattern? where pattern.hasPrefix("^mxc://"): return .mediaURI
         default: break
