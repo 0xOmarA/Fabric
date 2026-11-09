@@ -191,11 +191,13 @@ package final class ProfileSettings {
     }
 
     /// Renders the picture at `file` (cropped to `crop`) under `limit` bytes and stages it as `name`, on the concurrent
-    /// pool: the work of `setPhoto` that reads and writes files and encodes images.
+    /// pool: the work of `setPhoto` that reads and writes files and encodes images. `working` runs first, where the work
+    /// runs (tests record the thread).
     @concurrent
-    nonisolated static func prepare(_ file: URL, crop: ProfilePhotoCrop?, limit: Int64?, staging: ProfilePhotoStaging, name: String) async
-        -> PreparedProfilePhoto
-    {
+    nonisolated static func prepare(
+        _ file: URL, crop: ProfilePhotoCrop?, limit: Int64?, staging: ProfilePhotoStaging, name: String, working: @Sendable () -> Void = {}
+    ) async -> PreparedProfilePhoto {
+        working()
         let rendered: RenderedProfilePhoto
         do throws(ProfilePhotoRenderingFailure) {
             rendered = try ProfilePhotoRenderer.render(.file(file), crop: crop, limit: limit)

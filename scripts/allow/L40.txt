@@ -45,11 +45,10 @@ Sources/FabricUI/Forms/Settings/PrivacyPane.swift:body  # owned: Privacy & Secur
 Sources/FabricUI/Forms/Rooms/AskToJoinPopover.swift:show  # owned: a popover inside Join Room or Explore Space, whose form window the scope closes with its child windows
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:open  # owned: a sheet on a details or form window, which the scope ends with it
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:present  # owned: an alert on a details or form window, which the scope ends with it
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:photoFromPanel  # files: the open panel of the Mac's pictures for a room's photo
-Sources/FabricUI/Forms/Settings/AccountForm.swift:pictureFromPanel  # files: the open panel of the Mac's pictures for the account's profile photo
 Sources/FabricUI/Forms/Security/SecuritySettingsView.swift:body  # unshown: the stand-alone security section, which only tests host (Settings shows Privacy & Security's own card)
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseExportDestination  # files: the save panel of a key export
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseImportSource  # files: the open panel of a key import
+Sources/FabricUI/Forms/Security/FileChoosing.swift:choosePicture  # files: the open panel of the Mac's pictures (images only) for a profile or room photo
 Sources/FabricUI/Frame/SurfacePresentation.swift:orderFront  # owned: the on-screen half of SurfacePresentation, whose every caller is itself a finding of this rule
 Sources/FabricUI/Media/AVMediaViewer.swift:show  # owned: the player windows, which the account's MediaViewing closes for good when its scope tears down
 Sources/FabricUI/Media/QuickLookPresenter.swift:show  # owned: the Quick Look windows, which the account's MediaViewing closes for good when its scope tears down

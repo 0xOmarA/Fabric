@@ -56,7 +56,7 @@ package final class ProfilePhotoButton: NSView {
         picture.setAccessibilityElement(false)
         addSubview(picture)
         band.wantsLayer = true
-        band.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.55).cgColor
+        band.layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
         band.isHidden = true
         band.setAccessibilityElement(false)
         editWord.font = FabricFont.font(size: 10, weight: .semibold, design: .standard)
