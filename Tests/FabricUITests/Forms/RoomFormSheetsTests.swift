@@ -111,6 +111,42 @@ struct RoomFormSheetsTests {
         #expect(spaceWords.contains("Create Space") && !spaceWords.contains("End-to-end encryption"))
     }
 
+    /// Step 1 carries Slack's help line under the name field (`channel-management/005`): two lines at most in 13 pt
+    /// `prefsDescriptionText` 18.5 pt apart, its frame 2 pt under the name field's edge (the box's frame reaches past it
+    /// for the focus halo), so its first glyphs sit 7.5 pt under the edge, and above the Topic label; space mode words it for spaces. The name field has no leading `#`.
+    @Test func newGroupStepOneHasSlacksHelpLineUnderTheName() throws {
+        // Arrange
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model)
+        let space = CreateRoomSheetController(model: model, context: NewRoomContext(isSpace: true))
+        _ = NSWindow(contentViewController: sheet)
+        _ = NSWindow(contentViewController: space)
+        sheet.view.layoutSubtreeIfNeeded()
+
+        // Act
+        let name = try #require(sheet.nameBox)
+        let help = try #require(Self.views(of: NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.nameHelp })
+        let topic = try #require(Self.views(of: NSTextField.self, in: sheet.view).first { $0.stringValue == FormsCopy.topicLabel })
+        let root = sheet.view
+        let nameFrame = root.convert(name.bounds, from: name)
+        let helpFrame = root.convert(help.bounds, from: help)
+        let topicFrame = root.convert(topic.bounds, from: topic)
+        let edge = nameFrame.insetBy(dx: name.haloOutset, dy: name.haloOutset)
+        let gap = root.isFlipped ? helpFrame.minY - edge.maxY : edge.minY - helpFrame.maxY
+        let helpAboveTopic = root.isFlipped ? helpFrame.maxY <= topicFrame.minY : helpFrame.minY >= topicFrame.maxY
+        let spaceWords = Self.words(in: space.view)
+
+        // Assert
+        #expect(abs(gap - 2) < 0.5, "\(gap)")
+        #expect(helpAboveTopic)
+        #expect(help.font?.pointSize == 13)
+        #expect(help.textColor == FabricColor.color(.prefsDescriptionText))
+        #expect(abs(helpFrame.height - 37) < 1, "two lines 18.5 pt apart: \(helpFrame.height)")
+        #expect(help.maximumNumberOfLines == 2)
+        #expect(!Self.words(in: sheet.view).contains("#"))
+        #expect(spaceWords.contains(FormsCopy.spaceNameHelp))
+    }
+
     /// Add People (3.17.3): Add is disabled while no person is chosen and a grey chip alone does not enable it; Add
     /// invites each chosen person by Matrix ID once the grey chip is removed.
     @Test func addPeopleInvitesTheChosenPeople() async throws {
@@ -290,7 +326,7 @@ struct RoomFormSheetsTests {
         root.layoutSubtreeIfNeeded()
         var labels: [String] = []
         func walk(_ view: NSView) {
-            if view.accessibilityRole() == .group, let label = view.accessibilityLabel(), !label.isEmpty {
+            if view is SettingsCardView, view.accessibilityRole() == .group, let label = view.accessibilityLabel(), !label.isEmpty {
                 labels.append(label)
             }
             view.subviews.forEach(walk)

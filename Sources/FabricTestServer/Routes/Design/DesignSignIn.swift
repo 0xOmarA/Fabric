@@ -61,6 +61,13 @@ final class DesignSignIn: Sendable {
         self.serverName = serverName
     }
 
+    /// Puts a copy of this book (the method offered, the counter and what was issued and not used) into `other`, a
+    /// fork's book.
+    func copy(into other: DesignSignIn) {
+        let book = state.withLock { $0 }
+        other.state.withLock { $0 = book }
+    }
+
     /// Offers `method` from now on.
     func offer(_ method: DesignSignInMethod) {
         state.withLock { $0.method = method }

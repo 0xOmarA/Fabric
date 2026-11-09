@@ -175,7 +175,7 @@ package final class ListStateView: NSView {
         self.symbol = symbol
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage())
         image.contentTintColor = FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance))
-        image.setAccessibilityElement(false)
+        image.hideFromVoiceOver()
         var targets: [ClosureButtonTarget] = []
         var parts: [(view: NSView, gap: CGFloat)] = [
             (image, 0), (stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1), 10),
@@ -256,6 +256,10 @@ extension NSView {
 /// it through `lockedAccount(server:userID:reason:contactSupport:appearance:)` and
 /// `storeCannotOpen(sentence:actions:appearance:)`, which hold 3.20.6's and 3.31.1's words.
 ///
+/// The page follows light and dark and Increase Contrast while it is up: its colours are the roles' dynamic colours,
+/// resolved where they draw, at `contrast`, which the window sets again when the display options change; an appearance
+/// change applies them again and redraws the page.
+///
 /// ```swift
 /// let page = FullPageStateView.lockedAccount(server: "example.org", userID: "@you:example.org", reason: nil,
 ///     contactSupport: nil, appearance: .light)
@@ -273,8 +277,21 @@ package final class FullPageStateView: NSView {
     package let sentenceLabels: [NSTextField]
     /// The symbol, headline and sentences.
     private let parts: [(view: NSView, gap: CGFloat)]
+    /// The symbol.
+    private let symbol: NSImageView
+    /// The destructive untinted button's title, which takes `destructive` (none for any other).
+    private let destructiveTitle: String?
     /// Keeps the buttons' targets alive.
     private var targets: [ClosureButtonTarget] = []
+    /// The contrast the page's colours take: Increase Contrast's values when `increased`. Setting another applies it to
+    /// the symbol, the text and the buttons at once.
+    package var contrast: ContrastSetting {
+        didSet {
+            if contrast != oldValue {
+                applyColours()
+            }
+        }
+    }
 
     /// The conversation card of a locked account (3.20.6): "Your Account Is Locked", the sentence naming the server
     /// and the account, the server's reason as "example.org says: “…”" when the error carries one, and Contact Server
@@ -300,9 +317,11 @@ package final class FullPageStateView: NSView {
     /// A page of `kind`; the two factories above give each kind its words.
     private init(kind: FullPageKind, headline: String, sentences: [String], actions: FullPageActions, appearance: DesignAppearance) {
         self.kind = kind
+        contrast = ContrastSetting(appearance)
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(kind.symbol, MetricToken.fullPageSymbol.numbers[0])) ?? NSImage())
         image.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
-        image.setAccessibilityElement(false)
+        image.hideFromVoiceOver()
+        symbol = image
         var targets: [ClosureButtonTarget] = []
         func tinted(_ action: StateAction) -> TintedPushButton {
             let target = ClosureButtonTarget(action.perform)
@@ -317,12 +336,15 @@ package final class FullPageStateView: NSView {
         case .none:
             primary = nil
             secondary = nil
+            destructiveTitle = nil
         case .primary(let action):
             primary = tinted(action)
             secondary = nil
+            destructiveTitle = nil
         case .primaryAndSecondary(let first, let second):
             primary = tinted(first)
             secondary = statePushButton(second, size: .large, appearance: appearance, targets: &targets)
+            destructiveTitle = second.isDestructive ? second.title : nil
         }
         headlineLabel = stateLabel(headline, role: .fullPageHeadline, colour: .fixed(.bodyText), appearance: appearance, lines: 2)
         sentenceLabels = sentences.map { stateLabel($0, role: .fullPageBody, colour: .fixed(.metaText), appearance: appearance, lines: 3) }
@@ -356,6 +378,37 @@ package final class FullPageStateView: NSView {
     /// The buttons from leading to trailing: the untinted one, then the tinted one.
     package var buttons: [NSButton] {
         [secondary, primary].compactMap { $0 }
+    }
+
+    /// The appearance changed (light and dark, or the system's Increase Contrast): the colours apply again and the page
+    /// redraws in it.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColours()
+    }
+
+    /// Gives the symbol, the headline, the sentences and the buttons their roles' colours at `contrast`.
+    private func applyColours() {
+        symbol.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: contrast)
+        recolour(headlineLabel, .fixed(.bodyText))
+        for label in sentenceLabels {
+            recolour(label, .fixed(.metaText))
+        }
+        primary?.contrast = contrast
+        if let secondary, let destructiveTitle {
+            secondary.attributedTitle = NSAttributedString(
+                string: destructiveTitle, attributes: [.foregroundColor: FabricColor.color(.fixed(.destructive), contrast: contrast)])
+        }
+        for view in [self as NSView] + parts.map(\.view) + buttons {
+            view.needsDisplay = true
+        }
+    }
+
+    /// Gives `label`'s text the colour of `role` at `contrast`, keeping its font and paragraph.
+    private func recolour(_ label: NSTextField, _ role: PaintRole) {
+        let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
+        text.addAttribute(.foregroundColor, value: FabricColor.color(role, contrast: contrast), range: NSRange(location: 0, length: text.length))
+        label.attributedStringValue = text
     }
 
     /// Centres the page.

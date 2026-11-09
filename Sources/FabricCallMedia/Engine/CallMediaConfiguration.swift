@@ -1,10 +1,15 @@
-/// How a `WebRTCCallEngine` treats capture devices and permission prompts (ES 1.6.6).
+/// How a `WebRTCCallEngine` treats capture devices, permission prompts and the Mac's speakers (ES 1.6.6).
 ///
-/// The app role's composition root builds the engine with `.app`, which asks for camera and microphone access
-/// the first time a call needs it (a screen is chosen in the system picker and never preflighted or requested). Every automated test and the test host build it with
-/// `.automated`, whose policy never asks: a plan that names the microphone, a camera or a screen is narrowed to
-/// receive-only audio and no video before any device is touched, so no automated run can raise a TCC prompt
-/// (ES E5). Synthetic video is kept under both policies, because it touches no device.
+/// The app role's composition root builds the engine with `.app`, which plays and records through the Mac's default
+/// audio devices and asks for camera and microphone access the first time a call needs it (a screen is chosen in the
+/// system picker and never preflighted or requested). Every automated test and the test host build it with
+/// `.automated`, and a bundle assembled for a test suite with `.suiteBundle`: both play and record through
+/// `SilentAudioDevice`, which renders received audio to nothing and records a synthetic tone, and neither asks for
+/// anything, so no test makes a sound, opens a device or raises a TCC prompt (ES E5), on a server without speakers as
+/// on the Mac. `.automated` narrows a plan that names the microphone to receive-only audio; `.suiteBundle` keeps it,
+/// because there the microphone is the silent device's tone, which the suite's peer hears. Synthetic video is kept
+/// under every policy, because it touches no device. An engine whose configuration names the Mac's devices refuses
+/// every call in a process that is not the shipping app (`SystemDeviceGate`).
 ///
 /// ```swift
 /// let engine = WebRTCCallEngine(configuration: .automated, time: time.timeSource)
@@ -12,23 +17,40 @@
 package struct CallMediaConfiguration: Sendable, Equatable {
     /// Whether the engine may ask the user for capture access.
     package let captureAccess: CaptureAccessPolicy
+    /// The audio devices the engine plays and records through.
+    package let audio: CallAudioDevices
     /// The `ProcessInfo` activity reason shown by `pmset -g assertions` while a call holds the system awake.
     package let powerActivityReason: String
 
-    /// A configuration with this access policy and activity reason.
-    package init(captureAccess: CaptureAccessPolicy, powerActivityReason: String = CallMediaConfiguration.callActivityReason) {
+    /// A configuration with this access policy, these audio devices and activity reason.
+    package init(
+        captureAccess: CaptureAccessPolicy, audio: CallAudioDevices, powerActivityReason: String = CallMediaConfiguration.callActivityReason
+    ) {
         self.captureAccess = captureAccess
+        self.audio = audio
         self.powerActivityReason = powerActivityReason
     }
 
     /// The activity reason of a call, the same in the app and in tests so the power check finds it.
     package static let callActivityReason = "Fabric call"
 
-    /// The app role: capture access is requested when a call first needs it.
-    package static let app = CallMediaConfiguration(captureAccess: .requestWhenNeeded)
+    /// The app role: the Mac's speakers and microphone, and capture access requested when a call first needs it.
+    package static let app = CallMediaConfiguration(captureAccess: .requestWhenNeeded, audio: .system)
 
-    /// Tests and the test host: no prompt, no device; only synthetic video and receive-only audio.
-    package static let automated = CallMediaConfiguration(captureAccess: .neverRequest)
+    /// Tests and the test host: no prompt, no device, no sound; only synthetic video and receive-only audio.
+    package static let automated = CallMediaConfiguration(captureAccess: .neverRequest, audio: .silent)
+
+    /// A bundle assembled for a test suite: no prompt, no device, no sound; the microphone is the silent device's tone.
+    package static let suiteBundle = CallMediaConfiguration(captureAccess: .syntheticMicrophone, audio: .silent)
+
+    /// Whether the engine would open the Mac's own devices: its speakers and microphone, or a camera or screen it asks
+    /// access for.
+    var opensSystemDevices: Bool {
+        switch (audio, captureAccess) {
+        case (.system, _), (_, .requestWhenNeeded): true
+        case (.silent, .neverRequest), (.silent, .syntheticMicrophone): false
+        }
+    }
 }
 
 /// Whether capture access may be requested from the user.
@@ -38,6 +60,19 @@ package enum CaptureAccessPolicy: Sendable, Hashable {
     /// or without video (V7).
     case requestWhenNeeded
     /// Never ask and never open a device: microphone becomes receive-only audio, camera and screen become no
-    /// video. The test host's policy (ES 1.6.6, E5).
+    /// video. The automated tests' and the test host's policy (ES 1.6.6, E5).
     case neverRequest
+    /// Never ask and never open a device, but keep the microphone: the engine's audio is `CallAudioDevices.silent`, whose
+    /// recording is a synthetic tone, so a sending audio track reads no microphone. Camera and screen become no video. A
+    /// suite bundle's policy, whose calls must be heard by the suite's peer.
+    case syntheticMicrophone
+}
+
+/// The audio devices a `WebRTCCallEngine`'s factory plays and records through (ES 1.6.6).
+package enum CallAudioDevices: Sendable, Hashable {
+    /// WebRTC's default audio device module: the Mac's default output and input. The shipping app only.
+    case system
+    /// `SilentAudioDevice`: received audio is decoded, its level measured and the samples dropped; a sending track
+    /// records a synthetic tone. Nothing reaches a speaker and no microphone is read.
+    case silent
 }

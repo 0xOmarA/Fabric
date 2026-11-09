@@ -8,11 +8,12 @@ internal import os
 /// 3.4). `run()` loads every live intent and schedules it: a serial lane runs strictly one intent at a time in
 /// lane order, and a parked or failed head blocks only its own lane (C54); a dependent runs once its
 /// dependencies allow; remote steps respect the per-class limits of DC 5.2 and wait for a satisfied path. The
-/// loop re-evaluates after commits, step outcomes, retry timers and condition changes, reading one snapshot for
-/// every event that arrived while it was busy (`EngineMailbox`), and a cancelled loop returns after the snapshot
-/// in hand without starting anything, so a yielding owner is not held by a queue of events (backbone 3.3,
-/// 9.1). Retry instants live in memory and are recomputed from the new process's clock after a restart or
-/// handover, with attempts reset (at most once per 60 s per intent, backbone 4.6).
+/// loop re-evaluates after commits, step outcomes, retry timers and condition changes, and after the backoff of a
+/// scheduling snapshot it could not read, reading one snapshot for every event that arrived while it was busy
+/// (`EngineMailbox`), and a cancelled loop returns after the snapshot in hand without starting anything, so a
+/// yielding owner is not held by a queue of events (backbone 3.3, 9.1). Retry instants live in memory and are
+/// recomputed from the new process's clock after a restart or handover, with attempts reset (at most once per 60 s
+/// per intent, backbone 4.6).
 ///
 /// Rows whose kind, step or payload version this build does not know are never run or written; their lane
 /// and their dependents wait in this build only (attack R3-INTEGRITY-10).
@@ -69,8 +70,10 @@ package actor IntentEngine {
     var pendingChanges = DirtySet()
     /// Intents with an observation check in flight.
     var checking: Set<IntentID> = []
-    /// Intents owed one more observation check: a commit they watch arrived while a check of theirs was in flight, and
-    /// that check's snapshot may predate the commit, so the next reconcile after it ends checks again (DC 5.4).
+    /// Intents owed one more observation check (DC 5.4): a commit they watch arrived while a check of theirs was in
+    /// flight, whose snapshot may predate the commit, or a check of theirs hit storage trouble and its local backoff
+    /// ended. The next reconcile checks them; each reconcile keeps only the live ones (`absorbSnapshot`), so an intent
+    /// that settles or goes with a check still owed leaves nothing here on a long-running owner (backbone 9.1).
     var recheckOwed: Set<IntentID> = []
     /// Intents a control operation is writing; their handles are resolved by that operation.
     var controlled: Set<IntentID> = []
@@ -80,6 +83,8 @@ package actor IntentEngine {
     var driven: Task<Void, Never>?
     /// The last timer token handed out.
     var lastToken: UInt64 = 0
+    /// The retries of scheduling snapshots that could not be read (`retryScheduling`).
+    var schedulingRetry = SchedulingRetry()
     /// What the loop has done so far (tests and diagnostics).
     package internal(set) var statistics = EngineLoopStatistics()
 
@@ -299,15 +304,29 @@ package actor IntentEngine {
             switch completion {
             case .ownershipLost: return .ownershipLost
             case .settled(let outcome): settle(id, outcome)
-            case .advanced, .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForCredentials, .notObserved,
-                .superseded:
-                break
+            case .localRetry(let delay, _): retryCheck(id, after: delay, mailbox: mailbox, group: &group)
+            case .notObserved: tracking[id]?.localAttempt = .first
+            case .advanced, .awaitingObservation, .retry, .waitForPath, .waitForCredentials, .superseded: break
             }
         case .timerFired(let id, let token):
             switch tracking[id]?.activity {
             case .retrying(token, let action): tracking[id]?.activity = .due(action)
-            case .observing(token): tracking[id]?.activity = .due(.readBackObservation)
+            case .observing(token):
+                // The deadline ends the checks: a pending check retry goes, and the read-back starts at the first
+                // local attempt, whatever storage trouble the checks before it met.
+                dropCheckRetry(of: id)
+                tracking[id]?.activity = .due(.readBackObservation)
+                tracking[id]?.localAttempt = .first
+            case .observing where tracking[id]?.checkRetry?.token == token:
+                tracking[id]?.checkRetry = nil
+                if recheckOwed.insert(id).inserted {
+                    statistics.owedCheck()
+                }
             default: break
+            }
+        case .schedulingRetryDue(let token):
+            if schedulingRetry.timer?.token == token {
+                schedulingRetry.timer = nil
             }
         case .condition(.path(let status)):
             let recovered = path == .unsatisfied && status == .satisfied
@@ -346,10 +365,10 @@ package actor IntentEngine {
             tracking[id]?.localAttempt = .first
         case .retry(let delay, let action):
             startTimer(id, after: delay, then: action, mailbox: mailbox, group: &group)
-        case .localRetry(let delay):
+        case .localRetry(let delay, let action):
             let next = (tracking[id]?.localAttempt ?? .first).next
             tracking[id]?.localAttempt = next
-            startTimer(id, after: delay, then: .runStep, mailbox: mailbox, group: &group)
+            startTimer(id, after: delay, then: action, mailbox: mailbox, group: &group)
         case .waitForPath(let action):
             tracking[id]?.activity = path == .satisfied ? .due(action) : .waitingForPath(then: action)
         case .waitForCredentials(let epoch, let action):
@@ -368,7 +387,7 @@ package actor IntentEngine {
     /// Resolves the handles of a settled intent and forgets it; a parked intent stays tracked, and whatever
     /// request its step issued before the park counts as possibly delivered when the user reopens it.
     func settle(_ id: IntentID, _ outcome: IntentOutcome) {
-        recheckOwed.remove(id)
+        dropCheckRetry(of: id)
         switch outcome {
         case .succeeded, .failed, .cancelled, .removed, .engineStopped:
             tracking[id] = nil

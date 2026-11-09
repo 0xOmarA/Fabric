@@ -1,4 +1,5 @@
 import FabricAppRole
+import FabricCallMedia
 import FabricCore
 import Foundation
 import Testing
@@ -45,6 +46,31 @@ struct AppLaunchOptionsTests {
         #expect(options.scenario == .none)
         #expect(options.signIn == .oauth(server: "http://127.0.0.1:8448"))
         #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
+    }
+
+    /// A suite bundle, which a test runs, plays and captures through silent stand-ins whatever its settings: its calls
+    /// run on the suite bundle's media configuration, which opens no device, and its alert sounds are recorded, never
+    /// played. The shipping app keeps the Mac's devices, and the suite key the call engine's gate refuses is the one the
+    /// options read.
+    @Test @MainActor func suiteBundleUsesSilentDevicesAndTheShippingAppTheMacs() {
+        // Arrange
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
+
+        // Act
+        let suiteMedia = suite.devices.callMedia
+        let suiteSounds = suite.devices.alertSounds()
+        let shippingMedia = production.devices.callMedia
+
+        // Assert
+        #expect(suite.devices == .silent)
+        #expect(suiteMedia == .suiteBundle)
+        #expect(suiteMedia.audio == .silent)
+        #expect(suiteSounds is SilentAlertSounds)
+        #expect(production.devices == AppLaunchOptions.production.devices)
+        #expect(shippingMedia.captureAccess == .requestWhenNeeded)
+        #expect(shippingMedia.audio != .silent)
+        #expect(SystemDeviceGate.suiteKey == AppLaunchOptions.suiteKey)
     }
 
     /// A suite bundle reads `--self-test media` (CR-W12-88) as the media self-test, and a production bundle ignores it.

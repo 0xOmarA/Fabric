@@ -16,9 +16,9 @@ Sources/FabricAppRole/Window/AccountUIScope.swift:confirm  # scope: the account'
 Sources/FabricAppRole/Window/AccountUIScope.swift:inform  # scope: the account's messages, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseReaction  # scope: the account's reaction choice, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:askForPerson  # scope: the account's person prompt, dismissed when it leaves
+Sources/FabricAppRole/Window/AccountUIScope.swift:chooseConversation  # scope: the account's Forward… chooser, dismissed when it leaves
 Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Calls.swift:showCallConversation  # app: brings the main window forward for the call window's name capsule
-Sources/FabricAppRole/Window/MainWindowController+Commands.swift:perform  # app: Window › Main Window
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:showSettingsWindow  # app: the Settings window, whose account rows follow the registry (SettingsPanes.showAccounts)
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:refuseLeaving  # app: says on the Settings window that an account is not signed in or that the accounts cannot be read, and names no account
@@ -30,6 +30,7 @@ Sources/FabricAppRole/Window/MainWindowController.swift:showLastState  # app: br
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:confirm  # scope: the yes-or-no sheet, reached through AccountUIScope.confirm and the app's own questions above
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:inform  # scope: the message sheet, reached through AccountUIScope.inform and the app's own messages above
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:ask  # scope: New Message's person sheet, reached through AccountUIScope.askForPerson
+Sources/FabricAppRole/Window/Prompts/Confirmations.swift:chooseConversation  # scope: Forward…'s conversation sheet, reached through AccountUIScope.chooseConversation
 Sources/FabricAppRole/Window/Prompts/WindowSheets.swift:begin  # scope: AppKit's sheets, which only the scope's attach and the window's prompts begin through (each a finding of this rule)
 Sources/FabricUI/Calls/CallAlerts.swift:screenAccessRefused  # owned: an alert on the call window, which the account's call coordinator shuts down for good when its scope tears down
 Sources/FabricUI/Calls/CallWindowController.swift:present  # owned: the call window, which the account's call coordinator shuts down for good when its scope tears down (AccountSession.ownWindows)
@@ -45,6 +46,7 @@ Sources/FabricUI/Forms/Rooms/AskToJoinPopover.swift:show  # owned: a popover ins
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:open  # owned: a sheet on a details or form window, which the scope ends with it
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:present  # owned: an alert on a details or form window, which the scope ends with it
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:photoFromPanel  # files: the open panel of the Mac's pictures for a room's photo
+Sources/FabricUI/Forms/Settings/AccountForm.swift:pictureFromPanel  # files: the open panel of the Mac's pictures for the account's profile photo
 Sources/FabricUI/Forms/Security/SecuritySettingsView.swift:body  # unshown: the stand-alone security section, which only tests host (Settings shows Privacy & Security's own card)
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseExportDestination  # files: the save panel of a key export
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseImportSource  # files: the open panel of a key import
@@ -53,3 +55,4 @@ Sources/FabricUI/Media/AVMediaViewer.swift:show  # owned: the player windows, wh
 Sources/FabricUI/Media/QuickLookPresenter.swift:show  # owned: the Quick Look windows, which the account's MediaViewing closes for good when its scope tears down
 Sources/FabricUI/Onboarding/SetupWindow.swift:showWindow  # app: the setup window before any account exists
 Sources/FabricAppRole/Window/MainWindowController+Media.swift:sendAsFile  # app: says the message's account is not shown in this window, so no account scope exists to show it through
+Sources/FabricUI/Forms/Settings/AgentsPane.swift:body  # app: the approval sheet of an agent app's request, which covers every account the request was verified on, so no one account's scope owns it (AA 4.5)

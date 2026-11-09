@@ -1,29 +1,26 @@
 package import FabricAccount
 package import FabricCore
-internal import FabricNotify
+package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
 package import FabricStore
-package import Foundation
 
 /// The headless role's composition root (backbone 10.3; PN 1.2.4): the parts that live as long as the process, and the
 /// lifecycle built over them. Nothing here creates an account store, logs in or creates a registry row; the registry is
 /// opened as the agent's writer, so the only transitions it can make are EI 1.8's agent rows.
 ///
 /// ```swift
-/// let process = try await AgentProcess.compose(options: options, bundle: .main)
+/// let process = try await AgentProcess.compose(system: try AgentSystem.production(options: options, bundle: .main))
 /// let runtimes = try AgentRuntimes(process: process, safetyPasses: events)
 /// let exit = await AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes)).run(events.events)
 /// ```
 package struct AgentProcess: Sendable {
-    /// The launch settings: the role's clocks and the test-suite settings (production for every production bundle).
-    package let options: AgentLaunchOptions
+    /// The operating-system parts the process was composed over.
+    package let system: AgentSystem
     /// The data root.
     package let paths: FabricPaths
     /// The process signals, looped back to this process.
     package let signals: LoopbackSignals
-    /// The platform's signals, which the lifecycle also hears while no runtime forwards them.
-    package let platformSignals: DistributedProcessSignals
     /// `registry.sqlite`, opened as the agent's writer.
     let registry: AccountRegistry
     /// The preference and the stamp.
@@ -32,61 +29,57 @@ package struct AgentProcess: Sendable {
     let logouts: PendingServerLogouts
     /// `agent.sqlite`.
     package let agentStore: AgentStatusStore
-    /// The bundle's one notification presenter.
-    package let presenter: UserNotificationPresenter
-    /// Sleep, wake, session and path events, the process's one path monitor.
-    let systemEvents: WorkspaceSystemEvents
-    /// The running build and the build on disk.
-    package let builds: BundleBuilds
-    /// This bundle's path.
-    let own: BundlePath
-    /// The version the transport reports in its user agent.
-    let appVersion: String
 
-    /// Opens the process-long parts of `bundle` under `options`.
-    package static func compose(options: AgentLaunchOptions, bundle: Bundle) async throws(AgentCompositionFailure) -> AgentProcess {
-        let builds: BundleBuilds
-        do {
-            builds = try BundleBuilds(reader: BundleBuildReader(bundle: bundle), time: options.time)
-        } catch {
-            throw .notAnAssembledBundle(error)
-        }
+    /// The launch settings: the role's clocks and the test-suite settings (production for every production bundle).
+    package var options: AgentLaunchOptions {
+        system.options
+    }
+
+    /// The platform's signals, which the lifecycle also hears while no runtime forwards them.
+    package var platformSignals: any ProcessSignals {
+        system.platformSignals
+    }
+
+    /// The bundle's one notification presenter.
+    package var presenter: any NotificationPresenter {
+        system.presenter
+    }
+
+    /// The running build and the build on disk.
+    package var builds: any AgentBundleSource {
+        system.builds
+    }
+
+    /// Opens the process-long parts over `system`: the data root its options name, and the stores in it.
+    package static func compose(system: AgentSystem) async throws(AgentCompositionFailure) -> AgentProcess {
         let paths: FabricPaths
         do {
-            paths = try options.paths()
+            paths = try system.options.paths()
         } catch {
             throw .dataRoot(error)
         }
-        let presenter: UserNotificationPresenter
-        do {
-            presenter = try UserNotificationPresenter(bundle: bundle)
-        } catch {
-            throw .presenter(error)
-        }
-        let platformSignals = DistributedProcessSignals()
-        let signals = LoopbackSignals(platform: platformSignals)
+        let signals = LoopbackSignals(platform: system.platformSignals)
         let stores = try await openStores(paths, signals: signals)
         return AgentProcess(
-            options: options, paths: paths, signals: signals, platformSignals: platformSignals, registry: stores.registry,
-            preferences: stores.preferences, logouts: stores.logouts, agentStore: stores.agentStore, presenter: presenter,
-            systemEvents: WorkspaceSystemEvents(), builds: builds, own: BundlePath(bundle.bundleURL),
-            appVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")
+            system: system, paths: paths, signals: signals, registry: stores.registry, preferences: stores.preferences, logouts: stores.logouts,
+            agentStore: stores.agentStore)
     }
 
     /// The parts each episode's runtime is built over: this process's adapters, stores and running build.
     var episodeParts: AgentEpisodeParts {
         AgentEpisodeParts(
-            options: options, paths: paths, signals: signals, registry: registry, logouts: logouts, agentStore: agentStore, presenter: presenter,
-            systemEvents: systemEvents, build: builds.running, appVersion: appVersion)
+            options: system.options, paths: paths, signals: signals, registry: registry, logouts: logouts, agentStore: agentStore,
+            presenter: system.presenter, systemEvents: system.systemEvents, build: system.builds.running, appVersion: system.appVersion,
+            system: system.episodes)
     }
 
     /// The lifecycle's parts over this process, its episodes built by `runtimes`.
     package func lifecycleParts(runtimes: AgentRuntimes) -> AgentLifecycleParts {
         AgentLifecycleParts(
-            lock: AgentRoleLock(paths: paths), recorder: AgentStatusRecorder(store: agentStore, build: builds.running, presenter: presenter),
-            standing: AgentStandingReader(preferences: preferences, registry: registry, own: own),
-            registration: ServiceManagementRegistration(), runtimes: runtimes, builds: builds,
-            time: options.time)
+            lock: AgentRoleLock(paths: paths), recorder: AgentStatusRecorder(store: agentStore, build: system.builds.running, presenter: system.presenter),
+            standing: AgentStandingReader(preferences: preferences, registry: registry, own: system.own),
+            registration: system.registration, runtimes: runtimes, builds: system.builds,
+            time: system.options.time)
     }
 
     /// Opens the registry (with PN's module), the preferences, the pending logouts and `agent.sqlite`.

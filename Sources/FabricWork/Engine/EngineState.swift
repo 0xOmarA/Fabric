@@ -10,8 +10,36 @@ struct IntentTracking: Sendable {
     var origin: RemoteOrigin = .possiblyAttempted
     /// When the engine last reset the intent's attempts (backbone 4.6: at most once per 60 s).
     var lastReset: ResetHistory = .never
-    /// The local attempt the next plan is: `.first` after progress, one more after each storage trouble.
+    /// The local attempt the next plan is: `.first` after progress and when an observation's deadline makes its
+    /// read-back due, one more after each storage trouble.
     var localAttempt: RetryAttempt = .first
+    /// The timer that ends the local backoff of an observation check that hit storage trouble, while that timer is the
+    /// one to act on; the observation's deadline timer keeps its own token in `activity`. One per intent: the engine
+    /// cancels it whenever it replaces or drops it (`IntentEngine.dropCheckRetry(of:)`).
+    var checkRetry: EngineTimer?
+}
+
+/// A timer of the engine that can be cancelled (`IntentEngine.startCancellableTimer`): its token, which the event it
+/// posts carries, and the signal that ends its wait early, so a timer the engine replaced or dropped returns at once
+/// without posting instead of sleeping out its delay beside the one that replaced it.
+struct EngineTimer: Sendable {
+    /// The token of the event it posts.
+    let token: UInt64
+    /// Notified to cancel it.
+    let cancellation: WakeSignal
+
+    /// Ends the timer's wait: it returns without posting.
+    func cancel() {
+        cancellation.notify()
+    }
+}
+
+/// The retries of scheduling snapshots the engine could not read (`IntentEngine.retryScheduling`).
+struct SchedulingRetry: Sendable {
+    /// The local attempt the next failed read counts as: `.first` after a read that worked.
+    var attempt: RetryAttempt = .first
+    /// The backoff timer that reads again; at most one runs.
+    var timer: EngineTimer?
 }
 
 /// The engine's activity for one intent.
@@ -141,6 +169,9 @@ enum EngineEvent: Sendable {
     case observationChecked(IntentID, StepCompletion)
     /// A retry or observation timer fired.
     case timerFired(IntentID, token: UInt64)
+    /// The backoff of the scheduling retry timer with `token`, started after a scheduling snapshot that could not be
+    /// read, ended.
+    case schedulingRetryDue(token: UInt64)
     /// The conditions changed.
     case condition(WorkConditionEvent)
     /// Something outside the loop wants a reconcile (a handle, a control operation).
@@ -169,9 +200,18 @@ package struct EngineLoopStatistics: Sendable, Equatable {
     /// per reconcile, so the visits stay within a small multiple of the rows read (backbone 9.1; docs/TESTING.md
     /// rule 4). It decides nothing.
     package private(set) var trackingVisits = 0
+    /// Observation checks owed (`IntentEngine.recheckOwed`, DC 5.4): asked for while a check of the same intent was in
+    /// flight, or due after a check's storage trouble. Each one is checked by the next reconcile unless its intent
+    /// settled or went first. Internal: FabricWork's own tests read it.
+    private(set) var checksOwed = 0
 
     /// Nothing done yet.
     init() {}
+
+    /// Counts one observation check owed.
+    mutating func owedCheck() {
+        checksOwed += 1
+    }
 
     /// Counts one snapshot read for scheduling.
     mutating func reconciled() {

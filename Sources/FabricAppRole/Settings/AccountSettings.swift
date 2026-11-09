@@ -172,6 +172,40 @@ package final class AccountSettings {
         return model
     }
 
+    /// Learns how the account signed in when its registry row does not say (a row written before Fabric recorded the
+    /// method, DESIGN 3.24.2): the server's sign-in methods (`GET /login`) are read once, and a server that offers no
+    /// password sign-in records `withoutPassword` on the row, whose re-read (`accountsChanged`) brings it to the account's
+    /// session, so Change Password draws no Current Password from then on. A server that offers a password tells nothing,
+    /// and a read that fails changes nothing; both leave the row as it is, and Change Password keeps asking. Returns the
+    /// method the row recorded, if any.
+    @discardableResult
+    package func learnSignIn() async -> SignInMethod? {
+        statistics.signInReads += 1
+        let flows: LoginFlows
+        do throws(NetworkFailure) {
+            flows = try await context.environment.network.sender.read(
+                GetLoginFlows(), scope: .anonymous(surface.account.homeserver),
+                options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random()))
+            ).value
+        } catch {
+            Log.ui.notice("the server's sign-in methods could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        let learnt = SignInMethod(learntFrom: flows)
+        guard learnt != .notRecorded else {
+            return nil
+        }
+        do throws(RegistryFailure) {
+            guard try await context.environment.registry.recordSignIn(surface.key, learnt) else {
+                return nil
+            }
+        } catch {
+            Log.ui.error("the account's sign-in method could not be recorded: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        return learnt
+    }
+
     /// Settings › Accounts' Email and phone, for W14.9's card and sheets: the account's addresses, adding by code or
     /// link, removing, and "Let people find me", over the account's owner and the panes' authentication sheet, built the
     /// first time it is asked for and read then; a code goes only to the hosts the homeserver's discovery names.
@@ -466,6 +500,8 @@ nonisolated package struct AccountSettingsStatistics: Sendable, Equatable {
     package var stagesShown = 0
     /// Changes of the Mac's time zone the own profile was told of and finished handling.
     package var timeZoneChanges = 0
+    /// Reads of the server's sign-in methods for a row that records none (`learnSignIn`).
+    package var signInReads = 0
 }
 
 /// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it. Its reader's wait is a

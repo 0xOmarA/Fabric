@@ -1270,6 +1270,11 @@ redirection knob. The tests swap only what is below the pump and above the liste
 - The real bridge, Mach service, requirements and parent measurement run in the opt-in `platform` suite (AA-P1 to
   AA-P5, AA-P7, AA-P10 to AA-P14, AA-P16 to AA-P19), and the shipped launchd agent with the shipped bridge in the `gui`
   suite (AA-GUI1).
+- The capability tests (PLAN W15.2) compose the agent role itself in process: `AgentComposition` over `AgentSystem`,
+  the operating-system parts `AgentRole.run()` fills with `AgentSystem.production` (the bundle's builds and presenter,
+  the channel's signals, the login Keychain, the URL loading system, Service Management, the Mach service and
+  `_exit`), filled there from their test column with `HostAccessListener` as `AgentSystem.access`. So the same
+  `AgentMain.run` composes the lifecycle, the episodes and `AgentAccessComposition` in the bundle and in the tests.
 
 ### 3.11 Not built
 
@@ -3555,7 +3560,7 @@ setup hook in the generic suite. Tests run
 tool is offered for one account and refused for the other. As built (W12.7f, W12.7q): `fixture_whoami` answers the
 resolved account, and with `from_server` its display name read through `DirectoryReads` (a homeserver read under the
 8-second lookup bound); its `ToolCase` sets `from_server`, its setup gives alice a tenant-unique display name at the
-server, and its `.answer(member:equals:)` probe requires the answer to name it. `StandardWorld(.twoAccounts)` is W12.7h's,
+server, and its `.answer(member:equals:)` probe requires the answer to name it. `StandardWorld(.twoAccounts)` is W12.7h's (built),
 these tests are W12.7k's, and the pending-wait leg of an account removed while connected is W12.8's, with
 `wait_for_events` (CR-W12-113).
 
@@ -5152,6 +5157,30 @@ arrive with the right `encrypted` flag and as sent from one of the account's own
 `verification_requested` kind needs) and `fixture_account_data` (the app host's `writeAccountData` line writes global
 and room account data `app.fabric.fixture.marker` through the engine's production account-data writer).
 AA-S10 runs every trigger × era × client profile.
+
+As built (W12.7h, CR-W12-113): bob and carol are nio peers on their registration devices, straight at tuwunel, started
+on first use; nio's peer sends to-device messages to a given device of a given user in plaintext or Olm-encrypted
+(`send_to_device`) and reports each one it receives with its type, `encrypted` flag and the sending device an Olm
+payload names. The base world (alice, bob, carol, the plain, separated and scratch rooms) is built for every scenario;
+every other part of 17.3 (`WorldPart`: the nio peers, the encrypted room, the encrypted direct chat, the 30 seeded
+messages, the pending invitation, the public room with its alias, the knock-only, left and muted rooms, the directory
+entries) is built when `MCPScenario.with(world:)` asks for it, before the owner first syncs, or when a case first names
+it, after which the rig settles; the device pool logs alice in afresh for each `.ownDevice(.fresh)`, and the scratch
+pool grows when cases take more rooms than it holds. A scenario's start is one `ScenarioStart`; its default stays
+`.agentSignedInThenApp` until W12.7o's clock lets it be `.appSignedIn`. `ArgumentSynthesis` has a rule for every
+identifier leaf, text and file input; `.media` and `.toDevice` read through nio's bob. `GateWitness` covers every room
+gate case, `.membership` carrying the gate's allowed set and moving alice to a membership in it or outside it (bob's
+invite and kick, her joining and leaving), and `AccountActionWitnesses.swift` classifies every `AccountAction`; the
+kit's witness test runs both sides of each declared room gate case through a tool declaring it. The `.action` false
+side, which needs the guest account or a server rewrite, the `.unknown` side of every witness and the
+`messages_missing` trigger are not built yet (CR-W12-113). `StandardWorld(.twoAccounts)` (`MCPScenario.with(accounts:)`)
+signs alice2 in on a second tuwunel server (`second.fabric.test`): `ProcessRig.addServer` gives every host launched
+after it a listener of its own in front of that server (`ProcessRigHost.otherListeners`, settled and moved with the
+main one as a `ListenerGroup`), and `FabricHost --homeserver-of name=URL` sends each account to the listener of its
+user's server. Serial medians per case of the generic suites (a report, not a gate; develop a8fa98e3d before, this
+branch after, two `cost` runs on a busy Mac): annotations 1.8 s to 2.4 s, malformed arguments 3.6 s to 4.1 s, scope
+3.1 s to 3.2 s, listing 1.9 s both; the largest rises are `fixture_moderate`'s invite and kick cases and
+`fixture_misclassed` (about 5 s to 17 to 23 s each), where W12.7i and W12.7s to W12.7y should look first.
 
 ### 17.7 Changes to the test infrastructure
 

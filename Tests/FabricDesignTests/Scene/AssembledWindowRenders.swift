@@ -35,10 +35,11 @@ struct AssembledWindowRenders {
         let folder = try DesignRenders.folder(named: "window-int")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(seeding: Self.parts, beforeLaunch: { scene in
             ReplicaWorld.present([(CorpusPerson.alice.userID, "online")], on: scene.worlds.org.server)
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        }) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let designReview = try #require(manifest.rooms[.designReview])
             let alice = try #require(manifest.rooms[.aliceDirect])
             let root = try #require(ActionsRenders.threadRoot(in: manifest))

@@ -10,7 +10,7 @@ package enum ServerIconData {
     package static let inputDigest = "9c8ca8d8864df5ac86b1605cdfa60910cc27f0962cd3708bfe61efe8d4bfee94"
 
     /// The PNG's base64, in lines of 96 characters.
-    private static let base64: [StaticString] = [
+    private static let base64: [String] = [
         "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvD",
         "UBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3/4GC/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP4358",
         "77vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9PvTeTstZv///jcGK6TGqn5QZxl0fSKjE+p7PJe8Tj7m0",
@@ -124,5 +124,5 @@ package enum ServerIconData {
 
     /// The icon, 64 × 64 pixels.
     package static let icon = ServerIcon(
-        dataURI: "data:image/png;base64," + base64.map { $0.description }.joined(), sizes: "64x64")
+        dataURI: "data:image/png;base64," + base64.joined(), sizes: "64x64")
 }

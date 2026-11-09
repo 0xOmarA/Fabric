@@ -787,9 +787,12 @@ CREATE TABLE account (
                                          --   in a compare-and-set after which that guest is in no ownable stage; NULL otherwise
   sign_in        INTEGER NOT NULL DEFAULT 1 -- SignInMethod: 1 not recorded, 2 password (a password login or a registration),
                                          --   3 without a password (a login token, single sign-on, OAuth, a guest); written
-                                         --   with the row, and 2 by the guest upgrade's access compare-and-set (1.36);
-                                         --   Change Password asks for the current password unless it is 3 (DESIGN 3.24.2);
-                                         --   added by a migration step, so older rows are not recorded
+                                         --   with the row, 2 by the guest upgrade's access compare-and-set (1.36), and the
+                                         --   method of a re-authentication in its softLoggedOut -> active compare-and-set
+                                         --   (1.11), which may sign in another way than the row's first sign-in; Change
+                                         --   Password asks for the current password unless it is 3 (DESIGN 3.24.2); added by
+                                         --   a migration step, so older rows are not recorded until Settings learns 3 from a
+                                         --   server whose GET /login offers no password (AccountRegistry.recordSignIn)
 ) STRICT;
 
 CREATE TABLE pending_server_logout (     -- server logout after the local wipe (1.11)

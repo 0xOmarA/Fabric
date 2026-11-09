@@ -7,7 +7,8 @@ import Testing
 
 /// Fabric's session machine and WebRTC engine against the aiortc call peer, an independent implementation of the
 /// VoIP module and of WebRTC (ES E7, 4.1 "Call media"; `calls` suite). Fabric captures no device: audio is
-/// receive-only and video is the synthetic frame-counter picture (E5). Every wait is on an event (`CallRig`): a peer
+/// receive-only and video is the synthetic frame-counter picture (E5), and the engine plays the received audio through
+/// the silent audio device, never the Mac's speakers. Every wait is on an event (`CallRig`): a peer
 /// line, a registry change, a submission or a remote frame; Fabric draws one synthetic frame per frame aiortc's video
 /// delivers, so no test reads or waits on the real clock.
 @Suite(.scratchDirectory, .serialized) struct AiortcMediaCallsTests {
@@ -15,7 +16,8 @@ import Testing
     private static let syntheticVideo = CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter))
 
     /// A video call from Fabric to aiortc: aiortc decodes Fabric's frame counters in order, Fabric decodes
-    /// aiortc's, and aiortc's 440 Hz tone reaches Fabric with an audio level above zero.
+    /// aiortc's, and aiortc's 440 Hz tone reaches Fabric with an audio level above zero. The tone is played into the
+    /// silent audio device, which records that it would have played audible samples and that nothing was recorded.
     @Test func aiortcPeerExchangesVideoBothWaysAndSendsAudio() async throws {
         let outcome = try await CallRig.run { rig in
             // Arrange
@@ -29,9 +31,10 @@ import Testing
             let peerFrames = try await rig.peer.send("expect_video_frames", ["count": 10])
             let audio = try await rig.heardAudio(of: media)
             let phase = try await rig.session { if case .connected = $0 { true } else { false } }.phase
+            let devices = await rig.engine.audioDevices()
             return MediaOutcome(
                 fabricCounters: fabricFrames, peerCounters: try peerFrames.decode([Int64].self, at: "counters"),
-                audio: audio, phase: phase)
+                audio: audio, phase: phase, devices: devices)
         }
 
         // Assert
@@ -42,6 +45,13 @@ import Testing
         #expect(outcome.peerCounters == outcome.peerCounters.sorted())
         #expect(Set(outcome.peerCounters).count == 10)
         #expect(outcome.audio.packetsReceived > 0)
+        guard case .silent(let silent) = outcome.devices else {
+            Issue.record("the engine played through \(outcome.devices), not the silent device")
+            return
+        }
+        #expect(silent.playedFrames > 0)
+        #expect(silent.loudestPlayed > 0)
+        #expect(silent.recordedFrames == 0)
         guard case .connected(_, let media) = outcome.phase else {
             Issue.record("expected a connected call, got \(outcome.phase)")
             return
@@ -238,4 +248,6 @@ private struct MediaOutcome: Sendable {
     let audio: InboundAudio
     /// The phase of Fabric's session.
     let phase: CallSessionPhase
+    /// The engine's audio devices and what the silent one played and recorded.
+    let devices: EngineAudioReading
 }

@@ -63,8 +63,8 @@ package final class QuickLookPresenter {
     /// Whether the windows reach the screen: off screen a window is made and kept, never ordered front.
     private let presentation: SurfacePresentation
 
-    /// A presenter with nothing shown, showing as `presentation` says.
-    package init(presentation: SurfacePresentation = .onScreen) {
+    /// A presenter with nothing shown, showing as `presentation` says (no default: its owner says where windows go).
+    package init(presentation: SurfacePresentation) {
         self.presentation = presentation
     }
 

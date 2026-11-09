@@ -4,8 +4,8 @@ package import FabricProtocol
 package import FabricStore
 
 /// Applies a room's state section inside its room savepoint (DC 6.4 step 5 (a) and (b), 6.6, 9.1): the own
-/// membership transition, then the state, then the coverage the delta proves, and the room list's hold of a room the
-/// user was removed or banned from (`HeldRooms`, DC 10.5).
+/// membership transition, then the state, then the coverage the delta proves, the room list's hold of a room the
+/// user was removed or banned from (`HeldRooms`, DC 10.5), and the refusal of a request to join (`KnockRefusals`).
 ///
 /// The rules it enforces are the ones the state model rests on:
 /// - only snapshots replace: with `state_after` the timeline's state events never touch the state map;
@@ -70,6 +70,7 @@ package struct RoomStateIngest: Sendable {
         if case .transition(let transition) = decision {
             let event = sections.ownMembershipEvent(of: account).flatMap { $0.membership == transition.to ? $0 : nil }
             try HeldRooms.follow(transition, event: event, account: account, room: delta.room, nid: nid, in: &txn)
+            try KnockRefusals.follow(transition, event: event, account: account, room: delta.room, nid: nid, in: &txn)
         }
         var memberList = MemberListEvidence.consistent
         var departures: [MemberChange] = []
@@ -148,6 +149,7 @@ package struct RoomStateIngest: Sendable {
                 try OwnMembershipWriter.resetCoverageForJoin(room: room, nid: nid, commit: commit, in: &txn)
             }
             try HeldRooms.follow(transition, event: nil, account: account, room: room, nid: nid, in: &txn)
+            try KnockRefusals.follow(transition, event: nil, account: account, room: room, nid: nid, in: &txn)
         }
         return decision
     }

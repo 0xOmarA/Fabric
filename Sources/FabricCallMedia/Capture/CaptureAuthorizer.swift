@@ -4,6 +4,8 @@ package import FabricVoIP
 ///
 /// Under `CaptureAccessPolicy.neverRequest` the plan is narrowed without asking the system anything: the
 /// microphone becomes receive-only audio, a camera or a screen becomes no video, synthetic video stays. Under
+/// `.syntheticMicrophone` it is narrowed the same way except that the microphone stays, without asking either: the
+/// engine's silent audio device records a tone instead of reading a microphone (`CallAudioDevices.silent`). Under
 /// `.requestWhenNeeded` the microphone or camera the plan names must exist (`noDevice`) and be authorised; a status
 /// that is not determined is requested once, and a denial throws `permissionDenied` for that device, so a
 /// microphone denial never reads as a camera or network problem (V8). The UI then offers to continue listen-only
@@ -26,11 +28,14 @@ package struct CaptureAuthorizer: Sendable {
         self.access = access
     }
 
-    /// The plan the engine may capture with: `plan` itself, or its narrowing under `neverRequest`.
+    /// The plan the engine may capture with: `plan` itself, or its narrowing under `neverRequest` or
+    /// `syntheticMicrophone`.
     package func resolve(_ plan: CapturePlan) async throws(CallMediaFailure) -> CapturePlan {
         switch policy {
         case .neverRequest:
             return CapturePlan(audio: .receiveOnly, video: Self.deviceFree(plan.video))
+        case .syntheticMicrophone:
+            return CapturePlan(audio: plan.audio, video: Self.deviceFree(plan.video))
         case .requestWhenNeeded:
             switch plan.audio {
             case .microphone: try await authorize(.microphone)

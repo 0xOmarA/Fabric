@@ -1,0 +1,14 @@
+# Allowlist of lint L41 (real devices in tests; docs/TESTING.md section 2 "Devices" and section 3). One entry per line,
+# `path[:function]  # tag: reason`. The tag is `witness:` for a name read only to prove the guard refuses it,
+# `stand-in:` for an adapter built over a recording stand-in, or `approved:` for a real device the product owner
+# approved as an exception, in opt-in code only, naming the decision (`product owner YYYY-MM-DD`). Every other test is
+# silent.
+Sources/FabricTestDriver/Capture/ScreenRecordingCheck.swift:requestListing  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): the driver asks macOS for Screen Recording only when the owner runs its one-time setup command, `open ... --args --request-screen-recording`; no script or test starts it
+Sources/FabricTestDriver/Capture/WindowCapture.swift:listWindows  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): GlassScreenCheck lists windows to find the probe shell's, only in `scripts/test.sh platform --opt-in`, and only with the grant
+Sources/FabricTestDriver/Capture/WindowCapture.swift:capturable  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): GlassScreenCheck captures the probe shell's window alone, a window of the scratch bundle app.fabric.mac.platformtest and never the screen or another application, only in `scripts/test.sh platform --opt-in`
+Tests/FabricAppRoleTests/Launch/AppLaunchOptionsTests.swift:suiteBundleUsesSilentDevicesAndTheShippingAppTheMacs  # witness: compares the production options' devices with what a bundle without the suite key reads; nothing plays
+Tests/FabricAppRoleTests/Window/AlertSoundsTests.swift:productionDevicesGiveGatedAlertSoundsInATestProcess  # witness: reads the production options' alert sounds to prove they stand refused in a test process; nothing plays
+Tests/FabricAppRoleTests/Window/AlertSoundsTests.swift:shippingAppsAlertSoundsReachNoOutputInATestProcess  # witness: builds the shipping app's alert sounds over a recording output to prove the gate refuses them in a test process
+Tests/FabricCallMediaTests/ScreenSharingActivityTests.swift:capturer  # stand-in: the screen capturer runs over a recording stream; no screen is captured
+Tests/FabricCallMediaTests/SilentDevicesTests.swift:engineForTheMacsDevicesRefusesEveryCallInATestProcess  # witness: points an engine at the Mac's devices to prove the gate refuses every call before anything opens
+Tests/FabricPlatformTests/Notifications/NotificationMappingTests.swift:presenterRefusesAProcessOutsideAnApplicationBundle  # witness: the real presenter refuses a test process before it reaches the notification center

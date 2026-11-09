@@ -179,7 +179,7 @@ struct KeywordTokenField: NSViewRepresentable {
         field.tokenizingCharacterSet = CharacterSet(charactersIn: ",")
         field.controlSize = .large
         field.delegate = context.coordinator
-        field.setAccessibilityLabel(NotificationCopy.keywords)
+        field.setVoiceOverLabel(NotificationCopy.keywords)
         return field
     }
 

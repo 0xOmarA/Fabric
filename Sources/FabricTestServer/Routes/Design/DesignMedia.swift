@@ -37,6 +37,16 @@ package final class DesignMedia: Sendable {
         self.serverName = serverName
     }
 
+    /// Puts a copy of what this store holds, reserved and serves as icons into `other`, a fork's store.
+    func copy(into other: DesignMedia) {
+        let held = held.withLock { $0 }
+        let reserved = reserved.withLock { $0 }
+        let icons = icons.withLock { $0 }
+        other.held.withLock { $0 = held }
+        other.reserved.withLock { $0 = reserved }
+        other.icons.withLock { $0 = icons }
+    }
+
     /// Holds `bytes` of `contentType` uploaded as `fileName`; the `mxc://` URI an event names it by. IDs count up from
     /// one, so a corpus build names the same media the same way every run.
     package func host(_ bytes: [UInt8], contentType: String, fileName: String) -> String {

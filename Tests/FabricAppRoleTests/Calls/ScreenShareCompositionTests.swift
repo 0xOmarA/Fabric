@@ -124,10 +124,10 @@ struct ScreenShareCompositionTests {
 
     /// The running app's media parts hand picked content to the WebRTC engine that captures it: registering through
     /// them makes the engine hold the content, and forgetting through them makes it let go. No factory is created and
-    /// nothing is captured.
+    /// nothing is captured; the engine is a test's, on silent devices.
     @Test func runningAppsPickedScreensAreTheEnginesContent() throws {
         // Arrange
-        let parts = WebRTCMedia(time: ManualTimeSource().timeSource).media()
+        let parts = WebRTCMedia(time: ManualTimeSource().timeSource, configuration: .automated).media()
         let engine = try #require(parts.engine as? WebRTCCallEngine)
 
         // Act

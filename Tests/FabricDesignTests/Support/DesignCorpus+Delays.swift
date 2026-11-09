@@ -157,8 +157,9 @@ extension DesignCorpus {
     /// timeline holds a gap before the earliest message the sync carried, with the first missed message absent. Fabric
     /// fills such a gap at once (the window's visible gap, the notification count's page), so the world holds the room's
     /// `/messages` while the limited sync lands and the gap is read; a store without the gap fails the corpus there.
-    /// Then the history is let through, and the fill brings the missed messages.
-    func enterTransportFailure() async throws -> CorpusStateEntry {
+    /// Then the history is let through, and the fill brings the missed messages. `atTheGap` runs while the gap is in the
+    /// store and its history held, with the room: row 17's gap row render shows it.
+    func enterTransportFailure(atTheGap: @escaping @MainActor (RoomId) async throws -> Void = { _ in }) async throws -> CorpusStateEntry {
         let world = scene.worlds.org
         let room = try room(.launchNotes)
         let devices = world.routes.loggedInDevices(of: try user(.noor))
@@ -178,12 +179,18 @@ extension DesignCorpus {
         try await scene.settleOnClock("Fabric's sync failing", within: .seconds(60)) {
             Self.failedSyncs(on: world, matching: syncs) >= failedBefore + 2
         }
+        /* Fabric counts its server unreachable after the failures (ES 1.3.7) and the runtime tells the freshness board
+           (G-FRESHNESS), so the list reads offline and its status line says so. */
+        let list = session.listModel
+        try await scene.settleOnClock("the list offline on the freshness board", within: .seconds(300)) { list.freshness == .offline }
+        scene.renderedFreshness = .offline
         guard let window = scene.window, let first = missed.first, let last = missed.last else {
             throw CorpusFailure.fabric("no main window or no message")
         }
         let readers = session.surface.readers
         let history = Self.clientPaths("rooms/", room.rawValue).map { RequestPattern(.get, $0 + "/messages") }
-        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([])) {
+        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([L10n.timelineGapOffline()])) {
+            self.scene.renderedFreshness = .live
             for match in history {
                 world.server.hold(match)
             }
@@ -198,6 +205,7 @@ extension DesignCorpus {
             guard try await CorpusPresence.gap(before: last, missing: first, in: room, readers: readers) else {
                 throw CorpusFailure.unmet("no gap before the limited sync's messages in Launch Notes, or the first missed message held")
             }
+            try await atTheGap(room)
             for match in history {
                 world.server.release(match)
             }

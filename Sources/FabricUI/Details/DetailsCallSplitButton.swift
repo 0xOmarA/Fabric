@@ -48,7 +48,7 @@ package final class DetailsCallSplitButton: NSView {
         chevron.imagePosition = .imageOnly
         chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
         chevron.toolTip = L10n.headerCallOptions()
-        chevron.setAccessibilityLabel(L10n.headerCallOptions())
+        chevron.setVoiceOverLabel(L10n.headerCallOptions())
         chevron.target = self
         chevron.action = #selector(chevronClicked(_:))
         addSubview(call)
@@ -73,14 +73,14 @@ package final class DetailsCallSplitButton: NSView {
         case .menu(let enablement):
             call.symbol = .phone
             call.label = L10n.detailsCall()
-            call.setAccessibilityLabel(L10n.detailsCall())
+            call.setVoiceOverLabel(L10n.detailsCall())
             call.isEnabled = enablement == .enabled
             chevron.isHidden = false
             chevron.isEnabled = enablement == .enabled
         case .hidden:
             call.symbol = .phone
             call.label = L10n.detailsCall()
-            call.setAccessibilityLabel(L10n.detailsCall())
+            call.setVoiceOverLabel(L10n.detailsCall())
             call.isEnabled = false
             chevron.isHidden = false
             chevron.isEnabled = false
@@ -88,7 +88,7 @@ package final class DetailsCallSplitButton: NSView {
             call.symbol = .phoneFill
             let title = join.purpose == .answer ? L10n.headerJoinCall() : L10n.headerShowCall()
             call.label = title
-            call.setAccessibilityLabel(title)
+            call.setVoiceOverLabel(title)
             call.isEnabled = join.enablement == .enabled
             chevron.isHidden = true
         }

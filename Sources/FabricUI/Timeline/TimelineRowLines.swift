@@ -449,7 +449,9 @@ nonisolated package enum TimelineRowLines {
     /// The line under a message that was not sent, Slack's failed-message look with Fabric's facts (DESIGN 3.12.1, owner
     /// 2026-11-08), in its slot at the row's bottom: the red glyph centred in the avatar column, the words in `failure`
     /// ("Not delivered · Limit reached"), then 8 pt after them the inline fix in `accent` where the row offers one and
-    /// Delete, a quiet dot between the two.
+    /// Delete, a quiet dot between the two. The controls keep their width and the words give way: in a narrow column (the
+    /// thread card) long words ("Not sent · Ava Chen and Ben Ortiz have new devices") end in an ellipsis so Delete still
+    /// ends inside the text column; the full words stay in the fix menu and the line's VoiceOver label.
     private static func failureLine(_ text: String, fixes: SendingFixes?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let height = TimelineRowMetrics.failureHeight
         let top = rowHeight - TimelineRowMetrics.runBottom - height
@@ -457,23 +459,33 @@ nonisolated package enum TimelineRowLines {
         let glyph = NSRect(x: TimelineRowMetrics.leadingInset, y: top + (height - 18) / 2, width: TimelineRowMetrics.avatarSide, height: 18)
         drawing.marks.append(RowMark(frame: glyph, shape: .symbol(.exclamationmarkCircleFill, size: 16, weight: .regular, colour: .destructive)))
         let font = RowLineStyle.failure.font
-        let wordsWidth = min(ceil(measure(text, font: font)) + 1, textWidth)
+        let dot = "·"
+        let dotFont = RowLineStyle.secondary.font
+        let dotWidth = ceil(measure(dot, font: dotFont)) + 1
+        let fixTitle = fixes?.inline?.title
+        let deletes = fixes?.actions.contains(.deleteUnsent) == true
+        func controlWidth(_ title: String) -> CGFloat {
+            ceil(measure(title, font: font)) + 2
+        }
+        var controls = fixTitle.map(controlWidth) ?? 0
+        if deletes {
+            controls += (fixTitle == nil ? 0 : 5 + dotWidth + 5) + controlWidth(L10n.timelineFixDelete())
+        }
+        let room = controls > 0 ? textWidth - 8 - controls : textWidth
+        let wordsWidth = min(ceil(measure(text, font: font)) + 1, max(room, 0))
         drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top - 1, width: wordsWidth, height: height + 2), style: .failure))
         var trailing = leading + wordsWidth + 8
         func inline(_ action: TimelineRowAction, title: String) -> InlineFix {
-            let frame = NSRect(x: trailing, y: top - 2.5, width: ceil(measure(title, font: font)) + 2, height: height + 2)
+            let frame = NSRect(x: trailing, y: top - 2.5, width: controlWidth(title), height: height + 2)
             trailing = frame.maxX
             return InlineFix(action: action, title: title, frame: frame)
         }
         let fix = fixes?.inline.map { inline($0, title: $0.title) }
         var delete: InlineFix?
-        if fixes?.actions.contains(.deleteUnsent) == true {
+        if deletes {
             if fix != nil {
-                let dot = "·"
-                let dotFont = RowLineStyle.secondary.font
-                let width = ceil(measure(dot, font: dotFont)) + 1
-                drawing.lines.append(RowLine(text: dot, frame: NSRect(x: trailing + 5, y: top, width: width, height: height), style: .secondary))
-                trailing += 5 + width + 5
+                drawing.lines.append(RowLine(text: dot, frame: NSRect(x: trailing + 5, y: top, width: dotWidth, height: height), style: .secondary))
+                trailing += 5 + dotWidth + 5
             }
             delete = inline(.deleteUnsent, title: L10n.timelineFixDelete())
         }
@@ -685,8 +697,9 @@ nonisolated package enum TimelineRowLines {
 
     /// A direct conversation's intro as Slack draws it (`owner/02`, measured at its 1x scale, where its 15 pt body and
     /// subtitle match Lato 15 to the pixel; `messages/052`): the person's 100 pt avatar; 12 pt after it the person's name
-    /// in 18 pt Bold `bodyText` over their user ID in the body's 15 pt and colour, 23.5 pt between the baselines, the two
-    /// lines' block centred on the avatar (the name alone centred while the person is unknown); 14 pt under the avatar
+    /// in 18 pt Bold `bodyText` over their name in the room in the body's 15 pt and colour, where Slack puts the display
+    /// name ("The colleague" under "The colleague"), 23.5 pt between the baselines, the two lines' block centred on the
+    /// avatar (the title alone centred while the person or their name is unknown); 14 pt under the avatar
     /// the sentence on a 22 pt line, "@name" as a mention pill, in `introSentenceText`; the encryption line; then, 17 pt
     /// under the text, the 36 pt View Profile button: a 1 pt `controlEdge` outline with 8 pt corners around 15 pt Bold
     /// `nameText`, 13 pt either side. The person's presence follows the name as Slack's does (`owner/02`'s "The
@@ -703,7 +716,8 @@ nonisolated package enum TimelineRowLines {
         let titleX = leading + side + 12
         let titleFont = RowLineStyle.introPersonTitle.font
         let subtitleGap: CGFloat = 23.5
-        let block = intro.person == nil ? titleFont.ascender - titleFont.descender : titleFont.ascender + subtitleGap - bodyFont.descender
+        let subtitle = intro.person == nil ? nil : intro.personName
+        let block = subtitle == nil ? titleFont.ascender - titleFont.descender : titleFont.ascender + subtitleGap - bodyFont.descender
         let titleBaseline = avatarTop + (side - block) / 2 + titleFont.ascender
         let titleRoom = max(width - side - 12, 0)
         let presenceRoom = presence == nil ? 0 : introPresenceGap + introPresenceSide
@@ -724,10 +738,10 @@ nonisolated package enum TimelineRowLines {
                 }
             drawing.marks.append(RowMark(frame: dot, shape: shape))
         }
-        if let person = intro.person {
+        if let subtitle {
             drawing.lines.append(
                 RowLine(
-                    text: person.rawValue,
+                    text: subtitle.revealForDisplay(),
                     frame: NSRect(
                         x: titleX, y: top(of: bodyFont, onBaseline: titleBaseline + subtitleGap), width: max(width - side - 12, 0),
                         height: ceil(bodyFont.ascender - bodyFont.descender) + 1),

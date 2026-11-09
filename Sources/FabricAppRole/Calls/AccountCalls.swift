@@ -768,8 +768,9 @@ package protocol CallMediaMaking: AnyObject {
     func media() -> CallMediaParts
 }
 
-/// The running app's engine: WebRTC with capture access requested when a call first needs it; its factory is created
-/// when the first call is prepared, never at launch (C83).
+/// The running app's engine: WebRTC over `configuration`, the Mac's devices with capture access requested when a call
+/// first needs it in the shipping app (`CallMediaConfiguration.app`), silent ones in a suite bundle; its factory is
+/// created when the first call is prepared, never at launch (C83).
 package final class WebRTCMedia: CallMediaMaking {
     /// The engine, once made.
     private var made: WebRTCCallEngine?
@@ -777,15 +778,18 @@ package final class WebRTCMedia: CallMediaMaking {
     private var picker: SystemScreenPicker?
     /// The clocks the engine's statistics samples and synthetic frames tick on.
     private let time: TimeSource
+    /// The devices and capture policy of the engine.
+    private let configuration: CallMediaConfiguration
 
-    /// No engine yet; it will tick on `time`.
-    package init(time: TimeSource) {
+    /// No engine yet; it will run under `configuration` and tick on `time`.
+    package init(time: TimeSource, configuration: CallMediaConfiguration) {
         self.time = time
+        self.configuration = configuration
     }
 
     /// The engine and its pictures.
     package func media() -> CallMediaParts {
-        let engine = made ?? WebRTCCallEngine(configuration: .app, time: time)
+        let engine = made ?? WebRTCCallEngine(configuration: configuration, time: time)
         made = engine
         let picker = picker ?? SystemScreenPicker(engine: engine)
         self.picker = picker

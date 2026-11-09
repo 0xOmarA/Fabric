@@ -92,7 +92,7 @@ package final class PersonChipView: FormSurfaceView {
         let name = FormKit.label(token.title, font: FormKit.inputFont, ink: ink)
         removeButton.isBordered = false
         removeButton.contentTintColor = FabricColor.color(ink)
-        removeButton.setAccessibilityLabel(FormsCopy.removeChip)
+        removeButton.setVoiceOverLabel(FormsCopy.removeChip)
         removeButton.toolTip = FormsCopy.removeChip
         var views: [NSView] = []
         if let user = token.user {
@@ -191,7 +191,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         input.cell?.isScrollable = true
         input.cell?.usesSingleLineMode = true
         input.delegate = self
-        input.setAccessibilityLabel(placeholder)
+        input.setVoiceOverLabel(placeholder)
         addSubview(input)
         applyPlaceholder()
     }

@@ -9,6 +9,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import FabricUI
 import Foundation
 import ImageIO
@@ -47,9 +48,8 @@ struct SlackReplicaRenders {
         let capture = ReplicaCapture.ownerDirectMessages
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "Zoe Maxwell")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("Zoe Maxwell")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "Zoe Maxwell")
             try await world.at(CorpusTime.monday(hour: 9, minute: 30))
             let arcadio = try await world.person("arcadio", "Arcadio Buendia")
             let matt = try await world.person("matt", "Matt Brewer")
@@ -99,9 +99,8 @@ struct SlackReplicaRenders {
         let capture = ReplicaCapture.ownerComposer
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "The admin")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("The admin")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "The admin")
             try await world.at(CorpusTime.monday(hour: 10, minute: 59))
             let colleague = try await world.person("colleague8", "The colleague")
             world.present([(colleague, "unavailable")])
@@ -131,9 +130,8 @@ struct SlackReplicaRenders {
         let capture = ReplicaCapture.galleryChannelThread
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "Research")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("Research")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "Research")
             try await world.at(CorpusTime.monday(hour: 20, minute: 10))
             _ = try await world.ownRoom("all-screenrove-research")
             _ = try await world.ownRoom("new-channel")
@@ -219,6 +217,19 @@ final class ReplicaWorld {
         self.ownName = ownName
     }
 
+    /// The world of a scene cloned from the replica template of `ownName` (`DesignTemplateRecipe.replica`): signed in,
+    /// acting through `corpus`, the clone's corpus.
+    init(cloned corpus: DesignCorpus, ownName: String) {
+        scene = corpus.scene
+        self.ownName = ownName
+        self.corpus = corpus
+    }
+
+    /// The corpus's state once signed in, for the replica template.
+    func corpusSnapshot() throws -> CorpusSnapshot {
+        try signedIn().snapshot()
+    }
+
     /// Fabric's user.
     var own: UserId {
         get throws { try UserId(DesignScene.noor.userID) }
@@ -242,10 +253,18 @@ final class ReplicaWorld {
         return corpus
     }
 
-    /// Moves the clock to `instant`.
+    /// Moves the clock to `instant`. A clone's launch settles its app for a few tenths of a second past where its
+    /// template's sign-in left the clock, so an instant the clock passed by less than `launchSlack` is taken as reached.
     func at(_ instant: Duration) async throws {
+        let now = scene.time.continuous.now.offset
+        if instant < now, now - instant < Self.launchSlack {
+            return
+        }
         try await signedIn().at(instant)
     }
+
+    /// The most a clone's launch moves the clock past its template's.
+    static let launchSlack = Duration.seconds(1)
 
     /// Every `/sync` of the world from now on reports each person's presence (`online`, `unavailable`), as Slack's
     /// capture shows them: the header's avatar and the list's rows draw the mark Fabric gives that presence.

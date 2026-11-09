@@ -33,10 +33,9 @@ struct DetailsRenders {
         let folder = try DesignRenders.folder(named: "details")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            let manifest = try await corpus.seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let window = try #require(scene.composition.window)
             let room = try #require(manifest.rooms[.designReview])
             await scene.show(room, in: session)

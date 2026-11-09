@@ -964,6 +964,9 @@
 /* Accessibility label of the rail, the column of tiles on the window's leading edge. */
 "railNavigation" = "Navigation";
 
+/* Accessibility label of the tab group that holds the rail's Home, DMs and Mentions tabs (DESIGN.md 3.32.2). */
+"a11yRailViews" = "Views";
+
 /* Accessibility label and tooltip of the rail's + circle, which opens the create menu. */
 "railCreate" = "Create";
 
@@ -981,6 +984,9 @@
 
 /* Accessibility label of the conversation header. */
 "headerLabel" = "Conversation header";
+
+/* Accessibility label of the tab group that holds the conversation header's Messages, Threads, Pins and Files tabs (DESIGN.md 3.32.2). */
+"a11yHeaderTabs" = "Conversation Views";
 
 /* Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot). */
 "sideCardThreads" = "Threads";
@@ -2175,6 +2181,15 @@
 /* The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65). */
 "actionsMenuUndoSend" = "Undo Send…";
 
+/* The message menu's item that sends a copy of the message to a conversation the user chooses (DESIGN.md 3.8.5, C65). */
+"actionsMenuForward" = "Forward…";
+
+/* The message menu's item that adds the message to the conversation's pinned messages (DESIGN.md 3.8.5, C65). */
+"actionsMenuPin" = "Pin to Conversation";
+
+/* The message menu's item that takes the message off the conversation's pinned messages (DESIGN.md 3.8.5, C65). */
+"actionsMenuUnpin" = "Unpin from Conversation";
+
 /* The More actions menu's last row on any message: how many people other than the account have read up to or past it; it opens the list of who (owner 2026-11-08). */
 /* @args count:int */
 "actionsMenuSeenBy" = "Seen by %1$d";
@@ -2546,6 +2561,9 @@
 /* Accessibility label of the results card's scope control. */
 "searchScopeLabel" = "Search scope";
 
+/* Accessibility label of the tab group that holds the search results' All, Messages, Conversations and Files tabs. */
+"a11ySearchTabs" = "Result Types";
+
 /* Body of a search result that is a conversation's name change. */
 /* @args sender:user, name:user */
 "searchRoomNamed" = "%1$@ named the conversation “%2$@”";
@@ -2630,6 +2648,9 @@
 
 /* VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2). */
 "detailsSheetLabel" = "Conversation Details";
+
+/* Accessibility label of the tab group that holds the details sheet's tabs (About, Members, Settings). */
+"a11yDetailsTabs" = "Details Sections";
 
 /* VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2). */
 "detailsSpaceSheetLabel" = "Space Details";

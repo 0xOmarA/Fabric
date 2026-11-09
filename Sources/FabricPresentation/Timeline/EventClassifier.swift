@@ -256,9 +256,11 @@ nonisolated struct EventClassifier {
         }
         let document = RichContent.document(for: shown)
         let caption = MessageCaption(document: document, mentions: Self.mentions(of: shown, document: document))
+        // The row draws the file name over the media, never the caption, so no pill of the caption shows: its mentions
+        // are read from no drawn text, and a highlighted picture whose caption names the user or `@room` keeps the badge.
         return MediaItem(
             header: header, kind: kind, media: media, body: UserText(shown.body), caption: caption, reply: reply,
-            mentionsOfYou: mentionsOfYou(event, document: document, marks: .nothing))
+            mentionsOfYou: mentionsOfYou(event, document: nil))
     }
 
     /// How the message mentions the account's user (A123): the pills of `document` that name the user, on a message
@@ -335,6 +337,7 @@ nonisolated struct EventClassifier {
             reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
         header.senderAvatar = event.senderAvatar
+        header.pinned = event.pinned
         if case .root = thread, let repliers = event.repliers {
             let moment = LastReplyText.moment(of: repliers.latest, formatter: formatter)
             header.replies = RepliesSummary(

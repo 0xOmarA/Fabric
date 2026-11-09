@@ -92,7 +92,7 @@ struct HostOptions: Sendable {
             clock: try HostClockChoice(
                 clock: values.take("clock"), epoch: values.take("clock-epoch"), slept: values.take("machine-slept")),
             signals: try values.take("signals").map(SignalChannelChoice.init(parsing:)) ?? .platform,
-            homeserver: try values.take("homeserver").map(HomeserverChoice.init(parsing:)) ?? .perAccount,
+            homeserver: try HomeserverChoice.parsing(homeserver: values.take("homeserver"), servers: values.take("homeserver-of")),
             deliveredList: try values.take("delivered-list").map(Self.deliveredList(parsing:)) ?? .shared,
             bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system,
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
@@ -274,6 +274,9 @@ enum HomeserverChoice: Sendable, Equatable {
     case perAccount
     /// To this URL for every account (a fault proxy in front of the server).
     case fixed(HomeserverURL)
+    /// To the URL named for the server of each account's user ID, and to the first URL for an account of any other
+    /// server or not registered yet (a fault proxy in front of each of several servers, agent access 7.8).
+    case byServer(HomeserverURL, [String: HomeserverURL])
 
     /// The choice of a URL.
     init(parsing text: String) throws(HostOptionError) {
@@ -282,6 +285,26 @@ enum HomeserverChoice: Sendable, Equatable {
         } catch {
             throw .malformed("--homeserver", text)
         }
+    }
+
+    /// The choice of `--homeserver` and `--homeserver-of` (`name=URL`, comma-separated), which needs `--homeserver`.
+    static func parsing(homeserver: String?, servers: String?) throws(HostOptionError) -> HomeserverChoice {
+        guard let servers else {
+            return try homeserver.map(HomeserverChoice.init(parsing:)) ?? .perAccount
+        }
+        guard let homeserver, case .fixed(let fallback) = try HomeserverChoice(parsing: homeserver) else {
+            throw .missing("--homeserver")
+        }
+        var urls: [String: HomeserverURL] = [:]
+        for pair in servers.split(separator: ",", omittingEmptySubsequences: false) {
+            guard let equals = pair.firstIndex(of: "="), equals != pair.startIndex,
+                let url = try? HomeserverURL(validating: String(pair[pair.index(after: equals)...])),
+                urls.updateValue(url, forKey: String(pair[..<equals])) == nil
+            else {
+                throw .malformed("--homeserver-of", servers)
+            }
+        }
+        return .byServer(fallback, urls)
     }
 }
 
@@ -423,7 +446,7 @@ enum HostAccessCatalog: Sendable, Equatable {
 }
 
 /// The loopback port a host's access listener binds (agent access 3.10, 17.3).
-enum HostAccessPort: Sendable, Equatable {
+package enum HostAccessPort: Sendable, Equatable {
     /// This port, which the caller reserved.
     case fixed(UInt16)
     /// A free port the system picks at bind time, reported in `accessListening`.

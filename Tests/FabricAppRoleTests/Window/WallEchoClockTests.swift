@@ -103,7 +103,7 @@ struct EchoClockCompositionTests {
         let time = ManualTimeSource().timeSource
 
         // Act
-        let parts = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time)
+        let parts = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent)
 
         // Assert
         #expect(parts.echoClock is WallEchoClock)

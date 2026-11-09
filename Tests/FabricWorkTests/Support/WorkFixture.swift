@@ -51,9 +51,9 @@ struct WorkFixture {
         return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: feed)
     }
 
-    /// A reader pool on the store.
-    func readers() throws -> ReaderPool {
-        try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
+    /// A reader pool of `count` connections on the store (a host's two unless a test needs more).
+    func readers(_ count: Int = 2) throws -> ReaderPool {
+        try ReaderPool(store: store, connections: ReaderCount(count), profile: .host, sealing: keys)
     }
 
     /// The account's inbox.
@@ -61,10 +61,19 @@ struct WorkFixture {
         try await InboxWriter.open(store.paths, profile: ConnectionProfile(role), sealing: keys, modules: .inbox)
     }
 
-    /// One owner process's pieces: writer, readers and feed.
-    func owner(role: ProcessRole = .app) async throws -> Owner {
+    /// One owner process's pieces: writer, a pool of `readers` readers and feed.
+    func owner(role: ProcessRole = .app, readers count: Int = 2) async throws -> Owner {
         let feed = ChangeFeed()
-        return Owner(writer: try await writer(role: role, feed: feed), readers: try readers(), feed: feed)
+        return Owner(writer: try await writer(role: role, feed: feed), readers: try readers(count), feed: feed)
+    }
+
+    /// One app owner's pieces whose two readers unseal with `readerKeys` and whose writer unseals with the fixture's
+    /// key: a test that makes the key unavailable to the engine's snapshots (`SwitchableKeys`) gives every read of a
+    /// sealed payload storage trouble while the engine's writes go on.
+    func owner(readerKeys: any SealingKeyProvider) async throws -> Owner {
+        let feed = ChangeFeed()
+        let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: readerKeys)
+        return Owner(writer: try await writer(feed: feed), readers: readers, feed: feed)
     }
 
     /// Moves the store to `initialized` as the app's first sync would, so the agent may own it (backbone 2.6:
@@ -262,5 +271,33 @@ final class FixedKeys: SealingKeyProvider {
     /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
+    }
+}
+
+/// The fixture's key, which a test can make unavailable as a locked keychain makes it: while it is locked, every unseal
+/// through it fails with `sealingKeyUnavailable`, storage trouble the engine retries after a local backoff (backbone
+/// 5.2).
+final class SwitchableKeys: SealingKeyProvider {
+    /// The key while unlocked.
+    private let keys = FixedKeys()
+    /// Whether the key is unavailable now.
+    private let locked = Mutex(false)
+
+    /// An unlocked key.
+    init() {}
+
+    /// Makes the key unavailable.
+    func lock() {
+        locked.withLock { $0 = true }
+    }
+
+    /// Makes the key available again.
+    func unlock() {
+        locked.withLock { $0 = false }
+    }
+
+    /// The fixture's key, or `locked` while locked.
+    func currentSealingKey() -> SealingKeyRead {
+        locked.withLock { $0 } ? .unavailable(.locked) : keys.currentSealingKey()
     }
 }
