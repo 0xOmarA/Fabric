@@ -145,8 +145,8 @@ struct FixtureCommandToolTests {
         }
     }
 
-    /// A finished run's outcome is read the same from a second connection of the client, after the agent process was
-    /// replaced, and after it was replaced again with `agent.sqlite` removed: `get_operation` rebuilds it from the
+    /// A finished run's outcome is read the same from a second connection of the client, after the app closed and the
+    /// agent process was replaced, and after it was replaced again with `agent.sqlite` removed: `get_operation` rebuilds it from the
     /// account's committed data each time.
     @Test func outcomeIsRebuiltAfterRestartFromASecondConnectionAndWithTheAgentStoreRecreated() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
@@ -163,6 +163,7 @@ struct FixtureCommandToolTests {
             await second.stop()
             try await client.disconnect()
             await client.stop()
+            try await kit.quitApp()
             try await kit.restartAgentAlone()
             let restarted = try await kit.connect(as: kit.lastApprovedIdentity)
             let afterRestart = try await started.read(through: restarted)

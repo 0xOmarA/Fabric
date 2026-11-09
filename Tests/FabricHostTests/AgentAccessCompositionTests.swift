@@ -316,7 +316,8 @@ struct AgentAccessCompositionTests {
     /// (`AgentStoreQuotas` over the process's clock book), read back from `access_quota` in `agent.sqlite`: with
     /// Alice's server a day ahead of the process's clocks (its long poll answered at its timeout carries the new
     /// `Date`), the charge lands on the server's day and none on the day before; Bob's account, whose server has not
-    /// answered yet, refuses the charge with a one-second retry.
+    /// answered yet, makes the agent ask his server for its `Date` once (`GET /versions`, CR-W12-114), and while that
+    /// request fails the charge is refused with a one-second retry.
     @Test func dailyQuotaIsChargedOnTheAccountsHomeserverDay() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "composition-quota")
@@ -335,8 +336,10 @@ struct AgentAccessCompositionTests {
 
         // Act
         let charged = await connection.call(6, "test_quota_probe", #"{"account":"@alice:fabric.test","wait_seconds":0}"#)
+        world.host.server.enqueue(.fault(.connectionLost), for: Self.versions)
         let refused = await connection.call(7, "test_quota_probe", #"{"account":"@bob:fabric.test","wait_seconds":0}"#)
         try await world.settle()
+        let asked = world.host.server.exchanges(matching: Self.versions).count
         let client = approved.key
         let onServerDay = try await world.host.environment.agentStore.accessQuotaUse(client: client, account: world.account, quota: .sends, at: serverNow)
         let dayBefore = try await world.host.environment.agentStore.accessQuotaUse(
@@ -351,7 +354,11 @@ struct AgentAccessCompositionTests {
         #expect(dayBefore == 0)
         #expect(String(decoding: refused.encoded(), as: UTF8.self).contains("rate_limited"))
         #expect(refused[member: "result"][member: "_meta"][member: "app.fabric/error"][member: "retry_after_seconds"] == 1)
+        #expect(asked == 1)
     }
+
+    /// The client-server API's `GET /versions`, which a process asks for a homeserver's `Date` while it has none.
+    static let versions = RequestPattern(.get, "/_matrix/client/versions")
 
     /// The fixture host's list methods page at the size its catalog names (agent access 7.1, CR-W12-112), through the
     /// host's own composition: an agent `HostMember` started with `--agent-access fixtures` serves over the listener its

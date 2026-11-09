@@ -105,7 +105,7 @@ package enum AgentAccess {
         let time = parts.clock
         let sources = ProcessAccountSources(access: access, migrations: .empty)
         let keys = ProcessAccessKeys(access: access)
-        let clocks = access.serverClocks
+        let clocks = ProcessServerClocks(access: access)
         let grants = AgentAccessGrants(
             registry: parts.accessRegistry, anchor: parts.grantAnchor, sealing: keys, rooms: ProcessGrantRoomVisibility(access: access))
         let work = AccessWork()
@@ -149,7 +149,7 @@ package enum AgentAccess {
         let approvals = ApprovalEventRecorder(
             store: parts.agentStore,
             serverTime: { account in
-                guard case .known(let now) = clocks.now(on: account) else {
+                guard case .known(let now) = await clocks.now(on: account) else {
                     return nil
                 }
                 return now

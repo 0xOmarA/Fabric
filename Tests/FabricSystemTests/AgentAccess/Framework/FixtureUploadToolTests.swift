@@ -12,7 +12,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct FixtureUploadToolTests {
     /// A one-pixel PNG staged without `send_to` succeeds with the stage kind's facts (a SHA-256 of 43 characters, a size,
-    /// one pixel wide and high, no thumbnail since it would not be smaller), read the same after the agent restarted.
+    /// one pixel wide and high, no thumbnail since it would not be smaller), read the same after the app closed and the
+    /// agent restarted.
     @Test func base64FileStagedWithoutSendToAnswersTheStageKindsSuccessAlsoAfterAnAgentRestart() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -25,6 +26,7 @@ struct FixtureUploadToolTests {
             let staged = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
             try await client.disconnect()
             await client.stop()
+            try await kit.quitApp()
             try await kit.restartAgentAlone()
             let again = try await kit.connect(as: kit.lastApprovedIdentity)
             let rebuilt = try await again.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")

@@ -54,19 +54,14 @@ final class MCPScenario: Sendable {
     /// alice signed in and the rest of the standard world built at the server, and under `.app` an app host running
     /// that owns alice's account; the rig is settled before `body` runs.
     ///
-    /// The world is built at the server before the owning host's first sync reads it: under `.app` the app host
-    /// launches after it, and under `.agent` the agent host that signed alice in quits and another starts, so no room of
-    /// the world is still on its way to the owner when `body` runs (a settle cannot see news tuwunel has not answered a
-    /// long poll with yet).
-    ///
-    /// By default alice signs in through the agent host first, so the agent has read the homeserver's clock (a `Date`)
-    /// while it owned the account: an agent process that never owned an account has no estimate of that server's
-    /// clock, and agent access then refuses every command's daily quota as `rate_limited` (12.1, reported by W12.7f).
-    /// `.throughApp` signs alice in through the app host before the agent starts, so the agent never owns her account,
-    /// for the tests of what the agent does for accounts it does not own; the owner is then the app.
+    /// Alice signs in through a host of the owner's role, which quits once the world is built at the server, and the
+    /// owner then starts afresh, so its first sync reads the whole world and no room of it is still on its way to the
+    /// owner when `body` runs (a settle cannot see news tuwunel has not answered a long poll with yet). Under `.app` the
+    /// agent host starts only after the app owns the account, so it never owns her account, as in production while the
+    /// app runs: it reads her homeserver's clock itself (CR-W12-114).
     static func with<Result: Sendable>(
-        owner: MCPOwner = .app, catalog: ServedCatalog = .production, signIn: AliceSignIn = .throughAgent, test: String = #function,
-        file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+        owner: MCPOwner = .app, catalog: ServedCatalog = .production, test: String = #function, file: String = #fileID,
+        isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
         try await ProcessRig.with(test: test, file: file) { rig in
             let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
@@ -74,30 +69,26 @@ final class MCPScenario: Sendable {
             let agent: ProcessRigHost
             let world: StandardWorld
             let running: ProcessRigHost?
-            switch (signIn, owner) {
-            case (.throughAgent, .app):
-                agent = try await rig.launch(.agent, arguments: catalog.arguments)
-                world = try await StandardWorld.build(on: rig, through: agent)
+            switch owner {
+            case .app:
+                let signingIn = try await rig.launch(.app)
+                world = try await StandardWorld.build(on: rig, through: signingIn)
                 try await rig.settle()
+                try await signingIn.quit()
                 running = try await rig.launch(.app, arguments: catalog.registrations)
-            case (.throughAgent, .agent):
+                try await rig.settle()
+                agent = try await rig.launch(.agent, arguments: catalog.arguments)
+            case .agent:
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
                 world = try await StandardWorld.build(on: rig, through: signingIn)
                 try await rig.settle()
                 try await signingIn.quit()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 running = nil
-            case (.throughApp, _):
-                let app = try await rig.launch(.app, arguments: catalog.registrations)
-                world = try await StandardWorld.build(on: rig, through: app)
-                try await rig.settle()
-                agent = try await rig.launch(.agent, arguments: catalog.arguments)
-                running = app
             }
             let port = try await AccessServerStart.of(agent).port
             try await rig.settle()
-            let ownedBy: MCPOwner = running == nil ? .agent : .app
-            return try await body(MCPScenario(rig: rig, owner: ownedBy, catalog: catalog, world: world, agent: agent, port: port, app: running))
+            return try await body(MCPScenario(rig: rig, owner: owner, catalog: catalog, world: world, agent: agent, port: port, app: running))
         }
     }
 
@@ -200,20 +191,15 @@ final class MCPScenario: Sendable {
         serving.withLock { $0.host }
     }
 
-    /// Quits the app host (when it runs) and then the agent host, and launches another agent host on the same root,
-    /// which serves on a new port, owns alice's account and remembers nothing the first held in memory; settles once it
-    /// listens. Clients connected before are cut off; connect again. The app quits first because an agent host that
-    /// only observes an account another process owns does not exit on `quit` (reported by W12.7f); a quit, not a kill,
-    /// since crash safety is checked by in-process fault injection (docs/TESTING.md rule 5).
+    /// Quits the agent host and launches another on the same root, which serves on a new port and remembers nothing the
+    /// first held in memory; settles once it listens. The app host, while it runs, goes on owning alice's account, and
+    /// the new agent host observes it as the first did (an observing agent host exits on `quit`, CR-W12-114); with no
+    /// app the new agent host owns it. Clients connected before are cut off; connect again. A quit, not a kill, since
+    /// crash safety is checked by in-process fault injection (docs/TESTING.md rule 5).
     ///
-    /// With `recreatingAgentStore`, `agent.sqlite` and its journal files are removed while no host runs, so the new
-    /// agent starts with an empty status store, as a damaged one is recreated (agent access 11).
+    /// With `recreatingAgentStore`, `agent.sqlite` and its journal files are removed while no agent host runs, so the
+    /// new agent starts with an empty status store, as a damaged one is recreated (agent access 11).
     func restartAgentAlone(recreatingAgentStore: Bool = false) async throws {
-        if let running = app.withLock({ $0 }) {
-            try await running.quit()
-            app.withLock { $0 = nil }
-            try await rig.settle()
-        }
         try await agent.quit()
         if recreatingAgentStore {
             let store = FabricPaths(root: rig.root).agentStore
@@ -238,17 +224,6 @@ final class MCPScenario: Sendable {
         try await withApp { app in
             _ = try await app.command("answerParkedIntent", ["account": .string(account), "operation": .string(operation), "answer": "retry"])
         }
-        try await rig.settle()
-    }
-
-    /// Quits the running app host and leaves the agent host serving, which then owns alice's account while agent work
-    /// demands it (agent access 2.4); settles once the app is gone. Under `.agent` nothing runs to quit.
-    func quitApp() async throws {
-        guard let running = app.withLock({ $0 }) else {
-            return
-        }
-        try await running.quit()
-        app.withLock { $0 = nil }
         try await rig.settle()
     }
 
@@ -376,6 +351,17 @@ final class MCPScenario: Sendable {
         }
     }
 
+    /// Quits the running app host, so the agent host owns alice's account from then on as it does once the app is
+    /// closed; settles. Only under `.app`.
+    func quitApp() async throws {
+        guard let running = app.withLock({ $0 }) else {
+            throw MCPScenarioFailure.noRunningApp
+        }
+        try await running.quit()
+        app.withLock { $0 = nil }
+        try await rig.settle()
+    }
+
     /// Records the answer to `step` through the running app host and returns before anything acts on it, so a test can
     /// stop the app (`rig.stop`) before the agent's submission is imported. Only under `.app`.
     func recordStepAnswer(_ step: String, allow: Bool) async throws -> ProcessRigHost {
@@ -442,16 +428,8 @@ private struct AgentServing: Sendable {
 enum MCPOwner: Sendable, CaseIterable {
     /// The app runs and owns it.
     case app
-    /// The app signed in and quit; the agent owns it.
+    /// No app runs: an agent host signed alice in and quit, and the serving agent host owns her account.
     case agent
-}
-
-/// Which host alice signs in through when a scenario starts.
-enum AliceSignIn: Sendable {
-    /// The agent host, which then owns the account until an app host takes it over.
-    case throughAgent
-    /// The app host, before the agent starts, so the agent never owns the account.
-    case throughApp
 }
 
 /// The scope a client is approved at (agent access 4.2), as `approveAgentClient` names it.
