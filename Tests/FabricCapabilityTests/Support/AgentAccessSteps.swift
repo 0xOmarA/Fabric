@@ -61,19 +61,6 @@ extension AgentAppsState {
 }
 
 extension CapabilityServer {
-    /// `user`'s membership in `room` as `reader` reads the room's state at tuwunel, `nil` with no member event.
-    func membership(of user: UserId, in room: RoomId, as reader: TestAccount) async throws -> String? {
-        let segment = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? text }
-        let path = "/_matrix/client/v3/rooms/\(segment(room.rawValue))/state/m.room.member/\(segment(user.rawValue))"
-        let response = try await tenant.request(RawAdminRequest(method: .get, path: path), as: reader)
-        guard response.status != 404 else {
-            return nil
-        }
-        return try response.requiring(status: 200..<300, path: path).document().root.decode(String.self, at: "membership")
-    }
-}
-
-extension CapabilityServer {
     /// The `formatted_body` of `event` in `room` as `reader` reads the event at tuwunel, `nil` when it has none.
     func formattedBody(of event: EventId, in room: RoomId, as reader: TestAccount) async throws -> String? {
         let segment = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? text }

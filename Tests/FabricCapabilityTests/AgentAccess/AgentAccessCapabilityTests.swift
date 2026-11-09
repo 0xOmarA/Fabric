@@ -244,7 +244,7 @@ struct AgentAccessCapabilityTests {
             try await app.settle("the invitation in Alice's list") { session.listModel.content.items.contains { $0.id == room } }
             let client = try await scenario.connectClient(to: agent, as: "capability-agent")
             try await app.approve(client, readAndSend: true)
-            let before = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
+            let before = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)?.string("membership")
 
             // Act
             let started = try await client.call("join_conversation", ["conversation": .string(room.rawValue), "wait_seconds": 0]).content
@@ -253,7 +253,7 @@ struct AgentAccessCapabilityTests {
                 session.listModel.content.items.contains { $0.id == room && $0.section != .invites }
             }
             let report = try await client.call("get_operation", ["operation": .string(operation)]).content
-            let after = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
+            let after = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)?.string("membership")
             let atNio = try await bob.memberships(of: alice.userID, in: room)
 
             // Assert
