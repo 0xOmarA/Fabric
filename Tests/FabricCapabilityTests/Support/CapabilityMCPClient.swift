@@ -44,14 +44,14 @@ final class CapabilityMCPClient: Sendable {
     /// a settle brings it to its next wait. `finish(_:)` reads its answer once the agent gave it.
     func start(_ tool: String, _ arguments: JSONObject = [:]) async throws -> StartedCall {
         let call = StartedCall(handle: "\(tool)-\(UUID().uuidString)")
-        try await peer.startCall(tool, arguments: arguments, handle: call.handle)
+        try await peer.beginCall(tool, arguments: arguments, handle: call.handle)
         return call
     }
 
     /// The answer of `call` as the SDK read it, once the agent gave it: a test reads it after settling until the agent
     /// answered, so nothing waits on the clock.
     func finish(_ call: StartedCall) async throws -> ToolResult {
-        ToolResult(try await peer.finishCall(call.handle))
+        ToolResult(try await peer.awaitCall(call.handle))
     }
 
     /// Disconnects and stops the SDK; a second stop does nothing.
