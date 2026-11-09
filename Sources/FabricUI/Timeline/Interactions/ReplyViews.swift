@@ -191,6 +191,11 @@ package final class RepliesBarView: NSView {
     /// The widest the hover fill reaches.
     static let hoverLimit: CGFloat = 520
 
+    /// What each replier's face shows, latest replier first (tests read it).
+    package var replierFaces: [AvatarContent] {
+        avatars.map(\.content)
+    }
+
     /// An empty bar.
     package init() {
         super.init(frame: .zero)
@@ -213,8 +218,12 @@ package final class RepliesBarView: NSView {
     /// thread card ("4 replies" and a hairline to the card's edge, C54), which is no button.
     package private(set) var style = RepliesBarStyle.bar
 
-    /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`, its age told from `today`.
-    package func show(replies: ThreadReplyCount, summary: RepliesSummary?, style: RepliesBarStyle = .bar, today: TranscriptToday = .unknown) {
+    /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`, its age told from `today`;
+    /// each replier shows their picture among `photos` once decoded, else their default avatar (C28).
+    package func show(
+        replies: ThreadReplyCount, summary: RepliesSummary?, style: RepliesBarStyle = .bar, today: TranscriptToday = .unknown,
+        photos: [PersonPhoto: CGImage] = [:]
+    ) {
         self.style = style
         setAccessibilityRole(style == .bar ? .button : .staticText)
         countText = RowInteractionsLayout.repliesText(replies)
@@ -226,7 +235,7 @@ package final class RepliesBarView: NSView {
             avatars.forEach(addSubview)
         }
         for (avatar, replier) in zip(avatars, repliers) {
-            avatar.show(.defaultAvatar(userID: replier.user.rawValue))
+            avatar.show(TimelinePeoplePhotos.content(of: replier.avatar, user: replier.user.rawValue, in: photos))
         }
         setAccessibilityLabel(lastReplyText.isEmpty ? countText : "\(countText), \(lastReplyText)")
         needsLayout = true

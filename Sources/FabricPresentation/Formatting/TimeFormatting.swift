@@ -52,6 +52,17 @@ nonisolated package struct TimeFormatter: Sendable, Equatable {
             Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
     }
 
+    /// The date and time of `instant` as Slack writes a moment of this year ("Oct 28 at 10:00 AM"): the year left out
+    /// when `instant` falls in the year of `today`, and written ("Oct 28, 2025 at 10:00 AM") when it does not or while
+    /// the current day is not known (a message's More actions menu).
+    package func moment(of instant: ServerInstant, inTheYearOf today: DayStamp?) -> String {
+        guard let today, let day = try? dayStamp(of: instant), day.year == today.year else {
+            return moment(of: instant)
+        }
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day().hour().minute()
+        return Self.date(of: instant).formatted(style)
+    }
+
     /// The Gregorian date of the calendar day `instant` falls on in this formatter's time zone, whatever calendar the
     /// user reads dates in: every calendar's day starts at local midnight, and a stamp names that day in one calendar
     /// so day dividers can turn it back into a date and show it in the user's own (Persian, Buddhist, Hebrew…). A date

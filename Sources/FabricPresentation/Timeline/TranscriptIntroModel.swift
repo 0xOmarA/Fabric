@@ -19,14 +19,25 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     /// In a one-to-one conversation, the other person: its one other joined or invited member, else the first other
     /// sender among the rows shown; their ID picks the default avatar's pair as their rows' avatars do (C28).
     package var person: UserId?
+    /// The person's picture in the room, which the intro's avatar shows as their rows' avatars do (C28).
+    package var personAvatar: MxcUri?
+    /// Whether a direct conversation has more than one other member joined or invited: a group, whose intro names the
+    /// conversation as a room's does, never one person.
+    package var group = false
+
+    /// Whether the intro is Slack's one-to-one DM intro: a direct conversation with at most one other person.
+    package var isOneToOne: Bool {
+        direct && !group
+    }
 
     /// An intro from its parts.
-    package init(room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption, person: UserId? = nil) {
+    package init(room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption, person: UserId? = nil, personAvatar: MxcUri? = nil) {
         self.room = room
         self.title = title
         self.direct = direct
         self.encryption = encryption
         self.person = person
+        self.personAvatar = personAvatar
     }
 }
 
@@ -155,16 +166,28 @@ nonisolated private struct IntroRead: Sendable {
                 }
                 let direct = summary.directness == .direct
                 var person: UserId?
+                var group = false
+                var title = RoomTitle(summary.displayName, locale: locale)
                 if direct {
                     let others = try RoomFacts(account: own).members(of: room, in: snapshot).members.filter { member in
                         member.user != own && (member.membership == .join || member.membership == .invite)
                     }
                     person = others.count == 1 ? others.first?.user : nil
+                    group = others.count > 1
                 }
-                return .known(
-                    TranscriptIntro(
-                        room: room, title: RoomTitle(summary.displayName, locale: locale), direct: direct,
-                        encryption: IntroEncryption(summary.encryption), person: person))
+                if let person {
+                    // A one-to-one conversation is titled by its person, as their rows name them, whatever name the room
+                    // carries (a bridged DM's `m.room.name`).
+                    switch try RoomSummaryRead.memberName(of: person, in: room, snapshot: snapshot) {
+                    case .named(let name): title = .plain(name)
+                    case .notNamed: title = .plain(UserText(person.rawValue))
+                    }
+                }
+                let personAvatar = try person.flatMap { user throws(StoreFailure) in try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
+                var intro = TranscriptIntro(
+                    room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar)
+                intro.group = group
+                return .known(intro)
             }.value
         } catch {
             Log.ui.error("the conversation intro could not be read: \(String(describing: error), privacy: .public)")

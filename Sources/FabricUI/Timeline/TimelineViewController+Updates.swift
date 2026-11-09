@@ -60,13 +60,14 @@ extension TimelineViewController {
             }
         }
         restore(before)
+        followPeoplePhotos()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
             showJumpPill(adding: arrivals.count)
         }
         announce(arrivals)
         if let pendingOriginal {
-            showOriginal(pendingOriginal)
+            seekOriginal(pendingOriginal, asked: .again)
         }
         viewportChanged()
     }
@@ -93,7 +94,11 @@ extension TimelineViewController {
         }
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let dayChanged = context.today != rowContext.today
+        let introChanged = context.intro != rowContext.intro
         rowContext = context
+        if introChanged {
+            followPeoplePhotos()
+        }
         if actionsChanged {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else {
@@ -202,7 +207,7 @@ extension TimelineViewController {
         let edge: LiveEdgePin =
             if displayed.isEmpty {
                 switch model.anchor {
-                case .liveEnd, .before, .after: .pinned
+                case .liveEnd, .before, .after, .threadBefore, .threadAfter: .pinned
                 case .around(let event): .centering(event)
                 }
             } else {

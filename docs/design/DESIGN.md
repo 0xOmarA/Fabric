@@ -956,7 +956,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
 | D19 | Every name row shows its time (12 pt `metaText`, tabular figures). Continuation rows show theirs in the 10.5 pt gutter on hover and keyboard focus; View > Show Times shows every gutter time. The full date and time are in the time's tooltip and the accessibility label. | Slack always shows times, and ES 1.8.9 shows times. | Revised 2026-10-28 (was: hidden by default). [CP2] |
-| D20 | Every message has Slack's hover bar [C51 Hover bar]: one 36 pt glass capsule at the row's top trailing corner, 18 pt above the row top, holding the three most recent emoji from `m.recent_emoji`, Add Reaction, Reply, Reply in Thread, Forward and More. Actions Fabric does not offer in the room are absent, not disabled (owner decision 15). The same actions are in the row's context menu, the message menu and its VoiceOver custom actions, and keyboard focus shows the bar. | Slack's hover bar; principle 8 holds through the other paths. | Revised 2026-10-28 (was: no hover bar). |
+| D20 | Every message has Slack's hover bar [C51 Hover bar]: one 40 pt glass bar with 10 pt corners at the row's top trailing corner, 18 pt above the row top, holding the three most recent emoji from `m.recent_emoji`, Add Reaction, Reply, Reply in Thread, Forward and More. Actions Fabric does not offer in the room are absent, not disabled (owner decision 15). The same actions are in the row's context menu, the message menu and its VoiceOver custom actions, and keyboard focus shows the bar. | Slack's hover bar; principle 8 holds through the other paths. | Revised 2026-10-28 (was: no hover bar). |
 | D21 | Retired: no Fabric-drawn tapback glyphs. A reaction shows as the emoji or pack image itself in a 24 pt pill [C49 Reaction pills]. | Slack's reactions are emoji. | Retired 2026-10-28. |
 | D22 | Display names are never coloured per person. Two people with the same name are told apart by the server part of the user ID as a grey suffix. | Colour cannot carry identity for colour-blind users; Slack's names are ink too. | Stands. |
 | D23 | People without a photo get Slack's default avatar, a person figure on a rounded square [D35]. An unnamed group gets a count tile in compact rows and its header, and a two-avatar stack in standard rows. A room without a photo shows `number` or `lock` in compact rows and a monogram on one of eight hues from its room ID elsewhere; a space without one gets the same monogram. | Slack's glyph rows; Matrix rooms may have avatars. | Revised 2026-11-08 by the product owner (Slack's default avatar replaces owner decision 21's person monograms); revised 2026-10-28 (owner decision 21; replaces owner decision 6; was: grey monograms and member composites). |
@@ -1434,7 +1434,7 @@ Density rules:
 | `tabUnderlineRadius` | 1 | the 2 pt selected-tab underline | [C35] |
 | `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box is Slack's smaller 6 (`composer/047`) | [C55], [C61] |
 | `composerFillRadius` | 0 | the bands inside the composer, square, clipped by the box's corners | [C56] |
-| `hoverCellRadius` | 15.5 | hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5) | [C51]; 2.5 `hoverBar` |
+| `hoverCellRadius` | 6 | hover and pressed fills of the hover bar's 32 pt cells, rounded squares 2 pt inside each cell (Slack's, `message-actions/007`) | [C51]; 2.5 `hoverBar` |
 | `mediaRadius` | 8 | images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge | [C42], [C43], [C44] |
 | `codeRadius` | 6 | code blocks; poll option rows; the replies bar's hover fill; picker cell fills | [C41], [C44], [C53], [C50] |
 | `inlineRadius` | 3 | inline code and mention pills | [C41] |
@@ -1447,7 +1447,7 @@ Density rules:
 | `skeletonBarRadius` | 4 | skeleton bars (8 pt tall) | [C38] |
 | `focusRadius` | 6 | the 2 pt focus ring Fabric draws around a keyboard-selected row, inset 2 pt | [C34]; [Dir 9] |
 | `selfViewRadius` | 10 | the call window's self view | 3.25.4 |
-| Capsules | capsule | every 28 and 36 pt glass control (toolbar items, header capsules, the hover bar, jump pills, the sticky date pill, the "Unread mentions" capsule, the call capsule, Send), the inline date pill, reaction pills, count pills, rail badges and the "Not encrypted" badge | [G 6] |
+| Capsules | capsule | every 28 and 36 pt glass control (toolbar items, header capsules, jump pills, the sticky date pill, the "Unread mentions" capsule, the call capsule, Send), the inline date pill, reaction pills, count pills, rail badges and the "Not encrypted" badge | [G 6] |
 | Window, menus, popovers, sheets, alerts, tooltips, segmented controls | system | never set by Fabric | [Sys] |
 
 Concentric rule: a shape whose corner lies inside its container's corner region, meaning both of its insets from that
@@ -1459,7 +1459,6 @@ a capsule [G 6]. The concentric pairs:
 - the window (20) and the trailing card's bottom trailing corner at a zero gutter: 20; in full screen the window is
   square, so the concentric corners fall to their 12 pt minimum (3.3.1);
 - the composer (14) and its fill rows at the 6 pt inset: 8;
-- the hover bar (18) and its 31 pt cells at the 2.5 pt inset: 15.5;
 - the call capsule (18) and its 28 pt buttons at the 4 pt inset: 14;
 - a header capsule (14) and its 28 pt cells at no inset: 14;
 - the space tile (10) and its ring outside it at 2 and 4 pt: 12 and 14 (concentric outward).
@@ -1611,7 +1610,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
 | `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
-| `hoverBar` | 36; cells 31 wide; separators 1 × 16 | | [C51]; [SM36] |
+| `hoverBar` | 40; cells 32 wide; separators 1 × 16 | | [C51]; [SM36] |
 | `jumpPill` | 28 | 12 pt symbol, 13 pt label, 12 pt padding | [C62] |
 | `composerOneRow` | 80 | the composer with one line of text and the formatting bar hidden (Slack's `composer/039`) | [C55]; [SM43] |
 | `composerTwoRow` | 118 with one line of text and the formatting bar; plus 22 per further line and each band, up to 40 percent of the card's height, then the field scrolls | Slack's `composer/018`; the text always sits over the tool row (3.11.0) | [C55]; [SM44] |
@@ -2407,7 +2406,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Every message notifies | `bell.and.waves.left.and.right` | the details' notification pill while every message notifies, as Slack's "All new posts" rings | 14 regular | 3.13.2, 3.13.4; `channel-header/039` |
 | Swipe actions | `message.badge.filled.fill` (Mark as Unread), `message.fill` (Mark as Read), `bell.slash.fill` (Hide Alerts), `bell.fill` (Show Alerts) | list rows' swipe actions | Mark in `systemBlue`, alerts in `systemIndigo` | 3.4.5 |
 | Unread mentions, jump pills | `arrow.down`, `arrow.up`, `at` | the "Unread mentions" capsule; "↓ 3 New Messages", "↑ 5 Unread Messages", "@ 2" | 12 semibold | 3.4.8, [C62] |
-| More | `ellipsis` | the header's plain More and the thread card's ⋮, turned upright as Slack's kebab (16 bold); the hover bar (15) | template | [C35], [C51], [C54] |
+| More | `ellipsis` | the header's plain More, the thread card's ⋮ and the hover bar's More, turned upright as Slack's kebab (16 bold; 15 in the hover bar) | template | [C35], [C51], [C54] |
 | More conditions | `ellipsis.circle` | the "2 more…" health line | 13 regular, `listMeta` | [C36] |
 | Close | `xmark` | the right card (16 regular), search preview (12.5 semibold), the composer's reply row (12), sheets (a 20 pt plain cell), dismissible health lines (10) | template | [C36], [C54], [C56], [C67] |
 | Header tabs | `message`, `bubble.left.and.text.bubble.right`, `pin`, `square.3.layers.3d`; selected `message.fill`, `bubble.left.and.text.bubble.right.fill`, `pin.fill` | Messages, Threads, Pins, Files | the bubbles 12.5 regular (Messages' ink Slack's 14 pt square), Pins and Files 14; the selected tab's filled form where one exists | [C35]; channel-header/001, channel-header/007 |
@@ -4068,10 +4067,15 @@ Room intro (3.8.1, 3.15.2, 3.15.8; `messages/032`, `messages/052`, `channel-head
 - A one-to-one conversation's intro is Slack's DM intro (`owner/02`, measured at its 1x scale, SM67): the person's
   100 pt avatar; 12 pt after it the name in `introPersonTitle` (18 pt Bold `bodyText`) over the user ID in the
   body's 15 pt and colour, 23.5 pt between the baselines, the block centred on the avatar (the name alone while the
-  person is unknown); 14 pt under the avatar the sentence "This conversation is just between @name and you. Check
-  out their profile to learn more about them." on 22 pt lines, the name as a mention pill, in `introSentenceText`;
-  the encryption line; 17 pt under the text the 36 pt View Profile button (1 pt `controlEdge`, radius 8,
-  `introButton` 13 pt from either side), which opens the person's profile as a pill of them does; 40 pt under it.
+  person is unknown), titled by the person's name in the room whatever name the room carries (a bridged DM's
+  `m.room.name`), with their photo once decoded and their presence after the name as Slack's (`owner/02`: a 10 pt
+  `presenceAway` ring of 1.5 pt, or a `presenceOnline` dot, 9 pt after the name, centred on its capitals; nothing
+  while offline or unknown, C29); 14 pt under the avatar the sentence "This conversation is just between @name and
+  you. Check out their profile to learn more about them." on 22 pt lines, every word wrapping at its spaces and the
+  name's mention pill moving to the next line whole, in `introSentenceText`; the encryption line; 17 pt under the text
+  the 36 pt View Profile button (1 pt `controlEdge`, radius 8, `introButton` 13 pt from either side; hovered it fills
+  with `tileFill`, pressed twice that, and its focus ring follows the outline), which opens the person's profile as a
+  pill of them does; 40 pt under it. A direct conversation with two or more other members draws a room's intro.
   Checks: `directIntroIsSlacksWithItsViewProfileButton`.
 - Checks: 3.8.1's `introStatesEncryptionOnce`; `introGeometryMatchesSpec` (the insets, the gaps, the 72 pt avatar,
   the two-line title); 2.8's `SymbolAudit` (shields on the encryption line, `lock` only as the kind glyph); gallery
@@ -4381,10 +4385,18 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   - A pill that names the user, on another person's message, is 14 pt
     Semibold (`mentionSelf`) in `mentionSelfText` on `mentionSelfFill`. In the user's own message
     every pill, a note to yourself included, keeps the other-mention style.
-  - A highlighted message takes no row tint. When its body shows no pill
-    in the mention-of-you colours (a pill of you or `@room`), it draws the
+  - A highlighted message takes no row tint. The words a keyword rule
+    matched (an enabled content rule with the `highlight` tweak, at word
+    boundaries, whatever the case) are marked on `mentionSelfFill` with 3 pt
+    corners behind the text, as Slack marks a keyword alert (`messages/025`),
+    and the message stays in its run. The words are matched in the text the
+    row draws, never the raw `body`: a reply's fallback, a pill, a spoiler, a
+    closed `details` body and a media caption are not drawn as text, so a
+    keyword only they hold marks nothing. When its body shows nothing yellow
+    (no pill of you or `@room`, no marked word), it draws the
     highlight badge [C40]: a yellow "@" pill as `@room`'s, `bodyText` on `mentionSelfFill`
-    with 3 pt corners, at the time's 12 pt, 6 pt after the time and before
+    with 3 pt corners, at the time's 12 pt, 6 pt after the time (after a rich
+    reply's "replied to" context, `contextToBadge` 6 pt after it) and before
     the shield, and the message starts a run so the name row holds it. A
     highlighted message's label adds "mentions you" after the body. The
     highlight is the fact that makes a highlight record, so "mentions you",
@@ -4821,10 +4833,19 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   each naming one person, two, or the first and how many others ("Ava Chen
   and 7 others joined. Cy left."), in 13 pt `metaText`, then the run's
   first time 6 pt after it; the first kind's glyph (`person.badge.plus`,
-  `person.badge.minus`, `pencil`) sits in the avatar column. A person who
-  joined in the run is named only as joining. A direct conversation's
-  opening (its creation, the creator's setup, the invitation, the joins and
-  the names both take) shows nothing: Slack's DMs open on the intro alone.
+  `person.badge.minus`, `pencil`) sits in the avatar column. A sentence
+  longer than the text column wraps at its spaces onto further 20 pt lines,
+  the time after its last word, as Slack's quiet rows wrap; the row grows
+  20 pt a line and nothing is cut off. A person who
+  joined in the run is named only as joining. A new room's setup (the
+  creator's join, profile, settings, name, topic, picture and encryption,
+  sent before anyone else acts) folds into its creation row; the creator's
+  invitations show without ending the setup, so the joins that answer them
+  fold with them into one run that never names the creator. A direct
+  conversation's opening (its creation, the creator's setup, the invitation,
+  the joins and the names both take) shows nothing: Slack's DMs open on the
+  intro alone. A departure in that opening (the other person leaving or
+  declining, an invitation withdrawn) ends it and shows.
 - Call events: "Video call · 12 min", "Missed call from Alice" with "Call
   Back" in `link`; a MatrixRTC call that Fabric cannot join is "Call started
   in an unsupported app" (ES 1.6.1).
@@ -5337,18 +5358,21 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 #### C51 Hover bar (owner W14.6; new, D20)
 
 ```
- ╭─────────────────────────────────────────────╮   36 pt glass capsule,
- │ 🎉 👀 ✅ │ ☺+  ↩  💬  ↪ │ ⋯                 │   31 pt cells, 15 pt symbols
+ ╭─────────────────────────────────────────────╮   40 pt glass bar, 10 pt corners,
+ │ 🎉 👀 ✅ │ ☺+  ↩  💬  ↪  ⋮                  │   32 pt cells, 15 pt symbols
  ╰─────────────────────────────────────────────╯
 ```
 
-- One 36 pt `NSGlassEffectView` capsule (regular, interactive, `cornerRadius
-  = 18`) in the card's floating `NSGlassEffectContainerView` (the one that
-  holds the jump pills and the sticky date pill). Cells are 31 pt borderless
-  `NSButton`s with 15 pt symbols in `labelColor`: the three most recent
+- One 40 pt `NSGlassEffectView` bar (regular, interactive, `cornerRadius
+  = 10`, Slack's `message-actions/004`, about 232 x 41 pt with 32 pt cells,
+  never a capsule) in the card's floating `NSGlassEffectContainerView` (the one that
+  holds the jump pills and the sticky date pill). Cells are 32 pt borderless
+  `NSButton`s with 15 pt symbols in `labelColor`, their hover and pressed fills rounded squares 2 pt inside the cell
+  with 6 pt corners: the three most recent
   emoji [C50], a 16 pt vibrant separator, Add Reaction
   (`fabric.face.smiling.badge.plus`), Reply (`arrowshape.turn.up.left`), Reply in Thread (`text.bubble`),
-  Forward (`arrowshape.turn.up.right`), a separator, More (`ellipsis`). The
+  Forward (`arrowshape.turn.up.right`), then More with no separator before it: Slack's upright ⋮ (`ellipsis` turned a
+  quarter turn, `message-actions/004`, `006`). The
   emoji are the one place colour sits on glass: they are the reactions
   themselves (2.9). Tooltips after 0.5 s with the key equivalent from the
   menus of 3.29 ("Reply in Thread ⇧⌘R", "Add Reaction ⌘T").
@@ -7257,7 +7281,7 @@ cannot hide.
 | SM33 | continuation pitch | 23 | about 26 | messages/009, messages/013 | runs of continuation lines | index | x-height: 26 × 20 / 22 = 23.6 | 1 |
 | SM34 | `runTop` / `runBottom` | 6 / 5 | about 8 / 8; about 16 between runs | visual-language/013, messages/059 | rows of a run | index | deviation: nine messages with media, code and a quote fit a 900 pt window [Dir 2] | exact |
 | SM35 | `reactionPill`, `reactionGap` | 24; 4 | 24; 4 | messages/061, visual-language/002, message-actions/004, message-actions/064 | reaction rows | index | equal | 0.5 |
-| SM36 | `hoverBar`, its cells | 36; 31 | 36 to 40; 28 to 32 | message-actions/002, message-actions/003, messages/001 | the hover bar | index | equal; 36 is the extra-large glass control [G 6] | 4; 2 |
+| SM36 | `hoverBar`, its cells | 40; 32 | 36 to 40; 28 to 32 | message-actions/002, message-actions/003, message-actions/004, messages/001 | the hover bar | index | equal; the 2026 build's bar is about 41 pt with 32 pt cells (`message-actions/004`) | 4; 2 |
 | SM37 | `hoverBarRise` | 18 (centred on the row's top edge) | centred on the row's top edge | message-actions/002, messages/003 | the hovered row's top | index; messages/003 "overlaps about 16" | equal | 2 |
 | SM38 | `hoverBarInset` | 18 | about 10 | message-actions/002 | bar to the pane edge | index | deviation: keeps the glass clear of the card's overlay scroll bar [C51] | exact |
 | SM39 | `repliesBar` | 26; avatars 20 | 24; 20 to 24 | threads/017, threads/019, messages/008 | thread summaries | index | equal | 2; 4 |
@@ -10025,7 +10049,12 @@ Rich replies:
   rich reply: it draws no context and no quote.
 - A click on the context or the quote scrolls to the original and gives it the jump flash [C40]; an original that is
   not loaded is reached through 3.8.6's focus, whose failures apply; an original inside a thread opens the thread card
-  at it. VoiceOver reads the reply context [C52] and offers Show Original, which does the same; a reply to someone the
+  at it, which moves its window back through the thread's stored order (past its newest 400 rows) and fills its gaps
+  until it holds the original. When the card's history fill or the thread's first open failed (offline, a server
+  error, refused), or the card's own read of the store failed, Show Original asks once more and, when that fails too,
+  says "Fabric couldn't load this part of the thread…", never that the message could not be found, which it says only
+  once the thread's start is reached.
+  VoiceOver reads the reply context [C52] and offers Show Original, which does the same; a reply to someone the
   account blocked has neither the click nor the action.
 
 Threads:

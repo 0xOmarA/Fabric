@@ -52,6 +52,35 @@ struct MessageMenuReceiptsTests {
         #expect(sameDay.map { Self.withoutIsolates($0.title) } == "Delivered 9:00 AM")
     }
 
+    /// The menu writes a day of this year as Slack does, without the year ("Delivered Nov 14 at 10:13 PM"), and the year
+    /// only on a day of another year; an echo its server has accepted says when the timeline first showed it, the time
+    /// alone on its own day, as its row does.
+    @Test func menuTimesLeaveOutThisYearAndDateADeliveredEcho() throws {
+        // Arrange
+        let times = Self.listsTimes
+        let mine = try Self.message("$mine", from: Self.me)
+        let thisYear = try DayStamp(year: 2023, month: 11, day: 20)
+        let nextYear = try DayStamp(year: 2024, month: 1, day: 5)
+        let sentDay = try DayStamp(year: 2023, month: 11, day: 14)
+        var echo = OutgoingEchoItem(transaction: try TransactionId("sent"), kind: .message, body: UserText("Hi"), phase: .sent(try EventId("$sent")), queue: .finished)
+        echo.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "10:13 PM")
+        let sent = TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(echo))
+
+        // Act
+        let later = MessageMenuReceipts.delivery(of: mine, times: times, today: .known(thisYear)).map { Self.withoutIsolates($0.title) }
+        let anotherYear = MessageMenuReceipts.delivery(of: mine, times: times, today: .known(nextYear)).map { Self.withoutIsolates($0.title) }
+        let echoSameDay = MessageMenuReceipts.delivery(of: sent, times: times, today: .known(sentDay)).map { Self.withoutIsolates($0.title) }
+        let echoLater = MessageMenuReceipts.delivery(of: sent, times: times, today: .known(thisYear)).map { Self.withoutIsolates($0.title) }
+
+        // Assert
+        let moment = Self.withoutIsolates(times.moment(of: ServerInstant(milliseconds: 1_700_000_000_000), inTheYearOf: thisYear))
+        #expect(later == "Delivered " + moment)
+        #expect(later?.contains("2023") == false && later?.contains("Nov 14") == true)
+        #expect(anotherYear?.contains("2023") == true)
+        #expect(echoSameDay == "Delivered 10:13 PM")
+        #expect(echoLater == "Delivered " + moment)
+    }
+
     /// Over a real store, the menu of the account's message ends, after a separator, with "Delivered" and its time, not
     /// clickable, and "Seen by 2", whose list names Alice then Bob, newest receipt first, each with an avatar and their
     /// time, never the account; Alice's message has no delivery row and its "Seen by 1" names Bob alone, leaving her out

@@ -129,13 +129,20 @@ final class DesignScene {
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath)
+            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         guard let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
         else {
             throw DesignSceneFailure.world("register \(Self.noor.userID)")
         }
         noorAccount = registered
+    }
+
+    /// The scene's wall clock, which echo stamps, day dividers and the replies bar's age are read from (DESIGN C40, C45,
+    /// C53): the worlds' wall clock (`MemoryHomeserver.now`, the corpus's first instant when the clock starts) moved by
+    /// the scene's clock, never the Mac's own date, so "Today" and "Yesterday" name the corpus's days.
+    static func echoClock(on time: ManualTimeSource) -> any EchoClock {
+        InstantEchoClock(clock: TimeSourceInstantClock(time.timeSource), wall: MemoryHomeserver.defaultEpoch.advanced(by: time.continuous.now.offset))
     }
 
     /// The installed app's helper, which Settings › Agents names in renders (agent access 3.9), never the test bundle's.

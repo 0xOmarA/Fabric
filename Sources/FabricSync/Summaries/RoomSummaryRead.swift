@@ -34,6 +34,35 @@ package enum RoomSummaryRead {
         }
         return .named(UserText(name))
     }
+
+    /// The `mxc:` avatar of `user`'s member event in `room`, `nil` when the member has none or the store holds no
+    /// member row for them (DC 9.3): the picture a transcript row, a replies bar and a Seen by list show for them.
+    package static func memberAvatar(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
+        guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let userNid) = try snapshot.lookup(user),
+            let text = try snapshot.query(MemberAvatarQuery.avatar, Parameters(roomNid, userNid)).first
+        else {
+            return nil
+        }
+        return try? MxcUri(text)
+    }
+}
+
+/// The stored avatar of one member (hot: per sender of a timeline page), seeking `room_member`'s primary key.
+enum MemberAvatarQuery: StoreQuery {
+    /// By room and user.
+    case avatar
+
+    /// The room and the member.
+    typealias Bindings = Parameters<RoomNid, UserNid>
+    /// The `mxc:` text.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per sender of a page.
+    var heat: StatementHeat { .hot }
 }
 
 /// Whether a room has a summary.

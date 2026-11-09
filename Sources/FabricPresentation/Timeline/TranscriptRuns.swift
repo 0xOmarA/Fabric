@@ -24,11 +24,14 @@ nonisolated package struct OwnSender: Sendable, Hashable {
     package let user: UserId
     /// The account's label in the room.
     package let label: SenderLabel
+    /// The account's picture in the room, which its echoes' avatars show (C28).
+    package let avatar: MxcUri?
 
     /// A sender from its parts.
-    package init(user: UserId, label: SenderLabel) {
+    package init(user: UserId, label: SenderLabel, avatar: MxcUri? = nil) {
         self.user = user
         self.label = label
+        self.avatar = avatar
     }
 }
 
@@ -85,7 +88,7 @@ nonisolated package enum TranscriptRuns {
     private static func ownSender(in rows: [TimelineItem]) -> OwnSender? {
         for item in rows.reversed() {
             if let header = TimelineBuilder.header(of: item.content), header.authorship == .own {
-                return OwnSender(user: header.sender, label: header.senderLabel)
+                return OwnSender(user: header.sender, label: header.senderLabel, avatar: header.senderAvatar)
             }
         }
         return nil

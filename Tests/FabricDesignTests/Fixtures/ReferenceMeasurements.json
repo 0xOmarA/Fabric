@@ -659,7 +659,7 @@
      "relation": "equal",
      "tolerance": 4,
      "field": 0,
-     "fabric": 36,
+     "fabric": 40,
      "slackMin": 36,
      "slackMax": 40
     },
@@ -669,7 +669,7 @@
      "relation": "equal",
      "tolerance": 2,
      "field": 1,
-     "fabric": 31,
+     "fabric": 32,
      "slackMin": 28,
      "slackMax": 32
     }

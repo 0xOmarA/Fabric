@@ -209,6 +209,8 @@ nonisolated package struct RowMark: Equatable {
         /// A rounded rectangle like `rounded`, over a soft shadow 1 pt below it (Slack's date pill: 0 1 3 at 8 percent; the
         /// card shadow's tight layer draws it).
         case raised(radius: CGFloat, fill: ColourRole, edge: ColourRole?)
+        /// A ring inside the frame, its stroke `width` wide in `colour` (an away presence mark, C29).
+        case ring(width: CGFloat, colour: ColourRole)
     }
 
     /// The mark's frame in the row.
@@ -263,6 +265,11 @@ nonisolated package struct RowMark: Equatable {
                 path.lineWidth = 1
                 path.stroke()
             }
+        case .ring(let width, let colour):
+            FabricColor.color(colour).setStroke()
+            let ring = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))
+            ring.lineWidth = width
+            ring.stroke()
         case .symbol(let name, let size, let weight, let colour):
             guard let image = FabricSymbol.image(SymbolUse(name, size, weight)) else {
                 return

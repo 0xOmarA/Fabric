@@ -1,10 +1,11 @@
 package import AppKit
 internal import FabricStrings
 
-/// The hover bar of a conversation card (DESIGN.md C51, Slack's message actions): one 36 pt Liquid Glass capsule of
-/// 31 pt cells with 15 pt symbols, floating over the hovered or keyboard-selected message: the recent emoji, a
-/// separator, Add Reaction, Reply, Reply in Thread, a separator and More. Actions the row does not offer are absent, not
-/// disabled; while the room's facts are unknown the cells that need them are disabled.
+/// The hover bar of a conversation card (DESIGN.md C51, Slack's message actions, `message-actions/004`, `006`): one
+/// 40 pt Liquid Glass bar with 10 pt corners holding 32 pt cells with 15 pt symbols, floating over the hovered or
+/// keyboard-selected message: the recent emoji, a separator, Add Reaction, Reply, Reply in Thread and More, Slack's
+/// upright ⋮ with no separator before it. Actions the row does not offer are absent, not disabled; while the room's
+/// facts are unknown the cells that need them are disabled.
 ///
 /// The timeline owns one bar (one per card) and places it 18 pt above the row's top, 18 pt inside the card's trailing
 /// edge, so it covers the row's own top padding and the previous row's bottom, never text. Every cell is also an item of
@@ -32,8 +33,10 @@ package final class TimelineHoverBar: NSView {
     package static let separatorHeight = MetricToken.hoverBar.numbers[3]
     /// The space either side of a separator.
     package static let separatorSpace: CGFloat = 4
-    /// The capsule's inset around its cells.
-    package static let inset: CGFloat = 2.5
+    /// The bar's inset around its cells.
+    package static let inset: CGFloat = (height - cellSide) / 2
+    /// The bar's corner radius (`message-actions/004`: about 10 pt), not a capsule's.
+    package static let cornerRadius: CGFloat = 10
 
     /// Where a pressed cell goes, with the cell's view to anchor a menu or popover to.
     package var onCell: (Cell, NSView) -> Void = { _, _ in }
@@ -58,7 +61,7 @@ package final class TimelineHoverBar: NSView {
     package init() {
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("fabric.part.hover-bar")
-        glass.cornerRadius = Self.height / 2
+        glass.cornerRadius = Self.cornerRadius
         if #available(macOS 27.0, *) {
             glass.effectIsInteractive = true
         }
@@ -84,23 +87,19 @@ package final class TimelineHoverBar: NSView {
         Self.width(of: cells)
     }
 
-    /// The width of a bar of `cells`: the cells, the separators between the emoji and the actions and before More, and
-    /// the capsule's inset.
+    /// The width of a bar of `cells`: the cells, the separator between the emoji and the actions, and the bar's inset.
     package static func width(of cells: [Cell]) -> CGFloat {
         let separators = separatorPositions(of: cells).count
         return inset * 2 + CGFloat(cells.count) * cellSide + CGFloat(separators) * (separatorSpace * 2 + 1)
     }
 
-    /// The indices before which a separator sits: after the emoji, and before More when actions precede it.
+    /// The indices before which a separator sits: after the emoji, as Slack parts its one-click reactions from the
+    /// actions; More follows the actions with none, as Slack's ⋮ does.
     package static func separatorPositions(of cells: [Cell]) -> [Int] {
-        var positions: Set<Int> = []
-        if let firstAction = cells.firstIndex(where: { if case .emoji = $0 { false } else { true } }), firstAction > 0 {
-            positions.insert(firstAction)
+        guard let firstAction = cells.firstIndex(where: { if case .emoji = $0 { false } else { true } }), firstAction > 0 else {
+            return []
         }
-        if let more = cells.firstIndex(of: .more), more > 0 {
-            positions.insert(more)
-        }
-        return positions.sorted()
+        return [firstAction]
     }
 
     /// Shows `cells`, with `disabled` among them disabled and `selected` emoji drawn pressed (the account gave them).
@@ -182,8 +181,8 @@ final class HoverBarContent: NSView {
     }
 }
 
-/// One cell: a borderless 31 pt button with a 15 pt symbol in `labelColor`, or an emoji, with a 15.5 pt-radius hover
-/// and pressed fill.
+/// One cell: a borderless 32 pt button with a 15 pt symbol in `labelColor`, or an emoji, with Slack's rounded-square
+/// hover and pressed fill, 2 pt inside the cell with 6 pt corners (`message-actions/007`).
 final class HoverCellButton: NSButton {
     /// The cell.
     let barCell: TimelineHoverBar.Cell
@@ -223,7 +222,8 @@ final class HoverCellButton: NSButton {
             name = L10n.actionReplyInThread()
             toolTip = L10n.actionsTooltipWithKeys(action: name, keys: "⇧⌘R")
         case .more:
-            image = FabricSymbol.image(SymbolUse(.ellipsis, 15))
+            // Slack's ⋮: the ellipsis turned upright (SF Symbols has no vertical ellipsis).
+            image = FabricSymbol.image(SymbolUse(.ellipsis, 15)).map(CallControlCircle.upright)
             name = L10n.actionsMoreActions()
         }
         if toolTip == nil {
@@ -245,7 +245,7 @@ final class HoverCellButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         if hovering || isPressedLook || isHighlighted {
             let radius = FabricMetric[.hoverCellRadius]
-            let fill = bounds.insetBy(dx: (bounds.width - radius * 2) / 2, dy: (bounds.height - radius * 2) / 2)
+            let fill = bounds.insetBy(dx: 2, dy: 2)
             FabricColor.color(isHighlighted || isPressedLook ? .hairline : .rowHover).setFill()
             NSBezierPath(roundedRect: fill, xRadius: radius, yRadius: radius).fill()
         }

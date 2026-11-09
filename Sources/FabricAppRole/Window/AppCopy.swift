@@ -103,6 +103,11 @@ nonisolated package enum AppCopy {
     package static let threadRootNotFound = "Message not found"
     /// Show Original's message is further back in the thread than the thread card reads.
     package static let originalUnreachable = "Fabric couldn't find this message in the thread."
+    /// Send as File on an unsent message whose account is no longer the one the window shows: nothing was sent.
+    package static let sendAsFileAccountNotShown = "Fabric couldn't send this message as a file because its account isn't shown in this window any more. Show that account, then try again."
+    /// Show Original's message is in a part of the thread that could not be loaded (offline, a server error); Show
+    /// Original tries again.
+    package static let originalNotLoaded = "Fabric couldn't load this part of the thread. Check your connection, then try Show Original again."
     /// A thread whose root the server refused to give.
     package static let threadRootForbidden = "You can't see this message"
     /// A thread whose root's fetch keeps failing; it is retried.

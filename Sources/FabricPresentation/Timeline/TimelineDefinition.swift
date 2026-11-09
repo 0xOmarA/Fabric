@@ -78,10 +78,12 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             case .named(let name): .named(name)
             case .notNamed: .userId(account)
             }
-        return TimelineOutput(
+        var output = TimelineOutput(
             items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
-            cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel),
+            cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel, avatar: page.ownAvatar),
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
+        output.holdsThreadNewest = page.holdsThreadNewest
+        return output
     }
 
     /// What lies before the window's first row.
@@ -155,6 +157,10 @@ nonisolated package enum TimelineAnchor: Sendable, Hashable {
     case after(WindowCursor)
     /// The rows around an event (a permalink, a search result, a notification).
     case around(EventId)
+    /// A thread's rows just before a key of its order: the thread card moved back from its newest replies.
+    case threadBefore(OrderKey)
+    /// A thread's rows just after a key of its order, or its newest rows once fewer than a window follow the key.
+    case threadAfter(OrderKey)
 }
 
 /// How many rows a window holds: clamped into 1 to DC's 400 (backbone 9.1), grown in pages of 100.
@@ -198,6 +204,9 @@ nonisolated package struct TimelineOutput: Sendable {
     /// A thread window's root as a row shows it, read in the window's snapshot (DESIGN.md C54); nil in the main timeline
     /// and while the store does not hold the root.
     package let threadRoot: TimelineItem?
+    /// Whether a thread window holds the thread's newest rows, where its echoes follow; a main window says so by its
+    /// live edge instead.
+    package var holdsThreadNewest = true
 }
 
 /// What lies before a window's first row.
