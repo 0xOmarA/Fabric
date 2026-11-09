@@ -175,6 +175,31 @@ struct SearchSurfaceTests {
         #expect(inside < 0.2, "the body is filled")
     }
 
+    /// The scoped field's trailing words and their padlock share one colour fixed for the field's appearance, light and
+    /// dark: a system colour left to the toolbar's vibrant drawing would set the words apart from the padlock's picture,
+    /// which is drawn plain (the padlock then showed far brighter than the words).
+    @Test func scopeWordsAndPadlockShareOneFixedInk() throws {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let (controller, window) = Self.field()
+            controller.field.appearance = NSAppearance(named: appearance.name)
+            controller.name(server: "example.org", user: nil)
+
+            // Act
+            controller.scope(to: Self.room, name: SearchScopeName(name: "Design Review", glyph: .lock))
+            Self.type("glass", into: controller)
+            let label = controller.scopeLabel.attributedStringValue
+            let words = label.fontAttributes(in: NSRange(location: 0, length: 1))[.foregroundColor] as? NSColor
+            window.close()
+
+            // Assert
+            let expected = FabricColor.resolved(.glassSecondary, in: appearance).color
+            #expect(words?.type == .componentBased, "\(appearance): \(String(describing: words))")
+            #expect(words?.cgColor.components == expected.cgColor.components, "\(appearance)")
+            #expect(Self.drawn(label) == "in \u{2068}[lock]Design Review\u{2069}")
+        }
+    }
+
     /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
     /// dropped, so the panel lists the newest text's matches only, after the query row.
     @Test func conversationSuggestionsFollowEachKeystroke() async {
@@ -293,6 +318,7 @@ struct SearchSurfaceTests {
             #expect(chips.allSatisfy { $0.frame.height == 28 && $0.layer?.cornerRadius == 6 })
             #expect(chips[1].frame.minX - chips[0].frame.maxX == 8)
             #expect(chips.allSatisfy { ($0.words.font?.pointSize ?? 0) == 13 })
+            #expect(chips.allSatisfy { $0.words.frame.width >= $0.words.fittingSize.width - 0.5 }, "a chip's words are cut")
             #expect(before[0] == chosen, "\(appearance)")
             #expect(before[1] == card, "\(appearance)")
             #expect(words[0] == FabricColor.resolved(.filterChipChosenText, in: appearance).color.cgColor.components, "\(appearance)")

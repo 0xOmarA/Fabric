@@ -115,8 +115,10 @@ package final class SearchScopeChip: NSButton {
     package static let height: CGFloat = 28
     /// The radius.
     package static let radius: CGFloat = 6
-    /// The side padding.
+    /// The side padding, to the words' ink.
     static let padding: CGFloat = 10
+    /// The label's own inset before its ink.
+    static let labelInset: CGFloat = 2
     /// The widest a chip is: longer words are cut at their end.
     package static let maximumWidth: CGFloat = 160
     /// The words' type.
@@ -203,9 +205,9 @@ package final class SearchScopeChip: NSButton {
         words.attributedStringValue =
             privateName.map { SearchLockText.text(label, name: $0, attributes: attributes) } ?? NSAttributedString(string: label, attributes: attributes)
         words.sizeToFit()
-        let width = max(bounds.width - 2 * Self.padding, 0)
-        words.frame = CGRect(
-            x: Self.padding, y: ((bounds.height - words.frame.height) / 2).rounded(), width: min(words.frame.width, width), height: words.frame.height)
+        let inset = Self.padding - Self.labelInset
+        let width = max(bounds.width - 2 * inset, 0)
+        words.frame = CGRect(x: inset, y: ((bounds.height - words.frame.height) / 2).rounded(), width: min(words.frame.width, width), height: words.frame.height)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let fill: ColourRole = isChosen ? .filterChipChosen : hovered ? .rowHover : .cardBackground
