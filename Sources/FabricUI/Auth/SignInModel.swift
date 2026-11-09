@@ -364,6 +364,16 @@ package final class SignInModel: StateModel<SignInState> {
         return PasswordResetModel(backend: backend, offer: offer)
     }
 
+    /// Drops the methods page's notice of the last attempt: the user pressed Continue again over a field left empty,
+    /// which the page answers instead, so the old attempt's notice does not come back once the field is typed into.
+    /// Does nothing while anything else shows.
+    package func dismissNotice() {
+        guard case .choosing(let options, .some) = state else {
+            return
+        }
+        show(.choosing(options, nil))
+    }
+
     /// Goes back from the methods to the server field.
     package func chooseAnotherServer() {
         guard case .choosing = state else {

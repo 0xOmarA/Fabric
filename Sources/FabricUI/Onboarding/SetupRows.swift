@@ -391,8 +391,8 @@ struct SetupRowBuilder {
         }
     }
 
-    /// A text field in Slack's 46 pt box at the column's width (`states/002`), with its suffix in Bold straight after
-    /// what it holds where the field has one (`states/004`). The field is the page view's own, kept across pages, so only what
+    /// A text field in Slack's 46 pt box at the column's width (`states/002`), its corners Slack's step radius on an
+    /// onboarding step, with its suffix in Bold straight after what it holds where the field has one (`states/004`). The field is the page view's own, kept across pages, so only what
     /// differs is set: a field being edited keeps its editing. Its placeholder, in Slack's 18 pt `metaText`, is its
     /// accessibility label (3.22.2), set on the field and on its cell, which is the element VoiceOver reads.
     private func fieldRow(_ field: SetupField) -> SetupRow {
@@ -429,6 +429,7 @@ struct SetupRowBuilder {
             view.contentType = field.contentType
         }
         box.suffix = field.suffix
+        box.cornerRadius = page.layout == .step ? SetupFieldBox.stepRadius : SetupFieldBox.radius
         return SetupRow(kind: .field, height: SetupFieldBox.height, views: [box]) { frame in
             box.frame = frame.insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)
         }
@@ -610,8 +611,7 @@ struct SetupRowBuilder {
     /// A terms row: Slack's checkbox "I agree to the" and the policy's name 4 pt after it as a 15 pt link on the same
     /// line.
     private func agreementRow(_ agreement: SetupAgreement) -> SetupRow {
-        let box = SetupCheckboxButton(title: SetupCopy.agreePrefix, isOn: agreement.isAgreed, contrast: contrast)
-        box.isEnabled = !page.isBusy
+        let box = checkboxButton(title: SetupCopy.agreePrefix, isOn: agreement.isAgreed)
         let link = linkButton(SetupLink(agreement.policyName, action: .learnMore(agreement.url)), font: SetupText.lineFont)
         let linkSize = link.intrinsicContentSize
         let boxSize = box.intrinsicContentSize
@@ -623,8 +623,7 @@ struct SetupRowBuilder {
 
     /// Slack's checkbox (`SetupCheckboxButton`) at the column's leading edge.
     private func checkboxRow(_ checkbox: SetupCheckbox) -> SetupRow {
-        let box = SetupCheckboxButton(title: checkbox.title, isOn: checkbox.isOn, contrast: contrast)
-        box.isEnabled = !page.isBusy
+        let box = checkboxButton(title: checkbox.title, isOn: checkbox.isOn)
         host.bind(box, to: checkbox.action)
         let size = box.intrinsicContentSize
         return SetupRow(kind: .checkbox, height: size.height, views: [box]) { frame in
@@ -632,8 +631,19 @@ struct SetupRowBuilder {
         }
     }
 
-    /// The recovery key in groups of four on a `tileFill` plate, with Copy and Save to File… under it: centred on a
-    /// sign-in page, at the leading edge when `leadingAligned` (an onboarding step).
+    /// Slack's checkbox titled `title`, disabled while the page is busy, taking the focus only as the page's Keyboard
+    /// Navigation reading allows.
+    private func checkboxButton(title: String, isOn: Bool) -> SetupCheckboxButton {
+        let box = SetupCheckboxButton(title: title, isOn: isOn, contrast: contrast)
+        box.isEnabled = !page.isBusy
+        box.keyboardNavigation = { [weak host = host] in host?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled }
+        return box
+    }
+
+    /// The recovery key in groups of four on a `tileFill` plate, with Copy and Save to File… under it as Slack's outlined
+    /// step buttons (gallery `02-desktop-onboarding/05`'s "Copy Invite Link": 44 pt, its title in 18 pt Bold, radius 8,
+    /// a 1 pt `controlEdge`), 20 pt apart as the buttons of a step's row: centred on a sign-in page, at the leading edge
+    /// when `leadingAligned` (an onboarding step).
     private func recoveryKeyRow(_ key: String, leadingAligned: Bool = false) -> SetupRow {
         let plate = SetupColumnView()
         host.fill(plate, with: .tileFill)
@@ -642,22 +652,20 @@ struct SetupRowBuilder {
         let text = SetupLabel(SetupText.plain(key, font: FabricFont.font(.recoveryKey), colour: .nameText, alignment: .center), lines: 2)
         text.setAccessibilityLabel(SetupCopy.recoveryKeyLabel)
         plate.addSubview(text)
-        let copy = ContentButton(title: SetupCopy.copyKey, style: .outlined)
-        let save = ContentButton(title: SetupCopy.saveKey, style: .outlined)
-        copy.contrast = contrast
-        save.contrast = contrast
-        host.bind(copy, to: .copyRecoveryKey)
-        host.bind(save, to: .saveRecoveryKey)
+        let copy = stepMethodButton(SetupMethod(SetupCopy.copyKey, action: .copyRecoveryKey))
+        let save = stepMethodButton(SetupMethod(SetupCopy.saveKey, action: .saveRecoveryKey))
+        let gap = Self.stepButtonGap
         let textHeight = text.height(forWidth: width - 32)
         let plateHeight = textHeight + 28
-        return SetupRow(kind: .recoveryKey, height: plateHeight + 12 + 28, views: [plate, copy, save]) { frame in
+        let buttonHeight = max(copy.frame.height, save.frame.height)
+        return SetupRow(kind: .recoveryKey, height: plateHeight + 16 + buttonHeight, views: [plate, copy, save]) { frame in
             plate.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: plateHeight)
             text.frame = CGRect(x: 16, y: 14, width: frame.width - 32, height: textHeight)
-            let copyWidth = copy.intrinsicContentSize.width
-            let saveWidth = save.intrinsicContentSize.width
-            let x = leadingAligned ? frame.minX : (frame.midX - (copyWidth + 8 + saveWidth) / 2).rounded()
-            copy.frame = CGRect(x: x, y: plate.frame.maxY + 12, width: copyWidth, height: 28)
-            save.frame = CGRect(x: x + copyWidth + 8, y: plate.frame.maxY + 12, width: saveWidth, height: 28)
+            let copySize = copy.frame.size
+            let saveSize = save.frame.size
+            let x = leadingAligned ? frame.minX : (frame.midX - (copySize.width + gap + saveSize.width) / 2).rounded()
+            copy.frame = CGRect(origin: CGPoint(x: x, y: plate.frame.maxY + 16), size: copySize)
+            save.frame = CGRect(origin: CGPoint(x: x + copySize.width + gap, y: plate.frame.maxY + 16), size: saveSize)
         }
     }
 }

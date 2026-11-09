@@ -43,7 +43,7 @@ nonisolated struct MethodPage {
         let continues = options.password ? SetupFooterButton(SetupCopy.continueButton, action: .signInWithPassword, isEnabled: canSignIn) : nil
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.signInTo(server.name), body: body, parts: parts,
-            footer: SetupPages.footer(busy: isBusy, primary: continues), isBusy: isBusy)
+            footer: SetupPages.footer(busy: isBusy, primary: continues), isBusy: isBusy, refusalShakes: shownPasswordRefusal != nil)
     }
 
     /// The body: the Matrix ID step 1 gave, the insecure-connection line, or none.
@@ -79,10 +79,10 @@ nonisolated struct MethodPage {
         parts.append(.field(SetupField(.password, placeholder: SetupCopy.passwordPlaceholder, kind: .secure)))
         if work == .password {
             parts.append(.notice(.status(AuthCopy.signingIn)))
-        } else if let refusal = passwordRefusal {
-            parts.append(.notice(.refusal(refusal)))
         } else if context.unfilled == .password {
             parts.append(.notice(.refusal(SetupCopy.enterPassword)))
+        } else if let refusal = shownPasswordRefusal {
+            parts.append(.notice(.refusal(refusal)))
         }
         let waiting = probeHint(options.probeLines.underForgotPassword ?? options.probeLines.underCreateAccount)
         switch options.passwordReset {
@@ -91,7 +91,7 @@ nonisolated struct MethodPage {
         case .checking, .didNotAnswer:
             parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: false, hint: waiting)))
         case .notOffered:
-            if passwordRefusal != nil {
+            if shownPasswordRefusal != nil {
                 parts.append(.line(SetupLine(SetupCopy.resetContact(server.name), alignment: .trailing)))
             }
         }
@@ -99,6 +99,12 @@ nonisolated struct MethodPage {
             parts.append(.line(probeLine(line, alignment: .trailing)))
         }
         return parts
+    }
+
+    /// The wrong-password sentence the page draws under the password: none while Continue's newer answer, a field it
+    /// found empty, is drawn instead, so pressing Continue over a cleared password always says what it wants.
+    private var shownPasswordRefusal: String? {
+        context.unfilled == nil ? passwordRefusal : nil
     }
 
     /// The wrong-password sentence of 3.22.13, with the numeric-name hint after a refused number.

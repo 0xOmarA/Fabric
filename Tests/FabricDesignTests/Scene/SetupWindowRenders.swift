@@ -222,6 +222,7 @@ enum SetupRenderPages {
         "methods-password": [.account: "noor", .password: "correct horse"],
         "methods-wrong-password": [.account: "noor", .password: "correct horse"],
         "methods-signing-in": [.account: "noor", .password: "correct horse"],
+        "methods-try-again": [.account: "noor", .password: "correct horse"],
         "methods-matrix-id": [.password: "correct horse"],
         "step1-looking-up": [.server: "example.org"],
         "step1-confirm": [.server: "example.org"],
@@ -281,6 +282,8 @@ enum SetupRenderPages {
         typed.values[.password] = "secret"
         var user = named
         user.enteredUser = "@noor:example.org"
+        var retrying = typed
+        retrying.retry = .signInWithPassword
         var code = named
         code.route = .signInCode
         var guest = named
@@ -300,6 +303,7 @@ enum SetupRenderPages {
             ("methods-probes-waiting", SetupPages.page(for: .choosing(waiting, nil), context: named)),
             ("methods-probes-gave-up", SetupPages.page(for: .choosing(gaveUp, nil), context: named)),
             ("methods-signing-in", SetupPages.page(for: .working(password, .password), context: typed)),
+            ("methods-try-again", SetupPages.page(for: .choosing(password, .connection(.serverUnavailable)), context: retrying)),
             ("methods-browser", SetupPages.page(for: .working(both, .oauth(.signIn)), context: named)),
             ("sign-in-code", SetupPages.page(for: .choosing(password, nil), context: code)),
             ("sign-in-code-refused", SetupPages.page(for: .choosing(password, .signInCodeRejected), context: code)),

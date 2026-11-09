@@ -91,7 +91,8 @@ nonisolated package enum SetupResetPages {
     }
 
     /// Step 2: "Check Your Email" with Resend Email, "Enter the Code" with its field and Resend Code, or the text
-    /// message's link.
+    /// message's link. A wrong code shakes the field (3.22.12); an empty or overlong code, refused before it is sent,
+    /// does not.
     private static func codePage(_ session: PasswordResetSession, server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext) -> SetupPage {
         let address: String
         let isPhone: Bool
@@ -132,7 +133,8 @@ nonisolated package enum SetupResetPages {
         }
         return SetupPage(
             header: .serverTile(server), title: title, body: .text(SetupCopy.runs(body, emphasising: address)), parts: parts,
-            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitResetCode, isEnabled: !busy)), isBusy: busy)
+            footer: SetupPages.footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitResetCode, isEnabled: !busy)), isBusy: busy,
+            refusalShakes: typesCode && notice == .wrongCode)
     }
 
     /// A step 2 notice the server gave about a well-formed code or session, as a weather sentence; none for the

@@ -23,9 +23,10 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SignInCompositionTests {
     /// A Mac with no account launches to the sign-in page over the window's whole content with the toolbar hidden, as
-    /// Slack shows its sign-in page; a password sign-in creates the account,
+    /// Slack shows its sign-in page, and the rail and split view under it hidden, so neither VoiceOver nor the key-view
+    /// loop reaches what the page covers; a password sign-in creates the account,
     /// whose store custody finds usable and whose creation transaction seeded the bootstrap checklist, and the window
-    /// shows its room list and its toolbar in place of the page.
+    /// shows its room list, its rail and its toolbar in place of the page.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
         // Arrange
         let scene = try AppScene()
@@ -39,6 +40,10 @@ struct SignInCompositionTests {
         let shell = try #require(composition.window?.shell.view)
         let pageOver = (inShell: shell.subviews.contains { $0 === signIn.controller.view }, frame: signIn.controller.view.frame, last: shell.subviews.last)
         let toolbarOverPage = composition.window?.toolbar.state
+        let window = try #require(composition.window)
+        let covered = [window.shell.rail, window.split.view]
+        let coveredHidden = covered.map(\.isHiddenOrHasHiddenAncestor)
+        let reachable = Self.accessibleViews(under: shell).filter { view in covered.contains { view.isDescendant(of: $0) } }.map { "\(type(of: $0))" }
 
         // Act
         signIn.model.submitServer(Self.server)
@@ -49,6 +54,7 @@ struct SignInCompositionTests {
         let shown = try #require(composition.window?.session?.surface.account)
         let pageAfterSignIn = composition.window?.signInPage
         let toolbarAfterSignIn = composition.window?.toolbar.state
+        let shownAfterSignIn = covered.map(\.isHiddenOrHasHiddenAncestor)
         let verdict = await StoreCustody(
             custodian: scene.custodian, host: FixedHost(), bindings: StoreBindingReader(profile: .host), root: scene.paths
         ).check(shown.key, deadline: .background)
@@ -60,6 +66,9 @@ struct SignInCompositionTests {
         #expect(pageOver.inShell && pageOver.last === signIn.controller.view, "the page is not over the window's content")
         #expect(pageOver.frame == shell.bounds, "the page covers \(pageOver.frame) of \(shell.bounds)")
         #expect(toolbarOverPage.map { if case .hidden = $0 { true } else { false } } == true, "the toolbar shows over the sign-in page")
+        #expect(coveredHidden == [true, true], "the rail and split view under the page are shown: \(coveredHidden)")
+        #expect(reachable.isEmpty, "VoiceOver reaches \(reachable) under the sign-in page")
+        #expect(shownAfterSignIn == [false, false], "the rail and split view stayed hidden after sign-in: \(shownAfterSignIn)")
         #expect(pageAfterSignIn == nil, "the sign-in page stayed over the account's window")
         #expect(toolbarAfterSignIn.map { if case .hidden = $0 { false } else { true } } == true, "the toolbar stayed hidden")
         #expect(Self.isChoosing(methods), "\(methods)")
@@ -365,6 +374,26 @@ struct SignInCompositionTests {
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: MatrixOrgAnswers.authMetadata)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: MatrixOrgAnswers.loginFlows)
         transport.answer(.post, "/oauth2/registration", status: 201, body: #"{"client_id":"fabric-client"}"#)
+    }
+
+    /// The views behind the accessibility elements VoiceOver reaches under `view`, depth first: each element's view, or
+    /// the view a cell names as its parent, and its own children in turn; a hidden view and everything in it are not
+    /// among them.
+    static func accessibleViews(under view: NSView) -> [NSView] {
+        var found: [NSView] = []
+        var pending: [Any] = view.accessibilityChildren() ?? []
+        var visited = 0
+        while let element = pending.popLast(), visited < 20_000 {
+            visited += 1
+            let shown = (element as? NSView) ?? ((element as? NSCell)?.accessibilityParent() as? NSView)
+            if let shown, !found.contains(where: { $0 === shown }) {
+                found.append(shown)
+            }
+            let children = (element as? NSView)?.accessibilityChildren() ?? (element as? NSCell)?.accessibilityChildren()
+                ?? (element as? NSAccessibilityElement)?.accessibilityChildren()
+            pending += children ?? []
+        }
+        return found
     }
 
     /// The query value `name` of `url`.
