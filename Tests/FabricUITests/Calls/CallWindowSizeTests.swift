@@ -25,7 +25,7 @@ struct CallWindowSizeTests {
     /// A video call opens Slack's large window, 960 x 600 pt with the microphone's and the camera's chevron segments; the
     /// title's size button switches it to the 388 x 270 pt small window of 40 pt rounded squares with the same 64 pt
     /// splits (Slack's current mini window, `huddles/031`), and back; a voice call opens the small window. The size button draws Slack's landscape size glyph, its ink 20 pt wide centred 32 pt from the large
-    /// window's trailing edge (`huddles/013`) and 17 pt wide centred 31 pt in from the small window's (`huddles/037`).
+    /// window's trailing edge (`huddles/013`) and 17 pt wide centred 31 pt in from the small window's and 13.75 pt down from its top (`huddles/037`).
     @Test func sizeButtonSwitchesBetweenTheLargeAndTheSmallWindow() throws {
         // Arrange
         let video = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
@@ -39,7 +39,10 @@ struct CallWindowSizeTests {
         controller.sizeButton.performClick(nil)
         let small = (size: controller.windowSize, frame: content(video), widths: controller.drawnRow.dropLast().map(\.frame.width))
         controller.view.layoutSubtreeIfNeeded()
-        let smallGlyph = (ink: GlyphInk.size(of: controller.sizeButton.image), centre: 388 - controller.sizeButton.frame.midX)
+        let smallGlyph = (
+            ink: GlyphInk.size(of: controller.sizeButton.image), centre: 388 - controller.sizeButton.frame.midX,
+            fromTop: controller.view.bounds.height - controller.sizeButton.frame.midY
+        )
         controller.sizeButton.performClick(nil)
         let back = (size: controller.windowSize, frame: content(video))
 
@@ -52,6 +55,7 @@ struct CallWindowSizeTests {
         #expect(voice.callViewController.windowSize == .small && content(voice) == CallWindowLayout.audioSize)
         #expect(abs(largeGlyph.ink.width - 20) <= 1 && largeGlyph.ink.width > largeGlyph.ink.height && largeGlyph.centre == 32, "\(largeGlyph)")
         #expect(abs(smallGlyph.ink.width - 17) <= 1 && smallGlyph.ink.width > smallGlyph.ink.height && smallGlyph.centre == 31, "\(smallGlyph)")
+        #expect(abs(smallGlyph.fromTop - 13.75) <= 0.5, "the small glyph centres 13.75 pt from the top, as Slack's spans 6.5 to 21 pt: \(smallGlyph)")
     }
 
     /// The small window keeps Slack's green zoom button (`huddles/031`, `huddles/037`) and has no resize edge: it stays

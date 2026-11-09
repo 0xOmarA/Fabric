@@ -118,6 +118,9 @@ package final class CallViewController: NSViewController {
     private var stageFrame = CGRect.zero
     /// How far the small window's title stands above the traffic lights' line, so its capitals centre where Slack's do.
     static let titleLift: CGFloat = 1.5
+    /// How far the small window's size glyph stands above the traffic lights' line: Slack's 15 pt glyph spans 6.5 to 21 pt
+    /// from the window's top (`huddles/037`), centred 13.75 pt down rather than on the 16 pt line.
+    static let smallSizeLift: CGFloat = 2
     /// The distance from the window's top to the traffic lights' centre line, which the window sets.
     package var titleCentre: CGFloat = 16 {
         didSet { stage.needsLayout = true }
@@ -725,7 +728,7 @@ package final class CallViewController: NSViewController {
         titleView.frame = CGRect(x: ((size.width - titleWidth) / 2).rounded(), y: (titleY * 2).rounded() / 2, width: titleWidth, height: titleHeight)
         let sizeCentre = large ? Self.largeSizeCentre : Self.smallSizeCentre
         sizeButton.frame = CGRect(
-            x: size.width - sizeCentre - Self.sizeButtonSide / 2, y: (layout.titleCentreY - Self.sizeButtonSide / 2).rounded(), width: Self.sizeButtonSide,
+            x: size.width - sizeCentre - Self.sizeButtonSide / 2, y: (layout.titleCentreY - Self.sizeButtonSide / 2 + (large ? 0 : Self.smallSizeLift)).rounded(), width: Self.sizeButtonSide,
             height: Self.sizeButtonSide)
         stageFill.frame = layout.stage
         remoteHolder.frame = layout.stage
