@@ -53,8 +53,8 @@ our $MANIFEST = 'Tests/Fixtures/spec/manifest.json';
 #   name ends in Tests), once each; the id is `prefix` and the name.
 # A subsystem's own ids carry its document's prefix (DC-, EI-, PN-, ES-) so they never repeat another document's: the
 # subsystem law tables give `<DOC>-LAW-<n>` beside ARCHITECTURE.md's `LAW-<n>`. PLAN 3's failure modes keep their bare
-# `C<n>`; DESIGN.md numbers its shared components C1 to C77 as well, so its rows (section 12 of docs/TRACE.md, after
-# W14.15) will be `DS-C<n>`, never `C<n>`.
+# `C<n>`; DESIGN.md numbers its shared components with C as well (C28 to C70; revision 2's C1 to C27 are retired), so
+# its rows (section 13 of docs/TRACE.md, after W14.15) will be `DS-C<n>`, never `C<n>`.
 our @SOURCES = (
     { doc => 'req', kind => 'list', heading => qr/^## Owner's requirements\b/, prefix => 'REQ-OWN-' },
     { doc => 'req', kind => 'list', heading => qr/^## Notifications\s*$/, prefix => 'REQ-NOTIFY-' },

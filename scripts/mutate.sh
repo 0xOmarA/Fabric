@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The breakage runner of PLAN W15.1 (docs/TRACE.md section 14): samples mutants of Sources files, runs the owning
+# The breakage runner of PLAN W15.1 (docs/TRACE.md section 15): samples mutants of Sources files, runs the owning
 # tests on each mutant and lists every survivor. The work is done by scripts/mutate.py under the system python.
 #
 # Usage: scripts/mutate.sh [options] [PATH...]
