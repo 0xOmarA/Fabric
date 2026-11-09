@@ -7944,8 +7944,8 @@ Sections in this order, each shown only when it holds a row:
   sort is over the rows the list has read: the room list still reads one page
   at launch and more as the list nears its end (DC 2.7), so in an account of
   more than a page later rows join in name order as they arrive; a name-ordered
-  page from DC itself is the follow-up. The DMs view keeps the room list order,
-  as Slack's DMs list is by recent activity (sidebar/009). The list never
+  page from DC itself is the follow-up. The DMs view lists by recent activity,
+  as Slack's DMs list does (sidebar/009; 3.5.5). The list never
   re-sorts what W3.4's keys give a tag section, Favourites, Low Priority or
   Invitations.
 - In a space scope every section holds only rooms the space lists, directly
@@ -8675,13 +8675,21 @@ subspaces, one holding a third; a room in two subspaces);
   and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
-  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), in the room list
-  order; invitations to direct conversations first; the server notices room
-  at the top while unread; held direct rows as [S4] says.
+  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), by
+  their latest activity, the most recent first, as Slack's DMs list is
+  (sidebar/009: 5:41 PM, 4:45 PM, 11:12 AM, Yesterday, Tuesday, Apr 24),
+  whatever section the Home list puts them in, so a favourite or Low
+  Priority conversation sorts by its time like any other; equal times keep
+  the room list order; invitations to direct conversations first; the server
+  notices room at the top while unread; held direct rows as [S4] says. The
+  order is over the rows the list has read, as the Home list's name order
+  is (3.4.3): past the first page a favourite or Low Priority conversation
+  joins in its place as the list reads on.
 - Empty: "No Direct Messages" with an outlined New Message button; with
   Unread on and none unread, "No Unread Direct Messages".
 
-Check: `dmsViewListsEveryDirectConversation`; `unreadSwitchIsTheUnreadFilter`.
+Check: `dmsViewListsEveryDirectConversation`; `dmsViewListsTheMostRecentFirst`;
+`unreadSwitchIsTheUnreadFilter`.
 
 #### 3.5.6 Mentions view
 
