@@ -22,6 +22,8 @@ package struct RegisteredAccount: Sendable, Equatable {
     package let access: AccountAccess
     /// The guest this row replaces, if any (EI 1.8).
     package let replaces: RowReplacement
+    /// How the account signed in on this Mac (DESIGN 3.24.2).
+    package let signIn: SignInMethod
 }
 
 /// `account.stage_seq`: +1 per transition; every transition names the value it expects (EI 1.8).
@@ -55,15 +57,19 @@ package struct NewRegistration: Sendable {
     package let access: AccountAccess
     /// The guest the row replaces (EI 1.8).
     package let replaces: RowReplacement
+    /// How the account signed in (DESIGN 3.24.2).
+    package let signIn: SignInMethod
 
-    /// A full account's registration that replaces no guest: every sign-in before guests existed.
+    /// A full account's registration that replaces no guest and records no sign-in method: a store provisioned outside a
+    /// sign-in.
     package init(key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL) {
-        self.init(key: key, userId: userId, deviceId: deviceId, homeserver: homeserver, access: .member, replaces: .original)
+        self.init(key: key, userId: userId, deviceId: deviceId, homeserver: homeserver, access: .member, replaces: .original, signIn: .notRecorded)
     }
 
     /// A registration from all its parts.
     package init(
-        key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL, access: AccountAccess, replaces: RowReplacement
+        key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL, access: AccountAccess, replaces: RowReplacement,
+        signIn: SignInMethod
     ) {
         self.key = key
         self.userId = userId
@@ -71,6 +77,7 @@ package struct NewRegistration: Sendable {
         self.homeserver = homeserver
         self.access = access
         self.replaces = replaces
+        self.signIn = signIn
     }
 }
 
@@ -150,8 +157,9 @@ struct AccountRow: SQLRowDecodable, Sendable {
     /// The decoded row.
     let account: RegisteredAccount
 
-    /// Decodes `account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces`.
-    /// Malformed identifiers and URLs are `corruptRow`; an unknown stage or access is `unknown`, never corruption.
+    /// Decodes `account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces,
+    /// sign_in`. Malformed identifiers and URLs are `corruptRow`; an unknown stage or access is `unknown` and an unknown
+    /// sign-in method `notRecorded`, never corruption.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let rawKey = try row.text(0)
         let rawUser = try row.text(1)
@@ -162,6 +170,7 @@ struct AccountRow: SQLRowDecodable, Sendable {
         let ordinal = try row.int64(7)
         let access = AccountAccess(code: try row.int64(8))
         let rawReplaces = try row.optionalText(9)
+        let signIn = SignInMethod(code: try row.int64(10))
         guard let key = try? AccountKey(rawKey) else {
             throw row.failure(0, .outOfRange)
         }
@@ -189,7 +198,7 @@ struct AccountRow: SQLRowDecodable, Sendable {
         }
         account = RegisteredAccount(
             key: key, userId: userId, deviceId: deviceId, homeserver: homeserver, stage: stage, sequence: sequence,
-            ordinal: ordinal, access: access, replaces: replaces)
+            ordinal: ordinal, access: access, replaces: replaces, signIn: signIn)
     }
 }
 

@@ -50,7 +50,7 @@ struct PeerMemberWorld: Sendable {
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource, sender: server.sender(time: time.timeSource), syncJitter: .none)
         let session = SignedInSession(
             homeserver: try HomeserverURL(validating: "https://example.org"), userId: member.userId, deviceId: member.deviceId, api: .legacy,
-            tokens: IssuedTokens(access: member.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+            tokens: IssuedTokens(access: member.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)), signIn: .password)
         let creation = AccountCreation(stores: AppStoreCreation(environment: unit.environment), recovery: unit.environment.creationRecovery)
         let key = try await creation.create(for: .member(session))
         model.bind(key, to: member)

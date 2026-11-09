@@ -696,8 +696,7 @@ package final class SettingsEditSheet: FormSheetController {
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(name: text)) }
             box = field
             first = field.field
-            let column = FormKit.column([FormKit.label(FormsCopy.nameLabel, font: FormKit.fieldLabelFont, ink: .bodyText), field], spacing: 8)
-            FormKit.fillWidth(column)
+            let column = FormKit.labelled(FormsCopy.nameLabel, field)
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
             title = "Edit Topic"
@@ -706,8 +705,7 @@ package final class SettingsEditSheet: FormSheetController {
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
             box = field
             first = field.field
-            let column = FormKit.column([FormKit.label(FormsCopy.topicLabel, font: FormKit.fieldLabelFont, ink: .bodyText), field], spacing: 8)
-            FormKit.fillWidth(column)
+            let column = FormKit.labelled(FormsCopy.topicLabel, field)
             body = [column]
         case .joinRule:
             title = "Who Can Join"

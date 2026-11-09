@@ -177,6 +177,28 @@ package struct RoomFacts: Sendable {
         }
     }
 
+    /// Whether the account's request to join `room` was refused: its own membership is `left`, and its own member event
+    /// in the room's state is a `leave` another user sent over its `knock`, as the event's `unsigned.prev_content` states
+    /// (`_index.md` "Knocking on rooms": a knock is rejected by kicking the user). DESIGN 3.16.2's directory row and
+    /// [C60]'s bar read it as "Your request to join wasn't accepted". A leave the user sent (a withdrawn request), a
+    /// leave over an invite (a rescinded invitation) or a removal, and an event that states no previous membership, are
+    /// not refusals; a room the store never saw was never refused.
+    package func knockRefused<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+        guard case .known(.left) = try ownMembership(of: room, in: txn), case .interned(let nid) = try txn.lookup(room),
+            let row = try txn.query(StateContentQuery.byKey, Parameters(nid, StateTypes.member, account.rawValue)).first,
+            let content = try row.validContent(), let member = try? MemberContent(json: content), member.membership == .leave
+        else {
+            return false
+        }
+        guard let root = try? RawJSON(bytes: row.raw).document().root, let sender = try? root.member("sender").string(),
+            sender != account.rawValue,
+            let previous = try? root.member("unsigned").member("prev_content").member("membership").string()
+        else {
+            return false
+        }
+        return MembershipState(wireValue: previous) == .knock
+    }
+
     /// Whether the room list holds the room after the user was removed or banned (DC 10.5), with the kind, the
     /// membership event's sender and its stated reason: the fact beside `ownMembership` that the Conversation menu,
     /// Details and the composer bar read for a `left` or `banned` room. A room the store has never seen is not held.

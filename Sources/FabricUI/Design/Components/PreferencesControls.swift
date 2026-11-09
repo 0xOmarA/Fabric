@@ -2,8 +2,9 @@ package import AppKit
 package import SwiftUI
 
 /// Slack's Preferences choice marks (C69, `preferences/003`, `004`, `040`): a 13 pt checkbox of radius 2 and a 13 pt
-/// radio. Checked, the box fills with `prefsChoiceFill` under a white check; chosen, the radio draws a 1 pt
-/// `prefsChoiceFill` ring around a 7 pt dot of it. Off, both draw a 1 pt `prefsChoiceEdge` edge around
+/// radio. Checked, the box fills with `prefsChoiceFill` under a `prefsChoiceMark` check; chosen, the radio draws a 1 pt
+/// `prefsChoiceFill` ring around `prefsChoiceMark` and a 7 pt dot of the fill (Slack's own blue, white marks in light and
+/// its pale blue with dark marks in dark, `preferences/005`, `search/055`). Off, both draw a 1 pt `prefsChoiceEdge` edge around
 /// `prefsChoiceWell`. They are Fabric's drawing on system buttons: VoiceOver, the keyboard and the disabled look stay
 /// AppKit's.
 nonisolated package enum PrefsChoiceKind: Sendable, Hashable {
@@ -34,7 +35,7 @@ package enum PrefsChoiceMark {
         let fill = FabricColor.color(.fixed(.prefsChoiceFill), contrast: contrast)
         let edge = FabricColor.color(.fixed(.prefsChoiceEdge), contrast: contrast)
         let well = FabricColor.color(.fixed(.prefsChoiceWell), contrast: contrast)
-        let check = FabricColor.color(.fixed(.onPrimary), contrast: contrast)
+        let mark = FabricColor.color(.fixed(.prefsChoiceMark), contrast: contrast)
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
             let inset = rect.insetBy(dx: 0.5, dy: 0.5)
             switch (kind, on) {
@@ -48,7 +49,7 @@ package enum PrefsChoiceMark {
                 tick.lineWidth = 1.6
                 tick.lineCapStyle = .round
                 tick.lineJoinStyle = .round
-                check.setStroke()
+                mark.setStroke()
                 tick.stroke()
             case (.checkbox, false):
                 let box = NSBezierPath(roundedRect: inset, xRadius: boxRadius, yRadius: boxRadius)
@@ -59,7 +60,7 @@ package enum PrefsChoiceMark {
                 box.stroke()
             case (.radio, true):
                 let ring = NSBezierPath(ovalIn: inset)
-                well.setFill()
+                mark.setFill()
                 ring.fill()
                 fill.setStroke()
                 ring.lineWidth = 1

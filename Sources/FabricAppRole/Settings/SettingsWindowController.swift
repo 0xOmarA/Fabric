@@ -179,10 +179,9 @@ package final class SettingsPanes {
     private var accounts: [AccountKey: SettingsAccountModels] = [:]
     /// The sessions opened for a pane (`SettingsWindowParts.openSession`), kept so their panes draw from them.
     private var openedForPanes: [AccountKey: AccountSession] = [:]
-    /// The space each account's folder takes on this Mac, measured once per account when Storage first lists it.
-    private var usage: [AccountKey: ObservedValue<Int64?>] = [:]
-    /// Each account store's encrypted history (the encrypted share, the retention and the budget), read from its store
-    /// when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is recorded.
+    /// Each account store's own report (the space it uses, the encrypted share, the retention and the budget), read from
+    /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
+    /// recorded.
     private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
@@ -294,7 +293,7 @@ package final class SettingsPanes {
     }
 
     /// Reads agent access and the apps again when the person chooses Agents, so the pane and its count are current, and
-    /// measures the accounts' folders again when the person chooses Storage, so its figures are current.
+    /// reads the accounts' store reports again when the person chooses Storage, so its figures are current.
     private func followPane() {
         let pane = withObservationTracking {
             settings.pane
@@ -306,7 +305,7 @@ package final class SettingsPanes {
                     }
                     switch self.settings.pane {
                     case .agents: self.readAgents()
-                    case .storage: self.remeasureUsage()
+                    case .storage: self.rereadStoreReports()
                     default: break
                     }
                     self.followPane()
@@ -371,12 +370,23 @@ package final class SettingsPanes {
         }
     }
 
-    /// Storage's figures: each listed account with the bytes its folder takes and its store's encrypted history, once
-    /// read.
+    /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and
+    /// its encrypted history), once read; an account whose store cannot be opened says so (3.24.11,
+    /// `storageFiguresComeFromTheStore`).
     package func storageFigures() -> [StorageAccountFigures] {
         settings.accounts.map { account in
-            StorageAccountFigures(account: account, used: used(by: account.key), retention: retentionFacts(of: account.key))
+            StorageAccountFigures(account: account, store: storeReading(of: account.key))
         }
+    }
+
+    /// What Storage shows of `key`'s store: its report once read, measuring until then, unavailable when its session
+    /// could not be opened.
+    private func storeReading(of key: AccountKey) -> StorageStoreReading {
+        if let facts = retentionFacts(of: key) {
+            return .measured(facts)
+        }
+        _ = sessionsOpened.value
+        return unopenable.contains(key) ? .unavailable : .measuring
     }
 
     /// Turns "Keep all encrypted history on this Mac" on or off for `key`'s account (DC 16, 3.24.11): the checkbox
@@ -425,8 +435,8 @@ package final class SettingsPanes {
             do {
                 let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
                 figure.value = StorageRetentionFacts(
-                    encryptedBytes: report.encryptedEventBytes.value, keepsAll: report.record.settings.encryptedHistory == .keptAll,
-                    budgetBytes: report.record.settings.budget.value)
+                    usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value,
+                    keepsAll: report.record.settings.encryptedHistory == .keptAll, budgetBytes: report.record.settings.budget.value)
             } catch {
                 Log.ui.error("the storage report could not be read: \(String(describing: error), privacy: .public)")
             }
@@ -485,50 +495,15 @@ package final class SettingsPanes {
         }
     }
 
-    /// The bytes `key`'s folder takes on this Mac: measured the first time Storage lists the account, whether or not
-    /// any of its panes was built, and drawn again when the figure arrives; measured again whenever Storage is chosen
-    /// and after Clear Media Cache (3.24.11), the last figure showing until the new one arrives.
-    private func used(by key: AccountKey) -> Int64? {
-        if let figure = usage[key] {
-            return figure.value
-        }
-        let figure = ObservedValue<Int64?>(nil)
-        usage[key] = figure
-        remeasure(key, into: figure)
-        return figure.value
-    }
-
-    /// Measures `key`'s folder into `figure`.
-    private func remeasure(_ key: AccountKey, into figure: ObservedValue<Int64?>) {
-        let folder = window.accountFolder(key)
-        tasks.spawn {
-            figure.value = await Self.size(of: folder)
-        }
-    }
-
-    /// Measures again every account Storage has listed, and reads its store's encrypted history again.
-    private func remeasureUsage() {
-        for (key, figure) in usage {
-            remeasure(key, into: figure)
-        }
+    /// Reads every listed account's store report again: when Storage is chosen and after Clear Media Cache (3.24.11), the
+    /// last figures showing until the new ones arrive.
+    private func rereadStoreReports() {
         let sessions = openSessions()
         for (key, figure) in retention {
             if let session = sessions.first(where: { $0.surface.key == key }) {
                 reread(retentionOf: session, into: figure)
             }
         }
-    }
-
-    /// The bytes the files under `folder` take; nothing for an account with no folder on this Mac.
-    @concurrent private static func size(of folder: URL?) async -> Int64 {
-        guard let folder, let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else {
-            return 0
-        }
-        var total: Int64 = 0
-        while let file = walk.nextObject() as? URL {
-            total += Int64((try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
-        }
-        return total
     }
 
     /// The storage pane's damaged files' model.
@@ -552,7 +527,7 @@ package final class SettingsPanes {
         return model
     }
 
-    /// Clear Media Cache…: asks first, then clears every opened account's cache and measures again.
+    /// Clear Media Cache…: asks first, then clears every opened account's cache and reads the figures again.
     func clearMediaCache() {
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
             guard case .confirmed = answer, let self else {
@@ -562,7 +537,7 @@ package final class SettingsPanes {
             tasks.spawn { [weak self] in
                 await SettingsMediaCache.clear(caches)
                 self?.measure()
-                self?.remeasureUsage()
+                self?.rereadStoreReports()
             }
         }
     }

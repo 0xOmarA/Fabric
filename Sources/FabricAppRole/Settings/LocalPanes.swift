@@ -272,7 +272,8 @@ package final class SettingsAccountModels {
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
-            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning)
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
+            asksCurrentPassword: session.surface.account.signIn != .withoutPassword)
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -737,8 +738,6 @@ package struct SettingsWindowParts {
     package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
     /// The media caches of the opened accounts.
     package let mediaCaches: () -> [DiskMediaCache]
-    /// An account's folder on this Mac, when the process knows it.
-    package let accountFolder: (AccountKey) -> URL?
     /// The connected cameras.
     package let cameras: any CameraListing
     /// The capture permissions.

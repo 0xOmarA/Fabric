@@ -104,7 +104,7 @@ actor SignedInTemplates {
             case .guest: .guest
             }
         let row = try await registry.create(
-            NewRegistration(key: account, userId: AppScene.me, deviceId: device, homeserver: homeserver, access: rowAccess, replaces: .original))
+            NewRegistration(key: account, userId: AppScene.me, deviceId: device, homeserver: homeserver, access: rowAccess, replaces: .original, signIn: rowAccess == .guest ? .withoutPassword : .password))
         guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
         else {

@@ -369,8 +369,8 @@ package final class DirectoryPageController: NSViewController {
         openRoom?(link)
     }
 
-    /// A row's outcome button was pressed: Join joins, Ask to Join opens its popover, which sends the request with the
-    /// message typed there, and View shows the preview.
+    /// A row's outcome button was pressed: Join joins, Ask to Join and Ask Again open the popover, which sends the request
+    /// with the message typed there, and View shows the preview.
     @objc fileprivate func outcomePressed(_ sender: DirectoryRowButton) {
         guard let room = sender.room else {
             return
@@ -593,6 +593,7 @@ private enum DirectoryRows {
             case .join: trailing.append(button(FormsCopy.join, kind: .join, room: room, page: page))
             case .askToJoin: trailing.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room, page: page))
             case .requestSent: trailing.append(button(FormsCopy.cancelRequest, kind: .cancelRequest, room: room, page: page))
+            case .requestNotAccepted: trailing.append(button(FormsCopy.askAgain, kind: .askToJoin, room: room, page: page))
             case .needsFullAccount(.knock), .guestsNotAllowed:
                 if page.createAccount != nil {
                     trailing.append(button(FormsCopy.createAccount, kind: .createAccount, room: room, page: page))
@@ -610,6 +611,7 @@ private enum DirectoryRows {
     static func caption(_ offer: DirectoryOffer) -> String? {
         switch offer {
         case .requestSent: FormsCopy.requestSent
+        case .requestNotAccepted: FormsCopy.requestNotAccepted
         case .needsInvitation: FormsCopy.needsInvitation
         case .needsFullAccount(.knock): FormsCopy.guestsCantAsk
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)

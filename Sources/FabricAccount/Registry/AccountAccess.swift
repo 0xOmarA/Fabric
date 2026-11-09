@@ -52,3 +52,34 @@ package enum RowReplacement: Sendable, Equatable {
     /// The row replaces this guest.
     case replacing(AccountKey)
 }
+
+/// How the account signed in on this Mac (registry `account.sign_in`; DESIGN 3.24.2): Change Password asks for the
+/// current password only of an account that signed in, or registered, with one. A single sign-on, a login token, OAuth
+/// or a guest's registration leaves the account with no password Fabric knows of. Written with the row at creation and
+/// once more by the guest upgrade, which registers the guest with a password (EI 1.36).
+package enum SignInMethod: Sendable, Equatable {
+    /// A row written before Fabric recorded the method (code 1, the column's default), or a code a newer build wrote.
+    case notRecorded
+    /// A password sign-in or a registration with a password (code 2).
+    case password
+    /// Single sign-on, a login token, OAuth or a guest's registration: no password (code 3).
+    case withoutPassword
+
+    /// The method a stored code names; a code this build does not know reads as not recorded, never corruption.
+    package init(code: Int64) {
+        switch code {
+        case 2: self = .password
+        case 3: self = .withoutPassword
+        default: self = .notRecorded
+        }
+    }
+
+    /// The stored code.
+    package var code: Int64 {
+        switch self {
+        case .notRecorded: 1
+        case .password: 2
+        case .withoutPassword: 3
+        }
+    }
+}

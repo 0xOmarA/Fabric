@@ -9,7 +9,7 @@ package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
 internal import os
-package import Foundation
+internal import Foundation
 
 /// The window's Settings window, health banner and authentication sheet (ES 1.8.11): Settings shows the shown account's
 /// panes over the process's parts the composition handed over (`WindowProcessParts`), and each account's
@@ -152,7 +152,6 @@ extension MainWindowController {
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
-            accountFolder: process.accountFolder,
             cameras: SystemCameras(), captureAccess: SystemCaptureAccess(), systemSettings: parts.systemSettings, prompts: parts.prompts,
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
@@ -302,8 +301,6 @@ package struct WindowProcessParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet, which a guest's Account Information opens.
     package let guestUpgrades: GuestUpgradeSlot
-    /// An account's folder on this Mac, which Storage measures.
-    package let accountFolder: (AccountKey) -> URL?
     /// The tasks Settings' writes run in.
     package let tasks = ModelTasks()
 
@@ -315,7 +312,7 @@ package struct WindowProcessParts {
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
         guestRemoval: @escaping (AccountKey) async -> GuestRemovalConfirmation = { _ in .guest(leaveConversations: .offered) },
         departures: AccountDepartureSlot = AccountDepartureSlot(),
-        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
+        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot()
     ) {
         self.bannerActions = bannerActions
         self.damagedFiles = damagedFiles
@@ -330,6 +327,5 @@ package struct WindowProcessParts {
         self.guestRemoval = guestRemoval
         self.departures = departures
         self.guestUpgrades = guestUpgrades
-        self.accountFolder = accountFolder
     }
 }

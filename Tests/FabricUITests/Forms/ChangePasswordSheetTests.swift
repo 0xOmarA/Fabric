@@ -35,6 +35,40 @@ struct ChangePasswordSheetTests {
         #expect(types == [.password, .newPassword, .newPassword], "\(types)")
     }
 
+    /// An account that signed in without a password (single sign-on, a login token) has none to give, so the sheet draws
+    /// New and Verify alone, and Continue sends no current password for the server's own stage to ask (3.24.2); a
+    /// password sign-in draws Current Password first.
+    @Test func currentPasswordOnlyForAPasswordSignIn() throws {
+        // Arrange
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        let facts = { (asks: Bool) in
+            AccountFormFacts(
+                account: account, server: "example.org", displayName: "Noor", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
+                password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false, asksCurrentPassword: asks)
+        }
+
+        // Act
+        let withoutPassword = Self.secureFields(of: facts(false))
+        let withPassword = Self.secureFields(of: facts(true))
+
+        // Assert
+        #expect(withoutPassword == [.newPassword, .newPassword], "\(withoutPassword)")
+        #expect(withPassword == [.password, .newPassword, .newPassword], "\(withPassword)")
+    }
+
+    /// The content types of the sheet's secure fields over `facts`, top to bottom.
+    static func secureFields(of facts: AccountFormFacts) -> [NSTextContentType?] {
+        let host = NSHostingView(rootView: ChangePasswordSheet(model: AccountFormModel(facts: facts) { _ in }))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        let types = descendants(of: host).compactMap { $0 as? NSSecureTextField }.sorted { top(of: $0, in: host) < top(of: $1, in: host) }.map(\.contentType)
+        window.close()
+        return types
+    }
+
     /// How far `view`'s top is from `root`'s top.
     static func top(of view: NSView, in root: NSView) -> CGFloat {
         let frame = root.convert(view.bounds, from: view)

@@ -296,7 +296,8 @@ package struct GuestUpgrade: Sendable {
         case .owner(_, _, .full):
             let session = SignedInSession(
                 homeserver: owned.row.homeserver, userId: owned.row.userId, deviceId: owned.row.deviceId, api: .legacy,
-                tokens: IssuedTokens(access: owned.token, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+                tokens: IssuedTokens(access: owned.token, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)),
+                signIn: .password)
             switch await commitMember(session, owned: owned) {
             case .committed: return .upgraded
             case .continuityFailed, .notCommitted: return .unresolved

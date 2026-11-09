@@ -80,7 +80,7 @@ package struct AccountCreation: Sendable {
             row = try await registry.create(
                 NewRegistration(
                     key: identifiers.account, userId: grant.userId, deviceId: grant.deviceId, homeserver: grant.homeserver,
-                    access: grant.access, replaces: grant.replaces))
+                    access: grant.access, replaces: grant.replaces, signIn: grant.signIn))
         } catch {
             throw .registry(error)
         }

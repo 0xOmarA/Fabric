@@ -91,27 +91,50 @@ nonisolated package enum StorageCopy {
     }
 }
 
-/// One signed-in account's block of Storage › On this Mac (3.24.11): the space its store uses on this Mac and the
-/// encrypted conversations' share of it, nil while they are measured.
+/// One signed-in account's block of Storage › On this Mac (3.24.11): what its store reports of itself, the space it uses
+/// on this Mac and the encrypted conversations' share of it, or that it is still being read or cannot be opened.
 nonisolated package struct StorageAccountFigures: Sendable, Equatable {
     /// The account.
     package let account: SettingsAccount
-    /// The bytes its store uses.
-    package let used: Int64?
-    /// What its store says of encrypted history, once read.
-    package let retention: StorageRetentionFacts?
+    /// Its store's report.
+    package let store: StorageStoreReading
 
     /// Figures of their parts.
-    package init(account: SettingsAccount, used: Int64?, retention: StorageRetentionFacts? = nil) {
+    package init(account: SettingsAccount, store: StorageStoreReading) {
         self.account = account
-        self.used = used
-        self.retention = retention
+        self.store = store
+    }
+
+    /// The bytes its store uses, from the store's own report; nil until read.
+    package var used: Int64? {
+        retention?.usedBytes
+    }
+
+    /// What its store says of its space and encrypted history, once read.
+    package var retention: StorageRetentionFacts? {
+        if case .measured(let facts) = store {
+            return facts
+        }
+        return nil
     }
 }
 
-/// One account store's encrypted history (DC 16, 3.24.11): the bytes its encrypted conversations' events take, whether
-/// "Keep all encrypted history on this Mac" is on, and the budget past which older messages may be removed.
+/// Where Storage stands on one account's store.
+nonisolated package enum StorageStoreReading: Sendable, Equatable {
+    /// The report is being read: "Measuring…".
+    case measuring
+    /// The store's report.
+    case measured(StorageRetentionFacts)
+    /// The account's store cannot be opened on this Mac, so it reports nothing.
+    case unavailable
+}
+
+/// One account store's own report (DC 16, 3.24.11): the space it uses (`StorageReport`'s live pages, the figure its
+/// budget is held to), the bytes its encrypted conversations' events take, whether "Keep all encrypted history on this
+/// Mac" is on, and the budget past which older messages may be removed.
 nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
+    /// The bytes the store uses: its pages that hold data.
+    package let usedBytes: Int64
     /// The bytes of the encrypted conversations' stored events.
     package let encryptedBytes: Int64
     /// Whether every message of encrypted conversations is kept (`keptAll`).
@@ -120,7 +143,8 @@ nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
     package let budgetBytes: Int64
 
     /// Facts of their parts.
-    package init(encryptedBytes: Int64, keepsAll: Bool, budgetBytes: Int64) {
+    package init(usedBytes: Int64, encryptedBytes: Int64, keepsAll: Bool, budgetBytes: Int64) {
+        self.usedBytes = usedBytes
         self.encryptedBytes = encryptedBytes
         self.keepsAll = keepsAll
         self.budgetBytes = budgetBytes
@@ -128,7 +152,7 @@ nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
 
     /// The same facts with the checkbox at `keep`.
     package func keeping(_ keep: Bool) -> StorageRetentionFacts {
-        StorageRetentionFacts(encryptedBytes: encryptedBytes, keepsAll: keep, budgetBytes: budgetBytes)
+        StorageRetentionFacts(usedBytes: usedBytes, encryptedBytes: encryptedBytes, keepsAll: keep, budgetBytes: budgetBytes)
     }
 }
 
@@ -218,6 +242,10 @@ private struct StorageAccountRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             heading
+            if figures.store == .unavailable {
+                PrefsText(SettingsCopy.accountUnavailable, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    .padding(.leading, 38).padding(.bottom, 8)
+            }
             if let retention = figures.retention {
                 VStack(alignment: .leading, spacing: 8) {
                     PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
@@ -245,8 +273,10 @@ private struct StorageAccountRow: View {
                 PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            PrefsText(figures.used.map { StorageCopy.bytes($0) } ?? StorageCopy.measuring, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText))
-                .monospacedDigit()
+            if figures.store != .unavailable {
+                PrefsText(figures.used.map { StorageCopy.bytes($0) } ?? StorageCopy.measuring, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText))
+                    .monospacedDigit()
+            }
         }
         .padding(.vertical, 8)
     }

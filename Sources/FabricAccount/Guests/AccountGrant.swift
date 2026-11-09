@@ -44,6 +44,14 @@ package enum AccountGrant: Sendable, Equatable {
         }
     }
 
+    /// How the account signed in: the session's method; a guest's registration has no password (DESIGN 3.24.2).
+    package var signIn: SignInMethod {
+        switch self {
+        case .member(let session), .replacingGuest(let session, _): session.signIn
+        case .guest: .withoutPassword
+        }
+    }
+
     /// The account's access.
     package var access: AccountAccess {
         switch self {

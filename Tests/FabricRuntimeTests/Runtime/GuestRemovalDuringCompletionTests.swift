@@ -65,6 +65,6 @@ struct GuestRemovalDuringCompletionTests {
     private static func memberSession() throws -> SignedInSession {
         SignedInSession(
             homeserver: try homeserver(), userId: try UserId("@guest42:fabric.test"), deviceId: try DeviceId("MEMBERDEV"), api: .legacy,
-            tokens: IssuedTokens(access: AccessToken("member-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+            tokens: IssuedTokens(access: AccessToken("member-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)), signIn: .password)
     }
 }

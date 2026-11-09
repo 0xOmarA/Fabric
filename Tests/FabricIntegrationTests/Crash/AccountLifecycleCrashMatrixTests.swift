@@ -424,7 +424,7 @@ struct RefreshRound: Sendable {
             homeserver: try HomeserverURL(validating: LifecycleMac.homeserver), userId: device.userId, deviceId: device.deviceId, api: .legacy,
             tokens: IssuedTokens(
                 access: device.accessToken, refresh: .issued(RefreshToken("refresh-1")), lifetime: .limited(.seconds(3_600)),
-                issuedAt: .unknown(.notReportedByServer)))
+                issuedAt: .unknown(.notReportedByServer)), signIn: .password)
         let rule = CrashScopeRule(name: point, match: .occurrence(1), action: .halt)
         let killed = try await mac.incarnation(rules: [rule]) { life -> AccountKey in
             let parts = try await life.heldApp()

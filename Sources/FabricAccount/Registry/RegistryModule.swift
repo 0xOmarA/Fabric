@@ -13,13 +13,15 @@ package import FabricStore
 package enum RegistryModule: SchemaModule {
     /// `registry`.
     package static let id = SchemaModuleID.accountRegistry
-    /// Version 2: version 1 with `account.access`, `account.replaces` and `pending_guest_leave` (EI 1.36).
-    package static let currentVersion = SchemaVersion.second
-    /// Every build reads version 2: an older build reads a guest's row as a member's, which is safe because it can open
-    /// no store this release created (`schemaTooNew`, EI 1.36 "Older builds").
+    /// Version 3: version 2 with `account.sign_in` (DESIGN 3.24.2). Version 2 added `account.access`, `account.replaces`
+    /// and `pending_guest_leave` (EI 1.36).
+    package static let currentVersion = SchemaVersion.third
+    /// Every build reads version 3: an older build reads a guest's row as a member's, which is safe because it can open
+    /// no store this release created (`schemaTooNew`, EI 1.36 "Older builds"), and does not read `sign_in`.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 2: an older build's member rows take the columns' defaults, and a guest's logout steps
-    /// are stored under codes it decodes as unknown, so no floor is raised (EI 1.11, 1.36).
+    /// Every build writes version 3: an older build's member rows take the columns' defaults (`sign_in` 1, not recorded,
+    /// which draws Change Password's Current Password as before), and a guest's logout steps are stored under codes it
+    /// decodes as unknown, so no floor is raised (EI 1.11, 1.36).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5 for `registry.sqlite`.
     package static let creation: [StaticString] = [
@@ -34,7 +36,8 @@ package enum RegistryModule: SchemaModule {
           stage_seq      INTEGER NOT NULL,       -- +1 per transition; every UPDATE is WHERE stage_seq = expected
           ordinal        INTEGER NOT NULL,       -- display order
           access         INTEGER NOT NULL DEFAULT 1, -- AccountAccess code (EI 1.36): 1 member, 2 guest
-          replaces       TEXT                    -- AccountKey of the guest this row replaces (EI 1.8); NULL otherwise
+          replaces       TEXT,                   -- AccountKey of the guest this row replaces (EI 1.8); NULL otherwise
+          sign_in        INTEGER NOT NULL DEFAULT 1 -- SignInMethod code (DESIGN 3.24.2): 1 not recorded, 2 password, 3 without
         ) STRICT
         """,
         """
@@ -55,7 +58,8 @@ package enum RegistryModule: SchemaModule {
         """,
     ]
     /// Version 1 to 2: the guest columns of `account` (an existing row is a member, the column's default, and replaces
-    /// nothing) and the empty `pending_guest_leave` table (EI 1.36). Schema only.
+    /// nothing) and the empty `pending_guest_leave` table (EI 1.36). Version 2 to 3: `account.sign_in` (an existing row's
+    /// method is not recorded, the column's default). Schema only.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -70,7 +74,11 @@ package enum RegistryModule: SchemaModule {
                 ) STRICT, WITHOUT ROWID
                 """,
             ],
-            followUp: .schemaOnly)
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .second,
+            statements: ["ALTER TABLE account ADD COLUMN sign_in INTEGER NOT NULL DEFAULT 1"],
+            followUp: .schemaOnly),
     ]
 }
 

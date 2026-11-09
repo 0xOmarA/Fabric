@@ -13,7 +13,7 @@ enum RegistryAllQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces
+        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces, sign_in
         FROM account ORDER BY ordinal, account_key
         """
     }
@@ -35,7 +35,7 @@ enum RegistryRowQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces
+        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces, sign_in
         FROM account WHERE account_key = ?
         """
     }
@@ -49,14 +49,14 @@ enum RegistryInsertStatement: StoreStatement {
     /// The row at sequence 0, last in display order.
     case insert
 
-    /// Key, user, device, homeserver, stage code, stage payload, access code, replaced guest.
-    typealias Bindings = Parameters<String, String, String, String, Int64, [UInt8]?, Int64, String?>
+    /// Key, user, device, homeserver, stage code, stage payload, access code, replaced guest, sign-in method code.
+    typealias Bindings = Parameters<String, String, String, String, Int64, [UInt8]?, Int64, String?, Int64>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO account (account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces)
-        SELECT ?, ?, ?, ?, ?, ?, 0, coalesce(max(ordinal), 0) + 1, ?, ? FROM account
+        INSERT INTO account (account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces, sign_in)
+        SELECT ?, ?, ?, ?, ?, ?, 0, coalesce(max(ordinal), 0) + 1, ?, ?, ? FROM account
         """
     }
 
@@ -96,18 +96,20 @@ enum RegistryRemoveStatement: StoreStatement {
     var module: SchemaModuleID { .accountRegistry }
 }
 
-/// The access compare-and-set of EI 1.36 step 5: `guest → member`, with the stage the same update writes.
+/// The access compare-and-set of EI 1.36 step 5: `guest → member`, with the stage the same update writes. The upgrade
+/// registered the guest with a password, so the row's sign-in method becomes `password` in the same update (DESIGN
+/// 3.24.2).
 enum RegistryAccessStatement: StoreStatement {
     /// New access, stage and payload, `stage_seq + 1`, only at the expected sequence and while the row is a guest.
     case transition
 
-    /// Access code, stage code, stage payload, key, expected sequence.
-    typealias Bindings = Parameters<Int64, Int64, [UInt8]?, String, Int64>
+    /// Access code, stage code, stage payload, sign-in method code, key, expected sequence.
+    typealias Bindings = Parameters<Int64, Int64, [UInt8]?, Int64, String, Int64>
 
     /// The SQL.
     var sql: StaticString {
         """
-        UPDATE account SET access = ?, stage = ?, stage_detail = ?, stage_seq = stage_seq + 1
+        UPDATE account SET access = ?, stage = ?, stage_detail = ?, sign_in = ?, stage_seq = stage_seq + 1
         WHERE account_key = ? AND stage_seq = ? AND access = 2
         """
     }

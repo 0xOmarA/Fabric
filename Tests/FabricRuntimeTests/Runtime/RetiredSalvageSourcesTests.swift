@@ -70,7 +70,7 @@ struct RetiredSalvageSourcesTests {
         let row = try await unit.registry.create(
             NewRegistration(
                 key: account, userId: user, deviceId: try DeviceId("D\(account.rawValue.prefix(6).uppercased())"),
-                homeserver: try HomeserverURL(validating: homeserver), access: .member, replaces: .original))
+                homeserver: try HomeserverURL(validating: homeserver), access: .member, replaces: .original, signIn: .password))
         guard case .applied(let creating) = try await unit.registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await unit.registry.transition(account, from: creating.sequence, to: .active),
             case .applied = try await unit.registry.transition(account, from: active.sequence, to: .retired(reason))

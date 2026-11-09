@@ -204,7 +204,7 @@ final class LifecycleMac: Sendable {
     static func memberSession(of account: ModelAccount) throws -> SignedInSession {
         SignedInSession(
             homeserver: try HomeserverURL(validating: homeserver), userId: account.userId, deviceId: account.deviceId, api: .legacy,
-            tokens: IssuedTokens(access: account.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+            tokens: IssuedTokens(access: account.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)), signIn: .password)
     }
 
     /// Makes `GET /versions` advertise `versions` from now on, on every Mac sharing this server.

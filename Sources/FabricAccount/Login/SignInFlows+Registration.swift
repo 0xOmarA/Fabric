@@ -45,7 +45,7 @@ extension SignInFlows {
         let tokens = IssuedTokens(
             access: access, refresh: RefreshTokenGrant(response.refreshToken),
             lifetime: TokenLifetime(milliseconds: response.expiresInMs), issuedAt: issueInstant(of: received))
-        return SignedInSession(homeserver: homeserver, userId: response.userId, deviceId: device, api: .legacy, tokens: tokens)
+        return SignedInSession(homeserver: homeserver, userId: response.userId, deviceId: device, api: .legacy, tokens: tokens, signIn: .password)
     }
 
     /// Whether `token` is a registration token the server would accept (`GET .../validity`), for the sheet to

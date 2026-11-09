@@ -40,19 +40,17 @@ struct SettingsOpenersCompositionTests {
         return (open, listing, parts)
     }
 
-    /// The window's parts with the registry's listing `listing`, and the given opener, sign-in, departure and folders.
+    /// The window's parts with the registry's listing `listing`, and the given opener, sign-in and departure.
     static func parts(
         _ parts: WindowProcessParts, listing: ScriptedAccounts, openSession: ((AccountKey) async -> AccountSession?)? = nil,
         addAccount: (() -> Void)? = nil, leaveAccount: ((AccountKey, LeaveKind) async -> Bool)? = nil,
-        guestRemoval: ((AccountKey) async -> GuestRemovalConfirmation)? = nil, guestUpgrades: GuestUpgradeSlot? = nil,
-        accountFolder: ((AccountKey) -> URL?)? = nil
+        guestRemoval: ((AccountKey) async -> GuestRemovalConfirmation)? = nil, guestUpgrades: GuestUpgradeSlot? = nil
     ) -> WindowProcessParts {
         WindowProcessParts(
             bannerActions: parts.bannerActions, damagedFiles: parts.damagedFiles, drafts: parts.drafts, reauthentication: parts.reauthentication,
             devicePreferences: parts.devicePreferences, agentApps: parts.agentApps, accounts: { listing.rows },
             openSession: openSession ?? { _ in nil }, addAccount: addAccount ?? parts.addAccount, leaveAccount: leaveAccount ?? parts.leaveAccount,
-            guestRemoval: guestRemoval ?? parts.guestRemoval, departures: parts.departures, guestUpgrades: guestUpgrades ?? parts.guestUpgrades,
-            accountFolder: accountFolder ?? parts.accountFolder)
+            guestRemoval: guestRemoval ?? parts.guestRemoval, departures: parts.departures, guestUpgrades: guestUpgrades ?? parts.guestUpgrades)
     }
 
     /// With Ben listed first, ⌘, (Settings on the last pane) from the window that shows the launch account opens
@@ -180,15 +178,13 @@ struct SettingsOpenersCompositionTests {
         #expect(opens.sorted { $0.rawValue < $1.rawValue } == [open.account.key, Self.ben].sorted { $0.rawValue < $1.rawValue })
     }
 
-    /// Storage measures every listed account's folder, also one whose panes were never built and one whose session is not
-    /// open, when Settings opens straight on Storage.
-    @Test func storageMeasuresEveryAccountWithoutItsPanes() async throws {
+    /// Storage reads every listed account's store, also one whose panes were never built, when Settings opens straight on
+    /// Storage: the window's account shows its store's own figure, and Ben, whose store this Mac cannot open, says so in
+    /// place of a figure instead of measuring for ever.
+    @Test func storageReadsEveryAccountsStoreWithoutItsPanes() async throws {
         // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false)
-        let folder = open.scene.paths.root.appending(path: "ben-folder", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(repeating: 7, count: 8_192).write(to: folder.appending(path: "store.sqlite"))
-        open.window.processParts = Self.parts(parts, listing: listing, accountFolder: { key in key == Self.ben ? folder : nil })
+        open.window.processParts = Self.parts(parts, listing: listing)
 
         // Act
         open.window.openSettings(.storage)
@@ -196,46 +192,17 @@ struct SettingsOpenersCompositionTests {
         let model = try #require(open.window.settings?.model)
         await open.scene.settle { model.accounts.count == 2 }
         _ = panes.storageFigures()
-        await open.scene.settle { panes.storageFigures().allSatisfy { $0.used != nil } }
+        await open.scene.settle { panes.storageFigures().allSatisfy { $0.store != .measuring } }
         let figures = panes.storageFigures()
         let built = panes.accountModels(Self.ben)
         await open.close()
 
         // Assert
         #expect(figures.map(\.account.key) == [open.account.key, Self.ben])
-        #expect(figures.first?.used == 0)
-        #expect((figures.last?.used ?? 0) >= 8_192)
+        #expect((figures.first?.used ?? 0) > 0)
+        #expect(figures.last?.store == .unavailable)
+        #expect(figures.last?.used == nil)
         #expect(built == nil)
-    }
-
-    /// Storage's figures are read again when the pane is chosen again (3.24.11): a file written to an account's folder
-    /// after the first measurement shows in the figure once the person comes back to Storage, never the stale figure for
-    /// the life of the window.
-    @Test func storageFiguresAreReadAgainWhenChosen() async throws {
-        // Arrange
-        let (open, listing, parts) = try await Self.launch(benFirst: false)
-        let folder = open.scene.paths.root.appending(path: "ben-folder", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(repeating: 7, count: 8_192).write(to: folder.appending(path: "store.sqlite"))
-        open.window.processParts = Self.parts(parts, listing: listing, accountFolder: { key in key == Self.ben ? folder : nil })
-        open.window.openSettings(.storage)
-        let panes = try #require(open.window.settings?.panes)
-        let model = try #require(open.window.settings?.model)
-        await open.scene.settle { model.accounts.count == 2 }
-        _ = panes.storageFigures()
-        await open.scene.settle { panes.storageFigures().allSatisfy { $0.used != nil } }
-        let before = panes.storageFigures().last?.used ?? 0
-
-        // Act
-        try Data(repeating: 7, count: 65_536).write(to: folder.appending(path: "media.bin"))
-        model.select(SettingsPaneRow.pane(.appearance))
-        model.select(SettingsPaneRow.pane(.storage))
-        await open.scene.settle { (panes.storageFigures().last?.used ?? 0) > before }
-        let after = panes.storageFigures().last?.used ?? 0
-        await open.close()
-
-        // Assert
-        #expect(after >= before + 65_536, "\(before) then \(after)")
     }
 
     /// A request recorded after Settings opened is listed and counted once the person chooses Agents.

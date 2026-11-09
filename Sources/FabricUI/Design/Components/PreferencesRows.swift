@@ -73,6 +73,23 @@ package struct PrefsSectionDivider: View {
     }
 }
 
+/// The space between the groups of one Slack Preferences section, with no hairline: Slack's Notifications pane runs "How
+/// to notify you", "What to notify you about" and "Channel keywords" one under another 24 pt apart and rules off only
+/// the sections after them (`preferences/003`, `005`, `010`), so a checkbox's box ends 35.5 pt above the next group's
+/// cap, as Slack's does.
+package struct PrefsGroupGap: View {
+    /// A gap.
+    package init() {}
+
+    /// The space between two groups (C69).
+    package static let spacing: CGFloat = 24
+
+    /// The space.
+    package var body: some View {
+        Color.clear.frame(width: 0, height: Self.spacing).accessibilityHidden(true)
+    }
+}
+
 /// Text in a role of 2.2 and a colour role, with the role's exact line height.
 package struct PrefsText: View {
     /// The text.

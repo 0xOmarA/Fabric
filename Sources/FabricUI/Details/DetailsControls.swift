@@ -1,7 +1,8 @@
 package import AppKit
 
 /// Slack's checkbox, as its channel details draw "Channel member suggestions" (`channel-header/043`): a 14 pt square,
-/// radius 3, filled in `checkboxOn` (the system blue Slack's sampled at #0275FF) with a white check while on, a 1 pt `controlEdge` outline on `cardBackground` while off.
+/// radius 3, filled in `checkboxOn` (Slack's own choice blue, sampled at #0275FF) with a `prefsChoiceMark` check while on (white in
+/// light, Slack's dark ink on its pale blue in dark), a 1 pt `controlEdge` outline on `cardBackground` while off.
 /// A click or Space turns it; its action follows, and VoiceOver reads it as a checkbox.
 package final class DetailsCheckbox: NSButton {
     /// The square's side.
@@ -52,7 +53,7 @@ package final class DetailsCheckbox: NSButton {
             check.move(to: point(3.4, 7.2))
             check.line(to: point(6, 9.8))
             check.line(to: point(10.8, 4.4))
-            FabricColor.resolved(.onPrimary, in: appearance).color.setStroke()
+            FabricColor.resolved(.prefsChoiceMark, in: appearance).color.setStroke()
             check.stroke()
         } else {
             let outline = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)

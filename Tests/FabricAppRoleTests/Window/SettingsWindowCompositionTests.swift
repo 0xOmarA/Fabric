@@ -70,7 +70,7 @@ struct SettingsWindowCompositionTests {
         open.window.processParts = WindowProcessParts(
             bannerActions: parts.bannerActions, damagedFiles: parts.damagedFiles, drafts: parts.drafts, reauthentication: parts.reauthentication,
             devicePreferences: parts.devicePreferences, agentApps: parts.agentApps, accounts: { listing.rows }, openSession: parts.openSession,
-            addAccount: parts.addAccount, departures: parts.departures, accountFolder: parts.accountFolder)
+            addAccount: parts.addAccount, departures: parts.departures)
         open.window.openSettings(.notifications)
         let model = try #require(open.window.settings?.model)
         await open.scene.settle { model.accounts.count == 2 }

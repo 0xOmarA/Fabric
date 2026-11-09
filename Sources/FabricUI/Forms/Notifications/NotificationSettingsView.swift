@@ -6,7 +6,9 @@ internal import FabricRuntime
 internal import SwiftUI
 
 /// Settings › Notifications (DESIGN.md 3.24.5, PN 1.12) in Slack's order: On this Mac (app-wide), then the chosen
-/// account's How to notify you, What to notify you about, Keywords and Conversations with their own setting. Every row
+/// account's How to notify you, What to notify you about and Keywords, groups 24 pt apart with no hairline as Slack's
+/// "Messaging defaults" are (`preferences/003`), then Conversations with their own setting under a hairline, as Slack
+/// rules off its exceptions (`preferences/010`). Every row
 /// shows what the app read back; while a change is in flight the rows wait, and a change that did not take effect says
 /// so under the pane.
 ///
@@ -27,7 +29,7 @@ struct NotificationSettingsView: View {
         let full = model.availability(of: .pushRules) == .offered
         VStack(alignment: .leading, spacing: 0) {
             onThisMac(snapshot)
-            PrefsSectionDivider()
+            PrefsGroupGap()
             if let accountPicker {
                 accountPicker
             }
@@ -38,9 +40,9 @@ struct NotificationSettingsView: View {
             }
             howToNotify(snapshot)
             if full {
-                PrefsSectionDivider()
+                PrefsGroupGap()
                 whatToNotify(snapshot)
-                PrefsSectionDivider()
+                PrefsGroupGap()
                 PrefsSection(NotificationCopy.keywords, description: NotificationCopy.keywordsDescription) {
                     KeywordTokenField(keywords: snapshot.keywords, settled: model.state.pending == nil) { edits in model.applyKeywords(edits) }
                         .frame(width: PreferencesRows.measure, height: 28)
@@ -51,7 +53,7 @@ struct NotificationSettingsView: View {
                     exceptions(snapshot.roomRules)
                 }
             } else {
-                PrefsSectionDivider()
+                PrefsGroupGap()
                 PrefsText(NotificationCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
             if let notice = model.state.notice {

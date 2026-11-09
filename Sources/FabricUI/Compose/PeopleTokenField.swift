@@ -447,8 +447,17 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 package final class PeopleFieldBox: FormSurfaceView {
     /// The field.
     package let tokens: PeopleTokenField
-    /// Whether the box draws the editing look.
+    /// Whether the field is being edited.
     package private(set) var isEditing = false
+    /// Whether the suggestions panel is open under the box: Slack's field keeps its plain grey edge, with no halo, under
+    /// its autocomplete (`channel-management/015`).
+    package var suggestionsShown = false {
+        didSet {
+            if suggestionsShown != oldValue {
+                applyLook()
+            }
+        }
+    }
 
     /// A box around a field with `placeholder`.
     package init(placeholder: String) {
@@ -472,11 +481,22 @@ package final class PeopleFieldBox: FormSurfaceView {
         nil
     }
 
-    /// Draws the box as being edited (the `link` edge in its halo).
+    /// Draws the box as being edited (the `link` edge in its halo) while no suggestions show under it.
     package func showEditingLook(_ editing: Bool) {
         isEditing = editing
-        edge = editing ? .link : .controlEdge
-        showsHalo = editing
+        applyLook()
+    }
+
+    /// Whether the box draws Slack's focus look: being edited, with no suggestions panel open under it.
+    package var drawsFocusLook: Bool {
+        isEditing && !suggestionsShown
+    }
+
+    /// The `link` edge in its halo while `drawsFocusLook`, the plain `controlEdge` otherwise.
+    private func applyLook() {
+        let focused = drawsFocusLook
+        edge = focused ? .link : .controlEdge
+        showsHalo = focused
     }
 }
 
@@ -532,6 +552,18 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     /// Panels are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Called when the panel opens or closes.
+    package var onShownChange: ((Bool) -> Void)?
+
+    /// Reports the panel opening or closing.
+    override package var isHidden: Bool {
+        didSet {
+            if isHidden != oldValue {
+                onShownChange?(!isHidden)
+            }
+        }
     }
 
     /// The panel lines up with the field's column, while its frame reaches up across the column's gap to the field's

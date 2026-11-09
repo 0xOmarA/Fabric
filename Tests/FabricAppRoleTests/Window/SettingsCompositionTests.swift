@@ -221,10 +221,70 @@ struct SettingsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(before == StorageRetentionFacts(encryptedBytes: before?.encryptedBytes ?? -1, keepsAll: false, budgetBytes: StoreBytes.defaultBudget.value))
+        #expect(
+            before
+                == StorageRetentionFacts(
+                    usedBytes: before?.usedBytes ?? -1, encryptedBytes: before?.encryptedBytes ?? -1, keepsAll: false,
+                    budgetBytes: StoreBytes.defaultBudget.value))
         #expect(shown == true)
         #expect(rest == .resting)
         #expect(stored == StorageSettings(budget: .defaultBudget, encryptedHistory: .keptAll))
+    }
+
+    /// Storage's figure for an account is its store's own report (`StorageReport`: the pages that hold data, the figure the
+    /// budget is held to), never the files in the account's folder: a large file beside the store leaves the figure where
+    /// the store puts it (3.24.11, `storageFiguresComeFromTheStore`).
+    @Test func storageFiguresComeFromTheStore() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let key = open.account.key
+        try Data(repeating: 7, count: 1_048_576).write(to: open.scene.paths.account(key).directory.appending(path: "beside-the-store.bin"))
+        _ = await open.scene.rest()
+
+        // Act
+        open.window.openSettings(.storage)
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .storage)
+        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.used != nil }
+        let shown = panes.storageFigures().first { $0.account.key == key }?.used
+        let report = try await open.scene.read(key) { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }
+        await open.close()
+
+        // Assert
+        #expect(shown == report.space.live.value)
+    }
+
+    /// Storage's figures are read again when the pane is chosen again (3.24.11): a budget the account's store records after
+    /// the first read shows once the person comes back to Storage, never the first figure for the life of the window.
+    @Test func storageFiguresAreReadAgainWhenChosen() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let key = open.account.key
+        open.window.openSettings(.storage)
+        let panes = try #require(open.window.settings?.panes)
+        let model = try #require(open.window.settings?.model)
+        _ = panes.view(for: .storage)
+        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
+        let before = panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes
+        let budget = try StoreBytes(StoreBytes.defaultBudget.value * 2)
+        let settings = StorageSettings(budget: budget, encryptedHistory: .evictable)
+        _ = try await open.session.surface.commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
+        _ = await open.scene.rest()
+        let unchosen = panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes
+
+        // Act
+        model.select(SettingsPaneRow.pane(.appearance))
+        model.select(SettingsPaneRow.pane(.storage))
+        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes == budget.value }
+        let after = panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes
+        await open.close()
+
+        // Assert
+        #expect(before == StoreBytes.defaultBudget.value)
+        #expect(unchosen == before)
+        #expect(after == budget.value)
     }
 
     /// An old session of this Mac the server no longer lists (a retired account of the same user on this Mac) is offered in

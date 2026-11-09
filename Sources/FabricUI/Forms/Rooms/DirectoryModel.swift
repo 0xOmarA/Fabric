@@ -157,6 +157,8 @@ nonisolated package enum DirectoryStanding: Sendable, Equatable {
     case requestPending
     /// The account is banned from the room.
     case banned
+    /// The account asked to join and someone refused the request (`RoomFacts.knockRefused`).
+    case requestRefused
 }
 
 /// What the directory shows is doing.
@@ -199,6 +201,9 @@ nonisolated package enum DirectoryOffer: Sendable, Equatable {
     case joined
     /// The user asked to join, or queued the request, from this list.
     case requestSent
+    /// The account's earlier request was refused and the room still lets it ask: "Your request to join wasn't accepted"
+    /// with Ask Again (3.16.2, [C60]).
+    case requestNotAccepted
     /// Only an invitation lets the user in: no button.
     case needsInvitation
     /// The account is not offered this (a guest's knock, ES 1.4.7).
@@ -313,7 +318,8 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     }
 
     /// What the directory offers for `room` now: Joined or Request sent once the user did so from this list, else
-    /// what its join rule gives (`DirectoryJoinAction`, the rule the preview pane shares) as DESIGN [C14] words it for
+    /// what its join rule gives (`DirectoryJoinAction`, the rule the preview pane shares), Ask Again in place of Ask to
+    /// Join after the account's earlier request was refused (3.16.2), as DESIGN [C14] words it for
     /// what a directory entry tells: Join for `public` and `restricted` (only the server can tell whether the user is in
     /// an allowed room), Ask to Join for `knock` and for `knock_restricted`, whose allowed rooms a directory chunk never
     /// states (anyone may ask, and a join could be refused), nothing but the caption for a room that needs an
@@ -337,7 +343,10 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             }
             return .join
         case .knock, .joinRestrictedOrKnock:
-            return capabilities.offers(.knock) ? .askToJoin : .needsFullAccount(.knock)
+            guard capabilities.offers(.knock) else {
+                return .needsFullAccount(.knock)
+            }
+            return standing == .requestRefused ? .requestNotAccepted : .askToJoin
         case .needsInvitation:
             return .needsInvitation
         }

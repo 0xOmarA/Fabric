@@ -1865,12 +1865,13 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
 | `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's sidebar | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
 | `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, and the IC inner edge (new role, 2.6.15) |
-| `prefsChoiceFill` [Sys] | `systemBlue` [#007AFF] | `systemBlue` [#0A84FF] | same | same | card | system; white check and dot 3:1 on the stand-ins: L 4.01, D 3.65 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices, which are the system blue as `checkboxOn` is (`preferences/005`, `056` and `channel-management/006` measure #0076FF, `channel-header/043` #0275FF); neither the link blue #1264A3 nor the magenta of the older `003`, `040` captures is used |
+| `prefsChoiceFill` | #0076FF | #A0C2F6 | #005FCC | #B5D1FA | card | 3:1 for the mark, and `prefsChoiceMark` on it: L 4.17, D 9.92, L IC 5.98, D IC 13.47 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's own choice blue drawn by Fabric, never the system blue (macOS 26 draws `systemBlue` #0088FF): light measures #0076FF (`preferences/005`, `056`, `channel-management/006`; `channel-header/043` #0275FF), dark Slack's pale blue under a dark check (`search/055`: the box's inside #9ABDF5, the radio's dot #A6C8F8); neither the link blue #1264A3 nor the magenta of the older `003`, `040` captures is used |
 | `prefsChoiceEdge` | #767676 | #848589 | #4F4F4F | #A9AAAE | card | 3:1 for the control's edge: L 4.54, D 4.59, L IC 8.19, D IC 7.29 | C69 an unchecked checkbox's and an unchosen radio's 1 pt edge (`preferences/003`, `004`) |
 | `prefsChoiceWell` | #FFFFFF | #3B3B3D | #FFFFFF | #3B3B3D | card | decorative; the edge carries the control | C69 the inside of an unchecked checkbox and an unchosen radio (`preferences/004`) |
+| `prefsChoiceMark` | #FFFFFF | #0F1626 | #FFFFFF | #000000 | `prefsChoiceFill`, `checkboxOn` | as `prefsChoiceFill` | C69 and C67: the check of a checked checkbox and the ring's inside around a chosen radio's dot: white in light, Slack's dark ink in dark (`search/055`: the check and the radio's inside measure #07081A to #121E31) (new role, 2.6.15) |
 | `prefsDescriptionText` | #393839 | #C4C7CC | #1D1A20 | #E3E4E5 | card | 4.5:1. L 11.67, D 9.98, L IC 17.20, D IC 13.28 | C69 section descriptions and status lines: Slack's Preferences descriptions measure #383838 and #C4C7CC at their darkest and brightest (`preferences/003`, `004`) |
 | `prefsEmptyFill` | #EAEAEA | #2C2F33 | #E0E0E0 | #34373B | card | `bodyText` on it 7:1: L 14.30, D 8.88, L IC 15.91, D IC 9.40 | C69 an empty list card's well, Slack's empty-state box (`preferences/057`) |
-| `checkboxOn` [Sys] | `systemBlue` [#007AFF] | `systemBlue` [#0A84FF] | same | same | the checked checkbox, under its white check | system; Slack's checked checkbox is the system blue, sampled at #0275FF (`channel-header/043`) | C67 the checked checkbox of the details, the Settings tab and the profile |
+| `checkboxOn` | #0076FF | #A0C2F6 | #005FCC | #B5D1FA | the checked checkbox, under its `prefsChoiceMark` check | as `prefsChoiceFill`; Slack's checked checkbox is its own choice blue, sampled at #0275FF (`channel-header/043`) | C67 the checked checkbox of the details, the Settings tab and the profile |
 
 The accent follows the person's system accent. `accent` resolves to `NSColor.controlAccentColor`, and Fabric's asset
 catalogue colour named by the `NSAccentColorName` key holds the four values above, which macOS returns while the
@@ -2242,6 +2243,7 @@ What changed when B became the shipped light values:
 | Dark `listSelectedText` | #FCD3FF, 5.72:1 m, Slack's value | #FFFFFF, 7.55:1 | [Pal] itself calls #FCD3FF pale pink, and [D42] allows no pink in dark. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
+| `prefsChoiceFill`, `checkboxOn`; new `prefsChoiceMark` | `systemBlue` with a white check | Slack's own #0076FF (light) and its pale #A0C2F6 under a #0F1626 check (dark) | macOS 26's `systemBlue` draws #0088FF, a lighter blue than Slack's measured choices (`preferences/005`, `056`), and Slack's current dark choices are pale blue with a dark check (`search/055`) |
 | `presenceOnline`, `presenceAway`, `inputError`, `inputErrorEdge`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, `callBandLight`, `callBandDark`, `callControlOff`, `callPill`, `callLeave`, `callDockLeave`, `ringAcceptInk` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
 
 Revision 2's roles retire with the Messages look: `bubbleSentTop` and the other bubble roles, `bubbleSelected`,
@@ -12808,7 +12810,10 @@ guest's 44 pt header); renders of every state above, light and dark.
   `Sources/FabricPresentation/Directory/` is the rule both this row and the preview's `RoomPreviewAction` take
   (`knock_restricted` is `joinRestrictedOrKnock(allowedRooms:)`, both ways in, the bar choosing by [C60]);
   `PublicRoomSummary.joinRule` carries the chunk's rule; `DirectoryModel.offer(for:)` is the row's outcome for what a
-  chunk tells (Join, Ask to Join, Request sent, the needs-an-invitation caption, the guest caption), `join(_:)`
+  chunk tells (Join, Ask to Join, Request sent, the needs-an-invitation caption, the guest caption) and for the
+  account's own standing in its store (Request sent, banned, and Ask Again after a refused request: own membership
+  `leave` whose own member event another user sent over a `knock`, as its `unsigned.prev_content` states,
+  `RoomFacts.knockRefused`; check `refusedRequestOffersAskAgainWhileTheRoomLetsTheAccountAsk`), `join(_:)`
   carries out the rule and `knock(_:message:)` sends Ask to Join's request with the message as `reason`; the backend
   (`RoomDirectorySearching.join(_:as:via:reason:)`) sends nothing for a room that needs an invitation and answers
   `needsInvitation`. A `knock_restricted` row's Join (where the summary says the user is in an allowed room) that the
@@ -13056,8 +13061,10 @@ closes.
   typed. A chip, as Slack's (`channel-management/016`, measured at its 1.85x): 32 pt tall, radius 4,
   `otherMentionPillFill`, the person's 32 pt [C28] flush at its leading edge, 8 pt, the name in 18 pt `bodyText`, 8 pt,
   a 12 pt `xmark` in `bodyText` that removes the chip, 8 pt trailing padding; 4 pt between chips and 2 pt between
-  lines; the box is at least 44 pt tall (Slack's dialog input), its typed text in 18 pt, its editing edge Slack's blue
-  `link`. A click elsewhere on the chip opens its menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
+  lines; the box is at least 45.5 pt tall (Slack's dialog input), its typed text in 18 pt, its editing edge Slack's blue
+  `link` in Slack's 4 pt halo, except while the suggestions panel is open under it: then the box keeps its plain 1 pt
+  `controlEdge` with no halo, as Slack's field does under its autocomplete (`channel-management/015`: #B7B7B7 at the
+  edge). A click elsewhere on the chip opens its menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".
 - Suggestions: typing shows [C63]'s suggestions panel (2.9.1 layer 4's menu-style panel: a borderless child panel in
@@ -13110,9 +13117,12 @@ Bold) with the close × at the top trailing corner, 24 pt padding, and a footer 
 opens the same sheet in space mode, titled "Create Space". Return presses the step's primary button and Escape or ×
 closes the sheet, sending nothing.
 
-- Step 1, Name: "Name" in 15 pt Bold (Slack's dialog label, `channel-management/005`) over a 36 pt field (radius 8, 1 pt `controlEdge`, the
+- Step 1, Name: "Name" in 15 pt Bold (Slack's dialog label, `channel-management/005`) over a 45.5 pt field (radius 8, 1 pt `controlEdge`, the
   `focusRing` while focused, placeholder "e.g. Design Review", in space mode "e.g. Fabric Design"); 16 pt; "Topic"
-  over a field two lines tall (56 pt) that grows to four. Both may stay empty. Footer: Next in `primaryGreen`.
+  over a field two lines tall (56 pt) that grows to four. Both may stay empty. Footer: Next in `primaryGreen`. As in
+  Slack's dialog, the first label's cap sits 33 pt under the title's baseline (24 pt from the title, or the subtitle
+  of steps 2 and 3, to the body) and every field's edge 22 pt under its label's baseline (19 pt from the label's
+  line, `FormKit.labelGap`); Slack's field measures 84 px at the capture's 1.85x, 91 px at 2x.
 - Step 2, Who can join: under the title, the join-rule glyph of the chosen rule and the name in 13 pt `metaText`
   (`channel-management/006`, `007`), absent when the name is empty. "Who can join" in 15 pt Bold over the
   join-rule radio list (below; each choice's label and description in 15 pt, 4 pt apart, as Slack's visibility list).
@@ -13196,8 +13206,9 @@ the co-creator chip and its menu, a failed create, and space mode, light and dar
 Where it opens: the Add People row of the room's or space's members list (3.13) and Invite People… in the space menu
 (3.5.2). A sheet in Slack's "Add people" anatomy (520 pt): the title "Add People to" with the room's join-rule glyph
 (18 pt, `bodyText`) and name, in `sheetTitle` (`channel-management/015`); a space shows its name with no glyph. Under
-it the people token field in a bordered 36 pt box (radius 8, growing to four lines) with the placeholder of 3.17.2's
-step 3 and the suggestions of 3.17.1. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is
+it, its edge 35 pt under the title's baseline as Slack's (`channel-management/016`: 30 pt from the title), the people
+token field in a bordered 45.5 pt box (radius 8, growing to four lines) with the placeholder of 3.17.2's step 3 and the
+suggestions of 3.17.1. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is
 chosen (nothing selected, 3.0).
 
 - After Add the box gives way to one result row per person, 44 pt: a 28 pt [C28], the name in 14 pt Semibold, and the
@@ -15221,24 +15232,27 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 - A section, built from [C69] Preferences rows: its title in `prefsSectionTitle` (15/20 Bold, `bodyText`); an optional
   description 4 pt under it in `prefsDescription` (15/22 Regular, `prefsDescriptionText`, Slack's description ink);
   12 pt to the first control. Sections are
-  separated by a 1 pt `hairline` across the measure with 24 pt above and below. A section whose every row is absent
+  separated by a 1 pt `hairline` across the measure with 24 pt above and below, except the groups Slack runs together
+  with space only, Notifications' (3.24.5), which are 24 pt apart. A section whose every row is absent
   (owner decision 15) is absent with its title and its hairline. Labels are sentence case without colons; buttons and
   menu items are title case (HIG). Check: `everyPaneUsesThePreferencesLayout` (no right-aligned label column, no
   label ending in a colon, every section title in `prefsSectionTitle`); `emptySectionsLeaveNoHeadingOrHairline`.
 - Rows, from [C69], drawn in Slack's Preferences controls on AppKit controls underneath (VoiceOver, the keyboard and
   the disabled look stay the system's; content layer):
-  - Checkbox row: Slack's 13 pt checkbox (radius 2; checked, `prefsChoiceFill` under a white check; unchecked, a 1 pt
+  - Checkbox row: Slack's 13 pt checkbox (radius 2; checked, `prefsChoiceFill` under a `prefsChoiceMark` check; unchecked, a 1 pt
     `prefsChoiceEdge` around `prefsChoiceWell`; `preferences/003`, `004`), its title 13 pt after it in `prefsBody`
     (15/22 Regular, `bodyText`), help under the title in 15/22 Regular `metaText` indented to the title, as Slack's
     "Includes external people…" (`preferences/057`). Rows are 26 pt apart (each 22 pt line and 4 pt under the row,
     `preferences/003`'s 52 px). A dependent row is indented 24 pt under its parent and disabled while the parent is off
     (the only use of disabled for something other than a temporary state, as Slack's nested options are,
     `preferences/045`).
-  - Radio group: Slack's 13 pt radio (chosen, a 1 pt `prefsChoiceFill` ring around a 7 pt dot of it; unchosen, a 1 pt
+  - Radio group: Slack's 13 pt radio (chosen, a 1 pt `prefsChoiceFill` ring around `prefsChoiceMark` and a 7 pt dot of
+    the fill; unchosen, a 1 pt
     `prefsChoiceEdge` ring; `preferences/040`), titles in `prefsBody`, 26 pt apart, each with an optional help line as
     a checkbox's; the group's label is the section title or a `prefsLabel` line (15/22 Semibold, `bodyText`) above it.
-    Slack's current captures draw its choices in the system blue (`preferences/005`, `056`: #0076FF), which
-    `prefsChoiceFill` is; the older Aubergine captures' magenta (`preferences/003`, `040`) is not used.
+    Slack's current captures draw its choices in its own blue (`preferences/005`, `056`: #0076FF; dark, its pale blue
+    under a dark check, `search/055`), which `prefsChoiceFill` and `prefsChoiceMark` are, never the system blue; the
+    older Aubergine captures' magenta (`preferences/003`, `040`) is not used.
   - Pop-up row: a `prefsLabel` line, 6 pt, then Slack's select (`preferences/003`'s "Everything"): 36 pt tall, radius
     8, a 1 pt `controlEdge` on `cardBackground` (`link` while focused), the chosen item in `prefsBody` 12 pt in and an
     11 pt semibold `chevron.down` 12 pt from the trailing edge, as wide as its widest item with those insets, at least
@@ -15625,7 +15639,9 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   card, with no Try Again since asking again gets the same answer, and the box returns to its earlier state. Check:
   `findMeCheckboxesBindThroughTheIdentityServer`, `contactsRowFollowsThreePidChanges`.
 - Password section (legacy): Change Password… opens a [C67] sheet "Change Password", in the order of Apple's own:
-  Current Password (drawn when this account signed in with a password), New Password and Verify Password (secure
+  Current Password (drawn when this account signed in with a password: the registry row's sign-in method, EI 1.5, is
+  not "without a password", which a login token, single sign-on and a guest's registration record; a row from before
+  the method was recorded draws it), New Password and Verify Password (secure
   fields, `.textContentType(.newPassword)` on the last two), under New Password the help line "Use at least 8
   characters with upper- and lower-case letters, a number and a symbol." (client-server `_index.md` "Password
   management": "Clients SHOULD enforce that the password provided is suitably complex. The password SHOULD include a
@@ -15638,7 +15654,8 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   Password answers that stage without a second prompt, and any other stage follows in the same sheet as MAP §22 draws
   it. A refused current password reads "The password is incorrect." under that field. The sheet ends with "Your
   password was changed." and Done, or with `M_WEAK_PASSWORD`'s "example.org says this password is too weak." under New
-  Password. Checks: `changePasswordRowFollowsTheCapability`, `changePasswordSendsLogoutDevicesOnlyWhenChecked`.
+  Password. Checks: `changePasswordRowFollowsTheCapability`, `changePasswordSendsLogoutDevicesOnlyWhenChecked`,
+  `currentPasswordOnlyForAPasswordSignIn`.
 - Account section (OAuth), in place of the Password section, titled "Account". With an account page it holds Manage
   Account… with `arrow.up.forward.app` trailing, which opens the page with no action, and one help sentence, never two
   (3.30): "Change your password, email and phone on example.org's website." when Deactivate Account… is drawn, and
@@ -15768,7 +15785,12 @@ Checks: `identityServerRowWritesAccountDataOnlyWhenChosen`, `identityServerOther
 
 Slack's Notifications pane gives the order: how to notify you, what to notify you about, keywords, then the
 exceptions (`preferences/003`, `preferences/006`, `preferences/010`). Fabric's rows come from PN 1.12, ES 1.8.11 and
-revision 2's 3.24.
+revision 2's 3.24. Slack runs the groups of its "Messaging defaults" one under another with space only and rules off
+only the sections after them (`preferences/003`, `005` have no hairline between "How to notify you", "What to notify
+you about" and "Channel keywords"; `007` and `010` draw one above "Notification schedule" and "Exceptions to the
+defaults"). So On this Mac, How to notify you, What to notify you about and Keywords are 24 pt apart with no hairline
+(`PrefsGroupGap`: a checkbox's box ends 35.5 pt above the next group's cap, Slack's 71 px at 2x), and the hairlines
+of 3.24 come back above Conversations with their own setting and Other apps.
 
 ```
   [ ⚠ Fabric isn't allowed to show notifications.            [Open System Settings…] ]   permission denied only
@@ -15776,7 +15798,7 @@ revision 2's 3.24.
   [✓] Receive messages while Fabric is closed
       Fabric keeps a small helper running so messages reach you after you quit. Background helper: Running.
   Sounds and banners follow System Settings › Notifications › Fabric.      [Open Notification Settings…]
-  ─────────────────────────────────────────────────────────────────────────────────
+
   Account
   [ (AC) Ava Chen                         ⌄ ]                              two or more accounts only
   [ ⚠ Notifications are switched off for this account on every device. [Turn Notifications Back On] ]
@@ -15789,7 +15811,7 @@ revision 2's 3.24.
       Notifications read "New message".
   ( ) No details
       Notifications read "New activity" and name no one.
-  ─────────────────────────────────────────────────────────────────────────────────
+
   What to notify you about
   Messages in group conversations
   (•) Every message
@@ -15798,7 +15820,7 @@ revision 2's 3.24.
   [✓] Notify me when my name is mentioned
   [✓] Calls
   [✓] Invitations
-  ─────────────────────────────────────────────────────────────────────────────────
+
   Keywords
   Messages with these words notify you like a mention.
   [ design review ⊗  launch ⊗                                                     ]
@@ -16200,15 +16222,17 @@ recovery (MAP §24, ES 1.8.11); DC 16's "Keep all encrypted history on this Mac"
   "Show storage" opens this pane (ES 1.8.11). Check: `storageBannerRepeatsInTheStoragePane`.
 - On this Mac: a list card with one block per signed-in account, in the pane list's order: the 28 pt [C28 Avatar and monogram], the
   display name in `prefsLabel` and the user ID in `metaText`, and the space the account's store uses on this Mac
-  trailing in `prefsBody` (tabular figures); under them, "Encrypted conversations use 640 MB of it." in
+  trailing in `prefsBody` (tabular figures): the store's own report (`StorageReport`, its pages that hold data, the
+  figure DC 16's budget is held to), never a walk of the account's folder; under them, "Encrypted conversations use 640 MB of it." in
   `prefsDescription`; then the checkbox "Keep all encrypted history on this Mac" (DC 16's per-account
   `EncryptedHistoryRetention`, `keptAll` when checked, off by default) with its help text, which states DC 16's rule in
   the account's words: "When Fabric's storage passes 4 GB, it may remove older messages of conversations you haven't
   opened for 30 days; they load again from example.org when you scroll back. Turn this on to keep every message of
   encrypted conversations on this Mac." Keys and undecryptable messages are never removed (DC 16), so removed messages
   decrypt again when they load. The figures are read
-  when the pane opens and after each change, off the main thread; "Measuring…" in `metaText` stands in for a figure
-  until then. Guests have the row too (their stores hold encrypted conversations). Checks:
+  when the pane opens, whenever it is chosen again and after each change, off the main thread; "Measuring…" in
+  `metaText` stands in for a figure until then. An account whose store this Mac cannot open has no figure: "Fabric
+  can't open this account's data on this Mac." in `prefsDescription` stands under its name. Guests have the row too (their stores hold encrypted conversations). Checks:
   `keepAllEncryptedHistoryWritesTheRetention` (checking writes `keptAll` for that account only; eviction then skips
   its encrypted rooms, DC 16's test); `storageFiguresComeFromTheStore`.
 - Damaged interface data (ES 1.8.14, `StorageSettingsModel` over `FileDamagedUIStateAccess`): the section title
