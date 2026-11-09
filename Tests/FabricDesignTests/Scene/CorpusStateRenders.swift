@@ -18,7 +18,7 @@ import Testing
 /// (`RenderedText`), which the render just before the state does not draw. Each case clones the template of the parts it
 /// seeds, built before the suite's tests (`.designTemplates`).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .designTemplates(CorpusStateRenders.states.map { .seeded($0.recipe) }))
+@Suite(.serialized, .scratchDirectory, .designTemplates(SuiteTemplates.corpusStates))
 struct CorpusStateRenders {
     /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to.
     nonisolated static let states: [CorpusStateRender] = [

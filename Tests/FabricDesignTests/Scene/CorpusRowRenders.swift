@@ -19,7 +19,7 @@ import Testing
 /// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner. Each case clones the template of
 /// what it seeds, built before the suite's tests (`.designTemplates`), so a case's time is its clone's and its renders'.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .designTemplates(CorpusRowRenders.rows.map(\.recipe)))
+@Suite(.serialized, .scratchDirectory, .designTemplates(SuiteTemplates.corpusRows))
 struct CorpusRowRenders {
     /// The rows with a conversation to show, each with the surface its renders belong to and what only it draws.
     nonisolated static let rows: [CorpusRowRender] = [

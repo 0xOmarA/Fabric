@@ -279,6 +279,20 @@ struct DesignTemplatesTrait: SuiteTrait, TestScoping {
     }
 }
 
+/// The templates of the suites whose cases each clone a template of their own, built before their tests (named apart
+/// from the suites, whose `@Suite` traits cannot read the suite's own members).
+enum SuiteTemplates {
+    /// `CorpusRowRenders`' cases' templates.
+    static var corpusRows: [DesignTemplateRecipe] {
+        CorpusRowRenders.rows.map(\.recipe)
+    }
+
+    /// `CorpusStateRenders`' cases' templates.
+    static var corpusStates: [DesignTemplateRecipe] {
+        CorpusStateRenders.states.map { DesignTemplateRecipe.seeded($0.recipe) }
+    }
+}
+
 extension Trait where Self == DesignTemplatesTrait {
     /// The templates of `recipes`, built before the suite's tests (`DesignTemplatesTrait`).
     static func designTemplates(_ recipes: [DesignTemplateRecipe]) -> Self {
