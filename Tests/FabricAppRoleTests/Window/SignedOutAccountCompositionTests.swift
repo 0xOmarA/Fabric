@@ -473,7 +473,7 @@ struct SignedOutAccountCompositionTests {
         try await Self.openAndLeaveTheSecondAccount(in: open)
         window.openSettings(.account(AppScene.secondAccount, tab: .accountInformation))
         let model = window.settingsModel
-        let list = try #require(window.settings?.split.list)
+        let list = try #require(window.settings?.columns.list)
         await open.scene.settle { model.accounts.count == 2 }
         await open.commandsSettled()
 
