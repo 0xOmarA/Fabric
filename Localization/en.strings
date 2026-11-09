@@ -2746,6 +2746,9 @@
 /* The Members tab's first row, which opens Invite People. */
 "detailsAddPeople" = "Add People";
 
+/* The Members tab's search field placeholder, which narrows the member list to the people it finds. */
+"detailsFindMembers" = "Find members";
+
 /* The Members tab's line while the member list is partial. */
 "detailsLoadingAllMembers" = "Loading all members…";
 

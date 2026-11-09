@@ -6774,15 +6774,16 @@ Additions of CR-W14-22:
 
 ```
  ╭───────────────────────────────────────────╮
- │ Results for "glass"   [Everywhere|In #d…]  │  44 pt title row
+ │ Results for "glass"                         │  44 pt title row
+ │ [Everywhere] [In #d…]                       │  scope chips' row
  │ All 25  Messages 18  Conversations 3  Files │  34 pt tab row, hard edge
  │─────────────────────────────────────────────│
  │ ⛉ Encrypted conversations are searched on   │  coverage note
  │   this Mac.                                  │
  │ [#] glass-experiments                        │  conversation row, 46 pt
  │     Not encrypted · 48 members               │
- │ ╭ # glass-experiments      Today 10:02 AM ╮  │  message card, radius 10
- │ │ (BO) Ben Ortiz                          │  │
+ │ ╭ # glass-experiments                     ╮  │  message card, radius 10
+ │ │ (BO) Ben Ortiz  10:02 AM                │  │
  │ │      The composer is one [glass] shape… │  │
  │ ╰─────────────────────────────────────────╯  │
  │ [ ⌕ Search Older Messages on the Server ]    │  server row, 34 pt
@@ -6793,10 +6794,10 @@ Additions of CR-W14-22:
 - The results card sits in the content area as D52 and 3.6.3 place it
   (master-detail; below 980 pt it replaces the conversation and Back
   returns). Content layer; nothing in it is glass.
-- Header, 78 pt with the hard edge, so its foot lines up with the card
-  beside it: the title row (44 pt, 18 pt leading inset) with 'Results for
-  "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`) and, 14 pt from the
-  trailing edge, the scope, two of Slack's filter chips drawn by Fabric (28
+- Header, 112 pt with the hard edge: the title row (44 pt, 18 pt leading
+  inset) with 'Results for "glass"' in 16.5 pt Bold `labelColor`
+  (`searchTitle`); under it, from the same inset in a row of their own as
+  Slack's filter row, the scope, two of Slack's filter chips drawn by Fabric (28
   pt, not glass, the chosen one filled with `filterChipChosen`, 3.6.3)
   with "Everywhere" and "In #design-review" (the second only when
   a conversation was open or the search was scoped); the tab row (34 pt,
@@ -8967,7 +8968,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
 ```
  x 340                                       872 880                                                       1432
  ╭───────────────────────────────────────────╮ ╭──────────────────────────────────────────────────────────╮ y 40
- │ Results for “glass”  [Everywhere|In #d…]  │ │ ☆ # glass-experiments ⌄ [Not encrypted] (bell ⌕ ⋯) (×)   │ 44 pt
+ │ Results for “glass”                       │ │ ☆ # glass-experiments ⌄ [Not encrypted] (bell ⌕ ⋯) (×)   │ 44 pt
+ │ [Everywhere] [In #d…]                     │ │                                                          │
  │ All 25  Messages 18  Conversations 3  …   │ │ Messages  Threads •  Pins 2  Files                       │ 34 pt
  │ ───────────────────────────────────────── │ │ ──────────────────────────────────────────────────────── │ y 118, hard edges
  │ (shield) Encrypted conversations are…     │ │ # glass-experiments                                      │
@@ -8975,8 +8977,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
  │ [#] glass-experiments                     │ │                                                          │
  │     Not encrypted · 48 members            │ │ (BO) Ben Ortiz  9:52 AM                                  │
  │ Messages                                  │ │      The composer is one glass shape now…                │ <- jumpFlashTint, 1 s
- │ ╭ # glass-experiments    Today 10:02 AM╮  │ │                                                          │
- │ │ (BO) Ben Ortiz                       │  │ │                                                          │
+ │ ╭ # glass-experiments                  ╮  │ │                                                          │
+ │ │ (BO) Ben Ortiz  10:02 AM             │  │ │                                                          │
  │ │      The composer is one glass sha…  │  │ │ ╭ Message #glass-experiments (not encrypted)   ╮         │
  │ ╰──────────────────────────────────────╯  │ │ ╰──────────────────────────────────────────────╯         │
  │ [ Search Older Messages on the Server ]   │ │                                                          │
@@ -8996,15 +8998,16 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   thread card and the profile panel close while the results are open and come back as they were when search closes.
   Below a 980 pt window width the results card replaces the conversation card, a chosen result replaces the results,
   and Back returns to them (DIR §4.4). Check: `searchResultsAreMasterDetailAndNarrowWindowsStack`.
-- Header, 78 pt with the hard edge, so its foot lines up with the conversation card beside it:
+- Header, 112 pt with the hard edge: the title row, the scope chips' row and the tab row:
   - Title row (44 pt, 18 pt leading inset): 'Results for “glass”' in 16.5 pt Bold `bodyText`, one line, tail-truncated
-    before the scope control. Trailing, 14 pt from the edge: the scope control, two of Slack's filter chips drawn by
-    Fabric (Slack draws its own filters, `search/021`, `search/023`, `search/024`; no system control), "Everywhere" and
-    "In #design-review", 8 pt apart: each 28 pt tall, radius 6, 10 pt side padding, its words in 13 pt Semibold; the
-    unchosen chip on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover `rowHover`), the chosen one
-    filled with `filterChipChosen` and its words in `filterChipChosenText`, as Slack fills an active filter. Together
-    they are a radio group for VoiceOver. The second chip exists only when a conversation was open when search
-    started, or the search was scoped; its words are tail-truncated at 160 pt. Changing the scope runs the query
+    14 pt before the trailing edge. Under it, in their own row from the title's leading inset (top 48 pt, as Slack's
+    filter row sits under 'Results for:' in the 2026 gallery's search): the scope control, two of Slack's filter chips
+    drawn by Fabric (Slack draws its own filters, `search/021`, `search/023`, `search/024`; no system control),
+    "Everywhere" and "In #design-review", 8 pt apart: each 28 pt tall, radius 6, 10 pt side padding, its words in 13 pt
+    Semibold; the unchosen chip on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover `rowHover`),
+    the chosen one filled with `filterChipChosen` and its words in `filterChipChosenText`, as Slack fills an active
+    filter. Together they are a radio group for VoiceOver. The second chip exists only when a conversation was open when
+    search started, or the search was scoped; its words are tail-truncated at 160 pt. Changing the scope runs the query
     again.
   - Tab row (34 pt, 18 pt leading inset, tabs 20 pt apart): All, Messages, Conversations, Files, each a 13 pt Semibold
     label and its count in 13 pt Medium `metaText`; the selected tab in `bodyText` with the 2 pt `tabUnderline`
@@ -9034,12 +9037,13 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   9 pt top, 12 pt sides, 10 pt bottom:
   - Context line, 12 pt `metaText` with an 11 pt symbol: `number` or `lock` and the room's name; `text.bubble` and
     "Thread in #design-review"; `bubble.left` and the person for a direct conversation. A hit only the server found
-    adds the "On Server" chip after it (16 pt capsule on `tileFill`, `globe` 9 pt, 10.5 pt Semibold `metaText`). The
-    time trails in the same type, in [C45]'s `RelativeTimeStyle.resultTime`: the time today, "Yesterday", then the
-    date in words as Slack dates its results ("Oct 28th", and "Oct 28th, 2025" before this year; the locale's
-    abbreviated month and day outside English or the Gregorian calendar), never a numeric date. File results take the
-    same words.
-  - 6 pt below: the sender's 28 pt [C28 Avatar and monogram] avatar (radius 6), 10 pt, the name in 13.5 pt Bold, and the
+    adds the "On Server" chip after it (16 pt capsule on `tileFill`, `globe` 9 pt, 10.5 pt Semibold `metaText`).
+  - 6 pt below: the sender's 28 pt [C28 Avatar and monogram] avatar (radius 6), 10 pt, the name in 13.5 pt Bold with
+    the date right after it in 12 pt `metaText` on the name's baseline, 8 pt between their inks, as Slack's results
+    set "Lisa Zhang  Jan 5th" (`search/021`), in [C45]'s `RelativeTimeStyle.resultTime`: the time today,
+    "Yesterday", then the date in words ("Oct 28th", and "Oct 28th, 2025" before this year; the locale's abbreviated
+    month and day outside English or the Gregorian calendar), never a numeric date (file results take the same
+    words); and the
     body in 13.5 / 19 pt, at most four lines, tail-truncated. The body is drawn by the transcript's row renderer [C40]
     at the card's width (SEARCH-04), so a result shows the event's current text (its latest valid edit), mentions as
     pills, and the decryption placeholder of [S8.3] when it cannot be decrypted. Matched words sit on
@@ -11326,7 +11330,13 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   button (radius 6) at the trailing edge that opens the member menu, the role moving before it
   (`channel-management/026`). Duplicate display names carry the server part as a `metaText` suffix [D22].
 - Order within Joined: recent speakers, then admins, then the rest, as revision 2's grid ordered them. Typing a name
-  while the table has focus selects the first match (AppKit type-select); no search field is drawn (Appendix C, C.3.3).
+  while the table has focus selects the first match (AppKit type-select).
+- Find members, Slack's field over the list (`channel-header/041`, measured at 1.2x): 17 pt under the tabs' edge, 36
+  pt tall, 28 pt from either side, radius 8, a 1 pt `controlEdge` on `cardBackground`, the magnifier's 12.5 pt of ink
+  12.5 pt in and "Find members" in 15 pt `bodyText` at 85 percent 37.5 pt in; the list starts 8 pt under it. Each
+  change of its text lists only the members it finds, as an `@` completion matches them (a word of the name or localpart, or the
+  user ID, starting with the text, ignoring case and diacritics), each group counted by its matches; clearing it
+  lists everyone. Check: `findMembersListsOnlyThePeopleItFinds`.
 - A click or Return on a member pushes the person page (3.13.3).
 - Asked to Join (CR-W14-19) lists the members whose membership is `knock`: the 36 pt avatar, the name, the request's
   reason in 12.5 pt `metaText` and the time in [C45]'s `RelativeTimeStyle.listTime`, with trailing outlined Decline
@@ -11577,7 +11587,10 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 - Online with `currently_active` true reads "Online" and never a last-active time (the spec: clients must consider the
   user currently active, irrespective of the last active time). Online without it reads "Online", or "Online, last
   active 12 minutes ago" once `last_active_ago` is 5 minutes or more. `unavailable` reads "Away". Offline with
-  `last_active_ago` reads "Last active 2 hours ago"; offline without it reads "Offline".
+  `last_active_ago` reads "Last active 2 hours ago"; offline without it reads "Offline". The profile panel and the
+  person page read "Away" for `offline` too, as Slack's profile reads Away for anyone who is not active
+  (`offlinePersonReadsAway`), and follow later reports while open, the person page pushed from the Members tab included
+  (`membersTabPersonPageFollowsPresence`).
 - The glyph before the long form follows Slack's presence marks (`people/039`, `people/041`, `people/042`): an 8 pt
   `presenceOnline` dot for every online state, a 1.6 pt ring in `metaText` for Away, nothing for offline. The words
   always come with it (Differentiate Without Color).

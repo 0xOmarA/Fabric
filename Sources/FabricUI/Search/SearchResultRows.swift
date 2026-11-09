@@ -30,6 +30,9 @@ nonisolated package enum SearchRowMetrics {
     package static let avatarGap: CGFloat = 10
     /// The name line's height.
     package static let nameHeight: CGFloat = 18
+    /// The space between the sender's name label and the date label after it: with the labels' padding, 8 pt between
+    /// their inks.
+    package static let nameToTime: CGFloat = 4
     /// The body's line height.
     package static let bodyLine: CGFloat = 19
     /// The most body lines.
@@ -360,8 +363,9 @@ final class SearchConversationRowView: SearchRowView {
     }
 }
 
-/// A message card [C64]: the context line, the sender's avatar, name and body, on `resultCard` with its edge; the chosen
-/// card takes `selectedCardTint` and a 1.5 pt `accent` edge.
+/// A message card [C64]: the context line, the sender's avatar, name with the date in grey right after it (Slack's
+/// `search/021`: "Lisa Zhang  Jan 5th", their baselines shared, as the transcript's name row sets its time) and body, on
+/// `resultCard` with its edge; the chosen card takes `selectedCardTint` and a 1.5 pt `accent` edge.
 package final class SearchMessageCardView: SearchRowView {
     /// The card's surface.
     package let surface = FlippedClearView()
@@ -377,12 +381,12 @@ package final class SearchMessageCardView: SearchRowView {
     private let chipGlobe = NSImageView()
     /// The chip's words.
     private let chipText = searchLabel(FabricFont.font(size: 10.5, weight: .semibold, design: .standard))
-    /// The time.
-    private let time = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
+    /// The date, after the name.
+    package let time = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The sender's avatar.
     private let avatar = AvatarView(side: SearchRowMetrics.avatar, surface: .card)
     /// The sender's name.
-    private let name = searchLabel(FabricFont.font(size: 13.5, weight: .bold, design: .standard))
+    package let name = searchLabel(FabricFont.font(size: 13.5, weight: .bold, design: .standard))
     /// The body.
     private let body = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard), lines: SearchRowMetrics.bodyLines)
     /// The card.
@@ -413,7 +417,6 @@ package final class SearchMessageCardView: SearchRowView {
         }
         time.stringValue = card.time
         time.textColor = FabricColor.color(.metaText)
-        time.alignment = .right
         chip.wantsLayer = true
         chip.layer?.cornerRadius = 8
         chip.isHidden = !card.onServer
@@ -475,14 +478,11 @@ package final class SearchMessageCardView: SearchRowView {
         let side = SearchRowMetrics.cardSide
         let top = SearchRowMetrics.cardTop
         let width = frame.width
-        time.sizeToFit()
-        let timeWidth = time.frame.width
-        time.frame = CGRect(x: width - side - timeWidth, y: top, width: timeWidth, height: SearchRowMetrics.contextHeight)
         contextGlyph.frame = CGRect(x: side, y: top + 1, width: 13, height: 13)
         context.sizeToFit()
         var x = contextGlyph.frame.maxX + 4
         let chipWidth: CGFloat = chip.isHidden ? 0 : 6 + 11 + 3 + chipText.fittingSize.width + 7
-        let contextWidth = min(context.frame.width, max(time.frame.minX - 8 - x - (chipWidth > 0 ? chipWidth + 6 : 0), 0))
+        let contextWidth = min(context.frame.width, max(width - side - x - (chipWidth > 0 ? chipWidth + 6 : 0), 0))
         context.frame = CGRect(x: x, y: top, width: contextWidth, height: SearchRowMetrics.contextHeight)
         x = context.frame.maxX + 6
         if !chip.isHidden {
@@ -494,7 +494,17 @@ package final class SearchMessageCardView: SearchRowView {
         avatar.frame = CGRect(x: side, y: senderTop, width: SearchRowMetrics.avatar, height: SearchRowMetrics.avatar)
         let textX = avatar.frame.maxX + SearchRowMetrics.avatarGap
         let textWidth = max(width - textX - side, 0)
-        name.frame = CGRect(x: textX, y: senderTop - 1, width: textWidth, height: SearchRowMetrics.nameHeight)
+        // The date follows the name's words, 8 pt of clear space between their inks as Slack's 9 pt at its 15 pt name
+        // (`search/021`); the labels' own 2 pt of padding each side makes up the rest. A long name gives way to it.
+        time.sizeToFit()
+        let timeWidth = time.stringValue.isEmpty ? 0 : ceil(time.frame.width)
+        let gap = timeWidth > 0 ? SearchRowMetrics.nameToTime : 0
+        let nameWidth = min(ceil(name.fittingSize.width), max(textWidth - timeWidth - gap, 0))
+        name.frame = CGRect(x: textX, y: senderTop - 1, width: nameWidth, height: SearchRowMetrics.nameHeight)
+        let nameAscender = name.font?.ascender ?? 0
+        let timeAscender = time.font?.ascender ?? 0
+        time.frame = CGRect(
+            x: name.frame.maxX + gap, y: name.frame.minY + nameAscender - timeAscender, width: timeWidth, height: time.frame.height)
         let bodyTop = name.frame.maxY + 1
         body.frame = CGRect(x: textX, y: bodyTop, width: textWidth, height: max(frame.height - bodyTop - SearchRowMetrics.cardBottom + 2, 0))
     }
