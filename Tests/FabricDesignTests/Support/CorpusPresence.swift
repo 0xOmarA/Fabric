@@ -270,19 +270,6 @@ enum CorpusPresence {
         return try await unmet(manifest, in: session, scene: scene)
     }
 
-    /// The first event of `room`'s latest window that follows a gap, read as `gap(before:missing:in:readers:)` reads the
-    /// window; nil when the window holds no gap followed by an event.
-    static func firstEventAfterGap(in room: RoomId, readers: ReaderPool) async throws -> EventId? {
-        let windows = TimelineWindows(reader: RepositoryReader(readers: readers, area: .timeline, migrations: .empty))
-        guard case .window(let window) = try await windows.window(room: room, .latest(try WindowRows(TimelineWindow.maximumRows))).value else {
-            return nil
-        }
-        guard let gap = window.items.firstIndex(where: { if case .gap = $0.content { true } else { false } }) else {
-            return nil
-        }
-        return window.items[gap...].lazy.compactMap { row -> EventId? in if case .event(let stored) = row.content { stored.id } else { nil } }.first
-    }
-
     /// A room display name as the list shows its text.
     nonisolated static func text(of name: RoomDisplayName) -> String {
         switch name {

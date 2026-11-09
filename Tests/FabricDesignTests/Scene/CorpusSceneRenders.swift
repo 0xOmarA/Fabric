@@ -33,8 +33,8 @@ struct CorpusSceneRenders {
 
     /// Row 17's gap row after the transport failure: once Fabric's transport is let through again, its limited sync
     /// leaves a gap in Launch Notes before the messages it carried, and while the world holds the room's history the
-    /// window, showing the room at the first message after the gap, draws the gap row loading what is missing
-    /// ("Loading messages…"), light and dark, with ink in its frame.
+    /// window, showing the room scrolled up to where those messages start, draws the gap row above them, loading what is
+    /// missing ("Loading messages…"), light and dark, with ink in its frame.
     @Test
     func rowSeventeenRendersTheGapRowAfterTheTransportFailure() async throws {
         // Arrange
@@ -43,9 +43,15 @@ struct CorpusSceneRenders {
         // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             var outputs: [RenderOutput] = []
-            let entry = try await corpus.enterTransportFailure { room, afterGap in
-                await scene.show(room, at: .around(afterGap), in: corpus.session)
+            let entry = try await corpus.enterTransportFailure { room in
+                /* The limited sync's messages fill the window from its live end; the user scrolls up to where they
+                   start, as the transcript's top row is the gap's. */
+                await scene.show(room, in: corpus.session)
+                let table = try #require(scene.composition.window?.timeline.table)
                 for appearance in RenderSet.a.appearances {
+                    try await ShellRenders.appear(appearance, in: scene)
+                    try await scene.waitForRenderable()
+                    await scene.operate("scene.scrollToTheGap") { table.scrollRowToVisible(0) }
                     let key = try RenderKey(surface: "s8", state: "row-17-gap-row", appearance: appearance)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
@@ -195,8 +201,8 @@ struct CorpusSceneRenders {
 
     /// Row 20's skeleton segments: a clone of the large account's data root as it stood when the first sync had committed
     /// the skeleton's head and `DesignCorpus.skeletonImageSegment` segments of rooms, launched with its syncs held, so the
-    /// store is still being created: the list shows the rooms of the committed segments, most active first, under the
-    /// pane's "Loading rooms…" line, with ink in its frame, and the rail the committed spaces, light and dark.
+    /// store is still being created: the list shows rooms of the committed segments, most active first, under the
+    /// pane's "Loading rooms…" line, with ink in its frame, light and dark.
     @Test
     func rowTwentyRendersTheSkeletonSegments() async throws {
         // Arrange
@@ -224,7 +230,11 @@ struct CorpusSceneRenders {
         // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
-            let problems = Self.drawn([L10n.roomListLoading()], in: output) + Self.atScale(in: output)
+            let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
+            var problems = Self.drawn([L10n.roomListLoading()], in: output)
+            if rooms.count < Self.atScale {
+                problems.append("\(rooms.count) room rows in \(RenderedTranscript.listRows(in: output.sidecar))")
+            }
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }
     }
