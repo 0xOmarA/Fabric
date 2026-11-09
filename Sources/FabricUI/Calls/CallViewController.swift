@@ -8,12 +8,14 @@ internal import QuartzCore
 /// The content of the call window (DESIGN.md 3.25.4): Slack's huddle window, large and small.
 ///
 /// The large window (`huddles/013`) is the aubergine stage between Slack's two gradient bands: the title band with the
-/// centred headphones glyph and "Call with Ava Chen" and the size button at its trailing end, and the control band with
-/// the row of 44 pt rounded squares (the camera split with its chevron) centred on the window and the red Leave at its
-/// trailing end. The stage shows this side's and the peer's tiles side by side, equal and square, with their name pills,
-/// or the peer's shared screen with the small tiles. The small window (`huddles/037`) shows the title, the stage with
-/// the two 78 pt tiles, and a row of 48 pt circles with Leave. The ended window shows the peer, how the call ended, and
-/// Close and Call Back. The status pill on the stage's top leading corner reads the call's state and duration.
+/// centred outlined headphones and "Call with Ava Chen" and the size button at its trailing end, and the control band
+/// with the row of 47 pt rounded squares (the microphone and the camera splits with their chevrons) centred on the window
+/// and the red Leave at its trailing end. The stage shows this side's and the peer's tiles side by side, equal and
+/// square, with their name pills, or the peer's shared screen with the small tiles. The small window is Slack's current
+/// mini window (`huddles/031`): the title on its band, the stage panel with the two 78 pt tiles, and the large window's
+/// row in small, 40 pt rounded squares with the two splits and a rounded Leave, on the same gradients. The ended window
+/// shows the peer, how the call ended, and Close and Call Back. The status pill on the stage's top leading corner reads
+/// the call's state and duration.
 ///
 /// The controller applies `CallWindowContent` values and nothing else: it keeps its controls, changes their state as
 /// the content changes, attaches the engine's pictures once per media session, and turns a press into a request to
@@ -62,10 +64,6 @@ package final class CallViewController: NSViewController {
     package let sizeButton = NSButton(title: "", target: nil, action: nil)
     /// The size button's side.
     static let sizeButtonSide: CGFloat = 28
-    /// The size glyph's point size in the large window: its ink 20 pt wide, as Slack's (`huddles/013`: x 1516 to 1535).
-    static let largeSizeGlyph: CGFloat = 17.5
-    /// The size glyph's point size in the small window: its ink 17 pt wide, as Slack's (`huddles/037`: x 697 to 730 px).
-    static let smallSizeGlyph: CGFloat = 14.5
     /// The size glyph's centre from the large window's trailing edge (`huddles/013`: 32 pt).
     static let largeSizeCentre: CGFloat = 32
     /// The size glyph's centre from the small window's trailing edge (`huddles/037`: 31 pt).
@@ -118,6 +116,11 @@ package final class CallViewController: NSViewController {
     package private(set) var chosenSize: CallWindowSize?
     /// The stage's frame as laid out last.
     private var stageFrame = CGRect.zero
+    /// How far the small window's title stands above the traffic lights' line, so its capitals centre where Slack's do.
+    static let titleLift: CGFloat = 1.5
+    /// How far the small window's size glyph stands above the traffic lights' line: Slack's 15 pt glyph spans 6.5 to 21 pt
+    /// from the window's top (`huddles/037`), centred 13.75 pt down rather than on the 16 pt line.
+    static let smallSizeLift: CGFloat = 2
     /// The distance from the window's top to the traffic lights' centre line, which the window sets.
     package var titleCentre: CGFloat = 16 {
         didSet { stage.needsLayout = true }
@@ -305,14 +308,20 @@ package final class CallViewController: NSViewController {
         sizeButton.target = self
         sizeButton.action = #selector(sizePressed)
         sizeButton.identifier = NSUserInterfaceItemIdentifier("callWindowSize")
-        sizeButton.contentTintColor = FabricColor.color(.onPrimary)
+        sizeButton.contentTintColor = FabricColor.color(.callSizeGlyph)
         row.identifier = CallRegion.controls
         endedRow.identifier = CallRegion.endedActions
         let press: (CallControl) -> Void = { [weak self] control in self?.perform(control) }
         for control in [CallControl.microphone, .camera, .screenShare, .more] {
             let state = content.state(of: control) ?? CallControlState(control: control, availability: .available, reading: .notAToggle)
-            let circle = CallControlCircle(state: state, shape: .roundedSquare, chevron: control == .camera, onPress: press)
-            circle.onChevron = { [weak self] in self?.showDevices() }
+            let chevron: String? =
+                switch control {
+                case .microphone: CallStrings.chooseMicrophone
+                case .camera: CallStrings.chooseCamera
+                default: nil
+                }
+            let circle = CallControlCircle(state: state, shape: .large, chevron: chevron, onPress: press)
+            circle.onChevron = { [weak self] in self?.showDevices(for: control) }
             circles[control] = circle
             row.addSubview(circle)
         }
@@ -336,10 +345,11 @@ package final class CallViewController: NSViewController {
         stageFill.wantsLayer = true
         stageFill.layer?.cornerRadius = CallWindowLayout.controlRadius
         stageFill.layer?.cornerCurve = .continuous
-        [stageFill, remoteHolder, heldDim].forEach(stage.addSubview)
+        // The bands lie under everything: the small window's control band runs under its stage panel.
+        [titleBand, controlBand, stageFill, remoteHolder, heldDim].forEach(stage.addSubview)
         participantTiles.values.forEach(stage.addSubview)
         tiles.values.forEach(stage.addSubview)
-        [heldLabel, statusPill, endedAvatar, endedReason, titleBand, controlBand, titleView, sizeButton, row, endedRow].forEach(stage.addSubview)
+        [heldLabel, statusPill, endedAvatar, endedReason, titleView, sizeButton, row, endedRow].forEach(stage.addSubview)
         view = stage
         show(content)
     }
@@ -428,11 +438,12 @@ package final class CallViewController: NSViewController {
         }
     }
 
-    /// The camera's chevron: the device menu.
-    private func showDevices() {
-        if let anchor = circles[.camera]?.chevron {
-            menus.show(deviceMenu.makeMenu(), below: anchor)
+    /// The microphone's or the camera's chevron: that device's menu.
+    private func showDevices(for control: CallControl) {
+        guard let anchor = circles[control]?.chevron else {
+            return
         }
+        menus.show(control == .microphone ? deviceMenu.makeMicrophoneMenu() : deviceMenu.makeMenu(), below: anchor)
     }
 
     /// The share the screen share control asked for ended: the control is enabled again, and a refusal by the system's
@@ -549,14 +560,16 @@ package final class CallViewController: NSViewController {
         titleView.size = large ? 15 : 13
         titleView.show(words)
         titleView.isHidden = !(chrome || failure != nil)
-        titleBand.isHidden = !large || titleView.isHidden
-        controlBand.isHidden = !large || !chrome || ended
+        // The small window draws Slack's mini gradients too: its title band, and the control band under its stage panel.
+        titleBand.isHidden = large ? titleView.isHidden : false
+        controlBand.isHidden = large ? !chrome || ended : false
         sizeButton.isHidden = ended || !chrome
-        // Slack's size glyph is a landscape rectangle, its ink 20 x 17 pt in the large window and 17 x 14.5 pt in the
-        // mini window (`huddles/013`, `huddles/037`).
-        let symbol: SymbolName = large ? .arrowDownRightAndArrowUpLeftRectangle : .arrowUpLeftAndArrowDownRightRectangle
-        sizeButton.image = FabricSymbol.image(SymbolUse(symbol, large ? Self.largeSizeGlyph : Self.smallSizeGlyph, .regular))
+        // Slack's size glyph is a rounded rectangle with two filled wedges in a dim lilac grey, pointing in to the centre
+        // in the large window (20 x 17.5 pt, `huddles/013`) and out to the corners in the mini window (17 x 15 pt,
+        // `huddles/037`).
         let sizeLabel = large ? CallStrings.showSmallWindow : CallStrings.showLargeWindow
+        sizeButton.image = CallGlyph.size(large ? .collapse : .expand, label: sizeLabel)
+        sizeButton.contentTintColor = FabricColor.color(.callSizeGlyph)
         sizeButton.toolTip = sizeLabel
         sizeButton.setAccessibilityLabel(sizeLabel)
         for control in [CallControl.microphone, .camera, .screenShare, .more] {
@@ -567,12 +580,11 @@ package final class CallViewController: NSViewController {
             if let state {
                 circle.apply(state)
             }
-            circle.shape = large ? .roundedSquare : .circle
-            circle.showsChevron = large
+            circle.shape = large ? .large : .small
             circle.isHidden = state == nil
         }
         leaveButton.isHidden = content.state(of: .hangUp) == nil
-        leaveButton.layer?.cornerRadius = large ? CallWindowLayout.controlRadius : 4
+        leaveButton.layer?.cornerRadius = CallWindowLayout.controlRadius
         row.identifier = large ? CallRegion.controls : CallRegion.audioControls
         row.isHidden = ended || !chrome
         for control in [CallControl.close, .callBack] {
@@ -710,11 +722,13 @@ package final class CallViewController: NSViewController {
         controlBand.frame = layout.controlBand
         let titleWidth = min(titleView.fittingWidth, max(0, size.width - 160))
         let titleHeight: CGFloat = 22
-        titleView.frame = CGRect(
-            x: ((size.width - titleWidth) / 2).rounded(), y: (layout.titleCentreY - titleHeight / 2).rounded(), width: titleWidth, height: titleHeight)
+        // The small window's capitals sit 1.5 pt above the traffic lights' line, as Slack's mini title (`huddles/031`, cap
+        // top 9.5 pt); the large window's centre on its band.
+        let titleY = layout.titleCentreY - titleHeight / 2 + (large ? 0 : Self.titleLift)
+        titleView.frame = CGRect(x: ((size.width - titleWidth) / 2).rounded(), y: (titleY * 2).rounded() / 2, width: titleWidth, height: titleHeight)
         let sizeCentre = large ? Self.largeSizeCentre : Self.smallSizeCentre
         sizeButton.frame = CGRect(
-            x: size.width - sizeCentre - Self.sizeButtonSide / 2, y: (layout.titleCentreY - Self.sizeButtonSide / 2).rounded(), width: Self.sizeButtonSide,
+            x: size.width - sizeCentre - Self.sizeButtonSide / 2, y: (layout.titleCentreY - Self.sizeButtonSide / 2 + (large ? 0 : Self.smallSizeLift)).rounded(), width: Self.sizeButtonSide,
             height: Self.sizeButtonSide)
         stageFill.frame = layout.stage
         remoteHolder.frame = layout.stage

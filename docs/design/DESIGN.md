@@ -1975,6 +1975,11 @@ exemption for code.
 | `composerEditEdge` | #1D1C1D 15%, renders #DDDDDD | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the card | decorative; Slack keeps it light while the box has the focus (`composer/047`) | C61 edit box edge |
 | `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
 | `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
+| `composerEditButtonEdge` | #1D1C1D 24%, renders #C9C9C9 | #E8E8E8 30% | #1D1C1D 50% | #E8E8E8 55% | the card | decorative; Slack's small outlined button (`composer/047`: #C5C4C3 to #CAC9C7) | C61 Cancel's outline |
+| `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) while the glass keeps its rim | C55 message box body |
+| `uploadPill` | #2E639E | #2E639E | #1E4D80 | #1E4D80 | the list under it | `onPrimary` L 6.19, L IC 8.65 | C56 upload toast: Slack's blue pill above the box (`composer/020`) |
+| `fileTilePDF` | #E12861 | #E12861 | #B8134A | #B8134A | the chip's `card` | glyph 3:1. `onPrimary` on it 4.49 | C56 attachment chip tile of a PDF (`composer/009`) |
+| `fileTileGeneric` | #4A99CC | #4A99CC | #2B76A8 | #2B76A8 | the chip's `card` | glyph 3:1. `onPrimary` on it 3.12 | C56 attachment chip tile of any other file (`composer/020`) |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
@@ -2012,7 +2017,16 @@ and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark):
 | `callLeave` | #E01E5A, as dark | #E01E5A | #C0144B | #C0144B | the call window | white text 4.6 | 3.25 Leave in the call window |
 | `callDockLeave` | #E01E5A | #B4143F | #C0144B | #9E0F36 | the docked call bar | white text 4.6 L, 6.6 D | 3.25 Leave on the docked call bar |
 | `ringAcceptInk` | #1264A3, as dark | #1264A3 | #0B4F84 | #0B4F84 | `callControlOn` | text 5.6 | 3.25 the ring mirror's Join |
-| `callActive` | #1EA171 | #249A68 | #137A54 | #1C7F55 | the header's in-call button (as its fill), the toolbar's in-call item (as its tint) | white glyph 3.1 L, 3.3 D | 3.25 the header's in-call button, the in-call item (2.9.2) |
+| `callActive` | #1EA171 | #249A68 | #137A54 | #1C7F55 | the header's in-call button (as its fill) | white glyph 3.1 L, 3.3 D | 3.25 the header's in-call button |
+| `callSizeGlyph` | #CCBCD0 | #CCBCD0 | #E6DDE8 | #E6DDE8 | the title band | glyph 9.0 | 3.25 the call window's size glyph (`huddles/013`) |
+| `ringCard` | #1264A3 | #1264A3 | #0B4F84 | #0B4F84 | the list pane | white text 6.1 | 3.25 the ring mirror's card (`huddles/049`) |
+| `ringDecline` | white 13% | white 13% | white 20% | white 20% | `ringCard` | white text 4.6 | 3.25 the ring mirror's Decline (`huddles/049`'s Not Now) |
+| `callDockBar` | #512052 | #211225 | #3F0E40 | #19091B | the main window's foot | white text 11.6 L, 17.3 D | 3.25 the docked call bar (`huddles/038`, `huddles/032`) |
+| `callRingPill` | #C4F6DF | #1B3D30 | #B0EED2 | #14382A | the conversation header | `nameText` 15.0 L, 10.4 D | 3.25 the header's Join pill (`huddles/039`) |
+| `callRingPillEdge` | #9AD4C3 | #2E7D5E | #3E9C7A | #4FA585 | `callRingPill` | decorative | 3.25 the Join pill's edge and divider (`huddles/039`) |
+| `callRowLive` | #E4FDF3 | #06241B | #D6FBEA | #08301F | the conversation card | `nameText` 16.3 L, 16.7 D | 3.25 the call row while its call is under way (`huddles/038`) |
+| `callRowTile` | #198D63 | #3DA97E | #127050 | #2E9C6E | `callRowLive` | white glyph 4.2 L, 2.8 D | 3.25 the call row's headphones tile (`huddles/038`) |
+| `callLiveBadge` | #0F513D | #1C7F55 | #0A3D2E | #137A54 | `callRowLive` | white text 9.6 L, 4.9 D | 3.25 the call row's LIVE badge (`huddles/038`) |
 
 #### 2.6.11 Monograms
 
@@ -16959,7 +16973,10 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
  └──────────────────────────────────────────┘ y 300
 ```
 
-- 360 x 300 pt, not resizable. It first opens at the top trailing corner of the main window's screen's visible frame,
+- 388 x 270 pt, one size: the window keeps the resizable style with that size as its smallest and largest, so AppKit
+  gives no edge a resize direction or resize cursor and the zoom button stays Slack's green (`huddles/031`,
+  `huddles/037`) rather than the disabled grey of a window without the style; zooming it shows the video window, as
+  the size button does. It first opens at the top trailing corner of the main window's screen's visible frame,
   16 pt in, as Slack's mini window floats there; its position is saved.
 - The peer's 96 pt [C28 Avatar and monogram] avatar, centred, its top 40 pt below the window's top; 12 pt below it the name in 17 pt Bold
   `labelColor`, one line, tail-truncated; 4 pt below that the status line in 13 pt `secondaryLabelColor` with tabular

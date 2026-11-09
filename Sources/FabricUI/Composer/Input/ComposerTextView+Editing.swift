@@ -213,6 +213,28 @@ extension ComposerTextView {
         return caret.map { $0.offsetBy(dx: origin.x, dy: origin.y) }
     }
 
+    /// The height the text takes laid out `width` wide by the view's own TextKit 2 layout manager, the empty line after a
+    /// final line break included, so lists, quotes and code blocks measure as they draw. The view takes `width` first, as
+    /// its next layout gives it, so a box sized during a live resize measures at its new width.
+    package func laidOutHeight(width: CGFloat) -> CGFloat {
+        if abs(frame.width - width) > 0.25 {
+            frame.size.width = width
+        }
+        guard let layout = textLayoutManager else {
+            return 0
+        }
+        var bottom: CGFloat = 0
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            let top = fragment.layoutFragmentFrame.minY
+            for line in fragment.textLineFragments {
+                bottom = max(bottom, top + line.typographicBounds.maxY)
+            }
+            bottom = max(bottom, fragment.layoutFragmentFrame.maxY)
+            return true
+        }
+        return bottom
+    }
+
     /// What the caret's line is, for the Return rules.
     func caretLine() -> CaretLine {
         let paragraph = paragraphRange(at: selectedRange().location)

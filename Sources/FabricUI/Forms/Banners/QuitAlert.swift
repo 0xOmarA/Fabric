@@ -1,79 +1,137 @@
 package import AppKit
 package import FabricRuntime
 
-/// The quit alert (DESIGN.md 3.30.4; PN's `QuitSheetModel`, ES 1.8.11): the system's `NSAlert`, titled "Fabric can't
-/// notify you while it's closed". One reason: its sentence as the informative text, its fix leading, Cancel, then Quit
-/// Anyway as the default, and the suppression checkbox "Don't ask again". Several reasons: no informative text; the
-/// accessory lists one row per reason (its glyph, its sentence, its fix trailing and a "Don't ask again" checkbox
-/// under the sentence), and the buttons are Cancel and Quit Anyway. Fabric sets nothing on the alert's window beyond
-/// this API (`alertsCarryOnlySystemStyling`).
+/// The quit dialog (DESIGN.md 3.30.4; PN's `QuitSheetModel`, ES 1.8.11), drawn as Slack draws its own confirm dialogs
+/// (`states/046`, [S30]) rather than as the system's alert: Slack's modal anatomy (`FormSheetView`), titled "Fabric
+/// can't notify you while it's closed" in 22 pt Bold with the close ×, no app icon. One reason: its sentence in 15 pt,
+/// Slack's checkbox "Don't ask again" under it, and the footer's fix outlined, Cancel outlined and Quit Anyway, the
+/// default, in Slack's red (quitting is what loses the notifications). Several reasons: one row per reason (its warning
+/// glyph, its sentence, its fix as a small outlined button trailing and its own "Don't ask again" under the sentence),
+/// and the footer's Cancel and Quit Anyway. The close ×, Escape and Cancel cancel.
 ///
 /// ```swift
 /// let quit = QuitAlert(model: sheet)
-/// quit.alert.beginSheetModal(for: window) { quit.answer($0) }
+/// window.beginSheet(quit.window)
 /// ```
-package final class QuitAlert {
-    /// The model the alert asks for.
+package final class QuitAlert: FormSheetController {
+    /// The model the dialog asks for.
     package let model: QuitSheetModel
-    /// The alert.
-    package let alert: NSAlert
     /// The reason rows of the several-reasons form.
     package private(set) var rows: [QuitReasonRow] = []
+    /// The footer's buttons, leading to trailing: the one reason's fix, Cancel, Quit Anyway.
+    package private(set) var buttons: [FormButton] = []
+    /// The one reason's "Don't ask again", nil with several reasons.
+    package private(set) var suppression: QuitCheckbox?
+    /// The one reason's sentence, nil with several reasons.
+    package private(set) var sentence: NSTextField?
+    /// The note that the reasons are those of the accounts read last, shown only while the list of accounts cannot be
+    /// read.
+    package private(set) var accountsNote: NSTextField?
     /// The one reason's code, when there is one reason.
     private let single: String?
-    /// Keeps the rows' targets alive.
-    private var targets: [ClosureButtonTarget] = []
-    /// Ends the alert after a row's fix decided, with the response its runner hands `answer` (which then does nothing,
-    /// the model having decided). By default it stops the app-modal session the alert runs in when no main window
-    /// shows, or ends the sheet it is on; without it the alert would stay open after the fix, and its Quit Anyway or
-    /// Cancel would then carry out the fix instead.
-    package var end: @MainActor (NSApplication.ModalResponse) -> Void
+    /// Whether the list of accounts could not be read, so the reasons are those of the accounts read last.
+    private let unreadable: Bool
+    /// The dialog's window: what a sheet or an app-modal session shows, and what renders draw.
+    package private(set) lazy var window: NSWindow = makeWindow()
+    /// Whether `window` was made: a dialog laid out offscreen never is.
+    package private(set) var hasWindow = false
+    /// Ends the dialog once a button decided: by default it stops the app-modal session the dialog runs in when no main
+    /// window shows, or ends the sheet it is on. Without it the dialog would stay open after the decision.
+    package var end: @MainActor () -> Void = {}
 
-    /// The response a row's fix ends the alert with.
-    package static let rowFixResponse = NSApplication.ModalResponse.alertThirdButtonReturn
+    /// The dialog's width.
+    package static let width: CGFloat = 480
+    /// The width of a reason row in the several-reasons form: the dialog's width less its padding.
+    package static var accessoryWidth: CGFloat {
+        width - 2 * FabricMetric[.sheetPadding]
+    }
 
-    /// The accessory's width.
-    package static let accessoryWidth: CGFloat = 360
-
-    /// The alert of `model`'s reasons.
+    /// The dialog of `model`'s reasons.
     package init(model: QuitSheetModel) {
         self.model = model
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = BannerCopy.quitTitle
-        self.alert = alert
-        end = { [weak alert] response in
-            guard let window = alert?.window else {
-                return
-            }
-            if NSApp.modalWindow === window {
-                NSApp.stopModal(withCode: response)
-            } else if let parent = window.sheetParent {
-                parent.endSheet(window, returnCode: response)
-            }
-        }
         let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
-        let unreadable = if case .asking(let content) = model.state { content.accountsUnreadable } else { false }
+        unreadable = if case .asking(let content) = model.state { content.accountsUnreadable } else { false }
         single = reasons.count == 1 ? reasons[0].code : nil
-        alert.addButton(withTitle: BannerCopy.quitAnyway)
-        alert.addButton(withTitle: BannerCopy.quitCancel)
+        super.init()
+        end = { [weak self] in self?.close() }
+        onCancel = { [weak self] in self?.cancelPressed() }
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Builds the dialog.
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
+        var body: [NSView] = []
+        var footer: [FormButton] = []
         if reasons.count == 1, let reason = reasons.first {
-            alert.informativeText = Self.informative([Self.sentence(of: reason)], unreadable: unreadable)
+            let words = FormKit.label(Self.sentence(of: reason), font: FormKit.bodyFont, ink: .bodyText, lines: 0)
+            sentence = words
+            let box = QuitCheckbox(title: BannerCopy.dontAskAgain)
+            suppression = box
+            body = [words] + unreadableNote(unreadable) + [box]
             if let fix = Self.fixTitle(of: reason.problem) {
-                alert.addButton(withTitle: fix)
+                let button = FormKit.dialogButton(fix, style: .outlined)
+                button.target = self
+                button.action = #selector(fixPressed)
+                footer.append(button)
             }
-            alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = BannerCopy.dontAskAgain
         } else {
-            alert.informativeText = Self.informative([], unreadable: unreadable)
-            alert.accessoryView = accessory(for: reasons)
+            rows = reasons.map { reason in
+                let fix = Self.fixTitle(of: reason.problem).map { title in
+                    let target = ClosureButtonTarget { [weak self] in self?.fix(code: reason.code) }
+                    targets.append(target)
+                    return (title, target)
+                }
+                let row = QuitReasonRow(sentence: Self.sentence(of: reason), fix: fix, width: Self.accessoryWidth)
+                row.checkbox.onToggle = { [weak self] in self?.model.toggleDontAskAgain(code: reason.code) }
+                return row
+            }
+            body = unreadableNote(unreadable) + rows
         }
+        let cancel = FormKit.dialogButton(BannerCopy.quitCancel, style: .outlined)
+        cancel.target = self
+        cancel.action = #selector(cancelPressed)
+        cancel.keyEquivalent = "\u{1b}"
+        let quit = FormKit.dialogButton(BannerCopy.quitAnyway, style: .destructive)
+        quit.target = self
+        quit.action = #selector(quitPressed)
+        quit.keyEquivalent = "\r"
+        footer += [cancel, quit]
+        buttons = footer
+        show(FormSheetView(width: Self.width, title: BannerCopy.quitTitle, body: body, buttons: footer, closeLabel: BannerCopy.quitCancel))
+    }
+
+    /// Keeps the rows' fix targets alive.
+    private var targets: [ClosureButtonTarget] = []
+
+    /// The dialog's words before its reason rows and checkbox, as one string: the one reason's sentence, then, while
+    /// the list of accounts cannot be read, the sentence that says the reasons are those of the accounts read last.
+    package var informativeText: String {
+        let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
+        let sentences = reasons.count == 1 ? [Self.sentence(of: reasons[0])] : []
+        return Self.informative(sentences, unreadable: unreadable)
     }
 
     /// The informative text: `sentences`, then, while the list of accounts cannot be read, the sentence that says the
     /// reasons are those of the accounts read last.
     static func informative(_ sentences: [String], unreadable: Bool) -> String {
         (sentences + (unreadable ? [BannerCopy.quitAccountsUnreadable] : [])).joined(separator: " ")
+    }
+
+    /// The note that the reasons are those of the accounts read last, while the list of accounts cannot be read; none
+    /// otherwise.
+    private func unreadableNote(_ unreadable: Bool) -> [NSView] {
+        guard unreadable else {
+            return []
+        }
+        let note = FormKit.label(BannerCopy.quitAccountsUnreadable, font: FormKit.bodyFont, ink: .bodyText, lines: 0)
+        accountsNote = note
+        return [note]
     }
 
     /// The sentence of `reason`; with several accounts, the user IDs it concerns.
@@ -94,103 +152,126 @@ package final class QuitAlert {
         }
     }
 
-    /// Carries out the alert's answer: Quit Anyway (with the suppression checkbox's tick), Cancel, or the one reason's
-    /// fix.
-    package func answer(_ response: NSApplication.ModalResponse) {
+    /// Quit Anyway: the one reason's "Don't ask again" tick is remembered, then the app quits.
+    @objc private func quitPressed() {
+        guard case .asking(let content) = model.state else {
+            return
+        }
+        if let single, suppression?.isOn == true, content.reasons.first(where: { $0.code == single })?.dontAskAgain == false {
+            model.toggleDontAskAgain(code: single)
+        }
+        model.quitAnyway()
+        end()
+    }
+
+    /// Cancel, the close × and Escape: Fabric stays open and nothing changes.
+    @objc private func cancelPressed() {
         guard case .asking = model.state else {
             return
         }
-        switch response {
-        case .alertFirstButtonReturn:
-            if let single, alert.suppressionButton?.state == .on, case .asking(let content) = model.state,
-                content.reasons.first(where: { $0.code == single })?.dontAskAgain == false
-            {
-                model.toggleDontAskAgain(code: single)
-            }
-            model.quitAnyway()
-        case .alertThirdButtonReturn:
-            if let single {
-                model.fix(code: single)
-            }
-        default:
-            model.cancel()
-        }
+        model.cancel()
+        end()
     }
 
-    /// One row per reason, stacked top to bottom with 12 pt between them.
-    private func accessory(for reasons: [QuitReason]) -> NSView {
-        let model = model
-        rows = reasons.map { reason in
-            let fix = Self.fixTitle(of: reason.problem).map { title in
-                let target = ClosureButtonTarget { [weak self] in
-                    model.fix(code: reason.code)
-                    self?.end(Self.rowFixResponse)
-                }
-                targets.append(target)
-                return (title, target)
-            }
-            let toggle = ClosureButtonTarget { model.toggleDontAskAgain(code: reason.code) }
-            targets.append(toggle)
-            return QuitReasonRow(sentence: Self.sentence(of: reason), fix: fix, toggle: toggle, width: Self.accessoryWidth)
+    /// The one reason's fix: Fabric stays open and carries it out.
+    @objc private func fixPressed() {
+        guard let single else {
+            return
         }
-        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: Self.accessoryWidth, height: 10))
-        var y: CGFloat = 0
-        for row in rows {
-            row.frame.origin = CGPoint(x: 0, y: y)
-            container.addSubview(row)
-            y += row.frame.height + 12
+        fix(code: single)
+    }
+
+    /// The fix of the reason with `code`, then the dialog ends at once.
+    private func fix(code: String) {
+        guard case .asking = model.state else {
+            return
         }
-        container.frame.size.height = max(y - 12, 0)
-        return container
+        model.fix(code: code)
+        end()
+    }
+
+    /// The dialog's window: titled only so it can be a sheet, its title bar transparent and its buttons removed, sized to
+    /// the dialog.
+    private func makeWindow() -> NSWindow {
+        hasWindow = true
+        let window = NSWindow(contentViewController: self)
+        window.styleMask = [.titled, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.title = BannerCopy.quitTitle
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    /// Closes the dialog: stops the app-modal session it runs in, or ends the sheet it is on.
+    private func close() {
+        guard isViewLoaded else {
+            return
+        }
+        if NSApp.modalWindow === window {
+            NSApp.stopModal()
+            window.orderOut(nil)
+        } else if let parent = window.sheetParent {
+            parent.endSheet(window)
+        }
     }
 }
 
-/// One reason of the several-reasons quit alert: the 13 pt warning glyph as its health line shows it [C36], the
-/// sentence in 13/18 `bodyText`, the fix as a small push button trailing, and "Don't ask again" under the sentence.
+/// One reason of the several-reasons quit dialog: the 13 pt warning glyph as its health line shows it [C36], the
+/// sentence in 15 pt `bodyText`, the fix as a small outlined button trailing, and "Don't ask again" under the sentence.
 package final class QuitReasonRow: NSView {
     /// The sentence.
     package let sentence: NSTextField
     /// The fix, when the reason has one.
-    package let fix: NSButton?
+    package let fix: FormButton?
     /// The "Don't ask again" checkbox.
-    package let checkbox: NSButton
+    package let checkbox: QuitCheckbox
 
     /// A row `width` wide.
-    init(sentence text: String, fix: (title: String, target: ClosureButtonTarget)?, toggle: ClosureButtonTarget, width: CGFloat) {
-        sentence = stateLabel(text, role: .emptyBody, colour: .fixed(.bodyText), appearance: .light, lines: 0, alignment: .natural)
+    init(sentence text: String, fix: (title: String, target: ClosureButtonTarget)?, width: CGFloat) {
+        sentence = FormKit.label(text, font: FormKit.bodyFont, ink: .bodyText, lines: 0)
         self.fix = fix.map { fix in
-            let button = NSButton(title: fix.title, target: fix.target, action: #selector(ClosureButtonTarget.run(_:)))
-            button.bezelStyle = .push
-            button.controlSize = .small
-            button.font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .small))
-            button.keyEquivalent = ""
-            button.sizeToFit()
+            let button = FormKit.button(fix.title, style: .smallOutlined, height: 24)
+            button.target = fix.target
+            button.action = #selector(ClosureButtonTarget.run(_:))
             return button
         }
-        checkbox = NSButton(checkboxWithTitle: BannerCopy.dontAskAgain, target: toggle, action: #selector(ClosureButtonTarget.run(_:)))
-        checkbox.controlSize = .small
-        checkbox.font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .small))
-        checkbox.sizeToFit()
-        let glyph = NSImageView(image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13)) ?? NSImage())
+        checkbox = QuitCheckbox(title: BannerCopy.dontAskAgain)
+        let glyph = FormKit.symbol(.exclamationmarkTriangleFill, size: 13, ink: .bodyText)
         glyph.contentTintColor = FabricColor.color(.fixed(.warningGlyph))
         glyph.setAccessibilityElement(false)
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: 10))
-        let fixWidth = self.fix.map { $0.frame.width + 8 } ?? 0
+        translatesAutoresizingMaskIntoConstraints = false
         let textX: CGFloat = 22
-        let textWidth = width - textX - fixWidth
-        let textHeight = sentence.sizeThatFits(CGSize(width: textWidth, height: CGFloat.greatestFiniteMagnitude)).height.rounded(.up)
-        sentence.frame = CGRect(x: textX, y: 0, width: textWidth, height: textHeight)
-        let glyphSize = glyph.fittingSize
-        glyph.frame = CGRect(x: 0, y: 2, width: glyphSize.width, height: glyphSize.height)
+        var views: [NSView] = [glyph, sentence, checkbox]
         if let button = self.fix {
-            button.frame.origin = CGPoint(x: width - button.frame.width, y: -2)
-            addSubview(button)
+            views.append(button)
         }
-        checkbox.frame.origin = CGPoint(x: textX - 2, y: sentence.frame.maxY + 4)
-        frame.size.height = checkbox.frame.maxY
-        for view in [glyph, sentence, checkbox] {
-            addSubview(view)
+        views.forEach(addSubview)
+        var constraints = [
+            widthAnchor.constraint(equalToConstant: width),
+            glyph.leadingAnchor.constraint(equalTo: leadingAnchor),
+            glyph.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            sentence.leadingAnchor.constraint(equalTo: leadingAnchor, constant: textX),
+            sentence.topAnchor.constraint(equalTo: topAnchor),
+            checkbox.leadingAnchor.constraint(equalTo: sentence.leadingAnchor),
+            checkbox.topAnchor.constraint(equalTo: sentence.bottomAnchor, constant: 6),
+            checkbox.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ]
+        if let button = self.fix {
+            constraints += [
+                button.trailingAnchor.constraint(equalTo: trailingAnchor),
+                button.topAnchor.constraint(equalTo: topAnchor),
+                sentence.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
+            ]
+        } else {
+            constraints.append(sentence.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor))
         }
+        NSLayoutConstraint.activate(constraints)
+        sentence.preferredMaxLayoutWidth = width - textX - (self.fix.map { $0.intrinsicContentSize.width + 12 } ?? 0)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(text)
@@ -204,5 +285,62 @@ package final class QuitReasonRow: NSView {
     /// Top-left coordinates.
     override package var isFlipped: Bool {
         true
+    }
+}
+
+/// Slack's checkbox with its words after it, as its dialogs draw "Don't ask me again": `DetailsCheckbox`'s 14 pt square
+/// and the words in 15 pt `bodyText` 8 pt after it; a click on the square or the words turns it.
+package final class QuitCheckbox: NSView {
+    /// The square.
+    package let box: DetailsCheckbox
+    /// The words.
+    package let words: NSTextField
+    /// Told after each turn.
+    var onToggle: () -> Void = {}
+
+    /// A checkbox reading `title`, off.
+    init(title: String) {
+        box = DetailsCheckbox(isOn: false, label: title)
+        words = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        box.translatesAutoresizingMaskIntoConstraints = false
+        box.target = self
+        box.action = #selector(boxTurned)
+        addSubview(box)
+        addSubview(words)
+        words.setAccessibilityElement(false)
+        NSLayoutConstraint.activate([
+            box.leadingAnchor.constraint(equalTo: leadingAnchor),
+            box.centerYAnchor.constraint(equalTo: centerYAnchor),
+            box.widthAnchor.constraint(equalToConstant: DetailsCheckbox.side),
+            box.heightAnchor.constraint(equalToConstant: DetailsCheckbox.side),
+            words.leadingAnchor.constraint(equalTo: box.trailingAnchor, constant: 8),
+            words.trailingAnchor.constraint(equalTo: trailingAnchor),
+            words.topAnchor.constraint(equalTo: topAnchor),
+            words.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    /// Checkboxes are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Whether it is ticked.
+    package var isOn: Bool {
+        box.isOn
+    }
+
+    /// A click on the words turns the box, as a click on the square does.
+    override package func mouseDown(with event: NSEvent) {
+        box.isOn.toggle()
+        onToggle()
+    }
+
+    /// The square was turned.
+    @objc private func boxTurned() {
+        box.needsDisplay = true
+        onToggle()
     }
 }

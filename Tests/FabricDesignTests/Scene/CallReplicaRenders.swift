@@ -9,7 +9,7 @@ import Testing
 
 /// Fabric's call surfaces beside the Slack captures they replay (the owner's bar: "identical with the exception of the
 /// liquid glass and the modern look"): the call window beside Slack's large huddle window (`huddles/013`), the audio window
-/// beside the mini huddle window (`huddles/037`), and the ring mirror beside the incoming huddle invitation
+/// beside the current mini huddle window (`huddles/031`, 2026), and the ring mirror beside the incoming huddle invitation
 /// (`huddles/049`). Each Fabric render takes the capture's aspect, and each is written with a side-by-side PNG beside it,
 /// the capture on the left and Fabric on the right at the same height, when the capture is on this Mac (the captures live
 /// outside git, DESIGN.md 5.6). Slack's huddle features Fabric does not have (AI notes, themes, raised hands, reactions,
@@ -49,10 +49,12 @@ struct CallReplicaRenders {
         #expect((controlEnds.first??.red ?? 1) < (controlEnds.last??.red ?? 0), "the control band runs dark to light: \(String(describing: controlEnds))")
     }
 
-    /// The small window beside Slack's mini huddle window (`huddles/037`, a 2x capture of a 388 x 270 pt window), in
-    /// 037's own state: the call still rings for the peer, whose tile is veiled under Slack's invited badge
-    /// (`replica-mini-window`). The row of a voice call waits for the answer's facts (3.25.5), so the connected window is
-    /// rendered beside the same capture too, for its full row (`replica-mini-window-connected`).
+    /// The small window beside Slack's current mini huddle window (`huddles/031`, 2026, a 1x capture; its window cropped
+    /// out at x 1091 to 1680 and y 1 to 356 and resampled to 2x), whose row is the large window's in small: the call
+    /// still rings for the peer, whose tile is veiled under Slack's invited badge (`replica-mini-window`), and, since the
+    /// row of a voice call waits for the answer's facts (3.25.5), the connected window for its full row
+    /// (`replica-mini-window-connected`). Both keep Slack's green zoom button: in the PNG, which draws the window active,
+    /// its disc's centre is green, not the disabled grey.
     @Test func audioWindowBesideSlacksMiniWindow() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls-replica")
@@ -68,13 +70,20 @@ struct CallReplicaRenders {
         var outputs: [RenderOutput] = []
         for (shown, window) in [(ringing, ringingWindow), (connected, connectedWindow)] {
             let output = try Self.render(window, state: shown.name, appearance: .light, into: folder)
-            _ = try CallReplica.sideBySide(output, reference: "huddles/037-mini-window-two-tiles-2024-light.png")
+            try CallReplica.croppedSideBySide(
+                output, reference: "huddles/031-mini-window-floating-over-main-docked-bar-light.png", crop: CGRect(x: 1091, y: 1, width: 589, height: 355), scale: 2)
             outputs.append(output)
         }
         let invited = ringingController.callViewController.tile(.peer)
+        let zoomDiscs = try outputs.map { output in
+            let zoom = try #require(output.sidecar.views.first { $0.className == "_NSThemeZoomWidget" }).frame
+            let scale = Double(output.criticPixels.scale)
+            return output.criticPixels.colour(x: Int((zoom.x + zoom.width / 2) * scale), y: Int((zoom.y + zoom.height / 2) * scale))
+        }
 
         // Assert
         #expect(outputs.allSatisfy { output in output.sidecar.views.contains { $0.region == .callAudioControls } })
+        #expect(zoomDiscs.allSatisfy { $0.map { $0.green > 0.5 && $0.green > $0.red + 0.25 && $0.green > $0.blue + 0.25 } == true }, "\(zoomDiscs)")
         #expect([ringingWindow, connectedWindow].allSatisfy { $0.contentView?.frame.size == CGSize(width: 388, height: 270) })
         #expect(invited.map { !$0.badge.isHidden && !$0.invitedDim.isHidden } == true)
     }
@@ -103,6 +112,17 @@ struct CallReplicaRenders {
 
 /// The side-by-side PNGs of the call replicas.
 enum CallReplica {
+    /// Writes the side-by-side of `output` and `crop` of the capture at `reference`, resampled by `scale` to 2x, next to
+    /// the render, when the capture is on this Mac.
+    static func croppedSideBySide(_ output: RenderOutput, reference: String, crop: CGRect, scale: CGFloat) throws {
+        let capture = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(reference)")
+        guard FileManager.default.fileExists(atPath: capture.path(percentEncoded: false)) else {
+            return
+        }
+        let name = "\(output.sidecar.render.state).\(output.sidecar.render.appearance.rawValue).side-by-side.png"
+        try CroppedSideBySide.write(reference: capture, crop: crop, scale: scale, render: output.png, to: output.png.deletingLastPathComponent().appending(path: name))
+    }
+
     /// Writes the side-by-side of `output` and the capture at `reference` (relative to the Slack references) next to the
     /// render; the PNG's URL, or nil when the capture is not on this Mac.
     @discardableResult

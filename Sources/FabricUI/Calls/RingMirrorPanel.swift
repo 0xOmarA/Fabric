@@ -20,11 +20,10 @@ package enum RingMirrorAnchor {
 
 /// The in-app mirror of a ringing call while Fabric is active (DESIGN.md 3.25.3, ES 1.6.7).
 ///
-/// A borderless, non-activating panel whose content is the glass card, so it never takes the keyboard from the message
+/// A borderless, non-activating panel whose content is the blue card, so it never takes the keyboard from the message
 /// the user is typing and never makes Fabric active. It can become key only when needed, so Full Keyboard Access reaches
 /// Decline and Accept. It is silent: the system ring is the only ringing sound (PN 1.9). Declining or answering from it
-/// is the same request as from the notification's actions. Over the list pane, which is dark in both appearances, its
-/// glass takes the dark look of what lies under it [D43]; in the screen's corner it follows the system.
+/// is the same request as from the notification's actions. The card is Slack's blue in both appearances.
 package final class RingMirrorPanel {
     /// The room that rings.
     package let room: RoomId

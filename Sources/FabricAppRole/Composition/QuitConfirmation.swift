@@ -77,7 +77,7 @@ nonisolated package enum QuitConfirmation: Sendable, Equatable {
     case stay
 }
 
-/// How the quit alert ended.
+/// How the quit dialog ended.
 nonisolated enum QuitAnswer: Sendable, Equatable {
     /// The user decided.
     case decided(QuitDecision)
@@ -85,12 +85,12 @@ nonisolated enum QuitAnswer: Sendable, Equatable {
     case withdrawn
 }
 
-/// The quit alert on the main window (DESIGN.md 3.30.4): a sheet on the main window, or app-modal with no window
-/// shown.
+/// The quit dialog on the main window (DESIGN.md 3.30.4): Slack's confirm dialog as a sheet on the main window, or
+/// app-modal with no window shown.
 extension MainWindowController {
-    /// Shows `model`'s alert and returns the user's decision, or `withdrawn` when an account it names left meanwhile.
-    /// The alert is registered with the UI scope of every account it names before it shows; one of them leaving takes it
-    /// down (its sheet ended, or its modal session stopped, as Cancel would) and decides nothing. An account that left
+    /// Shows `model`'s dialog and returns the user's decision, or `withdrawn` when an account it names left meanwhile.
+    /// The dialog is registered with the UI scope of every account it names before it shows; one of them leaving takes
+    /// it down (its sheet ended, or its modal session stopped, as Cancel would) and decides nothing. An account that left
     /// before it shows has a dead scope, which refuses it: nothing shows and it is `withdrawn`.
     func askToQuit(_ model: QuitSheetModel) async -> QuitAnswer {
         statistics.quitSheets += 1
@@ -117,14 +117,12 @@ extension MainWindowController {
         switch parts.presentation {
         case .onScreen:
             if let window, window.isVisible {
-                quit.alert.beginSheetModal(for: window) { response in
-                    quit.answer(response)
-                }
+                window.beginSheet(quit.window, completionHandler: nil)
             } else {
-                quit.answer(quit.alert.runModal())
+                NSApp.runModal(for: quit.window)
             }
         case .offscreen:
-            quit.alert.layout()
+            quit.loadViewIfNeeded()
         }
         let decision = await QuitDecisionWait.decision(of: model)
         takeDown(quit)
@@ -133,18 +131,23 @@ extension MainWindowController {
         return withdrawal.withdrawn ? .withdrawn : .decided(decision)
     }
 
-    /// Takes `quit`'s alert off the screen: its app-modal session stops, or its sheet ends, queued or attached.
+    /// Takes `quit`'s dialog off the screen: its app-modal session stops, or its sheet ends, queued or attached. A
+    /// dialog never put in a window (offscreen) has nothing to take down.
     private func takeDown(_ quit: QuitAlert) {
-        let shown = quit.alert.window
+        guard quit.hasWindow else {
+            return
+        }
+        let shown = quit.window
         if let app = NSApp, app.modalWindow === shown {
             app.stopModal(withCode: .cancel)
+            shown.orderOut(nil)
         } else if let window {
             AccountUIScope.end(shown, on: window)
         }
     }
 }
 
-/// Whether an account the quit alert named left while it showed.
+/// Whether an account the quit dialog named left while it showed.
 @MainActor
 private final class QuitWithdrawal {
     /// Whether it did.

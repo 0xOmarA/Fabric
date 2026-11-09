@@ -22,10 +22,10 @@ struct CallWindowSizeTests {
         return CallWindowController(room: facts.room, callViewController: controller) { _ in }
     }
 
-    /// A video call opens Slack's large window, 960 x 600 pt with the camera's chevron segment; the title's size button
-    /// switches it to the 388 x 270 pt small window of 48 pt circles with no chevron, and back; a voice call opens the
-    /// small window. The size button draws Slack's landscape size glyph, its ink 20 pt wide centred 32 pt from the large
-    /// window's trailing edge (`huddles/013`) and 17 pt wide centred 31 pt in from the small window's (`huddles/037`).
+    /// A video call opens Slack's large window, 960 x 600 pt with the microphone's and the camera's chevron segments; the
+    /// title's size button switches it to the 388 x 270 pt small window of 40 pt rounded squares with the same 64 pt
+    /// splits (Slack's current mini window, `huddles/031`), and back; a voice call opens the small window. The size button draws Slack's landscape size glyph, its ink 20 pt wide centred 32 pt from the large
+    /// window's trailing edge (`huddles/013`) and 17 pt wide centred 31 pt in from the small window's and 13.75 pt down from its top (`huddles/037`).
     @Test func sizeButtonSwitchesBetweenTheLargeAndTheSmallWindow() throws {
         // Arrange
         let video = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
@@ -39,42 +39,53 @@ struct CallWindowSizeTests {
         controller.sizeButton.performClick(nil)
         let small = (size: controller.windowSize, frame: content(video), widths: controller.drawnRow.dropLast().map(\.frame.width))
         controller.view.layoutSubtreeIfNeeded()
-        let smallGlyph = (ink: GlyphInk.size(of: controller.sizeButton.image), centre: 388 - controller.sizeButton.frame.midX)
+        let smallGlyph = (
+            ink: GlyphInk.size(of: controller.sizeButton.image), centre: 388 - controller.sizeButton.frame.midX,
+            fromTop: controller.view.bounds.height - controller.sizeButton.frame.midY
+        )
         controller.sizeButton.performClick(nil)
         let back = (size: controller.windowSize, frame: content(video))
 
         // Assert
         #expect(large.size == .large && large.frame == CallWindowLayout.videoSize)
-        #expect(large.widths.prefix(4) == [47, 77, 47, 47])
+        #expect(large.widths.prefix(4) == [77, 77, 47, 47])
         #expect(small.size == .small && small.frame == CallWindowLayout.audioSize)
-        #expect(small.widths == [48, 48, 48, 48])
+        #expect(small.widths == [64, 64, 40, 40])
         #expect(back.size == .large && back.frame == CallWindowLayout.videoSize)
         #expect(voice.callViewController.windowSize == .small && content(voice) == CallWindowLayout.audioSize)
         #expect(abs(largeGlyph.ink.width - 20) <= 1 && largeGlyph.ink.width > largeGlyph.ink.height && largeGlyph.centre == 32, "\(largeGlyph)")
         #expect(abs(smallGlyph.ink.width - 17) <= 1 && smallGlyph.ink.width > smallGlyph.ink.height && smallGlyph.centre == 31, "\(smallGlyph)")
+        #expect(abs(smallGlyph.fromTop - 13.75) <= 0.5, "the small glyph centres 13.75 pt from the top, as Slack's spans 6.5 to 21 pt: \(smallGlyph)")
     }
 
-    /// The small window keeps Slack's green zoom button (`huddles/037`): it stays resizable with one size as its smallest
-    /// and largest, so the system draws its zoom button enabled rather than grey, and zooming it shows the large window,
-    /// as the size button does; the large window keeps no largest size.
-    @Test func smallWindowKeepsSlacksGreenZoomButton() throws {
+    /// The small window keeps Slack's green zoom button (`huddles/031`, `huddles/037`) and has no resize edge: it stays
+    /// resizable with its one size as its smallest and largest, so the system draws its zoom button enabled rather than
+    /// grey, and AppKit gives none of its edges or corners a resize direction, so no resize cursor shows where a drag
+    /// would resize nothing. Zooming it shows the large window, as the size button does, which resizes from 480 x 300 up
+    /// with no largest size; the size button's small window again has the green zoom button and no resize edge.
+    @Test func smallWindowKeepsSlacksGreenZoomButtonAndNoResizeEdge() throws {
         // Arrange
         let voice = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
         let panel = try #require(voice.window)
+        let controller = voice.callViewController
 
         // Act
         let small = (
             resizable: panel.styleMask.contains(.resizable), zoom: panel.standardWindowButton(.zoomButton)?.isEnabled, minimum: panel.contentMinSize,
-            maximum: panel.contentMaxSize
+            maximum: panel.contentMaxSize, edges: try panel.resizeDirections()
         )
         panel.zoom(nil)
-        let zoomed = (size: voice.callViewController.windowSize, content: panel.contentView?.frame.size, maximum: panel.contentMaxSize)
+        let zoomed = (size: controller.windowSize, content: panel.contentView?.frame.size, minimum: panel.contentMinSize, maximum: panel.contentMaxSize)
+        controller.sizeButton.performClick(nil)
+        let back = (size: controller.windowSize, zoom: panel.standardWindowButton(.zoomButton)?.isEnabled, edges: try panel.resizeDirections())
 
         // Assert
         #expect(small.resizable && small.zoom == true)
         #expect(small.minimum == CallWindowLayout.audioSize && small.maximum == CallWindowLayout.audioSize)
-        #expect(zoomed.size == .large && zoomed.content == CallWindowLayout.videoSize)
+        #expect(small.edges.allSatisfy { $0 == NSWindow.noResizeDirection }, "\(small.edges)")
+        #expect(zoomed.size == .large && zoomed.content == CallWindowLayout.videoSize && zoomed.minimum == CallWindowLayout.videoMinimum)
         #expect(zoomed.maximum.width > 10_000 && zoomed.maximum.height > 10_000)
+        #expect(back.size == .small && back.zoom == true && back.edges.allSatisfy { $0 == NSWindow.noResizeDirection }, "\(back)")
     }
 
     /// While the large window's controls are hidden its bands go with them and the stage fills the window, as Slack never
@@ -118,7 +129,7 @@ struct CallWindowSizeTests {
         small.forEach { $0.layoutSubtreeIfNeeded() }
         let invited = try #require(calling.callViewController.tile(.peer))
         let badge = (
-            shown: !invited.badge.isHidden, frame: invited.badge.frame, corners: invited.badge.layer?.maskedCorners, radius: invited.badge.layer?.cornerRadius,
+            shown: !invited.badge.isHidden, frame: invited.badge.frame, radius: invited.badge.radius, shape: invited.badge.shape,
             ink: GlyphInk.size(of: invited.badgeGlyph.image), glyphFrame: invited.badgeGlyph.frame
         )
         let veil = invited.invitedDim.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.deviceRGB) }
@@ -134,7 +145,8 @@ struct CallWindowSizeTests {
         #expect(small.map(\.frame.size) == [CGSize(width: 78, height: 78), CGSize(width: 78, height: 78)])
         #expect(small.map(\.showsPill) == [false, false])
         #expect(badge.shown && badge.frame == CGRect(x: 0, y: 78 - 26, width: 26, height: 26))
-        #expect(badge.corners == [.layerMaxXMinYCorner] && badge.radius == 4)
+        #expect(badge.radius == 4)
+        #expect(!badge.shape.contains(CGPoint(x: 25.5, y: 0.5)) && badge.shape.contains(CGPoint(x: 25.5, y: 25.5)) && badge.shape.contains(CGPoint(x: 0.5, y: 0.5)))
         #expect((14...16.5).contains(badge.ink.width) && (14...16.5).contains(badge.ink.height), "\(badge.ink)")
         #expect(badge.glyphFrame == CGRect(x: 0, y: 0, width: 26, height: 26))
         #expect(!invited.invitedDim.isHidden && invited.invitedDim.frame == invited.bounds)
@@ -163,5 +175,34 @@ struct CallWindowSizeTests {
         // Assert
         #expect(afterOne == ["Couldn't share your screen"])
         #expect(poster.announcements == ["Couldn't share your screen", "Couldn't share your screen"])
+    }
+}
+
+/// The window's own answer to where a drag would resize it, which AppKit has no public query for: an optional
+/// requirement, so Swift sends `_resizeDirectionForMouseLocation:` only when the window answers it.
+@MainActor
+@objc private protocol ResizeDirectionAnswering {
+    /// AppKit's resize direction for a drag at `location`, in window coordinates; -1 where it would resize nothing.
+    @objc(_resizeDirectionForMouseLocation:) optional func resizeDirection(forMouseLocation location: NSPoint) -> Int
+}
+
+extension NSWindow: ResizeDirectionAnswering {
+    /// AppKit's resize direction where a drag at no edge would resize nothing.
+    fileprivate static let noResizeDirection = -1
+
+    /// The resize direction AppKit gives a drag at each edge's middle and two opposite corners on the frame's edge, and
+    /// 2 pt outside its leading edge and its bottom trailing corner, in window coordinates: what chooses the edge's resize
+    /// cursor, and `noResizeDirection` where the window can neither grow nor shrink from there. Fails rather than passing
+    /// when AppKit no longer answers the query.
+    fileprivate func resizeDirections() throws -> [Int] {
+        let size = frame.size
+        let points = [
+            NSPoint(x: 0, y: size.height / 2), NSPoint(x: size.width, y: size.height / 2), NSPoint(x: size.width / 2, y: 0),
+            NSPoint(x: size.width / 2, y: size.height), NSPoint(x: 0, y: 0), NSPoint(x: size.width, y: size.height),
+            NSPoint(x: -2, y: size.height / 2), NSPoint(x: size.width + 2, y: 2),
+        ]
+        return try points.map { point in
+            try #require((self as any ResizeDirectionAnswering).resizeDirection?(forMouseLocation: point), "AppKit no longer answers _resizeDirectionForMouseLocation:")
+        }
     }
 }

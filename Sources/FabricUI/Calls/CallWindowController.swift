@@ -9,12 +9,13 @@ package import FabricCore
 /// dark look over the aubergine. The large window opens at 960 x 600 pt, resizable down to 480 x 300, centred on the
 /// main window's screen; the small window is Slack's mini window, 388 x 270 pt, its smallest and largest size, at the
 /// top trailing corner of that screen's visible frame, 16 pt in. Both keep the resizable style, so the title bar's zoom
-/// button stays Slack's green in the small window (`huddles/037`) instead of the system's disabled grey; zooming the
-/// small window shows the large one, as its size button does. The call's media chooses the size until the user switches it with
-/// the title's size button. Each size's frame is saved as the user moves or resizes the window and when it closes, and
-/// the next window of that size opens there (`CallWindowPlacement`). Closing the panel only hides it: the session belongs
-/// to the registry, and ending the call is End's request (V4). The controller reports the close to its owner, which
-/// forgets the window of an ended call.
+/// button stays Slack's green in the small window (`huddles/031`, `huddles/037`) instead of the system's disabled grey,
+/// which a window without the style gets; zooming the small window shows the large one, as its size button does. A
+/// window of one size has no resize edge: AppKit gives none of its edges a resize direction, so none shows a resize
+/// cursor. The call's media chooses the size until the user switches it with the title's size button. Each size's frame
+/// is saved as the user moves or resizes the window and when it closes, and the next window of that size opens there
+/// (`CallWindowPlacement`). Closing the panel only hides it: the session belongs to the registry, and ending the call is
+/// End's request (V4). The controller reports the close to its owner, which forgets the window of an ended call.
 package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// The room of the call.
     package let room: RoomId
@@ -98,7 +99,8 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
             window.contentMaxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         case .small:
             framed = .audio
-            // One size, smallest and largest: the window keeps `.resizable`, so its zoom button stays enabled and green.
+            // One size, smallest and largest: the window keeps `.resizable`, so its zoom button stays enabled and green,
+            // and AppKit gives none of its edges a resize direction, so no edge shows a resize cursor.
             window.contentMinSize = CallWindowLayout.audioSize
             window.contentMaxSize = CallWindowLayout.audioSize
         }

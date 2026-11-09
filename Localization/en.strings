@@ -203,6 +203,15 @@
 /* The device menu entry shown when no camera is connected. */
 "callNoCameras" = "No cameras found";
 
+/* The heading of the microphone menu, which the microphone control's chevron opens. */
+"callMicrophoneSection" = "Microphone";
+
+/* The microphone menu's one entry: calls use the Mac's default microphone. */
+"callDefaultMicrophone" = "System default microphone";
+
+/* Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu. */
+"callChooseMicrophone" = "Choose Microphone";
+
 /* The title of a call window whose room has no name. */
 "callWindowTitle" = "Call";
 
@@ -1308,11 +1317,26 @@
 /* The detail line of an image attachment chip pasted without a file name. */
 "composerPastedImage" = "Pasted image";
 
-/* The composer's upload row while one own file uploads; the argument is the file's name. */
+/* The type line of a PDF attachment chip, under its name, as Slack writes it. */
+"composerFileKindPdf" = "PDF";
+
+/* The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it. */
+"composerFileKindZip" = "Zip";
+
+/* The type line of a plain text attachment chip, under its name, as Slack writes it. */
+"composerFileKindText" = "Plain Text";
+
+/* The type line of any other file's attachment chip, under its name, as Slack writes it. */
+"composerFileKindFile" = "File";
+
+/* Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit. */
+"composerMoreTools" = "More";
+
+/* The composer's upload pill while one own file uploads; the argument is the file's name. */
 /* @args name:text */
 "composerUploadingOne" = "Uploading %1$@";
 
-/* The composer's upload row while several own files upload; the argument is how many. */
+/* The composer's upload pill while several own files upload; the argument is how many. */
 /* @args count:int */
 "composerUploadingMany" = "Uploading %1$d files";
 
@@ -1697,6 +1721,9 @@
 /* Timeline row of a call declined by the sender. */
 /* @args sender:user */
 "timelineCallDeclined" = "%1$@ declined the call";
+
+/* The badge after a call row's sentence while that call is under way, as Slack marks a live huddle. */
+"timelineCallLive" = "LIVE";
 
 /* Timeline row of a room name change: who changed it and the new name. */
 /* @args sender:user, name:user */

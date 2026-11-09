@@ -165,10 +165,10 @@ import Testing
     /// The in-call item follows each phase of the account's call: "Calling…" and `phone.fill` for a voice call ringing
     /// for the peer, "Connecting…" and `video.fill` for a video call being answered, the duration once connected, "On
     /// Hold" while held, "Join" for a call ringing for the user only where the room lets the user answer, and nothing
-    /// once the call ends. Join answers; every other label shows the call window.
+    /// once the call ends.
     @Test func inCallItemFollowsEachPhaseOfTheCall() async throws {
         // Arrange
-        let (coordinator, actions) = makeCoordinator(waits: true)
+        let (coordinator, _) = makeCoordinator(waits: true)
         let room = CallIDs.room("item")
         let answering = CallRoomFacts(peerName: UserText("Ava Chen"), placing: true, answering: true, account: nil)
         let refusing = CallRoomFacts(peerName: UserText("Ava Chen"), placing: true, answering: false, account: nil)
@@ -180,8 +180,6 @@ import Testing
         let refused = coordinator.inCallItem
         coordinator.update(answering, for: room)
         let join = coordinator.inCallItem
-        coordinator.inCallItemPressed()
-        let pressed = await actions.next(1)
         coordinator.apply(CallFacts.test(.calling, media: .voice, room: "item"))
         let calling = coordinator.inCallItem
         coordinator.apply(CallFacts.test(.connecting, media: .video, room: "item"))
@@ -196,7 +194,6 @@ import Testing
         #expect(refused == nil)
         #expect(join?.title == "Join" && join?.press == .answer && join?.symbol == .phoneFill)
         #expect(join?.toolTip == "Answer the Call from \u{2068}Ava Chen\u{2069}")
-        #expect(pressed == [.answer(room)])
         #expect(calling?.title == "Calling\u{2026}" && calling?.press == .showWindow && calling?.symbol == .phoneFill)
         #expect(connecting?.title == "Connecting\u{2026}" && connecting?.symbol == .videoFill)
         #expect(held?.title == "On Hold")

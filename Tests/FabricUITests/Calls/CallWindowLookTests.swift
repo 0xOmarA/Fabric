@@ -51,27 +51,36 @@ struct CallWindowLookTests {
     }
 
     /// The large window's row is Slack's (`huddles/013`): 47 pt rounded squares 9 pt apart in a 60 pt band, 4 pt above
-    /// the bottom, the camera a 77 pt split whose main segment ends at its divider 42 pt in, centred on the window at 960
-    /// and 1440 pt and sliding leading at 480 pt to keep 16 pt from Leave, which sits 16 pt from the trailing edge. The small window's row is Slack's mini row: 48 pt circles 8 pt apart, then the 80 x 45 pt
-    /// Leave, the whole row centred 14 pt above the bottom. The drawn row keeps microphone, camera (with its chevron
-    /// segment), screen share, more and Leave in that order, and a control that is not drawn leaves the others' order.
+    /// the bottom, the microphone and the camera 77 pt splits whose main segment ends at the divider 42 pt in, centred on
+    /// the window at 960 and 1440 pt and sliding leading at 480 pt to keep 16 pt from Leave, which sits 16 pt from the
+    /// trailing edge. The small window's row is Slack's current mini row (`huddles/031`): 40 pt rounded squares 8 pt
+    /// apart, the two splits 64 pt with their divider 35 pt in, then the 80 x 40 pt rounded Leave, the whole row centred
+    /// 8 pt above the bottom. The drawn row keeps microphone, camera (each with its chevron segment), screen share, more
+    /// and Leave in that order, and a control that is not drawn leaves the others' order.
     @Test func callControlRowKeepsOrderAndEndTrailing() throws {
         // Arrange
         let widths: [CGFloat] = [480, 960, 1440]
-        let controls: [CGFloat] = [47, 77, 47, 47]
+        let controls: [CGFloat] = [77, 77, 47, 47]
         let (window, _) = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
 
         // Act
         let layouts = widths.map {
             CallWindowLayout(size: CGSize(width: $0, height: 600), window: .large, controls: controls, leave: 74, titleCentre: 16, bands: true)
         }
-        let small = CallWindowLayout(size: CallWindowLayout.audioSize, window: .small, controls: [48, 48, 48], leave: 74, titleCentre: 16, bands: true)
+        let small = CallWindowLayout(size: CallWindowLayout.audioSize, window: .small, controls: [64, 64, 40, 40], leave: 74, titleCentre: 16, bands: true)
         let drawn = window.callViewController.drawnRow
         let camera = try #require(window.callViewController.circle(for: .camera))
         camera.layoutSubtreeIfNeeded()
         let split = (main: camera.button.frame, chevron: camera.chevron?.frame)
+        let microphone = try #require(window.callViewController.circle(for: .microphone))
+        microphone.layoutSubtreeIfNeeded()
+        let micSplit = (main: microphone.button.frame, chevron: microphone.chevron?.frame, label: microphone.chevron?.accessibilityLabel())
         window.apply(CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(cameraTrack: true))))
         let withoutShare = window.callViewController.drawnRow.map(\.control)
+        window.callViewController.toggleSize()
+        let smallRow = window.callViewController.drawnRow
+        camera.layoutSubtreeIfNeeded()
+        let smallSplit = (main: camera.button.frame, chevron: camera.chevron?.frame, radius: camera.disc.layer?.cornerRadius)
 
         // Assert
         for (width, layout) in zip(widths, layouts) {
@@ -85,13 +94,19 @@ struct CallWindowLookTests {
                 #expect(abs(((layout.controls.first?.minX ?? 0) + (layout.controls.last?.maxX ?? 0)) / 2 - width / 2) <= 0.5, "width \(width)")
             }
         }
-        #expect(small.controls.allSatisfy { $0.size == CGSize(width: 48, height: 48) && $0.minY == 14 })
-        #expect((small.controls.first?.minX ?? 0) == 388 - small.leave.maxX)
-        #expect(small.leave.minX - (small.controls.last?.maxX ?? 0) == 8 && small.leave.size == CGSize(width: 80, height: 45))
+        #expect(small.controls.map(\.size) == [CGSize(width: 64, height: 40), CGSize(width: 64, height: 40), CGSize(width: 40, height: 40), CGSize(width: 40, height: 40)])
+        #expect(small.controls.allSatisfy { $0.minY == 8 })
+        #expect(abs((small.controls.first?.minX ?? 0) - (388 - small.leave.maxX)) <= 0.5)
+        #expect(small.leave.minX - (small.controls.last?.maxX ?? 0) == 8 && small.leave.size == CGSize(width: 80, height: 40) && small.leave.minY == 8)
         #expect(drawn.map(\.control) == [.microphone, .camera, .screenShare, .more, .hangUp])
-        #expect(drawn.map(\.frame.width) == [47, 77, 47, 47, drawn.last?.frame.width ?? 0])
+        #expect(drawn.map(\.frame.width) == [77, 77, 47, 47, drawn.last?.frame.width ?? 0])
         #expect(split.main == CGRect(x: 0, y: 0, width: 42, height: 47) && split.chevron == CGRect(x: 43, y: 0, width: 34, height: 47))
+        #expect(micSplit.main == CGRect(x: 0, y: 0, width: 42, height: 47) && micSplit.chevron == CGRect(x: 43, y: 0, width: 34, height: 47))
+        #expect(micSplit.label == "Choose Microphone")
         #expect(withoutShare == [.microphone, .camera, .more, .hangUp])
+        #expect(smallRow.map(\.frame.size) == [CGSize(width: 64, height: 40), CGSize(width: 64, height: 40), CGSize(width: 40, height: 40), CGSize(width: 80, height: 40)])
+        #expect(smallSplit.main == CGRect(x: 0, y: 0, width: 35, height: 40) && smallSplit.chevron == CGRect(x: 36, y: 0, width: 28, height: 40))
+        #expect(smallSplit.radius == CallWindowLayout.controlRadius)
     }
 
     /// The call window is dark whatever appearance it is given: Aqua and the high-contrast light appearance both become
@@ -187,7 +202,7 @@ struct CallWindowLookTests {
         let decline = try #require(mirrors[0].button(for: .decline)?.frame)
         #expect(accept.maxX == 228 && accept.minY == 16 && accept.height == 34)
         #expect(decline.maxX == accept.minX - 8 && decline.minY == 16 && decline.height == 34)
-        #expect(mirrors[0].button(for: .answer)?.look == .ringJoin && mirrors[0].button(for: .decline)?.look == .translucent)
+        #expect(mirrors[0].button(for: .answer)?.look == .ringJoin && mirrors[0].button(for: .decline)?.look == .ringDecline)
         #expect(mirrors[0].frame.size == CGSize(width: 244, height: 124))
     }
 
@@ -224,7 +239,7 @@ struct CallWindowLookTests {
     @Test func dockedBarDrawsSlacksPopOut() {
         // Arrange
         let bar = CallCapsuleView(
-            name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), microphone: .unmuted, held: false, duration: "1:02") { _ in }
+            name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
 
         // Act
         let ink = GlyphInk.size(of: bar.showWindowButton.image)

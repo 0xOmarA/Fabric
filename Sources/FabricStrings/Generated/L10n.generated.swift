@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "eba3bc914f02571238e6aec3756cde8168e0d4854958188c8dbdee1a6ba10efc"
+    package static let baseDigest = "7561ff374216ccbe17aa3f5225efc824a52cc71fd3d01d5712fdde5329108c50"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -175,6 +175,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The device menu entry shown when no camera is connected.
     case callNoCameras
+
+    /// The heading of the microphone menu, which the microphone control's chevron opens.
+    case callMicrophoneSection
+
+    /// The microphone menu's one entry: calls use the Mac's default microphone.
+    case callDefaultMicrophone
+
+    /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
+    case callChooseMicrophone
 
     /// The title of a call window whose room has no name.
     case callWindowTitle
@@ -1238,10 +1247,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The detail line of an image attachment chip pasted without a file name.
     case composerPastedImage
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    case composerFileKindPdf
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    case composerFileKindZip
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    case composerFileKindText
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    case composerFileKindFile
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    case composerMoreTools
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     case composerUploadingOne
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     case composerUploadingMany
 
     /// The formatting row's Bold cell.
@@ -1579,6 +1603,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Timeline row of a call declined by the sender.
     case timelineCallDeclined
+
+    /// The badge after a call row's sentence while that call is under way, as Slack marks a live huddle.
+    case timelineCallLive
 
     /// Timeline row of a room name change: who changed it and the new name.
     case stateRoomNamed
@@ -2919,6 +2946,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callNoCameras:
             L10nTemplate(segments: [
                 .literal("No cameras found"),
+            ])
+        case .callMicrophoneSection:
+            L10nTemplate(segments: [
+                .literal("Microphone"),
+            ])
+        case .callDefaultMicrophone:
+            L10nTemplate(segments: [
+                .literal("System default microphone"),
+            ])
+        case .callChooseMicrophone:
+            L10nTemplate(segments: [
+                .literal("Choose Microphone"),
             ])
         case .callWindowTitle:
             L10nTemplate(segments: [
@@ -4385,6 +4424,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Pasted image"),
             ])
+        case .composerFileKindPdf:
+            L10nTemplate(segments: [
+                .literal("PDF"),
+            ])
+        case .composerFileKindZip:
+            L10nTemplate(segments: [
+                .literal("Zip"),
+            ])
+        case .composerFileKindText:
+            L10nTemplate(segments: [
+                .literal("Plain Text"),
+            ])
+        case .composerFileKindFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .composerMoreTools:
+            L10nTemplate(segments: [
+                .literal("More"),
+            ])
         case .composerUploadingOne:
             L10nTemplate(segments: [
                 .literal("Uploading "),
@@ -4924,6 +4983,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" declined the call"),
+            ])
+        case .timelineCallLive:
+            L10nTemplate(segments: [
+                .literal("LIVE"),
             ])
         case .stateRoomNamed:
             L10nTemplate(segments: [
@@ -7013,6 +7076,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callNoCameras(resolver: L10nResolver = .main) -> String {
         resolver.render(.callNoCameras, arguments: [])
+    }
+
+    /// The heading of the microphone menu, which the microphone control's chevron opens.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callMicrophoneSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callMicrophoneSection, arguments: [])
+    }
+
+    /// The microphone menu's one entry: calls use the Mac's default microphone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDefaultMicrophone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDefaultMicrophone, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callChooseMicrophone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callChooseMicrophone, arguments: [])
     }
 
     /// The title of a call window whose room has no name.
@@ -9889,7 +9976,47 @@ package enum L10n {
         resolver.render(.composerPastedImage, arguments: [])
     }
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindPdf(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindPdf, arguments: [])
+    }
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindZip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindZip, arguments: [])
+    }
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindText, arguments: [])
+    }
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindFile, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMoreTools(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMoreTools, arguments: [])
+    }
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     ///
     /// - Parameters:
     ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
@@ -9898,7 +10025,7 @@ package enum L10n {
         resolver.render(.composerUploadingOne, arguments: [.plain(name)])
     }
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
@@ -10856,6 +10983,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineCallDeclined(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineCallDeclined, arguments: [.user(sender)])
+    }
+
+    /// The badge after a call row's sentence while that call is under way, as Slack marks a live huddle.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallLive(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallLive, arguments: [])
     }
 
     /// Timeline row of a room name change: who changed it and the new name.
