@@ -118,7 +118,6 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuPeopleFilter, .showPeople, MenuKeyEquivalent("8", [.command, .control]), trace: .feature("Direct messages, New Message"))),
             .item(.fabric(.menuMentionsFilter, .showMentions, MenuKeyEquivalent("9", [.command, .control]), trace: .feature("Mentions list"))),
             .separator,
-            .item(.fabric(.menuUseCompactRows, .toggleCompactRows, nil, trace: .feature("Display density"))),
             .item(.fabric(.menuShowTimes, .toggleShowTimes, nil, trace: .feature("Message times"))),
             .item(.fabric(.menuShowJoinsAndLeaves, .toggleJoinsAndLeaves, nil, trace: .feature("System lines for membership changes"))),
             .separator,
