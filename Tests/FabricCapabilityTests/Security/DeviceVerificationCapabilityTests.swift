@@ -51,8 +51,14 @@ struct DeviceVerificationCapabilityTests {
             #expect(devices.contains(mac))
             #expect(comparison.numbers == nioNumbers)
             #expect(comparison.numbers.count == 3)
-            #expect(sheet.state.step == .finished(.verified(VerifiedSubjects(user: bob.user, device: bob.device, masterKey: nil))))
             #expect(nio == NioSasState(verified: true, canceled: false, deviceVerified: true))
+            guard case .finished(.verified(let subjects)) = sheet.state.step else {
+                Issue.record("the sheet did not end verified: \(sheet.state.step)")
+                return
+            }
+            #expect(subjects.user == bob.user)
+            #expect(subjects.device == bob.device)
+            #expect(subjects.masterKey == nil)
         }
     }
 }

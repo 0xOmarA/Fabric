@@ -24,3 +24,5 @@ Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call med
 Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
 Tests/FabricCapabilityTests/:BootSessionUUID  # value: the fixed boot session of the host double
+Tests/FabricCapabilityTests/:JSONObject  # value: a JSON body the test sends tuwunel straight with a member's token, apart from the app
+Tests/FabricCapabilityTests/:JSONKey  # value: a user ID or device ID as a key of the JSON the test reads from tuwunel straight

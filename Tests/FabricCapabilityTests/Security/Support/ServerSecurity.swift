@@ -70,7 +70,7 @@ extension CapabilityServer {
 
 /// One cross-signing key as `/keys/query` lists it.
 struct CrossSigningKeyObject: Sendable, Equatable {
-    /// Its Ed25519 public key, unpadded Base64.
+    /// Its Ed25519 public key, unpadded Base64 (empty when the object lists none, which no signature names).
     let key: String
     /// Its usages.
     let usage: [String]
@@ -80,11 +80,7 @@ struct CrossSigningKeyObject: Sendable, Equatable {
     /// The key of a `/keys/query` cross-signing object.
     init(json: JSONView) throws(JSONDecodingError) {
         let user = JSONKey(try json.decode(String.self, at: "user_id"))
-        let keys = try json.member("keys").members()
-        guard let first = keys.first else {
-            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "capability.crossSigningKey")))
-        }
-        key = try first.value.decode(String.self)
+        key = try json.member("keys").members().first.map { member throws(JSONDecodingError) in try member.value.decode(String.self) } ?? ""
         usage = try json.decode([String].self, at: "usage")
         signatures = try json["signatures"]?[user]?.members().map(\.key.rawValue).sorted() ?? []
     }

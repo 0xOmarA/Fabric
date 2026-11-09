@@ -5,9 +5,9 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Settings › Accounts › Devices through the app as it ships (PLAN W15.2; trace row CAP-devices): the list is what
-/// tuwunel's `GET /devices` holds, a rename reaches the server's device, and a sign-out ends the other device's session
-/// at tuwunel, where its nio client's token stops working.
+/// Settings › Accounts › Devices through the app as it ships (PLAN W15.2; trace row CAP-account-management; ES 1.8.11,
+/// 1.4.5): the list is what tuwunel's `GET /devices` holds, a rename reaches the server's device, and a sign-out ends
+/// the other device's session at tuwunel, where its nio client's token stops working.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DevicesCapabilityTests {

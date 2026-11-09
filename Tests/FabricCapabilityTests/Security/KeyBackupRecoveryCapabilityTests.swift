@@ -7,10 +7,10 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Key backup and recovery through the app as it ships (PLAN W15.2; trace rows CAP-backup and CAP-recovery; EI 1.25 to
-/// 1.28): Settings › Privacy & Security sets up recovery and turns the key backup on, tuwunel then holds a secret
-/// storage and a backup that EI's independent checker finds consistent with the recovery key the user was shown, and a
-/// new Mac that enters that key verifies itself and reads the history the first Mac backed up.
+/// Key backup and recovery through the app as it ships (PLAN W15.2; trace row CAP-backup-and-recovery; EI 1.25 to
+/// 1.28): Settings › Privacy & Security sets up recovery and turns the key backup on, tuwunel then holds a secret storage
+/// and a backup that EI's independent checker finds consistent with the recovery key the user was shown, and a new Mac
+/// that enters that key verifies itself and reads the history the first Mac backed up.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct KeyBackupRecoveryCapabilityTests {
@@ -53,7 +53,7 @@ struct KeyBackupRecoveryCapabilityTests {
             try await second.settle(identity: "the new Mac unverified, with recovery set up") {
                 if case .thisDeviceUnverified(let options) = $0 { options.recovery == .configured } else { false }
             }
-            let entered = try await second.perform(.enterRecovery(.recoveryKey(RecoveryKeyText(shown.revealForRecovery()))))
+            let entered = try await second.perform(.enterRecovery(.recoveryKey(shown)))
             try await second.settle(identity: "the new Mac verified") { $0 == .verified }
             try await second.open(room)
             try await second.settle("the backed-up message readable on the new Mac") {
@@ -74,7 +74,8 @@ struct KeyBackupRecoveryCapabilityTests {
             #expect(verdict.secretsMatching["m.cross_signing.master"] == true)
             #expect(entered == .completed(.recoveryUnlocked))
             #expect(newMacKeys.deviceSignedBySelfSigning)
-            #expect(try second.shownMessages().filter { $0.event == sent } == [ShownMessage(event: sent, sender: alice.userID, text: "Kept in the backup")])
+            let restored = try second.shownMessages().filter { $0.event == sent }
+            #expect(restored == [ShownMessage(event: sent, sender: alice.userID, text: "Kept in the backup")])
         }
     }
 }

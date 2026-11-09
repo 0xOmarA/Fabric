@@ -9,16 +9,16 @@ import Foundation
 import Testing
 
 /// Encrypted rooms when the other side's devices or identity change, through the app as it ships (PLAN W15.2; trace
-/// rows CAP-new-devices and CAP-held-messages; EI 1.18, C64, C69; DESIGN 3.12.2): the account's sharing policy (only
-/// devices their owner cross-signed receive keys) decides which of Bob's nio devices can read what Alice types, and a
-/// changed identity holds her message until she chooses Send Anyway on its row.
+/// rows CAP-send and CAP-verification; EI 1.18, C64, C69; DESIGN 3.12.2): the account's sharing policy (only devices
+/// their owner cross-signed receive keys) decides which of Bob's nio devices can read what Alice types, and a changed
+/// identity holds her message until she chooses Send Anyway on its row.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EncryptedRoomDevicesCapabilityTests {
     /// Bob cross-signs his laptop and adds a phone he has not signed: Alice's message reaches the laptop, and the phone
     /// gets tuwunel's copy it cannot decrypt with Fabric's `m.unverified` withheld notice for the room; once Bob signs
     /// the phone, Alice's next message reaches it too.
-    @Test func newDeviceGetsRoomKeysOnlyOnceItsOwnerSignsIt() async throws {
+    @Test func encryptedRoomNewDeviceGetsKeysOnlyOnceItsOwnerSignsIt() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let laptop = try await peers.person(prefix: "bob")
@@ -62,7 +62,7 @@ struct EncryptedRoomDevicesCapabilityTests {
     /// Bob resets his identity after Alice's app pinned it: Alice's next message is held, its row naming Bob, and
     /// tuwunel holds nothing new from her; Send Anyway on the row accepts Bob's new identity, the message goes out, and
     /// Bob's nio decrypts it.
-    @Test func heldMessageAfterAnIdentityChangeSendsOnSendAnyway() async throws {
+    @Test func encryptedRoomHeldMessageAfterAnIdentityChangeSendsOnSendAnyway() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")

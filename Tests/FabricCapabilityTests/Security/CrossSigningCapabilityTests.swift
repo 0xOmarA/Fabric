@@ -6,7 +6,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Cross-signing through the app as it ships (PLAN W15.2; trace row CAP-cross-signing; EI 1.12, 1.23, 1.28): a new
+/// Cross-signing through the app as it ships (PLAN W15.2; trace row CAP-verification; EI 1.12, 1.23, 1.28): a new
 /// account's identity is published at tuwunel and signs this Mac without a question, and a reset of the identity on
 /// another device of the user (a nio device with EI's identity driver) reaches the app, whose encryption card says so.
 @MainActor
