@@ -15,14 +15,16 @@ import Testing
 /// audit's findings written beside the renders, then left again. Each case asserts what only its state draws, read from
 /// the render: its words among the text runs, a banner's drawing against a render of the same window taken just before
 /// the state, or a form's notice drawn as text in the sidecar (a text run or other drawn text) with ink in its frame
-/// (`RenderedText`), which the render just before the state does not draw.
+/// (`RenderedText`), which the render just before the state does not draw. Each case clones the template of the parts it
+/// seeds, built before the suite's tests (`.designTemplates`).
 @MainActor
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .designTemplates(SuiteTemplates.corpusStates))
 struct CorpusStateRenders {
     /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to.
     nonisolated static let states: [CorpusStateRender] = [
         CorpusStateRender(state: .heldSend, parts: [.row(.delays)], skipping: [], surface: "s8", name: "row-17-pending-send"),
         CorpusStateRender(state: .pacedUpload, parts: [.row(.delays)], skipping: [], surface: "s8", name: "row-17-upload-held"),
+        CorpusStateRender(state: .transportFailure, parts: [.row(.delays)], skipping: [], surface: "s4", name: "row-17-offline"),
         CorpusStateRender(state: .aclJoin, parts: [], skipping: [], surface: "s15", name: "row-18-join-refused"),
         CorpusStateRender(state: .remoteDirectory, parts: [], skipping: [], surface: "s15", name: "row-18-directory-failed"),
         CorpusStateRender(state: .serverNotice, parts: [.row(.health)], skipping: [.catchUp], surface: "s3", name: "row-19-server-notice"),
@@ -47,10 +49,7 @@ struct CorpusStateRenders {
         let baselineFolder = RenderRunFolder(url: try TestScratch.newFolder(named: "corpus-states-before"))
 
         // Act
-        let run = try await DesignScene.run(storage: .needed(by: render.parts + [.row(render.state.row)])) { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            _ = try await corpus.seed(parts: render.parts, entering: false, skipping: render.skipping)
+        let run = try await DesignScene.run(seeding: render.recipe) { scene, corpus in
             var before: [RenderOutput] = []
             let entry = try await corpus.enter(render.state) { window in
                 for appearance in RenderSet.a.appearances {
@@ -134,6 +133,12 @@ struct CorpusStateRender: Sendable, CustomTestStringConvertible {
     let surface: String
     /// The render's state name.
     let name: String
+
+    /// The template the state's scene clones: its parts seeded without entering any state, on the storage the state
+    /// needs.
+    var recipe: CorpusRecipe {
+        CorpusRecipe(parts: parts, entering: false, skipping: skipping, storage: .needed(by: parts + [.row(state.row)]))
+    }
 
     /// The render, for the test report.
     var testDescription: String { name }

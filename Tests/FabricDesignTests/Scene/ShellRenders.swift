@@ -28,9 +28,7 @@ struct ShellRenders {
         let folder = try DesignRenders.folder(named: "shell")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            _ = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, _ in
             var outputs: [RenderOutput] = []
             for size in [DesignSize.standard, .small] {
                 for appearance in RenderSet.a.appearances {
@@ -62,9 +60,9 @@ struct ShellRenders {
         let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
             var outputs: [RenderOutput] = []
             for size in DesignSize.setB {

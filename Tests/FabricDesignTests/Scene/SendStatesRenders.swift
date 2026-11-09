@@ -44,10 +44,9 @@ struct SendStatesRenders {
         let folder = try DesignRenders.folder(named: "send-states")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            let manifest = try await corpus.seed(parts: [.designReview(.relations)])
+        let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let room = try #require(manifest.rooms[.designReview])
             let root = try #require(ActionsRenders.threadRoot(in: manifest))
             await scene.show(room, at: .liveEnd, in: session)

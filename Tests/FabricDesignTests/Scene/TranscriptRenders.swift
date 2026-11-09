@@ -43,11 +43,9 @@ struct TranscriptRenders {
         let folder = try DesignRenders.folder(named: "transcript")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            corpus.senders = conversation.senders
-            let manifest = try await corpus.seed(parts: conversation.parts)
+        let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[conversation.room]), at: try conversation.anchor.timeline(in: manifest), in: session)
             var outputs: [RenderOutput] = []
             var avatars: [Bool] = []

@@ -30,8 +30,8 @@ struct SettingsReplicaRenders {
         let folder = try DesignRenders.folder(named: "settings-replica")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
+            let session = corpus.session
             await SettingsRenders.answerAccountReads(of: session, in: scene)
             let window = try await SettingsRenders.open(replica.pane, in: scene)
             if case .notifications = replica.pane {

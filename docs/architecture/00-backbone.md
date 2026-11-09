@@ -1947,9 +1947,9 @@ one (`ComposedHost.settleAfterQuit`, `StartedMember.settleAfterQuit`). No other
 rest holds it: a clock moved or an activity awaited straight on the primitive
 (`ManualTimeSource`, `Activity.quiescent()`) is checked only at the family's
 next covered rest; the fixtures over tuwunel or nio rest beside a real socket;
-FabricNet's own fixtures answer from the test's transport double; and the
-design scene (`DesignScene` over `DesignWire`, DESIGN.md 5.2) does not hold it:
-W14.17 lands without it and PLAN row W14.17b adopts it (CR-W14-63 (11)).
+FabricNet's own fixtures answer from the test's transport double. The design
+scene (`DesignScene` over `DesignWire`, DESIGN.md 5.2) holds it at every settle
+and rest since PLAN row W14.17b (CR-W14-63 (11)).
 The process rig's timeline does not fail: it compares the two per host and
 reads both again while they differ, since a request or an answer in a real
 socket ends on its own and a bound on it would need real time; when they never

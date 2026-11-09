@@ -216,8 +216,10 @@ package enum RowPart: String, Sendable, CaseIterable, Comparable, CustomStringCo
     case readOnlyRoom
     /// Row 14: "Knock Club", with the knock join rule, in the directory.
     case knockClub
-    /// Row 14: room version 7 and the knock itself.
-    case knockRoomVersionAndKnock
+    /// Row 14: Knock Club's room version, 7, the first that takes knocks.
+    case knockRoomVersion
+    /// Row 14: Noor's knock through the directory form's Ask to Join, which then says "Request sent".
+    case knockRequest
     /// Row 15: the message from a Priya device that never shares its key.
     case undecryptable
     /// Row 15: the message whose key arrives one clock step later.
@@ -310,7 +312,7 @@ package enum RowPart: String, Sendable, CaseIterable, Comparable, CustomStringCo
         case .recentEmoji, .imagePack, .packSticker: .accountData
         case .upgrade, .upgradeRoute: .upgrade
         case .readOnlyRoom: .announcements
-        case .knockClub, .knockRoomVersionAndKnock: .knock
+        case .knockClub, .knockRoomVersion, .knockRequest: .knock
         case .undecryptable, .lateKey: .undecryptable
         case .priyaDirect, .priyaVerified, .priyaIdentityReset, .trustBlockedSend: .priyaDirect
         case .heldSend, .pacedUpload, .uploadProgressDrawn, .transportFailure, .offlineLine: .delays
@@ -540,8 +542,14 @@ package enum CorpusExpectation: Sendable, Equatable {
     /// The account registry holds a signed-in account of `user`, which the runtime owns (row 1); read from the
     /// registry, not a store.
     case account(UserId)
-    /// `user`'s identity, pinned on first sight, changed and the change is not acknowledged (row 16).
+    /// `user`'s identity, pinned on first sight, changed and the change is not acknowledged.
     case identityChanged(UserId)
+    /// `user`'s identity verified by this account: Noor's user-signing key signed their master key (row 2's Alice,
+    /// verified by SAS through the window's sheet).
+    case identityVerified(UserId)
+    /// `user`'s identity, which this account verified, changed and the change is not acknowledged (row 16's Priya,
+    /// verified by SAS and then reset).
+    case verifiedIdentityChanged(UserId)
     /// An outgoing item of Fabric's in the room is blocked by the trust policy (row 16); read from the account's echoes.
     case blockedSend(RoomId)
     /// Fabric's account publishes a cross-signing identity that has not verified this device (row 19's "This Mac isn't
@@ -550,6 +558,13 @@ package enum CorpusExpectation: Sendable, Equatable {
     /// Every one of `rooms` is summarised in Fabric's store, and every one of `spaces` as a space (row 20's large
     /// account, read in one snapshot).
     case summarised(rooms: [RoomId], spaces: [RoomId])
+    /// The account's latest typing list of `room` names `user` (row 3's Bob typing); read from the account's ephemeral
+    /// maps, not the store.
+    case typing(UserId, in: RoomId)
+    /// Fabric's store holds the event redacted, its content gone (row 4's Undo Send and Maya's removal).
+    case redacted(EventId, in: RoomId)
+    /// Fabric's account knocked on the room and waits for an answer (row 14).
+    case knocked(RoomId)
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

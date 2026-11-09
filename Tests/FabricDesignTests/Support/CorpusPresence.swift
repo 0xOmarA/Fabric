@@ -7,6 +7,7 @@ import FabricNotify
 import FabricPresentation
 import FabricStore
 import FabricProtocol
+import FabricRuntime
 import FabricSync
 import FabricTestHarness
 import FabricTestServer
@@ -56,6 +57,19 @@ enum CorpusPresence {
                         try definition.read(SecurityParameters(), in: snapshot).identity
                     }.value
                     if case .thisDeviceUnverified = identity {
+                        continue
+                    }
+                    unmet[row, default: []].append(expectation)
+                    continue
+                }
+                if case .typing(let typist, let room) = expectation {
+                    if surface.ephemeral.snapshot().typing[room]?.contains(typist) != true {
+                        unmet[row, default: []].append(expectation)
+                    }
+                    continue
+                }
+                if case .redacted(let event, _) = expectation {
+                    if case .source(let text) = await session.actions.source(of: event), Self.isRedacted(text) {
                         continue
                     }
                     unmet[row, default: []].append(expectation)
@@ -124,6 +138,9 @@ enum CorpusPresence {
         case .banned(let room):
             if case .known(.banned) = try facts.ownMembership(of: room, in: snapshot) { return true }
             return false
+        case .knocked(let room):
+            if case .known(.knocked) = try facts.ownMembership(of: room, in: snapshot) { return true }
+            return false
         case .space(let room):
             guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
                 return false
@@ -181,6 +198,10 @@ enum CorpusPresence {
             return summary.tags.entries.contains { $0.name.wireValue == tag && $0.order == order }
         case .identityChanged(let user):
             return try TrustGraph.userIdentity(of: user, in: snapshot) == .changedUnacknowledged
+        case .identityVerified(let user):
+            return try TrustGraph.userIdentity(of: user, in: snapshot) == .verified
+        case .verifiedIdentityChanged(let user):
+            return try TrustGraph.userIdentity(of: user, in: snapshot) == .verifiedThenChanged
         case .summarised(let rooms, let spaces):
             for room in rooms {
                 guard case .summarised = try RoomSummaryRead.summary(of: room, in: snapshot) else {
@@ -193,9 +214,35 @@ enum CorpusPresence {
                 }
             }
             return true
-        case .draft, .account, .blockedSend, .ownDeviceUnverified:
+        case .draft, .account, .blockedSend, .ownDeviceUnverified, .typing, .redacted:
             return false
         }
+    }
+
+    /// Whether an event's stored JSON is its redacted form: a `content` with no member, as the redaction algorithm leaves
+    /// a message or an encrypted event.
+    nonisolated static func isRedacted(_ source: String) -> Bool {
+        guard case .object(let object) = (try? JSONDocument.parse(Array(source.utf8)).root.value()) ?? .null,
+            case .object(let content) = object[JSONKey("content")] ?? .null
+        else {
+            return false
+        }
+        return content.members.isEmpty
+    }
+
+    /// Whether Fabric's store holds `event` and has not decrypted it: an encrypted event whose session's key no device
+    /// of Fabric's received yet (row 15's late key, before it comes).
+    static func storedUndecrypted(_ event: EventId, in room: RoomId, readers: ReaderPool) async -> Bool {
+        let read = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
+            guard case .interned(let reference) = try snapshot.lookup(event) else {
+                return false
+            }
+            if case .decrypted = try DecryptedPayloadReader().read(reference.nid, in: snapshot) {
+                return false
+            }
+            return true
+        }.value
+        return read ?? false
     }
 
     /// Whether the newest rows of `room`'s timeline hold a gap before `event` and no row of `missing`.
@@ -210,6 +257,17 @@ enum CorpusPresence {
         }
         let gapBefore = window.items[..<index].contains { if case .gap = $0.content { true } else { false } }
         return gapBefore && !events.contains(missing)
+    }
+
+    /// The expectations of `manifest` Fabric's store does not meet once the scene settled until it meets them all or
+    /// came to rest: a clone reads them while its app is still taking up the cloned store (the runtime owning its
+    /// accounts, its readers open).
+    static func settledUnmet(_ manifest: CorpusManifest, in session: AccountSession, scene: DesignScene) async throws -> [CorpusRow: [CorpusExpectation]] {
+        do {
+            try await scene.settle("every expectation in the clone's store") { (try? await unmet(manifest, in: session, scene: scene).isEmpty) ?? false }
+        } catch DesignSceneFailure.rested {
+        }
+        return try await unmet(manifest, in: session, scene: scene)
     }
 
     /// A room display name as the list shows its text.
