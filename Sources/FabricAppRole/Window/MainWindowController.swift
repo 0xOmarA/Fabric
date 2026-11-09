@@ -101,10 +101,17 @@ package final class MainWindowController: NSWindowController {
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
     var accountBadges: [AccountKey: BadgeValue] = [:]
+    /// The Dock tile's badge and menu, once the composition made them: an account that leaves goes from them at once.
+    package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
     var searchNamings = 0
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
+    /// Follows every menu's tracking, so each menu the window opens is registered with the scope of the accounts it may
+    /// name while it is open (`menuBegan(_:)`).
+    private var menuObservations: [NotificationObservation] = []
+    /// The menus open now that name an account, each with its registrations.
+    var openMenus: [OpenMenu] = []
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
@@ -347,6 +354,7 @@ package final class MainWindowController: NSWindowController {
             }
             self.shell.isFullScreen = window.styleMask.contains(.fullScreen)
         }
+        followMenus()
         appearanceObservation = window.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] window, _ in
             MainActor.assumeIsolated {
                 let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -413,6 +421,23 @@ package final class MainWindowController: NSWindowController {
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Follows the tracking of every menu: a menu that begins tracking is registered with the scope of each account it
+    /// may name (`menuBegan(_:)`), and one that ends is forgotten.
+    private func followMenus() {
+        menuObservations = [
+            NotificationObservation(center: .default, duringPostOf: [NSMenu.didBeginTrackingNotification]) { [weak self] menu in
+                if let menu = menu as? NSMenu {
+                    self?.menuBegan(menu)
+                }
+            },
+            NotificationObservation(center: .default, duringPostOf: [NSMenu.didEndTrackingNotification]) { [weak self] menu in
+                if let menu = menu as? NSMenu {
+                    self?.menuEnded(menu)
+                }
+            },
+        ]
     }
 
     /// Puts the window on screen (unless the composition keeps windows off screen) and starts tracking its attention.
@@ -539,6 +564,8 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
     /// of accounts); a store page that was up goes, and so does the search of the account shown before (`dropSearch()`).
+    /// The rail names no account: the account tile's letter, tooltip and VoiceOver label, the own avatar's name and its
+    /// presence go with the account shown before, so an account that left is never named there.
     package func showStatus(_ text: String) {
         leaveShownAccount(for: nil)
         dismissStorePage()
@@ -546,6 +573,7 @@ package final class MainWindowController: NSWindowController {
         dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
+        shell.rail.showNoAccount()
         settings?.showAccounts()
         clearInspector()
         sidebar.showStatus(text)
@@ -743,12 +771,13 @@ extension MainWindowController: DestinationNavigating {
     /// form (New Room, Join Room, Invite People, Report, Explore Space, an authentication stage, re-authentication), its
     /// verification window, its details sheet or profile panel, its galleries, media viewers and call surfaces, the right
     /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
-    /// anything it would still show is refused. Its Back and Forward history goes, so no Go › Back reaches its
+    /// anything it would still show is refused, and the session's own followers stop (`AccountSession.stopFollowing()`). Its Back and Forward history goes, so no Go › Back reaches its
     /// conversations. When the window shows it, its search goes with it (`dropSearch()`, as `showStatus(_:)` drops it):
     /// the results card closes and the toolbar's field forgets its query, recents and photos. Another account's windows,
     /// sheets and prompts stay.
     package func forget(_ session: AccountSession) {
         let account = session.surface.key
+        session.stopFollowing()
         session.ui.tearDown()
         scopes.depart(account)
         settings?.departing.remove(account)
@@ -769,10 +798,12 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// The registry lists `remaining` as the signed-in accounts: the UI scope of every other account tears down, its
-    /// session open or not, so nothing it asked or showed outside a session (a departure question in Settings) stays.
+    /// session open or not, so nothing it asked or showed outside a session (a departure question in Settings) stays,
+    /// and the Dock's menu and badge drop it, whatever the Dock's own read of the registry kept.
     package func accountsLeft(keeping remaining: Set<AccountKey>) {
         scopes.keep(only: remaining)
         settings?.departing.formIntersection(remaining)
+        dock?.accountsLeft(keeping: remaining)
     }
 
     /// Shows the store page of `account`, a signed-in account whose store cannot be opened (3.19, [S31]).
@@ -966,6 +997,9 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var addAccountRequests = 0
     /// Sign Out… or Remove Guest Account… confirmed in Settings.
     package var departuresConfirmed = 0
+    /// Sign Out… or Remove Guest Account… of an account the window did not list as signed in, which read the registry
+    /// before asking or saying why not.
+    package var departureListingReads = 0
     /// Times Help was opened.
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).

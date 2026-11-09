@@ -91,6 +91,16 @@ package final class AccountVerifications {
         }
     }
 
+    /// Stops watching the account's flows: the account left, so no sheet of it is read or presented again.
+    package func stop() {
+        tasks.cancelAll()
+    }
+
+    /// The watch's tasks still running (tests check it returns to zero once stopped).
+    package var runningTasks: Int {
+        tasks.count
+    }
+
     /// The user closed the sheet of `model`: it is not shown again for its flow, and the next open flow gets a sheet.
     package func closed(_ model: VerificationSheetModel) {
         closed.insert(model.flowID)

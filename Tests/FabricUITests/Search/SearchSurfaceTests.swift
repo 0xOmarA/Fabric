@@ -172,6 +172,68 @@ struct SearchSurfaceTests {
         #expect(content == .typing([.query("gl"), .conversation(glass)]))
     }
 
+    /// The field asked the account's matches for "gl" when it forgets the account (the account left): the answer, which
+    /// comes after, reaches neither the panel nor the field's next refresh, though the field still holds "gl".
+    @Test func aMatchesReadHeldAcrossForgettingTheAccountShowsNothing() async {
+        // Arrange
+        let (controller, window) = Self.field()
+        let describer = GatedDescriber()
+        controller.describer = describer
+        let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        Self.type("gl", into: controller)
+        await describer.waitForAsked(1)
+
+        // Act
+        controller.forgetAccount()
+        await describer.answer("gl", with: [glass])
+        await controller.settled()
+        let answered = controller.content
+        controller.refresh()
+        let refreshed = controller.content
+        window.close()
+
+        // Assert
+        #expect(answered == .hidden)
+        #expect(refreshed == .typing([.query("gl")]))
+    }
+
+    /// The first account's recents are being read when the account leaves and the field is set up for the next account:
+    /// the first account's answer, which comes after, is never kept, so the field focused again shows nothing until the
+    /// next account's recents are read, and then lists them only. The field must hold focus first, or no recents would be
+    /// asked for to wait on.
+    @Test func aRecentsReadHeldAcrossTheNextAccountsSetupShowsOnlyTheNextAccounts() async throws {
+        // Arrange
+        let (controller, window) = Self.field()
+        let first = GatedRecents()
+        controller.describer = first
+        controller.recents = { [Self.room] }
+        let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        let general = SearchConversation(
+            room: try! RoomId("!general:example.org"), name: "general", mark: .publicRoom, line: .members(9), membership: .joined, encrypted: false)
+        window.makeFirstResponder(controller.field)
+        controller.noteFocus()
+        try #require(controller.focused)
+        await first.waitForAsked(1)
+
+        // Act
+        controller.forgetAccount()
+        controller.describer = AnsweringRecents(recents: [general])
+        controller.recents = { [general.room] }
+        await first.answer(with: [glass])
+        await controller.settled()
+        window.makeFirstResponder(nil)
+        window.makeFirstResponder(controller.field)
+        controller.noteFocus()
+        let onFocus = controller.content
+        await controller.settled()
+        let nextRecents = controller.content
+        window.close()
+
+        // Assert
+        #expect(onFocus == .hidden)
+        #expect(nextRecents == .recents([general], photos: [], photosExpanded: false))
+    }
+
     /// ↓ moves the selection, Return acts on the selected row (a conversation opens and the field clears), Escape
     /// clears the field and reports it.
     @Test func arrowsReturnAndEscapeReachThePanelThroughTheField() async {
@@ -397,6 +459,74 @@ actor GatedDescriber: SearchResultsDescribing {
     /// Answers `text` with `conversations`.
     func answer(_ text: String, with conversations: [SearchConversation]) {
         waiting.removeValue(forKey: text)?.resume(returning: conversations)
+    }
+}
+
+/// A describer whose recents the test answers when it chooses, every ask so far at once (gaining focus may ask more than
+/// once); it matches nothing.
+actor GatedRecents: SearchResultsDescribing {
+    /// The asks for the recents not answered yet.
+    private var waiting: [CheckedContinuation<[SearchConversation], Never>] = []
+    /// How many times the recents were asked for.
+    private var asked = 0
+    /// Waits for a number of asks.
+    private var askWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+
+    /// No listing.
+    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
+        .empty
+    }
+
+    /// No matches.
+    func conversations(matching text: String) async -> [SearchConversation] {
+        []
+    }
+
+    /// Waits for the test's answer, whatever cancels the asking task: a store read already running ends with its rows.
+    func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        await withCheckedContinuation { continuation in
+            waiting.append(continuation)
+            asked += 1
+            let ready = askWaiters.filter { $0.0 <= asked }
+            askWaiters.removeAll { $0.0 <= asked }
+            ready.forEach { $0.1.resume() }
+        }
+    }
+
+    /// Returns once the recents were asked for `count` times.
+    func waitForAsked(_ count: Int) async {
+        guard asked < count else {
+            return
+        }
+        await withCheckedContinuation { askWaiters.append((count, $0)) }
+    }
+
+    /// Answers every ask of the recents so far with `conversations`.
+    func answer(with conversations: [SearchConversation]) {
+        let answered = waiting
+        waiting = []
+        answered.forEach { $0.resume(returning: conversations) }
+    }
+}
+
+/// A describer that answers the recents at once with `recents` and matches nothing.
+struct AnsweringRecents: SearchResultsDescribing {
+    /// The recents it answers.
+    let recents: [SearchConversation]
+
+    /// No listing.
+    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
+        .empty
+    }
+
+    /// No matches.
+    func conversations(matching text: String) async -> [SearchConversation] {
+        []
+    }
+
+    /// The recents.
+    func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        recents
     }
 }
 

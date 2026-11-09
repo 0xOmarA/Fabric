@@ -1,6 +1,6 @@
 package import AppKit
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
@@ -40,6 +40,11 @@ package final class DockController {
     private var failureOrder = DockFailureOrder()
     /// The accounts as last read, in the account menu's order.
     package private(set) var accounts: [DockAccount] = []
+    /// Each account's rooms the badge counts, as last read.
+    private var badgeRooms: [AccountKey: [BadgeRoom]] = [:]
+    /// The accounts the composition saw leave (`accountsLeft(keeping:)`): never listed again, whatever a read that
+    /// started before their departure or a registry the Dock cannot read keeps (a new sign-in is a new account).
+    private var departed: Set<AccountKey> = []
     /// The badge as last set.
     package private(set) var badge = BadgeValue.hidden
     /// Whether the list of accounts could be read the last time: while it cannot, the accounts and the badge stay as
@@ -113,31 +118,48 @@ package final class DockController {
 
     /// Reads every signed-in account and applies the badge. A registry that cannot be read changes neither the accounts
     /// nor the badge: the menu lists the accounts read last and says the list can't be read, and the badge keeps its
-    /// value, never dropping to none as if no account were signed in.
+    /// value, never dropping to none as if no account were signed in. An account the composition saw leave is never
+    /// listed again.
     private func readAll() async {
         var read: [DockAccount] = []
-        var rooms: [BadgeRoom] = []
-        var badges: [AccountKey: BadgeValue] = [:]
+        var rooms: [AccountKey: [BadgeRoom]] = [:]
         guard let rows = await process.listedAccounts().accounts else {
             accountsReadable = false
             reads += 1
             return
         }
         accountsReadable = true
-        for row in rows {
+        for row in rows where !departed.contains(row.key) {
             let (account, badgeRooms) = await self.read(row)
             read.append(account)
-            rooms += badgeRooms
-            badges[row.key] = DockBadge.value(badgeRooms)
+            rooms[row.key] = badgeRooms
         }
-        accounts = failureOrder.stamp(read)
-        window?.accountBadges = badges
-        let value = DockBadge.value(rooms)
+        show(failureOrder.stamp(read.filter { !departed.contains($0.key) }), rooms: rooms)
+        reads += 1
+    }
+
+    /// The registry lists `remaining` as signed in (the composition read it): every other account leaves the menu and
+    /// the badge at once, and for good, even while the Dock's own read of the registry fails and would keep it.
+    package func accountsLeft(keeping remaining: Set<AccountKey>) {
+        let leaving = Set(accounts.map(\.key)).union(badgeRooms.keys).subtracting(remaining)
+        guard !leaving.isEmpty else {
+            return
+        }
+        departed.formUnion(leaving)
+        show(accounts.filter { !departed.contains($0.key) }, rooms: badgeRooms)
+    }
+
+    /// Lists `listed` in the menu, and sets the badge and each account's badge from `rooms` of those accounts.
+    private func show(_ listed: [DockAccount], rooms: [AccountKey: [BadgeRoom]]) {
+        let kept = Set(listed.map(\.key))
+        accounts = listed
+        badgeRooms = rooms.filter { kept.contains($0.key) }
+        window?.accountBadges = badgeRooms.mapValues(DockBadge.value)
+        let value = DockBadge.value(listed.flatMap { badgeRooms[$0.key] ?? [] })
         if value != badge {
             badge = value
             tile.show(badge: value.label)
         }
-        reads += 1
     }
 
     /// One account's entry and badge rooms: none of its conversations while it is locked or its store unreadable.
