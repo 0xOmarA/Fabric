@@ -57,11 +57,8 @@ extension CapabilityServer {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.power_levels/"
         let current = try await tenant.request(RawAdminRequest(method: .get, path: path), as: account).requiring(status: 200..<300, path: path)
         let root = try current.document().root
-        var levels = try Self.decoded("the power levels") { () throws(JSONDecodingError) -> JSONObject in
-            guard case .object(let object) = try root.value() else {
-                throw JSONDecodingError(.typeMismatch(expected: .object, found: root.kind))
-            }
-            return object
+        guard case .object(var levels) = try Self.decoded("the power levels", { () throws(JSONDecodingError) in try root.value() }) else {
+            throw .malformed(what: "the power levels", reason: "not an object")
         }
         var users: JSONObject
         if case .object(let known) = levels["users"] {
@@ -246,6 +243,7 @@ package struct CapabilityRelation: Sendable, Equatable {
     }
 }
 
+/// The events of a room a capability test compares, narrowed to what one user sent.
 extension [CapabilityRoomEvent] {
     /// The `m.room.message` events `user` sent, in order: their messages, edits, replies and thread replies, without their
     /// membership or other state.
