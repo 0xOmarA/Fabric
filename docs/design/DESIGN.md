@@ -1794,7 +1794,7 @@ pane. Every role here is a theme role, because it sits on the theme's pane.
 | `listMeta` [T] | #E6C0EB | #B8A8BC | #F4DAF6 | #CFC2D4 | pane, `listHover` | 4.5:1 text, 3:1 glyphs. L 7.83, hover 6.60; D 7.62 m, hover 6.66; L IC 7.00 on hover, D IC 8.02 | C29 hollow dot, typing dots; C32, C33, C34, C36, C38; 2.2 `listSection`, `listScopeTopic`, `listRowSuffix`, `standardRowTime` |
 | `listMuted` [T] | the row at 72% opacity | same | the row at 80% | same | pane | de-emphasis, never under 3:1 [D24]. L 6.04, D 4.90; under IC 4.5:1: L 7.16, D 7.14 | C34 muted and held rows |
 | `listHover` [T] | white 6% | white 5% | white 9% | white 8% | pane; renders L #592F5B, D #322136 | | C29, C32, C33, C34 hover pills |
-| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #FCD3FF | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.72, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
+| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #F5CFF9 | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.46, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
 | `listSelectedInactive` [T], `listSelectedInactiveText` [T] | white 16%, renders #6B456D; text #FFFFFF | #3A2D3E, text #E8DDEB | white 16%, #FFFFFF | #3A2D3E, #FFFFFF | pane | L 7.79, D 9.83 m, L IC 7.35, D IC 12.92 | C29, C34 window not key |
 | `listSelectedEdge` [T] | none | none | #2A0F2D, 1 pt inside the pill | white 90%, 1 pt inside the pill | `listSelected` | against the pill L IC 17.43, D IC 6.45; against the dark pane 15.20 | C34 |
 | `listFocusRing` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | pane, `listHover`; on `listSelected` the ring takes `listSelectedText` | ring 3:1. L 12.55, hover 10.58; D 15.38, hover 13.43; L IC 9.07 on the opaque pane's hover, D IC 13.66 on hover; on the pill, in `listSelectedText`: L 15.46, D 7.55, L IC 17.43, D IC 7.55 m | C34 keyboard focus on list rows, 2 pt, inset 2 pt, radius 6 (3.32.5; new role, 2.6.15) |
@@ -2075,15 +2075,17 @@ Checked by `textPairsMeetContrast` over `ContrastRules.pairs`, in the four appea
 - One non-text figure stays under 3:1 on purpose and is not a registered pair: the dark selected pill against the pane,
   #7D3886 on #231127, 2.36:1 m. It is Slack's exact value; reaching 3:1 would take about #9A4AA5, the hot magenta the
   owner rejected. The selection is also carried by the row turning Semibold, its text changing from #BFAFC4 to
-  #FFFFFF, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
+  #F5CFF9, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
   calls muted rows the one exemption; this is a second one, and 1.7 should name it (2.6.16).
 
 The dark selection #7D3886 is Slack's measured selected row (ten captures within two levels, `measured-new-dark.md`),
 kept on purpose. Where 3.0, 2.9.4, 3.4, D42 and rubric G18 call the dark selection "muted" or "no brighter than
 Slack's", they mean no lighter and no more saturated than #7D3886: OKLCH L at most 0.469 and chroma at most 0.145
 (`darkSelectionNoBrighterThanSlack`, 2.6.13). It reads muted because the list around it is near-black, not because it
-is greyer than Slack's; a greyer fill would be a selection Slack does not draw. The selected text is not Slack's: Slack
-paints a pale pink #FCD3FF (OKLCH chroma 0.073), and Fabric draws white, so nothing on the pill is pink.
+is greyer than Slack's; a greyer fill would be a selection Slack does not draw. The selected text is Slack's pale
+pink-white, never white: #F5CFF9 (OKLCH 0.899, chroma 0.070), between the owner's dark capture (owner-02, a flat #EDBBF7
+core) and the browser captures (sidebar/042, 046 and dark-extra/001, cores #FAD7FD to #FDD4FE), weighted towards the
+owner's; Increase Contrast keeps #FFFFFF.
 
 The stand-ins used only by the HTML renders, never shipped:
 
@@ -2166,7 +2168,7 @@ the rejected values into the roles named and asserts that each fails.
 |------|------------|-------------------------------------------|---------------------------|--------|
 | `railBadge` | #CC9ED6; same | rail badge #CC9ED6 | 0.760, 0.093, 320 | ΔE00 0 |
 | `listCountPill` | #CDA1DB; #DDB8E8 | unread count badge #CDA1DB | 0.769, 0.094, 318 | ΔE00 0; D IC chroma 0.077 |
-| `listSelectedText` | #FCD3FF; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 0; D IC chroma 0 |
+| `listSelectedText` | #F5CFF9; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 1.30; D IC chroma 0 |
 | `railGlyph` | #FBEFFF; #FFFFFF | rail label text #FFEAFF | 0.960, 0.036, 326 | chroma 0.025, a near-white; ΔE00 3.66 |
 | `railDot` | #FBEFFF; same | rail label text #FFEAFF; no capture shows a dot in dark | 0.960, 0.036, 326 | as `railGlyph` |
 | `railRing` | #EDE3F0; same | rail label text #FFEAFF; no capture shows the ring in dark | 0.960, 0.036, 326 | L 0.927, chroma 0.020 |
@@ -2174,7 +2176,7 @@ the rejected values into the roles named and asserts that each fails.
 | First renders' count pill #E6B1F8, as `listCountPill` or `railBadge` | | #CDA1DB, #CC9ED6 | | rejected: ΔE00 5.74 and 6.58; L 0.832 and chroma 0.112, both above |
 | First renders' space tile #D571CC, as `railBadge`, `listCountPill` or `railRing` | | #CC9ED6, #CDA1DB, #FFEAFF | | rejected: chroma 0.168; ΔE00 11.5 and 12.2 |
 | First renders' rail badge #F1D5F8, as `railBadge` | | #CC9ED6 | | rejected: ΔE00 13.7; L 0.907 above, chroma 0.056 over 0.03 |
-| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0, and drawn: the owner-02 capture's selected row never reaches white (brightest #F8D8F9) |
+| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0; drawn until round 2 of the Slack match, which moved it to #F5CFF9, towards the owner-02 capture's flat #EDBBF7 core (its selected row never reaches white, brightest #F8D8F9) |
 
 #### 2.6.14 The retired option: variant A, the lilac frost
 
@@ -2258,7 +2260,7 @@ What changed when B became the shipped light values:
 | Dark IC values | only the a11y render's | every role | four values per role; derived here and computed above |
 | Ring gap | `#5C2066`, `#340C38` | dropped | C28 cuts marks out, so the gap shows the field itself |
 | Menu highlight | painted in the mockups | system | `NSMenu` draws its own; the search scope control is Fabric's own chips (3.6.3) |
-| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #FCD3FF, 5.72:1 m, Slack's value; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. The fill stays Slack's #7D3886 (2.6.12) |
+| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #F5CFF9, 5.46:1 m; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. Round 1 drew #FCD3FF; round 2 measured the text cores again (owner-02 a flat #EDBBF7 over 68 of 82 core pixels; 042 #FAD7FD, 046 #FDD4FE, dark-extra/001 #FAD6FE) and drew #F5CFF9, nearer the owner's capture. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
 | `prefsChoiceFill`, `checkboxOn`; new `prefsChoiceMark` | `systemBlue` with a white check | Slack's own #0076FF (light) and its pale #A0C2F6 under a #0F1626 check (dark) | macOS 26's `systemBlue` draws #0088FF, a lighter blue than Slack's measured choices (`preferences/005`, `056`), and Slack's current dark choices are pale blue with a dark check (`search/055`) |
@@ -3513,7 +3515,7 @@ with a 2 pt cut-out. Five kinds:
   second line and 50 pt without (3.4.2). The list scrolls under it with the `.automatic` edge (2.9.8).
 - Title: 18 pt Heavy, -0.35 tracking, `listTextUnread`, from x 20, its baseline 31 pt below the header's top in both
   heights; one line, tail-truncated 8 pt before the buttons. What it says: "Home" in the whole-account Home view;
-  the space's name in a space scope; "Direct Messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
+  the space's name in a space scope; "Direct messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
 - In a space scope `chevron.down` at 11 pt Semibold follows the name 6 pt later, and name and chevron are one button
   (4 pt padding, `listHover` on hover, radius 6) that opens the space menu (3.5.2). Elsewhere the title is plain text.
 - Second line, space scope only: the first line of the space's topic in 12.5 pt `listMeta`, its baseline 20 pt
@@ -7886,7 +7888,7 @@ specified here; the DMs and Mentions views and the scope are [S5].
   chevron; the name and chevron are one button that opens the account menu
   (3.19), as Slack's opens its workspace menu. In a space scope the space's
   name with the same chevron opens the space menu [S5]. In the DMs and
-  Mentions views it reads "Direct Messages" or "Mentions" [S5], with no
+  Mentions views it reads "Direct messages" or "Mentions" [S5], with no
   chevron and no menu. Check: `scopeNameOpensTheScopesMenu`;
   `listHeadersScopeNameOpensTheAccountMenu` through the composition.
 - Topic row (space scope only): the first line of the space's topic in
@@ -7949,8 +7951,8 @@ Sections in this order, each shown only when it holds a row:
   sort is over the rows the list has read: the room list still reads one page
   at launch and more as the list nears its end (DC 2.7), so in an account of
   more than a page later rows join in name order as they arrive; a name-ordered
-  page from DC itself is the follow-up. The DMs view keeps the room list order,
-  as Slack's DMs list is by recent activity (sidebar/009). The list never
+  page from DC itself is the follow-up. The DMs view lists by recent activity,
+  as Slack's DMs list does (sidebar/009; 3.5.5). The list never
   re-sorts what W3.4's keys give a tag section, Favourites, Low Priority or
   Invitations.
 - In a space scope every section holds only rooms the space lists, directly
@@ -8586,7 +8588,11 @@ space; Home returns to the space's list); `scopeViewAndFiltersArePerAccount`;
   when there are none, a 10 pt dot when any room in the space is unread with
   alerts on, or nothing. A space's rooms are those its scope lists: its
   children and its subspaces' children, at every depth, joined. The chosen
-  tile shows its marks too.
+  tile shows its marks too. One read gives every tile its marks: it seeks the
+  closure of each top-level tile's space on `space_closure`'s primary key and
+  probes each room's unread row, so it reads the rooms of at most 200 spaces
+  and never scans the closures of their subspaces
+  (`railUnreadRoomsSeekEachTopLevelSpace`, `railReadsEveryMarkWithOneQueryAndThePushRulesOnce`).
 - Hover: the space's name in a tooltip after the system's delay; nothing
   else changes.
 - Context menu, and the list header's chevron in a space scope, the space
@@ -8666,7 +8672,7 @@ subspaces, one holding a third; a room in two subspaces);
 
 #### 3.5.5 DMs view
 
-- Header [C32 List header] "Direct Messages", 46 pt, with an "Unread" switch
+- Header [C32 List header] "Direct messages", 46 pt, with an "Unread" switch
   (Slack's own, `ListSwitch`, never the system's glass switch: a 27 x 17 pt
   capsule; off, a 1 pt `listText` outline with an 11 pt `listText` knob 3 pt
   in from the leading end; on, filled `listSelected` with the knob in
@@ -8680,13 +8686,21 @@ subspaces, one holding a third; a room in two subspaces);
   and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
-  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), in the room list
-  order; invitations to direct conversations first; the server notices room
-  at the top while unread; held direct rows as [S4] says.
+  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), by
+  their latest activity, the most recent first, as Slack's DMs list is
+  (sidebar/009: 5:41 PM, 4:45 PM, 11:12 AM, Yesterday, Tuesday, Apr 24),
+  whatever section the Home list puts them in, so a favourite or Low
+  Priority conversation sorts by its time like any other; equal times keep
+  the room list order; invitations to direct conversations first; the server
+  notices room at the top while unread; held direct rows as [S4] says. The
+  order is over the rows the list has read, as the Home list's name order
+  is (3.4.3): past the first page a favourite or Low Priority conversation
+  joins in its place as the list reads on.
 - Empty: "No Direct Messages" with an outlined New Message button; with
   Unread on and none unread, "No Unread Direct Messages".
 
-Check: `dmsViewListsEveryDirectConversation`; `unreadSwitchIsTheUnreadFilter`.
+Check: `dmsViewListsEveryDirectConversation`; `dmsViewListsTheMostRecentFirst`;
+`unreadSwitchIsTheUnreadFilter`.
 
 #### 3.5.6 Mentions view
 
@@ -8833,7 +8847,7 @@ across the menu bar).
 
 VoiceOver: space tiles read "Climbing Club, chosen, 2 mentions" or
 "Climbing Club, unread"; the scope is announced when it changes ("Climbing
-Club", "All conversations"), and so are the views ("Direct Messages",
+Club", "All conversations"), and so are the views ("Direct messages",
 "Mentions") and the filters ("Unread only", "Tagged Work"). The Mentions
 list is a list named "Mentions" whose rows read like search results:
 "Climbing Club, Sam, @Omar can you sign off on the plan, 9:12 AM". Check:
@@ -18036,7 +18050,8 @@ Changed from revision 2, each for the reason given:
   over a held conversation, over a preview and over an upgraded room).
 - Titles that flip keep one item and one selector: Mark as Read or Mark as Unread, Hide Alerts or Show Alerts, Add to
   Favourites or Remove from Favourites, Move to Low Priority or Remove from Low Priority, Show Sidebar or Hide Sidebar,
-  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`.
+  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`;
+  `viewMenuTitlesFollowTheListPaneAndTheDetails`.
 - Under a sheet. While a sheet or alert is up on the main window, the items that act on that window are disabled (a
   temporary state), because the sheet is the key window and Fabric routes no window command through the application
   delegate. The Fabric, Window and Help menus keep working. Check: `windowItemsDisableUnderASheet` (new: with the
