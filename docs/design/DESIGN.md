@@ -1619,8 +1619,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `typingStrip` | 16 | | [C55], [C59]; [SM48] |
 | `localNoticeTile` | 36 | in the band's avatar column | [C47] |
 | `banner` | the card's width minus 16; glyph 20 | tier-3 banners under the header | [C37] |
-| `inCallItem` | 28 | the toolbar's one prominent item, during a call | 3.3.2 |
-| `callCapsule` | 36 | over the conversation card's bottom trailing corner while the call window is hidden | [Dir 11.7] |
+| `callCapsule` | 56 | the docked call bar, solid, the window's full width along its foot under the rail, the list pane and the cards, while the call window is hidden | 3.25.2 |
 | `callControl` / `callSelfView` | 44 / 200 × 125 | the call window | revision 2; 3.25.4 |
 | `popoverList` | 300 wide, up to 420 tall; title row 36; rows 28; avatars 20 | readers, reactions | [C66] |
 | `sentencePopover` | 280 wide, 14 padding | "Why?" | [C66] |
@@ -17521,10 +17520,13 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
   `callControlRowKeepsOrderAndEndTrailing`; `nameCapsuleOpensTheConversation` (new: a click opens the call's
   conversation in the main window, switching the window's account first when it shows another, and moves no call
   state); `callWindowControlsAreLabelledAndActionable` (kept); `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`
-  (kept); `GlassAudit` over the call window (regions `call-controls`, `call-audio-controls` and
-  `call-ended-actions`), the mirror (`ring-mirror`) and the capsule (`call-capsule`), with no other glass in the
-  window or the mirror; `GlassTintAudit` (one tint in each of the call window, the mirror and the capsule); the
-  geometry check (the call window's circles and End at 44 pt, every other call glass at 28 or 36 pt).
+  (kept); `GlassAudit` over the call windows, whose glass sits only in the hosts `call-controls`,
+  `call-audio-controls` and `call-ended-actions`, and over the ring mirror (`ring-mirror`) and the docked call bar
+  (`call-capsule`), which are solid, as Slack's are: 5.5 lists both regions as content, so any glass in them is a
+  finding (`glassAuditFlagsGlassInContent` plants glass in each); `ringMirrorIsSlacksSolidBlueCard` and
+  `callChromeMatchesSlacksDetails` (the mirror's `ringCard` fill with no glass in it, the bar's `callDockBar` fill);
+  `GlassTintAudit` (one tint in the call window, whose three control rows are one area); the geometry check (the call
+  window's circles and End at 44 pt, every other glass of the call windows at 28 or 36 pt).
 - Renders of [S25], each with still images in place of the video views, in light and dark system appearance (the
   call window is dark in both): an outgoing video call before the answer; an outgoing call placed by sharing before
   the answer; a connected video call with controls shown and hidden; sharing in a video call with the camera tile
@@ -17565,9 +17567,11 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
 - The `mediaDim` scrims show with the controls whatever the video's brightness, instead of only "when the video is
   bright", so the rule is measurable and no frame is analysed.
 - The audio window is 360 x 300 pt (was 360 x 420), with the name in 17 pt Bold (was 22) and regular glass controls.
-- Every call glass shape is a 2.9.2 row with its own `GlassAudit` region: `ring-mirror`, `call-capsule`,
-  `call-controls`, `call-audio-controls` and `call-ended-actions`; the call window's controls are the only 44 pt
-  glass (2.9.7 rule 13 as amended, Appendix C, C.4.3).
+- Every call glass shape is a 2.9.2 row with its own `GlassAudit` host region: `call-controls`,
+  `call-audio-controls` and `call-ended-actions`; the call window's controls are the only 44 pt glass (2.9.7 rule 13
+  as amended, Appendix C, C.4.3). The ring mirror and the docked call bar are solid, as Slack's are, and their
+  regions `ring-mirror` and `call-capsule` are content regions of 5.5, where `GlassAudit` admits no glass (revision
+  2's mirror and capsule were glass).
 - `selfViewRadius` is 10 pt (was 12), Slack's tile radius.
 - Call windows are dark in both appearances.
 
@@ -19859,8 +19863,8 @@ corner radius for the radii.
 
 | Kind | Regions |
 |------|---------|
-| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-capsule`, `call-controls`, `photo-grid-controls` |
-| Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window`, `settings-example` (each Appearance example of 3.24.9, the one place Settings may draw theme colours) |
+| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-controls` (the call window's controls and title capsule), `call-audio-controls`, `call-ended-actions`, `photo-grid-controls` |
+| Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window`, `settings-example` (each Appearance example of 3.24.9, the one place Settings may draw theme colours), `call-capsule` (the docked call bar) and `ring-mirror`, both solid as Slack's (3.25) |
 | Retired with the Messages look | `composer-container`, `edit-field-group`, `floating-button-host`, `details-top-bar`, `details-tabs`, `photos-bottom-bar`, `tapback-picker-panel`, `invite-bar`, `new-message-capsule`, `transcript-document` |
 
 Retired with the Messages look: revision 2's geometry assertions (bubble height 32, radius 16, tails, 20 and 55 pt
@@ -20438,12 +20442,13 @@ owns the section brings its text in line in its change record (4.5).
 
 ### C.4 Calls, media, notifications and the Dock (3.25 to 3.28)
 
-1. The split button's main segment is `phone` and starts a voice call (3.7.2, 3.25.1, [D26]).
+1. The split button's main segment is Slack's headphones and starts a voice call (3.7.2, 3.25.1, [D26]).
 2. 3.29.6 points to 3.25.1's call-state table; revision 2's [D26] table is gone. 3.29 keeps Start Video Call, Start
    Voice Call and Share My Screen… as the placing items.
-3. The call surfaces' glass is in 2.9.2 (the ring mirror, the audio window's controls, the ended window's actions),
-   2.9.7 rules 2, 6 and 13, and `GlassAudit`'s hosts in 2.9.13; 5.5's "Glass hosts" row adds `ring-mirror`,
-   `call-audio-controls` and `call-ended-actions` beside `call-capsule` and `call-controls`. The photo grid's
+3. The call surfaces' glass is in 2.9.2 (the call window's controls, the audio window's controls, the ended
+   window's actions), 2.9.7 rules 2, 6 and 13, and `GlassAudit`'s hosts in 2.9.13; 5.5's "Glass hosts" row holds
+   `call-controls`, `call-audio-controls` and `call-ended-actions`. The ring mirror and the docked call bar are
+   solid, as Slack's are, so 5.5 lists `ring-mirror` and `call-capsule` among the content regions. The photo grid's
    controls are glass only where C43 draws them as glass; C43 draws them as plain content, so the
    `photo-grid-controls` host stays unused until it changes.
 4. The call roles (`callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, the last
