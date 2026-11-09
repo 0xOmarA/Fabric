@@ -1,0 +1,324 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricUI
+import Foundation
+import Testing
+
+/// The rooms, spaces and directory controls of the composed app, driven as their user would (PLAN W15.2): the File
+/// menu's commands through the window's command handler, then the sheet or page the command presented, typed into and
+/// pressed through its own fields and buttons. A page's rows are drawn by its constraint pass, so the driver runs that
+/// pass before it reads a row.
+///
+/// ```swift
+/// let room = try await app.createRoom(NewRoomTyping(name: "Plans", people: [bob.user]))
+/// try await app.leaveShownRoom()
+/// ```
+extension CapabilityApp {
+    // MARK: Creating
+
+    /// Creates a room (or, with `typing.isSpace`, a space) through File › New Group or Room (Create Space): step 1's
+    /// name and topic, step 2's Anyone with its address when `typing.address` is set, step 3's people, then Create;
+    /// returns the room once the sheet created it and the window shows it.
+    func createRoom(_ typing: NewRoomTyping) async throws -> RoomId {
+        let window = try window
+        let session = try session
+        await act { window.perform(typing.isSpace ? .createSpace : .newRoom) }
+        try await settle("New Group or Room's sheet") { window.shownForm(CreateRoomSheetController.self) != nil }
+        guard let sheet = window.shownForm(CreateRoomSheetController.self) else {
+            throw CapabilityFailure.noForm("New Group or Room")
+        }
+        let fields = sheet.view.descendants(of: FormTextBox.self)
+        guard fields.count == 2 else {
+            throw CapabilityFailure.noForm("step 1's name and topic fields")
+        }
+        await act {
+            Self.type(typing.name, into: fields[0])
+            Self.type(typing.topic, into: fields[1])
+            sheet.next()
+        }
+        if let address = typing.address {
+            guard let anyone = sheet.view.descendants(of: FormChoiceRow.self).first(where: { $0.label.stringValue == FormsCopy.joinRuleLabel(.public, space: nil) }) else {
+                throw CapabilityFailure.noForm("step 2's Anyone")
+            }
+            await act { Self.press(anyone.radio) }
+            guard let box = sheet.addressBox else {
+                throw CapabilityFailure.noForm("step 2's address field")
+            }
+            await act { Self.type(address, into: box) }
+        }
+        await act { sheet.next() }
+        guard sheet.stepShown == 3, let picker = sheet.picker else {
+            throw CapabilityFailure.noForm("step 3's people field (step \(sheet.stepShown) is shown)")
+        }
+        await act {
+            picker.field.text = typing.people.map(\.rawValue).joined(separator: ", ")
+            sheet.createPressed()
+        }
+        try await settle("the created room shown") {
+            if case .created(let room) = sheet.model.state { session.shownRoom == room } else { false }
+        }
+        guard case .created(let room) = sheet.model.state else {
+            throw CapabilityFailure.noForm("the created room (\(sheet.model.state))")
+        }
+        return room
+    }
+
+    /// Starts a direct conversation with `user` through File › New Message, naming them in its prompt; returns the room
+    /// once the window shows it.
+    func startDirectMessage(with user: UserId) async throws -> RoomId {
+        let window = try window
+        let session = try session
+        let before = session.shownRoom
+        prompts.person = .person(user)
+        await act { window.perform(.newMessage) }
+        try await settle("the direct chat shown") { session.shownRoom != nil && session.shownRoom != before }
+        guard let room = session.shownRoom else {
+            throw CapabilityFailure.notShown("the direct chat")
+        }
+        return room
+    }
+
+    // MARK: Settings
+
+    /// Opens the shown room's details on their Settings tab; the tab.
+    func openSettings() async throws -> RoomSettingsTabController {
+        let window = try window
+        await act { window.openConversationDetails(tab: .settings) }
+        try await settle("the details' Settings tab") { window.details.sheet?.settings is RoomSettingsTabController }
+        guard let tab = window.details.sheet?.settings as? RoomSettingsTabController else {
+            throw CapabilityFailure.noForm("the details' Settings tab")
+        }
+        _ = tab.view
+        return tab
+    }
+
+    /// Edits the Settings tab's `field` (the name or the topic) to `text` in its sheet and saves; returns once the save
+    /// has a result for every change.
+    func edit(_ field: SettingsField, to text: String, in tab: RoomSettingsTabController) async throws {
+        await act {
+            switch field {
+            case .name: tab.editName()
+            case .topic: tab.editTopic()
+            }
+        }
+        guard let sheet = tab.editSheet else {
+            throw CapabilityFailure.noForm("the \(field) sheet")
+        }
+        guard let box = sheet.view.descendants(of: FormTextBox.self).first, let save = sheet.sheet?.buttons.last else {
+            throw CapabilityFailure.noForm("the \(field) sheet's field and Save Changes")
+        }
+        await act {
+            Self.type(text, into: box)
+            Self.press(save)
+        }
+        try await settle("the \(field) saved") {
+            if case .saved = tab.model.state { true } else { false }
+        }
+    }
+
+    // MARK: Membership
+
+    /// Leaves the shown room through Room › Leave, confirming the question; returns once the window no longer shows it.
+    func leaveShownRoom() async throws {
+        let window = try window
+        let session = try session
+        await act { window.perform(.leaveRoom) }
+        try await settle("the left room no longer shown") { session.shownRoom == nil }
+    }
+
+    /// Opens the invite to `room` from the room list; returns once the standing bar offers Accept and Decline.
+    func openInvite(_ room: RoomId) async throws -> RoomStandingBar {
+        let window = try window
+        let session = try session
+        try await settle("the invite in the list") { session.listModel.content.items.contains { $0.id == room } }
+        await act { session.open(room, origin: .keyboard) }
+        try await settle("the invite's standing bar") {
+            if session.shownRoom == room, case .bar(let content) = window.pane.standing { content.buttons == [.accept, .decline] } else { false }
+        }
+        guard let bar = window.pane.standingBar else {
+            throw CapabilityFailure.noForm("the standing bar")
+        }
+        return bar
+    }
+
+    /// Invites `people` to the shown room through its details' Invite People (Add People): typed into the people field,
+    /// then Add; returns the sheet once every person has a result.
+    func invite(_ people: [UserId]) async throws -> InviteSheetController {
+        let window = try window
+        await act { window.openConversationDetails() }
+        try await settle("the details sheet") { window.details.sheet != nil }
+        guard let details = window.details.sheet else {
+            throw CapabilityFailure.noForm("the details sheet")
+        }
+        await act { details.handle(.invitePeople) }
+        try await settle("Add People") { window.shownForm(InviteSheetController.self) != nil }
+        guard let sheet = window.shownForm(InviteSheetController.self), let picker = sheet.picker else {
+            throw CapabilityFailure.noForm("Add People's people field")
+        }
+        await act {
+            picker.field.text = people.map(\.rawValue).joined(separator: ", ")
+            sheet.add()
+        }
+        try await settle("every invite answered") {
+            if case .finished = sheet.model.state { true } else { false }
+        }
+        return sheet
+    }
+
+    // MARK: Directory
+
+    /// Opens File › Join Room, the directory in its own window, once it listed the server's rooms.
+    func openDirectory() async throws -> DirectoryPageController {
+        let window = try window
+        await act { window.perform(.joinRoom) }
+        try await settle("the directory listing") {
+            window.shownForm(DirectoryPageController.self).map { $0.model.state.query != nil && $0.model.state.activity == .idle } == true
+        }
+        guard let page = window.shownForm(DirectoryPageController.self) else {
+            throw CapabilityFailure.noForm("the directory")
+        }
+        return page
+    }
+
+    /// Types `text` into the directory's search field and presses Return; returns once the search answered.
+    func search(_ text: String, in page: DirectoryPageController) async throws {
+        guard let box = page.searchBox else {
+            throw CapabilityFailure.noForm("the directory's search field")
+        }
+        await act {
+            Self.type(text, into: box)
+            box.onReturn?()
+        }
+        try await settle("the directory's search for \(text)") { page.model.state.query?.text == text && page.model.state.activity == .idle }
+    }
+
+    /// Types `address` into the directory's address band and presses Open.
+    func openAddress(_ address: String, in page: DirectoryPageController) async {
+        await act {
+            Self.type(address, into: page.addressBox)
+            Self.press(page.openButton)
+        }
+    }
+
+    /// Presses the button titled `title` on the row of the room named `name` that `page` draws now.
+    func pressRowButton(_ title: String, ofRoomNamed name: String, in page: NSViewController) async throws {
+        await act { page.view.layoutSubtreeIfNeeded() }
+        let rows = page.view.descendants(of: RoomRowView.self).filter { ($0.accessibilityLabel() ?? "").hasPrefix("\(name), ") }
+        guard rows.count == 1, let button = rows[0].descendants(of: NSButton.self).first(where: { $0.title == title }) else {
+            throw CapabilityFailure.noForm("one row of \(name) with \(title) (\(rows.map(\.trailingTitles)))")
+        }
+        await act { Self.press(button) }
+    }
+
+    // MARK: Spaces
+
+    /// Chooses `space`'s tile in the spaces rail, once the rail shows it; the list then shows the space's rooms.
+    func chooseSpace(_ space: RoomId) async throws {
+        let session = try session
+        try await settle("the space's tile in the rail") { session.rail.displayed.contains { $0.id == space } }
+        await act { session.rail.click(space) }
+        try await settle("the space chosen") { session.rail.chosen == space }
+    }
+
+    /// Opens `space`'s Space Details… and its Browse Conversations; returns the space browser once it listed the
+    /// space's rooms.
+    func browse(_ space: RoomId) async throws -> SpaceBrowserPageController {
+        let window = try window
+        await act { window.showSpaceDetails(space) }
+        try await settle("the space's details sheet") { window.details.sheet != nil && window.details.room == space }
+        guard let details = window.details.sheet else {
+            throw CapabilityFailure.noForm("the space's details sheet")
+        }
+        await act { details.handle(.browseConversations) }
+        try await settle("the space browser's rooms") {
+            window.shownForm(SpaceBrowserPageController.self).map { !$0.model.state.children.isEmpty && $0.model.state.activity == .idle } == true
+        }
+        guard let page = window.shownForm(SpaceBrowserPageController.self) else {
+            throw CapabilityFailure.noForm("the space browser")
+        }
+        return page
+    }
+
+    // MARK: Reading
+
+    /// The title the room list draws for `room`; nil while the list does not list it.
+    func listTitle(of room: RoomId) throws -> String? {
+        try session.listModel.content.items.first { $0.id == room }.map { RoomListText.title($0.title, locale: Locale(identifier: "en_US_POSIX")) }
+    }
+
+    // MARK: Input
+
+    /// Types `text` into `box` as the keyboard does: its field holds it, and its edit is reported.
+    static func type(_ text: String, into box: FormTextBox) {
+        box.text = text
+        box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.field))
+    }
+
+    /// Presses `button` as a click does (`performClick`: its action sent to its target with the button as the sender). A
+    /// hidden or disabled button cannot be pressed.
+    static func press(_ button: NSButton) {
+        guard !button.isHidden, button.isEnabled else {
+            Issue.record("the button \(button.title) cannot be pressed")
+            return
+        }
+        button.performClick(nil)
+    }
+}
+
+/// What a test types into New Group or Room (Create Space).
+struct NewRoomTyping {
+    /// Step 1's name.
+    var name: String
+    /// Step 1's topic.
+    var topic = ""
+    /// Step 2's address, which chooses Anyone; nil keeps Only Invited People.
+    var address: String?
+    /// Step 3's people.
+    var people: [UserId] = []
+    /// Whether Create Space opened the sheet.
+    var isSpace = false
+}
+
+/// A text field of a room's settings that has a sheet of its own.
+enum SettingsField: CustomStringConvertible {
+    /// Name and Photo.
+    case name
+    /// Edit Topic.
+    case topic
+
+    /// The sheet's subject.
+    var description: String {
+        switch self {
+        case .name: "name"
+        case .topic: "topic"
+        }
+    }
+}
+
+extension MainWindowController {
+    /// The form the window shows in its own window, when it is a `Form`.
+    func shownForm<Form: NSViewController>(_ form: Form.Type) -> Form? {
+        self.form?.window.contentViewController as? Form
+    }
+}
+
+extension NSView {
+    /// Every view of type `View` under this one, depth first in subview order.
+    func descendants<View: NSView>(of type: View.Type) -> [View] {
+        subviews.flatMap { child in [child as? View].compactMap(\.self) + child.descendants(of: type) }
+    }
+}
+
+extension CapabilityFailure {
+    /// The form or control a step needs is missing.
+    static func noForm(_ what: String) -> CapabilityFailure {
+        .rested("finding \(what)", report: "the window does not show it")
+    }
+
+    /// The window does not show what a step should have shown.
+    static func notShown(_ what: String) -> CapabilityFailure {
+        .rested("showing \(what)", report: "the window does not show it")
+    }
+}
