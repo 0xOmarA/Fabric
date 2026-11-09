@@ -80,7 +80,8 @@ struct CallStatesCompositionTests {
     /// call, a call ringing for the user, a call ringing in the other conversation, a live call; offline, the live call,
     /// no call, and a ring. Join answers nothing offline, so it is disabled in the header; the in-call state sends
     /// nothing and stays enabled; the placing items, the header menu's, the Conversation menu's and the profile panel's,
-    /// are disabled while any call rings or runs and offline; the toolbar holds its band alone throughout. Then, online,
+    /// are disabled while any call rings or runs and offline, and the header's call chevron, the Join pill's included, is
+    /// enabled exactly when the menu it opens has an enabled item; the toolbar holds its band alone throughout. Then, online,
     /// a third member joins during a live call: the in-call button stays and the placing items stay hidden; once the
     /// call ends the button is not drawn, in the header or the panel.
     @Test func callStatesMatchTheTable() async throws {
@@ -100,16 +101,22 @@ struct CallStatesCompositionTests {
                 try CallShellCompositionTests.aliceInvite(call: call), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         }
 
+        var chevrons: [(row: String, enabled: Bool, placing: [Bool])] = []
+        let chevron = { (row: String, reading: Reading) in chevrons.append((row, window.header.callChevron.isEnabled, reading.placing)) }
+
         // Act
         let none = Self.reading(window)
+        chevron("none", none)
         try await ring("ringing", shown)
         await open.scene.settle { window.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled)) && calls.coordinator.inCallItem?.label == .join }
         let ringing = Self.reading(window)
+        chevron("ringing", ringing)
         await calls.registry.hangUp(in: shown)
         await open.scene.settle { window.header.content?.call == .menu(.enabled) && calls.coordinator.inCallItem == nil }
         try await ring("elsewhere", other)
         await open.scene.settle { window.header.content?.call == .menu(.disabled) && calls.coordinator.inCallItem != nil }
         let elsewhere = Self.reading(window)
+        chevron("elsewhere", elsewhere)
         await calls.registry.hangUp(in: other)
         await open.scene.settle { window.header.content?.call == .menu(.enabled) && calls.coordinator.inCallItem == nil }
         try await ring("live", shown)
@@ -122,9 +129,11 @@ struct CallStatesCompositionTests {
         await calls.registry.hangUp(in: shown)
         await open.scene.settle { window.header.content?.call == .menu(.disabled) && calls.coordinator.inCallItem == nil }
         let noneOffline = Self.reading(window)
+        chevron("none offline", noneOffline)
         try await ring("offline", shown)
         await open.scene.settle { calls.coordinator.inCallItem?.label == .join }
         let ringingOffline = Self.reading(window)
+        chevron("ringing offline", ringingOffline)
         await calls.registry.hangUp(in: shown)
         events.goOnline()
         await open.scene.settle { !open.session.health.isOffline && window.header.content?.call == .menu(.enabled) && calls.coordinator.inCallItem == nil }
@@ -172,6 +181,9 @@ struct CallStatesCompositionTests {
         #expect(crowded.header == .join(JoinItem(purpose: .showCall, enablement: .enabled)) && crowded.profile == crowded.header, "\(crowded)")
         #expect(crowded.toolbar == [MainToolbar.bandItem], "\(crowded)")
         #expect(crowded.placing == [false, false, false] && crowded.profilePlacing == [], "\(crowded)")
+        for row in chevrons {
+            #expect(row.enabled == row.placing.contains(true), "the header's call chevron in \(row.row) is enabled \(row.enabled), its menu \(row.placing)")
+        }
         #expect(crowdedEnded == Reading(header: .hidden, toolbar: [MainToolbar.bandItem], placing: [false, false, false], profile: .hidden, profilePlacing: []))
     }
 

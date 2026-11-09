@@ -257,6 +257,36 @@ struct ConversationHeaderViewTests {
         #expect(pressed == 1)
     }
 
+    /// The Join pill's chevron is drawn but disabled while the call rings, with Join enabled and with Join disabled
+    /// offline: the call menu it would open holds only the placing items, all disabled while a call rings (3.25.1), so a
+    /// click on it asks for no menu.
+    @Test func joinPillChevronOffersNothingWhileTheCallRings() {
+        // Arrange
+        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let headers = [ItemEnablement.enabled, .disabled].map { enablement in
+            Self.header(
+                showing: ConversationHeaderContent(
+                    name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting,
+                    tabs: .all, conversation: "!ava", call: .join(JoinItem(purpose: .answer, enablement: enablement)), callPeer: "Ava Chen"))
+        }
+        var asked = 0
+        for header in headers {
+            header.callMenu = {
+                asked += 1
+                return nil
+            }
+        }
+
+        // Act
+        headers.forEach { $0.callChevron.performClick(nil) }
+
+        // Assert
+        #expect(headers.map(\.callChevron.isHidden) == [false, false])
+        #expect(headers.map(\.callChevron.isEnabled) == [false, false])
+        #expect(headers.map(\.callButton.isEnabled) == [true, false])
+        #expect(asked == 0)
+    }
+
     /// A joined conversation's kind, name and chevron are one button that opens the details, and its facepile opens the
     /// members; a preview's title is plain text with no chevron and no Find.
     @Test func titleAndFacepileOpenTheirSurfaces() {

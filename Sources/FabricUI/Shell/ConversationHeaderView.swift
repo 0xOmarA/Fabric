@@ -585,7 +585,10 @@ package final class ConversationHeaderView: NSView {
                 callButton.setAccessibilityLabel(L10n.headerShowCall())
             }
             callButton.isEnabled = join.enablement == .enabled
-            callChevron.isEnabled = true
+            // The Join pill draws Slack's chevron (`huddles/039`), but it opens nothing: the call menu holds only the
+            // placing items, each disabled while a call rings (3.25.1's table), and answering is the pill's one action.
+            // So the chevron is disabled while the call rings, online and offline, and draws as a disabled control.
+            callChevron.isEnabled = join.purpose == .showCall
         }
         callAvatar.isHidden = !Self.isJoinPill(content.call)
     }
