@@ -96,8 +96,8 @@ struct CorpusSceneRenders {
     static let atScale = 10
 
     /// Row 20's list and rail at scale (set H) in a clone of the large account's template, light and dark: the list
-    /// pane shows rows of the account's 3,000 rooms ("Room 0001" onwards) and the rail shows tiles of its 200 spaces,
-    /// each tile with ink in its frame.
+    /// pane shows rows of the account's 3,000 rooms ("Room 0001" onwards) and the rail shows tiles of its 200 spaces
+    /// inside the window, each tile with ink in its frame.
     @Test
     func rowTwentyRendersTheListAndRailAtScale() async throws {
         // Arrange
@@ -120,8 +120,13 @@ struct CorpusSceneRenders {
         for output in run.value {
             let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
             #expect(rooms.count >= Self.atScale, "\(output.sidecar.render): \(RenderedTranscript.listRows(in: output.sidecar))")
-            let tiles = output.sidecar.views.filter { $0.visibility == .shown && ($0.identifier ?? "").contains(GeometryPart.railSpace.rawValue) }
-            #expect(tiles.count >= Self.atScale, "\(output.sidecar.render): \(tiles.count) space tiles")
+            /* The rail lays out all 200 tiles; the render draws those inside the window. */
+            let height = Double(output.criticPixels.height / output.criticPixels.scale)
+            let tiles = output.sidecar.views.filter { view in
+                view.visibility == .shown && (view.identifier ?? "").contains(GeometryPart.railSpace.rawValue) && view.frame.y >= 0
+                    && view.frame.maxY <= height
+            }
+            #expect(tiles.count >= Self.atScale, "\(output.sidecar.render): \(tiles.count) space tiles in the window")
             for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.criticPixels) <= 2 {
                 Issue.record("\(output.sidecar.render): the space tile at \(tile.frame) is blank")
             }
