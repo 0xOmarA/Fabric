@@ -18,15 +18,16 @@ import Testing
 /// states show (`Tests/FabricDesignTests/Fixtures/Locales`), loaded by the production `L10nResolver.main` from the
 /// child's `Bundle.main` as the shipped app loads `Contents/Resources/<language>.lproj`.
 ///
-/// Every render is checked for what a long string breaks (`TextFitAudit`): no text wider than its view (cut or
-/// truncated), none taller than its view, none overlapping another. The renders and their sidecars go to the critic
-/// with the rubric of 5.6.
+/// Every render is checked for what a long string or the other direction breaks (`TextFitAudit`): no text wider than its
+/// view (cut or truncated), none taller than its view, none overlapping another, and no system row's sentence whose
+/// words ran together. The renders and their sidecars go to the critic with the rubric of 5.6.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LocaleRenders {
-    /// Each locale's child renders the four states and finds no text that does not fit; the tables took (the window
-    /// shows the locale's words), the process ran in the locale's layout direction, and each render's sidecar names its
-    /// set and state.
+    /// Each locale's child renders the four states and finds no text that does not fit and no system row's sentence
+    /// whose words ran together (in Arabic, a space measured alone counted nothing, so "Ben Ortiz" drew as "BenOrtiz");
+    /// the tables took (the window shows the locale's words), the process ran in the locale's layout direction, and each
+    /// render's sidecar names its set and state.
     @Test(arguments: RenderLocale.allCases)
     func localeRendersFitEveryText(_ locale: RenderLocale) async throws {
         // Arrange
@@ -81,7 +82,8 @@ struct LocaleRendersChild {
         let report = LocaleRenderReport(
             direction: direction == .rightToLeft ? "rightToLeft" : "leftToRight", translated: home != Self.homeKey.base,
             words: L10n.railHome(), renders: renders.map(\.state.name),
-            findings: found.filter { words.concerns($0.1) }.map { "\($0.0): \($0.1)" },
+            findings: found.filter { words.concerns($0.1) }.map { "\($0.0): \($0.1)" }
+                + renders.flatMap { render in render.runTogether.map { "\(render.state.name): words run together in \($0.debugDescription)" } },
             others: found.filter { !words.concerns($0.1) }.map { "\($0.0): \($0.1)" })
         try report.write(locale, in: folder.url)
 
@@ -139,7 +141,7 @@ struct LocaleRendersChild {
         let window = try #require(controller.window)
         let key = try LocaleState.signIn.key(locale)
         let output = try WindowRenderer.render(window, RenderRequest(key: key, set: .g), into: folder)
-        let render = LocaleRender(state: .signIn, output: output, findings: TextFitAudit.findings(in: window))
+        let render = LocaleRender(state: .signIn, output: output, findings: TextFitAudit.findings(in: window), runTogether: [])
         window.close()
         return render
     }
@@ -149,7 +151,18 @@ struct LocaleRendersChild {
         _ state: LocaleState, _ locale: RenderLocale, in scene: DesignScene, window: NSWindow, into folder: RenderRunFolder
     ) async throws -> LocaleRender {
         let output = try await scene.render(RenderRequest(key: try state.key(locale), set: .g), of: window, into: folder)
-        return LocaleRender(state: state, output: output, findings: TextFitAudit.findings(in: window))
+        return LocaleRender(state: state, output: output, findings: TextFitAudit.findings(in: window), runTogether: runTogether(in: window))
+    }
+
+    /// The system rows' sentences of `window` that name a person of the cast without the spaces of their name: a
+    /// sentence keeps the words its template and its names hold, in either direction.
+    static func runTogether(in window: NSWindow) -> [String] {
+        TextFitAudit.rowSentences(in: window).filter { sentence in
+            CorpusPerson.allCases.contains { person in
+                let name = person.displayName
+                return name.contains(" ") && !sentence.contains(name) && sentence.contains(name.replacingOccurrences(of: " ", with: ""))
+            }
+        }
     }
 }
 
@@ -194,6 +207,8 @@ struct LocaleRender {
     let output: RenderOutput
     /// The texts that do not fit.
     let findings: [TextFitFinding]
+    /// The system rows' sentences whose words ran together.
+    let runTogether: [String]
 }
 
 /// What a locale child reports to its parent, as `<locale>-report.json` in the run folder.

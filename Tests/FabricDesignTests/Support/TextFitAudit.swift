@@ -42,6 +42,16 @@ enum TextFitAudit {
         return findings
     }
 
+    /// The sentences the window's rows draw (each shown `RowTextView` line of a system row, `summary`), in view order.
+    static func rowSentences(in window: NSWindow) -> [String] {
+        guard let root = FrameView.of(window) else {
+            return []
+        }
+        var texts: [ShownText] = []
+        collect(root, into: &texts)
+        return texts.filter(\.sentence).map(\.text)
+    }
+
     /// Collects the texts `view` and its subviews show.
     private static func collect(_ view: NSView, into texts: inout [ShownText]) {
         guard !view.isHidden, view.alphaValue > 0.01 else {
@@ -96,7 +106,8 @@ enum TextFitAudit {
                 let width = NSAttributedString(string: line.text, attributes: [.font: line.style.font]).size().width
                 return ShownText(
                     view: row, viewName: name, text: line.text, available: line.frame.size, needed: NSSize(width: width, height: line.frame.height),
-                    window: window, alignment: .natural, origin: line.frame.origin, formatted: [.separator, .gutterTime].contains(line.style))
+                    window: window, alignment: .natural, origin: line.frame.origin, formatted: [.separator, .gutterTime].contains(line.style),
+                    sentence: line.style == .summary)
             }
         }
         return []
@@ -156,13 +167,16 @@ private struct ShownText {
     let inked: NSRect
     /// Whether the locale's formatter wrote it: a date divider's label or a time in the transcript's gutter.
     let formatted: Bool
+    /// Whether it is a system row's sentence.
+    let sentence: Bool
 
     /// A text of `view` at `origin` in the view (its bounds' origin when nil).
     init(
         view: NSView, viewName: String, text: String, available: NSSize, needed: NSSize, window: NSWindow, alignment: NSTextAlignment,
-        origin: NSPoint? = nil, formatted: Bool = false
+        origin: NSPoint? = nil, formatted: Bool = false, sentence: Bool = false
     ) {
         self.formatted = formatted
+        self.sentence = sentence
         self.view = view
         self.viewName = viewName
         self.text = text
