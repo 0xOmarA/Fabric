@@ -112,6 +112,11 @@ package final class MainWindowController: NSWindowController {
     private var menuObservations: [NotificationObservation] = []
     /// The menus open now that name an account, each with its registrations.
     var openMenus: [OpenMenu] = []
+    /// The window a menu that begins tracking opened in: the window of the event that opened it (a click, a key), else
+    /// the key window. Tests stand in for the event, which an offscreen window never gets.
+    package var menuWindow: @MainActor (NSMenu) -> NSWindow? = { _ in
+        NSApplication.shared.currentEvent?.window ?? NSApplication.shared.keyWindow
+    }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
