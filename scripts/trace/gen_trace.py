@@ -67,6 +67,16 @@ Sixth pass (after the fifth review):
   ES 1.10's way, CR-W13-99) owes it as "until a count test lands" does; the Gap names the test and the package.
 - Section 12 lists the capability tests (FabricCapabilityTests) of each capability, by the row their suite's doc
   comment names; only a capability without one carries the W15.2 gap.
+
+Seventh pass (after the sixth review):
+- A row id in a test cell gives that row's tests only when it stands on its own (standing_ids); one that says where a
+  named test or scenario lives, or gives context (a possessive before a named test or a narrower noun, an id beside or
+  right before a named test, "C52 wake test", an id after a named scenario or test in its clause) is a mention, as the
+  prose's are. Law cells are read the same way.
+- BB 9.1's budget table (BB-BUD<n>), the single source of every budget, and DC 10.6's queries (DC-Q<n>) are traced: a
+  budget that names another row of its table ("the Main thread row's count") takes that row's tests, the timeline window
+  ("DC, ES tests (counts)") DC 18.3's row by hand (POINTED_ROWS), and a test an owed query's reason names (the plan
+  check it is not among) is not its test.
 """
 import json, os, re, sys, collections
 
@@ -627,17 +637,28 @@ def direct_tests(rid):
         return direct_cache[rid]
     found = Found()
     missing = []
-    for text in row_texts.get(rid, []) + [own_text(rid)]:
+    for text in row_texts.get(rid, []) + [without_owed_reason(rid, own_text(rid))]:
         named = named_tests(text, rid=rid)
         found.add(named.tests, 'named')
         missing += named.missing
         found.unrecorded += [x for x in named.unrecorded if x not in found.unrecorded]
     for text in own_test_texts(rid):
-        missing += named_tests(text, test_cell=True, rid=rid).missing
+        missing += named_tests(without_owed_reason(rid, text), test_cell=True, rid=rid).missing
     found.add(cited.get(rid, []), 'cited')
     found.missing = sorted(set(missing) - {t['name'] for t in found.tests})
     direct_cache[rid] = found
     return found
+
+
+def without_owed_reason(rid, text):
+    """`text` without the words of the row's test cell that say why its design still owes the count test ("*Report
+    only* until a count test lands (CR-W13-123): ... are not among the large tables the plan check refuses to scan
+    (`StatementPlanTests/hotStatementsNeverScanLargeTables`)", DC 10.6's filtered list): a test they name is the check
+    that does not cover the row, never its test."""
+    cell = test_cells(rid)
+    m = OWED.search(cell)
+    reason = cell[m.end():] if m else ''
+    return text.replace(reason, '') if reason.strip() and names_a_thing(reason) else text
 
 
 def variant_ids(text):
@@ -646,19 +667,171 @@ def variant_ids(text):
     return set(m.group(1) for m in re.finditer(ID_RE.pattern + r'\s+variants?\b', expand_ranges(text)))
 
 
+def named_thing(span):
+    """Whether a backticked span names a test, a suite or a report scenario (`name`, `Suite/name`, `SuiteTests`,
+    `app.mediaScroll`, `app.*`), not a type, a setting or a profile (`skewed-age`, `Contents/MacOS/Fabric`)."""
+    return bool(NAME_RE.fullmatch(span) or SUITE_RE.fullmatch(span) or SCENARIO_RE.fullmatch(span)
+                or re.fullmatch(r'`[a-z][A-Za-z0-9]*\.\*`', span))
+
+
+def names_a_thing(text):
+    return any(named_thing(m.group(0)) for m in re.finditer(r'`[^`]*`', text))
+
+
+def bracket_depths(text):
+    """The round and square bracket depth at each position of `text` (a bracket counts at its own depth's inside, so
+    `(` sits at the outer depth and `)` at the inner), backticked spans opaque."""
+    depths, depth, ticks = [], 0, False
+    for ch in text:
+        if ch == '`':
+            ticks = not ticks
+        if not ticks and ch in '([':
+            depths.append(depth)
+            depth += 1
+            continue
+        if not ticks and ch in ')]':
+            depth = max(0, depth - 1)
+        depths.append(depth)
+    return depths
+
+
+def clause_before(text, depths, at):
+    """The text of the clause `at` ends, at `at`'s bracket depth, nested brackets' contents left out, and where the
+    clause's bracket opens (or -1 at the top level): a clause starts after a `;`, a `:`, a `,` that is not a digit
+    group (2,000) or a sentence's end at that depth."""
+    level, out, k = depths[at] if at < len(depths) else 0, [], at - 1
+    ticks = False
+    while k >= 0:
+        ch = text[k]
+        if ch == '`' or ticks:
+            ticks = ticks != (ch == '`')
+            if depths[k] == level:
+                out.append(ch)
+            k -= 1
+            continue
+        if depths[k] < level:
+            return ''.join(reversed(out)), k
+        if depths[k] == level:
+            if ch in ';:' or (ch == ',' and not (text[k - 1:k].isdigit() and text[k + 1:k + 2].isdigit())) \
+                    or (ch == '.' and text[k + 1:k + 2].isspace()):
+                return ''.join(reversed(out)), -1
+            out.append(ch)
+        k -= 1
+    return ''.join(reversed(out)), -1
+
+
+def enclosing_bracket(text, depths, at):
+    """The content of the innermost bracket around position `at`, or None at the top level."""
+    if not depths or depths[at] == 0:
+        return None
+    level = depths[at]
+    start = at
+    while start > 0 and not (depths[start - 1] == level - 1 and text[start - 1] in '(['):
+        start -= 1
+    end = at
+    while end < len(text) and depths[end] >= level:
+        end += 1
+    return text[start:end]
+
+
+def coordinated(clause):
+    """Whether a clause that names a test ends in "and" or "or" after its last named thing (and that thing's bracket):
+    the id after it is another item of the list (`LaunchPathTests/...` and ES-B1's other counts), not a word about
+    that test."""
+    last = [m for m in re.finditer(r'`[^`]*`', clause) if named_thing(m.group(0))][-1]
+    return re.fullmatch(r'\s*(?:\(\)|\[\])?\s*(?:and|or)\s+', clause[last.end():]) is not None
+
+
+def standing_ids(text):
+    """The row ids a test cell names as the row's test reference: an id that stands on its own, alone or in a list of
+    ids ("BB-A4, BB-A5"), in a bracket of its own after prose ("no such thread (BB-A28)"), as "<id> tests" or as
+    "<id>'s count" or "<id>'s other counts" (the gating count of a budget is its tests). An id that only says where a named test or scenario
+    lives, or gives context, is a mention as the prose's are (row_tests): a possessive before a named test or a
+    narrower noun (PN-S3's `handover...`, BB-A23's held commit, ES-B14's count (`InlineImageTests/...`)); an id beside
+    a named test in the same bracket ((BB-A6, `handoversKeepAtMostOneSyncInFlight`)) or right before one (PN-S28c
+    `idleHoursLeaveNoResidue`, PN-P7 (`AgentBundleGuiTests/...`)); an id with a narrower noun ("C52 wake test",
+    "thumbnail and key-query tests of C51"); and an id after a named scenario or test in its clause, or in a bracket
+    right after one (`app.mediaScroll` ... is its report (ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of
+    ES-B1, ...; `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28)). A list of ids joined by commas or
+    "and" is read as one: what comes before its first id or after its last id judges them all, but a named test
+    right after the list is only its last id's."""
+    text = expand_ranges(text)
+    depths = bracket_depths(text)
+    runs = []
+    for m in ID_RE.finditer(text):
+        if runs and re.fullmatch(r'\s*(?:,\s*(?:and\s+)?|and\s+)', text[runs[-1][-1].end():m.start()]):
+            runs[-1].append(m)
+        else:
+            runs.append([m])
+    standing = set()
+    for run in runs:
+        first, last = run[0], run[-1]
+        after = text[last.end():]
+        if re.match(r"['’]s\b", after):
+            rest = after[2:]
+            count = re.match(r'\s+(?:other\s+)?counts?\b', rest)
+            span = bracket_after(rest, count.end()) if count else None
+            if not count or (span and names_a_thing(rest[span[0]:span[1] + 1])):
+                continue
+            ids = run
+        else:
+            if re.match(r'\s+(?!tests?\b)(?:[a-z][\w-]*\s+){1,3}tests?\b', after):
+                continue
+            ids = run
+            span = bracket_after(after, 0)
+            if re.match(r'\s*`', after) and names_a_thing(after[:after.find('`', after.find('`') + 1) + 1]):
+                ids = run[:-1]
+            elif span and names_a_thing(after[span[0]:span[1] + 1]):
+                ids = run[:-1]
+        if re.search(r'\b(?!(?:the|all|every|its)\b)[a-z][\w-]*\s+tests?\s+of\s+$', text[:first.start()]):
+            continue
+        inside = enclosing_bracket(text, depths, first.start())
+        if inside is not None and names_a_thing(inside):
+            continue
+        at, follows = first.start(), False
+        while True:
+            clause, opened = clause_before(text, depths, at)
+            if names_a_thing(clause) and not coordinated(clause):
+                follows = True
+                break
+            if opened < 0:
+                break
+            at = opened
+        if not follows:
+            standing |= set(m.group(1) for m in ids)
+    return standing
+
+
+def rows_in_words(rid, text):
+    """The rows of the row's own table a test cell names by their first cell and their count ("the Main thread
+    row's count", BB 9.1's first sign-in): that row's gating count is the row's test, as "<id>'s count" is."""
+    req = REQ_BY_ID.get(rid) or {}
+    found = set()
+    for m in re.finditer(r"\bthe ([A-Z][^;:,.()`]*?) row's counts?\b", text):
+        same = [r['id'] for r in REQS if r.get('path') == req.get('path') and kind_of(r['id']) == kind_of(rid)
+                and (r.get('cells') or [''])[0].lower() == m.group(1).lower()]
+        if len(same) != 1:
+            raise SystemExit('gen_trace.py: %s names "the %s row", which %s rows of its table open with'
+                             % (rid, m.group(1), len(same) or 'no'))
+        found.add(same[0])
+    return found
+
+
 def cell_rows(rid):
-    """The rows a row's test cells name; for a test cell that reads "as above" (PN 2.3's MP1 to MP9, MP11), also the
-    rows of the row's mechanism cell."""
-    ids = set(referenced_ids(' '.join(own_test_texts(rid))))
+    """The rows a row's test cells name as its test references (standing_ids); for a test cell that reads "as above"
+    (PN 2.3's MP1 to MP9, MP11), also the rows of the row's mechanism cell."""
+    ids = set()
+    for text in own_test_texts(rid):
+        ids |= standing_ids(text) | rows_in_words(rid, text)
     if test_cells(rid).strip() == 'as above':
         ids |= set(referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]))
     return ids
 
 
 def row_tests(rid):
-    """A row's tests: its own (direct_tests), then every own test of each row its test cells name (cell_rows), whatever
-    its own count, found as that row found it; and, only when it has fewer than two tests of its own, every own test of
-    each row its prose alone mentions, as a suggestion (`ref`, a W15.3 gap). A row's own tests are those the documents
+    """A row's tests: its own (direct_tests), then every own test of each row its test cells name on its own (cell_rows,
+    standing_ids), whatever its own count, found as that row found it; and, only when it has fewer than two tests of its
+    own, every own test of each row its prose or its test cells only mention, as a suggestion (`ref`, a W15.3 gap). A row's own tests are those the documents
     name in its rows and those whose doc comment cites it, never those of the rows it names in turn. A row written as
     "<id> variant" gives none of its tests: the variant is a test of its own, which the Gap names."""
     direct = direct_tests(rid)
@@ -670,7 +843,8 @@ def row_tests(rid):
     variants = variant_ids(' '.join(texts))
     found.variants = sorted(variants - {rid})
     suggest = len(found.tests) < 2
-    for ref_id in referenced_ids(' '.join(texts)):
+    mentioned = referenced_ids(' '.join(texts))
+    for ref_id in list(dict.fromkeys(mentioned + sorted(in_test_cell - set(mentioned)))):
         if ref_id == rid or ref_id in variants:
             continue
         if ref_id in in_test_cell:
@@ -830,6 +1004,28 @@ HAND_TESTS = {
                'PN 1.15 names no test for the row; these were found by the setting\'s name (MallocSpaceEfficient), and '
                'each failed under a mutant of what it guards (section 15); PN 1.15 should name them'),
 }
+
+# Budgets whose test cell points at a subsystem's tests without naming a row (BB 9.1's timeline window: "DC, ES tests
+# (counts)"), by their id's kind and first cell: the row of that subsystem's table, by its first cell, whose tests this
+# trace takes by hand (POINTED_GAP), and why.
+POINTED_ROWS = {
+    ('BB-BUD', 'Timeline window'): ('DC-M', 'Timeline: unbounded memory', 'DC 18.3\'s mode whose windows of at most 400 rows cite backbone 9.1'),
+}
+
+
+def pointed_row(rid):
+    """The (prefix, first cell, why) of the subsystem row whose tests a row takes by hand, or None."""
+    return POINTED_ROWS.get((kind_of(rid), ((REQ_BY_ID.get(rid) or {}).get('cells') or [''])[0]))
+
+
+def row_by_first_cell(prefix, first):
+    """The one requirement whose id starts with `prefix` and whose first cell is `first`; the generator stops when
+    there is none or several, so a renamed row never drops the tests silently."""
+    ids = [r['id'] for r in REQS if r['id'].startswith(prefix) and (r.get('cells') or [''])[0] == first]
+    if len(ids) != 1:
+        raise SystemExit('gen_trace.py: %d rows %s... open with "%s"' % (len(ids), prefix, first))
+    return ids[0]
+
 
 DESIGN_RULE_MAP = {
     'BB-B1': ['LAW-4', 'LAW-6'],
@@ -1015,7 +1211,10 @@ def summary(rid):
     if rid.startswith(('DC-PROP-', 'DC-STATIC-')):
         return clean('%s (named by DC %s)' % (r['text'], '20.4' if rid.startswith('DC-PROP-') else '20.5'))
     if cells:
-        if rid.startswith(('LAW-', 'BB-B', 'EI-E')) or re.match(r'^BB-L\d', rid) or (SUBSYSTEM.match(rid) and not re.match(r'^ES-[BS]\d', rid)):
+        if rid.startswith('DC-Q'):
+            # DC 10.6: the query, then its reported target (its second cell is the statement's shape).
+            text = cells[0] + ': ' + (cells[2] if len(cells) > 2 else '')
+        elif rid.startswith(('LAW-', 'BB-B', 'EI-E')) or re.match(r'^BB-L\d', rid) or (SUBSYSTEM.match(rid) and not re.match(r'^ES-[BS]\d', rid)):
             text = cells[0] + ': ' + (cells[1] if len(cells) > 1 else '')
         elif rid.startswith('BB-G'):
             text = cells[1] if len(cells) > 1 else ''
@@ -1049,6 +1248,8 @@ GRAPH_HAND_GAP = ('BB 1.2 does not name %s for the rule; this trace took its tes
                   'are what BB-A20 edits; confirm each fails when it breaks')
 VARIANT_GAP = 'the design\'s test is a %s variant that no test declares; that row\'s own tests are not this mode\'s'
 REF_GAP = 'tests of a row its text mentions; confirm each fails when it breaks'
+POINTED_GAP = ('the design names only "%s" for the row; this trace took the tests of %s (%s) by hand; confirm each fails '
+               'when it breaks')
 SEARCH_GAP = 'tests found by name or symbol search; confirm each fails when it breaks'
 
 
@@ -1084,12 +1285,18 @@ OWED_WORDS = {
     'EI-B5': 'report only for the preparation\'s transactions until a count test pins them',
     'PN-BUD11': 'an empty /sync response\'s statement steps, bounded by owned accounts and pending candidates, are not yet gated (no package owns them after CR-W13-129)',
     'PN-BUD3': 'that a call invite whose key arrives inside the grace rings at the exact instant of the manual clock',
+    'BB-BUD10': 'that a call invite whose key arrives inside the grace rings at the exact instant of the manual clock',
+    'BB-BUD12': 'a /sync response that changes nothing: its statement work at two volumes is not yet gated (no package owns it after CR-W13-129)',
+    'DC-Q2': 'the filtered list\'s steps, which follow how many rooms the predicates skip (room_list_entry and space_closure are not among the plan check\'s large tables); no report scenario measures it yet',
+    'DC-Q3': 'the Tags filter\'s steps at two store sizes (room_user_tag is not among the plan check\'s large tables); no report scenario measures it yet',
+    'DC-Q5': 'no gating test bounds a keystroke\'s rows yet (the word and trigram tables are not among the plan check\'s large tables), as DC 17\'s switcher row',
     'EI-M32': 'the agent\'s resource census over simulated hours and handovers (PN-S28, PN-S28c)',
 }
 
 
-# A budget row: DC 17, EI 1.33, ES 1.10 and AA 14 give their own `<DOC>-B<n>`, PN 1.15's rows are `PN-BUD<n>`.
-BUDGET = re.compile(r'^(?:(?:DC|EI|ES|AA)-B|PN-BUD)\d+$')
+# A budget row: DC 17, EI 1.33, ES 1.10 and AA 14 give their own `<DOC>-B<n>`, PN 1.15's rows are `PN-BUD<n>`, BB 9.1's
+# (the single source of every budget) `BB-BUD<n>` and DC 10.6's queries, each with its target and gating count, `DC-Q<n>`.
+BUDGET = re.compile(r'^(?:(?:DC|EI|ES|AA)-B|PN-BUD|BB-BUD|DC-Q)\d+$')
 
 
 def owed_count(rid):
@@ -1110,10 +1317,18 @@ def owed_count(rid):
 
 
 def report_only(rid):
-    """A budget whose design says no count bounds it (its gating cell starts *Report only*, or ES-B19's "none (the
-    owner's sliding-sync evidence, never gated)") and owes none."""
+    """A budget whose design says no count bounds it (its gating cell starts *Report only*, ES-B19's "none (the
+    owner's sliding-sync evidence, never gated)", or BB 9.1's "none: a storage figure, not work") and owes none."""
     text = test_cells(rid)
-    return (text.startswith('*Report only*') or bool(re.match(r'^none \([^)]*never gated\)', text))) and not owed_count(rid)
+    return (text.startswith('*Report only*') or bool(re.match(r'^none(?: \([^)]*never gated\)|:)', text))) and not owed_count(rid)
+
+
+def report_only_reason(rid):
+    """The n/a reason of a report-only budget: the release report measures it, unless its gating cell says no report
+    scenario does yet (DC 10.6's badges)."""
+    if re.search(r'no report scenario measures it yet', test_cells(rid)):
+        return 'report only by the design (no count bounds it); no report scenario measures it yet'
+    return 'report only by the design (no count bounds it); the release report measures it'
 
 
 def report_gated(found):
@@ -1153,7 +1368,7 @@ def make_row(rid):
             na = val
         elif kind == 'rows':
             for x in val:
-                found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L', 'BB-B', 'BB-G')) else row_tests(x))
+                found.merge(build(x)[0] if re.match(r'^(?:LAW-|BB-L|BB-B\d|BB-G)', x) else row_tests(x))
             if not found.tests:
                 extras.append('no test found for the rows it rests on')
             else:
@@ -1171,8 +1386,13 @@ def make_row(rid):
         named = named_tests(text, rid=rid)
         found.add(named.tests, 'named')
         found.missing, found.unrecorded = named.missing, named.unrecorded
+        # A row the cell names on its own gives every test it has; one it only mentions (standing_ids), a suggestion.
+        standing, suggest = standing_ids(text), len(found.tests) < 2
         for x in referenced_ids(text):
-            found.merge(row_tests(x))
+            if x in standing:
+                found.merge(row_tests(x))
+            elif suggest:
+                found.merge(direct_tests(x), 'ref')
         if not found.tests:
             extras.append('the matrix names "%s" but no test' % clean(re.sub(r'`', '', text), 120))
     elif re.match(r'^BB-L\d+$', rid) or re.match(r'^AA-L\d+$', rid):
@@ -1202,7 +1422,7 @@ def make_row(rid):
                 extras.append('no test found')
         elif found.flags() <= {'rule'} and re.search(r'\btests?\b', re.sub(r'`[^`]*`', '', text)):
             extras.append('only the lint rule is traced; the design also names "%s"' % clean(re.sub(r'`', '', text), 90))
-    elif rid.startswith('BB-B'):
+    elif re.match(r'^BB-B\d', rid):
         # BB 0.1 has no test column and no document maps a design rule to tests.
         for x in DESIGN_RULE_MAP[rid]:
             found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L')) else row_tests(x))
@@ -1250,6 +1470,11 @@ def make_row(rid):
             extras.append(why)
         else:
             found = row_tests(rid)
+        if pointed_row(rid):
+            prefix, first, why = pointed_row(rid)
+            target = row_by_first_cell(prefix, first)
+            found.merge(direct_tests(target))
+            extras.append(POINTED_GAP % (clean(re.sub(r'`', '', test_cells(rid)), 60), target, why))
         extras += [VARIANT_GAP % x for x in found.variants]
         if not found.tests and rid.startswith(('PN-D', 'AA-D')):
             found.add(symbol_search(REQ_BY_ID[rid]['text']), 'search')
@@ -1260,7 +1485,7 @@ def make_row(rid):
             words, by = owed
             extras.append('the design owes a %s test%s: %s' % ('count' if BUDGET.match(rid) else 'regression', f' ({by})' if by else '', words))
         if not found.tests and BUDGET.match(rid) and report_only(rid):
-            na = 'report only by the design (no count bounds it); the release report measures it'
+            na = report_only_reason(rid)
         elif not found.tests and not found.missing and not owed and rid not in HAND_TESTS and not extras:
             extras.append('no test found')
         elif report_gated(found) and BUDGET.match(rid) and not owed and not found.missing and not report_only(rid):
@@ -1367,9 +1592,9 @@ plan = [
     ('1. Requirements (REQUIREMENTS.md)', 'The owner\'s requirements and the rules that follow them, one row per numbered or bulleted item, numbered within its section (`REQ-NOTIFY-3` is the third item of "Notifications").', r'^REQ-', None),
     ('2. Laws (ARCHITECTURE.md 4.1)', 'Each subsystem document also states how it keeps each law; those rows are its own (`PN-LAW-1`, `DC-LAW-1`, `EI-LAW-1`, `ES-LAW-8`) in its section below.', r'^LAW-', None),
     ('3. Critical failure modes (PLAN 3, ARCHITECTURE.md 4.2)', 'The regression tests of each mode, from the subsystem documents\' mode tables and the tests whose doc comment cites the mode. DESIGN.md numbers its shared components C1 to C77 as well; a test that cites one of those ("DESIGN C40", "[C14]", "C40\'s anatomy") is never in these rows, and section 13 will trace them as `DS-C<n>`.', r'^C\d+$', None),
-    ('4. Backbone (BB): design rules, graph rules, lint rules, acceptance tests', None, r'^BB-', [r'^BB-B', r'^BB-G', r'^BB-L', r'^BB-A']),
+    ('4. Backbone (BB): design rules, graph rules, lint rules, budgets, acceptance tests', '`BB-BUD<n>` is the n-th row of BB 9.1\'s budget table, the single source of every budget (`BB-B<n>` are BB 0.1\'s design rules); a subsystem\'s table repeats a budget by reference or tightens it, and those rows are the subsystem\'s own below.', r'^BB-', [r'^BB-B\d', r'^BB-G', r'^BB-L', r'^BB-BUD', r'^BB-A']),
     ('5. Process and notifications (PN): decisions, budgets, laws, major modes, unit, system, platform and former manual tests', '`PN-BUD<n>` is the n-th row of PN 1.15 (budgets, then agent resource limits); PLAN 0\'s `PN-B1` to `PN-B27` are PN\'s backbone issues, which the code cites, so no row here takes those ids. PN 2.3\'s major modes keep their own ids with the prefix `PN-` (`PN-N1`, `PN-U1`, `PN-MP10`, `PN-V1`, `PN-DESKTOP-01`); a cell that groups modes (`MP1 to MP9, MP11`, `V7, V8, V9`) gives one row per mode, with the mechanism of its place in the group (`PN-MP1` is C8) and, for "as above", the tests of that mechanism\'s row.', r'^PN-', [r'^PN-D\d', r'^PN-BUD', r'^PN-LAW-', r'^PN-N\d', r'^PN-U\d', r'^PN-MP\d', r'^PN-V\d', r'^PN-DESKTOP-', r'^PN-T', r'^PN-S', r'^PN-P', r'^PN-M\d']),
-    ('6. Data core (DC): budgets, laws, major modes, property and static tests', '`DC-B<n>` is the n-th row of DC 17\'s budget table and `DC-M<n>` the n-th mode of DC 18.3 (its rows carry no id); DC 18.1\'s critical modes are the C rows of section 3. `DC-PROP-<test>` and `DC-STATIC-<test>` are the tests DC 20.4 and 20.5 name.', r'^DC-', [r'^DC-B', r'^DC-LAW-', r'^DC-M', r'^DC-PROP-', r'^DC-STATIC-']),
+    ('6. Data core (DC): budgets, queries, laws, major modes, property and static tests', '`DC-B<n>` is the n-th row of DC 17\'s budget table, `DC-Q<n>` the n-th query of DC 10.6 (its target and gating count) and `DC-M<n>` the n-th mode of DC 18.3 (their rows carry no id); DC 18.1\'s critical modes are the C rows of section 3. `DC-PROP-<test>` and `DC-STATIC-<test>` are the tests DC 20.4 and 20.5 name.', r'^DC-', [r'^DC-B', r'^DC-Q', r'^DC-LAW-', r'^DC-M', r'^DC-PROP-', r'^DC-STATIC-']),
     ('7. E2EE and identity (EI): ground rules, budgets, laws, major modes', '`EI-B<n>` is the n-th row of EI 1.33\'s budget table and `EI-M<n>` the n-th mode of EI 2.3; EI 2.2\'s critical modes are the C rows of section 3.', r'^EI-', [r'^EI-E', r'^EI-B', r'^EI-LAW-', r'^EI-M']),
     ('8. Edge and surface (ES): budgets, laws, major modes, bundle checks', 'ES 2.3\'s modes keep the ids of their domain reports (`ES-N2`, `ES-PERF-04`); ES 2.1\'s critical modes are the C rows of section 3.', r'^ES-', [r'^ES-B', r'^ES-LAW-', r'^ES-(?!S\d)', r'^ES-S']),
     ('9. Agent access (AA): decisions, probes, budgets, generic tests, catalogue, lint rules', None, r'^AA-', 'aa'),

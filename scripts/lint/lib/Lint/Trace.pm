@@ -49,12 +49,16 @@ our $MANIFEST = 'Tests/Fixtures/spec/manifest.json';
 #   only a list of ids (`MP1 to MP9, MP11`, `V7, V8, V9`) gives one requirement per id, each with the row's cells.
 # - cells: every cell of those rows that matches `cell`; the id is `prefix` and the first capture.
 # - rows: every table row of the section but header rows (a row the separator line follows); the id is `prefix` and
-#   the row's ordinal in the section.
+#   the row's ordinal in the section. With `table`, only the rows of the section's tables whose first header cell is
+#   that text (BB 9.1 holds the laws, then the budgets), numbered within them; a section without such a table is an
+#   error, as a missing section is.
 # - names: every test the section names in backticks (a lowerCamel name of at least 12 characters, or a suite whose
 #   name ends in Tests), once each; the id is `prefix` and the name.
 # A subsystem's own ids carry its document's prefix (DC-, EI-, PN-, ES-) so they never repeat another document's: the
 # subsystem law tables give `<DOC>-LAW-<n>` beside ARCHITECTURE.md's `LAW-<n>`. PN 1.15's budget rows are `PN-BUD<n>`,
-# because PLAN 0 gives `PN-B1` to `PN-B27` to PN's backbone issues, which code cites. PLAN 3's failure modes keep their bare
+# because PLAN 0 gives `PN-B1` to `PN-B27` to PN's backbone issues, which code cites; BB 9.1's budget table, the single
+# source of every budget, gives `BB-BUD<n>` (`BB-B<n>` are BB 0.1's design rules), and DC 10.6's queries, whose rows
+# carry their own targets and gating counts, `DC-Q<n>`. PLAN 3's failure modes keep their bare
 # `C<n>`; DESIGN.md numbers its shared components with C as well (C28 to C70; revision 2's C1 to C27 are retired), so
 # its rows (section 13 of docs/TRACE.md, after W14.15) will be `DS-C<n>`, never `C<n>`.
 our @SOURCES = (
@@ -71,6 +75,7 @@ our @SOURCES = (
     { doc => 'bb', kind => 'table', heading => qr/^### 0\.1 Design rules\s*$/, first => qr/^(B\d+)\./, prefix => 'BB-' },
     { doc => 'bb', kind => 'table', heading => qr/^### 1\.2 Graph rules\s*$/, first => qr/^(G\d+)$/, prefix => 'BB-' },
     { doc => 'bb', kind => 'table', heading => qr/^### 1\.7 Lint rules\s*$/, first => qr/^(L\d+) /, prefix => 'BB-' },
+    { doc => 'bb', kind => 'rows', heading => qr/^### 9\.1 The 24 laws\s*$/, table => 'Budget', prefix => 'BB-BUD' },
     { doc => 'bb', kind => 'table', heading => qr/^## 11\. Backbone acceptance tests\s*$/, first => qr/^(BB-A\d+[a-z]?)$/, prefix => '' },
     { doc => 'pn', kind => 'table', heading => qr/^### 0\.1 The decisions in one table\s*$/, first => qr/^(PN-D\d+)$/, prefix => '' },
     { doc => 'pn', kind => 'table', heading => qr/^### 4\.2 Tests\s*$/, first => qr/^(PN-[TSPM]\d+[a-z]?)$/, prefix => '' },
@@ -78,6 +83,7 @@ our @SOURCES = (
     { doc => 'pn', kind => 'table', heading => qr/^### 2\.2 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'PN-LAW-' },
     { doc => 'pn', kind => 'table', heading => qr/^### 2\.3 Major modes of the domain reports\s*$/, first => qr/^([A-Z][A-Z0-9]*(?:-\d+|\d+))\b/, prefix => 'PN-', group => 1 },
     { doc => 'dc', kind => 'rows', heading => qr/^## 17\. Performance budgets\s*$/, prefix => 'DC-B' },
+    { doc => 'dc', kind => 'rows', heading => qr/^### 10\.6 Queries\s*$/, prefix => 'DC-Q' },
     { doc => 'dc', kind => 'table', heading => qr/^### 18\.2 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'DC-LAW-' },
     { doc => 'dc', kind => 'rows', heading => qr/^### 18\.3 Major modes of DC's domains\s*$/, prefix => 'DC-M' },
     { doc => 'dc', kind => 'names', heading => qr/^### 20\.4 Property and model tests\s*$/, prefix => 'DC-PROP-' },
@@ -257,17 +263,23 @@ sub requirements {
             }
             next;
         }
-        my $ordinal = 0;
+        my ($ordinal, $tables) = (0, 0);
         for my $index ($start + 1 .. $end) {
             my $line = $lines->[$index];
             next unless $line =~ /^\s*\|/;
             my @cells = split_cells($line);
             next unless @cells;
             if ($source->{kind} eq 'rows') {
-                next if $line =~ $SEPARATOR || ($index < $end && $lines->[$index + 1] =~ $SEPARATOR);
+                next if $line =~ $SEPARATOR;
+                if ($index < $end && $lines->[$index + 1] =~ $SEPARATOR) {
+                    $tables++ if !$source->{table} || $cells[0] eq $source->{table};
+                    next;
+                }
+                my $header = header($lines, $index, $start);
+                next if $source->{table} && ($header->[0] // '') ne $source->{table};
                 $ordinal++;
                 push @found, { id => "$source->{prefix}$ordinal", path => $rel, line => $index + 1, text => join(' | ', @cells),
-                    cells => \@cells, header => header($lines, $index, $start) };
+                    cells => \@cells, header => $header };
                 next;
             }
             if ($source->{kind} eq 'table') {
@@ -285,6 +297,10 @@ sub requirements {
                 next unless $cell =~ $source->{cell};
                 push @found, { id => "$source->{prefix}$1", path => $rel, line => $index + 1, text => $cell, cells => \@cells };
             }
+        }
+        if ($source->{table} && !$tables) {
+            push @errors, { path => $rel, line => $start + 1,
+                message => "no table of the section has a first column headed \"$source->{table}\" ($source->{prefix}...); L43 cannot read those requirements" };
         }
     }
     push @found, operations($root);

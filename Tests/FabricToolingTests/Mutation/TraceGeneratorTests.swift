@@ -8,8 +8,10 @@ struct GeneratedTraceRow: Equatable, CustomStringConvertible {
     let tests: [String]
     /// The Gap cell, empty when the row has no gap.
     let gap: String
+    /// The reason of an `n/a: <reason>` Tests cell, nil for any other.
+    var notApplicable: String? = nil
 
-    var description: String { "tests \(tests), gap \"\(gap)\"" }
+    var description: String { "tests \(tests), gap \"\(gap)\"" + (notApplicable.map { ", n/a \"\($0)\"" } ?? "") }
 }
 
 /// A failure of the trace generator's run on a fixture root.
@@ -60,7 +62,8 @@ enum TraceGeneration {
             let tests = cells[2].hasPrefix("`")
                 ? cells[2].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).split(separator: "`").first.map(String.init) ?? "" }
                 : []
-            rows[cells[0]] = GeneratedTraceRow(tests: tests, gap: cells[3])
+            let reason = cells[2].hasPrefix("n/a: ") ? String(cells[2].dropFirst(5)) : nil
+            rows[cells[0]] = GeneratedTraceRow(tests: tests, gap: cells[3], notApplicable: reason)
         }
         return rows
     }
@@ -515,6 +518,266 @@ struct TraceGeneratorTests {
                 == GeneratedTraceRow(
                     tests: [],
                     gap: "W15.3: the design owes a count test (run-17 S-CALLS): A key inside the grace rings at the exact instant of the manual clock (owed by run-17 S-CALLS)"))
+    }
+
+    /// A row id in a test column gives that row's tests only when it stands on its own: in its own bracket after prose
+    /// (PN 1.15's "no such thread (BB-A28)"), as a budget's count ("ES-B16's count", "`name` and ES-B16's other
+    /// counts"). An id that says where a named test or scenario lives, or gives context, is a mention as the prose's
+    /// are, so a row with two tests of its own lists none of its tests and one with fewer lists them with the W15.3 gap:
+    /// a possessive before a named test (BB-A6's "PN-S3's `handover...`", C78's "ES-B14's count (`name`)"), an id
+    /// beside a named test in one bracket ("(BB-A6, `name`)") or right before one ("cycles: PN-S28c `name`"), an id with a
+    /// narrower noun ("I C52 wake test"), and an id after a named scenario or test in its clause ("`app.mediaScroll` is
+    /// its report (ES-S4)", "`AppGuiReportTests` runs the `app.*` scenarios of ES-B14 and ES-B16").
+    @Test func traceGeneratorTakesARowIdInATestColumnAsItsTestsOnlyWhenItStandsOnItsOwn() async throws {
+        // Arrange
+        let files = [
+            "docs/PLAN.md": """
+                # Plan
+
+                ## 3. Failure-mode regression tests by package
+
+                | Mode | Package |
+                |------|---------|
+                | C52 | W5.1 |
+                | C78 | W12.1 |
+                | C83 | W12.1 |
+
+                """,
+            "docs/ARCHITECTURE.md": """
+                # Architecture
+
+                ### 4.1 Laws
+
+                | Law | Mechanism | Regression tests |
+                |-----|-----------|------------------|
+
+                ### 4.2 Critical failure modes
+
+                | Mode | Mechanism | Regression tests |
+                |------|-----------|------------------|
+                | C52 Sleep and wake | Network epochs | `wakeCancelsBlackHoledLongPollAndReissues` |
+                | C78 Work proportional to history | Rows are O(visible) | ES-B14's count (`inlineImageInterestFollowsTheRows`); `app.mediaScroll` is its report (ES-S4); `mediaSourceLifetimeEndsWithItsWindow` |
+                | C83 Cold launch O(account) | One indexed query | `firstFrameMakesZeroRequests` and ES-B16's other counts |
+
+                """,
+            "docs/architecture/00-backbone.md": """
+                # Backbone
+
+                ## 11. Backbone acceptance tests
+
+                | # | Test | Target | Counterparts | Asserts |
+                |---|------|--------|--------------|---------|
+                | BB-A6 | `handoversKeepAtMostOneSyncInFlight`; every case of PN-S3's `handoverAtEveryPipelinePointLosesAndDuplicatesNothing` asserts the same bound | FabricSystemTests | none | One sync in flight. |
+                | BB-A28 | `agentRoleCreatesNoAppOnlyState` | FabricSystemTests | none | No app-only state. |
+
+                """,
+            "docs/architecture/10-process-and-notifications.md": """
+                # Process and notifications
+
+                ### 1.15 Budgets and agent resource limits
+
+                | Metric | Budget | Protected by (gating count) | Reported by |
+                |--------|--------|-----------------------------|-------------|
+                | App quit to the agent's first batch | p95 1 s | The agent owns at the next generation (BB-A6, `handoversKeepAtMostOneSyncInFlight`) and replaces a dead app (`deadAppIsReplacedByTheStandingAgent`) | the release report |
+                | Agent memory | flat census | Equal after N and 2N cycles: PN-S28c `idleHoursLeaveNoResidue`; the composition back at its baseline (`compositionIsBackAtItsBaselineAfterAQuit`) | the release report |
+                | Headless role | under 25 MB | No WebRTC or UI class and no such thread (BB-A28) | the release report |
+
+                ### 4.2 Tests
+
+                | # | Test | Asserts |
+                |---|------|---------|
+                | PN-S3 | `handoverAtEveryPipelinePointLosesAndDuplicatesNothing` | Nothing is lost or duplicated. |
+                | PN-S28c | `idleHoursLeaveNoResidue` | Idle hours leave no residue. |
+
+                """,
+            "docs/architecture/40-edge-and-surface.md": """
+                # Edge and surface
+
+                ### 1.10 Performance budgets
+
+                | ID | Metric | Protected by (gating count) |
+                |----|--------|-----------------------------|
+                | ES-B14 | Media scroll | Interest follows the rows (`inlineImageInterestFollowsTheRows`) |
+                | ES-B16 | One application per frame | `catchUpAppliesAtMostOnceToTheUIPerFrame` |
+                | ES-B18 (reporting) | First sign-in | The main-thread clause is ES-B16's count |
+
+                ### 2.3 Major modes of the ES domains
+
+                | Mode | Mechanism | Test |
+                |------|-----------|------|
+                | DESKTOP-03 sleep and network changes | Network epochs | I C52 wake test |
+
+                ### 4.3 Bundle and GUI acceptance
+
+                | ID | Check |
+                |----|-------|
+                | ES-S4 | `AppGuiReportTests` runs the `app.*` scenarios of ES-B14 and ES-B16 on the bench bundle; the gating counts are 1.10's tests |
+
+                """,
+            "Tests/FabricSystemTests/HandoverTests.swift": TraceGeneration.suite(
+                "HandoverTests",
+                [
+                    TraceGeneration.test("handoversKeepAtMostOneSyncInFlight", doc: "One sync in flight."),
+                    TraceGeneration.test("handoverAtEveryPipelinePointLosesAndDuplicatesNothing", doc: "Every point."),
+                    TraceGeneration.test("everyPointAHandoverReachesHasHandoverCases", doc: "PN-S3: every point has its cases."),
+                    TraceGeneration.test("deadAppIsReplacedByTheStandingAgent", doc: "A dead app is replaced."),
+                    TraceGeneration.test("agentRoleCreatesNoAppOnlyState", doc: "No app-only state."),
+                    TraceGeneration.test("idleHoursLeaveNoResidue", doc: "No residue."),
+                    TraceGeneration.test("heldLinesLeaveTheCensusAtItsBaseline", doc: "PN-S28c: held lines leave no residue."),
+                    TraceGeneration.test("compositionIsBackAtItsBaselineAfterAQuit", doc: "The composition is back at its baseline."),
+                ]),
+            "Tests/FabricIntegrationTests/WakeTests.swift": TraceGeneration.suite(
+                "WakeTests",
+                [
+                    TraceGeneration.test("wakeCancelsBlackHoledLongPollAndReissues", doc: "A wake cancels the long poll."),
+                    TraceGeneration.test("errorSequenceKeepsSyncing", doc: "C52: an error sequence keeps syncing."),
+                ]),
+            "Tests/FabricUITests/TimelineTests.swift": TraceGeneration.suite(
+                "TimelineTests",
+                [
+                    TraceGeneration.test("inlineImageInterestFollowsTheRows", doc: "Interest follows the rows."),
+                    TraceGeneration.test("inlineImagesDecodeAtDisplaySize", doc: "ES-B14: images decode at display size."),
+                    TraceGeneration.test("mediaSourceLifetimeEndsWithItsWindow", doc: "A source ends with its window."),
+                    TraceGeneration.test("catchUpAppliesAtMostOnceToTheUIPerFrame", doc: "One application per frame."),
+                    TraceGeneration.test("firstFrameMakesZeroRequests", doc: "The first frame makes no request."),
+                ]),
+            "Tests/FabricSystemTests/AppGuiReportTests.swift": TraceGeneration.suite(
+                "AppGuiReportTests",
+                [
+                    TraceGeneration.test("appMediaScrollReport", doc: "The media scroll.", body: "record(\"app.mediaScroll\")"),
+                    TraceGeneration.test("appColdLaunchReport", doc: "The cold launch.", body: "record(\"app.coldLaunch\")"),
+                ]),
+        ]
+
+        // Act
+        let rows = try await TraceGeneration.rows(files)
+
+        // Assert
+        let mentioned = "W15.3: tests of a row its text mentions; confirm each fails when it breaks"
+        #expect(
+            rows["BB-A6"]
+                == GeneratedTraceRow(
+                    tests: ["FabricSystemTests/handoversKeepAtMostOneSyncInFlight", "FabricSystemTests/handoverAtEveryPipelinePointLosesAndDuplicatesNothing"],
+                    gap: ""))
+        #expect(
+            rows["PN-BUD1"]
+                == GeneratedTraceRow(
+                    tests: ["FabricSystemTests/handoversKeepAtMostOneSyncInFlight", "FabricSystemTests/deadAppIsReplacedByTheStandingAgent"], gap: ""))
+        #expect(
+            rows["PN-BUD2"]
+                == GeneratedTraceRow(tests: ["FabricSystemTests/idleHoursLeaveNoResidue", "FabricSystemTests/compositionIsBackAtItsBaselineAfterAQuit"], gap: ""))
+        #expect(rows["PN-BUD3"] == GeneratedTraceRow(tests: ["FabricSystemTests/agentRoleCreatesNoAppOnlyState"], gap: ""))
+        #expect(
+            rows["ES-DESKTOP-03"]
+                == GeneratedTraceRow(
+                    tests: ["FabricIntegrationTests/wakeCancelsBlackHoledLongPollAndReissues", "FabricIntegrationTests/errorSequenceKeepsSyncing"],
+                    gap: mentioned))
+        #expect(
+            rows["ES-S4"] == GeneratedTraceRow(tests: ["FabricSystemTests/appColdLaunchReport", "FabricSystemTests/appMediaScrollReport"], gap: ""))
+        #expect(
+            rows["C78"]
+                == GeneratedTraceRow(
+                    tests: ["FabricUITests/inlineImageInterestFollowsTheRows", "FabricUITests/mediaSourceLifetimeEndsWithItsWindow"], gap: ""))
+        #expect(rows["ES-B18"] == GeneratedTraceRow(tests: ["FabricUITests/catchUpAppliesAtMostOnceToTheUIPerFrame"], gap: ""))
+        #expect(
+            rows["C83"]
+                == GeneratedTraceRow(tests: ["FabricUITests/firstFrameMakesZeroRequests", "FabricUITests/catchUpAppliesAtMostOnceToTheUIPerFrame"], gap: ""))
+    }
+
+    /// BB 9.1's budget table, the single source of every budget, gives `BB-BUD<n>` rows (its laws above are not
+    /// budgets) whose tests are those of their "Protected by" cell; one that names another row of the table by its name
+    /// ("the Main thread row's count") takes that row's tests, and one that only points at a subsystem's tests ("DC, ES
+    /// tests (counts)") takes those of the subsystem's row by hand, with the W15.3 hand gap. DC 10.6's queries give
+    /// `DC-Q<n>`: a query whose count test is owed lists no test the words after "until a count test lands" name, and a
+    /// report-only query that no scenario measures says so.
+    @Test func traceGeneratorReadsTheBackbonesBudgetsAndTheDataCoresQueries() async throws {
+        // Arrange
+        let files = [
+            "docs/architecture/00-backbone.md": """
+                # Backbone
+
+                ### 9.1 The 24 laws
+
+                | Law | Backbone mechanism | Left to |
+                |-----|--------------------|---------|
+                | 20 Every resource has an owner | Byte-capped caches (`FenceCheckWorkTests`). | PN |
+
+                | Budget | Value | Protected by (gating count) | Reported by |
+                |--------|-------|-----------------------------|-------------|
+                | Fence check | under 5 µs | `FenceCheckWorkTests`: the check's statement work is constant per transaction | FabricBench `store.fence` |
+                | Main thread | no store call on the main actor | At most one application per frame (`catchUpAppliesAtMostOnceToTheUIPerFrame`) | signposts |
+                | Timeline window | at most 400 items, pages of 100 | DC, ES tests (counts) | |
+                | *Reported:* first sign-in | first 60 rooms in 10 s | The main-thread clause is the Main thread row's count; no other clause gates | the release report |
+                | Store size per event | at most 3× raw bytes | none: a storage figure, not work | DC storage report |
+
+                """,
+            "docs/architecture/20-data-core.md": """
+                # Data core
+
+                ### 10.6 Queries
+
+                | Query | Statement shape | Target (reported) | Protected by (gating count) |
+                |-------|-----------------|-------------------|-----------------------------|
+                | Filtered list | the first page with predicates | 10 ms | *Report only* until a count test lands (CR-W13-123): `room_list_entry` is not among the tables the plan check refuses to scan (`StatementPlanTests/hotStatementsNeverScanLargeTables`) |
+                | First page (launch) | `room_list_entry` ordered by `sort_key` | 5 ms | The same steps at three sizes (`firstPageStepsAreEqualAtThreeSizes`) |
+                | Section badges | `SUM(...)` over the predicates | 5 ms | *Report only* (CR-W13-123): a badge sums every room it selects; no report scenario measures it yet |
+
+                ### 18.3 Major modes of DC's domains
+
+                | Domain, mode | Mechanism | Test |
+                |--------------|-----------|------|
+                | Timeline: unbounded memory | Windows of at most 400 rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRows` |
+
+                """,
+            "Tests/FabricStoreTests/FenceCheckWorkTests.swift": TraceGeneration.suite(
+                "FenceCheckWorkTests",
+                [
+                    TraceGeneration.test("fenceCheckSeeksTheOwnershipRowByItsIntegerKey", doc: "The check seeks one row."),
+                    TraceGeneration.test("writesRunOnlyTheirTransactionControlScripts", doc: "Writes run only their scripts."),
+                ]),
+            "Tests/FabricSyncTests/StatementPlanTests.swift": TraceGeneration.suite(
+                "StatementPlanTests",
+                [
+                    TraceGeneration.test("hotStatementsNeverScanLargeTables", doc: "No hot statement scans a large table."),
+                    TraceGeneration.test("firstPageStepsAreEqualAtThreeSizes", doc: "The first page's steps are equal."),
+                ]),
+            "Tests/FabricUITests/TimelineTests.swift": TraceGeneration.suite(
+                "TimelineTests",
+                [
+                    TraceGeneration.test("catchUpAppliesAtMostOnceToTheUIPerFrame", doc: "One application per frame."),
+                    TraceGeneration.test("scrollingUpGrowsTheWindowToFourHundredRows", doc: "The window grows to 400 rows."),
+                ]),
+        ]
+
+        // Act
+        let rows = try await TraceGeneration.rows(files)
+
+        // Assert
+        #expect(
+            rows["BB-BUD1"]
+                == GeneratedTraceRow(
+                    tests: ["FabricStoreTests/fenceCheckSeeksTheOwnershipRowByItsIntegerKey", "FabricStoreTests/writesRunOnlyTheirTransactionControlScripts"],
+                    gap: ""))
+        #expect(rows["BB-BUD2"] == GeneratedTraceRow(tests: ["FabricUITests/catchUpAppliesAtMostOnceToTheUIPerFrame"], gap: ""))
+        #expect(
+            rows["BB-BUD3"]
+                == GeneratedTraceRow(
+                    tests: ["FabricUITests/scrollingUpGrowsTheWindowToFourHundredRows"],
+                    gap: "W15.3: the design names only \"DC, ES tests (counts)\" for the row; this trace took the tests of DC-M1 (DC 18.3's mode whose windows of at most 400 rows cite backbone 9.1) by hand; confirm each fails when it breaks"))
+        #expect(rows["BB-BUD4"] == GeneratedTraceRow(tests: ["FabricUITests/catchUpAppliesAtMostOnceToTheUIPerFrame"], gap: ""))
+        #expect(
+            rows["BB-BUD5"]
+                == GeneratedTraceRow(tests: [], gap: "", notApplicable: "report only by the design (no count bounds it); the release report measures it"))
+        #expect(rows["BB-BUD6"] == nil)
+        #expect(
+            rows["DC-Q1"]
+                == GeneratedTraceRow(
+                    tests: [],
+                    gap: "W15.3: the design owes a count test (CR-W13-123): Report only until a count test lands (CR-W13-123): room_list_entry is not among the tables the plan check refuses to scan …"))
+        #expect(rows["DC-Q2"] == GeneratedTraceRow(tests: ["FabricSyncTests/firstPageStepsAreEqualAtThreeSizes"], gap: ""))
+        #expect(
+            rows["DC-Q3"]
+                == GeneratedTraceRow(tests: [], gap: "", notApplicable: "report only by the design (no count bounds it); no report scenario measures it yet"))
     }
 
     /// Section 12 lists each capability's capability tests (FabricCapabilityTests): those whose suite names its row, and

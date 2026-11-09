@@ -215,6 +215,11 @@ struct TraceTableRuleTests {
 
             `StatementPlanTests` and the `RoomNaming.displayName` check.
 
+            ### 10.6 Queries
+
+            | Query | Statement shape | Target (reported) | Protected by (gating count) |
+            |-------|-----------------|-------------------|-----------------------------|
+
             """
         let root = try TraceFixture.root(
             requirements: [],
@@ -368,6 +373,11 @@ struct TraceTableRuleTests {
 
             ### 20.5 Static checks
 
+            ### 10.6 Queries
+
+            | Query | Statement shape | Target (reported) | Protected by (gating count) |
+            |-------|-----------------|-------------------|-----------------------------|
+
             """
         let files = ["docs/architecture/20-data-core.md": dataCore]
         let notApplicable = try TraceFixture.root(
@@ -404,6 +414,93 @@ struct TraceTableRuleTests {
         #expect(refused.status == 1)
         #expect(accepted.standardOutput == "")
         #expect(accepted.status == 0)
+    }
+
+    /// The backbone's budget table (BB 9.1, the single source of every budget, below the section's table of laws) gives
+    /// `BB-BUD<n>` by row and DC 10.6's queries `DC-Q<n>`: each without a row is a finding at its line, the laws above
+    /// the budgets are none of them, and a row whose gating count is owed ("owed by run-17 S-CALLS", "until a count test
+    /// lands") is never n/a, while a report-only query is. A 9.1 without its budget table is a finding.
+    @Test func traceRuleReadsTheBackbonesBudgetTableAndTheDataCoresQueries() async throws {
+        // Arrange
+        let backbone = """
+            # Fabric architecture 00: backbone
+
+            ### 0.1 Design rules
+
+            ### 1.2 Graph rules
+
+            ### 1.7 Lint rules
+
+            ### 9.1 The 24 laws
+
+            | Law | Backbone mechanism | Left to |
+            |-----|--------------------|---------|
+            | 1 Acknowledge only what is durably processed | One acknowledging stream. | DC |
+
+            Budgets: this table is the single source.
+
+            | Budget | Value | Protected by (gating count) | Reported by |
+            |--------|-------|-----------------------------|-------------|
+            | Fence check | under 5 µs | `FenceCheckWorkTests`: the check's work is constant per transaction | FabricBench `store.fence` |
+            | Call invite with key present to ring `add` | p95 1 s | A key inside the grace rings at the exact instant (owed by run-17 S-CALLS) | PN 1.15 report |
+
+            ### 9.2 Critical failure modes closed by the backbone
+
+            ## 11. Backbone acceptance tests
+
+            """
+        let dataCore = """
+            # Fabric architecture 20: data-core
+
+            ### 10.6 Queries
+
+            | Query | Statement shape | Target (reported) | Protected by (gating count) |
+            |-------|-----------------|-------------------|-----------------------------|
+            | First page (launch) | `room_list_entry` ordered by `sort_key` | 5 ms | The same steps at three sizes (`firstPageStepsAreEqual`) |
+            | Filtered list | the same with predicates | 10 ms | *Report only* until a count test lands (CR-W13-123) |
+            | Section and space badges | `SUM(...)` over the same predicates | 5 ms | *Report only* (CR-W13-123): a badge sums every room it selects |
+
+            ## 17. Performance budgets
+
+            ### 18.2 Laws
+
+            ### 18.3 Major modes of DC's domains
+
+            ### 20.4 Property and model tests
+
+            ### 20.5 Static checks
+
+            """
+        let root = try TraceFixture.root(
+            requirements: [],
+            rows: [
+                "| BB-BUD2 | Call ring | n/a: report only | |", "| DC-Q1 | First page | none | W15.3: no test |",
+                "| DC-Q2 | Filtered list | n/a: report only | |", "| DC-Q3 | Badges | n/a: report only | |",
+            ],
+            files: ["docs/architecture/00-backbone.md": backbone, "docs/architecture/20-data-core.md": dataCore])
+        let lawsOnly = try LintRoot.make()
+        try lawsOnly.write(
+            "docs/architecture/00-backbone.md",
+            backbone.replacingOccurrences(of: "| Budget | Value |", with: "| Item | Value |"))
+        try lawsOnly.write("docs/TRACE.md", TraceFixture.trace([]))
+
+        // Act
+        let result = try await root.lint(["--rules", "L43"])
+        let withoutBudgets = try await lawsOnly.lint(["--rules", "L43"])
+
+        // Assert
+        #expect(
+            result.standardOutput == """
+                L43 docs/TRACE.md:5: row BB-BUD2 is n/a, but its design still owes a count test ("owed by run-17 S-CALLS"); write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)
+                L43 docs/TRACE.md:7: row DC-Q2 is n/a, but its design still owes a count test ("until a count test"); write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)
+                L43 docs/architecture/00-backbone.md:19: BB-BUD1 has no row in docs/TRACE.md (everyRequirementHasARow)
+
+                """)
+        #expect(result.status == 1)
+        #expect(
+            withoutBudgets.standardOutput
+                == "L43 docs/architecture/00-backbone.md:9: no table of the section has a first column headed \"Budget\" (BB-BUD...); L43 cannot read those requirements\n")
+        #expect(withoutBudgets.status == 1)
     }
 
     /// A requirements document whose section heading was renamed is a finding, so the trace never loses its rows
