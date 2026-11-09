@@ -22,7 +22,8 @@ import Testing
 ///    providers named Google and Apple, after step 1 gave a Matrix ID. Fabric puts the password first and the providers
 ///    under "OR", as Slack's current pages do (`states/002`); the page is taller than the capture, so it is drawn 640 pt
 ///    tall and the side-by-side scales it to the capture's height.
-/// 4. Gallery `02-desktop-onboarding/05` and `states/012`: first run's pages as Slack's onboarding step.
+/// 4. Gallery `02-desktop-onboarding/05` and `states/012`: first run's pages as Slack's onboarding step, Keep Your
+///    Messages Safe's Copy and Save to File… among them as Slack's "Copy Invite Link".
 /// 5. `states/004`: Create Account's user name with its server straight after the placeholder.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -103,6 +104,24 @@ struct SignInReplicaRenders {
 
         // Assert
         #expect(render.primary.minX == 77 && render.primary.height == 44 && render.primary.width >= 200, "\(render.primary)")
+        #expect(render.sideBySide.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? true)
+    }
+
+    /// Gallery `02-desktop-onboarding/05`: first run's Keep Your Messages Safe, its Copy and Save to File… as Slack's
+    /// outlined step buttons beside "Copy Invite Link", its field in Slack's step radius and Later as "Skip this step".
+    @Test func keepSafeStepDesktop() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "signin-replica")
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let page = plan.page(.keepSafe, recoveryKey: "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd")
+
+        // Act
+        let render = try Self.render(
+            page, state: "first-run-keep-safe-desktop", reference: "gallery-2026-11/02-desktop-onboarding/05-invite-teammates.png",
+            size: DesignSize(width: 1280, height: 654), into: folder)
+
+        // Assert
+        #expect(render.methods.count == 2 && render.methods.allSatisfy { $0.height == 44 && $0.minX >= 77 }, "\(render.methods)")
         #expect(render.sideBySide.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? true)
     }
 
