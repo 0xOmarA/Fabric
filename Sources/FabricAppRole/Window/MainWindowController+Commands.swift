@@ -32,6 +32,10 @@ internal import os
 /// called.
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
 /// | Help | always | the Help window |
+///
+/// The menu bar asks the window's router first: while a sheet or alert is up on the window it disables every item but
+/// the Fabric, Window and Help menus' (DESIGN.md 3.29.2's "Under a sheet", `FabricMenuRouter.windowUnderSheet`), whatever
+/// this table says.
 extension MainWindowController: MenuCommandHandling {
     /// The reactions Room › React offers, most used first, each as an annotation key carries it: a single code point with
     /// an emoji presentation sequence ends with U+FE0F (`ReactionKey.outgoing`, `m.reaction`'s schema).

@@ -183,7 +183,7 @@ final class HoverBarContent: NSView {
 
 /// One cell: a borderless 32 pt button with a 15 pt symbol in `labelColor`, or an emoji, with Slack's rounded-square
 /// hover and pressed fill, 2 pt inside the cell with 6 pt corners (`message-actions/007`).
-final class HoverCellButton: NSButton {
+final class HoverCellButton: KeyStopButton {
     /// The cell.
     let barCell: TimelineHoverBar.Cell
     /// Whether the cell draws the pressed fill at rest (an emoji the account already gave).

@@ -1,26 +1,41 @@
-internal import AppKit
+package import AppKit
 internal import FabricCore
 package import FabricUI
 
 /// F6 and ⇧F6 (DESIGN.md 3.0, 3.3.6, 3.29.8): keyboard focus moves to the next or previous region of the window, in the
 /// order rail, list, conversation card, right card, composer, wrapping at the ends.
 ///
-/// Each region takes focus on one control: the rail on its account tile, the list on its rows, the conversation card
-/// on its transcript, the right card on the thread card's transcript or the first control of what it shows, the composer
-/// on its field. A region that is not drawn (the right card while closed, the list pane collapsed, the list and the
-/// conversation under a locked account's page, the composer of an invite or a preview, everything under the sign-in
-/// page) is passed over. The list, the transcript and the composer take focus through the window's focus owners, so
-/// Escape and the transient surfaces give it back where it went. While an input method has marked text in the focused
-/// view, the window gives F6 and ⇧F6 to that view instead, for the input method (C103).
+/// Each region takes focus on its first stop (3.32.5). With Keyboard Navigation on (the window's setting), that is the
+/// region's first control in reading order: the rail's account tile, the list's Filter, the conversation header's star
+/// (its next control where the star is not drawn), the right card's header capsule, the composer's field. With it off
+/// those buttons take no focus, so the list takes it on its rows, the conversation card on its transcript and the right
+/// card on the thread card's transcript or the first control of what it shows. A region that is not drawn (the right card
+/// while closed, the list pane collapsed, the list and the conversation under a locked account's page, the composer of
+/// an invite or a preview, everything under the sign-in page) is passed over. The list, the transcript, the right card
+/// and the composer take focus through the window's focus owners, so Escape and the transient surfaces give it back where
+/// it went: Escape in the right card closes it and returns focus to the owner before it. While an input method has
+/// marked text in the focused view, the window gives F6 and ⇧F6 to that view instead, for the input method (C103).
 extension MainWindowController {
     /// Moves focus one region in `direction`; handled whenever the window has a region to move to.
-    func cycleRegions(_ direction: FocusDirection) -> KeyEquivalentAnswer {
+    package func cycleRegions(_ direction: FocusDirection) -> KeyEquivalentAnswer {
         let targets = regionTargets()
         guard let next = FocusRegion.next(after: focusedRegion, direction, among: Set(targets.keys)), let view = targets[next] else {
             return focusedRegion == nil ? .notHandled : .handled
         }
         giveFocus(view, as: next)
         return .handled
+    }
+
+    /// The right card's close button, and Escape with focus in the card (3.3.6): the card closes, and when F6 gave it
+    /// focus, focus returns to the owner it came from.
+    func closeRightCard() {
+        let focused = focus.current == .rightCard
+        split.showRightCard(false)
+        if focused {
+            focus.close(.rightCard)
+        } else {
+            focus.unregister(.rightCard)
+        }
     }
 
     /// The region holding keyboard focus now, if any.
@@ -39,21 +54,60 @@ extension MainWindowController {
         return regions.first { focused.isDescendant(of: $0.1) }?.0
     }
 
-    /// The control each region drawn now takes focus on.
-    func regionTargets() -> [FocusRegion: NSView] {
+    /// The control each region drawn now takes focus on: its first stop.
+    package func regionTargets() -> [FocusRegion: NSView] {
+        let stops = (window as? ShellWindow)?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled
         var targets: [FocusRegion: NSView] = [:]
         targets[.rail] = drawn(shell.rail.accountTile)
-        targets[.list] = session.flatMap { drawn($0.list.table) }
-        targets[.conversation] = timeline.model == nil ? nil : drawn(timeline.table)
+        if let session, let rows = drawn(session.list.table) {
+            targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
+        }
+        if timeline.model != nil, let transcript = drawn(timeline.table) {
+            targets[.conversation] = stops ? Self.firstStop(in: header).flatMap(drawn) ?? transcript : transcript
+        }
         if split.isRightCardShown {
-            if case .thread = inspector.content {
+            let headerStop = stops ? Self.firstStop(in: sideCard.slots.controller(in: .header)?.view ?? sideCard.header).flatMap(drawn) : nil
+            if let headerStop {
+                targets[.rightCard] = headerStop
+            } else if case .thread = inspector.content {
                 targets[.rightCard] = drawn(threadCard.timeline.table)
             } else {
                 targets[.rightCard] = Self.firstKeyView(in: shell.rightCard.view).flatMap(drawn)
             }
         }
-        targets[.composer] = pane.composer.flatMap { drawn($0.textView) }
+        if case .composer = pane.standing {
+            targets[.composer] = pane.composer.flatMap { drawn($0.textView) }
+        }
         return targets
+    }
+
+    /// `view` when it takes keyboard focus now.
+    private static func takingFocus(_ view: NSView) -> NSView? {
+        view.canBecomeKeyView ? view : nil
+    }
+
+    /// The first control under `root` in reading order that takes keyboard focus now: the topmost row first, and in it
+    /// the control nearest the leading edge.
+    private static func firstStop(in root: NSView) -> NSView? {
+        var stops: [NSView] = []
+        func collect(_ view: NSView) {
+            for subview in view.subviews where !subview.isHidden {
+                if subview.canBecomeKeyView {
+                    stops.append(subview)
+                }
+                collect(subview)
+            }
+        }
+        collect(root)
+        let leftToRight = root.userInterfaceLayoutDirection == .leftToRight
+        return stops.min { first, second in
+            let a = first.convert(first.bounds, to: nil)
+            let b = second.convert(second.bounds, to: nil)
+            if a.midY.rounded() != b.midY.rounded() {
+                return a.midY > b.midY
+            }
+            return leftToRight ? a.minX < b.minX : a.maxX > b.maxX
+        }
     }
 
     /// `view` when it is drawn in this window: in it, and neither it nor an ancestor hidden.
@@ -80,13 +134,23 @@ extension MainWindowController {
     /// Gives `view` focus as `region`'s control: through the focus owner the region has, so Escape and transient
     /// surfaces return to it, and directly otherwise.
     private func giveFocus(_ view: NSView, as region: FocusRegion) {
-        let owner: FocusOwner? =
-            switch region {
-            case .list: .roomList
-            case .conversation: session?.shownRoom.map(FocusOwner.timeline)
-            case .composer: session?.shownRoom.map(FocusOwner.mainComposer)
-            case .rail, .rightCard: nil
+        let owner: FocusOwner?
+        switch region {
+        case .list:
+            owner = .roomList
+        case .conversation:
+            owner = session?.shownRoom.map(FocusOwner.timeline)
+        case .composer:
+            owner = session?.shownRoom.map(FocusOwner.mainComposer)
+        case .rightCard:
+            // The card's first stop changes with what it shows, so it is registered as the card's owner each time.
+            if let window {
+                focus.register(view, as: .rightCard, in: window)
             }
+            owner = .rightCard
+        case .rail:
+            owner = nil
+        }
         if let owner, focus.focus(owner) == .focused, window?.firstResponder === view {
             return
         }

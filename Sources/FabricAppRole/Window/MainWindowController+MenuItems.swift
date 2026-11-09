@@ -23,7 +23,7 @@ internal import os
 /// | Copy Link to Conversation | a joined or held conversation is shown | its `matrix.to` link on the pasteboard |
 /// | Go to Pinned n | the Favourites section holds n conversations | opens the n-th |
 /// | First Unpinned | the list shows a conversation after the favourites | opens it |
-/// | Verify… | a one-to-one conversation whose person the account may verify | asks to verify them |
+/// | Verify… | a one-to-one conversation whose person the account may verify and the user has not verified | asks to verify them |
 /// | Forget Conversation… | a held conversation on an account offered Forget | asks, then forgets it |
 ///
 /// Every one is disabled while the account is locked, which hides the list and the conversation (3.20.6).
@@ -137,24 +137,21 @@ extension MainWindowController {
         }
     }
 
-    /// The shown conversation's read state, as its row shows it: read with no badge, unread with any badge (a marked
-    /// unread one included), unknown while it is not counted or not listed.
-    var shownReadState: ShownReadState {
-        guard let session, let room = session.shownRoom, let item = session.list.displayed.first(where: { $0.id == room }) else {
+    /// The shown conversation's read state as the store holds it (its counts and `m.marked_unread` flag, read with its
+    /// other facts), the same whatever the list's scope, view or filter lists: unknown until read or while not counted.
+    package var shownReadState: ShownReadState {
+        guard let session, let room = session.shownRoom, let facts = shownFacts, facts.room == room else {
             return .unknown
         }
-        switch item.badge {
-        case .none: return .read
-        case .highlight, .notify, .quiet, .markedUnread: return .unread
-        case .notCounted: return .unknown
-        }
+        return facts.read
     }
 
     /// The one-to-one conversation's person the account may verify (3.29.3, [S14]): its sole other joined member, with
-    /// the name the header shows; nil elsewhere or where the account is not offered verification.
+    /// the name the header shows, while the user has not verified them; nil elsewhere, for a verified person, or where
+    /// the account is not offered verification.
     package var verifiablePerson: StoredHeaderMember? {
         guard let session, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered, let facts = shownFacts,
-            facts.room == session.shownRoom
+            facts.room == session.shownRoom, facts.peerIdentity != .verified
         else {
             return nil
         }
@@ -166,6 +163,16 @@ extension MainWindowController {
         session?.list.rows.compactMap { row in
             if case .room(let item, .favourites) = row { item.id } else { nil }
         } ?? []
+    }
+
+    /// The titles of the first nine conversations of the Favourites section, as the list draws them, which the Go to
+    /// Favourite items take.
+    var favouriteNames: [String] {
+        let locale = parts.locale
+        let rows = session?.list.rows.compactMap { row -> String? in
+            if case .room(let item, .favourites) = row { RoomListText.title(item.title, locale: locale) } else { nil }
+        } ?? []
+        return Array(rows.prefix(PinnedShortcut.allCases.count))
     }
 
     /// The first conversation the list shows after the favourites (3.4.10), with its section.

@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricAccount
 internal import FabricAPI
+internal import FabricE2EE
 package import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
@@ -45,7 +46,24 @@ extension MainWindowController: MenuBarFacts {
             callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
             panes: MenuPanes(listPaneShown: !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil),
             read: shownReadState, person: verifiablePerson.map { $0.name ?? $0.user.rawValue },
-            spaces: session.map { session in session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:)) } ?? [])
+            spaces: session.map { session in session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:)) } ?? [],
+            favourites: favouriteNames, messageSends: messageSends)
+    }
+
+    /// What the shown room's power rules say of the message items' sends, from the rules the transcript the items act on
+    /// has read (3.29.4).
+    package var messageSends: MessageSends {
+        guard let model = messageTimeline.model, let message = try? EventType("m.room.message"), let reaction = try? EventType("m.reaction") else {
+            return MessageSends()
+        }
+        let capabilities = model.roomCapabilities.current
+        func refused(_ type: EventType) -> Bool {
+            if case .denied = capabilities.send(type) {
+                return true
+            }
+            return false
+        }
+        return MessageSends(messageRefused: refused(message), reactionRefused: refused(reaction))
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
@@ -896,22 +914,26 @@ extension MainWindowController: MenuBarFacts {
         followListScope()
     }
 
-    /// The answers of keys whose item is hidden or disabled (3.29): ⌥⌘M for a guest with a joined conversation shown
-    /// explains that guest accounts can't change alerts and sends nothing; every other such key beeps.
+    /// The answers of keys whose item is hidden or disabled (3.29.5): ⌥⌘M for a guest with a joined conversation shown
+    /// explains that guest accounts can't change alerts and sends nothing; every other key of a Fabric item that is
+    /// hidden or disabled now (⌘R over a held conversation, ⌘T where the room lets the user send no reaction, ⌘4 with
+    /// three favourites, ⇧⌘T on a server below v1.6) beeps through the window's alert sounds and sends nothing. The
+    /// item's menu is updated first, as AppKit updates it when it matches a key, so the answer reads the facts of now.
+    /// A shown, enabled item's key is left to the menu; a key no Fabric item has is left to the views.
     package func answerHiddenKey(_ event: NSEvent) -> KeyEquivalentAnswer {
-        guard let action = Self.gatedAction(of: event) else {
+        guard let (item, menu) = Self.fabricItem(for: event, in: menuBar.menu), let selector = item.action,
+            let action = FabricMenuAction(selector: selector)
+        else {
+            return .notHandled
+        }
+        if menu.delegate === menuBar {
+            menuBar.menuNeedsUpdate(menu)
+        }
+        if !item.isHidden, router.validateMenuItem(item) {
             return .notHandled
         }
         let rules = menuRules
-        let shown = appearance(of: .action(action)) != .absent
-        let command = MenuCommandResponder.command(for: action, sender: nil)
-        if shown, let command, canPerform(command) {
-            return .notHandled
-        }
-        if shown, command == nil, router.isRegistered(action) {
-            return .notHandled
-        }
-        if action == .toggleAlerts, !shown, case .joined = rules.facts.conversation,
+        if action == .toggleAlerts, item.isHidden, case .joined = rules.facts.conversation,
             rules.facts.capabilities.availability(of: .setRoomNotificationLevel) == .needsFullAccount
         {
             statistics.fullAccountExplanations += 1
@@ -922,17 +944,28 @@ extension MainWindowController: MenuBarFacts {
         return .handled
     }
 
-    /// The gated action whose key `event` is: ⌥⌘M (Hide Alerts) or ⇧⌘T (Jump to Date…).
-    private static func gatedAction(of event: NSEvent) -> FabricMenuAction? {
-        guard event.type == .keyDown, let characters = event.charactersIgnoringModifiers?.lowercased() else {
+    /// The menu bar's item whose key `event` is, with the menu holding it, when it sends a Fabric action the window's
+    /// router carries (the composer's formatting items are the focused text's, and AppKit's own items its own).
+    private static func fabricItem(for event: NSEvent, in menu: NSMenu) -> (NSMenuItem, NSMenu)? {
+        guard event.type == .keyDown, let characters = event.charactersIgnoringModifiers, !characters.isEmpty else {
             return nil
         }
-        let modifiers = MenuModifiers(event.modifierFlags)
-        switch (characters, modifiers) {
-        case ("m", [.command, .option]): return .toggleAlerts
-        case ("t", [.command, .shift]): return .jumpToDate
-        default: return nil
+        let key = MenuKeyEquivalent(characters, MenuModifiers(event.modifierFlags))
+        func find(in menu: NSMenu) -> (NSMenuItem, NSMenu)? {
+            for item in menu.items {
+                if let submenu = item.submenu, let found = find(in: submenu) {
+                    return found
+                }
+                guard MenuKeyEquivalent(of: item) == key, let selector = item.action, let action = FabricMenuAction(selector: selector),
+                    action.routing == .registered
+                else {
+                    continue
+                }
+                return (item, menu)
+            }
+            return nil
         }
+        return find(in: menu)
     }
 
     /// The header's call segment (3.25.1): places a voice call while the button is ready, or answers or shows the call
@@ -1101,6 +1134,19 @@ final class ConversationWatch {
         }
     }
 
+    /// The read state the room's row would show for `counts`: read with nothing unread and no `m.marked_unread` flag,
+    /// unread with anything counted or the flag set, unknown while the room is not counted.
+    nonisolated static func readState(_ counts: RoomCountsReading) -> ShownReadState {
+        guard case .counted(let counted) = counts else {
+            return .unknown
+        }
+        let total = counted.total
+        if total.unread.value > 0 || total.notify.value > 0 || total.highlight.value > 0 || counted.markedUnread == .yes {
+            return .unread
+        }
+        return .read
+    }
+
     /// Waits for the next commit; false once the feed ends.
     private static func next(_ subscription: ChangeSubscription) async -> Bool {
         var iterator = subscription.wakeups.makeAsyncIterator()
@@ -1122,8 +1168,13 @@ final class ConversationWatch {
                     name = nil
                     directness = nil
                 }
-                func facts(_ menu: MenuConversation) -> ShownConversationFacts {
-                    ShownConversationFacts(room: room, menu: menu, header: header, name: name, directness: directness)
+                var peerIdentity: PeerIdentity?
+                if directness == .direct, let peer = header.soleOther, peer != user {
+                    peerIdentity = try TrustGraph.userIdentity(of: peer, in: snapshot) == .verified ? .verified : .notVerified
+                }
+                func facts(_ menu: MenuConversation, read: ShownReadState = .unknown) -> ShownConversationFacts {
+                    ShownConversationFacts(
+                        room: room, menu: menu, header: header, name: name, directness: directness, read: read, peerIdentity: peerIdentity)
                 }
                 let membership = try RoomFacts(account: user).ownMembership(of: room, in: snapshot)
                 switch membership {
@@ -1135,7 +1186,8 @@ final class ConversationWatch {
                 let tags = try ConversationMenuReads.tags(of: room, in: snapshot)
                 let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
                 let setting: AlertsSetting = try NotificationRulesReading.roomSetting(of: room, account: user, in: snapshot) == .mute ? .muted : .alerting
-                return facts(.joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))))
+                let read = Self.readState(try UnreadRead.counts(of: room, account: user, in: snapshot))
+                return facts(.joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))), read: read)
             }.value
         } catch {
             Log.ui.error("the shown conversation's facts could not be read: \(String(describing: error), privacy: .public)")
@@ -1144,8 +1196,8 @@ final class ConversationWatch {
     }
 }
 
-/// What the shell reads of the shown conversation: the menu's facts, the header's, and the summary's name and
-/// directness.
+/// What the shell reads of the shown conversation: the menu's facts, the header's, the summary's name and directness,
+/// its read state and how far the account trusts the one-to-one person.
 nonisolated package struct ShownConversationFacts: Sendable, Equatable {
     /// The conversation read.
     package let room: RoomId
@@ -1157,15 +1209,34 @@ nonisolated package struct ShownConversationFacts: Sendable, Equatable {
     package let name: RoomDisplayName?
     /// Whether the summary lists it as a direct chat.
     package let directness: Directness?
+    /// Its read state from the store's counts and `m.marked_unread` flag, which Mark as Read or Unread's title follows
+    /// whether or not the list's scope lists it (3.29.3).
+    package let read: ShownReadState
+    /// The identity state of the one-to-one conversation's person, which Verify… is offered by; nil without one.
+    package let peerIdentity: PeerIdentity?
 
     /// Facts as read.
-    package init(room: RoomId, menu: MenuConversation, header: StoredHeaderFacts?, name: RoomDisplayName?, directness: Directness?) {
+    package init(
+        room: RoomId, menu: MenuConversation, header: StoredHeaderFacts?, name: RoomDisplayName?, directness: Directness?,
+        read: ShownReadState = .unknown, peerIdentity: PeerIdentity? = nil
+    ) {
         self.room = room
         self.menu = menu
         self.header = header
         self.name = name
         self.directness = directness
+        self.read = read
+        self.peerIdentity = peerIdentity
     }
+}
+
+/// Whether the user verified the one-to-one conversation's person (3.13's profile card, the header menu's Verify row):
+/// only `verified` is; a pinned identity, one that changed since it was verified, or none published is not.
+nonisolated package enum PeerIdentity: Sendable, Equatable {
+    /// The account's user-signing key signed the person's current master key.
+    case verified
+    /// Anything else: Verify… is offered.
+    case notVerified
 }
 
 /// The conversation card's header slot: the conversation header [C35] as a controller.

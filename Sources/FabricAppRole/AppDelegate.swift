@@ -11,9 +11,11 @@ package import FabricUI
 /// window never quits the app.
 ///
 /// The menu bar's items that act on the app rather than on the main window (DESIGN.md 3.29.2: Settings…, Window ›
-/// Fabric ⌘0 and Call Window, and the Help menu) keep working while another window is key, under a sheet, and after
-/// Close Window, when the main window's menu router is not in the responder chain: AppKit then reaches this delegate,
-/// the chain's last object, which hands each to the main window's router.
+/// Fabric ⌘0 and Call Window, and the Help menu) keep working while another window is key and after Close Window, when
+/// the main window's menu router is not in the responder chain: AppKit then reaches this delegate, the chain's last
+/// object, which hands each to the main window's router. Under a sheet on the main window AppKit still reaches the
+/// router as the main window's delegate, after the sheet's own responders; the router then disables every item but
+/// these (`FabricMenuAction.appWide`), and this delegate is not what keeps them working.
 ///
 /// Every callback runs inside an `autoreleasepool` (backbone 6.4).
 package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
@@ -70,9 +72,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     }
 
     /// The actions this delegate hands to the main window's router whatever window is key (3.29.2).
-    package static let appWideActions: Set<FabricMenuAction> = [
-        .openSettings, .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .contactServerSupport,
-    ]
+    package static let appWideActions: Set<FabricMenuAction> = FabricMenuAction.appWide
 
     /// Enabled as the main window's router enables the item; disabled with no main window.
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

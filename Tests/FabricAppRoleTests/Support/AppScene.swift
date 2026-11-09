@@ -87,6 +87,9 @@ final class AppScene {
     let browser = ScriptedBrowser()
     /// The answers to the window's questions.
     let prompts = ScriptedPrompts()
+    /// Where the window's sheets begin, held as AppKit holds them without the window server (`QueuedSheets`): a question
+    /// `prompts` holds open begins its stand-in alert here once a test sets `prompts.sheets`.
+    let sheets = QueuedSheets()
     /// The window's own settings.
     let preferences = MemoryWindowPreferences()
     /// The call media engine.
@@ -181,7 +184,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, appActivity: activity, poster: announcements, sounds: sounds)
+            timeZone: macZone.parts, appActivity: activity, poster: announcements, sounds: sounds, sheets: sheets)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
@@ -261,7 +264,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, poster: announcements, sounds: sounds)
+            timeZone: macZone.parts, poster: announcements, sounds: sounds, sheets: sheets)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -273,7 +276,7 @@ final class AppScene {
             frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, poster: announcements, sounds: sounds)
+            timeZone: macZone.parts, poster: announcements, sounds: sounds, sheets: sheets)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,

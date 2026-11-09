@@ -72,7 +72,7 @@ nonisolated package struct RailAccount: Sendable, Hashable {
 /// workspace switcher tile (shell/020, sidebar/001): 36 pt at `railSpaceTileRadius`, flat, the space's photo or, with
 /// none, Slack's workspace initials in dark `accountTileText` on the flat grey `accountTile`, as the account tile draws
 /// its letter; while chosen a 2 pt ring 2 pt outside it.
-package final class RailTileButton: NSButton {
+package final class RailTileButton: KeyStopButton {
     /// What the tile is.
     package let kind: RailTileKind
     /// Whether the tile shows the chosen view or space.

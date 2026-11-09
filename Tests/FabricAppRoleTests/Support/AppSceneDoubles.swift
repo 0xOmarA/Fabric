@@ -991,6 +991,9 @@ final class ScriptedPrompts: WindowPrompting {
     var person = PersonAnswer.cancelled
     /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
     var holds = false
+    /// Where a held question or message begins its stand-in alert sheet on the window it was asked on, as `SheetPrompts`
+    /// begins its alert; nil holds it without a sheet.
+    var sheets: (any WindowSheets)?
     /// The confirmations asked, in order.
     private(set) var confirmations: [FabricAppRole.Confirmation] = []
     /// The reaction lists offered, in order.
@@ -1012,7 +1015,7 @@ final class ScriptedPrompts: WindowPrompting {
             answer(confirmation)
             return .gone
         }
-        return hold(question.message) { answer($0) }
+        return hold(question.message, on: window) { answer($0) }
     }
 
     /// The answer to a question's checkbox; nil answers its default.
@@ -1031,7 +1034,7 @@ final class ScriptedPrompts: WindowPrompting {
             answer(confirmation, checked)
             return .gone
         }
-        return hold(question.message) { answer($0, checked) }
+        return hold(question.message, on: window) { answer($0, checked) }
     }
 
     /// Records the offer and answers it, or holds it open.
@@ -1042,7 +1045,7 @@ final class ScriptedPrompts: WindowPrompting {
             return .gone
         }
         let reaction = reaction
-        return hold(choices.joined(separator: " ")) { _ in answer(reaction) }
+        return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
 
     /// Records the prompt and answers it, or holds it open.
@@ -1053,7 +1056,7 @@ final class ScriptedPrompts: WindowPrompting {
             return .gone
         }
         let person = person
-        return hold("person") { _ in answer(person) }
+        return hold("person", on: window) { _ in answer(person) }
     }
 
     /// Records the message, held open while `holds`.
@@ -1062,7 +1065,7 @@ final class ScriptedPrompts: WindowPrompting {
         guard holds else {
             return .gone
         }
-        return hold(message) { _ in }
+        return hold(message, on: window) { _ in }
     }
 
     /// The open prompts naming `message`.
@@ -1070,11 +1073,26 @@ final class ScriptedPrompts: WindowPrompting {
         held.filter { $0.message == message && $0.isOpen }
     }
 
-    /// Holds a prompt showing `message` open; `reply` hears the test's answer.
-    private func hold(_ message: String, reply: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
-        let prompt = HeldPrompt(message: message, reply: reply)
+    /// Holds a prompt showing `message` open on `window`, as a sheet on it when `sheets` is set; `reply` hears the
+    /// test's answer, and the sheet ends once the prompt is answered or dismissed.
+    private func hold(_ message: String, on window: NSWindow?, reply: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        var sheet: (window: NSWindow, holder: any SheetHolding)?
+        if let sheets, let window {
+            let alert = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+            alert.isReleasedWhenClosed = false
+            sheets.begin(alert, on: window)
+            sheet = (alert, sheets.holder(of: window))
+        }
+        let end = { sheet.map { $0.holder.endSheet($0.window, returnCode: .cancel) } }
+        let prompt = HeldPrompt(message: message) { answer in
+            end()
+            reply(answer)
+        }
         held.append(prompt)
-        let shown = ShownPrompt { [weak prompt] in prompt?.dismissed = true }
+        let shown = ShownPrompt { [weak prompt] in
+            prompt?.dismissed = true
+            end()
+        }
         prompt.shown = shown
         return shown
     }

@@ -39,6 +39,11 @@ package struct ConversationMenuRules {
                 return .absent
             }
             return .titled(facts.spaces[slot.rawValue - 1])
+        case .favourite(let place):
+            guard facts.favourites.indices.contains(place.rawValue - 1) else {
+                return .absent
+            }
+            return .titled(facts.favourites[place.rawValue - 1])
         case .action(let action):
             return appearance(of: action, presence: presence)
         }
@@ -104,7 +109,7 @@ package struct ConversationMenuRules {
             }
             return presence(action) == .shown && facts.registered(action) ? .shown : .absent
         case .reply, .replyInThread, .tapback, .editLastMessage:
-            guard !isHeld else {
+            guard !isHeld, facts.messageSends.allows(action) else {
                 return .absent
             }
             return presence(action) == .absent ? .absent : .shown
@@ -234,6 +239,11 @@ package struct WindowMenuFacts {
     package let person: String?
     /// The names of the rail's spaces in its order, which View's space items take (3.29.2: fewer spaces, fewer items).
     package let spaces: [String]
+    /// Whether the room's power rules let the account send the events the message items send (3.29.4).
+    package let messageSends: MessageSends
+    /// The names of the Favourites section's conversations in the list's order, which the Go to Favourite items take
+    /// (3.29.3: the first nine, fewer favourites giving fewer items).
+    package let favourites: [String]
     /// What the window's panes show, which View › Show Sidebar and Show Details are titled by.
     package let panes: MenuPanes
 
@@ -241,8 +251,10 @@ package struct WindowMenuFacts {
     package init(
         capabilities: AccountCapabilities, conversation: MenuConversation, calls: AccountCallActivity, connection: MenuConnection,
         registered: @escaping (FabricMenuAction) -> Bool, callHasVideo: Bool = false, panes: MenuPanes = MenuPanes(), read: ShownReadState = .unknown,
-        person: String? = nil, spaces: [String] = []
+        person: String? = nil, spaces: [String] = [], favourites: [String] = [], messageSends: MessageSends = MessageSends()
     ) {
+        self.favourites = favourites
+        self.messageSends = messageSends
         self.capabilities = capabilities
         self.conversation = conversation
         self.calls = calls
@@ -253,6 +265,32 @@ package struct WindowMenuFacts {
         self.person = person
         self.spaces = spaces
         self.panes = panes
+    }
+}
+
+/// Whether the shown room's power rules let the account send what the message items send (DESIGN.md 3.29.4): Reply,
+/// Reply in Thread and Edit Last Message send a message, Add Reaction… a reaction, each read for the type on the wire.
+/// An item whose send the rules refuse is hidden, since its fact says the action cannot work (owner decision 15); one
+/// whose answer is not known yet stays, as the server decides.
+nonisolated package struct MessageSends: Sendable, Equatable {
+    /// Whether the rules refuse sending a message (`m.room.message`).
+    package let messageRefused: Bool
+    /// Whether the rules refuse sending a reaction (`m.reaction`).
+    package let reactionRefused: Bool
+
+    /// Sends as read; by default nothing is refused.
+    package init(messageRefused: Bool = false, reactionRefused: Bool = false) {
+        self.messageRefused = messageRefused
+        self.reactionRefused = reactionRefused
+    }
+
+    /// Whether the item of `action` may show.
+    func allows(_ action: FabricMenuAction) -> Bool {
+        switch action {
+        case .tapback: !reactionRefused
+        case .reply, .replyInThread, .editLastMessage: !messageRefused
+        default: true
+        }
     }
 }
 

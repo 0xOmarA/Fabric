@@ -224,6 +224,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onTyping = { [weak self] event in
             self?.environment.typing(event) ?? .notHandled
         }
+        table.onSelectionKey = { [weak self] key in
+            self?.selectionKey(key) ?? false
+        }
         environment.media?.onImage = { [weak self] row, image in
             self?.imageArrived(image, for: row)
         }

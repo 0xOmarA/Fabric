@@ -266,7 +266,7 @@ package final class ConversationHeaderView: NSView {
     /// The star's glass container: the star is a header button of its own on the leading side.
     private let starContainer = NSGlassEffectContainerView()
     /// The star button.
-    package let star = NSButton()
+    package let star = KeyStopButton()
     /// A room's kind glyph: `lock` for a room people must be invited to.
     private let kindGlyph = NSImageView()
     /// A room's "#", in the title's face.
@@ -300,11 +300,11 @@ package final class ConversationHeaderView: NSView {
     /// The member count on the facepile.
     private let memberCount = NSTextField(labelWithString: "")
     /// The facepile's transparent full-size button, which opens the members (3.7.2).
-    package let facepileButton = NSButton()
+    package let facepileButton = KeyStopButton()
     /// The call split button's glass [D26].
     package let callCapsule = NSGlassEffectView()
     /// The call segment: Voice Call, Join, or the call under way.
-    package let callButton = NSButton()
+    package let callButton = KeyStopButton()
     /// The call button's fill: Slack's green while the conversation's call is under way (`huddles/038`), the glyph and the
     /// chevron white on it; Slack's mint Join pill with its green edge while the call rings for the user (`huddles/039`).
     package let callFill = NSView()
@@ -319,17 +319,17 @@ package final class ConversationHeaderView: NSView {
     /// button's headphones and its chevron.
     package let callDivider = NSView()
     /// The chevron segment, which opens the call menu.
-    package let callChevron = NSButton()
+    package let callChevron = KeyStopButton()
     /// The bell's glass.
     package let bellCapsule = NSGlassEffectView()
     /// The notification level's button.
-    package let bell = NSButton()
+    package let bell = KeyStopButton()
     /// Find's glass.
     package let findCapsule = NSGlassEffectView()
     /// Find in Conversation.
-    package let find = NSButton()
+    package let find = KeyStopButton()
     /// The header menu: a plain vertical ellipsis.
-    package let more = NSButton()
+    package let more = KeyStopButton()
     /// The tab buttons, in `HeaderTab`'s order.
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
@@ -1091,7 +1091,7 @@ package final class ConversationHeaderView: NSView {
 
 /// The header's title button (3.7.1 item 4): transparent over the kind, the name and the chevron; it tells the header
 /// while the pointer is over it, so the header shows `rowHover` behind them (radius 6).
-package final class HeaderTitleButton: NSButton {
+package final class HeaderTitleButton: KeyStopButton {
     /// Called with true when the pointer comes over the button and false when it leaves.
     var hovered: (Bool) -> Void = { _ in }
     /// The tracking area.
@@ -1192,7 +1192,7 @@ final class NotEncryptedBadge: NSView {
 /// A header tab as Slack draws it: the glyph, 6 pt, then the label, the button exactly as wide as their ink, so the
 /// header places each tab's ink where Slack's is. The cell draws the glyph in the tab's tint and the title through
 /// AppKit, so the title stays the button's own text.
-package final class HeaderTabButton: NSButton {
+package final class HeaderTabButton: KeyStopButton {
     /// The ink of each glyph a tab has shown, measured once.
     private static var inks: [TabGlyph: InkSpan] = [:]
 

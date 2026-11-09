@@ -140,7 +140,7 @@ nonisolated private enum SignInAutomation {
 }
 
 /// The sidebar's sign-in container: one form, with a Back button above it when the form leads back somewhere.
-package final class SignInContainer: NSViewController {
+package final class SignInContainer: NSViewController, NSMenuItemValidation {
     /// The form shown.
     package private(set) var form: NSViewController?
     /// The Back button, shown while `back` is set.
@@ -184,5 +184,15 @@ package final class SignInContainer: NSViewController {
     /// Back: leaves the form.
     @objc package func goBack(_ sender: Any?) {
         back?()
+    }
+
+    /// Conversation › Back ⌘[ reaches the container while the sign-in page is shown, the menu's selector being its
+    /// Back button's: enabled only while the form leads back somewhere, so on the first form it is disabled instead of
+    /// enabled and doing nothing.
+    package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(goBack(_:)) else {
+            return true
+        }
+        return back != nil
     }
 }

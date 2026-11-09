@@ -259,7 +259,7 @@ package final class MainWindowController: NSWindowController {
         self.parts = parts
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
-        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks)
+        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, sheets: parts.sheets)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
@@ -321,11 +321,12 @@ package final class MainWindowController: NSWindowController {
         threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
+        window.toolbarContent = toolbar.band
         toolbar.window = window
         window.setContentSize(Self.initialSize)
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         sideCard.header.onClose = { [weak self] in
-            self?.split.showRightCard(false)
+            self?.closeRightCard()
         }
         let responder = MenuCommandResponder(handler: self)
         commands = responder
@@ -338,6 +339,13 @@ package final class MainWindowController: NSWindowController {
         }
         router.moved = { [weak self] in
             self?.placeRingMirrors()
+        }
+        let sheets = parts.sheets
+        window.holdsSheet = { [weak window] in
+            window.map { sheets.holder(of: $0).attachedSheet != nil } ?? false
+        }
+        router.windowUnderSheet = { [weak window] in
+            window?.isUnderSheet ?? false
         }
         menuBar.facts = self
         focus.register(toolbar.searchField, as: .searchField, in: window)
@@ -1024,6 +1032,11 @@ private final class TimelineActionRelay: TimelineActionHandling {
     /// Forwards an interaction.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
         target?.interact(interaction, on: item, in: timeline, anchor: anchor)
+    }
+
+    /// Forwards a media row's opening.
+    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        target?.openRow(item, in: timeline)
     }
 }
 
