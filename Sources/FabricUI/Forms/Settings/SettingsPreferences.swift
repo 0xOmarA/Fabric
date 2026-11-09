@@ -207,7 +207,7 @@ struct PrefsErrorLine: View {
     /// The glyph and the sentence.
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(nsImage: FabricSymbol.image(PrefsFieldRow.errorSymbol) ?? NSImage()).renderingMode(.template)
+            Image(nsImage: PrefsFieldRow.errorGlyph()).renderingMode(.template)
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
             PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
