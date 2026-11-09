@@ -681,8 +681,9 @@ package final class FormToggle: NSButton {
         imagePosition = .imageOnly
         isBordered = false
         focusRingType = .none
-        setAccessibilityRole(.checkBox)
+        setVoiceOverRole(.checkBox)
         setAccessibilitySubrole(.switch)
+        cell?.setAccessibilitySubrole(.switch)
     }
 
     /// Not used.

@@ -147,7 +147,7 @@ package final class SearchResultsHeaderView: NSView {
         for (button, tab) in zip(tabs, SearchTab.allCases) {
             button.sizeToFit()
             button.frame = CGRect(x: x, y: rowTop + (rowHeight - button.frame.height) / 2, width: button.frame.width, height: button.frame.height)
-            button.setAccessibilityValue(tab == selected)
+            button.setVoiceOverValue(tab == selected)
             if tab == selected {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)

@@ -197,7 +197,7 @@ package final class SheetTabsView: NSView {
             tab.tag = index
             tab.target = self
             tab.action = #selector(choose(_:))
-            tab.setAccessibilityRole(.radioButton)
+            tab.setVoiceOverRole(.radioButton)
             addSubview(tab)
         }
         layer?.addSublayer(underline)

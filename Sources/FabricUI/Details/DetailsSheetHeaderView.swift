@@ -34,6 +34,8 @@ package final class DetailsSheetHeaderView: NSView {
     package let notifications = DetailsPillButton(symbol: .bell, title: "", chevron: true)
     /// The tabs, in the content's order.
     package private(set) var tabButtons: [DetailsTabButton] = []
+    /// The tab group VoiceOver reads the tabs in, named "Details Sections"; the tabs are made again with the content.
+    private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yDetailsTabs(), host: self) { [weak self] in self?.tabButtons ?? [] }
     /// The selected tab's underline.
     private let underline = CALayer()
     /// The hairline under the header.
@@ -133,6 +135,11 @@ package final class DetailsSheetHeaderView: NSView {
             titleLabel.toolTip = title
         }
         needsLayout = true
+    }
+
+    /// The header's elements, with the tabs inside their tab group.
+    override package func accessibilityChildren() -> [Any]? {
+        tabGroup.gather(super.accessibilityChildren())
     }
 
     /// Places every part by 3.13.2's geometry.
@@ -483,7 +490,7 @@ package final class DetailsTabButton: NSButton {
         imagePosition = .noImage
         wantsLayer = true
         layer?.addSublayer(dot)
-        setAccessibilityRole(.radioButton)
+        setVoiceOverRole(.radioButton)
         if let count {
             setVoiceOverLabel(requests > 0 ? L10n.detailsTabMembersRequests(count: count, requests: requests) : "\(tab.title), \(count)")
         } else if upgrade {
@@ -532,7 +539,7 @@ package final class DetailsTabButton: NSButton {
         let appearance = DesignAppearance(effectiveAppearance)
         attributedTitle = titleString(in: appearance)
         state = isSelected ? .on : .off
-        setAccessibilityValue(isSelected)
+        setVoiceOverValue(isSelected)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         dot.isHidden = requests == 0

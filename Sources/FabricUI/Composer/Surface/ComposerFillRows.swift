@@ -267,7 +267,7 @@ package final class ComposerFormattingRow: ComposerBandView {
             let on = active.contains(style.formats[index])
             cell.isOn = on
             cell.tint = focused ? (on ? .composerText : .composerFormatGlyph) : .composerGlyphIdle
-            cell.setAccessibilityValue(on ? "on" : "off")
+            cell.setVoiceOverValue(on ? "on" : "off")
         }
         more.tint = focused ? .composerFormatGlyph : .composerGlyphIdle
     }

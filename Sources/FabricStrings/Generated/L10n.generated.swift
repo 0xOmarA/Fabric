@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "806e4a9233d9600335b01f6dd2e5eae2f705e4cbf55270ca08e2e0c89ff36767"
+    package static let baseDigest = "913c5cfee11b010411aa4bd005f3c701032b6d096c46d23215347747c67e5cf6"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2392,6 +2392,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2).
     case detailsSheetLabel
+
+    /// Accessibility label of the tab group that holds the details sheet's tabs (About, Members, Settings).
+    case a11yDetailsTabs
 
     /// VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2).
     case detailsSpaceSheetLabel
@@ -6181,6 +6184,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsSheetLabel:
             L10nTemplate(segments: [
                 .literal("Conversation Details"),
+            ])
+        case .a11yDetailsTabs:
+            L10nTemplate(segments: [
+                .literal("Details Sections"),
             ])
         case .detailsSpaceSheetLabel:
             L10nTemplate(segments: [
@@ -13209,6 +13216,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsSheetLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsSheetLabel, arguments: [])
+    }
+
+    /// Accessibility label of the tab group that holds the details sheet's tabs (About, Members, Settings).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yDetailsTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yDetailsTabs, arguments: [])
     }
 
     /// VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2).

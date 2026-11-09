@@ -9,12 +9,12 @@ package import AppKit
 /// elements AppKit has created, so a table contributes the rows it has loaded; tests scroll to reach the rest.
 ///
 /// 3.32's rules on top: a label set on a control reaches the cell VoiceOver reads (`ControlAccessibility`); a titled
-/// control reads its visible title; a symbol-only control (an emoji's title is a symbol) has a tooltip that starts
+/// control reads its visible title first ("Pins, 2"); a symbol-only control (an emoji's title is a symbol) has a tooltip that starts
 /// with its label's first phrase, the name before any state; every element has a role;
 /// an image is named and never by its symbol's built-in words; a radio button sits in a named radio or tab group; a
-/// list (a table, an outline) is named; and every control and row that shows is reachable. SwiftUI's hosting views
-/// are left out: SwiftUI builds their elements only for a connected assistive application, so the in-process walk
-/// cannot see them (`swiftUIFormsPassAccessibilityAudit` is the XCUI suite's).
+/// list (a table, an outline) is named; no control reads a key equivalent; and every control and row that shows is
+/// reachable. SwiftUI's hosting views are left out: SwiftUI builds their elements only for a connected assistive
+/// application, so the in-process walk cannot see them (`swiftUIFormsPassAccessibilityAudit` is the XCUI suite's).
 ///
 /// ```swift
 /// let report = AccessibilityAudit.audit(window.contentView)
@@ -115,6 +115,8 @@ nonisolated package enum AuditFinding: Equatable {
     case unnamedList(path: [String], role: String)
     /// A control or row that shows is not in the accessibility tree.
     case unreachable(path: [String])
+    /// An interactive element reads a key equivalent ("Bold ⌘B"), which belongs in its tooltip.
+    case keyInLabel(path: [String], label: String)
 
     /// Where the problem is.
     package var path: [String] {
@@ -122,7 +124,7 @@ nonisolated package enum AuditFinding: Equatable {
         case .noRoot: []
         case .missingRole(let path), .missingLabel(let path, _), .unnamedAction(let path), .labelNotOnCell(let path, _),
             .labelIsNotTitle(let path, _, _), .tooltipDoesNotStartWithLabel(let path, _, _), .unknownRole(let path), .unnamedImage(let path),
-            .symbolName(let path, _), .looseRadioButton(let path, _), .unnamedList(let path, _), .unreachable(let path):
+            .symbolName(let path, _), .looseRadioButton(let path, _), .unnamedList(let path, _), .unreachable(let path), .keyInLabel(let path, _):
             path
         }
     }
@@ -211,6 +213,9 @@ private struct AuditWalk {
         if actions.contains(where: { $0.name.isEmpty }) {
             findings.append(.unnamedAction(path: path))
         }
+        if label.contains(where: VoiceOverText.modifierGlyphs.contains) {
+            findings.append(.keyInLabel(path: path, label: label))
+        }
         inspectControl(node, role: role, path: path)
         elements.append(AuditedElement(role: role, label: label, actions: actions.map(\.name), element: node, path: path, group: group))
     }
@@ -256,7 +261,9 @@ private struct AuditWalk {
         // symbol-only, its label the action and its tooltip starting with it.
         let named = title.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
         if named {
-            if !own.isEmpty, !AccessibilityAudit.valueTitledRoles.contains(role), AccessibilityAudit.normalised(own) != title {
+            if !own.isEmpty, !AccessibilityAudit.valueTitledRoles.contains(role), AccessibilityAudit.normalised(AccessibilityAudit.firstPhrase(of: own)) != title,
+                AccessibilityAudit.normalised(own) != title
+            {
                 findings.append(.labelIsNotTitle(path: path, label: own, title: title))
             }
         } else if button.image != nil || !title.isEmpty, !own.isEmpty {

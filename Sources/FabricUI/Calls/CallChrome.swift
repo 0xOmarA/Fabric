@@ -382,9 +382,13 @@ package final class CallFlatButton: CallControlButton {
         attributedTitle.string.trimmingCharacters(in: .whitespaces)
     }
 
-    /// Shows `state`: the words, the glyph, their colour, and the button's label and enablement.
+    /// Shows `state`: the words, the glyph, their colour, and the button's label and enablement. A button with words
+    /// of its own reads them, its visible title (DESIGN.md 3.32.3), and keeps the control's label as its tooltip.
     override func apply(_ state: CallControlState) {
         super.apply(state)
+        if let fixedWords {
+            setVoiceOverLabel(fixedWords)
+        }
         paint(state)
     }
 

@@ -55,3 +55,19 @@ extension NSView {
         subviews.forEach { $0.hideTreeFromVoiceOver() }
     }
 }
+
+/// Words VoiceOver reads for a control whose tooltip names its key (DESIGN.md 3.32.3: a symbol-only control's label is
+/// its action, and its tooltip adds the key).
+nonisolated package enum VoiceOverText {
+    /// The modifier glyphs a key equivalent is written with.
+    package static let modifierGlyphs: Set<Character> = ["⌘", "⌥", "⇧", "⌃"]
+
+    /// `text` without the key equivalent at its end ("Bold ⌘B" reads "Bold", "Inline Code ⌥⌘K" reads "Inline Code").
+    package static func withoutKeys(_ text: String) -> String {
+        var words = text.split(separator: " ", omittingEmptySubsequences: false)
+        while let last = words.last, last.contains(where: modifierGlyphs.contains) {
+            words.removeLast()
+        }
+        return words.joined(separator: " ")
+    }
+}

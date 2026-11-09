@@ -1099,6 +1099,8 @@ final class NotEncryptedBadge: NSView {
         layer?.cornerRadius = 10
         words.font = FabricFont.font(size: 11.5, weight: .semibold, design: .standard)
         shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 10.5))
+        shield.hideFromVoiceOver()
+        words.hideFromVoiceOver()
         addSubview(shield)
         addSubview(words)
         setAccessibilityElement(true)

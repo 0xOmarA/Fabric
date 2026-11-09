@@ -2622,6 +2622,9 @@
 /* VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2). */
 "detailsSheetLabel" = "Conversation Details";
 
+/* Accessibility label of the tab group that holds the details sheet's tabs (About, Members, Settings). */
+"a11yDetailsTabs" = "Details Sections";
+
 /* VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2). */
 "detailsSpaceSheetLabel" = "Space Details";
 

@@ -24,6 +24,8 @@ enum PlantedRule: String, CaseIterable, Sendable {
     case unnamedTable
     /// A button inside an element that hides its children.
     case unreachableButton
+    /// A symbol button that reads its key.
+    case keyInTheLabel
 }
 
 /// FabricUI's accessibility audit (ES 1.8.9; DESIGN.md 3.32.3) over planted views: each rule reports its defect and
@@ -48,6 +50,7 @@ struct AccessibilityAuditRulesTests {
     /// A symbol-only button showing `symbol`.
     static func symbolButton(_ symbol: String = "chevron.down") -> NSButton {
         let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
+        button.title = ""
         button.imagePosition = .imageOnly
         button.isBordered = false
         return button
@@ -107,6 +110,11 @@ struct AccessibilityAuditRulesTests {
         case .unreachableButton:
             let host = ClosedGroup(fixed: fixed)
             return [host]
+        case .keyInTheLabel:
+            let button = symbolButton()
+            button.toolTip = "Bold ⌘B"
+            button.setVoiceOverLabel(fixed ? VoiceOverText.withoutKeys("Bold ⌘B") : "Bold ⌘B")
+            return [button]
         }
     }
 
@@ -122,6 +130,7 @@ struct AccessibilityAuditRulesTests {
         case (.looseRadio, .looseRadioButton): true
         case (.unnamedTable, .unnamedList): true
         case (.unreachableButton, .unreachable): true
+        case (.keyInTheLabel, .keyInLabel): true
         default: false
         }
     }

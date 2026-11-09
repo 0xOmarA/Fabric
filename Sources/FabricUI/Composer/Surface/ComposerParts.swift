@@ -86,7 +86,8 @@ package final class ComposerSymbolButton: NSButton {
     /// The underline.
     private let underline = ComposerFillView(fill: .composerGlyph, radius: 0)
 
-    /// A button showing `symbol` in `tint`, labelled `label` for VoiceOver and its tooltip.
+    /// A button showing `symbol` in `tint`, its tooltip `tooltip` or `label`, read by VoiceOver as `label` without the
+    /// key the tooltip names.
     package init(symbol: SymbolUse, tint: ColourRole, label: String, tooltip: String? = nil) {
         self.tint = tint
         super.init(frame: .zero)
@@ -96,7 +97,7 @@ package final class ComposerSymbolButton: NSButton {
         image = FabricSymbol.image(symbol)
         setButtonType(.momentaryChange)
         toolTip = tooltip ?? label
-        setVoiceOverLabel(label)
+        setVoiceOverLabel(VoiceOverText.withoutKeys(label))
         wantsLayer = true
         underline.isHidden = true
         addSubview(underline)

@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -46,7 +47,7 @@ struct VoiceOverSweepTests {
     }
 
     /// The rail's Home, DMs and Mentions tabs read as the tab group "Views" with the chosen tab selected, and the
-    /// header's tabs as "Conversation Views" with Messages selected; choosing Mentions and the Threads tab moves the
+    /// header's tabs as "Conversation Views" with Messages selected; choosing DMs and the Threads tab moves the
     /// selection VoiceOver reads.
     @Test func tabsReadAsNamedTabGroupsWithTheirSelection() async throws {
         // Arrange
@@ -55,21 +56,26 @@ struct VoiceOverSweepTests {
         let window = open.window.window
         let views = L10n.a11yRailViews()
         let conversationViews = L10n.a11yHeaderTabs()
-        let before = (rail: VoiceOverSweep.members(of: views, in: window), header: VoiceOverSweep.members(of: conversationViews, in: window))
+        let before = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))
 
         // Act
-        await open.scene.settled { open.window.shell.rail.tabTiles[2].performClick(nil) }
+        await open.scene.settled { open.window.shell.rail.tabTiles[1].performClick(nil) }
         open.window.header.tabs[1].performClick(nil)
-        let after = (rail: VoiceOverSweep.members(of: views, in: window), header: VoiceOverSweep.members(of: conversationViews, in: window))
+        let after = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))
         await open.close()
 
         // Assert
         #expect(before.rail.map(\.label) == [L10n.railHome(), L10n.railDirectMessages(), L10n.railMentions()])
-        #expect(before.rail.map(VoiceOverSweep.isSelected) == [true, false, false])
+        #expect(before.rail.map(\.selected) == [true, false, false])
         #expect(before.header.map(\.label) == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
-        #expect(before.header.map(VoiceOverSweep.isSelected) == [true, false, false, false])
-        #expect(after.rail.map(VoiceOverSweep.isSelected) == [false, false, true])
-        #expect(after.header.map(VoiceOverSweep.isSelected) == [false, true, false, false])
+        #expect(before.header.map(\.selected) == [true, false, false, false])
+        #expect(after.rail.map(\.selected) == [false, true, false])
+        #expect(after.header.map(\.selected) == [false, true, false, false])
+    }
+
+    /// The members of the group named `group` in `window` as VoiceOver reads them now: label and selection.
+    static func selection(in group: String, of window: NSWindow?) -> [(label: String, selected: Bool)] {
+        VoiceOverSweep.members(of: group, in: window).map { (AccessibilityAudit.normalised($0.label), VoiceOverSweep.isSelected($0)) }
     }
 
     /// A change of the list's view is announced once, by the view's name: DMs, then nothing for DMs chosen again, then
@@ -134,8 +140,8 @@ struct VoiceOverSweepTests {
         await open.scene.settle { search.results.content?.cards.count == 2 }
         window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: window)
-        let tabs = VoiceOverSweep.members(of: L10n.a11ySearchTabs(), in: window)
-        let scope = VoiceOverSweep.members(of: L10n.searchScopeLabel(), in: window)
+        let tabs = Self.selection(in: L10n.a11ySearchTabs(), of: window)
+        let scope = Self.selection(in: L10n.searchScopeLabel(), of: window)
         let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .row && $0.path.contains { $0.hasPrefix("SearchResultsTableView") } }
         let spoken = open.scene.announcements.spoken
         await open.close()
@@ -143,8 +149,8 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(rows.count >= 2, "\(rows.map(\.label))")
-        #expect(tabs.map(VoiceOverSweep.isSelected) == [true, false, false, false], "\(tabs.map(\.label))")
-        #expect(scope.map(VoiceOverSweep.isSelected) == [true, false], "\(scope.map(\.label))")
+        #expect(tabs.map(\.selected) == [true, false, false, false], "\(tabs.map(\.label))")
+        #expect(scope.map(\.selected) == [true, false], "\(scope.map(\.label))")
         #expect(spoken.filter { $0 == SearchWords.count(2) }.count == 1, "\(spoken)")
     }
 
@@ -215,6 +221,50 @@ struct VoiceOverSweepTests {
         #expect(sheet != nil)
         #expect(invite.isEmpty, "\(invite.joined(separator: "\n"))")
         #expect(fields.count == 1 && fields.allSatisfy { !$0.isEmpty }, "\(fields)")
+    }
+
+    /// The conversation details sheet (⌥⌘I over a room) passes the audit, its tabs reading as the tab group "Details
+    /// Sections" with About selected.
+    @Test func detailsSheetPassesTheAudit() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+
+        // Act
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = window.details.sheetWindow
+        sheet?.layoutIfNeeded()
+        let findings = VoiceOverSweep.findings(of: sheet)
+        let tabs = Self.selection(in: L10n.a11yDetailsTabs(), of: sheet)
+        await open.close()
+
+        // Assert
+        #expect(sheet != nil)
+        #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
+        #expect(tabs.first?.selected == true && tabs.dropFirst().allSatisfy { !$0.selected }, "\(tabs)")
+    }
+
+    /// File › New Room's sheet and File › Join Room's directory pass the audit.
+    @Test(arguments: [MenuCommand.newRoom, .joinRoom])
+    func roomFormsPassTheAudit(_ command: MenuCommand) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
+
+        // Act
+        _ = await RoomFormsCompositionTests.form(in: open, pressing: { $0.perform(command) })
+        _ = await open.scene.rest()
+        let sheet = open.window.form?.window
+        sheet?.layoutIfNeeded()
+        let findings = VoiceOverSweep.findings(of: sheet)
+        await open.close()
+
+        // Assert
+        #expect(sheet != nil)
+        #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
     }
 
     /// A person's profile passes the audit both ways it opens: the card a click on them opens, in its popover, and the

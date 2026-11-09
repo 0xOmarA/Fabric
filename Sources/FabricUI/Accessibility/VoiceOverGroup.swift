@@ -16,8 +16,8 @@ package import AppKit
 /// override func accessibilityChildren() -> [Any]? { views.gather(super.accessibilityChildren()) }
 /// ```
 package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
-    /// The members, in reading order.
-    private let members: [NSView]
+    /// The members, in reading order, read each time the host's children are.
+    private let members: @MainActor () -> [NSView]
     /// The elements of the members that showed when `gather` last ran.
     private var shown: [AnyObject] = []
     /// Their frames together, in screen coordinates, when `gather` last ran.
@@ -25,15 +25,19 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
 
     /// A group of `members` in `host`, read as `role` named `label`.
     @MainActor
-    package init(role: NSAccessibility.Role, label: String, host: NSView, members: [NSView]) {
+    package convenience init(role: NSAccessibility.Role, label: String, host: NSView, members: [NSView]) {
+        self.init(role: role, label: label, host: host) { members }
+    }
+
+    /// A group in `host` of the views `members` gives when VoiceOver reads the host (a header whose tabs are made
+    /// again with its content), read as `role` named `label`.
+    @MainActor
+    package init(role: NSAccessibility.Role, label: String, host: NSView, members: @escaping @MainActor () -> [NSView]) {
         self.members = members
         super.init()
         setAccessibilityRole(role)
         setAccessibilityLabel(label)
         setAccessibilityParent(host)
-        for member in members {
-            Self.element(of: member).setAccessibilityParent(self)
-        }
     }
 
     /// The element VoiceOver reads for `member`: a control's cell, or the view.
@@ -46,6 +50,10 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
     /// while no member is among them.
     @MainActor
     package func gather(_ children: [Any]?) -> [Any]? {
+        let members = members()
+        for member in members {
+            Self.element(of: member).setAccessibilityParent(self)
+        }
         let visible = members.filter { !$0.isHiddenOrHasHiddenAncestor }
         shown = visible.map { Self.element(of: $0) as AnyObject }
         let frames = visible.map { $0.accessibilityFrame() }

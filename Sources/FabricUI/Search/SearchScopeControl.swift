@@ -135,7 +135,7 @@ package final class SearchScopeChip: NSButton {
     /// Whether the chip is the chosen scope.
     package var isChosen = false {
         didSet {
-            setAccessibilityValue(isChosen)
+            setVoiceOverValue(isChosen)
             needsLayout = true
         }
     }
@@ -161,7 +161,7 @@ package final class SearchScopeChip: NSButton {
         words.maximumNumberOfLines = 1
         words.hideFromVoiceOver()
         addSubview(words)
-        setAccessibilityRole(.radioButton)
+        setVoiceOverRole(.radioButton)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
     }
 

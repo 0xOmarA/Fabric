@@ -973,4 +973,15 @@ final class SearchResultsTableView: NSTableView {
         }
         super.keyDown(with: event)
     }
+
+    /// The loaded row views are the table's accessibility children, one element per result, header and note, each
+    /// labelled (DESIGN.md 3.32.2, "Search Results"): the rows are row views with no cell views, and AppKit's own row
+    /// proxies expose only cell views, so VoiceOver found the list empty.
+    override func accessibilityChildren() -> [Any]? {
+        var views: [Int: NSTableRowView] = [:]
+        enumerateAvailableRowViews { view, row in
+            views[row] = view
+        }
+        return views.keys.sorted().compactMap { views[$0] }
+    }
 }

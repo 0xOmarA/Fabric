@@ -84,6 +84,7 @@ enum RenderAccessibility {
         case .looseRadioButton(let path, let label): "the radio button \"\(label)\" is not in a named group at \(path.joined(separator: " > "))"
         case .unnamedList(let path, let role): "\(role) has no name at \(path.joined(separator: " > "))"
         case .unreachable(let path): "a control that shows is not reachable at \(path.joined(separator: " > "))"
+        case .keyInLabel(let path, let label): "the control reads its key in \"\(label)\" at \(path.joined(separator: " > "))"
         }
     }
 }
