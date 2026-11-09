@@ -12,6 +12,9 @@ struct IntentTracking: Sendable {
     var lastReset: ResetHistory = .never
     /// The local attempt the next plan is: `.first` after progress, one more after each storage trouble.
     var localAttempt: RetryAttempt = .first
+    /// The token of the timer that ends the local backoff of an observation check that hit storage trouble, while that
+    /// timer is the one to act on; the observation's deadline timer keeps its own token in `activity`.
+    var checkRetry: UInt64?
 }
 
 /// The engine's activity for one intent.
@@ -169,9 +172,18 @@ package struct EngineLoopStatistics: Sendable, Equatable {
     /// per reconcile, so the visits stay within a small multiple of the rows read (backbone 9.1; docs/TESTING.md
     /// rule 4). It decides nothing.
     package private(set) var trackingVisits = 0
+    /// Observation checks owed (`IntentEngine.recheckOwed`, DC 5.4): asked for while a check of the same intent was in
+    /// flight, or due after a check's storage trouble. Each one is checked by the next reconcile unless its intent
+    /// settled or went first.
+    package private(set) var checksOwed = 0
 
     /// Nothing done yet.
     init() {}
+
+    /// Counts one observation check owed.
+    mutating func owedCheck() {
+        checksOwed += 1
+    }
 
     /// Counts one snapshot read for scheduling.
     mutating func reconciled() {

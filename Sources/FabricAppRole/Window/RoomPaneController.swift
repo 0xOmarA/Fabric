@@ -264,7 +264,7 @@ package final class RoomPaneController: NSViewController {
             standingBar = nil
             standing = .composer
             status.stringValue = text
-            status.setAccessibilityLabel(text)
+            status.setVoiceOverLabel(text)
             composerSurface.showReplacement(nil)
             composerSurface.bind(nil)
             timeline.view.isHidden = true

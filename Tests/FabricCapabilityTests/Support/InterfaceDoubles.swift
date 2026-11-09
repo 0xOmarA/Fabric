@@ -158,6 +158,8 @@ final class RecordedBrowser: WebAuthSessionStarting {
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
+    /// The answer to the person prompt (New Message's "To:").
+    var person = PersonAnswer.cancelled
     /// The questions asked, in order.
     private(set) var confirmations: [Confirmation] = []
     /// The messages the window told the user, in order.
@@ -205,9 +207,9 @@ final class ScriptedPrompts: WindowPrompting {
         return .gone
     }
 
-    /// Cancels the person prompt.
+    /// Answers the person prompt with `person`.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        answer(.cancelled)
+        answer(person)
         return .gone
     }
 

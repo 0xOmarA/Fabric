@@ -21,7 +21,7 @@ internal import os
 /// |---------|--------------|--------|
 /// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked (and, for Details, the conversation shown has details or they are open) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
 /// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown and the account is not locked (for Room Info, the conversation has details) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
-/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it (the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the quick reactions |
+/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it, or its last message while no row is selected (DESIGN.md 3.29.4; the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the quick reactions |
 /// | Back, Forward | the history has a room that way and the account is not locked | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way and the account is not locked | that room, focus kept in the list |
 /// | Space 1 to 9 | the rail has that many spaces and the account is not locked | the list filtered to the space |
@@ -43,7 +43,7 @@ extension MainWindowController: MenuCommandHandling {
         case .settings, .exportLogs, .reportProblem, .showMainWindow, .toggleSidebar, .help:
             true
         case .jumpToLatest:
-            timeline.model != nil && lockedSlots.state == .active
+            messageTimeline.model != nil && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages:
@@ -58,8 +58,11 @@ extension MainWindowController: MenuCommandHandling {
             showsConversationWithDetails && lockedSlots.state == .active
         case .threads, .members:
             session?.shownRoom != nil && lockedSlots.state == .active
-        case .markAsRead, .leaveRoom, .jumpToFirstUnread:
+        case .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil && lockedSlots.state == .active
+        case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,
+            .forgetConversation:
+            canPerformMenuItem(command)
         case .bigger:
             TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
         case .smaller:
@@ -103,12 +106,12 @@ extension MainWindowController: MenuCommandHandling {
         switch command {
         case .settings: openSettings(settingsModel.pane)
         case .exportLogs, .reportProblem: presentExportLogs()
-        case .showMainWindow: showWindow(nil)
+        case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
         case .toggleCompactRows:
             parts.preferences.compactRows.toggle()
             applyRowDensity()
-        case .jumpToLatest: timeline.jumpToLatest(nil)
+        case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
         case .newMessage: askForNewMessage()
         case .newRoom: presentCreateRoom(isSpace: false)
         case .createSpace: presentCreateRoom(isSpace: true)
@@ -127,7 +130,9 @@ extension MainWindowController: MenuCommandHandling {
         case .threads: showThreads()
         case .members: showMembers()
         case .roomInfo: openConversationDetails()
-        case .markAsRead: markShownRoomRead()
+        case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,
+            .forgetConversation:
+            performMenuItem(command)
         case .leaveRoom: leaveShownRoom()
         case .jumpToFirstUnread: jumpToFirstUnread()
         case .bigger: stepTextSize(.bigger)
@@ -143,16 +148,21 @@ extension MainWindowController: MenuCommandHandling {
         case .nextUnread: traverse(.next, rooms: .unread)
         case .space(let slot): session?.selectSpace(slot)
         case .reply: messageTimeline.replyToMessage(nil)
-        case .replyInThread: messageTimeline.replyInThread(nil)
+        case .replyInThread: messageTimeline.replyInThreadToMessage(nil)
         case .react: messageTimeline.reactToMessage(nil)
         case .help: openHelp()
         case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow: performCall(command)
         }
     }
 
-    /// Whether `command`'s item is checked: Use Compact Rows while the rows are compact.
+    /// Whether `command`'s item is checked: Use Compact Rows while the rows are compact, Unread while the list's switch
+    /// is on, Show Joins and Leaves while the shown conversation's switch is on.
     package func isChecked(_ command: MenuCommand) -> Bool {
-        command == .toggleCompactRows && parts.preferences.compactRows
+        switch command {
+        case .toggleCompactRows: parts.preferences.compactRows
+        case .unread, .joinsAndLeaves: isMenuItemChecked(command)
+        default: false
+        }
     }
 
     /// Shows the shown account's rows at the density the preferences hold (View › Use Compact Rows).
@@ -209,11 +219,11 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Room commands
 
-    /// Whether the keyboard-selected row of the card with focus offers `action`.
+    /// Whether the message the Conversation menu's items act on in the card with focus offers `action`: the selected
+    /// one, or the last one when none is selected (DESIGN.md 3.29.4).
     private func selectedRowOffers(_ action: TimelineRowAction) -> Bool {
         let timeline = messageTimeline
-        let row = timeline.table.selectedRow
-        guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
+        guard let model = timeline.model, let row = timeline.messageItemsRow else {
             return false
         }
         return TimelineRowAction.available(
@@ -249,21 +259,6 @@ extension MainWindowController: MenuCommandHandling {
                 } catch {
                     Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
                 }
-            }
-        }
-    }
-
-    /// Room › Mark as Read.
-    private func markShownRoomRead() {
-        guard let session, let room = session.shownRoom else {
-            return
-        }
-        let actions = session.actions
-        tasks.spawn {
-            do {
-                try await actions.markRead(room)
-            } catch {
-                Log.ui.error("mark as read could not be recorded: \(String(describing: error), privacy: .public)")
             }
         }
     }

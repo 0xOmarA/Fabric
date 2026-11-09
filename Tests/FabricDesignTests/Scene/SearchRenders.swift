@@ -26,9 +26,9 @@ struct SearchRenders {
         let folder = try DesignRenders.folder(named: "search")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let glass = try #require(manifest.rooms[.glassExperiments])
             let review = try #require(manifest.rooms[.designReview])
             let window = try #require(scene.composition.window)

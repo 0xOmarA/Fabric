@@ -87,10 +87,8 @@ struct ShellRightToLeftChild {
         let folder = try DesignRenders.folder(named: "shell-right-to-left")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
-            await scene.show(try #require(manifest.rooms[.designReview]), in: session)
+        let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, corpus in
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)

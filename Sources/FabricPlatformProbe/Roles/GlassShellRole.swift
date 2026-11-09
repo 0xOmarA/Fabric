@@ -63,6 +63,39 @@ enum ShellScreen {
     }
 }
 
+/// Where the shell shows its windows: with `FABRIC_WINDOW_SCREEN=builtin` (the machine queue's setting, passed on by
+/// the glass checks) and the Mac's built-in display connected beside another, on the built-in display, so the on-screen
+/// check never draws on the owner's external display; otherwise where AppKit puts them, the main screen.
+@MainActor
+enum ShellPlacement {
+    /// The `FABRIC_WINDOW_SCREEN` the shell was started with, if any.
+    static var asked: String? {
+        ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]
+    }
+
+    /// The built-in display when the run asks for it and it is connected beside another, nil otherwise.
+    static func screen() -> NSScreen? {
+        asked == "builtin" ? builtinBeside() : nil
+    }
+
+    /// The built-in display when it is connected beside another display, nil otherwise.
+    static func builtinBeside() -> NSScreen? {
+        let screens = NSScreen.screens
+        return screens.count > 1 ? screens.first(where: isBuiltin) : nil
+    }
+
+    /// Whether `screen` is the Mac's built-in display.
+    static func isBuiltin(_ screen: NSScreen) -> Bool {
+        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        return number.map { CGDisplayIsBuiltin($0.uint32Value) != 0 } ?? false
+    }
+
+    /// A window of `size` centred across `visible` with its title bar at the top of it, below the menu bar.
+    static func frame(of size: CGSize, on visible: CGRect) -> CGRect {
+        CGRect(x: (visible.midX - size.width / 2).rounded(), y: visible.maxY - size.height, width: size.width, height: size.height)
+    }
+}
+
 /// The shell's window and its pieces.
 @MainActor
 final class GlassShell: NSObject {
@@ -286,7 +319,12 @@ final class GlassShell: NSObject {
                 self.frames?.wait(until: { true }) { _ in report(self.facts()) }
             }
         }
-        window.center()
+        if let screen = ShellPlacement.screen() {
+            window.setFrame(ShellPlacement.frame(of: window.frame.size, on: screen.visibleFrame), display: false)
+            helper.setFrameOrigin(CGPoint(x: screen.visibleFrame.minX + 20, y: screen.visibleFrame.minY + 20))
+        } else {
+            window.center()
+        }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -474,6 +512,9 @@ final class GlassShell: NSObject {
             .joined(separator: ",")
         values["searchExpected"] = "\(Double(leading)),\(Double(ToolbarBandView.searchWidth(leading: leading, windowWidth: window.frame.width)))"
         values["screenFrame"] = Self.screenFrame(of: window).text
+        values["screenAsked"] = ShellPlacement.asked ?? ""
+        values["builtinBeside"] = ShellPlacement.builtinBeside() == nil ? "no" : "yes"
+        values["windowScreen"] = window.screen.map { ShellPlacement.isBuiltin($0) ? "builtin" : "external" } ?? "none"
         values["zoomed"] = window.isZoomed ? "yes" : "no"
         values["miniaturized"] = window.isMiniaturized ? "yes" : "no"
         values["doubleClickAction"] = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"

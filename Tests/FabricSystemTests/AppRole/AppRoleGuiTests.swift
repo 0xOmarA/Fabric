@@ -130,8 +130,9 @@ struct AppRoleGuiTests {
 
     /// ES-S5 (calls-mic): a voice call from the bundled app to the aiortc peer over tuwunel. The account is signed in and
     /// shares a room with the peer through an app-role host that then quits; the bundle, started with `FABRIC_SUITE_CALL`
-    /// naming the room, places a voice call with the microphone (the owner grants it once), the peer answers by itself,
-    /// the app reports the call connected, and the peer hears Fabric's audio.
+    /// naming the room, places a voice call with the microphone, which in a suite bundle is the silent audio device's
+    /// tone (no device opens, nothing plays on the Mac's speakers and nothing asks for access), the peer answers by
+    /// itself, the app reports the call connected, and the peer hears Fabric's audio.
     @Test @MainActor func voiceCallFromTheBundleConnectsToTheAiortcPeer() async throws {
         // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")

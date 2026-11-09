@@ -172,7 +172,7 @@ package final class SideCardHeaderView: NSView {
         close.title = ""
         close.image = FabricSymbol.image(SymbolUse(.xmark, 16))
         close.toolTip = L10n.sideCardClose()
-        close.setAccessibilityLabel(L10n.sideCardClose())
+        close.setVoiceOverLabel(L10n.sideCardClose())
         close.target = self
         close.action = #selector(closeClicked(_:))
         for view in [titleField, close] {

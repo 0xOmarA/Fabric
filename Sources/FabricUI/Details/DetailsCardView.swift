@@ -509,31 +509,31 @@ package final class DetailsRowView: NSView {
             setAccessibilityElement(true)
             setAccessibilityRole(.staticText)
             setAccessibilityLabel([text, value].compactMap { $0 }.joined(separator: ", "))
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .disclosure(let disclosure):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel([disclosure.title, disclosure.value, disclosure.subtitle].compactMap { $0 }.joined(separator: ", "))
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .action(let text, _, _, _):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(text)
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .conversation(let conversation):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(conversation.name)
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .label(let label):
-            title.setAccessibilityElement(false)
+            title.hideFromVoiceOver()
             detail?.setAccessibilityLabel("\(label.label), \(label.value)")
         case .toggle:
-            title.setAccessibilityElement(false)
-            detail?.setAccessibilityElement(false)
+            title.hideFromVoiceOver()
+            detail?.hideFromVoiceOver()
             checkbox?.setAccessibilityHelp(detail?.stringValue)
         case .notificationLevel, .choice:
-            title.setAccessibilityElement(false)
+            title.hideFromVoiceOver()
         case .note:
             break
         }

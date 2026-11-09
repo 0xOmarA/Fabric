@@ -38,9 +38,9 @@ struct SidebarRenders {
         let folder = try DesignRenders.folder(named: "sidebar")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             try await scene.report(presence: [(try UserId(CorpusPerson.alice.userID), "online"), (try UserId(CorpusPerson.bob.userID), "offline")], in: session)
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
             let list = session.list
@@ -128,9 +128,9 @@ struct SidebarRenders {
         let folder = try DesignRenders.folder(named: "sidebar")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[.favourite(3)]), in: session)
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {

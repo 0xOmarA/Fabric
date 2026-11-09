@@ -45,26 +45,32 @@ struct SlackTranscriptTests {
     }
 
     /// The sticky pill shows only once the topmost day's divider row has scrolled above the top of the list, rests where
-    /// the divider's own pill rests when its row is the first, is pushed up by the next day's divider and goes once it
-    /// is pushed out.
+    /// the divider's own pill rests when its row is the first, and belongs to its day as Slack's does: the next day's
+    /// divider pushes it up so its bottom never passes the day's last row, a day with 3 pt left in view shows 3 pt of
+    /// pill, and it goes once the day has left the list. Its view clips it at the list's top, so a pushed pill slides
+    /// under the header's edge instead of drawing over the header beside the next day's pill.
     @Test func stickyDatePillFollowsTheTopmostDay() {
         // Arrange
         let resting = TimelineRowMetrics.dayRuleTop + 0.5
         let half = TimelineRowMetrics.datePillHeight / 2
+        let view = StickyDatePillView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 38))
 
         // Act
         let atTheTop = StickyDatePlacement.middle(separatorTop: 100, nextSeparatorTop: nil, visibleTop: 100)
         let below = StickyDatePlacement.middle(separatorTop: 140, nextSeparatorTop: nil, visibleTop: 100)
         let scrolledPast = StickyDatePlacement.middle(separatorTop: 99, nextSeparatorTop: 900, visibleTop: 100)
         let nextClose = StickyDatePlacement.middle(separatorTop: 0, nextSeparatorTop: 120, visibleTop: 100)
-        let pushedOut = StickyDatePlacement.middle(separatorTop: 0, nextSeparatorTop: 60, visibleTop: 100)
+        let sliver = StickyDatePlacement.middle(separatorTop: 0, nextSeparatorTop: 103.5, visibleTop: 100)
+        let pushedOut = StickyDatePlacement.middle(separatorTop: 0, nextSeparatorTop: 100, visibleTop: 100)
 
         // Assert
         #expect(atTheTop == nil)
         #expect(below == nil)
         #expect(scrolledPast == resting)
-        #expect(nextClose == 20 + resting - half - StickyDatePlacement.pushGap - half)
+        #expect(nextClose == 20 - half)
+        #expect(sliver.map { $0 + half } == 3.5)
         #expect(pushedOut == nil)
+        #expect(view.clipsToBounds)
     }
 
     /// The New line takes no room between two messages: its row is the rule's one point, the rule ends 6 pt before
@@ -175,17 +181,21 @@ struct SlackTranscriptTests {
     }
 
     /// A direct conversation's intro is Slack's (`owner/02`): beside the 100 pt avatar, 12 pt after it, the person's name
-    /// in 18 pt Bold over their user ID, the block centred on the avatar (the name alone centred while the person is
-    /// unknown); the sentence's 22 pt line 14 pt under the avatar, wrapping under itself in a narrow column; then the
-    /// encryption line and, 17 pt under it, the 36 pt View Profile button, whose press opens the person's profile as a
-    /// pill of them does. The row's height holds every part and 40 pt under the button.
+    /// in 18 pt Bold over the name again in the body's 15 pt, where Slack shows the display name ("The colleague" under
+    /// "The colleague"), never their user ID; the block centred on the avatar (the title alone centred while the person
+    /// or their name is unknown); the sentence's 22 pt line 14 pt under the avatar, wrapping under itself in a narrow
+    /// column; then the encryption line and, 17 pt under it, the 36 pt View Profile button, whose press opens the
+    /// person's profile as a pill of them does. The row's height holds every part and 40 pt under the button.
     @Test func directIntroIsSlacksWithItsViewProfileButton() throws {
         // Arrange
         let person = try UserId("@colleague:fabric.test")
         let room = try RoomId("!dm:fabric.test")
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
-        func state(_ person: UserId?, _ encryption: IntroEncryption = .encrypted) -> TranscriptIntroState {
-            .known(TranscriptIntro(room: room, title: .plain(UserText("The colleague")), direct: true, encryption: encryption, person: person))
+        func state(_ person: UserId?, _ encryption: IntroEncryption = .encrypted, named: Bool = true) -> TranscriptIntroState {
+            .known(
+                TranscriptIntro(
+                    room: room, title: .plain(UserText(named ? "The colleague" : "@colleague:fabric.test")), direct: true, encryption: encryption,
+                    person: person, personName: person != nil && named ? UserText("The colleague") : nil))
         }
         func context(_ intro: TranscriptIntroState) -> TimelineRowContext {
             TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: TranscriptRowTests.locale, intro: intro)
@@ -199,6 +209,7 @@ struct SlackTranscriptTests {
         // Act
         let known = drawing(state(person))
         let unknown = drawing(state(nil, .unknown))
+        let nameless = drawing(state(person, .unknown, named: false))
         let narrow = drawing(state(person), width: 360)
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
         let heights = [state(person), state(nil, .unknown)].map { TimelineRowLines.introHeight(of: $0, textWidth: textWidth, locale: TranscriptRowTests.locale) }
@@ -214,7 +225,8 @@ struct SlackTranscriptTests {
         let titleFont = RowLineStyle.introPersonTitle.font
         let bodyFont = RowLineStyle.notice.font
         #expect(titleFont.pointSize == 18 && title.text == "The colleague" && title.frame.minX == 132)
-        #expect(subtitle.text == person.rawValue && subtitle.frame.minX == 132)
+        #expect(subtitle.text == "The colleague" && subtitle.frame.minX == 132)
+        #expect(!known.lines.contains { $0.text.contains(person.rawValue) })
         let titleBaseline = title.frame.minY + titleFont.ascender
         let subtitleBaseline = subtitle.frame.minY + bodyFont.ascender
         #expect(abs(subtitleBaseline - titleBaseline - 23.5) < 0.01)
@@ -222,6 +234,9 @@ struct SlackTranscriptTests {
         let lone = try #require(unknown.lines.first { $0.style == .introPersonTitle })
         #expect(abs(lone.frame.minY + (titleFont.ascender - titleFont.descender) / 2 - 74) < 0.01)
         #expect(!unknown.lines.contains { $0.style == .notice || $0.style == .introButton } && unknown.profileButton == nil)
+        let alone = try #require(nameless.lines.first { $0.style == .introPersonTitle })
+        #expect(alone.text == person.rawValue && abs(alone.frame.minY + (titleFont.ascender - titleFont.descender) / 2 - 74) < 0.01)
+        #expect(!nameless.lines.contains { $0.style == .notice } && nameless.profileButton?.person == person)
         let sentence = known.lines.filter { $0.style == .introSentence || $0.style == .mention }
         #expect(abs(sentence[0].frame.minY + bodyFont.ascender - (138 + (22 - bodyFont.ascender + bodyFont.descender) / 2 + bodyFont.ascender)) < 0.01)
         let profile = try #require(known.profileButton)

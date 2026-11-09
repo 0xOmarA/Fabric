@@ -356,6 +356,9 @@ package final class MainWindowController: NSWindowController {
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
+        window.regionKeys = { [weak self] direction in
+            self?.cycleRegions(direction) ?? .notHandled
+        }
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
@@ -959,7 +962,7 @@ package final class SidebarController: NSViewController {
     package func showStatus(_ text: String) {
         remove()
         status.stringValue = text
-        status.setAccessibilityLabel(text)
+        status.setVoiceOverLabel(text)
         status.isHidden = false
         view.needsLayout = true
     }
@@ -1091,12 +1094,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// Conversation links Copy Link to Conversation put on the pasteboard.
+    package var conversationLinksCopied = 0
     /// Readings of the shown conversation's menu facts that changed what the menu shows.
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
-    /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
-    package var beeps = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

@@ -205,25 +205,46 @@ extension TimelineViewController: TimelineRowHandling {
         }
     }
 
-    /// Reply to the selected row (Room menu, ⌘R).
+    /// Conversation › Reply ⌘R on the message the menu's items act on (`messageItemsRow`).
     @objc package func replyToMessage(_ sender: Any?) {
-        performOnSelection(.reply)
+        performOnMessageItemsRow(.reply)
     }
 
-    /// Reply in the selected row's thread (⇧⌘R).
-    @objc package func replyInThread(_ sender: Any?) {
-        performOnSelection(.replyInThread)
+    /// Conversation › Reply in Thread ⇧⌘R on the message the menu's items act on. Its name is not the menu's
+    /// `replyInThread(_:)`, so the item reaches the window's menu router whatever has focus, never this controller
+    /// first (DESIGN.md 3.29.10).
+    @objc package func replyInThreadToMessage(_ sender: Any?) {
+        performOnMessageItemsRow(.replyInThread)
     }
 
-    /// React to the selected row (⌥⌘R).
+    /// Conversation › Add Reaction ⌘T on the message the menu's items act on.
     @objc package func reactToMessage(_ sender: Any?) {
-        performOnSelection(.react)
+        performOnMessageItemsRow(.react)
     }
 
-    /// Performs `action` on the keyboard-selected row when it offers it.
-    private func performOnSelection(_ action: TimelineRowAction) {
-        let row = table.selectedRow
-        guard displayed.indices.contains(row), TimelineRowAction.available(for: displayed[row], capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread).contains(action) else {
+    /// The row the Conversation menu's message items act on (DESIGN.md 3.29.4): the keyboard-selected row, or the last
+    /// message when none is selected; nil when the transcript shows no message.
+    package var messageItemsRow: Int? {
+        if displayed.indices.contains(table.selectedRow) {
+            return table.selectedRow
+        }
+        return displayed.lastIndex { item in
+            if case .message = item.content { true } else { false }
+        }
+    }
+
+    /// Whether the row the message items act on offers `action`.
+    package func messageItemsRowOffers(_ action: TimelineRowAction) -> Bool {
+        guard let row = messageItemsRow else {
+            return false
+        }
+        return TimelineRowAction.available(for: displayed[row], capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread)
+            .contains(action)
+    }
+
+    /// Performs `action` on the row the message items act on when it offers it.
+    private func performOnMessageItemsRow(_ action: TimelineRowAction) {
+        guard let row = messageItemsRow, messageItemsRowOffers(action) else {
             return
         }
         perform(action, on: displayed[row])

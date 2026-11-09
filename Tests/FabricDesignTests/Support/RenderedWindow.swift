@@ -90,6 +90,7 @@ enum CorpusRoomText {
         switch room {
         case .aliceDirect: CorpusPerson.alice.displayName
         case .bobDirect: CorpusPerson.bob.displayName
+        case .priyaDirect: CorpusPerson.priya.displayName
         case .designReview: "Design Review"
         case .glassExperiments: "Glass Experiments"
         case .community: "Fabric Community"
@@ -113,6 +114,7 @@ enum CorpusRoomText {
         switch room {
         case .aliceDirect: CorpusText.aliceConversation.map(\.text)
         case .bobDirect: ["Did you see the new filter menu?", "It is in this morning's build.", "Sounds good, talk soon"]
+        case .priyaDirect: ["Can you look at the onboarding copy today?", "Yes, after lunch.", DesignCorpus.blockedText]
         case .designReview: CorpusText.designReview.map(\.text)
         case .glassExperiments: CorpusText.glassExperiments.map(\.text)
         case .community: ["Fabric 1.4 is out.", "Nightly build 2026-10-27 is ready.", "Release notes are on the wiki.", "Hi all, first time here"]

@@ -207,8 +207,9 @@ nonisolated package enum RoomSettingsState: Sendable, Equatable {
 }
 
 /// The model of the room settings form (ES 1.8.1): changes only what the user changed, one change at a time, and ends
-/// with one typed result per change. A topic longer than `RoomTopicLimit` ends refused without reaching the editor
-/// (`m.room.topic.yaml` asks clients to limit entry). Encryption can be switched on, never off, and asks for confirmation first. The
+/// with one typed result per change. A save's changes are fixed when it is asked for: settings read while a question is
+/// open (another member's change, `update`) show afterwards and are never sent back. A topic longer than
+/// `RoomTopicLimit` ends refused without reaching the editor (`m.room.topic.yaml` asks clients to limit entry). Encryption can be switched on, never off, and asks for confirmation first. The
 /// room's photo is set or removed in the same save (DESIGN 3.18's Change Name and Photo): a chosen image is staged and
 /// uploaded by the backend, a removal is a state write without an upload.
 ///
@@ -245,9 +246,10 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// How many readings of the room's settings `update` took, so an applied change is shown only when no newer
     /// reading arrived while it was out (that reading is the room as the store knows it).
     private var readings = 0
-    /// What the latest save does to the photo, kept while the guest and encryption questions are open; every save sets
-    /// it, so a declined question's photo never reaches a later save.
-    private var photo = RoomPhotoEdit.unchanged
+    /// The changes of the latest save, fixed when it was asked for and kept while the guest and encryption questions are
+    /// open: a reading that arrives meanwhile (another member's change) never turns into a change of this save, and
+    /// every save sets them, so a declined question's changes never reach a later save.
+    private var pending: [RoomSettingChange] = []
 
     /// A form for `room` showing `settings` with the join rules of `joinRules` (its version's) offered, for an account of
     /// `capabilities` (a full account's unless said otherwise).
@@ -352,16 +354,17 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         }
     }
 
-    /// Saves `draft` and `photo`: the changes they differ by, after a confirmation when a guest keeps guests out and
-    /// when it switches encryption on. Nothing is changed while the account is not offered room settings; a photo the
-    /// account may not set (a guest's, ES 1.4.7) ends refused without reaching the backend.
+    /// Saves `draft` and `photo`: the changes they differ by from `settingsShown` now, fixed now, after a confirmation
+    /// when a guest keeps guests out and when it switches encryption on. Nothing is changed while the account is not
+    /// offered room settings; a photo the account may not set (a guest's, ES 1.4.7) ends refused without reaching the
+    /// backend. A sheet saving one section passes `settingsShown` as it is when Save is pressed, with only that section
+    /// changed (3.18.1), so a setting another member changed after the sheet opened is kept, never sent back.
     package func save(_ draft: RoomSettings, photo: RoomPhotoEdit = .unchanged) {
         guard case .editing = state, changeAvailability == .offered else {
             return
         }
-        self.photo = photo
-        let changes = Self.changes(from: current, to: draft, photo: photo)
-        if changes.contains(.guests(.notAllowed)), case .guest = capabilities.current.tokenAccess {
+        pending = Self.changes(from: current, to: draft, photo: photo)
+        if pending.contains(.guests(.notAllowed)), case .guest = capabilities.current.tokenAccess {
             move(to: .confirmingGuestsOff(draft))
         } else {
             confirmEncryptionIfNeeded(draft)
@@ -384,22 +387,21 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         move(to: .editing(current))
     }
 
-    /// Asks about encryption when `draft` switches it on, otherwise starts saving.
+    /// Asks about encryption, showing `draft`, when the save switches it on; otherwise starts saving.
     private func confirmEncryptionIfNeeded(_ draft: RoomSettings) {
-        let changes = Self.changes(from: current, to: draft, photo: photo)
-        if changes.contains(.enableEncryption) {
+        if pending.contains(.enableEncryption) {
             move(to: .confirmingEncryption(draft))
         } else {
-            begin(changes)
+            begin(pending)
         }
     }
 
-    /// The user confirmed switching encryption on.
+    /// The user confirmed switching encryption on: the save's changes as they were fixed when it was asked for.
     package func confirmEncryption() {
-        guard case .confirmingEncryption(let draft) = state else {
+        guard case .confirmingEncryption = state else {
             return
         }
-        begin(Self.changes(from: current, to: draft, photo: photo))
+        begin(pending)
     }
 
     /// The user declined: back to the form with the settings as they are.

@@ -35,9 +35,10 @@ struct HealthRenders {
         let folder = try DesignRenders.folder(named: "health")
 
         // Act
-        let run = try await DesignScene.run(storage: .needed(by: Self.parts + [.row(.health)])) { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts + [.row(.health)], entering: false, skipping: [.catchUp])
+        let recipe = CorpusRecipe(parts: Self.parts + [.row(.health)], entering: false, skipping: [.catchUp])
+        let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
             let window = try #require(scene.composition.window)
             let process = try #require(scene.composition.process)
@@ -111,9 +112,9 @@ struct HealthRenders {
         let folder = try DesignRenders.folder(named: "health")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
             let window = try #require(scene.composition.window)
             let process = try #require(scene.composition.process)
