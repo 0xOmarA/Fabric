@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -180,7 +181,7 @@ struct ComposerPaneCompositionTests {
         await open.waitUntilOwned()
         try await open.showRoomWithRows(room)
         let composer = try #require(open.window.pane.composer)
-        let missing = URL(filePath: NSTemporaryDirectory()).appending(path: "fabric-missing-\(UUID().uuidString).pdf")
+        let missing = try TestScratch.newFolder(named: "never-written").appending(path: "missing.pdf", directoryHint: .notDirectory)
         composer.composer(composer.textView, didPasteAttachments: [.file(missing)], changeCount: 1)
 
         // Act

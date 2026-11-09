@@ -1,5 +1,5 @@
+internal import AppKit
 package import FabricPresentation
-internal import Observation
 
 /// Keeps a card's upload pill on the uploads sent from that card (DESIGN.md 3.11.8: the pill stays while any upload
 /// from the card runs): the shown timeline's `cardUploads`, given to its message box again at each of their changes.
