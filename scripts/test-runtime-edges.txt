@@ -68,7 +68,8 @@ Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # D
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
 Sources/FabricTestDriver/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver is the one code that may name its permission requests
 Tests/FabricTestDriverTests/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver's own tests may name its permission requests
-Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant
+Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant; GlassCheckSettingsTests reads the glass checks; AffectedSelectionTests maps every platform file
+Sources/FabricPlatformProbe/ -> FabricToolingTests  # PermissionRequestOptionTests: the probe parses the owner's notification request; GlassCheckSettingsTests reads the glass probe shell; AffectedSelectionTests maps every probe file
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)

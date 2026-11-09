@@ -1544,3 +1544,117 @@ final class ActiveApplication: AppActivitySource {
         observers.forEach { $0(activity) }
     }
 }
+
+/// The Mac a scene's window reads its capture devices from (ES 1.6.6, E5): two cameras, the camera allowed and the
+/// microphone not yet asked, and a verification camera the test drives. Nothing reads the Mac the test runs on, and
+/// nothing opens a camera or asks for a permission.
+@MainActor
+final class SceneCapture {
+    /// The cameras the scene's Mac lists, in its order.
+    nonisolated static let cameras = [
+        CameraDescription(uniqueID: "CAM-STUDIO", name: "Studio Display Camera"), CameraDescription(uniqueID: "CAM-BUILTIN", name: "FaceTime HD Camera"),
+    ]
+    /// The capture permissions, and the prompts asked for, none of them shown.
+    let access = SceneCaptureAccess(camera: .authorized, microphone: .notDetermined)
+    /// The verification sheet's camera.
+    let qrCameras = ScriptedQRCodeCameras()
+
+    /// The parts a composition reads.
+    var parts: CaptureParts {
+        CaptureParts(cameras: ListedCameras(Self.cameras), access: access, qrCameras: qrCameras)
+    }
+}
+
+/// A fixed list of cameras.
+struct ListedCameras: CameraListing {
+    /// The cameras.
+    let listed: [CameraDescription]
+
+    /// A listing of `listed`.
+    init(_ listed: [CameraDescription]) {
+        self.listed = listed
+    }
+
+    /// The cameras.
+    func cameras() -> [CameraDescription] {
+        listed
+    }
+}
+
+/// Capture permissions fixed by the test, which records each status read and each prompt asked for and answers every
+/// prompt `denied` without showing anything.
+final class SceneCaptureAccess: CaptureAccessProvider, Sendable {
+    /// The camera's status.
+    let camera: CaptureAuthorization
+    /// The microphone's status.
+    let microphone: CaptureAuthorization
+    /// The statuses read and the prompts asked for, in order.
+    private let log = Mutex<[String]>([])
+
+    /// Permissions with these statuses.
+    init(camera: CaptureAuthorization, microphone: CaptureAuthorization) {
+        self.camera = camera
+        self.microphone = microphone
+    }
+
+    /// What was read and asked, in order: `read camera`, `asked microphone`.
+    var asked: [String] {
+        log.withLock { $0 }
+    }
+
+    /// Both devices are present.
+    func presence(of device: CaptureDevice) -> DevicePresence {
+        .present
+    }
+
+    /// The fixed status.
+    func authorization(for device: CaptureDevice) -> CaptureAuthorization {
+        log.withLock { $0.append("read \(device)") }
+        return device == .camera ? camera : microphone
+    }
+
+    /// Records the prompt and answers `denied`.
+    func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
+        log.withLock { $0.append("asked \(device)") }
+        return .denied
+    }
+}
+
+/// A verification camera the test drives: each scan is recorded with its handlers, and the test hands a scan a code or
+/// a failure. Nothing opens a camera.
+@MainActor
+final class ScriptedQRCodeCameras: QRCodeCameras {
+    /// The scans started, in order.
+    private(set) var scans: [ScriptedQRCodeScan] = []
+
+    /// Records a scan.
+    func scan(
+        in view: NSView, found: @escaping @MainActor ([UInt8]) -> Void, failed: @escaping @MainActor (CameraScanFailure) -> Void
+    ) -> any QRCodeScan {
+        let scan = ScriptedQRCodeScan(found: found, failed: failed)
+        scans.append(scan)
+        return scan
+    }
+}
+
+/// One scan of `ScriptedQRCodeCameras`.
+@MainActor
+final class ScriptedQRCodeScan: QRCodeScan {
+    /// Receives a code.
+    let found: @MainActor ([UInt8]) -> Void
+    /// Receives a failure.
+    let failed: @MainActor (CameraScanFailure) -> Void
+    /// Whether the scan was stopped.
+    private(set) var stopped = false
+
+    /// A scan reporting to these handlers.
+    init(found: @escaping @MainActor ([UInt8]) -> Void, failed: @escaping @MainActor (CameraScanFailure) -> Void) {
+        self.found = found
+        self.failed = failed
+    }
+
+    /// Records the stop.
+    func stop() {
+        stopped = true
+    }
+}

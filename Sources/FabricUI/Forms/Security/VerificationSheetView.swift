@@ -7,11 +7,13 @@ internal import SwiftUI
 /// of a flow has its words; no screen has a button the phase would refuse.
 ///
 /// ```swift
-/// VerificationSheetView(model: sheet) { dismiss() }
+/// VerificationSheetView(model: sheet, cameras: parts.capture.qrCameras) { dismiss() }
 /// ```
 struct VerificationSheetView: View {
     /// The model whose state is shown.
     let model: VerificationSheetModel
+    /// Where the scan view's camera comes from (`InterfaceParts.capture`).
+    let cameras: any QRCodeCameras
     /// Closes the sheet.
     let close: () -> Void
     /// Whether the camera is open.
@@ -48,7 +50,7 @@ struct VerificationSheetView: View {
                 QRCodeImage(bytes: code, label: VerificationCopy.qrLabel)
             }
             if scanning {
-                CameraScanView(found: { bytes in
+                CameraScanView(cameras: cameras, found: { bytes in
                     scanning = false
                     model.perform(.scanQR(bytes))
                 }, failed: { problem in

@@ -165,6 +165,33 @@ struct CallShellCompositionTests {
         #expect(plan == CapturePlan(audio: .microphone, video: .screen(ScreenShareSelection(contentID: "window-3"))))
     }
 
+    /// The privacy setting's refusal of a share asks to open System Settings, and Open System Settings goes to the
+    /// window's settings opener for Screen & System Audio Recording, recorded here, never to System Settings on the Mac.
+    @Test func refusedShareOpensScreenRecordingThroughTheWindowsOpener() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let room = open.rooms[0]
+        let picker = open.scene.callMedia.picker
+        let engine = open.scene.callMedia.engine
+        let prompts = open.scene.prompts
+        open.session.open(room, origin: .keyboard)
+        await open.scene.settle { open.window.canPerform(.shareMyScreen) }
+        prompts.confirmation = .confirmed
+        picker.choice = "window-3"
+        engine.prepareRefusal = .permissionDenied(.screen)
+
+        // Act
+        open.window.perform(.shareMyScreen)
+        await open.scene.settle { prompts.confirmations.count == 1 }
+        _ = await open.scene.rest()
+        let opened = open.scene.systemSettings.opened
+        await open.close()
+
+        // Assert
+        #expect(prompts.confirmations.map(\.confirmTitle) == ["Open System Settings"])
+        #expect(opened == [.screenRecordingPrivacy])
+    }
+
     /// The docked bar's presses follow the account the window shows (3.25.2): when the window draws the bar again for
     /// another account's call (an account switch with each account's call window hidden), its Leave and Show Call Window
     /// go to the presses handed with the new content, never to the account that first showed it.

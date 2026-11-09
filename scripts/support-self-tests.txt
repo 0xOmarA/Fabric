@@ -9,7 +9,8 @@
 # Tests/ (a test target's own folder runs the whole target), or `none` for a module without self-tests.
 
 FabricTestScratch -> Tests/FabricTestScratchTests/  # the scratch facility's own target
-FabricTestScratchTesting -> Tests/FabricTestScratchTests/  # its testing trait is tested with the facility
+FabricTestScratchTesting -> Tests/FabricTestScratchTests/ Tests/FabricUITests/Support/AppKitBeepGuardTests.swift  # its testing trait is tested with the facility, its AppKit beep reporter in a test process with AppKit
+FabricTestBeeps -> Tests/FabricUITests/Support/AppKitBeepGuardTests.swift  # the AppKit beep guard, tested in a test process with AppKit
 FabricTestTime -> Tests/FabricCoreTests/ManualTimeSourceTests.swift Tests/FabricCoreTests/TestWaitersTests.swift Tests/FabricCoreTests/ManualTimelineTests.swift  # the manual clock and time source, the count waiters and latches, and the timeline over several sources
 FabricTestStore -> Tests/FabricStoreTests/StoreTemplateEquivalenceTests.swift Tests/FabricStoreTests/CrashMatrixTests.swift Tests/FabricStoreTests/CrashWorldTests.swift Tests/FabricStoreTests/TestVFSTests.swift Tests/FabricStoreTests/CommitWaitIdleTests.swift Tests/FabricStoreTests/WorkScalingTests.swift  # store templates, the crash matrix and worlds, TestVFS, CommitWait and WorkScaling
 FabricTestServer -> Tests/FabricAPITests/MemoryHomeserverTests.swift Tests/FabricAPITests/TestServer/ Tests/FabricInteropTests/FakeServerModelInteropTests.swift  # MemoryHomeserver's held requests and log, the server model, the in-process peer and the guest oracle, and the model's rules checked against tuwunel

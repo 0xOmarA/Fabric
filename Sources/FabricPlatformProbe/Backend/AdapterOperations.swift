@@ -124,11 +124,6 @@ struct AdapterOperations: ProbeOperations {
         ["authorization": AdapterNames.authorization(await presenter.authorization())]
     }
 
-    /// `UserNotificationPresenter.requestAuthorization()`.
-    func requestAuthorization() async -> [String: String] {
-        ["decision": AdapterNames.decision(await presenter.requestAuthorization())]
-    }
-
     /// `RunningProcessProbe.identify(pid:)`: `classification` (`headlessRole`, `uiRole`, `unconfirmed` or
     /// `notRunning`), which is what decides whether the app may send `SIGTERM` (backbone 3.3).
     func resolveApplication(pid: Int32) async -> [String: String] {

@@ -14,12 +14,19 @@ internal import os
 /// command of `ProbeChannel.glass(of:)`, once the command's own condition holds and two display-link frames have
 /// ticked after it: every wait is on a signal (a notification, the window's state, a frame), never on time.
 /// `appearance` (`light`, `dark`), `sidebar` (`shown`, `hidden`), `fullScreen` (`on`, `off`), `notKey` and `key` (a
-/// helper panel takes and gives back key), `settle` (`reduceTransparency=on`, `increaseContrast=off`, `glassTint=1`,
-/// `sidebarSize=small`, comma-separated: what the system must report before the facts are taken), `resize` (a width),
+/// helper panel takes and gives back key), `override` (`reduceTransparency=on`, `increaseContrast=on`, comma-separated,
+/// or `none`: the app's own accessibility overrides, as the design harness renders them, never the system's
+/// settings), `settle` (`reduceTransparency=on`, `increaseContrast=off`, `glassTint=1`, `sidebarSize=small`,
+/// comma-separated: what the system must report before the facts are taken), `resize` (a width),
 /// `awaitFrame` (the window's screen frame before a gesture: waits
 /// until the frame differs or the window is miniaturized), `restoreFrame` (a screen frame to put the window back to),
 /// `break` (a `ShellBreakage`: the deliberate breakage of one probe's subject for its broken run, kept until the shell
 /// quits) and `quit`.
+///
+/// The shell never changes a system-wide setting and opens no window but its own and its helper panel, both on the
+/// built-in display under `FABRIC_WINDOW_SCREEN=builtin` (product owner 2026-11-09): Reduce Transparency, Increase
+/// Contrast, the glass tint and the sidebar icon size are the Mac's as they are, which the facts report, and the other
+/// accessibility forms come from the `override` command, which sets the shell's own display options and appearance.
 @MainActor
 struct GlassShellRole {
     /// Where records go.
@@ -101,8 +108,13 @@ enum ShellPlacement {
 final class GlassShell: NSObject {
     /// The window, 1440 x 900, with the transparent compact toolbar of 2.9.10.
     let window: NSWindow
-    /// The display options the shell's own drawing follows: the system's.
-    let options = DisplayOptionsSource.system()
+    /// The display options the shell's own drawing follows: the system's as they were when the shell started, with the
+    /// `override` command's on top; the shell never changes the system's.
+    let options = DisplayOptionsSource.fixed(.reading(.shared))
+    /// Whether the window is dark (`appearance`).
+    private var dark = false
+    /// The accessibility forms the `override` command applies to the shell alone.
+    private var overrides = ShellOverrides()
     /// The field state.
     let state: FieldState
     /// The root view.
@@ -333,8 +345,14 @@ final class GlassShell: NSObject {
         let condition: () -> Bool
         switch command {
         case .appearance(let dark):
-            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            condition = { [window] in window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == (dark ? .darkAqua : .aqua) }
+            self.dark = dark
+            let name = applyAppearance()
+            condition = { [window] in window.effectiveAppearance.name == name }
+        case .override(let next):
+            overrides = next
+            let name = applyAppearance()
+            options.set(next.applied(to: .reading(.shared)))
+            condition = { [window] in window.effectiveAppearance.name == name }
         case .sidebar(let shown):
             wash.isHidden = !shown
             followWidth()
@@ -429,7 +447,8 @@ final class GlassShell: NSObject {
         case .platters:
             break
         case .rowSize:
-            rowTable.rowSizeStyle = .medium
+            // A size other than the one the system's sidebar icon size gives, so the pinned table cannot follow it.
+            rowTable.rowSizeStyle = Self.systemRowSize == .medium ? .large : .medium
         case .grouping:
             header.spacing = 40
         case .placeholder:
@@ -484,6 +503,9 @@ final class GlassShell: NSObject {
             "floatingAllowed": ShellLayout.floatingAllowed ? "yes" : "no",
             "reduceTransparency": workspace.accessibilityDisplayShouldReduceTransparency ? "on" : "off",
             "increaseContrast": workspace.accessibilityDisplayShouldIncreaseContrast ? "on" : "off",
+            "overrideReduceTransparency": overrides.reduceTransparency ? "on" : "off",
+            "overrideIncreaseContrast": overrides.increaseContrast ? "on" : "off",
+            "systemRowSize": Self.name(of: Self.systemRowSize),
             "glassTint": String(UserDefaults.standard.double(forKey: "NSGlassTintAmount")),
             "rowSize": Self.name(of: rowTable.effectiveRowSizeStyle),
             "toolbarItems": (window.toolbar?.items.map(\.itemIdentifier.rawValue) ?? []).joined(separator: ","),
@@ -554,6 +576,30 @@ final class GlassShell: NSObject {
     /// One seam sample: "x,y,rrggbb".
     private func sample(_ point: CGPoint, _ colour: SRGBValue) -> String {
         "\(Double(point.x)),\(Double(point.y)),\(String(colour.hex, radix: 16))"
+    }
+
+    /// Sets the window's appearance from `dark` and the Increase Contrast override (the high-contrast appearances, as
+    /// the design harness renders them) and returns its name.
+    private func applyAppearance() -> NSAppearance.Name {
+        let name: NSAppearance.Name =
+            switch (dark, overrides.increaseContrast) {
+            case (false, false): .aqua
+            case (true, false): .darkAqua
+            case (false, true): .accessibilityHighContrastAqua
+            case (true, true): .accessibilityHighContrastDarkAqua
+            }
+        window.appearance = NSAppearance(named: name)
+        return name
+    }
+
+    /// The row size the system's sidebar icon size gives a source list (`NSTableViewDefaultSizeMode`: 1 small, 2 medium,
+    /// 3 large; medium when unset), read and never written.
+    static var systemRowSize: NSTableView.RowSizeStyle {
+        switch UserDefaults.standard.integer(forKey: "NSTableViewDefaultSizeMode") {
+        case 1: .small
+        case 3: .large
+        default: .medium
+        }
     }
 
     /// A row size style's name.
@@ -665,6 +711,8 @@ enum ShellCommand {
     case key
     /// Wait until the system reports every expectation.
     case settle([SettleExpectation])
+    /// The app's own accessibility forms for the shell alone.
+    case override(ShellOverrides)
     /// A new window width.
     case resize(width: CGFloat)
     /// Wait until the window's screen frame differs from this one, or the window is miniaturized.
@@ -687,6 +735,7 @@ enum ShellCommand {
         case "notKey": self = .notKey
         case "key": self = .key
         case "settle": self = .settle((argument ?? "").split(separator: ",").compactMap { SettleExpectation(String($0)) })
+        case "override": self = .override(ShellOverrides(argument ?? ""))
         case "resize": self = Double(argument ?? "").map { .resize(width: CGFloat($0)) } ?? .unknown
         case "awaitFrame": self = ScreenFrame(argument ?? "").map(ShellCommand.awaitFrame) ?? .unknown
         case "restoreFrame": self = ScreenFrame(argument ?? "").map(ShellCommand.restoreFrame) ?? .unknown
@@ -733,6 +782,42 @@ struct ScreenFrame: Equatable {
     /// The largest difference of any part from `other`'s.
     func distance(to other: ScreenFrame) -> CGFloat {
         max(abs(x - other.x), abs(y - other.y), abs(width - other.width), abs(height - other.height))
+    }
+}
+
+/// The accessibility forms the shell applies to itself (the `override` command), as the design harness renders them:
+/// Reduce Transparency through the shell's display options, Increase Contrast through those and the high-contrast
+/// appearance. The system's own settings stay as they are.
+struct ShellOverrides: Equatable {
+    /// Fabric's drawing as under Reduce Transparency.
+    var reduceTransparency = false
+    /// The shell as under Increase Contrast.
+    var increaseContrast = false
+
+    /// No override.
+    init() {}
+
+    /// The overrides written `reduceTransparency=on,increaseContrast=on`; `none` or other text is no override.
+    init(_ text: String) {
+        for part in text.split(separator: ",") {
+            switch part {
+            case "reduceTransparency=on": reduceTransparency = true
+            case "increaseContrast=on": increaseContrast = true
+            default: break
+            }
+        }
+    }
+
+    /// `options` with the overrides on top.
+    func applied(to options: DisplayOptions) -> DisplayOptions {
+        var options = options
+        if reduceTransparency {
+            options.transparency = .reduced
+        }
+        if increaseContrast {
+            options.contrast = .increased
+        }
+        return options
     }
 }
 

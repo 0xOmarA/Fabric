@@ -2,12 +2,12 @@
 # reads a microphone or camera, captures a screen or raises a permission prompt, on a server without speakers as on the
 # Mac. Test code (Tests/, the test-support targets of Lint::SwiftText and the test host's FabricHostKit) builds every
 # call engine with a test configuration (`.automated`, whose audio is the silent device), every window composition
-# with silent alert sounds, and names no API that plays to the Mac's output or captures from its inputs, outside
-# scripts/allow/L41.txt:
+# with silent alert sounds and capture stand-ins, and names no API that plays to the Mac's output or captures from its
+# inputs, outside scripts/allow/L41.txt:
 #
 # - the shipping app's choices: `CallMediaConfiguration.app` or `configuration: .app`, `CallAudioDevices.system` or
-#   `audio: .system`, `AppDevices.system` or `devices: .system`, `AppLaunchOptions.production.devices`, and
-#   `SystemAlertSounds(` (or `.init(`, or with a trailing closure);
+#   `audio: .system`, `AppDevices.system` or `devices: .system`, `AppLaunchOptions.production.devices`,
+#   `CaptureParts.system()` or `capture: .system()`, and `SystemAlertSounds(` (or `.init(`, or with a trailing closure);
 # - a media viewer on screen, whose player plays to the Mac's output: `MediaViewing(`, `AVMediaViewers(` or
 #   `QuickLookPresenter(` with `.onScreen` among its arguments (none has a default presentation);
 # - a WebRTC factory of its own, `RTCPeerConnectionFactory(` (`.init(` included), which plays and records through
@@ -15,14 +15,27 @@
 # - sound output: `NSSound`, `NSBeep(`, `AVAudioPlayer`, `AVPlayer(`, `AVQueuePlayer`, `AVAudioEngine(`,
 #   `AudioServicesPlaySystemSound`, `AudioServicesPlayAlertSound`, `AVSpeechSynthesizer`, `NSSpeechSynthesizer`;
 # - capture and its prompts: `AVCaptureDevice`, `AVCaptureSession(`, `SCStream(`, `SCShareableContent`,
-#   `SCScreenshotManager`, `SCContentSharingPicker`, `CGDisplayStream`, `CGRequestScreenCaptureAccess(`, and Fabric's
-#   adapters over them, `SystemCaptureAccess(`, `SystemContentSharingPicker(`, `SystemCameras(`, `CameraCapture(`,
-#   `ScreenShareCapturer(` (whose default stream is a real `SCStream`);
-# - real notifications, whose sounds the system plays: `UNUserNotificationCenter`, `UserNotificationPresenter(`.
+#   `SCScreenshotManager`, `SCContentSharingPicker`, `CGDisplayStream`, `CGWindowListCreateImage(`,
+#   `CGDisplayCreateImage(`, `CGRequestScreenCaptureAccess(`, `AXIsProcessTrustedWithOptions(` asked to prompt (`true`
+#   among its arguments), and Fabric's adapters over them, `SystemCaptureAccess(`, `SystemContentSharingPicker(`,
+#   `SharedContentSharingPicker(`, `SystemCameras(`, `SystemQRCodeCameras(`, `CameraCapture(`, `ScreenShareCapturer(`
+#   (whose default stream is a real `SCStream`; each also with `.init(` or a trailing closure that names its
+#   parameters), and the GUI test driver's own: `ScreenRecordingCheck.requestListing(`
+#   and `AccessibilityTrustCheck.requestListing(` (the owner's one-time prompts), `ScreenCaptureKitSystem(` and the
+#   real-system `WindowCapture.capture(windowNumber:path:deadline:)` (a call without `system:`);
+# - real notifications, whose sounds the system plays, and System Settings: `UNUserNotificationCenter`,
+#   `UserNotificationPresenter(`, `WorkspaceSettingsOpener(`.
+#
+# In production code (Sources/ outside the test code above) every beep Fabric makes goes through its alert-sounds part
+# (`InterfaceParts.sounds`, `AlertSounding`), which a test records: `NSBeep(`, `NSSound.beep(` and
+# `AudioServicesPlay...Sound` appear only in the one allowlisted function, SystemAlertSounds' own output behind
+# `SystemDeviceGate`.
 #
 # The runtime half of the guard is `SystemDeviceGate`: whatever a test builds, outside the shipping app an engine for the
-# Mac's devices refuses every call, `SystemAlertSounds` records the sound it refused instead of beeping, a media viewer
-# shown on screen keeps its player paused, and a suite bundle's notifications carry no sound (`NotificationSounds`).
+# Mac's devices refuses every call, `SystemAlertSounds` records the sound it refused instead of beeping, the capture
+# prompt, the system's screen picker and the verification camera refuse, a media viewer shown on screen keeps its
+# player paused, and a suite bundle's notifications carry no sound (`NotificationSounds`). AppKit's own beeps are the
+# beep guard's (FabricTestBeeps, docs/TESTING.md 2 "Devices").
 # Matched on the code view (comments gone, string
 # contents blanked). Each finding's symbol is the function, initialiser or computed property it stands in, so an
 # allowlist entry `path:function  # tag: reason` lifts the names of one function.
@@ -32,9 +45,11 @@
 # - `witness:` the name is read only to prove the guard refuses it or to compare a choice, never to play or capture.
 # - `stand-in:` the adapter is built over a recording stand-in (a capturer over a recording stream), never the device.
 # - `approved:` a real device the product owner approved as an exception, listed in docs/TESTING.md section 2
-#   "Devices": the reason names the decision as `product owner YYYY-MM-DD`, and the path lies in the opt-in code that
-#   no default, affected or merge run starts (@OPT_IN), so an approval never lifts a name in a test that runs by
-#   default. Opt-in code has no tag of its own: it opens a real device only under an approval.
+#   "Devices": the reason names the decision as `product owner YYYY-MM-DD`, the path lies in the opt-in code that no
+#   default, affected or merge run starts (@OPT_IN), so an approval never lifts a name in a test that runs by default,
+#   and a line of that section names the entry's key in backticks with the same decision. Opt-in code has no tag of its
+#   own: it opens a real device only under an approval.
+# - `shipping:` production code's one beep, the shipping app's alert-sounds output; only for a path outside test code.
 package Lint::Rule::L41;
 
 use strict;
@@ -43,7 +58,7 @@ use Lint::SwiftText;
 use Lint::Tags;
 
 # The tags of allowlist reasons (Lint::Tags); none takes a value.
-my %TAGS = map { $_ => 1 } qw(witness stand-in approved);
+my %TAGS = map { $_ => 1 } qw(witness stand-in approved shipping);
 
 # The opt-in code an `approved:` entry may name: the platform and gui automation and the GUI test driver, which only
 # `scripts/test.sh platform --opt-in` and `gui --opt-in` start.
@@ -51,6 +66,10 @@ my @OPT_IN = ('Tests/Platform/', 'Tests/XCUI/', 'Sources/FabricTestDriver/');
 
 # The citation an `approved:` reason carries: the product owner's decision and its date.
 my $DECISION = qr/\bproduct owner \d{4}-\d{2}-\d{2}\b/a;
+
+# The document whose section 2 "Devices" lists every approved exception, and the heading of that section.
+my $TESTING = 'docs/TESTING.md';
+my $DEVICES = '### Devices';
 
 # The message tail every finding shares.
 my $WHY = 'a test never makes a sound or opens a real device (docs/TESTING.md 2 "Devices")';
@@ -65,6 +84,9 @@ my $SOUND = 'plays to the Mac\'s output device; inject a silent player and asser
 my $CAPTURE = 'captures from a real camera, microphone or screen or asks for access; use the synthetic source or a recording stand-in';
 my $NOTIFY = 'posts real notifications, whose sounds the system plays; use RecordingPresenter';
 my $VIEWER = 'a media viewer on screen plays through the Mac\'s speakers and shows a window; pass .offscreen(SurfaceRecorder())';
+my $PROMPT = 'raises a system permission prompt or drives the real screen; only the owner\'s setup command asks, and the driver\'s tests stand in for ScreenCaptureKit';
+my $SETTINGS = 'opens System Settings on the Mac; pass a recording opener';
+my $BEEP = 'beeps outside the alert-sounds part; every beep Fabric makes goes through InterfaceParts.sounds (AlertSounding), which a test records';
 
 # The names: pattern (its first group locates the finding and fills the `%s` of the name a finding gives it), the name,
 # the fix, and optionally a pattern the second group (a call's balanced argument list) must match for a finding.
@@ -75,16 +97,55 @@ my @CHECKS = (
         qr/\.\s*onScreen(?![A-Za-z0-9_])/a],
     [qr/(?<![A-Za-z0-9_])(configuration)\s*:\s*\.\s*app(?![A-Za-z0-9_])/a, '%s: .app', $CONFIGURATION],
     [qr/(?<![A-Za-z0-9_])(CallAudioDevices|AppDevices)\s*\.\s*system(?![A-Za-z0-9_])/a, '%s.system', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(CaptureParts)\s*\.\s*system\s*\(/a, '%s.system()', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(capture)\s*:\s*\.\s*system\s*\(/a, '%s: .system()', $CONFIGURATION],
     [qr/(?<![A-Za-z0-9_])(audio|devices)\s*:\s*\.\s*system(?![A-Za-z0-9_])/a, '%s: .system', $CONFIGURATION],
     [qr/(?<![A-Za-z0-9_])(SystemAlertSounds)\s*(?:\.\s*init\s*)?[({]/a, '%s', $CONFIGURATION],
     [qr/(?<![A-Za-z0-9_])(RTCPeerConnectionFactory)\s*(?:\.\s*init\s*)?\(/a, '%s', $FACTORY],
     [qr/(?<![A-Za-z0-9_])(NSSound|AVAudioPlayer|AVQueuePlayer|AVSpeechSynthesizer|NSSpeechSynthesizer)(?![A-Za-z0-9_])/a, '%s', $SOUND],
     [qr/(?<![A-Za-z0-9_])(NSBeep|AVPlayer|AVAudioEngine|AudioServicesPlaySystemSound|AudioServicesPlayAlertSound)\s*\(/a, '%s', $SOUND],
     [qr/(?<![A-Za-z0-9_])(AVCaptureDevice|SCShareableContent|SCScreenshotManager|SCContentSharingPicker|CGDisplayStream[A-Za-z]*)(?![A-Za-z0-9_])/a, '%s', $CAPTURE],
-    [qr/(?<![A-Za-z0-9_])(AVCaptureSession|SCStream|CGRequestScreenCaptureAccess|SystemCaptureAccess|SystemContentSharingPicker|SystemCameras|CameraCapture|ScreenShareCapturer)\s*\(/a, '%s', $CAPTURE],
+    [qr/(?<![A-Za-z0-9_])(AVCaptureSession|SCStream|CGRequestScreenCaptureAccess|CGWindowListCreateImage|CGDisplayCreateImage)\s*\(/a, '%s', $CAPTURE],
+    [qr/(?<![A-Za-z0-9_])(SystemCaptureAccess|SystemContentSharingPicker|SharedContentSharingPicker|SystemCameras|SystemQRCodeCameras|CameraCapture|ScreenShareCapturer)\s*(?:\.\s*init\s*)?(?:\(|\{\s*(?:_|[a-z][A-Za-z0-9_]*)\s+in(?![A-Za-z0-9_]))/a, '%s', $CAPTURE],
+    [qr/(?<![A-Za-z0-9_])(AXIsProcessTrustedWithOptions)\s*(\((?:[^()]++|(?2))*\))/a, '%s asked to prompt', $PROMPT,
+        qr/(?<![A-Za-z0-9_])true(?![A-Za-z0-9_])/a],
+    [qr/(?<![A-Za-z0-9_])(ScreenRecordingCheck|AccessibilityTrustCheck)\s*\.\s*requestListing\s*\(/a, '%s.requestListing()', $PROMPT],
+    [qr/(?<![A-Za-z0-9_])(ScreenCaptureKitSystem)\s*(?:\.\s*init\s*)?\(/a, '%s', $PROMPT],
+    [qr/(?<![A-Za-z0-9_])(WindowCapture)\s*\.\s*capture\s*(\((?:[^()]++|(?2))*\))/a, '%s.capture(windowNumber:path:deadline:)', $PROMPT,
+        qr/\A(?![\s\S]*(?<![A-Za-z0-9_])system\s*:)/a],
     [qr/(?<![A-Za-z0-9_])(UNUserNotificationCenter)(?![A-Za-z0-9_])/a, '%s', $NOTIFY],
     [qr/(?<![A-Za-z0-9_])(UserNotificationPresenter)\s*\(/a, '%s', $NOTIFY],
+    [qr/(?<![A-Za-z0-9_])(WorkspaceSettingsOpener)\s*\(/a, '%s', $SETTINGS],
 );
+
+# The beeps production code makes only through the alert-sounds part.
+my @PRODUCTION_CHECKS = (
+    [qr/(?<![A-Za-z0-9_])(NSBeep|AudioServicesPlaySystemSound|AudioServicesPlayAlertSound)\s*\(/a, '%s', $BEEP],
+    [qr/(?<![A-Za-z0-9_])(NSSound)\s*\.\s*beep\s*\(/a, '%s.beep()', $BEEP],
+);
+
+# The test code the device checks apply to: Lint::SwiftText's test code and the test host's kit.
+sub is_test_side {
+    my ($rel) = @_;
+    return Lint::SwiftText::is_test_code($rel) || substr($rel, 0, length $HOST_KIT) eq $HOST_KIT;
+}
+
+# documented_approvals($root): the lines of docs/TESTING.md's section 2 "Devices", or undef when the file is missing.
+sub devices_section {
+    my ($root) = @_;
+    my $content = Lint::slurp("$root/$TESTING");
+    return undef unless defined $content;
+    my @lines;
+    my $inside = 0;
+    for my $line (split /\n/, $content) {
+        if ($line =~ /^#{2,3} /) {
+            $inside = $line eq $DEVICES;
+            next;
+        }
+        push @lines, $line if $inside;
+    }
+    return \@lines;
+}
 
 return {
     id => 'L41',
@@ -92,7 +153,7 @@ return {
     lists => { allow => 1, debt => 0, folders => 0 },
     wants => sub {
         my ($rel, $kind) = @_;
-        return $kind eq 'swift' && (Lint::SwiftText::is_test_code($rel) || substr($rel, 0, length $HOST_KIT) eq $HOST_KIT);
+        return $kind eq 'swift' && (is_test_side($rel) || $rel =~ m{^Sources/});
     },
     scan => sub {
         my ($file) = @_;
@@ -100,7 +161,7 @@ return {
         my $text = Lint::SwiftText::text($file);
         my $string = $text->{text};
         my @findings;
-        for my $check (@CHECKS) {
+        for my $check (is_test_side($rel) ? @CHECKS : @PRODUCTION_CHECKS) {
             my ($pattern, $label, $message, $arguments) = @$check;
             while ($string =~ /$pattern/g) {
                 my ($at, $name, $call) = ($-[1], sprintf($label, $1), $2);
@@ -120,15 +181,27 @@ return {
     finish => sub {
         my ($context) = @_;
         my $changed = $context->{changed};
-        return [] if $changed && !$changed->{'scripts/allow/L41.txt'};
+        return [] if $changed && !$changed->{'scripts/allow/L41.txt'} && !$changed->{$TESTING};
+        my $section;
         return [Lint::Tags::check($context, 'L41', \%TAGS, sub {
             my ($entry, $word, $value, $add) = @_;
-            return unless $word eq 'approved';
             my $path = $entry->{path};
+            if ($word eq 'shipping') {
+                $add->($entry, "allowlist entry $entry->{key} is shipping: in test code; only production code's one beep is shipping: (docs/TESTING.md 2 \"Devices\")")
+                    if is_test_side($path) || $path !~ m{^Sources/};
+                return;
+            }
+            return unless $word eq 'approved';
+            my ($decision) = $entry->{reason} =~ /($DECISION)/;
             $add->($entry, "allowlist entry $entry->{key} is approved: without the decision; name it as `product owner YYYY-MM-DD` (docs/TESTING.md 2 \"Devices\")")
-                unless $entry->{reason} =~ $DECISION;
+                unless defined $decision;
             $add->($entry, "allowlist entry $entry->{key} is approved: outside the opt-in code (" . join(', ', @OPT_IN) . "); a test that runs by default never opens a real device (docs/TESTING.md 2 \"Devices\")")
                 unless grep { substr($path, 0, length $_) eq $_ } @OPT_IN;
+            return unless defined $decision;
+            $section //= devices_section($context->{root}) // [];
+            my $key = "`$entry->{key}`";
+            $add->($entry, "allowlist entry $entry->{key} is approved: but no line of $TESTING section 2 \"Devices\" names $key with its decision ($decision); record the exception there")
+                unless grep { index($_, $key) >= 0 && index($_, $decision) >= 0 } @$section;
         })];
     },
 };

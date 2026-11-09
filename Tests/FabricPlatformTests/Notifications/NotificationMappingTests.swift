@@ -110,6 +110,26 @@ struct NotificationMappingTests {
         #expect(NotificationSounds.suiteKey == "FabricTestSuite")
     }
 
+    /// A suite bundle's presenter never asks for the notification permission, which would raise the system prompt (no
+    /// test raises one, docs/TESTING.md 2 "Devices"): it answers from the permission as it stands, granted while
+    /// authorised. Only the shipping app asks.
+    @Test func suiteBundleNeverAsksForThePermissionAndAnswersFromItsStanding() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "bundles")
+        let suite = try NotificationFixture.bundle(
+            in: root, named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", NotificationSounds.suiteKey: "gui"])
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+
+        // Act
+        let asks = [suite, shipping].map { NotificationSounds(of: $0).asksForPermission }
+        let answers = PresenterAuthorization.allCases.map(UserNotificationPresenter.standingAnswer)
+
+        // Assert
+        #expect(asks == [false, true])
+        #expect(PresenterAuthorization.allCases == [.authorized, .alertsOff, .denied, .notDetermined])
+        #expect(answers == [.granted, .granted, .notGranted, .notGranted])
+    }
+
     /// The delivered list keeps Fabric's notifications with their health tag, a health notice whose tag cannot be read
     /// as plain, and leaves foreign identifiers out.
     @Test func deliveredEntriesReadBackWithTheirHealthTag() throws {

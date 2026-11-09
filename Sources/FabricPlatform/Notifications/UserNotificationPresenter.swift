@@ -27,8 +27,9 @@ internal import os
 /// UserNotifications needs the process to run from an application bundle; outside one (`swift run`, tests, the test
 /// host) `UNUserNotificationCenter.current()` raises an Objective-C exception, so creating the presenter there throws
 /// instead, and those processes use `RecordingPresenter`. In a bundle assembled for a test suite the presenter posts
-/// every notification without sound and asks for alerts alone (`NotificationSounds.silent`, read from the bundle), so
-/// a suite's agent or app never plays a notification sound or the ring through the Mac's speakers.
+/// every notification without sound and never asks for the permission (`NotificationSounds.silent`, read from the
+/// bundle), so a suite's agent or app never plays a notification sound or the ring through the Mac's speakers and never
+/// raises the permission prompt.
 ///
 /// ```swift
 /// let presenter = try UserNotificationPresenter()
@@ -76,9 +77,15 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
     }
 
-    /// Asks for alerts and sounds (alerts alone in a suite bundle); shows the system prompt while the permission is
-    /// `notDetermined` (F-PN20).
+    /// Asks for alerts and sounds; shows the system prompt while the permission is `notDetermined` (F-PN20). A bundle
+    /// assembled for a test suite never asks (no test raises a permission prompt, docs/TESTING.md section 2 "Devices"):
+    /// it answers from the permission as it stands, granted only while authorised, which the owner's one-time setup
+    /// gives.
     package func requestAuthorization() async -> AuthorizationRequestOutcome {
+        guard sounds.asksForPermission else {
+            Log.notifications.notice("a suite bundle never asks for the notification permission; it reads it")
+            return Self.standingAnswer(await authorization())
+        }
         let center = center
         let options = sounds.authorizationOptions
         return await ExternalWait.wait(on: "notify.center.request") { (resumer: TrackedResumer<AuthorizationRequestOutcome, Never>) in
@@ -90,6 +97,15 @@ package actor UserNotificationPresenter: NotificationPresenter {
                 Log.notifications.error("the notification permission request failed: code \((error as NSError).code, privacy: .public)")
                 resumer.resume(returning: .failed)
             }
+        }
+    }
+
+    /// The answer a suite bundle gives instead of asking: granted while the permission is authorised, not granted
+    /// otherwise.
+    package static func standingAnswer(_ authorization: PresenterAuthorization) -> AuthorizationRequestOutcome {
+        switch authorization {
+        case .authorized, .alertsOff: .granted
+        case .denied, .notDetermined: .notGranted
         }
     }
 
