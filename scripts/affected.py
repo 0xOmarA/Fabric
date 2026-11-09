@@ -91,6 +91,7 @@ LINT_INPUT = re.compile(r'^scripts/(lint\.sh$|lint/|allow/|debt/|[^/]+\.txt$)')
 # a test that checks this table against run_suite in scripts/test.sh.
 SUITES = {
     'FabricIntegrationTests': 'integration',
+    'FabricCapabilityTests': 'integration',
     'FabricInteropTests': 'interop',
     'FabricSystemTests': 'system',
     'FabricUITests': 'ui',
