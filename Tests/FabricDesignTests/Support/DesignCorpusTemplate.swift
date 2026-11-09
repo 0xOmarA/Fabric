@@ -220,8 +220,8 @@ struct DesignTemplate: Sendable {
     let namespace: KeychainNamespace
     /// Noor's account on `example.org` as registration left it.
     let noorAccount: ModelAccount
-    /// Where the template's clock stopped: each clone's clock starts there, so its worlds' wall clock, its echo clock and
-    /// the corpus's instants read on from the template's.
+    /// Where the template's seeding left its clock, before its app quit: each clone's clock starts there, so its echo
+    /// clock and the corpus's instants read on from the template's.
     let offset: Duration
     /// The corpus's state once it seeded: each clone forks it onto its own worlds.
     let corpus: CorpusSnapshot
@@ -302,10 +302,14 @@ extension DesignScene {
             await ending.settle()
             throw error
         }
+        /* The clones' clock starts where the seeding left it, not where the quit's teardown moved it to: a scene that
+           signed in and seeded acted on from there. The forked worlds' wall clock reads on from the template's at the
+           end, the teardown's few tenths of a second ahead. */
+        let seededAt = time.continuous.now.offset
         let ending = await scene!.finish(keepingWorlds: true)
         let template = DesignTemplate(
             worlds: scene!.worlds, root: scene!.root, keychain: scene!.keychainCopy(), namespace: scene!.namespace, noorAccount: scene!.noorAccount,
-            offset: time.continuous.now.offset, corpus: seeded.corpus, skeletonImage: seeded.skeleton, storage: recipe.storage)
+            offset: seededAt, corpus: seeded.corpus, skeletonImage: seeded.skeleton, storage: recipe.storage)
         autoreleasepool { scene = nil }
         await ending.settle()
         let end = ending.end()

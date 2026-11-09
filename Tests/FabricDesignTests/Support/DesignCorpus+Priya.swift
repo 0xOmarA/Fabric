@@ -35,7 +35,7 @@ extension DesignCorpus {
             corpus.manifest.expect(.member(try corpus.user(.priya), named: CorpusPerson.priya.displayName, in: room), for: .priyaDirect)
             corpus.manifest.made(.priyaDirect)
         }
-        let verify = action(at: CorpusTime.monday(hour: 15, minute: 50)) { corpus in
+        let verify = action(at: CorpusTime.monday(hour: 15, minute: 47)) { corpus in
             let user = try corpus.user(.priya)
             try await corpus.settleIdentity(of: user, "Priya's identity pinned on first sight") { $0 == .pinned }
             try await corpus.verifyBySas(.priya)

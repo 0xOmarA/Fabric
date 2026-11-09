@@ -19628,12 +19628,15 @@ row 24), or owed with the package it waits for (`CorpusOwner.package`); every st
 group of the test must record exactly the shared parts it seeded. W14.17 builds the harness core and the parts the
 in-process worlds and peers made when it was re-planned; PLAN row W14.17b adds the rest on the G packages those parts
 wait on, which have all landed on develop (CR-W14-63). W14.17b added: a Megolm key shared one clock step late (row 15,
-G-PEER-SAS's held keys); Bob typing, Undo Send with Maya's removal, the upgrade route and room version 7 on
-G-SERVER-FORK's `ServerModel` routes, with Noor's knock from the directory form in a scene of its own (row 14, so the
-row's other renders keep Ask to Join); row 20's large account on the template; and row 17's offline line, the list's
-status line once the freshness board reads the account offline during the transport failure. Still owed to W14.17b:
-SAS verification through the window's verification sheet (rows 2 and 16) and the health states read from the
-freshness board (row 19's catch-up). Owed to the window's own rows, which add them to the corpus or render them from it as they draw them
+G-PEER-SAS's held keys); Alice and Priya verified by SAS with the v2 MAC through the window's verification sheet (rows
+2 and 16, G-PEER-SAS's peer; Priya's reset then changes a verified identity, which blocks Noor's send); Bob typing,
+Undo Send with Maya's removal, the upgrade route and room version 7 on G-SERVER-FORK's `ServerModel` routes, with
+Noor's knock from the directory form in a scene of its own (row 14, so the row's other renders keep Ask to Join); row
+20's large account on the template; row 17's offline line, the list's status line once the freshness board reads the
+account offline during the transport failure; and row 19's catch-up read from the board (G-FRESHNESS): a clone of the
+catch-up template, whose Mac was closed while Release Bot posted 3,204 messages, launches with its syncs held and its
+list reads catching up until the held sync brings them (`designCorpusSeedsTheCatchUpInItsOwnScene`). Nothing is owed to
+W14.17b any more. Owed to the window's own rows, which add them to the corpus or render them from it as they draw them
 (CR-W14-63 (15)): the user tag through Fabric's own action (W14.3's `setTag`); the grey triangle of a joined room
 whose server fails (W14.4); row 17's upload bar [C42] (W14.5) and pill [C56] (W14.7), which draw the live count
 G-UPLOAD-PROGRESS gives the window's send echoes (G-UPLOAD-PROGRESS draws nothing, and today's window draws an
@@ -19665,8 +19668,17 @@ How the corpus is built (adapted from W14.2, CR-W14-14):
   `ServerModel.fork` (G-SERVER-FORK) and `DesignRoutes.fork(onto:model:)`. A scene cloned from it
   (`DesignScene.run(cloning:_:)`) starts its clock where the template's stopped, forks the worlds, copies the data root
   (clonefile on APFS) and the keychain, launches and settles, so it costs a clone, a launch and a settle, never a corpus
-  build; the clone keeps the template's StoreID. Row 20's large account is the template built so far; every other scene
-  still signs Noor in through the window's form and seeds only the parts its checks read (`CorpusPart`).
+  build; the clone keeps the template's StoreID. A template is built for each recipe (`DesignTemplateRecipe`): Noor
+  signed in alone, a set of corpus parts seeded as a scene seeds them (`CorpusRecipe`: the parts, the slice left out,
+  the render-time states entered or not, the storage, the cast's identities), row 24's guest, row 19's unverified Mac,
+  a replica scene's renamed account, row 19's catch-up and row 20's large account. Every scene clones the template of
+  what it seeds (`DesignScene.run(seeding:)`, `run(cloning:)`), so a render reads the same store, worlds and peers it
+  read when it signed in and seeded, and two scenes that seed the same parts share one build. The clone's corpus forks
+  the template's peers onto its worlds (`InProcessPeer.fork(over:)`) and tells its app again what a sync carries only
+  once (Bob typing). Three kinds of scene are not clones: row 21's sign-ins, whose subject is the sign-in a clone skips;
+  row 23's call, whose call in progress is the app process's own state, which a relaunch does not keep; and the template
+  builds themselves. A suite whose templates are slow to build builds them before its tests (`.designTemplates`), so a
+  test's time is its clone's.
 - Every form and sign-in the scene opens itself (row 1's further accounts through a `SignInSurface`, File › Join Room's
   directory) is built inside a tracked scene operation (`DesignScene.operate`), as the app builds them inside its run: a
   form's tasks count in the activity of the task that built it, so its searches, joins, sign-ins and account creations
@@ -19674,13 +19686,16 @@ How the corpus is built (adapted from W14.2, CR-W14-14):
 - Fabric's own messages, reactions, removals, edits, votes and settings go through the shown account's command and
   send paths (`AccountSurface`'s commands, `SendSubmitter`, the window's `RoomActions`), the paths the composer and
   the menus use, without typing into the composer.
-- From W14.17b, verification goes through the window's verification sheet: the person's peer requests by to-device
-  and runs SAS with the v2 MAC over its device and master keys; the sheet accepts and confirms. W14.17's corpus runs no
-  SAS (`CorpusOwner.peerGaps`).
+- Verification goes through the window's verification sheet (`DesignCorpus.verifyBySas(_:)`): the person's peer
+  requests by to-device and runs SAS with the v2 MAC over its device and master keys; the sheet accepts, shows the same
+  numbers as the peer and confirms, and the corpus settles until Fabric's store reads the person verified.
 - Row 11's user pack is a room's `m.room.image_pack` enabled for every room through Fabric's `m.image_pack.rooms`
   write, the only account-level pack Fabric reads (`ImagePacks`).
 - The directory (rows 14 and 18) is read from the world at render time, since the directory is browsed, never
-  synced. Row 20 (W14.17b) signs in to its own world, on the template.
+  synced. Row 20 is its own template: the large account
+  made on the world before Fabric signs in, and an image of its data root taken as the first sync's skeleton had
+  committed its head and two segments of rooms (a crash point's observer, `sync.afterSegment`), which row 20's
+  skeleton render launches with its syncs held.
 - `designSceneEndsQuiescent` asserts that its own scene, which signs Noor in and shows no room, ends with no sleeper
   on the clock, no tracked task alive and no file the app opened still open; `formsTheSceneOpensCountTheirWorkInItsActivity`
   asserts no tracked task busy or alive at the end of its scene, which shows no room either. Since W14.17b
@@ -19756,8 +19771,9 @@ Motion is never rendered; `MotionRecorder` checks it (5.5). Menus are never rend
 ### 5.4 How a render is made
 
 1. `DesignScene` composes the production app role over the corpus's worlds (5.2), with the clock at the corpus's
-   "now", signs Noor in through the window's form, seeds the parts the render reads and settles. Once W14.17b builds
-   `DesignCorpusTemplate` (5.2), it clones the template instead of signing in and seeding.
+   "now", signs Noor in through the window's form, seeds the parts the render reads and settles, once per process into
+   a template (`DesignCorpusTemplate`, 5.2, W14.17b); each render's scene clones that template: a fork of its worlds,
+   a copy of its data root and Keychain, a launch and a settle.
 2. It drives the UI in code through production paths: selection, scroll position, menu commands, `makeFirstResponder`,
    typing through `NSTextInputClient`. A hover state is reached by calling the view's `mouseEntered(with:)` with an
    event made by `NSEvent.enterExitEvent(with:location:...)`, or by keyboard selection, which shows the hover bar too
@@ -20192,7 +20208,7 @@ every set the surface's states belong to.
 | Surface | Package | Renders (sets) | Specific checks beyond the audits |
 |---------|---------|----------------|-----------------------------------|
 | Tokens, theme, components C28 to C70 | W14.16 | the gallery | `designTokensMatchTheSpecTables`, `customRolesHaveFourValues`, `tokensMatchReferenceMeasurements`, `textPairsMeetContrast`, `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `monogramHueIsStableAcrossRuns`, `transcriptScaleHasSevenStepsWithFourteenInTheMiddle`, `listFollowsTheSidebarSize`, the string table test, `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches`, `everyGalleryCellDrawsOverItsAppearancesBackground`, `galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar`, `galleryBandsStackIntoTheWholeSheet`, `galleryBandHidesNothingThatDrawsIntoIt`, `galleryBandsCutTheSheetAtRowsWithinTheirHeight` |
-| The harness | W14.17; W14.17b | its self-test renders: W14.17's of rows 1 to 15, 17 to 19, 22 and 24, W14.17b's of rows 16, 17, 19, 20, 21 and 23 (`CorpusRenderCoverage.owedToW1417b`) | `designCorpusSeedsEveryListedState`, `designCorpusScriptsMatchTuwunel`, `designSceneEndsQuiescent`, `renderMatrixCoversEveryStateTable`, `criticPacketNeverIncludesReferencesInTheRepository`, every audit's planted-mistake test, the cost measurement of 5.1 |
+| The harness | W14.17; W14.17b | its self-test renders: W14.17's of rows 1 to 15, 17 to 19, 22 and 24, W14.17b's of rows 16, 17, 19, 20, 21 and 23 (`CorpusRenderCoverage.w1417bRenders`, the tests `everyCorpusRowIsRenderedHereOrOwedToW1417b` reads from the scene suites' source; nothing owed) | `designCorpusSeedsEveryListedState`, `designCorpusScriptsMatchTuwunel`, `designSceneEndsQuiescent`, `renderMatrixCoversEveryStateTable`, `criticPacketNeverIncludesReferencesInTheRepository`, every audit's planted-mistake test, the cost measurement of 5.1 |
 | [S3] window, field, band, rail, cards | W14.3 | A, B, C, D, G, I, J, K, R, V | 3.3.7's list, `mainWindowGlassInventory`, `shellRendersRoleValues`, `shellGoesEdgeToEdgeBelowTheThreshold`, `edgeToEdgeAppliesAtEveryWidthWhenFloatingIsNotAllowed`, `fieldShowsOnlyInItsRegions`, `themeIsDataOnly`, `cardsCarryTheirSeparation`, `rightToLeftMirrorsTheShell`, `f6CyclesTheFiveRegions`; `GlassScreenCheck` items 1, 2, 3 and 8 |
 | [S4] list | W14.4 | A, C, F, H, I, K, R | 3.4.11's list, the unread-mark tests, `listPaneTextIsLightInBothModes`, the menu-parity renders |
 | [S5] spaces, rail tiles, DMs and Mentions views, Filter | W14.4; the tiles are W14.3's [C31] | A, C, H, R | 3.5.11's list |

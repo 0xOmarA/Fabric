@@ -319,23 +319,20 @@ final class DesignCorpus {
         manifest.expect(.direct(room), for: .aliceDirect)
         manifest.expect(.member(try user(.alice), named: CorpusPerson.alice.displayName, in: room), for: .aliceDirect)
         manifest.made(.aliceDirect)
+        /* Alice verified by SAS through the window's sheet as soon as the DM is made, before the next row's room; a corpus
+           whose people publish no identity has no master key of Alice's to verify. */
+        if senders == .crossSigned {
+            try await verifyBySas(.alice)
+            manifest.expect(.identityVerified(try user(.alice)), for: .aliceDirect)
+            manifest.made(.aliceVerifiedBySAS)
+        }
         manifest.made(.aliceRuns)
         let lines = CorpusText.aliceConversation
         let messages = lines.enumerated().map { index, line in
             CorpusStep(row: .aliceDirect, room: room, line: line, kind: .message(index < 2 || index == lines.count - 1 ? .decrypted : .none))
         }
         let read = CorpusStep(row: .aliceDirect, room: room, line: CorpusLine(from: .alice, at: CorpusTime.wednesday(hour: 9, minute: 41), text: ""), kind: .receipt)
-        /* Alice verified by SAS through the window's sheet before the conversation starts; a corpus whose people publish
-           no identity has no master key of Alice's to verify. */
-        let verify = action(at: CorpusTime.monday(hour: 9, minute: 4)) { corpus in
-            guard corpus.senders == .crossSigned else {
-                return
-            }
-            try await corpus.verifyBySas(.alice)
-            corpus.manifest.expect(.identityVerified(try corpus.user(.alice)), for: .aliceDirect)
-            corpus.manifest.made(.aliceVerifiedBySAS)
-        }
-        return [verify] + messages + [aliceDirectPhotoStep(), read]
+        return messages + [aliceDirectPhotoStep(), read]
     }
 
     /// Row 4: `#design-review`, encrypted and invite-only, eight members, with a conversation across Tuesday and Wednesday
