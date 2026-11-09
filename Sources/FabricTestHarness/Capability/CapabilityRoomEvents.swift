@@ -71,6 +71,18 @@ extension CapabilityServer {
         _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: .object(levels)), as: account).requiring(status: 200..<300, path: path)
     }
 
+    /// The devices of `user` whose keys tuwunel serves `reader` (`/keys/query`), by ID: a device is listed once it has
+    /// uploaded its identity keys, so a counterpart that queries after it can encrypt for it.
+    package func devicesWithKeys(of user: UserId, as reader: TestAccount) async throws(HarnessFailure) -> [String] {
+        let path = "/_matrix/client/v3/keys/query"
+        let body: JSONValue = ["device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(user.rawValue), value: .array([]))]))]
+        let root = try await tenant.request(RawAdminRequest(method: .post, path: path, body: body), as: reader)
+            .requiring(status: 200..<300, path: path).document().root
+        return try Self.decoded("the device keys") { () throws(JSONDecodingError) in
+            try root["device_keys"]?[JSONKey(user.rawValue)]?.members().map(\.key.rawValue) ?? []
+        }
+    }
+
     /// Sets `room`'s `m.room.pinned_events` to `events` as `account`, straight at tuwunel; the state event's ID.
     package func pin(_ events: [EventId], in room: RoomId, as account: TestAccount) async throws(HarnessFailure) -> EventId {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.pinned_events/"
@@ -133,6 +145,22 @@ extension CapabilityCounterpart {
         return try await send("m.room.message", content: content, to: room)
     }
 
+    /// Answers `event` of `sender` in `room` with `body` as a rich reply carrying the legacy fallback older clients send
+    /// (`rich_replies.md` before v1.13): `body` after the `> <sender> quoted` lines and a blank line, and an HTML `body`
+    /// after an `<mx-reply>` quote of `quoted`, with `m.in_reply_to` naming `event`; encrypted when the room is. The
+    /// reply's event.
+    package func reply(to event: EventId, of sender: UserId, quoting quoted: String, with body: String, in room: RoomId) async throws(HarnessFailure)
+        -> EventId
+    {
+        let quote = "<mx-reply><blockquote><a href=\"https://matrix.to/#/\(room.rawValue)/\(event.rawValue)\">In reply to</a> "
+            + "<a href=\"https://matrix.to/#/\(sender.rawValue)\">\(sender.rawValue)</a><br>\(quoted)</blockquote></mx-reply>"
+        let content: JSONValue = [
+            "msgtype": "m.text", "body": .string("> <\(sender.rawValue)> \(quoted)\n\n\(body)"), "format": "org.matrix.custom.html",
+            "formatted_body": .string(quote + body), "m.relates_to": ["m.in_reply_to": ["event_id": .string(event.rawValue)]],
+        ]
+        return try await send("m.room.message", content: content, to: room)
+    }
+
     /// Replies in the thread of `root` in `room` with `body`, as a client without thread-aware replies does: the
     /// `m.thread` relation with the fallback `m.in_reply_to` naming `latest`, `is_falling_back` true (`threading.md`);
     /// the reply's event.
@@ -166,6 +194,8 @@ package struct CapabilityRoomEvent: Sendable, Equatable {
     package let type: String
     /// Its content's `body`, when it has a string one; nil on a redacted event.
     package let body: String?
+    /// Its content's `formatted_body`, when it has a string one.
+    package let formattedBody: String?
     /// Its content's `m.relates_to`, when it has one.
     package let relation: CapabilityRelation?
     /// The `body` of its `m.new_content` (an edit's new text).
@@ -187,6 +217,7 @@ package struct CapabilityRoomEvent: Sendable, Equatable {
             return CapabilityRoomEvent(
                 event: try json.decode(EventId.self, at: "event_id"), sender: try json.decode(UserId.self, at: "sender"),
                 type: try json.decode(String.self, at: "type"), body: try content?.decodeIfPresent(String.self, at: "body"),
+                formattedBody: try content?.decodeIfPresent(String.self, at: "formatted_body"),
                 relation: try relates.map { relates throws(JSONDecodingError) in try CapabilityRelation(json: relates) },
                 newBody: try content?["m.new_content"]?.decodeIfPresent(String.self, at: "body"),
                 redacts: redactsAtTop ?? redactsInContent,
@@ -197,13 +228,14 @@ package struct CapabilityRoomEvent: Sendable, Equatable {
 
     /// An event from its parts.
     private init(
-        event: EventId, sender: UserId, type: String, body: String?, relation: CapabilityRelation?, newBody: String?, redacts: EventId?,
-        redacted: Bool, pinned: [EventId]?
+        event: EventId, sender: UserId, type: String, body: String?, formattedBody: String?, relation: CapabilityRelation?, newBody: String?,
+        redacts: EventId?, redacted: Bool, pinned: [EventId]?
     ) {
         self.event = event
         self.sender = sender
         self.type = type
         self.body = body
+        self.formattedBody = formattedBody
         self.relation = relation
         self.newBody = newBody
         self.redacts = redacts

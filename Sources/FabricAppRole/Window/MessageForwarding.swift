@@ -18,8 +18,10 @@ internal import os
 /// message's content as the user sees it: the decrypted payload of an encrypted message, the latest edit's
 /// `m.new_content` of an edited one, without the original's `m.relates_to` (a reply, a thread or an edit belongs to the
 /// original conversation) and with an empty `m.mentions`, so the copy notifies nobody (`mentions.md`); a legacy reply
-/// fallback goes with the reply it quoted (`ReplyFallback`). It is sent through the account's send path, which encrypts
-/// it for an encrypted destination (EI 1.17).
+/// fallback goes with the reply it quoted (`ReplyFallback`). Whether the message is a reply is read from the stored
+/// event's cleartext `m.relates_to`, as the timeline reads it: an encrypted event's payload never holds one (EI S7), so an
+/// encrypted reply's quote of its parent never reaches a conversation the parent was not in. It is sent through the
+/// account's send path, which encrypts it for an encrypted destination (EI 1.17).
 ///
 /// ```swift
 /// let forwarding = MessageForwarding(user: me, readers: surface.readers, sends: surface.sends)
@@ -114,7 +116,7 @@ nonisolated package struct MessageForwarding: Sendable {
         {
             shown = newContent
         }
-        return copy(of: shown, replying: original.content["m.relates_to"].flatMap(Self.inReplyTo) != nil)
+        return copy(of: shown, replying: original.relation.flatMap(Self.inReplyTo) != nil)
     }
 
     /// `content` as a copy sends it: without its relation, its edit's new content and its mentions, with an empty
@@ -155,34 +157,35 @@ nonisolated package struct MessageForwarding: Sendable {
     }
 
     /// The type and content of the stored event `nid` as its user sees it: the clear envelope's, or an encrypted one's
-    /// decrypted payload; nil while an encrypted event is not decrypted or the stored bytes do not read.
+    /// decrypted payload, with the envelope's relation; nil while an encrypted event is not decrypted or the stored bytes
+    /// do not read.
     private static func readable(_ nid: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReadableEvent? {
         guard let raw = try snapshot.query(EventSourceQuery.byEvent, Parameters(nid)).first, let root = try? JSONDocument.parse(raw).root,
-            let type = try? root.decode(String.self, at: "type")
+            let type = try? root.decode(String.self, at: "type"), case .object(let clear)? = try? root["content"]?.value()
         else {
             return nil
         }
         guard type == "m.room.encrypted" else {
-            guard case .object(let content)? = try? root["content"]?.value() else {
-                return nil
-            }
-            return ReadableEvent(type: type, content: content)
+            return ReadableEvent(type: type, content: clear, relation: clear["m.relates_to"])
         }
         guard case .decrypted(let payload) = try DecryptedRelationPlaintext().plaintext(of: nid, in: snapshot),
             case .object(let content)? = try? payload.content.document().root.value()
         else {
             return nil
         }
-        return ReadableEvent(type: payload.type, content: content)
+        return ReadableEvent(type: payload.type, content: content, relation: clear["m.relates_to"])
     }
 }
 
-/// One stored event's type and content as its user sees it.
+/// One stored event's type and content as its user sees it, and the relation it carries.
 nonisolated private struct ReadableEvent {
     /// The type: the payload's for an encrypted event.
     let type: String
-    /// The content.
+    /// The content: the payload's for an encrypted event, which never holds an `m.relates_to`.
     let content: JSONObject
+    /// The `m.relates_to` of the envelope's clear content, when it has one: an encrypted event's relation is its
+    /// cleartext copy, since EI removes the payload's (spec "Forming relationships between events", EI S7).
+    let relation: JSONValue?
 }
 
 /// One conversation the Forward… chooser offers.

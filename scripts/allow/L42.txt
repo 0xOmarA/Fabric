@@ -24,6 +24,6 @@ Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call med
 Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
 Tests/FabricCapabilityTests/:BootSessionUUID  # value: the fixed boot session of the host double
-Sources/FabricTestHarness/Capability/:JSONObject  # value: the power-levels content the harness writes straight at tuwunel to set a room up for a test
-Sources/FabricTestHarness/Capability/:JSONKey  # value: a user's key in that content
+Sources/FabricTestHarness/Capability/:JSONObject  # value: the power-levels content and the device-keys query the harness sends straight to tuwunel to set a room up for a test
+Sources/FabricTestHarness/Capability/:JSONKey  # value: a user's key in that content or query
 Sources/FabricTestHarness/Capability/:JSONNumber  # value: a power level in that content
