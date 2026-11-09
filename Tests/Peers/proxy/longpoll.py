@@ -41,6 +41,14 @@ event) from being asked in a loop; its last answer then goes to the client as it
 client's request applies it once, when it starts, so an ask that repeated a long poll's ``online`` after the user
 chose away would make the user online again. Until something else chooses, the latest choice is the request's own.
 
+**Presence the client filtered out.** A client whose filter asks for no presence (``excludes_presence``: Fabric's
+agent, skeleton and snapshot filters send ``"presence": {"types": []}``) gets every ``/sync`` answer without its
+``presence``, and presence alone is no news for it. tuwunel 1.9.3 reads only a presence filter's ``senders`` and
+``not_senders`` (``matches_user_id``), so it sends such a client presence anyway, the user's own among it, and it
+writes the user's own presence again at a ``/sync`` once the last write is 30 s old in real time
+(``maybe_ping_presence``). Passed on, that refresh would answer a parked poll at a moment set by how long the run took,
+not by the test. A client whose filter keeps presence gets it as the server sent it.
+
 So the number of ``/sync`` requests a client makes depends only on its own events and the test's advances: another
 tenant's activity on a shared server can neither end a long poll early nor change the token it returns.
 
@@ -63,7 +71,7 @@ included: tuwunel 1.9.3 wakes no long poll for presence alone, but the listener 
 every kind of news. Not counted: a write a counterpart makes at the server on its own, and the presence refresh
 tuwunel makes at a ``/sync`` of the listener's own once the user's presence is 30 s old in real time
 (``maybe_ping_presence``): counting the listener's own asks would make two parked polls ask again for each other
-without end.
+without end. A client whose filter asks for no presence never sees that refresh (**Presence the client filtered out**).
 
 A request without ``since`` (an initial sync) is handled the same way, except that the listener asks again without
 ``since`` too (an answer from a token would not be the initial sync the client asked for) and its last answer keeps the
@@ -387,6 +395,46 @@ def keeps_every_state_type(query):
             continue
         return False
     return True
+
+
+# The type of every presence event (spec ``m.presence``), which a presence filter's ``types`` and ``not_types`` name.
+PRESENCE_TYPE = "m.presence"
+
+
+def excludes_presence(query):
+    """Whether the ``/sync`` request of ``query`` asks for no presence: its ``filter`` is an inline JSON filter whose
+    ``presence`` lists ``types`` none of which matches ``m.presence``, or ``not_types`` one of which does (spec
+    ``filter.yaml``, ``EventFilter``: ``*`` matches any run of characters, an empty ``types`` matches nothing). A
+    request without a filter, a filter ID, or a filter the listener cannot read keeps presence as far as the listener
+    knows: ``False``."""
+    text = query.get("filter")
+    if text is None:
+        return False
+    try:
+        document = json.loads(text)
+    except ValueError:
+        return False
+    presence = document.get("presence") if isinstance(document, dict) else None
+    if not isinstance(presence, dict):
+        return False
+    types = presence.get("types")
+    if isinstance(types, list) and not any(_type_matches(pattern, PRESENCE_TYPE) for pattern in types):
+        return True
+    not_types = presence.get("not_types")
+    return isinstance(not_types, list) and any(_type_matches(pattern, PRESENCE_TYPE) for pattern in not_types)
+
+
+def _type_matches(pattern, event_type):
+    """Whether a filter's type ``pattern`` matches ``event_type``, each ``*`` matching any run of characters."""
+    if not isinstance(pattern, str):
+        return False
+    return re.fullmatch(".*".join(re.escape(part) for part in pattern.split("*")), event_type) is not None
+
+
+def without_presence(document):
+    """The answer's bytes without its ``presence``."""
+    document.pop("presence", None)
+    return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def _state_after(room):
