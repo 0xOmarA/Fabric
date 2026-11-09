@@ -436,19 +436,25 @@ enum CallPipeline {
         return try await work()
     }
 
-    /// Step 13 under the tool's deadline, which answers `waiting_for_owner` for a store read or a plan, and
-    /// `server_unreachable` naming the account's server for a read that asks it, never a hang. A command's follow-up
-    /// is bounded by its own `wait_seconds` and answers the operation's current state.
+    /// Step 13 under the tool's deadline, which answers `waiting_for_owner` for a store read or a plan, and for a read
+    /// that asks the account's server `waiting_for_owner` while it waits for an owner (no episode's sender yet, or a
+    /// rejected token the owner has not refreshed, 6.2) and `server_unreachable` naming the server otherwise, never a
+    /// hang: the answer a directory read gives at its own deadline, so the two deadlines agree when they pass together.
+    /// A command's follow-up is bounded by its own `wait_seconds` and answers the operation's current state.
     private static func withinDeadline<Tool: AccessTool, Result: Sendable>(
         _ tool: Tool.Type, _ invocation: ToolInvocation, account: AccessGrant?,
         _ body: @escaping @Sendable () async throws(ToolError) -> Result
     ) async throws(ToolError) -> Result {
-        let onDeadline: ToolError =
-            switch (Tool.latency, account) {
-            case (.homeserverRead, .some(let grant)): .serverUnreachable(grant.user.server)
-            case (.homeserverRead, .none), (.storeRead, _), (.storeReadDecrypting, _), (.commandToInbox, _), (.wait, _): .waitingForOwner
-            }
-        return try await CallDeadline.run(Tool.deadline.duration, time: invocation.services.gateway.time, onDeadline: onDeadline, body)
+        let time = invocation.services.gateway.time
+        switch (Tool.latency, account) {
+        case (.homeserverRead, .some(let grant)):
+            let reads = invocation.services.gateway.reads
+            return try await CallDeadline.run(
+                Tool.deadline.duration, time: time,
+                answering: { await reads.awaitsOwner(under: grant) ? .waitingForOwner : .serverUnreachable(grant.user.server) }, body)
+        case (.homeserverRead, .none), (.storeRead, _), (.storeReadDecrypting, _), (.commandToInbox, _), (.wait, _):
+            return try await CallDeadline.run(Tool.deadline.duration, time: time, onDeadline: .waitingForOwner, body)
+        }
     }
 
     /// Step 15: the structured content and its text mirror within the result budget.

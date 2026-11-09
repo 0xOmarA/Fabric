@@ -8,15 +8,25 @@ enum CallDeadline {
     static func run<Result: Sendable>(
         _ duration: Duration, time: TimeSource, onDeadline: ToolError, _ body: @escaping @Sendable () async throws(ToolError) -> Result
     ) async throws(ToolError) -> Result {
+        try await run(duration, time: time, answering: { onDeadline }, body)
+    }
+
+    /// Runs `body`, or answers what `answering` reads once `duration` passes on `time`'s continuous clock: a deadline
+    /// whose error depends on what the call was waiting for when it passed (a directory read waiting for its owner,
+    /// 6.2). The children are labelled `<label>.body` and `<label>.deadline` in the tracked activity.
+    static func run<Result: Sendable>(
+        _ duration: Duration, time: TimeSource, label: String = "access.call", answering: @escaping @Sendable () async -> ToolError,
+        _ body: @escaping @Sendable () async throws(ToolError) -> Result
+    ) async throws(ToolError) -> Result {
         let outcome = await withTrackedTaskGroup(in: time.activity, of: DeadlineOutcome<Result>.self) { group in
-            group.addTask("access.call.body") {
+            group.addTask("\(label).body") {
                 do throws(ToolError) {
                     return .finished(try await body())
                 } catch {
                     return .failed(error)
                 }
             }
-            group.addTask("access.call.deadline") {
+            group.addTask("\(label).deadline") {
                 do {
                     try await time.continuous.sleep(for: duration)
                     return .deadline
@@ -38,7 +48,7 @@ enum CallDeadline {
         switch outcome {
         case .finished(let result): return result
         case .failed(let error): throw error
-        case .deadline, .timerCancelled: throw onDeadline
+        case .deadline, .timerCancelled: throw await answering()
         }
     }
 }
