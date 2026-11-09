@@ -13,7 +13,9 @@ schema_report, which tests read at teardown.
 
 Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, status,
 schema_report, disconnect; start_call, call_progress, cancel_call and finish_call drive one call in the background with a
-progress token, so a test moves the server's clock while the call runs and reads the progress the server wrote for it.
+progress token, so a test moves the server's clock while the call runs and reads the progress the server wrote for it;
+call_tool_rounds makes one round of a tools/call that may answer input_required, with the state and answer it is given.
+A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
 """
 
 import argparse
@@ -253,9 +255,19 @@ class Peer:
         log_path = (self.log_folder / f"server-{args.get('label', 'stdio')}.log") if self.log_folder else Path(os.devnull)
         self.errlog = self.stack.enter_context(open(log_path, "a"))
         parameters = StdioServerParameters(command=args["command"], args=args.get("args", []), env=args.get("env", {}))
+        elicitation = args.get("elicitation")
+        options = {}
+        if elicitation is not None:
+            import mcp.types as types_module
+
+            async def answer_form(context, params, __action=elicitation):
+                content = {"confirm": True} if __action == "accept" else None
+                return types_module.ElicitResult(action=__action, content=content)
+
+            options["elicitation_callback"] = answer_form
         client = Client(
             parameters, mode=mode, cache=None, client_info=None,
-            read_timeout_seconds=args.get("read_timeout_seconds", 60))
+            read_timeout_seconds=args.get("read_timeout_seconds", 60), **options)
         client._connect = _stdio_connector(parameters, self.errlog)
         self.client = await self.stack.enter_async_context(client)
         ORACLE.settle(self.client.protocol_version)
@@ -289,6 +301,30 @@ class Peer:
             arguments = {"payload": "x" * int(args["payload_bytes"])}
         result = await self.client.call_tool(args["name"], arguments)
         return {
+            "is_error": bool(result.is_error),
+            "structured": result.structured_content,
+            "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
+            "meta": result.meta,
+        }
+
+    async def cmd_call_tool_rounds(self, args):
+        """One round of a tools/call that may answer input_required: with `request_state` and `answer` ("accept" or
+        "decline") the round carries them, answering each key in `keys`; the answer is the input requests and state, or
+        the result."""
+        import mcp.types as types_module
+
+        responses = None
+        if "answer" in args:
+            action = args["answer"]
+            content = {"confirm": True} if action == "accept" else None
+            responses = {key: types_module.ElicitResult(action=action, content=content) for key in args.get("keys", [])}
+        result = await self.client.session.call_tool(
+            args["name"], args.get("arguments", {}), allow_input_required=True, request_state=args.get("request_state"),
+            input_responses=responses)
+        if getattr(result, "result_type", None) == "input_required":
+            return {"input_required": True, "keys": sorted((result.input_requests or {}).keys()), "request_state": result.request_state}
+        return {
+            "input_required": False,
             "is_error": bool(result.is_error),
             "structured": result.structured_content,
             "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],

@@ -116,6 +116,22 @@ package struct CommandGateway: Sendable {
         }
     }
 
+    /// The operation a call's name already names, before anything is planned (4.7, 7.4): a call that carries a used
+    /// confirmation and the `client_request_id` of the call that used it is a retry of that call, so it joins the
+    /// operation when its origin (client, tool and digest, which leaves `confirmation` out) is the call's own and is
+    /// `request_id_conflict` otherwise; `nil` when the name names nothing yet, and the call plans as usual.
+    func existing(_ call: CommandCall) async throws(ToolError) -> StartedCommand? {
+        let account = try await operations.operations(for: call.grant.account)
+        let keys = try await keys.keys(for: call.grant.account)
+        let id = try CommandIdentity.command(for: call.identity, client: call.client, account: call.grant.account, tool: call.tool, key: keys.command)
+        switch try await lookup(id, on: account) {
+        case .found(let existing):
+            return try Self.joining(existing, origin: try origin(of: call), on: account, follow: call.followUp)
+        case .unknown:
+            return nil
+        }
+    }
+
     /// The charges of a new command, taken only once the lookup found no command of its name, so a retried or replayed
     /// call that joins its operation is never charged again (12.1): the extra charges' buckets (step 14), then the
     /// daily quotas of the tool's class and of each extra charge on the resolved account together (step 5's quota,

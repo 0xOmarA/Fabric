@@ -161,6 +161,15 @@ final class MCPScenario: Sendable {
         return client
     }
 
+    /// A client of `identity` connected through the shipped relay that declares form elicitation and answers every
+    /// form with `answer` (`accept` or `decline`), approved or not.
+    func connect(as identity: String, era: MCPClientEra = .modern, answeringForms answer: String) async throws -> MCPClientPeer {
+        let client = try await MCPClientPeer.start()
+        let port = serving.withLock { $0.port }
+        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, answeringForms: answer)
+        return client
+    }
+
     /// A scratch room of the world no earlier call took (agent access 17.3's pool): alice created it, so she holds
     /// every power, and bob has joined it, so a case that writes disturbs no other case.
     func scratchRoom() throws -> RoomId {
@@ -218,6 +227,17 @@ final class MCPScenario: Sendable {
         let restarted = try await rig.launch(.agent, arguments: catalog.arguments)
         let port = try await AccessServerStart.of(restarted).port
         serving.withLock { $0 = AgentServing(host: restarted, port: port) }
+        try await rig.settle()
+    }
+
+    /// The parked-intent sheet's Retry for alice's operation `operation` (its command in hex), through the app host's
+    /// `answerParkedIntent` line, which writes the answer with the owner's writer as the sheet does (agent access 4.7);
+    /// settles after.
+    func answerParkedIntent(operation: String) async throws {
+        let account = world.alice.key.rawValue
+        try await withApp { app in
+            _ = try await app.command("answerParkedIntent", ["account": .string(account), "operation": .string(operation), "answer": "retry"])
+        }
         try await rig.settle()
     }
 

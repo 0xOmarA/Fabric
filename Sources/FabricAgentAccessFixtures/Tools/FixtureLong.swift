@@ -1,9 +1,9 @@
 internal import FabricAgentAccess
 internal import FabricMCP
 
-/// `fixture_long {steps, step_ms}` (agent access 7, 7.3): an in-call long operation. Its body holds `steps` steps of
-/// `step_ms` each on the process's clock (`QueryContext.clock`, the injected one in a test host) and reports progress
-/// after each through the call's `ProgressReporter`, which sends `notifications/progress` only to a request that carried
+/// `fixture_long {steps, step_ms}` (agent access 7, 7.3): an in-call long operation. Its body reports progress 0 as it
+/// starts, then holds `steps` steps of `step_ms` each on the process's clock (`QueryContext.clock`, the injected one in
+/// a test host) and reports progress after each through the call's `ProgressReporter`, which sends `notifications/progress` only to a request that carried
 /// a `progressToken`, strictly increasing and at most every 500 ms. A cancelled call (`notifications/cancelled`) cancels
 /// the body's task, whose step ends at once, so the body stops within the step it was in and reports nothing more.
 enum FixtureLong: QueryTool {
@@ -43,6 +43,7 @@ enum FixtureLong: QueryTool {
     /// Holds each step, then reports it; stops at the step a cancel ended.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         var held: Int64 = 0
+        await context.progress.report(progress: held, total: input.steps, message: "Holding the fixture's steps.")
         while held < input.steps {
             if input.stepMilliseconds > 0, await context.clock.sleep(for: .milliseconds(input.stepMilliseconds)) == .cancelled {
                 return Output(steps: held)
