@@ -73,7 +73,6 @@ struct LocaleRendersChild {
         // Act
         var renders: [LocaleRender] = []
         renders += try await Self.renderWindowStates(locale, into: folder)
-        renders.append(try await Self.renderSettings(locale, into: folder))
         renders.append(try Self.renderSignIn(locale, into: folder))
         _ = try DesignAudits.write(renders.map(\.output), surface: "g-locale-\(locale.rawValue)", context: .other, into: folder)
         let home = L10nResolver.main.template(for: Self.homeKey)
@@ -91,8 +90,9 @@ struct LocaleRendersChild {
         #expect(renders.count == Self.states.count)
     }
 
-    /// S1 (Design Review at its newest message with a draft in the composer) and S4 (the search field holding "glass"
-    /// with the results card, the chosen result open with its flash), in one scene over the search renders' corpus.
+    /// S1 (Design Review at its newest message with a draft in the composer), S4 (the search field holding "glass" with
+    /// the results card, the chosen result open with its flash) and Settings on Messages & Media at the Settings
+    /// window's size, in one scene over the search renders' corpus, so the child builds one template.
     static func renderWindowStates(_ locale: RenderLocale, into folder: RenderRunFolder) async throws -> [LocaleRender] {
         let run = try await DesignScene.run(seeding: SearchRenders.parts) { scene, corpus in
             let session = corpus.session
@@ -119,17 +119,11 @@ struct LocaleRendersChild {
             await scene.operate("scene.chooseResult") { results.choose(first) }
             try await scene.settle("the chosen result's flash on its row") { SearchRenders.flashes(first, in: window.timeline) }
             renders.append(try await render(.s4, locale, in: scene, window: try #require(scene.window), into: folder))
-            return renders
-        }
-        return run.value
-    }
 
-    /// Settings on Messages & Media at the Settings window's size.
-    static func renderSettings(_ locale: RenderLocale, into folder: RenderRunFolder) async throws -> LocaleRender {
-        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
-            await SettingsRenders.answerAccountReads(of: corpus.session, in: scene)
-            let window = try await SettingsRenders.open(.messagesAndMedia, in: scene)
-            return try await render(.settings, locale, in: scene, window: window, into: folder)
+            await SettingsRenders.answerAccountReads(of: session, in: scene)
+            let settings = try await SettingsRenders.open(.messagesAndMedia, in: scene)
+            renders.append(try await render(.settings, locale, in: scene, window: settings, into: folder))
+            return renders
         }
         return run.value
     }
