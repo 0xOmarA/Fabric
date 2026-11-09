@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "18910afd9f2e4466b76ca32271fe4e7db85ff36e939e00ec21eb0627ae410e38"
+    package static let baseDigest = "806e4a9233d9600335b01f6dd2e5eae2f705e4cbf55270ca08e2e0c89ff36767"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -917,6 +917,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the rail, the column of tiles on the window's leading edge.
     case railNavigation
 
+    /// Accessibility label of the tab group that holds the rail's Home, DMs and Mentions tabs (DESIGN.md 3.32.2).
+    case a11yRailViews
+
     /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
     case railCreate
 
@@ -934,6 +937,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the conversation header.
     case headerLabel
+
+    /// Accessibility label of the tab group that holds the conversation header's Messages, Threads, Pins and Files tabs (DESIGN.md 3.32.2).
+    case a11yHeaderTabs
 
     /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
     case sideCardThreads
@@ -2305,6 +2311,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the results card's scope control.
     case searchScopeLabel
+
+    /// Accessibility label of the tab group that holds the search results' All, Messages, Conversations and Files tabs.
+    case a11ySearchTabs
 
     /// Body of a search result that is a conversation's name change.
     case searchRoomNamed
@@ -3935,6 +3944,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Navigation"),
             ])
+        case .a11yRailViews:
+            L10nTemplate(segments: [
+                .literal("Views"),
+            ])
         case .railCreate:
             L10nTemplate(segments: [
                 .literal("Create"),
@@ -3958,6 +3971,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerLabel:
             L10nTemplate(segments: [
                 .literal("Conversation header"),
+            ])
+        case .a11yHeaderTabs:
+            L10nTemplate(segments: [
+                .literal("Conversation Views"),
             ])
         case .sideCardThreads:
             L10nTemplate(segments: [
@@ -6041,6 +6058,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchScopeLabel:
             L10nTemplate(segments: [
                 .literal("Search scope"),
+            ])
+        case .a11ySearchTabs:
+            L10nTemplate(segments: [
+                .literal("Result Types"),
             ])
         case .searchRoomNamed:
             L10nTemplate(segments: [
@@ -9034,6 +9055,14 @@ package enum L10n {
         resolver.render(.railNavigation, arguments: [])
     }
 
+    /// Accessibility label of the tab group that holds the rail's Home, DMs and Mentions tabs (DESIGN.md 3.32.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRailViews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRailViews, arguments: [])
+    }
+
     /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
     ///
     /// - Parameters:
@@ -9080,6 +9109,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerLabel, arguments: [])
+    }
+
+    /// Accessibility label of the tab group that holds the conversation header's Messages, Threads, Pins and Files tabs (DESIGN.md 3.32.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yHeaderTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yHeaderTabs, arguments: [])
     }
 
     /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
@@ -12945,6 +12982,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchScopeLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchScopeLabel, arguments: [])
+    }
+
+    /// Accessibility label of the tab group that holds the search results' All, Messages, Conversations and Files tabs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11ySearchTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11ySearchTabs, arguments: [])
     }
 
     /// Body of a search result that is a conversation's name change.

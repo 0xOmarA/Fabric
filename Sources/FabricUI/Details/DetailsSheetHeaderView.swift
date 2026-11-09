@@ -58,12 +58,12 @@ package final class DetailsSheetHeaderView: NSView {
         }
         close.image = FabricSymbol.image(SymbolUse(.xmark, 15, .regular))
         close.toolTip = L10n.detailsClose()
-        close.setAccessibilityLabel(L10n.detailsClose())
+        close.setVoiceOverLabel(L10n.detailsClose())
         close.action = #selector(closeClicked(_:))
         close.keyEquivalent = "\u{1b}"
         back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13, .semibold))
         back.toolTip = L10n.detailsBack()
-        back.setAccessibilityLabel(L10n.detailsBack())
+        back.setVoiceOverLabel(L10n.detailsBack())
         back.action = #selector(backClicked(_:))
         favourite.target = self
         favourite.action = #selector(favouriteClicked(_:))
@@ -113,12 +113,12 @@ package final class DetailsSheetHeaderView: NSView {
             }
             favourite.symbol = content.star == .on ? .starFill : .star
             favourite.toolTip = content.star == .on ? L10n.detailsFavouriteRemove() : L10n.detailsFavouriteAdd()
-            favourite.setAccessibilityLabel(favourite.toolTip)
+            favourite.setVoiceOverLabel(favourite.toolTip)
             if let level = content.notifications {
                 notifications.symbol = level.symbol
                 notifications.drawnGlyph = level.ringsBell ? DetailsGlyphs.ringingBell() : nil
                 notifications.label = level.title
-                notifications.setAccessibilityLabel(level.title)
+                notifications.setVoiceOverLabel(level.title)
             }
             for tab in content.tabs {
                 let button = DetailsTabButton(tab: tab, content: content)
@@ -485,11 +485,11 @@ package final class DetailsTabButton: NSButton {
         layer?.addSublayer(dot)
         setAccessibilityRole(.radioButton)
         if let count {
-            setAccessibilityLabel(requests > 0 ? L10n.detailsTabMembersRequests(count: count, requests: requests) : "\(tab.title), \(count)")
+            setVoiceOverLabel(requests > 0 ? L10n.detailsTabMembersRequests(count: count, requests: requests) : "\(tab.title), \(count)")
         } else if upgrade {
-            setAccessibilityLabel("\(tab.title), \(L10n.detailsUpgradeRecommended())")
+            setVoiceOverLabel("\(tab.title), \(L10n.detailsUpgradeRecommended())")
         } else {
-            setAccessibilityLabel(tab.title)
+            setVoiceOverLabel(tab.title)
         }
         if upgrade {
             toolTip = L10n.detailsUpgradeRecommended()

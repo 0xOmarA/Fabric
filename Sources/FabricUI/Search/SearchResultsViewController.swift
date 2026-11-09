@@ -61,6 +61,11 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// The thumbnails asked for.
     private var picturesAsked: Set<EventId> = []
     /// The header.
+    /// Where the result count is announced (DESIGN.md 3.32.6): once per query, when its results are listed; nothing
+    /// is announced until the window gives one.
+    package var poster: (any AccessibilityPosting)?
+    /// The query whose result count was announced, until the results are cleared.
+    private var countAnnounced: String?
     package let header = SearchResultsHeaderView()
     /// The scroll view of the list.
     private let scrollView = NSScrollView()
@@ -476,6 +481,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         }
         guard let phase else {
             content = nil
+            countAnnounced = nil
             show([])
             return
         }
@@ -493,6 +499,10 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         let content = SearchResultsContent(input)
         self.content = content
         header.show(counts: content.counts)
+        if case .listed = phase, countAnnounced != query {
+            countAnnounced = query
+            poster?.announce(SearchWords.count(content.counts[.all] ?? 0), from: table)
+        }
         if let row = content.server.row {
             serverRow.show(row)
         } else {

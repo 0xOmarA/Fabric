@@ -96,7 +96,7 @@ package final class ComposerSymbolButton: NSButton {
         image = FabricSymbol.image(symbol)
         setButtonType(.momentaryChange)
         toolTip = tooltip ?? label
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
         wantsLayer = true
         underline.isHidden = true
         addSubview(underline)
@@ -356,7 +356,7 @@ package final class ComposerBarButton: NSButton {
         setButtonType(.momentaryPushIn)
         font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         wantsLayer = true
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
         refreshTitle()
     }
 

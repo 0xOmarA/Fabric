@@ -214,7 +214,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         chipScroll.documentView = chipDocument
         placeholderField.lineBreakMode = .byClipping
         placeholderField.maximumNumberOfLines = 1
-        placeholderField.setAccessibilityElement(false)
+        placeholderField.hideFromVoiceOver()
         plusButton.target = self
         plusButton.action = #selector(openAddMenu(_:))
         plusButton.pressedRadius = ComposerLayout.cell / 2
@@ -229,7 +229,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         sendButton.target = self
         sendButton.action = #selector(sendClicked(_:))
         sendButton.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-send")
-        sendButton.setAccessibilityLabel(L10n.composerSend())
+        sendButton.setVoiceOverLabel(L10n.composerSend())
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
         for view in [noticeRow, uploadRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
@@ -246,7 +246,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         typingLine.font = FabricFont.font(.typingLine)
         typingLine.textColor = FabricColor.color(.metaText)
         returnHint.lineBreakMode = .byClipping
-        returnHint.setAccessibilityElement(false)
+        returnHint.hideFromVoiceOver()
         returnHint.alignment = .right
         strip.addSubview(typingLine)
         strip.addSubview(returnHint)
@@ -464,7 +464,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refreshCommands()
         formattingButton.isUnderlined = formattingShown
         formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
-        formattingButton.setAccessibilityValue(formattingShown ? "shown" : "hidden")
+        formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         edge.focused = textFocused
         let setting = composer.textView.returnSetting
         if shownHint?.setting != setting {

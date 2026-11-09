@@ -334,6 +334,14 @@ package final class ConversationHeaderView: NSView {
     /// A tab was chosen.
     package var onTab: (HeaderTab) -> Void = { _ in }
 
+    /// The tab group VoiceOver reads the tabs in, named "Conversation Views" (DESIGN.md 3.32.2).
+    private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yHeaderTabs(), host: self, members: tabs)
+
+    /// The header's elements, with the tabs inside their tab group.
+    override package func accessibilityChildren() -> [Any]? {
+        tabGroup.gather(super.accessibilityChildren())
+    }
+
     /// An empty header.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.height))
@@ -352,8 +360,8 @@ package final class ConversationHeaderView: NSView {
         name.lineBreakMode = .byTruncatingTail
         name.maximumNumberOfLines = 1
         kindMark.font = FabricFont.font(.headerTitle)
-        kindMark.setAccessibilityElement(false)
-        kindGlyph.setAccessibilityElement(false)
+        kindMark.hideFromVoiceOver()
+        kindGlyph.hideFromVoiceOver()
         chevron.image = SlackGlyph.chevron.image(label: "")
         chevron.imageScaling = .scaleNone
         topic.font = FabricFont.font(.headerTopic)
@@ -364,8 +372,10 @@ package final class ConversationHeaderView: NSView {
         titleButton.target = self
         titleButton.action = #selector(titleClicked(_:))
         memberCount.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
+        memberCount.hideFromVoiceOver()
+        chevron.hideFromVoiceOver()
         bell.toolTip = L10n.headerAlerts()
-        bell.setAccessibilityLabel(L10n.headerAlerts())
+        bell.setVoiceOverLabel(L10n.headerAlerts())
         bell.action = FabricMenuAction.toggleAlerts.selector
         facepileButton.isBordered = false
         facepileButton.isTransparent = true
@@ -374,11 +384,11 @@ package final class ConversationHeaderView: NSView {
         facepileButton.action = #selector(facepileClicked(_:))
         find.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 17.5))
         find.toolTip = L10n.headerFind()
-        find.setAccessibilityLabel(L10n.headerFind())
+        find.setVoiceOverLabel(L10n.menuFindInConversation())
         find.action = FabricMenuAction.findInConversation.selector
         more.image = Self.verticalEllipsis()
         more.toolTip = L10n.headerMore()
-        more.setAccessibilityLabel(L10n.headerMore())
+        more.setVoiceOverLabel(L10n.headerMore())
         more.target = self
         more.action = #selector(moreClicked(_:))
         callButton.target = self
@@ -386,7 +396,7 @@ package final class ConversationHeaderView: NSView {
         callButton.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10.5, .semibold))
         callChevron.toolTip = L10n.headerCallOptions()
-        callChevron.setAccessibilityLabel(L10n.headerCallOptions())
+        callChevron.setVoiceOverLabel(L10n.headerCallOptions())
         callChevron.target = self
         callChevron.action = #selector(callMenuClicked(_:))
         callDivider.wantsLayer = true
@@ -444,7 +454,8 @@ package final class ConversationHeaderView: NSView {
             button.title = tab.label
             button.font = FabricFont.font(.headerTab)
             button.imagePosition = .imageLeading
-            button.setAccessibilityRole(.radioButton)
+            button.setVoiceOverRole(.radioButton)
+            button.setVoiceOverLabel(tab.label)
             button.target = self
             button.action = #selector(tabClicked(_:))
             addSubview(button)
@@ -505,7 +516,7 @@ package final class ConversationHeaderView: NSView {
         topic.stringValue = content.topic.map(Self.oneLine) ?? ""
         topic.toolTip = content.topic
         setAccessibilityValue(content.name)
-        titleButton.setAccessibilityLabel(content.name)
+        titleButton.setVoiceOverLabel(content.name)
         switch content.kind {
         case .publicRoom:
             kindGlyph.image = nil
@@ -525,7 +536,7 @@ package final class ConversationHeaderView: NSView {
             star.image = FabricSymbol.image(SymbolUse(.starFill, 16))
             star.toolTip = L10n.headerRemoveFromFavourites()
         }
-        star.setAccessibilityLabel(star.toolTip)
+        star.setVoiceOverLabel(star.toolTip)
         switch content.alerts {
         case .absent: bell.image = nil
         case .alerting: bell.image = FabricSymbol.image(SymbolUse(.bell, 17))
@@ -544,7 +555,7 @@ package final class ConversationHeaderView: NSView {
                 let label = members.asked > 0
                     ? L10n.headerMemberCountWithRequests(count: members.count, asked: members.asked) : L10n.headerMemberCount(count: members.count)
                 facepileCapsule.setAccessibilityLabel(label)
-                facepileButton.setAccessibilityLabel(label)
+                facepileButton.setVoiceOverLabel(label)
                 facepileButton.toolTip = label
             }
         }
@@ -565,7 +576,7 @@ package final class ConversationHeaderView: NSView {
             callButton.image = SlackGlyph.headphones.image(label: L10n.toolbarVoiceCall())
             let tooltip = content.callPeer.map { L10n.headerStartVoiceCall(person: UserText($0)) } ?? L10n.toolbarVoiceCall()
             callButton.toolTip = tooltip
-            callButton.setAccessibilityLabel(tooltip)
+            callButton.setVoiceOverLabel(tooltip)
             callButton.isEnabled = enablement == .enabled
             callChevron.isEnabled = enablement == .enabled
         case .join(let join):
@@ -579,13 +590,13 @@ package final class ConversationHeaderView: NSView {
                 callButton.imagePosition = .imageLeading
                 callButton.imageHugsTitle = true
                 callButton.toolTip = L10n.headerJoinCall()
-                callButton.setAccessibilityLabel(L10n.headerJoinCall())
+                callButton.setVoiceOverLabel(L10n.headerJoinCall())
                 if case .person(let avatar) = content.kind {
                     callAvatar.show(avatar)
                 }
             case .showCall:
                 callButton.toolTip = L10n.headerShowCall()
-                callButton.setAccessibilityLabel(L10n.headerShowCall())
+                callButton.setVoiceOverLabel(L10n.headerShowCall())
             }
             callButton.isEnabled = join.enablement == .enabled
             // The Join pill draws Slack's chevron (`huddles/039`), but it opens nothing: the call menu holds only the
@@ -689,6 +700,7 @@ package final class ConversationHeaderView: NSView {
         }
         x = offersDetails ? chevron.frame.minX + chevronInk.maxX : nameInkEnd
         titleButton.isHidden = !offersDetails
+        name.setVoiceOverElement(!offersDetails)
         titleButton.frame = CGRect(x: titleStart - 4, y: centre - 15, width: x - titleStart + 8, height: 30)
         titleHover.frame = titleButton.frame
         if !offersDetails {
@@ -882,7 +894,7 @@ package final class ConversationHeaderView: NSView {
             (button as? HeaderTabButton)?.glyph = tab.glyph(selected: selected)
             button.sizeToFit()
             button.frame = CGRect(x: x, y: (labelCentre - button.frame.height / 2).rounded(), width: button.frame.width, height: button.frame.height)
-            button.setAccessibilityValue(selected)
+            button.setVoiceOverValue(selected)
             if selected {
                 underlined = true
                 underline.frame = CGRect(

@@ -406,7 +406,7 @@ final class DetailsAddPeopleCell: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(L10n.detailsAddPeople())
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
     }
 
     /// Rows are built in code only.
@@ -451,7 +451,7 @@ final class DetailsLineCell: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(text)
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
     }
 
     /// Lines are built in code only.
@@ -530,7 +530,7 @@ final class DetailsMemberCell: NSView {
     private func describe() {
         toolTip = member.detail
         role.stringValue = member.role ?? ""
-        more.setAccessibilityLabel(L10n.detailsMemberMore(name: UserText(member.name)))
+        more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         setAccessibilityLabel(
             ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))

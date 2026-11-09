@@ -210,8 +210,8 @@ package final class InlineEditorView: ComposerFlippedView {
     package func refresh() {
         edge.focused = textFocused
         formattingButton.isOn = formatting.shown
-        formattingButton.setAccessibilityValue(formatting.shown ? "shown" : "hidden")
         formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
+        formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         if formatting.shown {
             formattingRow.show(active: composer.textView.formatsCoveringSelection(), focused: textFocused)
         }
@@ -285,7 +285,7 @@ package final class InlineEditorButton: NSButton {
         self.title = title
         isBordered = false
         setButtonType(.momentaryPushIn)
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
     }
 
     /// Buttons are built in code only.

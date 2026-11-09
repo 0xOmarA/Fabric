@@ -527,13 +527,30 @@ package final class AccountSession {
     /// A space tile, Go › Space or the View menu's space chose `scope` (a space, or the whole account when the chosen
     /// tile is clicked again): it becomes the Home view's scope and the Home view shows (3.5.1).
     package func chooseScope(_ scope: RoomListFilter) {
+        let before = (filter: listModel.filter, tab: listView.tab)
         listView.scoped(scope)
         chooseFilter(scope)
+        announceView(after: before)
     }
 
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
     package func chooseView(_ tab: RailTab) {
+        let before = (filter: listModel.filter, tab: listView.tab)
         chooseFilter(listView.choose(tab, showing: listModel.filter))
+        announceView(after: before)
+    }
+
+    /// Announces the list's view or scope once it changed from `before` (DESIGN.md 3.32.6): the chosen space's name in
+    /// the Home view, else the view's ("Home", "DMs", "Mentions"); nothing when neither changed.
+    private func announceView(after before: (filter: RoomListFilter, tab: RailTab)) {
+        guard before.filter != listModel.filter || before.tab != listView.tab else {
+            return
+        }
+        var words = listView.tab.label
+        if listView.tab == .home, case .space(let space) = listModel.filter, let item = rail.displayed.first(where: { $0.id == space }) {
+            words = RoomListText.title(item.title, locale: services.locale)
+        }
+        services.poster.announce(words, from: rail.view)
     }
 
     /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail

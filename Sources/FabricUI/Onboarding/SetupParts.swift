@@ -445,7 +445,7 @@ package final class SetupMethodButton: NSButton {
         title = method.title
         imagePosition = showsImage ? .imageLeading : .noImage
         imageHugsTitle = true
-        setAccessibilityLabel(method.title)
+        setVoiceOverLabel(method.title)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         applyLook()
     }
@@ -924,7 +924,7 @@ package final class SetupSelectBox: NSView {
         chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, Self.chevronSize, .medium))
         chevron.contentTintColor = FabricColor.color(.nameText)
         chevron.imageScaling = .scaleNone
-        chevron.setAccessibilityElement(false)
+        chevron.hideFromVoiceOver()
         addSubview(chevron)
         addSubview(popUp)
         applyLook()
@@ -1080,7 +1080,7 @@ package final class SetupCheckboxButton: NSButton {
         self.title = title
         attributedTitle = SetupText.plain(title, font: SetupText.lineFont, colour: .bodyText, alignment: .left)
         state = isOn ? .on : .off
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
         frame.size = intrinsicContentSize
     }
 
@@ -1205,7 +1205,7 @@ package final class SetupPrimaryButton: NSButton {
         setButtonType(.momentaryChange)
         wantsLayer = true
         keyEquivalent = "\r"
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
         applyLook()
     }
 
@@ -1339,7 +1339,7 @@ package final class SetupQuietButton: NSButton {
         setButtonType(.momentaryChange)
         keyEquivalent = "\u{1b}"
         attributedTitle = SetupText.plain(title, font: font, colour: .metaText, alignment: .center)
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
         sizeToFit()
     }
 

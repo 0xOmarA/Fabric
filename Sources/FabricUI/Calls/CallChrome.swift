@@ -170,7 +170,7 @@ package final class CallControlCircle: NSView {
         disc.setAccessibilityElement(false)
         glyph.imageScaling = .scaleNone
         glyph.imageAlignment = .alignCenter
-        glyph.setAccessibilityElement(false)
+        glyph.hideFromVoiceOver()
         button.isBordered = false
         button.isTransparent = true
         addSubview(disc)
@@ -180,14 +180,14 @@ package final class CallControlCircle: NSView {
             divider.wantsLayer = true
             divider.setAccessibilityElement(false)
             chevronGlyph.imageScaling = .scaleNone
-            chevronGlyph.setAccessibilityElement(false)
+            chevronGlyph.hideFromVoiceOver()
             chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronUp, 11, .semibold))
             chevron.isBordered = false
             chevron.isTransparent = true
             chevron.target = self
             chevron.action = #selector(chevronPressed)
             chevron.identifier = NSUserInterfaceItemIdentifier(state.control.rawValue + ".devices")
-            chevron.setAccessibilityLabel(chevronLabel)
+            chevron.setVoiceOverLabel(chevronLabel)
             chevron.toolTip = chevronLabel
             addSubview(divider)
             addSubview(chevronGlyph)
@@ -476,7 +476,7 @@ package final class CallTitleView: NSView {
         button.image = CallGlyph.headphones(width: Self.glyphWidth(forWords: size))
         button.contentTintColor = ink
         button.attributedTitle = NSAttributedString(string: " " + text, attributes: [.font: font, .foregroundColor: ink])
-        button.setAccessibilityLabel(text)
+        button.setVoiceOverLabel(text)
         needsLayout = true
     }
 
@@ -575,7 +575,7 @@ package final class CallParticipantTile: NSView {
         [invitedDim, pill, badge].forEach(addSubview)
         pill.addSubview(pillGlyph)
         pill.addSubview(pillWords)
-        [pillWords, pillGlyph, badge, badgeGlyph, invitedDim].forEach { $0.setAccessibilityElement(false) }
+        [pillWords, pillGlyph, badge, badgeGlyph, invitedDim].forEach { $0.hideFromVoiceOver() }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         paint()
@@ -747,7 +747,7 @@ package final class CallStatusPill: NSView {
         wantsLayer = true
         words.font = CallType.status
         words.lineBreakMode = .byTruncatingTail
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
         addSubview(words)
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)

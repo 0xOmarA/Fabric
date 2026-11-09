@@ -349,7 +349,7 @@ package final class ContentCardView: NSView {
             container.setAccessibilityElement(true)
             container.setAccessibilityRole(.staticText)
             container.setAccessibilityLabel([title, value].compactMap { $0 }.joined(separator: ", "))
-            container.subviews.forEach { $0.setAccessibilityElement(false) }
+            container.subviews.forEach { $0.hideFromVoiceOver() }
         case .action(let title, let isDestructive):
             let label = stateLabel(title, role: .prefsBody, colour: .fixed(isDestructive ? .destructive : .link), appearance: appearance, lines: 1, alignment: .natural)
             label.setAccessibilityRole(.button)

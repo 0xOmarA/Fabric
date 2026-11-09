@@ -571,7 +571,7 @@ package final class CallViewController: NSViewController {
         sizeButton.image = CallGlyph.size(large ? .collapse : .expand, label: sizeLabel)
         sizeButton.contentTintColor = FabricColor.color(.callSizeGlyph)
         sizeButton.toolTip = sizeLabel
-        sizeButton.setAccessibilityLabel(sizeLabel)
+        sizeButton.setVoiceOverLabel(sizeLabel)
         for control in [CallControl.microphone, .camera, .screenShare, .more] {
             guard let circle = circles[control] else {
                 continue

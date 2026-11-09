@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricPresentation
+internal import FabricStrings
 
 /// The results card's header (DESIGN.md 3.6.3), 78 pt with the hard edge so its foot lines up with the conversation card
 /// beside it: the 44 pt title row (Slack's 'Results for: glass', the words in 16.5 pt Regular and the query in Bold,
@@ -21,6 +22,8 @@ package final class SearchResultsHeaderView: NSView {
     package let scope = SearchScopeControl()
     /// The tab buttons, in `SearchTab`'s order.
     package let tabs: [NSButton] = SearchTab.allCases.map { _ in NSButton() }
+    /// The tab group VoiceOver reads the tabs in, named "Result Types".
+    private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11ySearchTabs(), host: self, members: tabs)
     /// The selected tab.
     package private(set) var selected = SearchTab.all
     /// Each tab's count.
@@ -50,8 +53,8 @@ package final class SearchResultsHeaderView: NSView {
         for (button, tab) in zip(tabs, SearchTab.allCases) {
             button.isBordered = false
             button.setButtonType(.momentaryChange)
-            button.setAccessibilityRole(.radioButton)
-            button.setAccessibilityLabel(SearchWords.tab(tab))
+            button.setVoiceOverRole(.radioButton)
+            button.setVoiceOverLabel(SearchWords.tab(tab))
             button.target = self
             button.action = #selector(tabClicked(_:))
             addSubview(button)
@@ -64,6 +67,11 @@ package final class SearchResultsHeaderView: NSView {
         setAccessibilityRole(.group)
         showScope(conversation: nil, scoped: false)
         refreshColours()
+    }
+
+    /// The header's elements, with the tabs inside their tab group.
+    override package func accessibilityChildren() -> [Any]? {
+        tabGroup.gather(super.accessibilityChildren())
     }
 
     /// Headers are built in code only.
@@ -170,7 +178,8 @@ package final class SearchResultsHeaderView: NSView {
                         string: "  \(counts[tab] ?? 0)",
                         attributes: [.font: FabricFont.font(size: 13, weight: .medium, design: .standard), .foregroundColor: FabricColor.color(.metaText)]))
                 button.attributedTitle = label
-                button.setAccessibilityLabel("\(SearchWords.tab(tab)) \(counts[tab] ?? 0)")
+                button.setVoiceOverLabel("\(SearchWords.tab(tab)) \(counts[tab] ?? 0)")
+                button.setVoiceOverValue(tab == selected)
             }
             underline.backgroundColor = FabricColor.color(.tabUnderline).cgColor
             hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor

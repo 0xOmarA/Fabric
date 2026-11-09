@@ -159,7 +159,7 @@ package final class SearchScopeChip: NSButton {
         words.lineBreakMode = .byTruncatingTail
         words.cell?.truncatesLastVisibleLine = true
         words.maximumNumberOfLines = 1
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
         addSubview(words)
         setAccessibilityRole(.radioButton)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
@@ -174,7 +174,7 @@ package final class SearchScopeChip: NSButton {
     func show(_ text: String, privateName: String?) {
         label = text
         self.privateName = privateName
-        setAccessibilityLabel(text)
+        setVoiceOverLabel(text)
         toolTip = text
         needsLayout = true
     }

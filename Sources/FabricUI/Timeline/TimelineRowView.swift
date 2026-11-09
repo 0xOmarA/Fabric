@@ -122,20 +122,20 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.isBordered = false
         fixButton.target = self
         fixButton.action = #selector(inlineFix(_:))
-        fixButton.setAccessibilityElement(false)
+        fixButton.hideFromVoiceOver()
         failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
         failureLine.setAccessibilityChildren([glyphButton])
         deleteButton.isBordered = false
         deleteButton.target = self
         deleteButton.action = #selector(inlineDelete(_:))
-        deleteButton.setAccessibilityElement(false)
+        deleteButton.hideFromVoiceOver()
         glyphButton.isBordered = false
         glyphButton.isTransparent = true
         glyphButton.title = ""
         glyphButton.target = self
         glyphButton.action = #selector(showFixMenu(_:))
-        glyphButton.setAccessibilityLabel(L10n.timelineFixOptions())
+        glyphButton.setVoiceOverLabel(L10n.timelineFixOptions())
         glyphButton.toolTip = L10n.timelineFixOptionsHelp()
         glyphButton.setAccessibilityHelp(L10n.timelineFixOptionsHelp())
         for button in [fixButton, deleteButton, glyphButton] {
@@ -146,7 +146,7 @@ package final class TimelineRowView: NSTableRowView {
         profileButton.isHidden = true
         profileButton.target = self
         profileButton.action = #selector(viewProfile(_:))
-        profileButton.setAccessibilityLabel(L10n.timelineIntroViewProfile())
+        profileButton.setVoiceOverLabel(L10n.timelineIntroViewProfile())
         profileButton.identifier = NSUserInterfaceItemIdentifier("fabric.part.intro-view-profile")
         avatar.isHidden = true
         pills.identifier = nil
@@ -515,7 +515,7 @@ package final class TimelineRowView: NSTableRowView {
             }
             button.attributedTitle = NSAttributedString(
                 string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.accent)])
-            button.setAccessibilityLabel(inline.action == .deleteUnsent ? L10n.timelineFixDeleteMessage() : inline.title)
+            button.setVoiceOverLabel(inline.action == .deleteUnsent ? L10n.timelineFixDeleteMessage() : inline.title)
             button.frame = inline.frame
             button.isHidden = false
         }

@@ -217,7 +217,7 @@ package class FormButton: NSButton {
         title = ""
         image = FabricSymbol.image(symbol)
         imagePosition = .imageOnly
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
         toolTip = label
         configure()
     }
@@ -473,7 +473,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         field.textColor = FabricColor.color(.bodyText)
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder, attributes: [.font: font, .foregroundColor: FabricColor.color(.placeholder)])
-        field.setAccessibilityLabel(placeholder)
+        field.setVoiceOverLabel(placeholder)
         field.delegate = self
         field.translatesAutoresizingMaskIntoConstraints = false
         if lines > 1 {
@@ -582,7 +582,7 @@ package final class FormChoiceRow: NSView {
         radio.image = PrefsChoiceMark.image(.radio, on: false, contrast: .standard)
         radio.alternateImage = PrefsChoiceMark.image(.radio, on: true, contrast: .standard)
         radio.state = selected ? .on : .off
-        radio.setAccessibilityLabel(line.map { "\(title), \($0)" } ?? title)
+        radio.setVoiceOverLabel(line.map { "\(title), \($0)" } ?? title)
         label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
         self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: .metaText, lines: 2) }
         super.init(frame: .zero)
@@ -630,7 +630,7 @@ package final class FormSwitchRow: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         toggle.state = isOn ? .on : .off
         toggle.translatesAutoresizingMaskIntoConstraints = false
-        toggle.setAccessibilityLabel(title)
+        toggle.setVoiceOverLabel(title)
         let titleLabel = FormKit.label(title, font: FormKit.fieldLabelFont, ink: .bodyText)
         let text = FormKit.column([titleLabel] + [line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
         addSubview(text)
