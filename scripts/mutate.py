@@ -788,29 +788,38 @@ def main(argv):
     baselines = {}
     status = 0
     try:
+        # The baselines first: one build of the unmutated tree, then each target's owning tests once, which also sets
+        # the time limit of that target's mutant runs.
+        first_of = {}
+        for mutant in mutants:
+            if owning_tests(root, mutant['target']) or options.test_command is not None:
+                first_of.setdefault(mutant['target'], mutant)
+        if options.no_baseline:
+            baselines = {target: (True, options.timeout) for target in first_of}
+        elif first_of:
+            some = next(iter(first_of.values()))
+            built = runner.run('build', some, owning_tests(root, some['target']), options.timeout)
+            for target, mutant in first_of.items():
+                owners = owning_tests(root, target)
+                started = time.monotonic()
+                tested = runner.run('test', mutant, owners, options.timeout) if built == 'passed' else 'skipped'
+                took = time.monotonic() - started
+                good = built == 'passed' and tested == 'passed'
+                baselines[target] = (good, min(options.timeout, max(120, int(took * 3) + 60)))
+                say('%s: baseline %s (build %s, tests %s in %d s)' % (target, 'passed' if good else 'FAILED', built, tested, took))
         for number, mutant in enumerate(mutants, 1):
             target = mutant['target']
             owners = owning_tests(root, target)
-            if not owners and options.test_command is None:
-                results.append(dict(mutant, outcome='no-tests'))
+            if target not in baselines:
+                results.append(dict(mutant, outcome='no-tests', seconds=0))
                 say('[%d/%d] %s: no owning test target' % (number, len(mutants), describe(mutant)))
                 continue
-            if target not in baselines:
-                if options.no_baseline:
-                    baselines[target] = (True, options.timeout)
-                else:
-                    started = time.monotonic()
-                    built = runner.run('build', mutant, owners, options.timeout)
-                    tested = runner.run('test', mutant, owners, options.timeout) if built == 'passed' else 'skipped'
-                    took = time.monotonic() - started
-                    good = built == 'passed' and tested == 'passed'
-                    baselines[target] = (good, min(options.timeout, max(120, int(took * 3) + 60)))
-                    say('%s: baseline %s (build %s, tests %s)' % (target, 'passed' if good else 'FAILED', built, tested))
             good, timeout = baselines[target]
             if not good:
-                results.append(dict(mutant, outcome='baseline-failed'))
+                results.append(dict(mutant, outcome='baseline-failed', seconds=0))
                 status = max(status, EXIT_BASELINE)
                 continue
+            started = time.monotonic()
             data = runner.apply(mutant)
             try:
                 built = runner.run('build', mutant, owners, options.timeout)
@@ -821,7 +830,7 @@ def main(argv):
                     outcome = {'passed': 'survived', 'failed': 'killed', 'timeout': 'hang'}[tested]
             finally:
                 runner.put_back(mutant, data)
-            results.append(dict(mutant, outcome=outcome))
+            results.append(dict(mutant, outcome=outcome, seconds=int(time.monotonic() - started)))
             say('[%d/%d] %s: %s' % (number, len(mutants), describe(mutant), outcome))
     except Interrupted as stop:
         runner.stop_child()
