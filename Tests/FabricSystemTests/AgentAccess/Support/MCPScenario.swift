@@ -69,10 +69,15 @@ final class MCPScenario: Sendable {
     ///
     /// The default start is `ScenarioStart.standard`.
     static func with<Result: Sendable>(
-        start: ScenarioStart = .standard, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [], test: String = #function,
-        file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+        start: ScenarioStart = .standard, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [],
+        accounts: WorldAccounts = .one, test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation,
+        _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
         try await ProcessRig.with(test: test, file: file) { rig in
+            let second = try await accounts.secondServer(test: test, file: file)
+            if let second {
+                rig.addServer(named: second.serverName, second)
+            }
             let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
             try await preferences.setAgentAccess(.on)
             let agent: ProcessRigHost
@@ -82,19 +87,19 @@ final class MCPScenario: Sendable {
             switch start {
             case .agentSignedInThenApp:
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
-                (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts)
+                (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
                 try await rig.settle()
                 running = try await rig.launch(.app)
             case .agentOwns:
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
-                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts)
+                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 running = nil
             case .appSignedIn:
                 let app = try await rig.launch(.app)
-                (world, built) = try await StandardWorld.build(on: rig, through: app, parts: parts)
+                (world, built) = try await StandardWorld.build(on: rig, through: app, parts: parts, second: second)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 running = app
@@ -116,10 +121,10 @@ final class MCPScenario: Sendable {
     /// Runs `body` on a fresh scenario whose account `owner` owns: the app after `ScenarioStart.standard`, the agent
     /// after `.agentOwns`; for the command scenarios parameterised over `MCPOwner.allCases` (agent access 17.4).
     static func with<Result: Sendable>(
-        owner: MCPOwner, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [], test: String = #function, file: String = #fileID,
-        isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+        owner: MCPOwner, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [], accounts: WorldAccounts = .one,
+        test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
-        try await with(start: ScenarioStart.owned(by: owner), catalog: catalog, world: parts, test: test, file: file, body)
+        try await with(start: ScenarioStart.owned(by: owner), catalog: catalog, world: parts, accounts: accounts, test: test, file: file, body)
     }
 
     /// A new client approved at `scope` on alice's account through the app's writer (agent access 4.4, 4.5): its first
@@ -524,14 +529,26 @@ struct StandardWorld: Sendable {
     let separatedRoom: RoomId
     /// Rooms alice created and bob joined, each handed to one case (`MCPScenario.scratchRoom()`).
     let scratchRooms: [RoomId]
+    /// alice2, the account on the second server (`WorldAccounts.twoAccounts`), signed in on the rig's root; `nil` with
+    /// one account.
+    var alice2: SystemAccount? = nil
+    /// The second server, behind a listener of each host's own (`ProcessRigHost.otherListeners`); `nil` with one account.
+    var secondServer: TestTenant? = nil
 
     /// How many scratch rooms a world holds.
     static let scratchRoomCount = 2
 
     /// Signs alice in through `host`, builds the base at the server and the `parts` asked for (`WorldParts`), and returns
     /// the world with its parts.
-    static func build(on rig: ProcessRig, through host: ProcessRigHost, parts: Set<WorldPart>) async throws -> (StandardWorld, WorldParts) {
-        let world = try await build(on: rig, through: host)
+    /// With `second`, alice2 is registered there and signed in through `host` too.
+    static func build(
+        on rig: ProcessRig, through host: ProcessRigHost, parts: Set<WorldPart>, second: TestTenant? = nil
+    ) async throws -> (StandardWorld, WorldParts) {
+        var world = try await build(on: rig, through: host)
+        if let second {
+            world.alice2 = try await rig.signIn(try await second.registerUser(prefix: "alice2"), through: host)
+            world.secondServer = second
+        }
         let built = WorldParts(rig: rig, world: world)
         do {
             for part in WorldPart.allCases where parts.contains(part) {
@@ -556,6 +573,27 @@ struct StandardWorld: Sendable {
             scratchRooms.append(try await rig.room(createdBy: alice.user, joining: [bob]))
         }
         return StandardWorld(alice: alice, bob: bob, carol: carol, plainRoom: plainRoom, separatedRoom: separatedRoom, scratchRooms: scratchRooms)
+    }
+}
+
+/// The accounts a scenario's world signs in (agent access 7.8, 17.3): alice alone, or alice and alice2 on a second
+/// tuwunel server, each server behind a listener of each host's own, so a test rewrites one server's facts at its
+/// listener and leaves the other's (`StandardWorld(.twoAccounts)`).
+enum WorldAccounts: Sendable, Equatable {
+    /// alice only.
+    case one
+    /// alice, and alice2 on the second server.
+    case twoAccounts
+
+    /// The second server's name.
+    static let secondServerName = "second.fabric.test"
+
+    /// A tenant of the second server for `.twoAccounts`, `nil` for `.one`.
+    func secondServer(test: String, file: String) async throws -> TestTenant? {
+        switch self {
+        case .one: nil
+        case .twoAccounts: try await ServerFarm.shared.tenant(ServerConfiguration(serverName: Self.secondServerName), test: test, file: file)
+        }
     }
 }
 

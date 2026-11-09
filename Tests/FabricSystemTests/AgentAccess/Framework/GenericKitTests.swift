@@ -445,6 +445,35 @@ struct GenericKitTests {
         }
     }
 
+    /// `StandardWorld(.twoAccounts)` (agent access 7.8): alice2 is a user of the second server, and every host sends
+    /// each account's requests to its own server's listener: alice2's syncs reach only the listeners in front of the
+    /// second server, alice's only those in front of the first, for each owner.
+    @Test(arguments: MCPOwner.allCases)
+    func twoAccountsReachTheirOwnServers(owner: MCPOwner) async throws {
+        try await MCPScenario.with(owner: owner, accounts: .twoAccounts) { kit in
+            // Arrange
+            let alice = kit.world.alice.user.accessToken
+            let alice2 = try #require(kit.world.alice2)
+            try await kit.rig.settle()
+
+            // Act
+            var first: [String?] = []
+            var second: [String?] = []
+            for host in kit.rig.launched {
+                first += try await host.listener.log().filter { $0.path == SystemSync.path }.map(\.accessToken)
+                for listener in host.otherListeners {
+                    second += try await listener.log().filter { $0.path == SystemSync.path }.map(\.accessToken)
+                }
+            }
+
+            // Assert
+            #expect(alice2.user.userID.server.rawValue == WorldAccounts.secondServerName)
+            #expect(kit.world.secondServer?.serverName == WorldAccounts.secondServerName)
+            #expect(Set(first) == [alice])
+            #expect(Set(second) == [alice2.user.accessToken])
+        }
+    }
+
     /// The witness of every gate case `descriptor` declares (agent access 17.6), read from its descriptors only.
     private static func witnesses(of descriptor: AccessToolDescriptor) throws -> [GateWitness] {
         let rooms = try descriptor.roomGates.map { room -> GateWitness in
