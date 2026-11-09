@@ -134,9 +134,10 @@ extension MainWindowController {
     /// Takes `quit`'s dialog off the screen: its app-modal session stops, or its sheet ends, queued or attached. A
     /// dialog never put in a window (offscreen) has nothing to take down.
     private func takeDown(_ quit: QuitAlert) {
-        guard quit.isViewLoaded, let shown = quit.view.window else {
+        guard quit.hasWindow else {
             return
         }
+        let shown = quit.window
         if let app = NSApp, app.modalWindow === shown {
             app.stopModal(withCode: .cancel)
             shown.orderOut(nil)

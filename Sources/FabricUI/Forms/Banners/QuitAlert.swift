@@ -33,6 +33,8 @@ package final class QuitAlert: FormSheetController {
     private let unreadable: Bool
     /// The dialog's window: what a sheet or an app-modal session shows, and what renders draw.
     package private(set) lazy var window: NSWindow = makeWindow()
+    /// Whether `window` was made: a dialog laid out offscreen never is.
+    package private(set) var hasWindow = false
     /// Ends the dialog once a button decided: by default it stops the app-modal session the dialog runs in when no main
     /// window shows, or ends the sheet it is on. Without it the dialog would stay open after the decision.
     package var end: @MainActor () -> Void = {}
@@ -191,6 +193,7 @@ package final class QuitAlert: FormSheetController {
     /// The dialog's window: titled only so it can be a sheet, its title bar transparent and its buttons removed, sized to
     /// the dialog.
     private func makeWindow() -> NSWindow {
+        hasWindow = true
         let window = NSWindow(contentViewController: self)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
