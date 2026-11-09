@@ -37,13 +37,20 @@ final class MCPScenario: Sendable {
     private let approved = Mutex(0)
     /// How many of the world's scratch rooms cases took.
     private let scratchTaken = Mutex(0)
+    /// How the scenario started.
+    let start: ScenarioStart
+    /// The parts of the world built on demand, the nio peers and the device pool (`WorldParts`).
+    let parts: WorldParts
 
     /// A scenario's parts.
     private init(
-        rig: ProcessRig, owner: MCPOwner, catalog: ServedCatalog, world: StandardWorld, agent: ProcessRigHost, port: UInt16, app: ProcessRigHost?
+        rig: ProcessRig, start: ScenarioStart, catalog: ServedCatalog, world: StandardWorld, parts: WorldParts, agent: ProcessRigHost, port: UInt16,
+        app: ProcessRigHost?
     ) {
         self.rig = rig
-        self.owner = owner
+        self.start = start
+        owner = start.owner
+        self.parts = parts
         self.catalog = catalog
         self.world = world
         serving = Mutex(AgentServing(host: agent, port: port))
@@ -51,21 +58,18 @@ final class MCPScenario: Sendable {
     }
 
     /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving `catalog`,
-    /// alice signed in and the rest of the standard world built at the server, and under `.app` an app host running
-    /// that owns alice's account; the rig is settled before `body` runs.
+    /// alice signed in and the rest of the standard world built at the server as `start` says, with the parts of
+    /// `world` built too, and the hosts running that `start` names; the rig is settled before `body` runs, and the
+    /// world's nio peers are closed after it.
     ///
-    /// The world is built at the server before the owning host's first sync reads it: under `.app` the app host
-    /// launches after it, and under `.agent` the agent host that signed alice in quits and another starts, so no room of
-    /// the world is still on its way to the owner when `body` runs (a settle cannot see news tuwunel has not answered a
-    /// long poll with yet).
+    /// The world is built at the server before the owning host's first sync reads it: when the app owns, the app host
+    /// launches after it, and when the agent owns, the agent host that signed alice in quits and another starts, so no
+    /// room of the world is still on its way to the owner when `body` runs. A part no scenario asked for is built when a
+    /// case first names it (`WorldParts`), and a settle then carries its news to the owner.
     ///
-    /// By default alice signs in through the agent host first, so the agent has read the homeserver's clock (a `Date`)
-    /// while it owned the account: an agent process that never owned an account has no estimate of that server's
-    /// clock, and agent access then refuses every command's daily quota as `rate_limited` (12.1, reported by W12.7f).
-    /// `.throughApp` signs alice in through the app host before the agent starts, so the agent never owns her account,
-    /// for the tests of what the agent does for accounts it does not own; the owner is then the app.
+    /// The default start is `ScenarioStart.standard`.
     static func with<Result: Sendable>(
-        owner: MCPOwner = .app, catalog: ServedCatalog = .production, signIn: AliceSignIn = .throughAgent, test: String = #function,
+        start: ScenarioStart = .standard, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [], test: String = #function,
         file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
         try await ProcessRig.with(test: test, file: file) { rig in
@@ -74,31 +78,48 @@ final class MCPScenario: Sendable {
             let agent: ProcessRigHost
             let world: StandardWorld
             let running: ProcessRigHost?
-            switch (signIn, owner) {
-            case (.throughAgent, .app):
+            let built: WorldParts
+            switch start {
+            case .agentSignedInThenApp:
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
-                world = try await StandardWorld.build(on: rig, through: agent)
+                (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts)
                 try await rig.settle()
                 running = try await rig.launch(.app)
-            case (.throughAgent, .agent):
+            case .agentOwns:
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
-                world = try await StandardWorld.build(on: rig, through: signingIn)
+                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts)
                 try await rig.settle()
                 try await signingIn.quit()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 running = nil
-            case (.throughApp, _):
+            case .appSignedIn:
                 let app = try await rig.launch(.app)
-                world = try await StandardWorld.build(on: rig, through: app)
+                (world, built) = try await StandardWorld.build(on: rig, through: app, parts: parts)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 running = app
             }
             let port = try await AccessServerStart.of(agent).port
             try await rig.settle()
-            let ownedBy: MCPOwner = running == nil ? .agent : .app
-            return try await body(MCPScenario(rig: rig, owner: ownedBy, catalog: catalog, world: world, agent: agent, port: port, app: running))
+            let scenario = MCPScenario(rig: rig, start: start, catalog: catalog, world: world, parts: built, agent: agent, port: port, app: running)
+            let outcome: Swift.Result<Result, any Error>
+            do {
+                outcome = .success(try await body(scenario))
+            } catch {
+                outcome = .failure(error)
+            }
+            await built.close()
+            return try outcome.get()
         }
+    }
+
+    /// Runs `body` on a fresh scenario whose account `owner` owns: the app after `ScenarioStart.standard`, the agent
+    /// after `.agentOwns`; for the command scenarios parameterised over `MCPOwner.allCases` (agent access 17.4).
+    static func with<Result: Sendable>(
+        owner: MCPOwner, catalog: ServedCatalog = .production, world parts: Set<WorldPart> = [], test: String = #function, file: String = #fileID,
+        isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+    ) async throws -> Result {
+        try await with(start: ScenarioStart.owned(by: owner), catalog: catalog, world: parts, test: test, file: file, body)
     }
 
     /// A new client approved at `scope` on alice's account through the app's writer (agent access 4.4, 4.5): its first
@@ -245,7 +266,8 @@ final class MCPScenario: Sendable {
     /// timeout.
     func answerStepAndReadItsNews(_ step: String) async throws {
         guard let running = app.withLock({ $0 }) else {
-            throw MCPScenarioFailure.noRunningApp
+            try await answerStepWithoutRunningApp(step)
+            return
         }
         try await rig.settle()
         let poll = try await running.parkedPoll()
@@ -364,6 +386,31 @@ final class MCPScenario: Sendable {
         try await rig.settle()
     }
 
+    /// Under `.agent`, answers `step` as the step sheet's Allow does through an app host launched for it, which takes
+    /// alice's account over while it runs, and returns once a state-changing request of the app's or the agent's was
+    /// accepted after the answer and the agent owns the account again (agent access 17.4's step driver under
+    /// `MCPOwner.agent`). When no host sent an accepted request, it fails at once with what the listeners logged.
+    private func answerStepWithoutRunningApp(_ step: String) async throws {
+        try await rig.settle()
+        let mark = try await requestMark()
+        let launched = try await rig.launch(.app)
+        try await rig.settle()
+        let appMark = try await launched.listener.logMark()
+        let agentMark = try await agent.listener.logMark()
+        try await Self.answer(step, allow: true, on: world.alice.key, through: launched)
+        try await rig.settle()
+        let accepted: (FaultProxy, Int) async throws -> [String] = { listener, since in
+            try await listener.finishedLog(since: since) { $0.method != "GET" && $0.path != SystemSync.path }
+                .filter { (200..<300).contains($0.status ?? 0) }.map { "\($0.method) \($0.path)" }
+        }
+        let writes = try await accepted(launched.listener, appMark) + accepted(agent.listener, agentMark)
+        try await launched.quit()
+        try await rig.settle()
+        guard !writes.isEmpty else {
+            throw MCPScenarioFailure.noAcceptedRequest(try await stateChangingRequests(since: mark))
+        }
+    }
+
     /// Runs `body` with the app host: the running one under `.app`; under `.agent` one launched for it and quit after,
     /// so the agent owns the account again.
     private func withApp(_ body: (ProcessRigHost) async throws -> Void) async throws {
@@ -393,12 +440,38 @@ enum MCPOwner: Sendable, CaseIterable {
     case agent
 }
 
-/// Which host alice signs in through when a scenario starts.
-enum AliceSignIn: Sendable {
-    /// The agent host, which then owns the account until an app host takes it over.
-    case throughAgent
-    /// The app host, before the agent starts, so the agent never owns the account.
-    case throughApp
+/// How a scenario starts (agent access 2.4, 17.3): which host signs alice in and which owns her account when the body
+/// runs, as one value, so an owner and a sign-in that contradict each other cannot be written.
+enum ScenarioStart: Sendable, CaseIterable {
+    /// Production's state: alice signed in through the app before the agent started; the app runs and owns her account,
+    /// and the agent never owned it.
+    case appSignedIn
+    /// alice signed in through the agent, which owned her account until the app launched and took it over; the app runs
+    /// and owns it. The agent read the homeserver's clock while it owned the account, which an agent that never owned
+    /// it lacks until W12.7o (its daily quotas then refuse every command as `rate_limited`, 12.1, reported by W12.7f).
+    case agentSignedInThenApp
+    /// alice signed in through an agent that quit; another agent owns her account and no app runs.
+    case agentOwns
+
+    /// The default start. It is the production state (`.appSignedIn`) once the agent keeps a homeserver clock for an
+    /// account it does not own (W12.7o, which switches this one value); until then `.agentSignedInThenApp`.
+    static let standard: ScenarioStart = .agentSignedInThenApp
+
+    /// Who owns alice's account when the body runs.
+    var owner: MCPOwner {
+        switch self {
+        case .appSignedIn, .agentSignedInThenApp: .app
+        case .agentOwns: .agent
+        }
+    }
+
+    /// The start whose owner is `owner`: `standard` for the app, `.agentOwns` for the agent.
+    static func owned(by owner: MCPOwner) -> ScenarioStart {
+        switch owner {
+        case .app: standard
+        case .agent: .agentOwns
+        }
+    }
 }
 
 /// The scope a client is approved at (agent access 4.2), as `approveAgentClient` names it.
@@ -450,7 +523,23 @@ struct StandardWorld: Sendable {
     /// How many scratch rooms a world holds.
     static let scratchRoomCount = 2
 
-    /// Signs alice in through `host` and builds the rest at the server.
+    /// Signs alice in through `host`, builds the base at the server and the `parts` asked for (`WorldParts`), and returns
+    /// the world with its parts.
+    static func build(on rig: ProcessRig, through host: ProcessRigHost, parts: Set<WorldPart>) async throws -> (StandardWorld, WorldParts) {
+        let world = try await build(on: rig, through: host)
+        let built = WorldParts(rig: rig, world: world)
+        do {
+            for part in WorldPart.allCases where parts.contains(part) {
+                try await built.build(part)
+            }
+        } catch {
+            await built.close()
+            throw error
+        }
+        return (world, built)
+    }
+
+    /// Signs alice in through `host` and builds the base at the server.
     static func build(on rig: ProcessRig, through host: ProcessRigHost) async throws -> StandardWorld {
         let alice = try await rig.signIn("alice", through: host)
         let bob = try await rig.tenant.registerUser(prefix: "bob")
