@@ -41,14 +41,26 @@ package struct PinnedEventsReading: Sendable {
         return RoomPins(room: room, entries: entries)
     }
 
+    /// The events `room`'s current `m.room.pinned_events` names, in its display order, without classifying them: what a
+    /// timeline row reads to say whether its event is pinned (DESIGN.md 3.8.5, Pin or Unpin). None without a valid list.
+    package static func pinnedEvents(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [EventId] {
+        let content = try RoomSettingsReading.stateContent(room: room, type: StateTypes.pinnedEvents, stateKey: "", in: snapshot)
+        return content.flatMap { try? PinnedEventsContent(json: $0) }?.displayOrder ?? []
+    }
+
     /// Whether `user` may pin and unpin in `room`: DC 9.7's answer for the state event `m.room.pinned_events` (effective
     /// power at least the level `RoomPowerLevels.requiredLevel(toSend:as: .state)` gives it, and a joined account).
     /// `unknown` while the room's power levels are not loaded, so a surface keeps the action and the server decides.
     package static func mayEditPins(as user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CapabilityVerdict {
+        mayEditPins(with: try RoomFacts(account: user).capabilities(of: room, in: snapshot))
+    }
+
+    /// The same answer from a room's capabilities already read (a timeline row's Pin or Unpin, DESIGN.md 3.8.5).
+    package static func mayEditPins(with capabilities: RoomCapabilities) -> CapabilityVerdict {
         guard let type = try? EventType(StateTypes.pinnedEvents) else {
             return .unknown(.power(.notYetLoaded))
         }
-        return try RoomFacts(account: user).capabilities(of: room, in: snapshot).sendState(type, stateKey: "")
+        return capabilities.sendState(type, stateKey: "")
     }
 }
 

@@ -130,6 +130,9 @@ nonisolated package struct SourceEvent: Sendable {
     package var keywords: KeywordHighlights = .none
     /// The sender's picture in the room, which the row's avatar shows (C28): their member event's `avatar_url`.
     package var senderAvatar: MxcUri? = nil
+    /// Whether the room's pinned list names it: a timeline page sets it from the room's `m.room.pinned_events` in the
+    /// page's snapshot; a quoted event has none.
+    package var pinned: PinnedMark = .notPinned
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -265,14 +268,16 @@ nonisolated struct TimelineSnapshot {
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         }
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
-        let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
+        let marks = RowMarks(
+            redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
+            pinned: Set(try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)))
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         var names = SenderNames()
         var rows: [SourceRow] = []
         rows.reserveCapacity(windowRows.count)
         for row in windowRows {
             let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, in: snapshot)
-            rows.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: Self.marking(content, with: redactions)))
+            rows.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: Self.marking(content, with: marks)))
         }
         let readPosition: ReadMarkerSource =
             switch try ReadMarkerLine.position(room: roomNid, account: account, in: snapshot) {
@@ -299,7 +304,12 @@ nonisolated struct TimelineSnapshot {
         }
         let window = try threadWindow(root: reference.nid.value, anchor: parameters.anchor, count: Int64(parameters.rows.value), in: snapshot)
         let threadRows = window.rows
-        let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
+        let pinned: [EventId] =
+            switch try snapshot.lookup(parameters.room) {
+            case .interned(let roomNid): try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
+            case .notInterned: []
+            }
+        let marks = RowMarks(redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot), pinned: Set(pinned))
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         var names = SenderNames()
         var rows: [SourceRow] = []
@@ -311,7 +321,7 @@ nonisolated struct TimelineSnapshot {
                 let event = try SourceEventReader(room: parameters.room, own: own, names: names)
                     .read(columns.event, nid: columns.nid, highlights: highlights, in: snapshot)
                 names = event.names
-                rows.append(SourceRow(id: .event(columns.id), cursor: .thread(row.order), content: Self.marking(.event(event.event), with: redactions)))
+                rows.append(SourceRow(id: .event(columns.id), cursor: .thread(row.order), content: Self.marking(.event(event.event), with: marks)))
             }
         }
         let serverNotices: ServerNoticeRoom =
@@ -324,7 +334,7 @@ nonisolated struct TimelineSnapshot {
             ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot))
         let rootRead = try threadRoot(root, room: parameters.room, names: names, highlights: highlights, in: snapshot)
-        if let rootRead, case .event(let marked) = Self.marking(.event(rootRead), with: redactions) {
+        if let rootRead, case .event(let marked) = Self.marking(.event(rootRead), with: marks) {
             page.threadRoot = marked
         }
         page.holdsThreadNewest = window.newest
@@ -365,12 +375,17 @@ nonisolated struct TimelineSnapshot {
             .event
     }
 
-    /// `content` with the pending redaction of its event, when `redactions` holds one.
-    private static func marking(_ content: SourceContent, with redactions: [EventId: PendingRedaction]) -> SourceContent {
-        guard case .event(var event) = content, let redaction = redactions[event.id] else {
+    /// `content` with what `marks` says of its event: its pending redaction and whether it is pinned.
+    private static func marking(_ content: SourceContent, with marks: RowMarks) -> SourceContent {
+        guard case .event(var event) = content else {
             return content
         }
-        event.pendingRedaction = .pending(redaction)
+        if let redaction = marks.redactions[event.id] {
+            event.pendingRedaction = .pending(redaction)
+        }
+        if marks.pinned.contains(event.id) {
+            event.pinned = .pinned
+        }
         return .event(event)
     }
 
@@ -760,4 +775,13 @@ nonisolated struct SourceEventRead {
     let event: SourceEvent
     /// The sender names, including this event's sender.
     let names: SenderNames
+}
+
+/// What a page marks on its rows' events from the room's other state, read in the page's snapshot: the redactions on their
+/// way (CR-W14-20) and the room's pinned list (DESIGN.md 3.8.5).
+nonisolated private struct RowMarks {
+    /// The redactions queued or sending, by the event they redact.
+    let redactions: [EventId: PendingRedaction]
+    /// The events the room's `m.room.pinned_events` names.
+    let pinned: Set<EventId>
 }
