@@ -56,8 +56,8 @@ package final class ShellRootController: NSViewController {
             viewIfLoaded?.needsLayout = true
         }
     }
-    /// The docked bar's height.
-    package static let dockBarHeight: CGFloat = 56
+    /// The docked bar's height (2.5 `callCapsule`).
+    package static let dockBarHeight: CGFloat = FabricMetric[.callCapsule]
     /// Whether the window is in full screen, which the window controller sets from the window's notifications.
     package var isFullScreen = false {
         didSet {
