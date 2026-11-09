@@ -53,7 +53,8 @@ struct CallReplicaRenders {
     /// out at x 1091 to 1680 and y 1 to 356 and resampled to 2x), whose row is the large window's in small: the call
     /// still rings for the peer, whose tile is veiled under Slack's invited badge (`replica-mini-window`), and, since the
     /// row of a voice call waits for the answer's facts (3.25.5), the connected window for its full row
-    /// (`replica-mini-window-connected`).
+    /// (`replica-mini-window-connected`). Both keep Slack's green zoom button: in the PNG, which draws the window active,
+    /// its disc's centre is green, not the disabled grey.
     @Test func audioWindowBesideSlacksMiniWindow() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls-replica")
@@ -74,9 +75,15 @@ struct CallReplicaRenders {
             outputs.append(output)
         }
         let invited = ringingController.callViewController.tile(.peer)
+        let zoomDiscs = try outputs.map { output in
+            let zoom = try #require(output.sidecar.views.first { $0.className == "_NSThemeZoomWidget" }).frame
+            let scale = Double(output.criticPixels.scale)
+            return output.criticPixels.colour(x: Int((zoom.x + zoom.width / 2) * scale), y: Int((zoom.y + zoom.height / 2) * scale))
+        }
 
         // Assert
         #expect(outputs.allSatisfy { output in output.sidecar.views.contains { $0.region == .callAudioControls } })
+        #expect(zoomDiscs.allSatisfy { $0.map { $0.green > 0.5 && $0.green > $0.red + 0.25 && $0.green > $0.blue + 0.25 } == true }, "\(zoomDiscs)")
         #expect([ringingWindow, connectedWindow].allSatisfy { $0.contentView?.frame.size == CGSize(width: 388, height: 270) })
         #expect(invited.map { !$0.badge.isHidden && !$0.invitedDim.isHidden } == true)
     }

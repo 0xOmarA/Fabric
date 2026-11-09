@@ -54,30 +54,34 @@ struct CallWindowSizeTests {
         #expect(abs(smallGlyph.ink.width - 17) <= 1 && smallGlyph.ink.width > smallGlyph.ink.height && smallGlyph.centre == 31, "\(smallGlyph)")
     }
 
-    /// The small window has one size and so no resizable edges: `.resizable` is off, so no resize cursor shows on edges
-    /// that resize nothing; the size button's large window is resizable again with no largest size, and the small window
-    /// it switches back to drops the style once more.
-    @Test func smallWindowHasOneSizeAndNoResizableEdges() throws {
+    /// The small window keeps Slack's green zoom button (`huddles/031`, `huddles/037`) and has no resize edge: it stays
+    /// resizable with its one size as its smallest and largest, so the system draws its zoom button enabled rather than
+    /// grey, and AppKit gives none of its edges or corners a resize direction, so no resize cursor shows where a drag
+    /// would resize nothing. Zooming it shows the large window, as the size button does, which resizes from 480 x 300 up
+    /// with no largest size; the size button's small window again has the green zoom button and no resize edge.
+    @Test func smallWindowKeepsSlacksGreenZoomButtonAndNoResizeEdge() throws {
         // Arrange
         let voice = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
         let panel = try #require(voice.window)
         let controller = voice.callViewController
 
         // Act
-        let small = (resizable: panel.styleMask.contains(.resizable), minimum: panel.contentMinSize, maximum: panel.contentMaxSize)
-        controller.sizeButton.performClick(nil)
-        let large = (
-            size: controller.windowSize, resizable: panel.styleMask.contains(.resizable), content: panel.contentView?.frame.size, maximum: panel.contentMaxSize
+        let small = (
+            resizable: panel.styleMask.contains(.resizable), zoom: panel.standardWindowButton(.zoomButton)?.isEnabled, minimum: panel.contentMinSize,
+            maximum: panel.contentMaxSize, edges: try panel.resizeDirections()
         )
+        panel.zoom(nil)
+        let zoomed = (size: controller.windowSize, content: panel.contentView?.frame.size, minimum: panel.contentMinSize, maximum: panel.contentMaxSize)
         controller.sizeButton.performClick(nil)
-        let back = (size: controller.windowSize, resizable: panel.styleMask.contains(.resizable))
+        let back = (size: controller.windowSize, zoom: panel.standardWindowButton(.zoomButton)?.isEnabled, edges: try panel.resizeDirections())
 
         // Assert
-        #expect(!small.resizable)
+        #expect(small.resizable && small.zoom == true)
         #expect(small.minimum == CallWindowLayout.audioSize && small.maximum == CallWindowLayout.audioSize)
-        #expect(large.size == .large && large.resizable && large.content == CallWindowLayout.videoSize)
-        #expect(large.maximum.width > 10_000 && large.maximum.height > 10_000)
-        #expect(back.size == .small && !back.resizable)
+        #expect(small.edges.allSatisfy { $0 == NSWindow.noResizeDirection }, "\(small.edges)")
+        #expect(zoomed.size == .large && zoomed.content == CallWindowLayout.videoSize && zoomed.minimum == CallWindowLayout.videoMinimum)
+        #expect(zoomed.maximum.width > 10_000 && zoomed.maximum.height > 10_000)
+        #expect(back.size == .small && back.zoom == true && back.edges.allSatisfy { $0 == NSWindow.noResizeDirection }, "\(back)")
     }
 
     /// While the large window's controls are hidden its bands go with them and the stage fills the window, as Slack never
@@ -167,5 +171,34 @@ struct CallWindowSizeTests {
         // Assert
         #expect(afterOne == ["Couldn't share your screen"])
         #expect(poster.announcements == ["Couldn't share your screen", "Couldn't share your screen"])
+    }
+}
+
+/// The window's own answer to where a drag would resize it, which AppKit has no public query for: an optional
+/// requirement, so Swift sends `_resizeDirectionForMouseLocation:` only when the window answers it.
+@MainActor
+@objc private protocol ResizeDirectionAnswering {
+    /// AppKit's resize direction for a drag at `location`, in window coordinates; -1 where it would resize nothing.
+    @objc(_resizeDirectionForMouseLocation:) optional func resizeDirection(forMouseLocation location: NSPoint) -> Int
+}
+
+extension NSWindow: ResizeDirectionAnswering {
+    /// AppKit's resize direction where a drag at no edge would resize nothing.
+    fileprivate static let noResizeDirection = -1
+
+    /// The resize direction AppKit gives a drag at each edge's middle and two opposite corners on the frame's edge, and
+    /// 2 pt outside its leading edge and its bottom trailing corner, in window coordinates: what chooses the edge's resize
+    /// cursor, and `noResizeDirection` where the window can neither grow nor shrink from there. Fails rather than passing
+    /// when AppKit no longer answers the query.
+    fileprivate func resizeDirections() throws -> [Int] {
+        let size = frame.size
+        let points = [
+            NSPoint(x: 0, y: size.height / 2), NSPoint(x: size.width, y: size.height / 2), NSPoint(x: size.width / 2, y: 0),
+            NSPoint(x: size.width / 2, y: size.height), NSPoint(x: 0, y: 0), NSPoint(x: size.width, y: size.height),
+            NSPoint(x: -2, y: size.height / 2), NSPoint(x: size.width + 2, y: 2),
+        ]
+        return try points.map { point in
+            try #require((self as any ResizeDirectionAnswering).resizeDirection?(forMouseLocation: point), "AppKit no longer answers _resizeDirectionForMouseLocation:")
+        }
     }
 }

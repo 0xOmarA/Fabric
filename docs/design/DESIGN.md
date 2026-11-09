@@ -16776,7 +16776,10 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
  └──────────────────────────────────────────┘ y 300
 ```
 
-- 360 x 300 pt, not resizable. It first opens at the top trailing corner of the main window's screen's visible frame,
+- 388 x 270 pt, one size: the window keeps the resizable style with that size as its smallest and largest, so AppKit
+  gives no edge a resize direction or resize cursor and the zoom button stays Slack's green (`huddles/031`,
+  `huddles/037`) rather than the disabled grey of a window without the style; zooming it shows the video window, as
+  the size button does. It first opens at the top trailing corner of the main window's screen's visible frame,
   16 pt in, as Slack's mini window floats there; its position is saved.
 - The peer's 96 pt [C28 Avatar and monogram] avatar, centred, its top 40 pt below the window's top; 12 pt below it the name in 17 pt Bold
   `labelColor`, one line, tail-truncated; 4 pt below that the status line in 13 pt `secondaryLabelColor` with tabular

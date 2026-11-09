@@ -6,7 +6,7 @@ package import AppKit
 nonisolated package enum CallWindowSize: Sendable, Equatable {
     /// Slack's large huddle window: 960 x 600 pt the first time, resizable.
     case large
-    /// Slack's mini window: 388 x 270 pt, not resizable.
+    /// Slack's mini window: 388 x 270 pt, its one size; its zoom button shows the large window.
     case small
 }
 
