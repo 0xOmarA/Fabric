@@ -43,7 +43,8 @@ struct NotificationCapabilityTests {
     }
 
     /// The same notification and badge, then Alice opens the room in the window she brought forward: her receipt
-    /// clears tuwunel's count, the badge goes and the notification is taken off the notification center.
+    /// clears tuwunel's count, then the badge goes and the notification is taken off the notification center. (Two
+    /// waits: the receipt gate's one-second dwell is all one wait may let pass at rest.)
     @Test func readingTheRoomClearsTheNotificationAndTheDockBadge() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -57,15 +58,20 @@ struct NotificationCapabilityTests {
                 (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == "1"
             }
 
+            let before = try await scenario.server.served(room, as: alice)
+
             // Act
             try await app.open(room)
             try await app.attend()
-            try await app.settle("the badge cleared") { app.dockBadge() == "" }
-            try await app.settle("the notification taken off") { (try? app.deliveredNotifications().isEmpty) == true }
-            let atTuwunel = try await scenario.server.served(room, as: alice)
+            try await app.settle("tuwunel's count cleared by Alice's receipt", untilAsync: {
+                (try? await scenario.server.served(room, as: alice).notifications) == 0
+            })
+            try await app.settle("the badge cleared and the notification taken off") {
+                app.dockBadge() == "" && (try? app.deliveredNotifications().isEmpty) == true
+            }
 
             // Assert
-            #expect(atTuwunel.notifications == 0)
+            #expect(before.notifications == 1)
             #expect(app.dockBadge() == "")
             #expect(try app.deliveredNotifications().isEmpty)
         }
