@@ -34,3 +34,7 @@ Tests/FabricCapabilityTests/:RegistrationStamp  # value: the stamp of the instal
 Tests/FabricCapabilityTests/:TrackedFanOut  # boundary: DistributedNotificationCenter between the Mac's two roles
 Tests/FabricCapabilityTests/:RequestCode  # value: the request code a refused client was told, as its notice names it
 Tests/FabricCapabilityTests/:AgentAppRow  # value: the Agents pane row a test expects
+Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answering call media double hands out, as WebRTCCallEngine numbers its sessions
+Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
+Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
+Sources/FabricTestHarness/Capability/:JSONNumber  # value: a number of the content a counterpart sends (a call's lifetime, a file's size)

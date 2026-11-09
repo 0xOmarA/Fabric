@@ -73,15 +73,18 @@ final class CapabilityApp {
     static let teardownDeadlines = 1_000
 
     /// Composes the app over `mac` (a Mac of its own, whose app registers no agent, by default), launches it as
-    /// `applicationWillFinishLaunching` does and joins it to `server`'s timeline through its listener.
-    static func launch(on server: CapabilityServer, mac: CapabilityMac? = nil) async throws -> CapabilityApp {
-        let app = try CapabilityApp(server: server, mac: try mac ?? CapabilityMac())
+    /// `applicationWillFinishLaunching` does and joins it to `server`'s timeline through its listener; its calls use
+    /// `calls`' media (an engine that refuses every session unless the test gives one that answers).
+    static func launch(
+        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia()
+    ) async throws -> CapabilityApp {
+        let app = try CapabilityApp(server: server, mac: try mac ?? CapabilityMac(), calls: calls)
         _ = await server.timeline.join(app.host, through: server.listener)
         return app
     }
 
     /// The composition's parts over `mac`, its run started as a tracked task of the Mac's clock.
-    private init(server: CapabilityServer, mac: CapabilityMac) throws {
+    private init(server: CapabilityServer, mac: CapabilityMac, calls: any CallMediaMaking) throws {
         self.server = server
         let time = mac.time
         self.time = time
@@ -107,7 +110,7 @@ final class CapabilityApp {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: NoLogExport(), chooser: NoFileChosen(),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: RecordedBrowser(), prompts: prompts, preferences: MemoryWindowPreferences(),
-            calls: RefusingCallMedia(), systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
+            calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
             appActivity: ActiveApplication(), poster: RecordedAnnouncements(), agentHelperPath: Self.agentHelperPath)
         self.parts = parts
         let composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
