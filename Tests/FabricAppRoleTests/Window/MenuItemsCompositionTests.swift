@@ -1,0 +1,237 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricE2EE
+import FabricPresentation
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Foundation
+import Testing
+
+/// The menu bar's items the shell answers over features the window already has (DESIGN.md 3.29), each performed as
+/// AppKit performs it: the item of the production window's menu bar, sent through the window's menu router, read back
+/// from what the person sees or what the window recorded. View › Unread and Show Joins and Leaves flip their switch
+/// and their checkmark; Conversation › Mark as Read or Unread follows the read state; Edit Last Message edits in
+/// place; Copy Link to Conversation copies the link by alias or by ID; Go to Pinned n and First Unpinned open their
+/// rows; Verify… asks to verify the person.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct MenuItemsCompositionTests {
+    /// Over a read conversation the item reads Mark as Unread and records one `m.marked_unread` flag set on it; over an
+    /// unread one it reads Mark as Read and records one mark of it as read. Nothing else is recorded.
+    @Test func markAsReadOrUnreadFollowsTheReadState() async throws {
+        // Arrange
+        let unread = SceneMessage.text("$unread:fabric.test", in: try RoomId("!room1:fabric.test"), body: "news", at: 1_700_000_100_000)
+        let bench = try await WindowBench.launch(rooms: 2, extra: [unread])
+        let open = bench.open
+        try await open.show(open.rooms[0])
+        await open.scene.settle { (try? Self.entry(.toggleRead, in: open).item.title) == L10n.menuMarkAsUnread() }
+        let before = try await bench.commandKinds()
+
+        // Act
+        let unreadItem = try Self.entry(.toggleRead, in: open)
+        let first = open.window.router.perform(.toggleRead, sender: unreadItem.item)
+        let firstRest = await open.scene.rest()
+        let afterFirst = try await bench.commandKinds()
+        try await open.show(open.rooms[1])
+        await open.scene.settle { (try? Self.entry(.toggleRead, in: open).item.title) == L10n.menuMarkAsRead() }
+        let readItem = try Self.entry(.toggleRead, in: open)
+        let second = open.window.router.perform(.toggleRead, sender: readItem.item)
+        let secondRest = await open.scene.rest()
+        let afterSecond = try await bench.commandKinds()
+        let flags = try await bench.commands(of: SetMarkedUnreadCommand.self)
+        let marks = try await bench.commands(of: MarkRoomReadCommand.self)
+        await bench.close()
+
+        // Assert
+        #expect(unreadItem.enabled && readItem.enabled)
+        #expect(first == .delivered && second == .delivered)
+        #expect(firstRest == .resting && secondRest == .resting)
+        #expect(afterFirst == before + [SetMarkedUnreadCommand.kind.rawValue])
+        #expect(afterSecond == afterFirst + [MarkRoomReadCommand.kind.rawValue])
+        #expect(flags == [SetMarkedUnreadCommand(room: open.rooms[0], flag: .yes)])
+        #expect(marks.map(\.room) == [open.rooms[1]])
+    }
+
+    /// View › Unread turns the list's Unread switch on and off, its checkmark following; View › Show Joins and Leaves
+    /// turns the shown conversation's switch off and on again (on by default), its checkmark following.
+    @Test func unreadAndJoinsAndLeavesFlipTheirSwitchesAndCheckmarks() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        try await open.show(open.rooms[0])
+        let account = open.account.key
+        let room = open.rooms[0]
+        let switches = open.window.parts.conversations
+        let read = { () throws -> (unread: Bool, joins: Bool?, unreadMark: NSControl.StateValue, joinsMark: NSControl.StateValue) in
+            (
+                open.session.list.filter.unread, switches.value(.joinsAndLeaves, of: room, account: account),
+                try Self.entry(.showUnread, in: open).item.state, try Self.entry(.toggleJoinsAndLeaves, in: open).item.state
+            )
+        }
+        let initially = try read()
+
+        // Act
+        let unreadItem = try Self.entry(.showUnread, in: open)
+        let joinsItem = try Self.entry(.toggleJoinsAndLeaves, in: open)
+        open.window.router.perform(.showUnread, sender: unreadItem.item)
+        open.window.router.perform(.toggleJoinsAndLeaves, sender: joinsItem.item)
+        let turned = try read()
+        open.window.router.perform(.showUnread, sender: unreadItem.item)
+        open.window.router.perform(.toggleJoinsAndLeaves, sender: joinsItem.item)
+        let back = try read()
+        await open.close()
+
+        // Assert
+        #expect(unreadItem.enabled && joinsItem.enabled)
+        #expect(initially.unread == false && initially.joins == nil)
+        #expect(initially.unreadMark == .off && initially.joinsMark == .on)
+        #expect(turned.unread && turned.joins == false)
+        #expect(turned.unreadMark == .on && turned.joinsMark == .off)
+        #expect(back.unread == false && back.joins == true)
+        #expect(back.unreadMark == .off && back.joinsMark == .on)
+    }
+
+    /// Copy Link to Conversation puts the conversation's `matrix.to` link on the window's pasteboard: by its canonical
+    /// alias when it has one, else by its ID with the servers that route to it.
+    @Test func copyLinkToConversationCopiesTheAliasLinkOrTheIdWithItsServers() async throws {
+        // Arrange
+        let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#design:fabric.test"}"##)
+        let open = try await OpenWindow.launch(rooms: 2, state: [0: [alias]])
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
+        open.window.pane.pasteboard = pasteboard
+        try await open.show(open.rooms[0])
+        let item = try Self.entry(.copyConversationLink, in: open)
+
+        // Act
+        open.window.router.perform(.copyConversationLink, sender: item.item)
+        await open.scene.settle { pasteboard.string(forType: .string) != nil }
+        let byAlias = pasteboard.string(forType: .string)
+        pasteboard.clearContents()
+        try await open.show(open.rooms[1])
+        open.window.router.perform(.copyConversationLink, sender: try Self.entry(.copyConversationLink, in: open).item)
+        await open.scene.settle { pasteboard.string(forType: .string) != nil }
+        let byId = pasteboard.string(forType: .string)
+        let copied = open.window.statistics.conversationLinksCopied
+        pasteboard.releaseGlobally()
+        await open.close()
+
+        // Assert
+        #expect(item.enabled)
+        #expect(byAlias == "https://matrix.to/#/%23design:fabric.test")
+        #expect(byId == "https://matrix.to/#/!room1:fabric.test?via=fabric.test")
+        #expect(copied == 2)
+    }
+
+    /// With two favourites, a conversation and a Low Priority one listed (its section collapsed, as it starts), Go to
+    /// Pinned 2 opens the second favourite the list draws and Go to Pinned 1 the first, each selected in Favourites; Go
+    /// to Pinned 3 is disabled; First Unpinned opens the first conversation after the favourites, selected in its own
+    /// section.
+    @Test func goToPinnedAndFirstUnpinnedOpenTheirRows() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 4) { scene, account in
+            try await scene.tag(try RoomId("!room1:fabric.test"), ["m.favourite"], in: account.key)
+            try await scene.tag(try RoomId("!room2:fabric.test"), ["m.favourite"], in: account.key)
+            try await scene.tag(try RoomId("!room3:fabric.test"), ["m.lowpriority"], in: account.key)
+        }
+        let list = open.session.list
+        let favourites = {
+            list.rows.compactMap { row -> RoomId? in
+                if case .room(let item, .favourites) = row { item.id } else { nil }
+            }
+        }
+        await open.scene.settle { favourites().count == 2 && list.rows.contains { $0.id == .header(.lowPriority) } }
+        let drawn = favourites()
+        let pinned = try Self.entries(.goToPinned, in: open)
+        let second = try #require(pinned.first { $0.item.tag == 2 })
+        let first = try #require(pinned.first { $0.item.tag == 1 })
+        let third = try #require(pinned.first { $0.item.tag == 3 })
+        let unpinned = try Self.entry(.goToFirstUnpinned, in: open)
+
+        // Act
+        open.window.router.perform(.goToPinned, sender: second.item)
+        let afterSecond = (shown: open.session.shownRoom, selected: list.selectedRoom, section: list.selectedSection)
+        open.window.router.perform(.goToPinned, sender: first.item)
+        let afterFirst = (shown: open.session.shownRoom, selected: list.selectedRoom, section: list.selectedSection)
+        open.window.router.perform(.goToFirstUnpinned, sender: unpinned.item)
+        let afterUnpinned = (shown: open.session.shownRoom, selected: list.selectedRoom, section: list.selectedSection)
+        await open.close()
+
+        // Assert
+        #expect(Set(drawn) == [open.rooms[1], open.rooms[2]])
+        #expect(second.enabled && first.enabled && unpinned.enabled)
+        #expect(third.enabled == false)
+        #expect(afterSecond.shown == drawn[1] && afterSecond.selected == drawn[1] && afterSecond.section == .favourites)
+        #expect(afterFirst.shown == drawn[0] && afterFirst.selected == drawn[0] && afterFirst.section == .favourites)
+        #expect(afterUnpinned.shown == open.rooms[0] && afterUnpinned.selected == open.rooms[0] && afterUnpinned.section == .rooms)
+    }
+
+    /// Edit Last Message opens edit in place on the account's last own message, with focus in its editor.
+    @Test func editLastMessageEditsTheOwnMessageInPlace() async throws {
+        // Arrange
+        let own = try EventId("$own:fabric.test")
+        let bench = try await WindowBench.launch(
+            rooms: 1, messages: 1, extra: [TimelineActionsTests.own(own.rawValue, body: "see you at nine", at: 1_700_000_200_000)])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let pane = bench.window.pane
+        let item = try Self.entry(.editLastMessage, in: bench.open)
+        let editingBefore = pane.inlineEditor?.message.event
+
+        // Act
+        let delivery = bench.window.router.perform(.editLastMessage, sender: item.item)
+        let editing = pane.inlineEditor?.message.event
+        let focused = pane.inlineEditor.map { bench.window.window?.firstResponder === $0.composer.textView } ?? false
+        await bench.close()
+
+        // Assert
+        #expect(item.enabled)
+        #expect(delivery == .delivered)
+        #expect(editingBefore == nil)
+        #expect(editing == own)
+        #expect(focused)
+    }
+
+    /// In a one-to-one conversation with Alice, Verify Alice… records one request to verify her, and nothing else.
+    @Test func verifyAsksToVerifyTheOneToOnePerson() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let bench = try await WindowBench.launch(rooms: 1) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(room.rawValue)"]}"#, in: account.key)
+            try await scene.name(AppScene.alice, "Alice", in: room, of: account.key)
+        }
+        let open = bench.open
+        try await open.show(room)
+        await open.scene.settle { open.window.verifiablePerson != nil }
+        let item = try Self.entry(.verifyPerson, in: open)
+        let before = try await bench.commandKinds()
+
+        // Act
+        open.window.router.perform(.verifyPerson, sender: item.item)
+        await open.scene.settle(untilAsync: { ((try? await bench.commands(of: VerificationCommand.self)) ?? []).isEmpty == false })
+        let requests = try await bench.commands(of: VerificationCommand.self)
+        let kinds = try await bench.commandKinds()
+        await bench.close()
+
+        // Assert
+        #expect(item.item.title == L10n.menuVerifyPerson(name: UserText("Alice")))
+        #expect(item.hidden == false && item.enabled)
+        #expect(requests == [.start(.user(AppScene.alice))])
+        #expect(kinds == before + [VerificationCommand.kind.rawValue])
+    }
+
+    /// The shown item of `action` in the window's menu bar, updated as AppKit updates it from the window's first
+    /// responder: its title, its checkmark and whether the router enables it.
+    static func entry(_ action: FabricMenuAction, in open: OpenWindow) throws -> MenuSweep.Entry {
+        try #require(try entries(action, in: open).first)
+    }
+
+    /// Every shown item of `action` in the window's menu bar, updated as `entry(_:in:)` updates them.
+    static func entries(_ action: FabricMenuAction, in open: OpenWindow) throws -> [MenuSweep.Entry] {
+        let window = try #require(open.window.window)
+        return MenuSweep(window: open.window).entries(from: window.firstResponder).filter { $0.action == action && !$0.hidden }
+    }
+}

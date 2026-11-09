@@ -173,13 +173,16 @@ struct MenuReachabilityTests {
     }
 
     /// Over a conversation the account was removed from, Forget Conversation… is shown, reaches the router and is
-    /// enabled on a full account, and asks before forgetting; Copy Link to Conversation stays enabled and Leave
-    /// Conversation… is hidden (3.29.3).
+    /// enabled on a full account, and asks before forgetting, naming the conversation: cancelled, nothing is sent;
+    /// confirmed, `POST /rooms/{roomId}/forget` is sent once for it and the window stops showing it. Copy Link to
+    /// Conversation stays enabled and Leave Conversation… is hidden (3.29.3).
     @Test func heldConversationOffersForgetAndCopyLinkThroughTheMenuBar() async throws {
         // Arrange
+        let path = "/_matrix/client/v3/rooms/!room1:fabric.test/forget"
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
+        open.scene.transport.answer(.post, path, status: 200, body: "{}")
         try await open.show(open.rooms[1], expecting: .held)
         let window = try #require(open.window.window)
         open.scene.prompts.confirmation = .cancelled
@@ -190,7 +193,14 @@ struct MenuReachabilityTests {
 
         // Act
         open.window.router.perform(.forgetConversation, sender: forget.item)
-        let asked = open.scene.prompts.confirmations.count
+        let rest = await open.scene.rest()
+        let sentWhenCancelled = open.scene.transport.count(.post, path)
+        open.scene.prompts.confirmation = .confirmed
+        open.window.router.perform(.forgetConversation, sender: forget.item)
+        await open.scene.settle { open.scene.transport.count(.post, path) == 1 && open.session.shownRoom == nil }
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        let sent = open.scene.transport.count(.post, path)
+        let shown = open.session.shownRoom
         await open.close()
 
         // Assert
@@ -200,7 +210,11 @@ struct MenuReachabilityTests {
         #expect(copy.hidden == false)
         #expect(copy.enabled)
         #expect(leave.hidden)
-        #expect(asked == 1)
+        #expect(rest == .resting)
+        #expect(sentWhenCancelled == 0)
+        #expect(asked == [L10n.detailsForgetQuestion(name: "Room 1"), L10n.detailsForgetQuestion(name: "Room 1")])
+        #expect(sent == 1)
+        #expect(shown == nil)
     }
 
     /// Window › Fabric ⌘0, Settings… and the Help items keep working once the main window is closed (3.29.2): with no
