@@ -108,6 +108,7 @@ package final class SettingsAccountModels {
     func start(renamed: @escaping @MainActor () -> Void) {
         let settings = session.settings
         followAccess(renamed: renamed)
+        followSignIn()
         settings.profile.changed = { [weak self] in
             self?.refreshForm()
             renamed()
@@ -127,6 +128,29 @@ package final class SettingsAccountModels {
             await settings.contacts.refresh()
             await settings.accountSecurity.refresh()
         }
+        if session.signIn == .notRecorded, !isGuest {
+            tasks.spawn {
+                await settings.learnSignIn()
+            }
+        }
+    }
+
+    /// Follows how the account signed in (`AccountSession.signIn`): a re-read registry row that brings another method (a
+    /// re-authentication by another way, a row from before the method was recorded that learnt it) redraws the form, so
+    /// Change Password asks for the field the account has now (DESIGN 3.24.2).
+    private func followSignIn() {
+        let session = session
+        let method = withObservationTracking {
+            session.signIn
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.tasks.spawn { [weak self] in
+                    self?.followSignIn()
+                    self?.refreshForm()
+                }
+            }
+        }
+        _ = method
     }
 
     /// The form's facts now.

@@ -6,8 +6,9 @@ package import FabricWork
 internal import Observation
 
 /// Where the account stands in one room, for the bar that takes the composer's place when sending is not possible
-/// (DESIGN C14, ES 1.4.7): joined (the composer), invited (Accept and Decline, with the last Accept's refusal), left
-/// (the departure line), or anything else.
+/// (DESIGN C14, [C60], ES 1.4.7): joined (the composer), invited (Accept and Decline, with the last Accept's refusal),
+/// a request to join someone refused ("Your request to join wasn't accepted", with Ask Again while the knock conditions
+/// hold), left (the departure line), or anything else.
 ///
 /// A guest's refused Accept keeps the invite listed with Decline (DC 9.10): the reading names the refusal from the
 /// failed join still waiting in the room's lane, worded from the code and what the account knows of the room.
@@ -35,7 +36,8 @@ package final class RoomStandingModel: Observable {
         self.room = room
         query = LiveQuery(
             definition: RoomStandingDefinition(),
-            parameters: RoomStandingParameters(room: room, own: own, access: capabilities.current.tokenAccess), reader: reader, feed: feed,
+            parameters: RoomStandingParameters(
+                room: room, own: own, access: capabilities.current.tokenAccess, versions: capabilities.current.versions), reader: reader, feed: feed,
             scheduler: scheduler)
         query.start { [weak self] application in
             self?.applied(application)
@@ -67,10 +69,28 @@ nonisolated package enum RoomStanding: Sendable, Equatable {
     case joined
     /// Invited: Accept and Decline.
     case invited(InviteStanding)
+    /// Left after someone refused the account's request to join: "Your request to join wasn't accepted" instead of the
+    /// composer, with Ask Again while the knock conditions hold ([C60]).
+    case requestRefused(RefusedRequest)
     /// Left: the departure line instead of the composer.
     case left(DepartureLine)
     /// Knocked, banned, or not stored: nothing replaces the composer.
     case other
+}
+
+/// A refused request to join as the bar shows it.
+nonisolated package struct RefusedRequest: Sendable, Equatable {
+    /// Who refused it: the sender of the `leave` over the account's `knock`, whose server is in the room, so a new
+    /// request goes through it.
+    package let refuser: UserId
+    /// Whether the knock conditions hold (`KnockConditions`), so Ask Again is offered.
+    package let askAgain: Bool
+
+    /// A refusal from its parts.
+    package init(refuser: UserId, askAgain: Bool) {
+        self.refuser = refuser
+        self.askAgain = askAgain
+    }
 }
 
 /// An invite as its bar shows it.
@@ -122,7 +142,7 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
     package init() {}
 
     /// Membership (the own membership and member events), outgoing (intent changes on the room's lane) and room state
-    /// (the guest access a refusal is worded by).
+    /// (the guest access a refusal is worded by, the join rule a refused request's Ask Again reads).
     package var interest: Set<InputKind> {
         [.membership, .outgoing, .roomState]
     }
@@ -146,6 +166,11 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
                     try JoinRefusals.refusal(
                         of: failed, in: parameters.room, own: parameters.own, access: parameters.access, known: .otherOrUnknown, snapshot: snapshot)))
         case .known(.left):
+            let facts = RoomFacts(account: parameters.own)
+            if let refuser = try facts.knockRefusal(of: parameters.room, in: snapshot) {
+                let conditions = KnockConditions.hold(try facts.joinAccess(of: parameters.room, in: snapshot), versions: parameters.versions)
+                return .requestRefused(RefusedRequest(refuser: refuser, askAgain: parameters.access == .member && conditions))
+            }
             guard case .left(let line) = try RoomDepartures.read(parameters.room, own: parameters.own, access: parameters.access, in: snapshot) else {
                 return .other
             }
@@ -169,4 +194,6 @@ nonisolated package struct RoomStandingParameters: Sendable, Equatable {
     package let own: UserId
     /// The account's token access.
     package let access: TokenAccess
+    /// The versions the account's server advertises, which a refused request's knock conditions read.
+    package let versions: Knowledge<SupportedVersions>
 }

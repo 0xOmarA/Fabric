@@ -237,7 +237,29 @@ package final class CreateRoomSheetController: FormSheetController {
         context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle
     }
 
-    /// Step 1: Name over its field, Topic over a two-line field; Next.
+    /// The gap from the name field's edge (the stack lays out the box's surface, not its halo room) to its help line's
+    /// frame: with the line's 18.5 pt pitch its first glyphs start 7.5 pt under the edge, as Slack's help line does under
+    /// its name field (`channel-management/005`, 15 px at 2x).
+    static let nameHelpGap: CGFloat = 2
+    /// The help line's pitch: Slack's two help lines sit 37 px apart at 2x (`channel-management/005`).
+    static let nameHelpLineHeight: CGFloat = 18.5
+
+    /// Slack's help line under the name field: 13 pt in Slack's description ink (`prefsDescriptionText`, whose cores
+    /// measure #464646 in light and #C6C7CC in dark in `channel-management/005`, `010`), two lines at most, 18.5 pt apart.
+    static func nameHelp(_ text: String) -> NSTextField {
+        let label = FormKit.label(text, font: FormKit.helpFont, ink: .prefsDescriptionText, lines: 2)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = nameHelpLineHeight
+        paragraph.maximumLineHeight = nameHelpLineHeight
+        paragraph.lineBreakMode = .byWordWrapping
+        label.attributedStringValue = NSAttributedString(
+            string: text,
+            attributes: [.font: FormKit.helpFont, .foregroundColor: FabricColor.color(.prefsDescriptionText), .paragraphStyle: paragraph])
+        return label
+    }
+
+    /// Step 1: Name over its field with Slack's help line under it, Topic over a two-line field; Next. The name field
+    /// has no leading `#`: a Matrix room's name is free text, not a handle, and its address is chosen on step 2.
     private func stepOne() -> (sheet: FormSheetView, first: NSView) {
         let name = FormTextBox(text: draft.name, placeholder: context.isSpace ? FormsCopy.spaceNamePlaceholder : FormsCopy.namePlaceholder)
         let topic = FormTextBox(text: draft.topic, placeholder: FormsCopy.topicPlaceholder, lines: 2)
@@ -248,7 +270,10 @@ package final class CreateRoomSheetController: FormSheetController {
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
-        let body = [FormKit.labelled(FormsCopy.nameLabel, name), FormKit.labelled(FormsCopy.topicLabel, topic)]
+        let help = Self.nameHelp(context.isSpace ? FormsCopy.spaceNameHelp : FormsCopy.nameHelp)
+        let body = [
+            FormKit.labelled(FormsCopy.nameLabel, name, after: [help], spacing: Self.nameHelpGap), FormKit.labelled(FormsCopy.topicLabel, topic),
+        ]
         let sheet = FormSheetView(width: 520, title: sheetTitle, body: body, step: FormsCopy.step(1, of: stepCount), buttons: [next])
         return (sheet, name.field)
     }

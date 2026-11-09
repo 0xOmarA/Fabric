@@ -311,6 +311,72 @@ struct RoomFormsCompositionTests {
         #expect(buttons == [[FormsCopy.askAgain], [FormsCopy.askToJoin]])
     }
 
+    /// A link to a room whose request to join someone refused opens that room with no join sheet, and the bar in the
+    /// composer's place says so ([C60], DESIGN 3.15.3's link table): "Your request to join wasn't accepted" with Ask
+    /// Again while the knock conditions hold (here the store knows no join rule, which is trusted), and the caption alone
+    /// for a room the store knows is invite-only. Ask Again opens the request popover; Send Request knocks through the
+    /// refuser's server with the typed message. A request the account withdrew itself, opened from the list, reads as
+    /// leaving.
+    @Test func refusedRequestShowsInTheBarWithAskAgain() async throws {
+        // Arrange
+        let refused = try RoomId("!refused:fabric.test")
+        let inviteOnly = try RoomId("!inviteonly:fabric.test")
+        let withdrawn = try RoomId("!withdrawn:fabric.test")
+        let closed = [
+            SceneState(type: "m.room.create", content: #"{"room_version":"11"}"#),
+            SceneState(type: "m.room.join_rules", content: #"{"join_rule":"invite"}"#),
+        ]
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in [refused, inviteOnly, withdrawn] {
+                try await scene.knock(on: room, in: account.key)
+            }
+            try await scene.leave(refused, sender: AppScene.alice, reason: nil, over: "knock", in: account.key)
+            try await scene.leave(inviteOnly, sender: AppScene.alice, reason: nil, state: closed, over: "knock", in: account.key)
+            try await scene.leave(withdrawn, sender: AppScene.me, reason: nil, over: "knock", in: account.key)
+        }
+        open.scene.transport.answer(.post, "/_matrix/client/v3/knock/!refused:fabric.test", status: 200, body: #"{"room_id":"!refused:fabric.test"}"#)
+        await open.waitUntilOwned()
+        let window = open.window
+        let key = open.account.key
+        var anchors: [NSView] = []
+        open.session.showAsk = { _, anchor in anchors.append(anchor) }
+
+        // Act
+        var bars: [StandingBarContent?] = []
+        for room in [refused, inviteOnly] {
+            await open.scene.settled { window.navigate(to: .link(key, RoomLink(room: .room(room), event: nil, via: [], intent: .open))) }
+            await open.scene.settle { open.session.shownRoom == room && window.pane.standingBar?.shown.line.isEmpty == false }
+            bars.append(window.pane.standingBar?.shown)
+        }
+        let asked = open.scene.prompts.confirmations.count
+        open.session.open(withdrawn, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == withdrawn && window.pane.standingBar?.shown.line.isEmpty == false }
+        bars.append(window.pane.standingBar?.shown)
+        await open.scene.settled { window.navigate(to: .link(key, RoomLink(room: .room(refused), event: nil, via: [], intent: .open))) }
+        await open.scene.settle { window.pane.standingBar?.shown.buttons == [.askAgain] }
+        let askAgainShown = window.pane.standingBar.map { !$0.askAgainButton.isHidden } ?? false
+        window.pane.standingBar?.askAgain(nil)
+        if let popover = open.session.askAgainShown {
+            popover.messageBox.text = "Hello again"
+            popover.sendRequest()
+            await open.scene.settle { !open.scene.transport.requests(.post, "/_matrix/client/v3/knock/!refused:fabric.test").isEmpty }
+        }
+        let knocks = open.scene.transport.requests(.post, "/_matrix/client/v3/knock/!refused:fabric.test")
+        await open.close()
+
+        // Assert
+        #expect(bars[0] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: [.askAgain]))
+        #expect(bars[1] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: []))
+        #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: []))
+        #expect(askAgainShown)
+        #expect(anchors.count == 1)
+        #expect(asked == 0)
+        #expect(knocks.count == 1)
+        let reason: JSONValue? = if case .object(let body)? = knocks.first?.json { body["reason"] } else { nil }
+        #expect((knocks.first?.query("via") ?? knocks.first?.query("server_name")) == "fabric.test")
+        #expect(reason == .string("Hello again"))
+    }
+
     /// File › New Group or Room opens the stepped sheet with the people search behind its People step and the account's
     /// server named (DESIGN.md 3.17.2): suggestions come from DC 14.6's search, not only typed Matrix IDs.
     @Test func newGroupSheetSuggestsPeopleFromTheAccountsSearch() async throws {

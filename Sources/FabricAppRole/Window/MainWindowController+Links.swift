@@ -171,7 +171,8 @@ extension MainWindowController {
     }
 
     /// Opens the room or event `link` names in `account` through the one membership-aware path (ES 1.8.2, RoomLinks):
-    /// a joined room at once (around the event of a permalink), an invited room as its invite, never joining silently,
+    /// a joined room at once (around the event of a permalink), an invited room as its invite, never joining silently, a
+    /// room whose request to join someone refused with the bar that says so and offers Ask Again,
     /// and any other room only after the user agreed to join it through the link's `via`; an alias the server cannot
     /// resolve is said so.
     func openLink(_ link: RoomLink, of account: AccountKey) {
@@ -187,7 +188,7 @@ extension MainWindowController {
                 } else {
                     self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
                 }
-            case .invited(let room):
+            case .invited(let room), .requestRefused(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
             case .notJoined(let room, let via):
                 self.askToJoin(room, of: session, via: via, event: link.event)

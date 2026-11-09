@@ -149,14 +149,20 @@ struct SettingsRenders {
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
     }
 
-    /// Opens Settings on `pane` through the window inside a scene operation; the Settings window, never shown.
+    /// Opens Settings on `pane` through the window inside a scene operation, and waits until the pane list names every
+    /// account by its display name (the own profile read, whichever pane is open), so every scene shows the account the
+    /// same way; the Settings window, never shown.
     static func open(_ pane: SettingsPane, in scene: DesignScene) async throws -> NSWindow {
         let controller = try #require(scene.composition.window)
         await scene.operate("scene.openSettings") {
             controller.openSettings(pane)
         }
         await scene.rest()
-        return try #require(controller.settings?.window)
+        let settings = try #require(controller.settings)
+        try await scene.settle("the pane list's account names") {
+            !settings.model.accounts.isEmpty && settings.model.accounts.allSatisfy { $0.displayName != nil }
+        }
+        return try #require(settings.window)
     }
 
     /// Answers the account reads the design worlds hold no route for, as example.org would, before any account pane opens:
