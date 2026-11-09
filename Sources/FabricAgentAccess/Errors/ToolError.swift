@@ -434,17 +434,19 @@ package enum FailureSlot: Sendable, Hashable, CaseIterable {
     case fact
 }
 
-/// The values a thrown domain failure fills its template's slots with.
+/// The values a thrown domain failure fills its template's slots with. The account is an `OwnIdentifier`, so another
+/// person's user ID, a room or event ID, another server's name, an alias or a labelled identifier does not compile into
+/// a sentence (4.9, AA-T20).
 package struct FailureValues: Sendable, Hashable {
     /// The user's own account.
-    package let account: AccountRef?
+    package let account: OwnIdentifier?
     /// A number.
     package let number: Int64?
     /// A gate fact.
     package let fact: GateFact?
 
     /// Values for the slots a sentence uses.
-    package init(account: AccountRef? = nil, number: Int64? = nil, fact: GateFact? = nil) {
+    package init(account: OwnIdentifier? = nil, number: Int64? = nil, fact: GateFact? = nil) {
         self.account = account
         self.number = number
         self.fact = fact
@@ -456,7 +458,7 @@ package struct FailureValues: Sendable, Hashable {
     /// The text of `slot`, when a value fills it.
     func text(for slot: FailureSlot) -> String? {
         switch slot {
-        case .account: account?.user.rawValue
+        case .account: account?.text
         case .number: number.map { String($0) }
         case .fact: fact?.text
         }
@@ -471,12 +473,12 @@ package struct DomainFailure: Sendable, Hashable {
     /// The filled sentence.
     package let sentence: String
 
-    /// The failure of `failure`'s case with `values`, or `nil` when they leave a slot of its template unfilled.
-    init?(_ failure: some ToolDomainFailure, filling values: FailureValues) {
-        guard let sentence = failure.registration.template.rendered(values) else {
+    /// The failure of `registration` with `values`, or `nil` when they leave a slot of its template unfilled.
+    init?(_ registration: DomainFailureRegistration, filling values: FailureValues) {
+        guard let sentence = registration.template.rendered(values) else {
             return nil
         }
-        registration = failure.registration
+        self.registration = registration
         self.sentence = sentence
     }
 }
@@ -485,7 +487,16 @@ extension ToolError {
     /// The error a body throws for one of its tool's domain failures, its template filled from `values`; a value
     /// missing for a slot the template uses is a broken invariant and answers `internal_fault` instead.
     package static func domain(_ failure: some ToolDomainFailure, filling values: FailureValues) -> ToolError {
-        guard let filled = DomainFailure(failure, filling: values) else {
+        failure.registration.thrown(filling: values)
+    }
+}
+
+extension DomainFailureRegistration {
+    /// The error thrown for this registration with `values`, as `ToolError.domain(_:filling:)` throws a declared case:
+    /// `.domain` with the sentence filled, or `internal_fault` when a slot the template uses is left unfilled. AA-T9
+    /// renders every registration a catalog collected through it.
+    package func thrown(filling values: FailureValues) -> ToolError {
+        guard let filled = DomainFailure(self, filling: values) else {
             return .internalFault(FaultReference.logged("a domain failure left a slot of its template unfilled"))
         }
         return .domain(filled)

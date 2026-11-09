@@ -82,7 +82,8 @@ struct ToolErrorTests {
     }
 
     /// A server's refusal names its error code as a public value in the sentence and the error object, and a refusal
-    /// that carried no code says so; the account's own server names itself in `server_unreachable`.
+    /// that carried no code says so; `server_unreachable` names the server only in the error object's `ids`, since it
+    /// may be one a stranger chose (agent access 4.9).
     @Test func serverRefusalNamesItsErrcodeAndUnreachableNamesTheServer() throws {
         // Arrange
         let refused = ToolError.serverRefused(.forbidden)
@@ -96,9 +97,10 @@ struct ToolErrorTests {
         #expect(
             texts == [
                 "server_refused: The server refused this (M_FORBIDDEN).", "server_refused: The server refused this (no errcode).",
-                "server_unreachable: The account's server example.org could not be reached. Try again later.",
+                "server_unreachable: The server could not be reached. Try again later.",
             ])
         #expect(refused.errorObject == ["code": "server_refused", "retryable": false, "errcode": "M_FORBIDDEN"])
+        #expect(unreachable.errorObject == ["code": "server_unreachable", "retryable": true, "ids": ["server": "example.org"]])
         #expect(unreachable.retryable)
     }
 
@@ -119,8 +121,9 @@ struct ToolErrorTests {
     /// A throw that leaves a slot unfilled answers `internal_fault`, never a sentence with a hole.
     @Test func domainFailureFillsEverySlotOrIsAnInternalFault() throws {
         // Arrange
-        let values = FailureValues(account: AccountRef(try UserId("@alice:example.org")), number: 3, fact: GateFact(text: "spec:v1.16"))
-        let partial = FailureValues(account: AccountRef(try UserId("@alice:example.org")))
+        let alice = try #require(OwnIdentifier(try #require(CheckedIdentifier("@alice:example.org")), among: OwnAccounts([try UserId("@alice:example.org")])))
+        let values = FailureValues(account: alice, number: 3, fact: GateFact(text: "spec:v1.16"))
+        let partial = FailureValues(account: alice)
 
         // Act
         let filled = ToolError.domain(DeviceFailure.tooManyDevices, filling: values)

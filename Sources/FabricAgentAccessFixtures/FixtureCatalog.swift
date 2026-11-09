@@ -1,4 +1,5 @@
 package import FabricAgentAccess
+package import FabricWork
 
 /// The fixtures of agent access 7 as catalog entries (CR-W12-48's fixtures target): `FabricHost --agent-access
 /// fixtures` composes production's entries followed by these, through the same entries production uses, so the generic
@@ -11,4 +12,9 @@ package enum FixtureCatalog {
         .tool(FixtureDevicePreference.self), .tool(FixtureWhoami.self), .tool(FixtureGated.self), .tool(FixtureRoomGated.self),
         .tool(FixtureModerate.self), .tool(FixtureTally.self),
     ]
+
+    /// The agent-access registrations of the fixture command kinds a fixture host registers after production's (agent
+    /// access 6.3, 7): AA-T9's fixture leg renders every failure reason each registers. No fixture kind is registered
+    /// yet; the fixture kinds of W12.7g to W12.7m join here.
+    package static let kinds: [KindRegistration] = []
 }

@@ -342,7 +342,7 @@ package actor AccessServer: MCPHandler {
             case .listedPerAccount:
                 for grant in client.grants {
                     if let uri = try? entry.template.expand(["account": grant.user.rawValue]) {
-                        listed.append(entry.listed(ResourceURI(canonical: uri), title: "\(entry.resource.title) of \(grant.user.rawValue)"))
+                        listed.append(entry.listed(ResourceURI(canonical: uri), title: entry.resource.title(of: OwnIdentifier(account: grant))))
                     }
                 }
             }

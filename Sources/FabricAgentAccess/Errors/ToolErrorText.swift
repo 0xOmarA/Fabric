@@ -6,7 +6,8 @@ package import FabricMCP
 
 /// Fabric's sentences for every `ToolError` (agent access 10.2): what happened and what to do next, filled only with
 /// the user's own identifiers, numbers and gate facts. The text begins with the code, so the model sees it where a
-/// client drops `_meta`.
+/// client drops `_meta`. Any other identifier a case carries (the server `server_unreachable` names, which may be one a
+/// stranger chose, 4.9) goes into the error object's `ids` under a labelled key, never into the sentence.
 extension ToolError {
     /// The full message: the code, a colon and the sentence.
     package var message: String {
@@ -80,8 +81,8 @@ extension ToolError {
             "The cursor has expired. Start again without a cursor."
         case .waitingForOwner:
             "Fabric is busy with this account right now. Try again in a moment."
-        case .serverUnreachable(let server):
-            "The account's server \(server.rawValue) could not be reached. Try again later."
+        case .serverUnreachable:
+            "The server could not be reached. Try again later."
         case .serverRefused(let kind):
             "The server refused this (\(Self.errcodeText(kind)))."
         case .requestIdConflict:
@@ -115,7 +116,8 @@ extension ToolError {
         }
     }
 
-    /// The `app.fabric/error` object: `{code, retryable, retry_after_seconds?, fact?}`.
+    /// The `app.fabric/error` object: `{code, retryable, retry_after_seconds?, fact?, ids?}`, `ids` holding the labelled
+    /// identifiers the sentence leaves out (4.9).
     package var errorObject: JSONValue {
         var object: JSONObject = ["code": .string(code), "retryable": .bool(retryable)]
         if let retryAfterSeconds {
@@ -153,6 +155,9 @@ extension ToolError {
         }
         if case .fileNotPrepared(let reason) = self {
             object["reason"] = .string(reason.rawValue)
+        }
+        if case .serverUnreachable(let server) = self {
+            object["ids"] = ["server": LabelledIdentifier(server).schemaJSON()]
         }
         return .object(object)
     }

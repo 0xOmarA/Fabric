@@ -259,6 +259,16 @@ package struct KindRegistration: Sendable {
     package init<Payload: RegisteredCommandPayload>(_ payload: Payload.Type, intentKinds: Set<IntentKindID>) {
         box = TypedKindRegistration<Payload>(intentKinds: intentKinds)
     }
+
+    /// The command kind.
+    package var commandKind: CommandKindID {
+        box.commandKind
+    }
+
+    /// The kind's own failure reasons, which a failed report renders with their codes (agent access 10.2, AA-T9).
+    package var failureReasons: [KindFailureReason] {
+        box.failureReasons
+    }
 }
 
 /// Why a kind table could not be built.
@@ -275,6 +285,8 @@ protocol ErasedKindRegistration: Sendable {
     var commandKind: CommandKindID { get }
     /// The intent kinds its commands become.
     var intentKinds: Set<IntentKindID> { get }
+    /// The kind's own failure reasons.
+    var failureReasons: [KindFailureReason] { get }
     /// The kind's reading of an imported command, its success erased.
     func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RegisteredSuccessValue>
     /// The kind's reading of command `payload` with no live intent row, its success erased; a payload that does not
@@ -319,6 +331,11 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
     /// The payload's kind.
     var commandKind: CommandKindID {
         Payload.kind
+    }
+
+    /// The payload's registered failure reasons.
+    var failureReasons: [KindFailureReason] {
+        Payload.failureReasons
     }
 
     /// The payload's reading with its success registered.

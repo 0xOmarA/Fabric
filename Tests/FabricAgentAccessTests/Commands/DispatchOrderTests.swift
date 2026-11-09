@@ -177,7 +177,7 @@ struct DispatchOrderTests {
 
         // Assert
         #expect(outcome.errorCode == "server_unreachable")
-        #expect(outcome.body?.content == [.text("server_unreachable: The account's server example.org could not be reached. Try again later.")])
+        #expect(outcome.body?.content == [.text("server_unreachable: The server could not be reached. Try again later.")])
         await world.finish()
     }
 
