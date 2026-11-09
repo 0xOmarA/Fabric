@@ -2,10 +2,14 @@ package import AppKit
 internal import FabricPresentation
 internal import FabricStrings
 
-/// The message menu (DESIGN.md C65, Slack's More actions menu, `message-actions/015`): the row's actions in groups, in
-/// Slack's order, each with its 13.5 pt symbol and key equivalent, destructive items last in `destructive` ink. It is
-/// what More in the hover bar, a secondary click on a row and the thread card's ⋯ open. Actions the row does not offer
-/// are absent. Its last section, the message's delivery and who has seen it, is `MessageMenuReceipts`'.
+/// The message menu (DESIGN.md C65, Slack's More actions menu, `message-actions/015`): the row's actions in groups in
+/// Slack's order and Slack's sentence case, each with its symbol and Slack's single-key shortcut, "Delete message…"
+/// last in `destructive` red. Slack's groups where Fabric shares them: Edit message first; then, in the place of
+/// Slack's own group (Mark unread, Add to saved, reminders), the message's Matrix actions (Add reaction…, Reply in
+/// thread, Reply, Forward message…); Copy link and Copy message; Pin to conversation; View source in the place of
+/// Slack's Connect to apps; Delete message… alone at the bottom. It is what More in the hover bar, a secondary click on
+/// a row and the thread card's ⋯ open, drawn as Slack's menu card (`MenuCard`). Actions the row does not offer are
+/// absent. Its last section, the message's delivery and who has seen it, is `MessageMenuReceipts`'.
 nonisolated package enum MessageMenu {
     /// One item of the menu.
     package struct Entry: Sendable, Equatable {
@@ -25,26 +29,26 @@ nonisolated package enum MessageMenu {
 
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
-        let order: [[TimelineRowAction]] = [[.react], [.reply, .replyInThread], [.edit], [.copy, .copyLink, .forward], [.pin, .unpin], [.viewSource], [.delete]]
+        let order: [[TimelineRowAction]] = [[.edit], [.react, .replyInThread, .reply, .forward], [.copyLink, .copy], [.pin, .unpin], [.viewSource], [.delete]]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
     }
 
-    /// The entry of `action`.
+    /// The entry of `action`: Slack's words and Slack's single keys (`message-actions/015`: E, L, P, ⌘C, delete), which
+    /// choose the item while the card shows; Slack's R and T for a reaction and a thread reply.
     static func entry(_ action: TimelineRowAction) -> Entry {
         switch action {
-        case .react: Entry(action: action, title: L10n.actionsMenuAddReaction(), symbol: .fabricFaceSmilingBadgePlus, key: "t", modifiers: .command, destructive: false)
-        case .reply: Entry(action: action, title: L10n.actionReply(), symbol: .arrowshapeTurnUpLeft, key: "r", modifiers: .command, destructive: false)
-        case .replyInThread:
-            Entry(action: action, title: L10n.actionReplyInThread(), symbol: .textBubble, key: "r", modifiers: [.command, .shift], destructive: false)
-        case .edit: Entry(action: action, title: L10n.actionsMenuEditMessage(), symbol: .pencil, key: "e", modifiers: .command, destructive: false)
-        case .copy: Entry(action: action, title: L10n.actionCopy(), symbol: .docOnDoc, key: "c", modifiers: .command, destructive: false)
-        case .copyLink: Entry(action: action, title: L10n.actionCopyLink(), symbol: .link, key: "", modifiers: [], destructive: false)
-        case .forward: Entry(action: action, title: L10n.actionsMenuForward(), symbol: .arrowshapeTurnUpRight, key: "", modifiers: [], destructive: false)
-        case .pin: Entry(action: action, title: L10n.actionsMenuPin(), symbol: .pin, key: "", modifiers: [], destructive: false)
-        case .unpin: Entry(action: action, title: L10n.actionsMenuUnpin(), symbol: .pinSlash, key: "", modifiers: [], destructive: false)
+        case .react: Entry(action: action, title: L10n.actionsMenuAddReaction(), symbol: .fabricFaceSmilingBadgePlus, key: "r", modifiers: [], destructive: false)
+        case .reply: Entry(action: action, title: L10n.actionReply(), symbol: .arrowshapeTurnUpLeft, key: "", modifiers: [], destructive: false)
+        case .replyInThread: Entry(action: action, title: L10n.messageMenuReplyInThread(), symbol: .textBubble, key: "t", modifiers: [], destructive: false)
+        case .edit: Entry(action: action, title: L10n.actionsMenuEditMessage(), symbol: .pencil, key: "e", modifiers: [], destructive: false)
+        case .copy: Entry(action: action, title: L10n.messageMenuCopy(), symbol: .docOnDoc, key: "c", modifiers: .command, destructive: false)
+        case .copyLink: Entry(action: action, title: L10n.messageMenuCopyLink(), symbol: .link, key: "l", modifiers: [], destructive: false)
+        case .forward: Entry(action: action, title: L10n.messageMenuForward(), symbol: .arrowshapeTurnUpRight, key: "", modifiers: [], destructive: false)
+        case .pin: Entry(action: action, title: L10n.messageMenuPin(), symbol: .pin, key: "p", modifiers: [], destructive: false)
+        case .unpin: Entry(action: action, title: L10n.messageMenuUnpin(), symbol: .pinSlash, key: "p", modifiers: [], destructive: false)
         case .viewSource:
-            Entry(action: action, title: L10n.actionViewSource(), symbol: .chevronLeftForwardslashChevronRight, key: "", modifiers: [], destructive: false)
-        case .delete: Entry(action: action, title: L10n.actionsMenuUndoSend(), symbol: .trash, key: "", modifiers: [], destructive: true)
+            Entry(action: action, title: L10n.messageMenuViewSource(), symbol: .chevronLeftForwardslashChevronRight, key: "", modifiers: [], destructive: false)
+        case .delete: Entry(action: action, title: L10n.messageMenuDelete(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
         case .loadMissing: Entry(action: action, title: L10n.timelineGapLoad(), symbol: .arrowDown, key: "", modifiers: [], destructive: false)
         case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
@@ -70,6 +74,7 @@ nonisolated package enum MessageMenu {
                 item.target = target
                 item.representedObject = box(entry.action)
                 if entry.destructive {
+                    item.identifier = MenuCard.destructive
                     item.attributedTitle = NSAttributedString(string: entry.title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: font])
                 }
                 menu.addItem(item)

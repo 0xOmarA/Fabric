@@ -1,0 +1,141 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricSync
+import FabricUI
+import Testing
+
+/// The message menu as Slack's own card (DESIGN.md C65, `message-actions/015`, `018`, `026`): drawn in the window, not a
+/// system menu; Slack's geometry and keys; the row keeps its hover look and the bar its pressed ⋮ while it shows.
+@MainActor
+@Suite(.serialized)
+struct MessageMenuCardTests {
+    /// The hover bar's More opens the message menu as a card in the window, beside the ⋮ as Slack's opens, its trailing
+    /// edge at the ⋮'s leading edge and over the rest of the bar: 300 pt wide, 28 pt rows, Slack's words. While it shows, the pointer leaving the row keeps the row's
+    /// hover fill and the bar with More pressed (Slack keeps both, `message-actions/015`); once Escape closes the card,
+    /// with the pointer gone, both go.
+    @Test func moreOpensSlacksCardAndTheRowKeepsItsHoverWhileItShows() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!card:example.org")
+        try await store.join(room, name: "Card", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync([ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_101_000)])
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$m1"))) })
+        row.mouseEntered(with: try Self.event(.mouseEntered, in: window.window))
+        let more = try #require(window.timeline.hoverBar.cellButtons.last)
+
+        // Act
+        window.timeline.hoverCellChosen(.more, anchor: more)
+        let card = try #require(MenuCard.showing(in: window.window))
+        let titles = card.view.rows.compactMap { row -> String? in
+            guard case .item(let index) = row.kind else {
+                return nil
+            }
+            return MenuCardLayout.words(of: card.view.cardMenu.items[index]).title
+        }
+        row.mouseExited(with: try Self.event(.mouseExited, in: window.window))
+        let heldRow = row.hovering
+        let heldBar = !window.timeline.hoverBar.isHidden && window.timeline.hoverBar.isMorePressed
+        let inWindow = card.view.isDescendant(of: try #require(window.window.contentView))
+        let moreFrame = more.convert(more.bounds, to: nil)
+        let cardFrame = card.view.convert(card.view.bounds, to: nil)
+        _ = card.view.key(try Self.key(53, "\u{1b}", in: window.window))
+
+        // Assert
+        #expect(inWindow)
+        #expect(card.view.frame.width == 300)
+        #expect(card.view.rows.filter { if case .item = $0.kind { true } else { false } }.allSatisfy { $0.frame.height == 28 })
+        #expect(titles.first == "Edit message")
+        #expect(abs(cardFrame.maxX - moreFrame.minX) < 0.5)
+        #expect(heldRow && heldBar)
+        #expect(!card.isShown && MenuCard.showing(in: window.window) == nil)
+        #expect(!row.hovering && window.timeline.hoverBar.isHidden && !window.timeline.hoverBar.isMorePressed)
+        window.close()
+        await store.release()
+    }
+
+    /// The card's keyboard is Slack's: an item's single key chooses it ("e" chooses Edit), ↓ and Return choose the next
+    /// enabled item, a disabled one is skipped, and the card closes before the item's action runs; a submenu's row opens
+    /// its own card beside it with →.
+    @Test func cardKeysChooseItemsAsSlacksDo() throws {
+        // Arrange
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView = content
+        let anchor = NSView(frame: NSRect(x: 600, y: 500, width: 32, height: 32))
+        content.addSubview(anchor)
+        let recorder = MenuRecorder()
+        func menu() -> NSMenu {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            for (title, key) in [("Edit message", "e"), ("Not now", ""), ("Copy link", "l")] {
+                let item = NSMenuItem(title: title, action: #selector(MenuRecorder.chosen(_:)), keyEquivalent: key)
+                item.keyEquivalentModifierMask = []
+                item.target = recorder
+                item.isEnabled = title != "Not now"
+                menu.addItem(item)
+            }
+            let people = NSMenu()
+            people.addItem(NSMenuItem(title: "Alice", action: nil, keyEquivalent: ""))
+            let seen = NSMenuItem(title: "Seen by 1", action: nil, keyEquivalent: "")
+            seen.submenu = people
+            menu.addItem(.separator())
+            menu.addItem(seen)
+            return menu
+        }
+
+        // Act
+        var reasons: [MenuCard.CloseReason] = []
+        let first = try #require(MenuCard.show(menu(), from: anchor) { reasons.append($0) })
+        _ = first.view.key(try Self.key(14, "e", in: window))
+        let second = try #require(MenuCard.show(menu(), from: anchor) { reasons.append($0) })
+        for (code, text) in [(UInt16(125), "\u{F701}"), (125, "\u{F701}"), (36, "\r")] {
+            _ = second.view.key(try Self.key(code, text, in: window))
+        }
+        let third = try #require(MenuCard.show(menu(), from: anchor) { reasons.append($0) })
+        for (code, text) in [(UInt16(126), "\u{F700}"), (124, "\u{F703}")] {
+            _ = third.view.key(try Self.key(code, text, in: window))
+        }
+        let submenu = third.view.submenuCard
+        third.close(.cancelled)
+        let submenuAfterClose = third.view.submenuCard
+
+        // Assert
+        #expect(recorder.chosen == ["Edit message", "Copy link"])
+        #expect(reasons == [.chosen, .chosen, .cancelled])
+        #expect(submenu?.cardMenu.items.map(\.title) == ["Alice"])
+        #expect(submenu != nil && submenuAfterClose == nil)
+        window.close()
+    }
+
+    /// A pointer event at the window's middle, which the row's enter and exit handlers read the place of.
+    static func event(_ type: NSEvent.EventType, in window: NSWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.mouseEvent(
+                with: .mouseMoved, location: NSPoint(x: 400, y: 300), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 0, pressure: 0))
+    }
+
+    /// A key-down of `code` typing `text`, no modifiers.
+    static func key(_ code: UInt16, _ text: String, in window: NSWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+    }
+}
+
+/// Records the titles of the items chosen.
+@MainActor
+private final class MenuRecorder: NSObject {
+    /// The titles, in order.
+    var chosen: [String] = []
+
+    /// An item was chosen.
+    @objc func chosen(_ sender: NSMenuItem) {
+        chosen.append(sender.title)
+    }
+}

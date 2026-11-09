@@ -105,6 +105,53 @@ struct TimelineTableTests {
         await store.release()
     }
 
+    /// Slack's sticky date pill floats over its day's rows while they scroll under it, and at rest it never covers words
+    /// (owner decision, round 3): scrolled so a long message's line lies under the pill, the pill does not show at rest,
+    /// shows for as long as a live scroll runs, and goes again once the scroll ends.
+    @Test func stickyDatePillNeverCoversWordsAtRest() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        let words = String(repeating: "Spacing between the header capsules and the tabs needs one more point everywhere. ", count: 4)
+        let firstDay = (1..<14).map { index in ListsMessage("$long\(index)", in: Self.room, body: "\(index) \(words)", at: 1_700_000_100_000 + Int64(index) * 1_000) }
+        let nextDay = (20..<23).map { index in
+            ListsMessage("$m\(index)", in: Self.room, body: "message number \(index)", at: 1_700_000_100_000 + 86_400_000 + Int64(index) * 1_000)
+        }
+        try await store.sync(firstDay + nextDay)
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let timeline = window.timeline
+        let target = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$long5"))) })
+        timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY))
+        timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
+        window.layout()
+        let view = try #require(timeline.table.rowView(atRow: target, makeIfNecessary: false) as? TimelineRowView)
+        let line = try #require(view.textFrames.max { $0.width < $1.width })
+        let pillMiddle = TimelineRowMetrics.dayRuleTop + 0.5
+        func shown(_ post: Notification.Name? = nil) -> String? {
+            if let post {
+                NotificationCenter.default.post(name: post, object: timeline.scrollView)
+            }
+            return timeline.stickyDate.isHidden ? nil : timeline.stickyDate.label
+        }
+
+        // Act
+        timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY + line.midY - pillMiddle))
+        timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
+        window.layout()
+        let atRest = shown()
+        let scrolling = shown(NSScrollView.willStartLiveScrollNotification)
+        let ended = shown(NSScrollView.didEndLiveScrollNotification)
+
+        // Assert
+        #expect(line.width > TimelineWindow.size.width / 2)
+        #expect(atRest == nil)
+        #expect(scrolling != nil)
+        #expect(ended == nil)
+        window.close()
+        await store.release()
+    }
+
     /// A restyle of the text layout the timeline shares (light to dark, as with a thread card open beside the
     /// conversation, which nobody shows again) lays the shown rows out again on its own: the timeline asks for a frame,
     /// takes the new style, and every visible row gets lines typeset in it, none left without text.

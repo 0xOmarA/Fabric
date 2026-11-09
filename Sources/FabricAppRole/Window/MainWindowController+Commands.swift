@@ -242,17 +242,21 @@ extension MainWindowController: MenuCommandHandling {
         return threadCard.timeline
     }
 
-    /// Room › React (and the row's React action): asks for the reaction, then toggles it (`RoomActions.toggleReaction`): a
-    /// key the user already gave is taken back, any other is sent as an annotation, never twice.
-    func react(to event: EventId, in timeline: TimelineKey) {
+    /// Room › React (and the row's React action): asks for the reaction with Slack's emoji picker, anchored to `anchor`
+    /// (the control the request came from) or else to the message's row where a card shows it, then toggles it
+    /// (`RoomActions.toggleReaction`): a key the user already gave is taken back, any other is sent as an annotation,
+    /// qualified for emoji presentation (`ReactionKey.outgoing`), never twice.
+    func react(to event: EventId, in timeline: TimelineKey, anchor: NSView? = nil) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let actions = session.actions
-        session.ui.chooseReaction(from: Self.quickReactions, on: window) { [weak self] choice in
-            guard case .chosen(let key) = choice else {
+        let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
+        session.ui.chooseReaction(from: Self.quickReactions, anchor: from, on: window) { [weak self] choice in
+            guard case .chosen(let chosen) = choice else {
                 return
             }
+            let key = ReactionKey.outgoing(chosen)
             self?.tasks.spawn {
                 do {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
@@ -596,7 +600,7 @@ extension MainWindowController: MenuCommandHandling {
         guard textLayout.style.appearance != appearance else {
             return
         }
-        textLayout.restyle(StyleSheet(textSize: textLayout.style.textSize, appearance: appearance))
+        textLayout.restyle(.transcript(textSize: textLayout.style.textSize, appearance: appearance))
         guard let model = timeline.model, let session else {
             return
         }
@@ -610,7 +614,7 @@ extension MainWindowController: MenuCommandHandling {
     /// at the new size (cached layouts are keyed by the old style and never reused).
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
-        textLayout.restyle(StyleSheet(textSize: size, appearance: textLayout.style.appearance))
+        textLayout.restyle(.transcript(textSize: size, appearance: textLayout.style.appearance))
         settingsValuesChanged()
         guard let model = timeline.model, let session else {
             return

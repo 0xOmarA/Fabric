@@ -1,0 +1,396 @@
+package import AppKit
+internal import FabricStrings
+
+/// What a delete confirmation shows of the message it deletes: Slack's bordered preview card (`message-actions/036`).
+nonisolated package struct MessagePreview: Sendable, Equatable {
+    /// The sender's name as the row shows it.
+    package let sender: String
+    /// The sender's user ID, which picks their default avatar.
+    package let senderID: String
+    /// The time the row shows.
+    package let time: String
+    /// The message's text as one line of the row would read it.
+    package let text: String
+
+    /// A preview from its parts.
+    package init(sender: String, senderID: String, time: String, text: String) {
+        self.sender = sender
+        self.senderID = senderID
+        self.time = time
+        self.text = text
+    }
+}
+
+/// Slack's "Delete message" modal (DESIGN.md C68, `states/046`, `message-actions/036`, `038`), drawn in the window over
+/// a `modalScrim` as Slack draws it, not a system alert: a 520 pt `menuCardFill` card with 8 pt corners; "Delete
+/// message" in Lato Black 22 with Slack's ✕ at the trailing edge; "Are you sure you want to delete this message? This
+/// cannot be undone." in Lato 15; the message's bordered preview (its sender's avatar, name in Lato Bold 15, time, and
+/// text); then Cancel, outlined, and Delete, Slack's red `destructiveButton` with white Lato Bold 15, 36 pt tall, at
+/// the trailing edge. Return deletes, as Slack's focused Delete does; Escape, ✕, Cancel and a click on the scrim cancel.
+///
+/// ```swift
+/// DeleteMessageModal.show(preview, in: window) { confirmed in if confirmed { redact() } }
+/// ```
+@MainActor
+package final class DeleteMessageModal {
+    /// The modal showing in each window.
+    private static var shown: [ObjectIdentifier: DeleteMessageModal] = [:]
+
+    /// The dimmed window behind the card.
+    package let scrim: ModalScrimView
+    /// The card.
+    package let card: DeleteMessageCardView
+    /// The window it shows in.
+    private weak var window: NSWindow?
+    /// The keyboard monitor.
+    private var monitor: Any?
+    /// Hears the answer, once.
+    private var answer: ((Bool) -> Void)?
+
+    /// A modal of `preview` in `window`.
+    private init(preview: MessagePreview, window: NSWindow, answer: @escaping (Bool) -> Void) {
+        scrim = ModalScrimView()
+        card = DeleteMessageCardView(preview: preview)
+        self.window = window
+        self.answer = answer
+    }
+
+    /// The modal showing in `window`, if one shows.
+    package static func showing(in window: NSWindow?) -> DeleteMessageModal? {
+        window.flatMap { shown[ObjectIdentifier($0)] }
+    }
+
+    /// Shows the modal for `preview` centred over `window`'s content; `answer` hears true for Delete. Nil without a
+    /// content view.
+    @discardableResult
+    package static func show(_ preview: MessagePreview, in window: NSWindow, answer: @escaping (Bool) -> Void) -> DeleteMessageModal? {
+        guard let content = window.contentView else {
+            return nil
+        }
+        showing(in: window)?.close(confirmed: false)
+        let modal = DeleteMessageModal(preview: preview, window: window, answer: answer)
+        modal.scrim.frame = content.bounds
+        modal.scrim.autoresizingMask = [.width, .height]
+        content.addSubview(modal.scrim, positioned: .above, relativeTo: nil)
+        modal.isShown = true
+        let size = modal.card.fittingSize
+        modal.card.frame = NSRect(x: (content.bounds.width - size.width) / 2, y: (content.bounds.height - size.height) / 2, width: size.width, height: size.height)
+        modal.card.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+        modal.scrim.addSubview(modal.card)
+        modal.card.onAnswer = { [weak modal] confirmed in modal?.close(confirmed: confirmed) }
+        modal.scrim.onClick = { [weak modal] in modal?.close(confirmed: false) }
+        modal.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak modal] event in
+            guard let modal, event.windowNumber == window.windowNumber else {
+                return event
+            }
+            return modal.card.key(event) ? nil : event
+        }
+        shown[ObjectIdentifier(window)] = modal
+        window.makeFirstResponder(modal.card.deleteButton)
+        AccessibilityNotificationIsland.post(.created, for: modal.card)
+        return modal
+    }
+
+    /// Whether the modal still shows.
+    package private(set) var isShown = false
+
+    /// Takes the modal down, answering `confirmed`.
+    package func close(confirmed: Bool) {
+        guard isShown else {
+            return
+        }
+        isShown = false
+        scrim.removeFromSuperview()
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        monitor = nil
+        if let window, Self.shown[ObjectIdentifier(window)] === self {
+            Self.shown[ObjectIdentifier(window)] = nil
+        }
+        let listener = answer
+        answer = nil
+        listener?(confirmed)
+    }
+}
+
+/// The dimmed window behind a modal: `modalScrim` over everything, taking every click (a click on it cancels).
+@MainActor
+package final class ModalScrimView: NSView {
+    /// Hears a click on the scrim itself.
+    var onClick: () -> Void = {}
+
+    /// Draws the scrim.
+    package override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.modalScrim).setFill()
+        dirtyRect.fill()
+    }
+
+    /// A click on the scrim cancels.
+    package override func mouseDown(with event: NSEvent) {
+        onClick()
+    }
+}
+
+/// The modal's card.
+@MainActor
+package final class DeleteMessageCardView: NSView {
+    /// The card's width.
+    package static let width: CGFloat = 520
+    /// The side padding.
+    static let inset: CGFloat = 28
+
+    /// The preview shown.
+    package let preview: MessagePreview
+    /// Delete.
+    package let deleteButton: SlackModalButton
+    /// Cancel.
+    package let cancelButton: SlackModalButton
+    /// ✕.
+    package let closeButton = NSButton()
+    /// The sender's avatar in the preview.
+    private let avatar = AvatarView(side: 20, surface: .card)
+    /// Hears the answer.
+    var onAnswer: (Bool) -> Void = { _ in }
+
+    /// A card for `preview`.
+    package init(preview: MessagePreview) {
+        self.preview = preview
+        deleteButton = SlackModalButton(title: L10n.deleteModalConfirm(), style: .destructive)
+        cancelButton = SlackModalButton(title: L10n.deleteModalCancel(), style: .outlined)
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
+        identifier = NSUserInterfaceItemIdentifier("fabric.delete-modal")
+        wantsLayer = true
+        shadow = {
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
+            shadow.shadowOffset = NSSize(width: 0, height: -6)
+            shadow.shadowBlurRadius = 20
+            return shadow
+        }()
+        deleteButton.target = self
+        deleteButton.action = #selector(confirm(_:))
+        cancelButton.target = self
+        cancelButton.action = #selector(cancel(_:))
+        closeButton.isBordered = false
+        closeButton.image = FabricSymbol.image(SymbolUse(.xmark, 17))
+        closeButton.contentTintColor = FabricColor.color(.metaText)
+        closeButton.imagePosition = .imageOnly
+        closeButton.target = self
+        closeButton.action = #selector(cancel(_:))
+        closeButton.setAccessibilityLabel(L10n.deleteModalClose())
+        avatar.show(.defaultAvatar(userID: preview.senderID))
+        for view in [deleteButton, cancelButton, closeButton, avatar] as [NSView] {
+            addSubview(view)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilitySubrole(.dialog)
+        setAccessibilityLabel(L10n.deleteModalTitle())
+        setFrameSize(fittingSize)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool {
+        true
+    }
+
+    /// Slack's fonts.
+    static var titleFont: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
+    /// The body's font.
+    static var bodyFont: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
+    /// The preview's name font.
+    static var nameFont: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
+    /// The preview's time font.
+    static var timeFont: NSFont { FabricFont.font(size: 12, weight: .regular, design: .standard) }
+
+    /// The parts' frames, from the card's top.
+    package struct Layout: Equatable {
+        /// The title's frame.
+        package let title: NSRect
+        /// The sentence's frame.
+        package let sentence: NSRect
+        /// The preview card's frame.
+        package let preview: NSRect
+        /// Cancel's frame.
+        package let cancel: NSRect
+        /// Delete's frame.
+        package let delete: NSRect
+        /// The card's height.
+        package let height: CGFloat
+    }
+
+    /// The layout: the title 20 pt down, the sentence 12 pt under it, the preview 16 pt under that, the buttons 24 pt
+    /// under the preview and 24 pt above the card's bottom.
+    package var parts: Layout {
+        let width = Self.width - 2 * Self.inset
+        let titleHeight = ceil(Self.titleFont.ascender - Self.titleFont.descender) + 2
+        let title = NSRect(x: Self.inset, y: 20, width: width - 36, height: titleHeight)
+        let sentenceHeight = ceil(
+            (L10n.deleteModalSentence() as NSString).boundingRect(
+                with: NSSize(width: width, height: 1000), options: [.usesLineFragmentOrigin], attributes: [.font: Self.bodyFont]
+            ).height)
+        let sentence = NSRect(x: Self.inset, y: title.maxY + 12, width: width, height: sentenceHeight)
+        let textHeight = min(
+            ceil((preview.text as NSString).boundingRect(with: NSSize(width: width - 60, height: 1000), options: [.usesLineFragmentOrigin], attributes: [.font: Self.bodyFont]).height),
+            66)
+        let previewFrame = NSRect(x: Self.inset, y: sentence.maxY + 16, width: width, height: 12 + 22 + textHeight + 12)
+        let buttonTop = previewFrame.maxY + 24
+        let deleteWidth = deleteButton.intrinsicContentSize.width
+        let cancelWidth = cancelButton.intrinsicContentSize.width
+        let delete = NSRect(x: Self.width - Self.inset - deleteWidth, y: buttonTop, width: deleteWidth, height: 36)
+        let cancel = NSRect(x: delete.minX - 12 - cancelWidth, y: buttonTop, width: cancelWidth, height: 36)
+        return Layout(title: title, sentence: sentence, preview: previewFrame, cancel: cancel, delete: delete, height: delete.maxY + 24)
+    }
+
+    /// The card's size.
+    package override var fittingSize: NSSize {
+        NSSize(width: Self.width, height: parts.height)
+    }
+
+    /// Places the buttons and the avatar.
+    package override func layout() {
+        super.layout()
+        let parts = self.parts
+        deleteButton.frame = parts.delete
+        cancelButton.frame = parts.cancel
+        closeButton.frame = NSRect(x: Self.width - Self.inset - 28, y: parts.title.midY - 14, width: 28, height: 28)
+        avatar.frame = NSRect(x: parts.preview.minX + 16, y: parts.preview.minY + 13, width: 20, height: 20)
+    }
+
+    /// Draws the card, the title, the sentence and the preview.
+    package override func draw(_ dirtyRect: NSRect) {
+        let parts = self.parts
+        let card = NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8)
+        FabricColor.color(.menuCardFill).setFill()
+        card.fill()
+        let body = FabricColor.color(.bodyText)
+        NSAttributedString(string: L10n.deleteModalTitle(), attributes: [.font: Self.titleFont, .foregroundColor: body]).draw(in: parts.title)
+        NSAttributedString(string: L10n.deleteModalSentence(), attributes: [.font: Self.bodyFont, .foregroundColor: body]).draw(
+            with: parts.sentence, options: [.usesLineFragmentOrigin])
+        let box = NSBezierPath(roundedRect: parts.preview.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        FabricColor.color(.hairline).setStroke()
+        box.lineWidth = 1
+        box.stroke()
+        let textX = parts.preview.minX + 44
+        let name = NSAttributedString(string: preview.sender, attributes: [.font: Self.nameFont, .foregroundColor: body])
+        let nameSize = name.size()
+        name.draw(at: NSPoint(x: textX, y: parts.preview.minY + 12))
+        let time = NSAttributedString(string: preview.time, attributes: [.font: Self.timeFont, .foregroundColor: FabricColor.color(.metaText)])
+        time.draw(at: NSPoint(x: textX + nameSize.width + 8, y: parts.preview.minY + 12 + (nameSize.height - time.size().height) - 2))
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        NSAttributedString(string: preview.text, attributes: [.font: Self.bodyFont, .foregroundColor: body, .paragraphStyle: paragraph]).draw(
+            with: NSRect(x: textX, y: parts.preview.minY + 34, width: parts.preview.maxX - 16 - textX, height: parts.preview.height - 46),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    /// The card takes its own clicks, so a click on it never reaches the scrim.
+    package override func mouseDown(with event: NSEvent) {}
+
+    /// Return deletes; Escape cancels.
+    func key(_ event: NSEvent) -> Bool {
+        switch event.keyCode {
+        case 36, 76:
+            onAnswer(true)
+            return true
+        case 53:
+            onAnswer(false)
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Delete was pressed.
+    @objc private func confirm(_ sender: Any?) {
+        onAnswer(true)
+    }
+
+    /// Cancel or ✕ was pressed.
+    @objc private func cancel(_ sender: Any?) {
+        onAnswer(false)
+    }
+
+    /// The card's texts and parts for VoiceOver.
+    package override func accessibilityChildren() -> [Any]? {
+        [closeButton, cancelButton, deleteButton]
+    }
+}
+
+/// A button of Slack's modal: 36 pt tall with 4 pt corners and Lato Bold 15, outlined (Cancel: `menuCardFill` with a
+/// `controlEdge` edge and `bodyText`) or destructive (Delete: `destructiveButton` with white text).
+@MainActor
+package final class SlackModalButton: NSButton {
+    /// The button's look.
+    package enum Style: Sendable {
+        /// Cancel.
+        case outlined
+        /// Delete.
+        case destructive
+    }
+
+    /// The look.
+    package let style: Style
+
+    /// A button titled `title` in `style`.
+    package init(title: String, style: Style) {
+        self.style = style
+        super.init(frame: .zero)
+        self.title = title
+        isBordered = false
+        focusRingType = .exterior
+        setButtonType(.momentaryPushIn)
+        setAccessibilityLabel(title)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The title's font.
+    static var font: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
+
+    /// The title's width with 12 pt either side, at least 80 pt (Slack's).
+    package override var intrinsicContentSize: NSSize {
+        let width = ceil((title as NSString).size(withAttributes: [.font: Self.font]).width) + 24
+        return NSSize(width: max(width, 80), height: 36)
+    }
+
+    /// Draws the button.
+    package override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+        let ink: NSColor
+        switch style {
+        case .outlined:
+            FabricColor.color(.menuCardFill).setFill()
+            shape.fill()
+            FabricColor.color(.controlEdge).setStroke()
+            shape.lineWidth = 1
+            shape.stroke()
+            ink = FabricColor.color(.bodyText)
+        case .destructive:
+            FabricColor.color(.destructiveButton).setFill()
+            shape.fill()
+            ink = FabricColor.color(.onPrimary)
+        }
+        if isHighlighted {
+            NSColor.black.withAlphaComponent(0.1).setFill()
+            shape.fill()
+        }
+        let text = NSAttributedString(string: title, attributes: [.font: Self.font, .foregroundColor: ink])
+        let size = text.size()
+        text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))
+    }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool {
+        true
+    }
+}

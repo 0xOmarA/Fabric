@@ -276,7 +276,7 @@ package final class MainWindowController: NSWindowController {
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
             heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
-            style: StyleSheet(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
+            style: .transcript(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
         let actions = TimelineActionRelay()
         let media = mediaInterest

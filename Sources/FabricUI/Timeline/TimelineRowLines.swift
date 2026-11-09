@@ -383,22 +383,32 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// A file or audio clip's card (DESIGN C42, `rich-content/050`): a 360 x 60 pt card with a hairline edge, a 40 pt
-    /// tile holding the kind's symbol, the file's name in bold and its kind under it.
+    /// tile in the file type's colour holding the kind's symbol (`fileTile`), the file's name in bold and its kind under
+    /// it.
     private static func fileCard(of media: MediaItem, top: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
         let card = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
         drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
         let tile = NSRect(x: card.minX + 10, y: card.minY + 10, width: 40, height: 40)
-        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .accent, edge: nil)))
+        let name = media.media.filename ?? media.body.revealForDisplay()
+        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: media.kind == .audio), edge: nil)))
         let symbol: SymbolName = media.kind == .audio ? .playFill : .docFill
         drawing.marks.append(RowMark(frame: tile, shape: .symbol(symbol, size: 17, weight: .regular, colour: .onPrimary)))
-        let name = media.media.filename ?? media.body.revealForDisplay()
         let textX = tile.maxX + 12
         let textWidth = max(card.maxX - 12 - textX, 0)
         drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: card.minY + 11, width: textWidth, height: 19), style: .fileTitle))
         let fileExtension = (name as NSString).pathExtension.uppercased()
         let detail = media.kind == .audio ? L10n.previewAudio() : (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension)
         drawing.lines.append(RowLine(text: detail, frame: NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17), style: .fileName))
+    }
+
+    /// The fill of a file card's 40 pt tile, by file type as Slack colours it, never the system accent: a PDF's
+    /// `fileTilePDF` (#E01E5A), an audio clip's `fileTileAudio`, any other file's `fileTileGeneric` (#4A99CC).
+    package static func fileTile(named name: String, audio: Bool) -> ColourRole {
+        if audio {
+            return .fileTileAudio
+        }
+        return (name as NSString).pathExtension.lowercased() == "pdf" ? .fileTilePDF : .fileTileGeneric
     }
 
     /// The frame of a media row's box: under the file name line, in the text column.
@@ -425,7 +435,7 @@ nonisolated package enum TimelineRowLines {
         case .file:
             drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .cardBackground, edge: .hairline)))
             let tile = NSRect(x: frame.minX + 10, y: frame.minY + 10, width: 40, height: 40)
-            drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .accent, edge: nil)))
+            drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: false), edge: nil)))
             drawing.marks.append(RowMark(frame: tile, shape: .symbol(.docFill, size: 17, weight: .regular, colour: .onPrimary)))
             let textX = tile.maxX + 12
             let nameWidth = max(frame.maxX - 12 - textX, 0)
@@ -448,10 +458,12 @@ nonisolated package enum TimelineRowLines {
 
     /// The line under a message that was not sent, Slack's failed-message look with Fabric's facts (DESIGN 3.12.1, owner
     /// 2026-11-08), in its slot at the row's bottom: the red glyph centred in the avatar column, the words in `failure`
-    /// ("Not delivered · Limit reached"), then 8 pt after them the inline fix in `accent` where the row offers one and
+    /// ("Not delivered · Limit reached"), then 8 pt after them the inline fix in `link` where the row offers one and
     /// Delete, a quiet dot between the two. The controls keep their width and the words give way: in a narrow column (the
     /// thread card) long words ("Not sent · Ava Chen and Ben Ortiz have new devices") end in an ellipsis so Delete still
-    /// ends inside the text column; the full words stay in the fix menu and the line's VoiceOver label.
+    /// ends inside the text column; the full words stay in the fix menu and the line's VoiceOver label. The words never
+    /// give way below their first phrase: in a column too narrow for it and the controls, the inline fix leaves the line,
+    /// then Delete, and both stay in the glyph's fix menu.
     private static func failureLine(_ text: String, fixes: SendingFixes?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let height = TimelineRowMetrics.failureHeight
         let top = rowHeight - TimelineRowMetrics.runBottom - height
@@ -462,17 +474,32 @@ nonisolated package enum TimelineRowLines {
         let dot = "·"
         let dotFont = RowLineStyle.secondary.font
         let dotWidth = ceil(measure(dot, font: dotFont)) + 1
-        let fixTitle = fixes?.inline?.title
-        let deletes = fixes?.actions.contains(.deleteUnsent) == true
         func controlWidth(_ title: String) -> CGFloat {
             ceil(measure(title, font: font)) + 2
         }
-        var controls = fixTitle.map(controlWidth) ?? 0
-        if deletes {
-            controls += (fixTitle == nil ? 0 : 5 + dotWidth + 5) + controlWidth(L10n.timelineFixDelete())
+        // The words never give way below their first phrase ("Not delivered", "Not sent"): in a column too narrow for it
+        // and the controls, the inline fix leaves the line first, then Delete; both stay in the glyph's fix menu.
+        let head = text.components(separatedBy: " · ").first ?? text
+        let least = min(ceil(measure(head, font: font)) + 1, textWidth)
+        var inlineFix = fixes?.inline
+        var deletes = fixes?.actions.contains(.deleteUnsent) == true
+        func controls() -> CGFloat {
+            let fixTitle = inlineFix?.title
+            var width = fixTitle.map(controlWidth) ?? 0
+            if deletes {
+                width += (fixTitle == nil ? 0 : 5 + dotWidth + 5) + controlWidth(L10n.timelineFixDelete())
+            }
+            return width
         }
-        let room = controls > 0 ? textWidth - 8 - controls : textWidth
-        let wordsWidth = min(ceil(measure(text, font: font)) + 1, max(room, 0))
+        if inlineFix != nil, least + 8 + controls() > textWidth {
+            inlineFix = nil
+        }
+        if deletes, least + 8 + controls() > textWidth {
+            deletes = false
+        }
+        let controlsWidth = controls()
+        let room = controlsWidth > 0 ? textWidth - 8 - controlsWidth : textWidth
+        let wordsWidth = min(ceil(measure(text, font: font)) + 1, max(room, least))
         drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top - 1, width: wordsWidth, height: height + 2), style: .failure))
         var trailing = leading + wordsWidth + 8
         func inline(_ action: TimelineRowAction, title: String) -> InlineFix {
@@ -480,7 +507,7 @@ nonisolated package enum TimelineRowLines {
             trailing = frame.maxX
             return InlineFix(action: action, title: title, frame: frame)
         }
-        let fix = fixes?.inline.map { inline($0, title: $0.title) }
+        let fix = inlineFix.map { inline($0, title: $0.title) }
         var delete: InlineFix?
         if deletes {
             if fix != nil {

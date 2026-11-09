@@ -1,11 +1,13 @@
 package import AppKit
 internal import FabricStrings
 
-/// The hover bar of a conversation card (DESIGN.md C51, Slack's message actions, `message-actions/004`, `006`): one
-/// 40 pt Liquid Glass bar with 10 pt corners holding 32 pt cells with 15 pt symbols, floating over the hovered or
-/// keyboard-selected message: the recent emoji, a separator, Add Reaction, Reply, Reply in Thread and More, Slack's
-/// upright ⋮ with no separator before it. Actions the row does not offer are absent, not disabled; while the room's
-/// facts are unknown the cells that need them are disabled.
+/// The hover bar of a conversation card (DESIGN.md C51, Slack's message actions, `message-actions/001`, `006`,
+/// `messages/003`): one 40 pt Liquid Glass bar, Slack's rectangle with 6 pt corners and a 1 pt `hairline` edge, holding
+/// 32 pt cells with 15 pt symbols, floating over the hovered or keyboard-selected message: the recent emoji, a
+/// separator, then Slack's cells in Slack's places, Add Reaction, Reply in Thread and Forward, then Reply (Matrix's
+/// rich reply, in the place of Slack's Save, which Matrix has no counterpart of) and More, Slack's upright ⋮ with no
+/// separator before it. Actions the row does not offer are absent, not disabled; while the room's facts are unknown the
+/// cells that need them are disabled.
 ///
 /// The timeline owns one bar (one per card) and places it 18 pt above the row's top, 18 pt inside the card's trailing
 /// edge, so it covers the row's own top padding and the previous row's bottom, never text. Every cell is also an item of
@@ -21,6 +23,8 @@ package final class TimelineHoverBar: NSView {
         case reply
         /// Reply in Thread.
         case replyInThread
+        /// Forward… (DESIGN 2.9.2).
+        case forward
         /// Open the message menu.
         case more
     }
@@ -35,8 +39,8 @@ package final class TimelineHoverBar: NSView {
     package static let separatorSpace: CGFloat = 4
     /// The bar's inset around its cells.
     package static let inset: CGFloat = (height - cellSide) / 2
-    /// The bar's corner radius (`message-actions/004`: about 10 pt), not a capsule's.
-    package static let cornerRadius: CGFloat = 10
+    /// The bar's corner radius (`message-actions/001`: about 6 pt), Slack's rectangle, not a capsule's.
+    package static let cornerRadius: CGFloat = 6
 
     /// Where a pressed cell goes, with the cell's view to anchor a menu or popover to.
     package var onCell: (Cell, NSView) -> Void = { _, _ in }
@@ -44,8 +48,10 @@ package final class TimelineHoverBar: NSView {
     package var onExit: (CGPoint) -> Void = { _ in }
     /// The bar's tracking area.
     private var tracking: NSTrackingArea?
-    /// The glass capsule.
+    /// The glass bar.
     private let glass = NSGlassEffectView()
+    /// The bar's 1 pt edge over the glass (Slack's #DDDDDD light, #3A3D42 dark: `hairline`).
+    private let edge = HoverBarEdge()
     /// The cells' container inside the glass.
     private let content = HoverBarContent()
     /// The cells shown, in order.
@@ -67,6 +73,7 @@ package final class TimelineHoverBar: NSView {
         }
         glass.contentView = content
         addSubview(glass)
+        addSubview(edge)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel(L10n.actionsMoreActions())
@@ -128,6 +135,7 @@ package final class TimelineHoverBar: NSView {
     override package func layout() {
         super.layout()
         glass.frame = bounds
+        edge.frame = bounds
         content.frame = glass.bounds
         let positions = Self.separatorPositions(of: cells)
         var x = Self.inset
@@ -155,8 +163,27 @@ package final class TimelineHoverBar: NSView {
         tracking = area
     }
 
+    /// Whether the pointer is over the bar.
+    package private(set) var pointerInside = false
+
+    /// Draws More pressed while its message menu shows, as Slack keeps its ⋮ pressed (`message-actions/015`).
+    package func pressMore(_ pressed: Bool) {
+        buttons.first { $0.barCell == .more }?.isPressedLook = pressed
+    }
+
+    /// Whether More draws pressed.
+    package var isMorePressed: Bool {
+        buttons.first { $0.barCell == .more }?.isPressedLook == true
+    }
+
+    /// The pointer entered the bar.
+    override package func mouseEntered(with event: NSEvent) {
+        pointerInside = true
+    }
+
     /// The pointer left the bar.
     override package func mouseExited(with event: NSEvent) {
+        pointerInside = false
         onExit(event.locationInWindow)
     }
 
@@ -166,7 +193,24 @@ package final class TimelineHoverBar: NSView {
     }
 }
 
-/// The capsule's content: the cells and the vibrant separators between groups.
+/// The bar's 1 pt edge, drawn over the glass inside its 6 pt corners; it takes no clicks.
+final class HoverBarEdge: NSView {
+    /// The edge.
+    override func draw(_ dirtyRect: NSRect) {
+        let radius = TimelineHoverBar.cornerRadius
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
+        path.lineWidth = 1
+        FabricColor.color(.hairline).setStroke()
+        path.stroke()
+    }
+
+    /// Never the target of a click.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}
+
+/// The bar's content: the cells and the vibrant separators between groups.
 final class HoverBarContent: NSView {
     /// The separators' x positions.
     var separators: [CGFloat] = []
@@ -221,6 +265,9 @@ final class HoverCellButton: NSButton {
             image = FabricSymbol.image(SymbolUse(.textBubble, 15))
             name = L10n.actionReplyInThread()
             toolTip = L10n.actionsTooltipWithKeys(action: name, keys: "⇧⌘R")
+        case .forward:
+            image = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpRight, 15))
+            name = L10n.actionsMenuForward()
         case .more:
             // Slack's ⋮: the ellipsis turned upright (SF Symbols has no vertical ellipsis).
             image = FabricSymbol.image(SymbolUse(.ellipsis, 15)).map(CallControlCircle.upright)

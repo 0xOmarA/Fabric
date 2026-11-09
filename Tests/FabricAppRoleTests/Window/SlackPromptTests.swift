@@ -1,0 +1,106 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricUI
+import Testing
+
+/// The running app's reaction and delete questions drawn as Slack draws them (DESIGN.md C50, C68): the emoji picker
+/// anchored to the control that asked, searchable, and the "Delete message" modal with the message's preview, both in
+/// the window, never a system menu at the window's middle or an alert sheet.
+@MainActor
+@Suite(.serialized)
+struct SlackPromptTests {
+    /// Add Reaction opens Slack's emoji picker from its button, not a menu of six emoji at the window's middle: the
+    /// picker's leading edge is the button's and it sits under it, 4 pt apart; typing searches every emoji by name;
+    /// choosing one answers it and takes the picker down.
+    @Test func reactionPickerOpensFromItsButtonAndSearches() throws {
+        // Arrange
+        let (window, content) = Self.window()
+        let button = NSButton(frame: NSRect(x: 100, y: 560, width: 32, height: 32))
+        content.addSubview(button)
+        let prompts = SheetPrompts(sheets: QueuedSheets())
+        var answers: [ReactionChoice] = []
+
+        // Act
+        let shown = prompts.chooseReaction(from: ["🎉"], anchor: button, on: window) { answers.append($0) }
+        let picker = try #require(EmojiPicker.showing(in: window))
+        let frame = picker.view.frame
+        let frequent = picker.view.shownSections.first.map { ($0.title, $0.emoji.map(\.key)) }
+        picker.view.search("thumbs")
+        let found = picker.view.shownSections.first.map { ($0.title, $0.emoji.map(\.key)) }
+        picker.view.choose("👍")
+
+        // Assert
+        #expect(frame.minX == button.frame.minX)
+        #expect(frame.maxY == button.frame.minY - 4)
+        #expect(frame.size == NSSize(width: 344, height: 420))
+        #expect(frequent?.0 == "Frequently used" && frequent?.1 == ["🎉"])
+        #expect(found?.0 == "Search results" && found?.1.contains("👍") == true && found?.1.contains("👎") == true)
+        #expect(answers == [.chosen("👍")])
+        #expect(!picker.isShown && !shown.isShown)
+        window.close()
+    }
+
+    /// Dismissing the reaction prompt (its account left) takes the picker down and answers cancelled once.
+    @Test func dismissedReactionPickerCancels() throws {
+        // Arrange
+        let (window, content) = Self.window()
+        let button = NSButton(frame: NSRect(x: 100, y: 100, width: 32, height: 32))
+        content.addSubview(button)
+        let prompts = SheetPrompts(sheets: QueuedSheets())
+        var answers: [ReactionChoice] = []
+        let shown = prompts.chooseReaction(from: [], anchor: button, on: window) { answers.append($0) }
+        let picker = try #require(EmojiPicker.showing(in: window))
+
+        // Act
+        shown.dismiss()
+
+        // Assert
+        #expect(!picker.isShown && EmojiPicker.showing(in: window) == nil)
+        #expect(answers == [.cancelled])
+        window.close()
+    }
+
+    /// Deleting asks with Slack's "Delete message" modal in the window, not an alert sheet: its title, Slack's sentence and
+    /// the message's preview (sender, time and words); Cancel answers cancelled, Delete confirmed, each taking it down.
+    @Test func deleteAsksWithSlacksModal() throws {
+        // Arrange
+        let (window, _) = Self.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets)
+        let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "The Find button needs one more point of padding.")
+        var answers: [PromptAnswer] = []
+
+        // Act
+        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        let first = try #require(DeleteMessageModal.showing(in: window))
+        let card = first.card
+        let parts = card.parts
+        card.cancelButton.performClick(nil)
+        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        let second = try #require(DeleteMessageModal.showing(in: window))
+        second.card.deleteButton.performClick(nil)
+
+        // Assert
+        #expect(sheets.sheets.isEmpty)
+        #expect(card.preview == preview)
+        #expect(card.frame.width == 520)
+        #expect(parts.cancel.maxX + 12 == parts.delete.minX && parts.delete.height == 36)
+        #expect(parts.title.minY < parts.sentence.minY && parts.sentence.maxY < parts.preview.minY && parts.preview.maxY < parts.delete.minY)
+        #expect(card.deleteButton.style == .destructive && card.deleteButton.title == "Delete" && card.cancelButton.title == "Cancel")
+        #expect(answers == [.cancelled, .confirmed])
+        #expect(!first.isShown && !second.isShown)
+        window.close()
+    }
+
+    /// An offscreen window with a plain content view.
+    static func window() -> (NSWindow, NSView) {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        window.contentView = content
+        return (window, content)
+    }
+}
