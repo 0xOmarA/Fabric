@@ -11,5 +11,6 @@ package enum FixtureCatalog {
         .tool(FixtureDevicePreference.self), .tool(FixtureWhoami.self), .tool(FixtureGated.self), .tool(FixtureRoomGated.self),
         .tool(FixtureModerate.self), .tool(FixtureTally.self),
         .tool(FixtureCommand.self), .tool(FixtureLong.self), .tool(FixtureRaise.self),
+        .tool(FixtureConfirm.self), .tool(FixturePostStep.self), .tool(FixtureUpload.self),
     ]
 }

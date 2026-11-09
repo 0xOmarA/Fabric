@@ -76,11 +76,12 @@ struct HostAgentAccessOptionTests {
             served == production + [
                 "fixture_numbers", "fixture_fail", "fixture_step", "fixture_misclassed", "fixture_device_preference", "fixture_whoami",
                 "fixture_gated", "fixture_room_gated", "fixture_moderate", "fixture_tally", "fixture_command", "fixture_long", "fixture_raise",
+                "fixture_confirm", "fixture_post_step", "fixture_upload",
             ])
     }
 
     /// `--registrations fixtures` registers the fixture kinds after this build's (CR-W12-113): agent access's kind
-    /// table gains `fixture.access.step` and its cancel kind, the cancel route cancels a held fixture run, and the kit's
+    /// table gains `fixture.access.step` with its cancel kind, `fixture.access.compare` and `fixture.access.stage`, the cancel route cancels a held fixture run, and the kit's
     /// `.claudeCode` test identity takes custom-scheme URLs; `current` and `next` keep this build's table, production's
     /// cancel values and no extra identity, and nothing given is `current`.
     @Test func registrationsFixturesAddsTheFixtureKindsAndLeavesCurrentAndNext() throws {
@@ -96,7 +97,7 @@ struct HostAgentAccessOptionTests {
 
         // Assert
         #expect(releases == [.current, .current, .next, .adding(FixtureRegistrations.additions)])
-        #expect(kinds.map { $0.map(\.rawValue).sorted() } == [[], [], [], ["fixture.access.cancelStep", "fixture.access.step"]])
+        #expect(kinds.map { $0.map(\.rawValue).sorted() } == [[], [], [], ["fixture.access.cancelStep", "fixture.access.compare", "fixture.access.stage", "fixture.access.step"]])
         #expect(cancellable == [["sync.sendRoomEvent"], ["sync.sendRoomEvent"], ["sync.sendRoomEvent"], ["fixture.access.step", "sync.sendRoomEvent"]])
         #expect(identities == [[], [], [], ["com.anthropic.claude-code"]])
         #expect(try Self.refusal(["--registrations", "fixture"]) == .malformed("--registrations", "fixture"))
