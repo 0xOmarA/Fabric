@@ -12,7 +12,7 @@ import Testing
 @testable import FabricSync
 
 /// When an echo is stamped and when it takes the pending look, on a clock the test steps (DESIGN C40, 3.12.2); where a
-/// window ending in a collapsed run dates an echo (C45); and where a thread's view reserves the status line (C48).
+/// window ending in a collapsed run dates an echo (C45); and whose receipts a thread's view reads for its Seen by rows.
 @MainActor
 @Suite(.scratchDirectory)
 struct TranscriptEchoTimeTests {
@@ -90,28 +90,61 @@ struct TranscriptEchoTimeTests {
         await store.release()
     }
 
-    /// A thread's view is always the thread's newest replies, so the account's newest reply reserves the status line
-    /// there ("Delivered", then its readers), as the newest own message does at the main timeline's live end.
-    @Test func threadViewReservesTheStatusLineOnTheNewestOwnReply() async throws {
+    /// A thread's view reads who has seen a message from the thread's receipts (`receipts.md` threaded receipts): the
+    /// account's reply counts Alice's receipt of the thread and not Bob's `main` one, which never marks a thread reply
+    /// read; the thread's root, a main-timeline event, counts Bob's `main` receipt and not Alice's of the thread. A
+    /// message the store does not hold cannot say.
+    @Test func threadViewReadsTheThreadsReceiptsAndTheRootTheMainOnes() async throws {
         // Arrange
         let store = try await PresentationStore.make()
-        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice, PresentationStore.bob])
         try await store.sync([
             TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "shall we meet?", at: Self.mine),
             Self.reply("$own", to: "$root", from: PresentationStore.me, at: Self.mine + 1_000),
             Self.reply("$theirs", to: "$root", from: PresentationStore.alice, at: Self.mine + 2_000),
         ])
         try await ServerNoticeThreadTests.append(["$own", "$theirs"], toThreadOf: "$root", in: Self.room, store: store)
-        let frames = TestFrames()
+        try await store.receipt(Self.room, from: PresentationStore.alice, at: "$theirs", thread: "$root")
+        try await store.receipt(Self.room, from: PresentationStore.bob, at: "$theirs", thread: "main")
+        let thread = TimelineModel(context: store.timelineContext(frames: TestFrames()), room: Self.room, thread: .thread(root: try EventId("$root")))
 
         // Act
-        let thread = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .thread(root: try EventId("$root")))
-        await frames.run { thread.statistics.applications >= 1 }
-        let reserved = thread.rows.filter { $0.placement.statusLine == .reserved }.map(\.id)
+        let reply = await thread.readers(of: try EventId("$own"))
+        let root = await thread.readers(of: try EventId("$root"))
+        let missing = await thread.readers(of: try EventId("$nowhere"))
+
+        // Assert
+        #expect(Self.users(reply) == [PresentationStore.alice])
+        #expect(Self.users(root) == [PresentationStore.bob])
+        #expect(missing == .unknown)
+        await store.release()
+    }
+
+    /// A thread's view, always the thread's newest replies, shows the account's reply on its way after them, as the
+    /// conversation shows a message on its way at its live end; the conversation leaves the thread's reply out.
+    @Test func threadViewShowsItsReplyOnItsWay() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "shall we meet?", at: Self.mine),
+            Self.reply("$theirs", to: "$root", from: PresentationStore.alice, at: Self.mine + 1_000),
+        ])
+        try await ServerNoticeThreadTests.append(["$theirs"], toThreadOf: "$root", in: Self.room, store: store)
+        let echoes = ThreadReplyEcho(room: Self.room, root: try EventId("$root"))
+        let frames = TestFrames()
+        let thread = TimelineModel(
+            context: store.timelineContext(frames: frames, echoes: echoes), room: Self.room, thread: .thread(root: try EventId("$root")))
+        let main = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes), room: Self.room, thread: .main)
+
+        // Act
+        await frames.run { thread.statistics.applications >= 1 && main.statistics.applications >= 1 && !thread.echoes.isEmpty }
+        let reply = TimelineRowID.item(.outgoing(echoes.transaction))
 
         // Assert
         #expect(!thread.reachesLiveEnd)
-        #expect(reserved == [.item(.event(try EventId("$own")))])
+        #expect(thread.rows.last?.id == reply)
+        #expect(!main.rows.contains { $0.id == reply })
         await store.release()
     }
 
@@ -146,6 +179,14 @@ struct TranscriptEchoTimeTests {
         #expect(threadEchoes == ["going", "failed"])
         #expect(mainEchoes.isEmpty)
         await store.release()
+    }
+
+    /// The users of `seen`, in order; nil when it cannot say.
+    static func users(_ seen: SeenBy) -> [UserId]? {
+        guard case .readers(let readers) = seen else {
+            return nil
+        }
+        return readers.map(\.reader.user)
     }
 
     /// The echo of transaction `id` among `rows`.
@@ -298,5 +339,26 @@ final class SteppedEchoes: EchoSource {
             return []
         }
         return items.withLock { $0 }
+    }
+}
+
+/// One reply of the account on its way in a thread of one room.
+struct ThreadReplyEcho: EchoSource {
+    /// The room.
+    let room: RoomId
+    /// The thread's root.
+    let root: EventId
+    /// The reply's transaction.
+    let transaction = try! TransactionId("thread-echo")
+
+    /// The reply, in its room only.
+    func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
+        guard room == self.room else {
+            return []
+        }
+        let send = SendRoomEventCommand(
+            room: room, transaction: transaction, eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "in thread"],
+            thread: .thread(root: root))
+        return [OutgoingItem(submitted: send, source: .submitted)]
     }
 }

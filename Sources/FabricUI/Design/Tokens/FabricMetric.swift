@@ -14,7 +14,7 @@ nonisolated package enum MetricScaling: Sendable, Hashable, CaseIterable {
 /// spec's table and the code have one source.
 ///
 /// ```swift
-/// let gutter = FabricMetric.cardGutter(windowWidth: 1440, floatingAllowed: ShellLayout.floatingAllowed)   // 8
+/// let gutter = FabricMetric.cardGutter(windowWidth: 1440, floatingAllowed: ShellLayout.floatingAllowed)   // 4
 /// let radius = FabricMetric.avatarRadius(side: 36)                                                      // 8
 /// ```
 nonisolated package enum FabricMetric {
@@ -54,13 +54,6 @@ nonisolated package enum FabricMetric {
     /// Whether the shell floats its cards at `windowWidth` (2.9.12's table).
     package static func isFloating(windowWidth: CGFloat, floatingAllowed: Bool) -> Bool {
         floatingAllowed && windowWidth >= self[.narrowWidth]
-    }
-
-    /// `searchFieldWidth` (2.5): the system's width of the toolbar's centred search field, the same at every window
-    /// width. R4 (DESIGN.md 4.2) measured 325 pt at 760, 1100, 1440 and 1680 pt on macOS 27's compact toolbar, which
-    /// ignores `preferredWidthForSearchField`, so the shell sets no width and geometry checks compare against this one.
-    package static var searchFieldWidth: CGFloat {
-        self[.searchFieldWidth]
     }
 
     /// The avatar radius for a side (C28's table, 2.4 `avatarRadius`): the table's value at a listed size, else the

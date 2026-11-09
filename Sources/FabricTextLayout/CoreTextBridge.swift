@@ -9,14 +9,6 @@ internal import Foundation
 /// Each function here wraps one pointer-based call, returns Swift values, and keeps every pointer inside its own
 /// scope, so no caller ever holds one.
 enum CoreTextBridge {
-    /// Registers the font file at `url` for this process: `CTFontManagerRegisterFontsForURL` reports its error through
-    /// an out-pointer. Whether it registered, and the error when it did not.
-    static func registerFont(at url: URL) -> (registered: Bool, error: CFError?) {
-        var error: Unmanaged<CFError>?
-        let registered = unsafe CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
-        return (registered, unsafe error?.takeRetainedValue())
-    }
-
     /// The typographic metrics of a line: `CTLineGetTypographicBounds` reports ascent, descent and leading
     /// through out-pointers.
     static func metrics(of line: CTLine) -> LineMetrics {
@@ -47,6 +39,17 @@ enum CoreTextBridge {
         return zip(indices, zip(positions, advances)).map { index, geometry in
             GlyphExtent(stringIndex: index, x: Double(geometry.0.x), advance: Double(geometry.1.width))
         }
+    }
+
+    /// The colour a run names in `kCTForegroundColorAttributeName`, nil when it names none (it draws in the context's
+    /// fill). The attribute holds a `CGColor`, which Swift reads out of the dictionary only by an unchecked downcast after
+    /// its type is checked.
+    static func namedColor(of run: CTRun) -> CGColor? {
+        let attributes = CTRunGetAttributes(run) as NSDictionary
+        guard let value = attributes[kCTForegroundColorAttributeName] as CFTypeRef?, CFGetTypeID(value) == CGColor.typeID else {
+            return nil
+        }
+        return unsafe unsafeDowncast(value, to: CGColor.self)
     }
 
     /// A paragraph style with an explicit base writing direction and, when `tabStops` is not empty, tab stops
@@ -100,6 +103,17 @@ enum CoreTextBridge {
             return nil
         }
         return delegate
+    }
+
+    /// Registers the font file at `url` for this process (`CTFontManagerRegisterFontsForURL`, which reports a failure
+    /// through an out-pointer); whether the face is registered now, by this call or an earlier one.
+    static func registerFontForProcess(at url: URL) -> Bool {
+        var error: Unmanaged<CFError>?
+        let registered = unsafe CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
+        guard !registered, let failure = unsafe error?.takeRetainedValue() else {
+            return registered
+        }
+        return CFErrorGetCode(failure) == CTFontManagerError.alreadyRegistered.rawValue
     }
 }
 

@@ -161,7 +161,7 @@ struct LaunchWork: Equatable {
     /// The spaces rail's read of the top-level spaces (`TopLevelSpacesQuery`): it reads the room list in order until it
     /// has its page of spaces, so on an account with fewer spaces than a page its steps grow with the rooms.
     static let spacesRail = """
-        SELECT r.room_id
+        SELECT r.room_id, e.room_nid
         FROM room_list_entry AS e
         JOIN room_summary AS s ON s.room_nid = e.room_nid
         JOIN room_ref AS r ON r.room_nid = e.room_nid

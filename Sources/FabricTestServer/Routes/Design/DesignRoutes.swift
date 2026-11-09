@@ -39,6 +39,8 @@ package final class DesignRoutes: Sendable {
     private let directory = Mutex<[DirectoryEntry]>([])
     /// The OpenGraph answers, by URL.
     private let previews = Mutex<[String: JSONValue]>([:])
+    /// The presence `GET /presence/{userId}/status` answers, by user ID: the scene's people's states (`setPresence`).
+    private let presence = Mutex<[String: String]>([:])
     /// The world's media: what the corpus's people uploaded, served on the authenticated media routes.
     package let media: DesignMedia
     /// Each person's push rules, which Fabric's notification settings read and write.
@@ -109,6 +111,12 @@ package final class DesignRoutes: Sendable {
     /// Answers a preview of `url` with `openGraph` (an object of `og:` members, as a server reads them from the page).
     package func preview(_ url: String, as openGraph: JSONValue) {
         previews.withLock { $0[url] = openGraph }
+    }
+
+    /// Answers `GET /presence/{user}/status` with `state` ("online", "unavailable", "offline"), as a server with presence
+    /// on answers it; a user given no state is answered as before (the request passes to the model).
+    package func setPresence(_ user: String, _ state: String) {
+        presence.withLock { $0[user] = state }
     }
 
     /// The user whose token signed `request`, if the routes issued it.
@@ -317,6 +325,13 @@ package final class DesignRoutes: Sendable {
             },
             MemoryRoute("design.presence", serving: RequestPattern(.put, pathPrefix: client + "v3/presence/")) { _, _ in
                 .answer(.response(.ok([:])))
+            },
+            MemoryRoute("design.presenceRead", serving: RequestPattern(.get, pathPrefix: client + "v3/presence/")) { [self] request, _ in
+                let segments = ModelRequest(request)?.segments ?? []
+                guard segments.count == 3, segments[2] == "status", let state = presence.withLock({ $0[segments[1]] }) else {
+                    return .pass
+                }
+                return .answer(.response(.ok(["presence": .string(state), "last_active_ago": 60_000])))
             },
             MemoryRoute("design.profile", serving: RequestPattern(.get, pathPrefix: client + "v3/profile/")) { [self] request, _ in
                 .answer(.response(profile(request)))

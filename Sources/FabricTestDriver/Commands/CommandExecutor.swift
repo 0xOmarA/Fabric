@@ -63,7 +63,7 @@ struct CommandExecutor {
             return WindowCapture.capture(windowNumber: number, path: path, deadline: deadline)
         case .findNotification, .clickNotification, .pressNotificationAction, .replyToNotification, .awaitBannerGone,
             .answerPermissionPrompt, .readLoginItem, .setLoginItem, .setNotificationSetting,
-            .removeNotificationSettings, .setFocus, .readFocus, .setDisplaySetting, .dumpTree:
+            .removeNotificationSettings, .setFocus, .readFocus, .setDisplaySetting, .dumpTree, .pointer:
             guard AccessibilityTrustCheck.current() == .granted else {
                 return .accessibilityNotGranted(instruction: instruction)
             }
@@ -114,6 +114,8 @@ struct CommandExecutor {
             DisplaySettingsUI.set(setting, deadline: deadline, journal: journal)
         case .dumpTree(let target):
             TreeDump.dump(target, deadline: deadline)
+        case .pointer(let gesture):
+            PointerEvents.post(gesture)
         case .status, .presence, .watchPresence, .openApplication, .systemDialogs, .restoreAll, .quit, .capture:
             .failed(reason: "\(command) does not need the Accessibility grant")
         }
@@ -209,7 +211,7 @@ enum EntryRestoration {
         case .accessibilityNotGranted, .timedOut, .failed, .screenRecordingNotGranted, .screenLocked:
             self = .unrestored(String(describing: result))
         case .status, .notification, .acted, .bannerGone, .promptAnswered, .loginItem, .changed, .removal, .presence,
-            .presenceSummary, .opened, .dialogs, .tree, .focus, .restored, .quitting, .captured:
+            .presenceSummary, .opened, .dialogs, .tree, .focus, .restored, .quitting, .captured, .pointed:
             self = .restored
         }
     }

@@ -39,18 +39,18 @@ struct SearchSurfaceTests {
         controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: controller.field))
     }
 
-    /// The search item is the toolbar's centred item, and the window's search controller drives that item's field.
+    /// The search field is the toolbar band's field, and the window's search controller drives that field.
     @Test func searchFieldIsTheToolbarsCentredItem() {
         // Arrange
         let toolbar = MainToolbar()
 
         // Act
-        let controller = SearchFieldController(field: toolbar.search.searchField)
+        let controller = SearchFieldController(field: toolbar.searchField)
 
         // Assert
-        #expect(toolbar.toolbar.centeredItemIdentifiers == [MainToolbar.search])
-        #expect(controller.field === toolbar.search.searchField)
-        #expect(toolbar.search.searchField.delegate === controller)
+        #expect(toolbar.searchField === toolbar.band.searchField)
+        #expect(controller.field === toolbar.searchField)
+        #expect(toolbar.searchField.delegate === controller)
     }
 
     /// The placeholder names the account's server, or its full user ID when another signed-in account shares the

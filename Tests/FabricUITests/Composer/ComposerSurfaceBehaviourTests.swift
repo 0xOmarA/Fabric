@@ -115,7 +115,7 @@ struct ComposerSurfaceBehaviourTests {
     @Test func replyInThreadFromTheConversationNamesTheThread() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let surface = ComposerSurfaceTests.surface(fixture)
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
         let root = try EventId("$root")
         let ava = UserText("Ava Chen")
         surface.replyPreview = { event in event == root ? ComposerReplyPreview(sender: ava, quote: "Can we settle the rail order?") : .waiting }
@@ -198,7 +198,7 @@ struct ComposerSurfaceBehaviourTests {
     @Test func noticeRowGoesWhenTheTextIsEdited() async {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let surface = ComposerSurfaceTests.surface(fixture)
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
         fixture.type("/invite nobody")
         fixture.pressReturn()
         await fixture.controller.sendsSettled()
@@ -247,8 +247,8 @@ struct ComposerSurfaceBehaviourTests {
         }
     }
 
-    /// The formatting row's symbols dim while the text field lacks the focus; with it, a pressed cell's symbol is in
-    /// the label colour and the others in the secondary colour.
+    /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar; with it, a pressed
+    /// cell's symbol is in the text colour and the others in the bar's glyph colour.
     @Test func formattingRowDimsWithoutTheFocus() {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -269,8 +269,8 @@ struct ComposerSurfaceBehaviourTests {
         window.close()
 
         // Assert
-        #expect(focused == [.glassLabel] + Array(repeating: ColourRole.glassSecondary, count: ComposerFormattingRow.items.count - 1))
-        #expect(unfocused == Array(repeating: ColourRole.disabledGlyph, count: ComposerFormattingRow.items.count))
+        #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
+        #expect(unfocused == Array(repeating: ColourRole.composerGlyphIdle, count: ComposerFormattingRow.items.count))
         #expect(surface.formattingRow.cells[0].isOn)
     }
 
@@ -327,8 +327,8 @@ struct ComposerSurfaceBehaviourTests {
         #expect(surface.chips.map(\.content.name) == ["a.pdf", "c.pdf"])
     }
 
-    /// Mention types "@" at the caret, with a space before it after a word; Commands puts "/" at the message's start
-    /// once.
+    /// Mention types "@" at the caret, with a space before it after a word; Commands types "/" in an empty box once, and
+    /// as Slack's it is greyed and does nothing while the box holds text.
     @Test func mentionAndCommandsTypeTheirTriggers() {
         // Arrange
         let empty = ComposerControllerFixture()
@@ -341,7 +341,11 @@ struct ComposerSurfaceBehaviourTests {
         spaced.type("hi ")
         let command = ComposerControllerFixture()
         let commandSurface = ComposerSurfaceTests.surface(command)
-        command.type("hello")
+        let texted = ComposerControllerFixture()
+        let textedSurface = ComposerSurfaceTests.surface(texted)
+        let emptyCommands = (enabled: commandSurface.commandsButton.isEnabled, tint: commandSurface.commandsButton.tint)
+        texted.type("hello")
+        let textCommands = (enabled: textedSurface.commandsButton.isEnabled, tint: textedSurface.commandsButton.tint)
 
         // Act
         emptySurface.mentionButton.performClick(nil)
@@ -349,12 +353,16 @@ struct ComposerSurfaceBehaviourTests {
         spacedSurface.mentionButton.performClick(nil)
         commandSurface.commandsButton.performClick(nil)
         commandSurface.commandsButton.performClick(nil)
+        textedSurface.commandsButton.performClick(nil)
 
         // Assert
         #expect(empty.controller.textView.string == "@")
         #expect(word.controller.textView.string == "hi @")
         #expect(spaced.controller.textView.string == "hi @")
-        #expect(command.controller.textView.string == "/hello")
+        #expect(command.controller.textView.string == "/")
+        #expect(emptyCommands.enabled && emptyCommands.tint == .composerGlyph)
+        #expect(!textCommands.enabled && textCommands.tint == .composerGlyphIdle)
+        #expect(texted.controller.textView.string == "hello")
     }
 
     /// Send loses its tint and the Return hint goes while the window is not key, and both come back when it is key

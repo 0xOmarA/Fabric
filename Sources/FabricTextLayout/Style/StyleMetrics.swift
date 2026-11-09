@@ -48,6 +48,20 @@ struct StyleMetrics {
     /// How far subscript text drops below the baseline.
     var subscriptOffset: Double { -base * 0.2 }
 
+    /// A code block's text size: Slack's 12 pt beside its 15 pt body, in proportion at every text size.
+    var codeSize: Double { base * 12 / 15 }
+
+    /// A code block's line: Slack's 1.5 times its 12 pt code (`rich-content/008`), 18 pt beside a 15 pt body.
+    var codeLineHeight: Double { (codeSize * 1.5 * 2).rounded() / 2 }
+
+    /// How far a code block's text sits inside its box's edge on the leading and the trailing side: Slack's 8 pt padding
+    /// (`rich-content/002`, `008`).
+    var codeInset: Double { (base * 8 / 15).rounded() }
+
+    /// The space inside a code block's box above its first line and below its last: Slack's 8 pt padding, which the
+    /// block's paragraph takes as its own height, so the box never reaches into the text around it.
+    var codePadding: Double { (base * 8 / 15).rounded() }
+
     /// The indent each quote level adds.
     var quoteStep: Double { base * 1.2 }
 
@@ -78,11 +92,12 @@ struct StyleMetrics {
     /// The thickness of a strikethrough line.
     var strikethroughThickness: Double { max(1, base / 13) }
 
-    /// The colour baked into link text: the system link colour of the appearance.
+    /// The colour baked into link and mention text: Slack's link blue, #1264A3 on the light card and #1D9BD1 on the
+    /// dark one (`messages/004`, `rich-content/018`), the `link` role's.
     var linkColor: CGColor {
         switch sheet.appearance {
-        case .light: CGColor(srgbRed: 0, green: 0x68 / 255, blue: 0xDA / 255, alpha: 1)
-        case .dark: CGColor(srgbRed: 0x41 / 255, green: 0x9C / 255, blue: 1, alpha: 1)
+        case .light: CGColor(srgbRed: 0x12 / 255, green: 0x64 / 255, blue: 0xA3 / 255, alpha: 1)
+        case .dark: CGColor(srgbRed: 0x1D / 255, green: 0x9B / 255, blue: 0xD1 / 255, alpha: 1)
         }
     }
 

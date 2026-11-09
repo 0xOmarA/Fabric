@@ -142,6 +142,12 @@
       "lightIC": "#FFFFFF",
       "darkIC": "#FFFFFF"
     },
+    "bandSearchFill": {
+      "light": "#6A416B",
+      "dark": "#704F74",
+      "lightIC": "#7A527B",
+      "darkIC": "#7D5C82"
+    },
     "railTileHover": {
       "light": "#FFFFFF 14%",
       "dark": "#FFFFFF 12%",
@@ -149,10 +155,10 @@
       "darkIC": "#FFFFFF 18%"
     },
     "railCreateFill": {
-      "light": "#FFFFFF 16%",
-      "dark": "#FFFFFF 14%",
-      "lightIC": "#FFFFFF 22%",
-      "darkIC": "#FFFFFF 20%"
+      "light": "#FFFFFF 22%",
+      "dark": "#FFFFFF 20%",
+      "lightIC": "#FFFFFF 28%",
+      "darkIC": "#FFFFFF 26%"
     },
     "railHairline": {
       "light": "#FFFFFF 26%",
@@ -185,16 +191,16 @@
       "darkIC": "#EDE3F0"
     },
     "accountTile": {
-      "light": "#FFFFFF 95%",
-      "dark": "#CFC9D1",
-      "lightIC": "#FFFFFF",
-      "darkIC": "#CFC9D1"
+      "light": "#ABACAE",
+      "dark": "#ABACAE",
+      "lightIC": "#D1D2D3",
+      "darkIC": "#D1D2D3"
     },
     "accountTileText": {
-      "light": "#4A154B",
-      "dark": "#241027",
-      "lightIC": "#4A154B",
-      "darkIC": "#241027"
+      "light": "#1D1C1D",
+      "dark": "#1D1C1D",
+      "lightIC": "#000000",
+      "darkIC": "#000000"
     },
     "railSkeleton": {
       "light": "#FFFFFF 16%",
@@ -353,10 +359,10 @@
       "darkIC": "#FFFFFF"
     },
     "tabUnderline": {
-      "light": "#611F69",
-      "dark": "#DCD3E3",
-      "lightIC": "#4A154B",
-      "darkIC": "#F1ECF4"
+      "light": "#83388B",
+      "dark": "#EDBBF7",
+      "lightIC": "#611F69",
+      "darkIC": "#F7DDFB"
     },
     "jumpFlashTint": {
       "light": "#F6ECF9",

@@ -29,7 +29,7 @@ extension DesignCorpus {
     static let heldText = "Draft notes for the launch are in the doc."
     /// How long the world holds Noor's send.
     static let sendHold = Duration.seconds(2)
-    /// How long a send stays as it is before it shows the pending look and "Sending…" (DESIGN 3.12.2).
+    /// How long a send stays as it is before it shows the pending look, its text greyed (DESIGN 3.12.2).
     static let pendingLook = Duration.seconds(2)
     /// How many messages Release Bot posts while Fabric's transport fails: more than a sync's timeline carries.
     static let missedCount = 60
@@ -79,15 +79,15 @@ extension DesignCorpus {
                 return summary.sendQueue == .pending
             }.value) ?? false
         }
-        // A send turns grey and says "Sending…" once it has been on its way for 2 s on the composition's clock (DESIGN
-        // 3.12.2); before that its row stays as it is.
+        // A send turns grey, Slack's quiet sending look, once it has been on its way for 2 s on the composition's clock
+        // (DESIGN 3.12.2); before that its row stays as it is. Nothing is written under it either way.
         await scene.advance(by: Self.pendingLook)
         guard let window = scene.window else {
             throw CorpusFailure.fabric("no main window")
         }
         let model = world.model
         let noor = CorpusPerson.noor.userID
-        return CorpusStateEntry(window: window, selection: .pendingSend, drawn: .text([Self.heldText, L10n.timelineSending()])) {
+        return CorpusStateEntry(window: window, selection: .pendingSend, drawn: .text([Self.heldText])) {
             await self.scene.advance(by: Self.sendHold)
             for match in held {
                 _ = world.server.release(match)
@@ -142,7 +142,7 @@ extension DesignCorpus {
         }
         let model = world.model
         let noor = CorpusPerson.noor.userID
-        return CorpusStateEntry(window: window, selection: .uploadHeld, drawn: .text([Self.uploadName, L10n.timelineSending()])) {
+        return CorpusStateEntry(window: window, selection: .uploadHeld, drawn: .text([Self.uploadName])) {
             world.server.release(upload)
             try await self.scene.settle("Noor's file message on the world") {
                 model.timeline(of: room).contains { $0.sender == noor && $0.content.field("msgtype")?.textValue == "m.file" }

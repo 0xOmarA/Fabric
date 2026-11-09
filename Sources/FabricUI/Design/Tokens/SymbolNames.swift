@@ -4,24 +4,20 @@
 /// Every symbol DESIGN.md 2.8 lists: SF Symbols from the system and the four custom symbols of
 /// `Design/Symbols.xcassets`. The raw value is the symbol's name.
 nonisolated package enum SymbolName: String, CaseIterable, Sendable {
-    /// 2.8: Show Sidebar.
-    case sidebarLeft = "sidebar.left"
     /// 2.8: Back, Forward.
+    case arrowLeft = "arrow.left"
+    /// 2.8: Back, Forward.
+    case arrowRight = "arrow.right"
+    /// 2.8: Chevrons.
     case chevronLeft = "chevron.left"
-    /// 2.8: Back, Forward.
+    /// 2.8: Chevrons.
     case chevronRight = "chevron.right"
     /// 2.8: Search.
     case magnifyingglass = "magnifyingglass"
     /// 2.8: Clear search.
     case xmarkCircleFill = "xmark.circle.fill"
-    /// 2.8: Rail Home.
-    case house = "house"
-    /// 2.8: Rail Home.
-    case houseFill = "house.fill"
     /// 2.8: Rail DMs.
     case bubbleLeftAndBubbleRight = "bubble.left.and.bubble.right"
-    /// 2.8: Rail DMs.
-    case bubbleLeftAndBubbleRightFill = "bubble.left.and.bubble.right.fill"
     /// 2.8: Rail Mentions.
     case at = "at"
     /// 2.8: Create.
@@ -83,15 +79,13 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     /// 2.8: Header tabs.
     case photoOnRectangle = "photo.on.rectangle"
     /// 2.8: Header tabs.
-    case textBubbleFill = "text.bubble.fill"
-    /// 2.8: Header tabs.
     case bubbleLeftAndTextBubbleRightFill = "bubble.left.and.text.bubble.right.fill"
     /// 2.8: Header tabs.
     case pinFill = "pin.fill"
-    /// 2.8: Header tabs.
-    case photoOnRectangleFill = "photo.on.rectangle.fill"
     /// 2.8: Call.
     case video = "video"
+    /// 2.8: Header tabs.
+    case square3Layers3d = "square.3.layers.3d"
     /// 2.8: In call.
     case phoneFill = "phone.fill"
     /// 2.8: Reply context.

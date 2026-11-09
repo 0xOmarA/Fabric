@@ -26,12 +26,12 @@ struct ThreadCardCompositionTests {
     /// The selector Escape sends.
     static let cancel = #selector(NSResponder.cancelOperation(_:))
 
-    /// Launches over two rooms, the first holding Alice's root and `replies` thread replies (the first `$reply`), placed in
-    /// the thread's order as the sync engine places live thread replies.
-    static func launch(replies: Int = 1) async throws -> OpenWindow {
+    /// Launches over two rooms, the first holding Alice's root (saying `rootBody`) and `replies` thread replies (the first
+    /// `$reply`), placed in the thread's order as the sync engine places live thread replies.
+    static func launch(replies: Int = 1, rootBody: String = "where should we meet?") async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
-        let thread = [SceneMessage.text(root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)]
+        let thread = [SceneMessage.text(root.rawValue, in: room, body: rootBody, at: 1_700_000_100_000)]
             + ids.enumerated().map { index, id in
                 SceneMessage(
                     room: room, id: id.rawValue, type: "m.room.message",
@@ -110,6 +110,60 @@ struct ThreadCardCompositionTests {
         #expect(focusAfterFirstEscape)
         #expect(gone)
         #expect(focusAfterClose)
+    }
+
+    /// The card names the thread's own room: opened from the room shown, the name its header shows; opened while
+    /// another room's header is still up, never that other room's name (the card once named the previous room).
+    @Test func cardNamesTheThreadsOwnRoom() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await Self.openFromRepliesBar(open)
+        let shownName = open.window.header.content?.name
+        let named = open.window.threadCard.content?.roomName
+        open.window.closeThread()
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[1].rawValue }
+        let otherName = open.window.header.content?.name
+        let account = try #require(open.window.session?.surface.key)
+
+        // Act
+        open.window.openThread(Self.root, in: TimelineKey(account: account, room: open.rooms[0], thread: .main))
+        let whileOther = open.window.threadCard.content?.roomName
+        await open.close()
+
+        // Assert
+        #expect(named == shownName)
+        #expect(named?.isEmpty == false)
+        #expect(otherName != nil)
+        #expect(whileOther != otherName)
+    }
+
+    /// A thread opened before its room's facts are read names its room once the header reads them: the card opened
+    /// while the previous room's header is still up starts unnamed, then takes the name and kind the header shows,
+    /// and its header draws them after "Thread".
+    @Test func cardTakesTheRoomsNameOnceTheHeaderReadsIt() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let key = try #require(open.window.timeline.model?.key)
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[1].rawValue }
+
+        // Act
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.openThread(Self.root, in: key)
+        let before = open.window.threadCard.content?.roomName
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
+        let header = open.window.header.content
+        let named = open.window.threadCard.content
+        let drawn = open.window.threadCard.header.room.stringValue
+        await open.close()
+
+        // Assert
+        #expect(before == "")
+        #expect(named?.roomName == header?.name && header?.name.isEmpty == false)
+        #expect(named?.kind == (header?.kind == .publicRoom ? .channel : .privateRoom))
+        #expect(drawn.hasSuffix(header?.name ?? "-"))
     }
 
     /// Reply in Thread on the selected root opens the card; its composer sends a thread message of the root and the card

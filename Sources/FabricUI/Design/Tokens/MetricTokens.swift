@@ -25,17 +25,17 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case space24
     /// 2.3: general spacing on the 4 pt grid
     case space32
-    /// 2.3: the field between the list pane and the cards, between cards, and from the cards and the list pane to the window's trailing and bottom edges
+    /// 2.3: Slack's container inset: the field from the trailing card and the list pane to the window's trailing and bottom edges; 0 below `narrowWidth` or when floating is not allowed
     case cardGutter
-    /// 2.3: how far a card view insets its card from a split edge it shares with a neighbour, so two neighbours leave `cardGutter`; from a window edge the inset is `cardGutter`
+    /// 2.3: how far a card view insets its card from a split edge it shares with a neighbour: none, so the list pane, the conversation and the right card meet as Slack's sidebar, conversation and thread do; from a window edge the inset is `cardGutter`
     case cardSharedInset
-    /// 2.3: the band's bottom edge to the account tile (y 50)
+    /// 2.3: the band's bottom edge to the account tile (y 48)
     case railAccountTop
-    /// 2.3: the account tile's bottom to Home's tile (y 102)
+    /// 2.3: the account tile's bottom to Home's tile (y 106)
     case railTabTop
     /// 2.3: a tab's tile to its label
     case railLabelGap
-    /// 2.3: the hairline's top (y 282) to the first space tile (y 294)
+    /// 2.3: the hairline's top (y 307) to the first space tile (y 319)
     case railSpaceTop
     /// 2.3: the fade over the scrolling space region's clipped edges, and the gap between the region and the +
     case railSpaceFade
@@ -51,13 +51,13 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listTitleBaseline
     /// 2.3: above every section header but the first
     case listSectionGap
-    /// 2.3: the section chevron's centre and the section label's leading edge; a section symbol sits at 30 with the label 8 after it
+    /// 2.3: the section caret's centre and the section label's leading edge, on the rows' glyph column and name
     case listChevronCentre
-    /// 2.3: the section chevron's centre and the section label's leading edge; a section symbol sits at 30 with the label 8 after it
+    /// 2.3: the section caret's centre and the section label's leading edge, on the rows' glyph column and name
     case listSectionLabel
     /// 2.3: the hover, selection and drop pills to both sides of the pane
     case listRowInset
-    /// 2.3: the leading slot's column; the name starts at 42
+    /// 2.3: the leading slot's column; the name starts at 48
     case listGlyphColumn
     /// 2.3: the trailing slot's end, and a count pill's trailing edge, to the pane's trailing edge
     case listTrailingInset
@@ -69,7 +69,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case healthLineBottom
     /// 2.3: the card's leading edge to the avatar column, and the text column's trailing margin
     case messageMargin
-    /// 2.3: the 36 pt avatar to the text column, which starts at 68
+    /// 2.3: the 36 pt avatar to the text column, which starts at 64 (Slack's 8 pt gap)
     case avatarToText
     /// 2.3: above and below the first row of a run
     case runTop
@@ -117,21 +117,21 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case systemRowGap
     /// 2.3: the room intro at the top of history; title to body 4, body to the encryption line 6
     case introInsets
-    /// 2.3: the card header's title row (the star button at 14) and tab row; the capsules end 12 before the trailing edge
+    /// 2.3: the card header's title row (the star button at 18) and tab row; the More button ends 11 before the trailing edge
     case headerLeading
-    /// 2.3: the card header's title row (the star button at 14) and tab row; the capsules end 12 before the trailing edge
+    /// 2.3: the card header's title row (the star button at 18) and tab row; the More button ends 11 before the trailing edge
     case headerTrailing
-    /// 2.3: the star to the kind glyph or avatar; the kind to the name; the name to the chevron
+    /// 2.3: the star to the kind glyph or avatar; the kind to the name (an avatar to the name 8); the name to the chevron
     case headerKindGap
-    /// 2.3: the star to the kind glyph or avatar; the kind to the name; the name to the chevron
+    /// 2.3: the star to the kind glyph or avatar; the kind to the name (an avatar to the name 8); the name to the chevron
     case headerNameGap
-    /// 2.3: the star to the kind glyph or avatar; the kind to the name; the name to the chevron
+    /// 2.3: the star to the kind glyph or avatar; the kind to the name (an avatar to the name 8); the name to the chevron
     case headerChevronGap
     /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
     case headerBadgeGap
     /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
     case headerTopicGap
-    /// 2.3: between header capsules (the container's `spacing` is 0, C35)
+    /// 2.3: between the header's buttons (the container's `spacing` is 0, C35)
     case headerCapsuleGap
     /// 2.3: between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label
     case tabGap
@@ -143,15 +143,15 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case hoverBarInset
     /// 2.3: the header's hard edge to the jump pills and the sticky date pill; pills 8 apart
     case jumpPillTop
-    /// 2.3: the composer to both sides of its card
+    /// 2.3: the composer to both sides of its card, in line with the messages' avatars as Slack's box is (3.11.0)
     case composerSideInset
-    /// 2.3: the composer's bottom edge to the card's bottom edge
+    /// 2.3: the composer's bottom edge to the card's bottom edge, Slack's (3.11.0)
     case composerBottom
-    /// 2.3: the 18 pt typing strip's bottom edge to the card's bottom edge; the typing line 24 inside the card's leading edge, the Return hint ending 24 inside its trailing edge
+    /// 2.3: the typing strip's bottom edge on the card's bottom edge, the strip starting under the composer; the typing line from the composer's leading edge, the new-line hint ending at its trailing edge (3.11.0)
     case typingStripBottom
-    /// 2.3: the composer's edge to the + and to Send in the one-row layout
+    /// 2.3: the composer's edge to the + circle; Send ends 6 inside the trailing edge (3.11.0)
     case composerInset
-    /// 2.3: fill rows to the composer's top and sides, and between fill rows
+    /// 2.3: the bands at the composer's top run edge to edge, stacked with no gap, as Slack's toolbar band does (3.11.0)
     case composerFillInset
     /// 2.3: the newest message's bottom to the composer's top at the newest position
     case historyEndGap
@@ -165,14 +165,16 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case formWidth
     /// 2.4: the window with a compact toolbar (square in full screen); the system draws it, Fabric reads it through the container and uses the number only in offscreen renders, which have no window
     case windowCorner
-    /// 2.4: the floating cards and the list pane: top corners fixed, bottom corners concentric with the window (20 − 8 = 12, minimum 12)
+    /// 2.4: Slack's container: the list pane's leading corners and the trailing card's top trailing corner; the trailing card's bottom trailing corner concentric with the window (20 − 4 = 16, minimum 6)
     case cardRadius
-    /// 2.4: while `cardGutter` is 0, every card and list pane corner except the leading pane's top leading corner and the trailing card's top trailing corner (which keep 12) and the trailing card's bottom trailing corner (which takes the window's 20)
+    /// 2.4: while `cardGutter` is 0, every card and list pane corner except the leading pane's top leading corner and the trailing card's top trailing corner (which keep `cardRadius`) and the trailing card's bottom trailing corner (which takes the window's 20); in Slack's container every corner two panes share
     case cardRadiusEdge
     /// 2.4: every avatar, monogram and skeleton block
     case avatarRadius
-    /// 2.4: the account tile, rail tab tiles, space tiles, the own avatar in the rail, and their fills; the + is a circle
+    /// 2.4: the account tile, rail tab tiles, the own avatar in the rail, and their fills; the + is a circle
     case railTileRadius
+    /// 2.4: space tiles, Slack's workspace switcher tiles: the photo or monogram and its clip
+    case railSpaceTileRadius
     /// 2.4: the chosen space's 2 pt ring, its inner edge 2 pt outside the tile, concentric with it
     case railRingRadius
     /// 2.4: hover, selection and drop pills of list rows; section header hover; list header buttons and the scope button
@@ -185,7 +187,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case tabUnderlineRadius
     /// 2.4: the composer, the inline editor and the join and replacement bars, at every height
     case composerRadius
-    /// 2.4: fill rows inside the composer (14 − 6)
+    /// 2.4: the bands inside the composer, square, clipped by the box's corners
     case composerFillRadius
     /// 2.4: hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5)
     case hoverCellRadius
@@ -223,24 +225,25 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listCollapseWidth
     /// 2.5: the window's `.unifiedCompact` toolbar; the field shows under its transparent band
     case toolbarBand
-    /// 2.5: every glass item in the band: Show Sidebar, the Back and Forward capsule, the search field, the in-call item
+    /// 2.5: every control in the band: Show Sidebar, Back, Forward, the search field, the in-call item
     case toolbarItem
-    /// 2.5: the Show Sidebar circle's leading edge from the window's leading edge
+    /// 2.5: the plain Show Sidebar button's leading edge from the window's leading edge
     case showSidebarLeading
-    /// 2.5: one capsule ending 8 before the search field
+    /// 2.5: plain 28 pt arrows, their centres 32 apart, Forward's 25 before the search field
     case backForward
-    /// 2.5: the system's width, 325 at window widths of 760, 1100, 1440 and 1680; the compact toolbar's centred
-    /// `NSSearchToolbarItem` keeps it whatever `preferredWidthForSearchField` asks (R4, 2.12 SM4)
+    /// 2.5: the band's search field from the conversation's leading edge: three fifths of the room to the window's trailing edge, within these bounds; 28 high with 6 corners
     case searchFieldWidth
     /// 2.5: on the field, outside the sidebar split item; every tile centred on x 36
     case railWidth
-    /// 2.5: the account tile, tab tiles, space tiles, the + circle and the own avatar
+    /// 2.5: the account tile, tab tiles, the + circle and the own avatar
     case railTile
-    /// 2.5: tab tiles at y 102, 162 and 222; tile 36, gap 3, an 11 pt label line, then the next tile
+    /// 2.5: a space tile, as Slack's workspace switcher draws a workspace
+    case railSpaceTile
+    /// 2.5: tab tiles at y 106, 174 and 242; tile 36, gap 3, an 11 pt label line, then the next tile
     case railTabPitch
     /// 2.5: absent when the account has no spaces
     case railHairline
-    /// 2.5: space tiles from y 294, in a region from y 288 to 12 above the +, scrolling with no scroller
+    /// 2.5: space tiles centred half a pitch into a region of whole pitches from y 309 (the first at y 319), so no tile is cut at rest; scrolling with no scroller
     case railSpacePitch
     /// 2.5: its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out
     case railBadge
@@ -256,7 +259,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listHeaderButton
     /// 2.5: compact rows, section headers, the "N more" row
     case listRowPitch
-    /// 2.5: the hover, selection and drop pill, 1 pt clear above and below
+    /// 2.5: the hover, selection and drop pill, the row's full height, as Slack's adjacent selected and hovered rows
     case listPill
     /// 2.5: DMs and people rows, the count tile
     case listRowAvatar
@@ -290,11 +293,11 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case rightCardWidth
     /// 2.5: the results card beside the chosen conversation
     case searchResultsWidth
-    /// 2.5: every card header (conversation, thread, profile, search results, search preview); the hard scroll edge sits at 78
+    /// 2.5: the conversation header and every card header with tabs (search results, search preview): Slack's title row and tab row; the hard scroll edge sits at 87; the right card's header is the title row and the hairline
     case headerHeight
-    /// 2.5: the plain favourite button at x 14
+    /// 2.5: the plain favourite button at x 18
     case headerStar
-    /// 2.5: the facepile, call split and actions capsules; the right card's ⋯ and close capsule
+    /// 2.5: the facepile and call split buttons, and the bell and Find buttons, each its own glass shape 28 high with 8 corners; More is a plain button
     case headerCapsule
     /// 2.5: three at most, each overlapping the previous by 5
     case facepileAvatar
@@ -342,19 +345,19 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case hoverBar
     /// 2.5: 12 pt symbol, 13 pt label, 12 pt padding
     case jumpPill
-    /// 2.5:
+    /// 2.5: the composer with one line of text and the formatting bar hidden (Slack's `composer/039`)
     case composerOneRow
-    /// 2.5: when the text wraps, a fill row is present or Aa is on; always in a card narrower than `composerNarrow`
+    /// 2.5: Slack's `composer/018`; the text always sits over the tool row (3.11.0)
     case composerTwoRow
     /// 2.5:
     case composerNarrow
-    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    /// 2.5: the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half
     case composerPlus
-    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    /// 2.5: the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half
     case composerToolCell
-    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    /// 2.5: the + in a fill circle; tool and formatting cells, 4 apart; Send, Slack's send half
     case composerSend
-    /// 2.5: inside the glass
+    /// 2.5: Slack's attached bands and toolbar band, inside the glass
     case composerFillRows
     /// 2.5:
     case typingStrip
@@ -421,33 +424,33 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .space20: [20]
         case .space24: [24]
         case .space32: [32]
-        case .cardGutter: [8, 0]
-        case .cardSharedInset: [4]
-        case .railAccountTop: [10]
-        case .railTabTop: [16]
+        case .cardGutter: [4, 0]
+        case .cardSharedInset: [0]
+        case .railAccountTop: [8]
+        case .railTabTop: [22]
         case .railLabelGap: [3]
         case .railSpaceTop: [12]
         case .railSpaceFade: [12]
         case .railCreateFromBottom: [108]
         case .railAvatarFromBottom: [60]
-        case .listHeaderLeading: [16]
+        case .listHeaderLeading: [20]
         case .listHeaderTrailing: [12]
-        case .listTitleBaseline: [29]
-        case .listSectionGap: [6]
-        case .listChevronCentre: [20]
-        case .listSectionLabel: [30]
+        case .listTitleBaseline: [31]
+        case .listSectionGap: [10]
+        case .listChevronCentre: [30]
+        case .listSectionLabel: [48]
         case .listRowInset: [8]
-        case .listGlyphColumn: [16, 34]
+        case .listGlyphColumn: [20, 40]
         case .listTrailingInset: [16]
         case .listTrailingGap: [4]
         case .listSuffixGap: [6]
         case .healthLineBottom: [8]
         case .messageMargin: [20]
-        case .avatarToText: [12]
-        case .runTop: [6]
-        case .runBottom: [5]
-        case .continuationTop: [1]
-        case .continuationBottom: [2]
+        case .avatarToText: [8]
+        case .runTop: [4]
+        case .runBottom: [4]
+        case .continuationTop: [4]
+        case .continuationBottom: [4]
         case .nameToTime: [6]
         case .timeToContext: [8]
         case .contextToBadge: [6]
@@ -455,7 +458,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .fileNameAbove: [2]
         case .mediaAbove: [4]
         case .blockAbove: [6]
-        case .repliesAbove: [4]
+        case .repliesAbove: [6]
         case .reactionsAbove: [5]
         case .statusAbove: [4]
         case .reactionGap: [4]
@@ -467,41 +470,42 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .cardPadding: [12]
         case .systemRowGap: [4, 4, 24]
         case .introInsets: [20, 12]
-        case .headerLeading: [14]
-        case .headerTrailing: [12]
-        case .headerKindGap: [6]
-        case .headerNameGap: [5]
-        case .headerChevronGap: [2]
+        case .headerLeading: [18]
+        case .headerTrailing: [11]
+        case .headerKindGap: [10]
+        case .headerNameGap: [6, 8]
+        case .headerChevronGap: [4]
         case .headerBadgeGap: [6]
         case .headerTopicGap: [12]
-        case .headerCapsuleGap: [8]
+        case .headerCapsuleGap: [9]
         case .tabGap: [20]
-        case .tabSymbolGap: [5]
+        case .tabSymbolGap: [6]
         case .hoverBarRise: [18]
         case .hoverBarInset: [18]
         case .jumpPillTop: [8]
-        case .composerSideInset: [16]
-        case .composerBottom: [28]
-        case .typingStripBottom: [6]
-        case .composerInset: [8]
-        case .composerFillInset: [6]
+        case .composerSideInset: [20]
+        case .composerBottom: [20]
+        case .typingStripBottom: [0]
+        case .composerInset: [9]
+        case .composerFillInset: [0]
         case .historyEndGap: [10]
         case .bannerInset: [8]
         case .searchContentInset: [18]
         case .sheetPadding: [24]
         case .formWidth: [600]
         case .windowCorner: [20]
-        case .cardRadius: [12]
+        case .cardRadius: [6]
         case .cardRadiusEdge: [0]
         case .avatarRadius: [3.5, 14, 4, 16, 4.5, 18, 5, 20, 6, 24, 7, 28, 7.5, 32, 8, 36, 9, 40, 12, 72, 14, 96, 0.5]
-        case .railTileRadius: [10]
-        case .railRingRadius: [14]
+        case .railTileRadius: [9]
+        case .railSpaceTileRadius: [8]
+        case .railRingRadius: [12]
         case .listPillRadius: [6, 8]
         case .dropTargetRadius: [8]
         case .headerButtonRadius: [6]
         case .tabUnderlineRadius: [1]
-        case .composerRadius: [14]
-        case .composerFillRadius: [8]
+        case .composerRadius: [8]
+        case .composerFillRadius: [0]
         case .hoverCellRadius: [15.5]
         case .mediaRadius: [8]
         case .codeRadius: [6]
@@ -522,25 +526,26 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .toolbarBand: [40]
         case .toolbarItem: [28]
         case .showSidebarLeading: [84]
-        case .backForward: [66, 28]
-        case .searchFieldWidth: [325]
+        case .backForward: [28, 32, 25]
+        case .searchFieldWidth: [200, 680]
         case .railWidth: [72]
         case .railTile: [36]
-        case .railTabPitch: [60]
-        case .railHairline: [24, 1, 282]
-        case .railSpacePitch: [48]
+        case .railSpaceTile: [32]
+        case .railTabPitch: [68]
+        case .railHairline: [24, 1, 307]
+        case .railSpacePitch: [52]
         case .railBadge: [17, 17, 5]
         case .railDot: [10]
         case .railRing: [2]
         case .listWidth: [260, 200, 420, 56]
-        case .listHeader: [62, 46]
+        case .listHeader: [66, 50]
         case .listHeaderButton: [26, 24]
         case .listRowPitch: [28, 24, 32]
-        case .listPill: [2, 26, 28, 16]
+        case .listPill: [28, 28, 16]
         case .listRowAvatar: [20, 18, 24]
         case .listRoomGlyph: [14.5, 13, 16.5]
         case .listTrailingGlyph: [14, 12, 16]
-        case .listCountPill: [18, 18, 5.5, 16, 20]
+        case .listCountPill: [18, 18, 7, 16, 20]
         case .unreadDot: [6]
         case .invitationDot: [8]
         case .standardRow: [64, 36, 56, 32, 72, 40]
@@ -553,9 +558,9 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .contentMinimum: [400]
         case .rightCardWidth: [400, 320, 520]
         case .searchResultsWidth: [2, 400, 600]
-        case .headerHeight: [78, 44, 34, 1]
+        case .headerHeight: [87, 50, 36, 1]
         case .headerStar: [28, 28]
-        case .headerCapsule: [28, 30, 28]
+        case .headerCapsule: [28, 28, 8]
         case .facepileAvatar: [20]
         case .headerKindAvatar: [24]
         case .notEncryptedBadge: [20]
@@ -571,22 +576,22 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .quoteThumbnail: [40]
         case .rowTintBar: [3]
         case .codeCopyButton: [24]
-        case .reactionPill: [24, 24, 32]
-        case .repliesBar: [26, 20]
+        case .reactionPill: [24, 24, 34]
+        case .repliesBar: [24, 24]
         case .readerAvatar: [16]
         case .failureGlyph: [16]
-        case .dateDivider: [30, 24, 26]
-        case .newLine: [16]
+        case .dateDivider: [41, 30, 30]
+        case .newLine: [1]
         case .hoverBar: [36, 31, 1, 16]
         case .jumpPill: [28]
-        case .composerOneRow: [44]
-        case .composerTwoRow: [84, 21, 40]
+        case .composerOneRow: [80]
+        case .composerTwoRow: [118, 22, 40]
         case .composerNarrow: [480]
         case .composerPlus: [28]
-        case .composerToolCell: [30, 30]
-        case .composerSend: [40, 28]
-        case .composerFillRows: [44, 28, 28, 32]
-        case .typingStrip: [18]
+        case .composerToolCell: [28, 28]
+        case .composerSend: [32, 28]
+        case .composerFillRows: [48, 36, 36, 39]
+        case .typingStrip: [16]
         case .localNoticeTile: [36]
         case .banner: [16, 20]
         case .inCallItem: [28]

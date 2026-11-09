@@ -4,7 +4,7 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
-internal import FabricProtocol
+package import FabricProtocol
 internal import FabricRuntime
 package import FabricStore
 internal import FabricStrings
@@ -246,6 +246,7 @@ extension MainWindowController: MenuBarFacts {
         header.show(content)
         retitleThreadCard(from: content, of: room)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
+        threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
         conversationCard.showsHeader = true
         refreshProfileCall()
     }
@@ -728,6 +729,40 @@ extension MainWindowController: MenuBarFacts {
         showProfile(session.surface.account.userId, of: session.surface.key)
     }
 
+    /// Shows the account's presence on the rail's own avatar and follows the Show When I'm Online choice (3.3.4), which
+    /// the session reads once the first frame is drawn. A guest receives no presence and shows none.
+    private func followOwnPresence(of session: AccountSession) {
+        guard session.capabilities.current.tokenAccess != .guest else {
+            shell.rail.showOwnPresence(nil)
+            return
+        }
+        session.ownPresenceChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.shell.rail.showOwnPresence(Self.ownPresence(of: session))
+        }
+        shell.rail.showOwnPresence(Self.ownPresence(of: session))
+    }
+
+    /// The own avatar's presence mark for `session`.
+    static func ownPresence(of session: AccountSession) -> PresenceMark? {
+        let me = session.surface.account.userId
+        let said = session.surface.ephemeral.snapshot().presence[me]?.state.map(PresenceState.init(wireValue:))
+        return ownPresence(showOnline: session.showOnline, said: said)
+    }
+
+    /// The own avatar's presence mark: what the server last `said` of the account, or online while it said nothing (the
+    /// app runs), shown only while the account shows its presence; a choice not read yet or unreadable shows none.
+    package static func ownPresence(showOnline: OnlineVisibility, said: PresenceState?) -> PresenceMark? {
+        let sharing: PresenceSharing
+        switch showOnline {
+        case .shown: sharing = .shown
+        case .hidden, .notRead, .unreadable: sharing = .hidden
+        }
+        return PresenceMark(.ownAccount(said ?? .online, sharing))
+    }
+
     /// Shows `session`'s account on the rail, its spaces in the rail's space region, and the tabs and the locked state
     /// the session reads.
     func showRail(of session: AccountSession) {
@@ -742,6 +777,7 @@ extension MainWindowController: MenuBarFacts {
                 account: RailAccount(
                     user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: self.parts.locale))
         }
+        followOwnPresence(of: session)
         let spaces = session.rail
         shell.rail.showSpaces(spaces.view)
         shell.rail.hasSpaces = !spaces.displayed.isEmpty

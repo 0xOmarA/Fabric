@@ -16,14 +16,21 @@ extension GeometryAudit {
         return checks
     }
 
-    /// The rail's 36 pt tiles at radius 10 and the pitches of its tab and space tiles.
+    /// The rail's 36 pt tiles at radius 10, its 32 pt space tiles at radius 8, and the pitches of its tab and space
+    /// tiles.
     private static func railChecks(_ shown: [SidecarView], parts: GeometryPartSpec) -> [GeometryCheck] {
         var checks: [GeometryCheck] = []
-        let tiles = shown.filter { [.railTile, .railTab, .railSpace].contains($0.part) }
+        let tiles = shown.filter { [.railTile, .railTab].contains($0.part) }
         for tile in tiles {
             checks.append(GeometryCheck(element: "rail tile side", measured: tile.frame.width, expected: parts.railTile))
             if let radius = tile.layer.cornerRadius {
                 checks.append(GeometryCheck(element: "rail tile radius", measured: radius, expected: parts.railTileRadius))
+            }
+        }
+        for tile in shown where tile.part == .railSpace {
+            checks.append(GeometryCheck(element: "rail space tile side", measured: tile.frame.width, expected: parts.railSpaceTile))
+            if let radius = tile.layer.cornerRadius {
+                checks.append(GeometryCheck(element: "rail space tile radius", measured: radius, expected: parts.railSpaceTileRadius))
             }
         }
         checks += pitchChecks(shown.filter { $0.part == .railTab }, element: "rail tab pitch", expected: parts.railTabPitch)
@@ -63,9 +70,9 @@ extension GeometryAudit {
         return checks
     }
 
-    /// The cards' corners in the render's layout (12 pt floating; 2.9.12's edge corners below the narrow width), the
-    /// header hairlines at their header's bottom and at one y across side-by-side cards, and the right and results
-    /// cards' widths within their ranges.
+    /// The cards' corners in the render's layout (`cardRadius` above the narrow width; 2.9.12's edge corners below it),
+    /// the header hairlines at their header's bottom and at one y across side-by-side headers of one height, and the
+    /// right and results cards' widths within their ranges.
     private static func cardChecks(_ shown: [SidecarView], byID: [Int: SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
         let parts = spec.parts
         let floating = Double(sidecar.render.size.width) >= spec.narrowWidth
@@ -81,8 +88,11 @@ extension GeometryAudit {
                 checks.append(GeometryCheck(element: "header hairline at the header's bottom", measured: header.frame.maxY - hairline.frame.maxY, expected: 0))
             }
         }
-        if let first = hairlines.first {
-            for other in hairlines.dropFirst() {
+        // Headers of one height line their hairlines up (the conversation's and the results card's); the right card's
+        // header is Slack's side pane header, one row shorter, so its hairline sits higher by design.
+        let headed = hairlines.compactMap { hairline in byID.ancestors(of: hairline).first { $0.region == .conversationHeader }.map { (hairline, $0) } }
+        if let (first, firstHeader) = headed.first {
+            for (other, header) in headed.dropFirst() where header.frame.height == firstHeader.frame.height {
                 checks.append(GeometryCheck(element: "side-by-side header hairlines at one y", measured: other.frame.y - first.frame.y, expected: 0))
             }
         }
@@ -169,6 +179,10 @@ package struct GeometryPartSpec: Sendable, Equatable {
     package let railTabPitch: Double
     /// The rail's space tile pitch (`railSpacePitch`).
     package let railSpacePitch: Double
+    /// A space tile's side (`railSpaceTile`).
+    package let railSpaceTile: Double
+    /// A space tile's radius (`railSpaceTileRadius`).
+    package let railSpaceTileRadius: Double
     /// The list pane's widths, narrowest to widest (`listWidth`).
     package let listWidth: ClosedRange<Double>
     /// The list header's height (`listHeader`).
@@ -220,7 +234,8 @@ package struct GeometryPartSpec: Sendable, Equatable {
 
     /// A part spec from its values.
     package init(
-        railTile: Double, railTileRadius: Double, railTabPitch: Double, railSpacePitch: Double, listWidth: ClosedRange<Double>, listHeader: Double,
+        railTile: Double, railTileRadius: Double, railTabPitch: Double, railSpacePitch: Double, railSpaceTile: Double, railSpaceTileRadius: Double,
+        listWidth: ClosedRange<Double>, listHeader: Double,
         selectionInset: Double, selectionRadius: Double, sectionLabel: Double, cardRadius: Double, cardRadiusEdge: Double, readableMeasure: Double,
         hoverBar: Double, hoverCell: Double, hoverBarRise: Double, hoverBarInset: Double, reactionPill: Double, reactionGap: Double, repliesBar: Double,
         dateDivider: Double, newLine: Double, composerSideInset: Double, composerBottom: Double, composerRows: [Double], composerSend: Double,
@@ -230,6 +245,8 @@ package struct GeometryPartSpec: Sendable, Equatable {
         self.railTileRadius = railTileRadius
         self.railTabPitch = railTabPitch
         self.railSpacePitch = railSpacePitch
+        self.railSpaceTile = railSpaceTile
+        self.railSpaceTileRadius = railSpaceTileRadius
         self.listWidth = listWidth
         self.listHeader = listHeader
         self.selectionInset = selectionInset

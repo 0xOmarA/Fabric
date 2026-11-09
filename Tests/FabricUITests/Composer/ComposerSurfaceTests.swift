@@ -3,82 +3,56 @@ import FabricCore
 import FabricUI
 import Testing
 
-/// The composer's layout rules (DESIGN.md 3.11.2, 3.11.4): when it takes one row or two, how tall the glass grows, and
-/// where it stops.
+/// The message box's layout rules (DESIGN.md 3.11.2), Slack's numbers measured from its composer at 1x: how tall the
+/// box is, where the tools stand, how it grows and where it stops.
 struct ComposerLayoutTests {
-    /// An empty composer in a card 900 pt wide.
-    static let resting = ComposerLayoutInput(cardWidth: 900, isEmpty: true, outgrowsOneRow: false)
-
-    /// Each trigger alone switches to two rows; taking it away while text is present keeps two rows; an empty field
-    /// with no trigger returns to one row.
-    @Test func composerSwitchesToTwoRowsWhenNeeded() {
+    /// Slack's box is 80 pt with one line and no bar (`composer/039`) and 118 pt with the formatting bar (`composer/018`);
+    /// each further line adds 22 pt; a context band stacks on top of the bar.
+    @Test func composerHeightsAreSlacks() {
         // Arrange
-        var wraps = Self.resting
-        wraps.isEmpty = false
-        wraps.outgrowsOneRow = true
-        var notice = Self.resting
-        notice.fillRows = [.notice(lines: 1)]
-        var reply = Self.resting
-        reply.fillRows = [.reply]
-        var chip = Self.resting
-        chip.chips = 1
-        var formatting = Self.resting
-        formatting.formattingShown = true
-        var typedShort = Self.resting
-        typedShort.isEmpty = false
+        let card: CGFloat = 900
 
         // Act
-        let triggered = [wraps, notice, reply, chip, formatting].map { ComposerLayout.rows(for: $0, after: .one) }
-        let keptWithText = ComposerLayout.rows(for: typedShort, after: .two)
-        let afterSend = ComposerLayout.rows(for: Self.resting, after: .two)
-        let shortText = ComposerLayout.rows(for: typedShort, after: .one)
+        let bare = ComposerLayout.glassHeight(lines: 1, fillRows: [], chipRows: 0, cardHeight: card)
+        let formatting = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: card)
+        let fourLines = ComposerLayout.glassHeight(lines: 4, fillRows: [.formatting], chipRows: 0, cardHeight: card)
+        let replying = ComposerLayout.glassHeight(lines: 1, fillRows: [.reply, .formatting], chipRows: 0, cardHeight: card)
+        let chips = ComposerLayout.glassHeight(lines: 1, fillRows: [], chipRows: 1, cardHeight: card)
 
         // Assert
-        #expect(triggered == Array(repeating: .two, count: 5))
-        #expect(keptWithText == .two)
-        #expect(afterSend == .one)
-        #expect(shortText == .one)
+        #expect(bare == ComposerHeight(glass: 80, visibleLines: 1))
+        #expect(formatting == ComposerHeight(glass: 118, visibleLines: 1))
+        #expect(fourLines == ComposerHeight(glass: 118 + 3 * 22, visibleLines: 4))
+        #expect(replying.glass == 48 + 118 as CGFloat)
+        #expect(chips.glass == 9 + 22 + 8 + 60 + 8 + 40 as CGFloat)
+        #expect(ComposerLayout.textTop(under: []) == 9)
+        #expect(ComposerLayout.textTop(under: [.formatting]) == 47)
     }
 
-    /// Typing and deleting one character at the wrap point 50 times changes the layout once: the text wraps, and the
-    /// composer keeps two rows while text is there.
-    @Test func composerLayoutDoesNotOscillate() {
+    /// The tool row in Slack's order and places: + 9 pt in, Aa, Emoji and Mention 32 pt apart, a rule with 8 pt either
+    /// side, then Commands; the formatting bar's cells 32 pt apart from 8 pt in, with Slack's two rules (after
+    /// Strikethrough and after Bulleted List) 6 pt from their neighbours.
+    @MainActor
+    @Test func toolsStandWhereSlacksStand() {
         // Arrange
-        var shown = ComposerRows.one
-        var changes = 0
+        let items = ComposerFormattingRow.items.count
 
         // Act
-        for step in 0..<100 {
-            let input = ComposerLayoutInput(cardWidth: 900, isEmpty: false, outgrowsOneRow: step.isMultiple(of: 2))
-            let next = ComposerLayout.rows(for: input, after: shown)
-            if next != shown {
-                changes += 1
-            }
-            shown = next
-        }
+        let tools = ComposerLayout.toolCells()
+        let bar = ComposerLayout.cells(
+            count: items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading, ruleGap: ComposerLayout.formattingRuleGap)
 
         // Assert
-        #expect(changes == 1)
-        #expect(shown == .two)
-    }
-
-    /// A card narrower than 480 pt always uses two rows, empty or not (the thread card at 320, 400 and 479 pt); at
-    /// 480 pt an empty composer takes one row.
-    @Test func narrowCardComposerAlwaysTwoRows() {
-        // Arrange
-        let widths: [CGFloat] = [320, 400, 479]
-
-        // Act
-        let narrow = widths.map { ComposerLayout.rows(for: ComposerLayoutInput(cardWidth: $0, isEmpty: true, outgrowsOneRow: false), after: .one) }
-        let wide = ComposerLayout.rows(for: ComposerLayoutInput(cardWidth: 480, isEmpty: true, outgrowsOneRow: false), after: .one)
-
-        // Assert
-        #expect(narrow == [.two, .two, .two])
-        #expect(wide == .one)
+        #expect(tools.cells == [9, 41, 73, 105, 150])
+        #expect(tools.rules == [141])
+        #expect(bar.cells == [8, 40, 72, 104, 145, 177, 209, 250, 282, 314])
+        #expect(bar.rules == [138, 243])
+        #expect(ComposerFormattingRow.items == [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock])
+        #expect(ComposerLayout.sendLeading(glassWidth: 860) == 822)
     }
 
     /// Text pasted to 40 lines stops growing at 40 percent of the card and shows fewer lines than it holds; with the
-    /// reply, formatting and notice rows in a short card one full text line still shows, past the cap.
+    /// reply, formatting and notice bands in a short card one full text line still shows, past the cap.
     @Test func composerGrowsThenScrollsAtItsCap() {
         // Arrange
         let tall: CGFloat = 822
@@ -86,19 +60,15 @@ struct ComposerLayoutTests {
         let rows: [ComposerFillRow] = [.notice(lines: 1), .reply, .formatting]
 
         // Act
-        let oneLine = ComposerLayout.glassHeight(rows: .two, lines: 1, fillRows: [], chipRows: 0, cardHeight: tall)
-        let fourLines = ComposerLayout.glassHeight(rows: .two, lines: 4, fillRows: [], chipRows: 0, cardHeight: tall)
-        let pasted = ComposerLayout.glassHeight(rows: .two, lines: 40, fillRows: [], chipRows: 0, cardHeight: tall)
-        let pastedShort = ComposerLayout.glassHeight(rows: .two, lines: 40, fillRows: [], chipRows: 0, cardHeight: short)
-        let crowded = ComposerLayout.glassHeight(rows: .two, lines: 5, fillRows: rows, chipRows: 0, cardHeight: short)
+        let pasted = ComposerLayout.glassHeight(lines: 40, fillRows: [], chipRows: 0, cardHeight: tall)
+        let pastedShort = ComposerLayout.glassHeight(lines: 40, fillRows: [], chipRows: 0, cardHeight: short)
+        let crowded = ComposerLayout.glassHeight(lines: 5, fillRows: rows, chipRows: 0, cardHeight: short)
 
         // Assert
-        #expect(oneLine == ComposerHeight(glass: 84, visibleLines: 1))
-        #expect(fourLines == ComposerHeight(glass: 84 + 3 * 21, visibleLines: 4))
         #expect(pasted.glass <= tall * 0.4 && pasted.visibleLines < 40 && pasted.visibleLines > 4)
         #expect(pastedShort.glass <= short * 0.4 && pastedShort.visibleLines < pasted.visibleLines)
         #expect(crowded.visibleLines == 1)
-        #expect(crowded.glass == ComposerLayout.fillBlockHeight(rows) + 8 + 21 + 11 + 40)
+        #expect(crowded.glass == 36 + 48 + 39 + 8 + 22 + 9 + 40 as CGFloat)
     }
 
     /// Three chips wrap into the band's rows by width; ten chips need more rows than the band shows, so the band
@@ -200,7 +170,7 @@ struct ComposerPlaceholderTests {
         #expect(person.glyph == nil)
     }
 
-    /// A 64-character name in the 288 pt thread composer and in a 480 pt card: the name is cut at its end with "…" and
+    /// A 64-character name in the narrowest thread card's box and in a 480 pt card: the name is cut at its end with "…" and
     /// "(not encrypted)" stays whole; when not one character fits, the glyph and the name go.
     @MainActor
     @Test func unencryptedSuffixNeverTruncates() {
@@ -211,8 +181,8 @@ struct ComposerPlaceholderTests {
         let measure: (ComposerPlaceholder) -> CGFloat = { ComposerSurfaceView.placeholderText($0).size().width }
 
         // Act
-        let thread = full.fitted(to: 288 - 24, measure: measure)
-        let card = full.fitted(to: ComposerLayout.oneRowTextWidth(glassWidth: 480 - 32), measure: measure)
+        let thread = full.fitted(to: ComposerLayout.textWidth(glassWidth: 320 - 40), measure: measure)
+        let card = full.fitted(to: ComposerLayout.textWidth(glassWidth: 480 - 40), measure: measure)
         let tiny = full.fitted(to: measure(ComposerPlaceholder(lead: "Message", glyph: nil, name: nil, suffix: "(not encrypted)")) + 2, measure: measure)
 
         // Assert
@@ -222,7 +192,7 @@ struct ComposerPlaceholderTests {
             #expect(fitted.name?.hasSuffix("…") == true)
             #expect(fitted.glyph == .number)
         }
-        #expect(measure(thread) <= 288 - 24)
+        #expect(measure(thread) <= ComposerLayout.textWidth(glassWidth: 320 - 40))
         #expect(tiny == ComposerPlaceholder(lead: "Message", glyph: nil, name: nil, suffix: "(not encrypted)"))
     }
 
@@ -267,24 +237,28 @@ struct ComposerSendTests {
         #expect(cases == [false, false, true, true, false, false, false, false])
     }
 
-    /// For both Return settings the hint names the key that sends and the key that breaks the line, and the key rules
-    /// do exactly that with each.
+    /// For both Return settings the hint names the key Return doesn't take, as Slack writes it: "Shift + Return to add a
+    /// new line" while Return sends, "Shift + Return to send" while Return breaks the line; the key rules do exactly that
+    /// with the key it names, and the name is the bold run.
     @Test func returnHintMatchesKeyHandling() {
         // Arrange
-        let keys: [String: ComposerKey] = ["Return": .returnKey(.plain), "Shift-Return": .returnKey(.shift)]
+        let keys: [String: ComposerKey] = ["Return": .returnKey(.plain), "Shift + Return": .returnKey(.shift)]
+        let cases: [(setting: ReturnKeySetting, text: String, action: ComposerKeyAction)] = [
+            (.returnSends, "Shift + Return to add a new line", .insertNewline), (.returnInsertsNewline, "Shift + Return to send", .send),
+        ]
 
-        for setting in [ReturnKeySetting.returnSends, .returnInsertsNewline] {
+        for (setting, text, action) in cases {
             // Act
             let hint = ReturnHint(setting: setting)
             let context = ComposerKeyContext(composition: .committed, content: .hasText, popup: .hidden, returnSetting: setting, caretLine: .ordinary, reply: .none)
+            let named = keys[hint.shownKey].map { ComposerKeyRules.action(for: $0, in: context) }
             let send = keys[hint.sendKey].map { ComposerKeyRules.action(for: $0, in: context) }
-            let newLine = keys[hint.newLineKey].map { ComposerKeyRules.action(for: $0, in: context) }
 
             // Assert
+            #expect(ComposerPlaceholderTests.plain(hint.text) == text, "\(setting)")
+            #expect(named == action, "\(setting)")
             #expect(send == .send, "\(setting)")
-            #expect(newLine == .insertNewline, "\(setting)")
-            #expect(ComposerPlaceholderTests.plain(hint.text) == "\(hint.sendKey) to send · \(hint.newLineKey) for a new line")
-            #expect(hint.keyRanges.map { (hint.text as NSString).substring(with: $0) } == [hint.sendKey, hint.newLineKey])
+            #expect(hint.keyRanges.map { (hint.text as NSString).substring(with: $0) } == [hint.shownKey])
         }
     }
 }
@@ -292,9 +266,10 @@ struct ComposerSendTests {
 /// The composer's surface in a card (DESIGN.md 3.11.1 to 3.11.3, 3.11.8): one glass shape, its geometry and its rows.
 @MainActor
 struct ComposerSurfaceTests {
-    /// A surface showing `fixture`'s composer across a card `width` wide and 700 pt tall, laid out.
-    static func surface(_ fixture: ComposerControllerFixture, width: CGFloat = 900) -> ComposerSurfaceView {
-        let surface = ComposerSurfaceView()
+    /// A surface showing `fixture`'s composer across a card `width` wide and 700 pt tall, laid out, with its own formatting
+    /// bar choice: shown, as Slack starts, unless `formatting` is false.
+    static func surface(_ fixture: ComposerControllerFixture, width: CGFloat = 900, formatting: Bool = true) -> ComposerSurfaceView {
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: formatting))
         surface.frame = CGRect(x: 0, y: 0, width: width, height: 100)
         surface.bind(fixture.controller)
         surface.show(subject: ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: false))
@@ -334,39 +309,49 @@ struct ComposerSurfaceTests {
         #expect(containers == 1)
         #expect(glass == 1)
         #expect(bezels == 0)
-        #expect(surface.glass.cornerRadius == 14)
+        #expect(surface.glass.cornerRadius == 8)
+        #expect(surface.edge.isDescendant(of: surface.glass) && surface.glass.contentView?.subviews.last === surface.edge)
         #expect(surface.sendButton.isDescendant(of: surface.glass))
     }
 
-    /// The one-row geometry in a 900 pt card: the glass 16 pt from the sides and 28 pt above the bottom, 44 pt tall; +
-    /// 8 pt in; Send 40 x 28 pt 8 pt from the trailing edge; the hairline and the four 30 pt tools before it; the text
-    /// 10 pt after +; the 18 pt strip 6 pt above the bottom. Two lines of text give two rows: 105 pt with the tool row
-    /// at the glass's foot.
+    /// Slack's geometry in a 900 pt card: the box in line with the avatars (20 pt from the sides) and 20 pt above the
+    /// bottom, 118 pt with the formatting bar; the bar's band on top with Bold 8 pt in; the text 13 pt in under the bar
+    /// (the placeholder's label frame 2 pt wider each side, as a label insets its text); the tool row along the bottom
+    /// with + 9 pt in, the rule before Commands and Send 32 x 28 pt 6 pt from the trailing edge; the strip 4 pt under the
+    /// box. A second line adds 22 pt; hiding the bar takes the box to 80 pt.
     @Test func composerGeometryMatchesSpec() {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture)
-        let one = (glass: surface.glassContainer.frame, plus: surface.plusButton.frame, send: surface.sendButton.frame, tools: surface.formattingButton.frame,
-            commands: surface.commandsButton.frame, placeholder: surface.placeholderField.frame, strip: surface.strip.frame, height: surface.frame.height)
+        let shown = (
+            glass: surface.glassContainer.frame, bar: surface.formattingRow.frame, bold: surface.formattingRow.cells[0].frame, text: surface.placeholderField.frame,
+            plus: surface.plusButton.frame, aa: surface.formattingButton.frame, rule: surface.toolRule.frame, commands: surface.commandsButton.frame,
+            send: surface.sendButton.frame, strip: surface.strip.frame, height: surface.frame.height
+        )
 
         // Act
         fixture.controller.textView.insertText("first line\nsecond line", replacementRange: NSRange(location: 0, length: 0))
         Self.lay(surface)
+        let twoLines = (glass: surface.glassContainer.frame, send: surface.sendButton.frame)
+        surface.setFormattingShown(false)
+        Self.lay(surface)
 
         // Assert
-        #expect(one.height == 72)
-        #expect(one.glass == CGRect(x: 16, y: 0, width: 868, height: 44))
-        #expect(one.plus == CGRect(x: 8, y: 8, width: 28, height: 28))
-        #expect(one.send == CGRect(x: 820, y: 8, width: 40, height: 28))
-        #expect(one.commands.maxX == 820 - 6 - 1 - 6 as CGFloat)
-        #expect(one.tools.minX == one.commands.maxX - 4 * 30)
-        #expect(one.placeholder.minX == 46 && one.placeholder.maxX == one.tools.minX - 8)
-        #expect(one.strip == CGRect(x: 0, y: 48, width: 900, height: 18))
-        #expect(surface.rows == .two)
-        #expect(surface.glassContainer.frame == CGRect(x: 16, y: 0, width: 868, height: 105))
-        #expect(surface.frame.height == 105 + 28 as CGFloat)
-        #expect(surface.plusButton.frame.minY == 105 - 40 + 6 as CGFloat)
-        #expect(surface.sendButton.frame == CGRect(x: 820, y: 105 - 40 + 6, width: 40, height: 28))
+        #expect(shown.height == 118 + 20 as CGFloat)
+        #expect(shown.glass == CGRect(x: 20, y: 0, width: 860, height: 118))
+        #expect(shown.bar == CGRect(x: 0, y: 0, width: 860, height: 39))
+        #expect(shown.bold == CGRect(x: 8, y: 6, width: 28, height: 28))
+        #expect(shown.text == CGRect(x: 13 - 2, y: 47, width: 834 + 4, height: 22))
+        #expect(shown.plus == CGRect(x: 9, y: 84, width: 28, height: 28))
+        #expect(shown.aa == CGRect(x: 41, y: 84, width: 28, height: 28))
+        #expect(shown.rule == CGRect(x: 141, y: 88, width: 1, height: 20))
+        #expect(shown.commands == CGRect(x: 150, y: 84, width: 28, height: 28))
+        #expect(shown.send == CGRect(x: 822, y: 84, width: 32, height: 28))
+        #expect(shown.strip == CGRect(x: 0, y: 122, width: 900, height: 16))
+        #expect(twoLines.glass.height == 118 + 22 as CGFloat)
+        #expect(twoLines.send.minY == 84 + 22 as CGFloat)
+        #expect(surface.glassContainer.frame.height == 80 + 22 as CGFloat)
+        #expect(surface.formattingRow.isHidden)
     }
 
     /// A reply puts the reply row into the glass and the placeholder says "Reply…"; its ✕ removes the row and keeps
@@ -374,7 +359,7 @@ struct ComposerSurfaceTests {
     @Test func replyRowFollowsTheReply() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let surface = Self.surface(fixture)
+        let surface = Self.surface(fixture, formatting: false)
         surface.replyPreview = { _ in ComposerReplyPreview(sender: UserText("Ava Chen"), quote: "Can we settle the rail order?") }
         let event = try EventId("$target")
 
@@ -390,7 +375,7 @@ struct ComposerSurfaceTests {
         #expect(replying.rows == [.reply])
         #expect(replying.lead == "Reply…")
         #expect(replying.shown)
-        #expect(replying.height == 6 + 44 + 8 + 21 + 11 + 40 as CGFloat)
+        #expect(replying.height == 48 + 8 + 22 + 9 + 40 as CGFloat)
         #expect(surface.fillRows.isEmpty)
         #expect(surface.replyRow.isHidden)
         #expect(fixture.controller.textView.string == "kept")
@@ -413,7 +398,7 @@ struct ComposerSurfaceTests {
         #expect(emptyHintHidden)
         #expect(surface.sendButton.isTinted)
         #expect(!surface.returnHint.isHidden)
-        #expect(ComposerPlaceholderTests.plain(surface.returnHint.stringValue) == "Return to send · Shift-Return for a new line")
+        #expect(ComposerPlaceholderTests.plain(surface.returnHint.stringValue) == "Shift + Return to add a new line")
     }
 
     /// A bar in the composer's place takes the glass at its own height and hides every part of the composer and the
@@ -421,7 +406,7 @@ struct ComposerSurfaceTests {
     @Test func replacementBarTakesTheComposersGlass() {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let surface = Self.surface(fixture)
+        let surface = Self.surface(fixture, formatting: false)
         let bar = FixedBar(height: 64)
 
         // Act
@@ -433,11 +418,11 @@ struct ComposerSurfaceTests {
 
         // Assert
         #expect(replaced.glass == 64)
-        #expect(replaced.bar == CGRect(x: 0, y: 0, width: 868, height: 64))
+        #expect(replaced.bar == CGRect(x: 0, y: 0, width: 860, height: 64))
         #expect(replaced.send && replaced.strip)
         #expect(surface.glass.contentView?.subviews.contains { $0 === bar } == false)
         #expect(!surface.sendButton.isHidden && !surface.strip.isHidden)
-        #expect(surface.glassContainer.frame.height == 44)
+        #expect(surface.glassContainer.frame.height == 80)
     }
 }
 

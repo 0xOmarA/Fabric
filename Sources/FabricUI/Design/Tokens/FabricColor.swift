@@ -301,7 +301,7 @@ nonisolated extension ColourRole {
     /// roles that are fills are not strokes.
     package func strokeWidth(in appearance: DesignAppearance) -> CGFloat? {
         switch self {
-        case .cardRim: 0.5
+        case .cardRim: appearance.isDark ? 1 : 0.5
         case .cardHighlight, .cardEdge, .resultCardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .codeBlockEdge,
             .inlineCodeEdge, .reactionEdge:
             1

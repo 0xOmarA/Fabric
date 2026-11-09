@@ -20,7 +20,8 @@ struct ThreadRepliersTests {
     nonisolated static let elsewhere = try! RoomId("!elsewhere:example.org")
 
     /// Four people reply, alice twice (first and last): the root's row names alice, the account and carol, latest first,
-    /// bob (the earliest) dropped by the limit, and alice's last reply's day and time (UTC) as the latest reply.
+    /// bob (the earliest) dropped by the limit, and alice's last reply's day and time (UTC) as the latest reply, with its
+    /// calendar day, from which the bar says "today" or the reply's age as Slack does.
     @Test func repliersBarShowsTheLatestThreeRepliersLatestFirst() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -44,6 +45,7 @@ struct ThreadRepliersTests {
         #expect(replies?.repliers.map(\.user) == [PresentationStore.alice, PresentationStore.me, Self.carol])
         #expect(replies?.day == "Nov 14")
         #expect(replies?.time == "10:18\u{202F}PM")
+        #expect(replies?.stamp == (try DayStamp(year: 2023, month: 11, day: 14)))
         await store.release()
     }
 

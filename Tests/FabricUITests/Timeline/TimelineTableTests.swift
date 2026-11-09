@@ -4,6 +4,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTextLayout
 import FabricUI
 import Testing
 
@@ -45,6 +46,94 @@ struct TimelineTableTests {
         #expect(lastRect.maxY <= visible.maxY + 1)
         #expect(lastRect.maxY >= visible.maxY - 3)
         #expect(lastView?.textView.text != nil)
+        window.close()
+        await store.release()
+    }
+
+    /// The sticky date pill shows the topmost visible day once that day's divider has scrolled above the top of the list,
+    /// and that divider's own row hides its pill meanwhile; scrolled back into the earlier day, the pill shows that day and
+    /// the later divider's row shows its own pill again; once a jump pill shows, the sticky pill gives way and the divider's
+    /// row shows its pill.
+    @Test func stickyDatePillShowsTheTopmostDayAndGivesTheDividerItsPillBack() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        let nextDay = (20..<50).map { index in
+            ListsMessage("$m\(index)", in: Self.room, body: "message number \(index)", at: 1_700_000_100_000 + 86_400_000 + Int64(index) * 1_000)
+        }
+        try await store.sync(Self.messages(20) + nextDay)
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let timeline = window.timeline
+        let separators = timeline.displayed.indices.filter { if case .daySeparator = timeline.displayed[$0].content { true } else { false } }
+        try #require(separators.count == 2)
+        let (first, second) = (separators[0], separators[1])
+        let scroll = try #require(timeline.view.subviews.compactMap { $0 as? NSScrollView }.first)
+        func scrolled(to y: CGFloat) -> (label: String?, pillHidden: Bool?) {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            window.layout()
+            let row = timeline.table.rowView(atRow: second, makeIfNecessary: false) as? TimelineRowView
+            return (timeline.stickyDate.isHidden ? nil : timeline.stickyDate.label, row?.dividerPillHidden)
+        }
+        func label(_ index: Int) -> String? {
+            guard case .daySeparator(let day) = timeline.displayed[index].content else {
+                return nil
+            }
+            return DayDividerLabel.text(of: day, today: .unknown, locale: Locale(identifier: "en_US_POSIX"))
+        }
+
+        // Act
+        let stuck = scrolled(to: timeline.table.rect(ofRow: second).minY + 5)
+        let earlier = scrolled(to: timeline.table.rect(ofRow: second).minY - 40)
+        _ = scrolled(to: timeline.table.rect(ofRow: second).minY + 5)
+        try await store.sync([ListsMessage("$late", in: Self.room, body: "arriving below", at: 1_700_000_100_000 + 86_400_000 + 60_000)])
+        await window.run { timeline.jumpPillCount != nil }
+        let withJumpPill = (
+            label: timeline.stickyDate.isHidden ? nil : timeline.stickyDate.label,
+            pillHidden: (timeline.table.rowView(atRow: second, makeIfNecessary: false) as? TimelineRowView)?.dividerPillHidden
+        )
+
+        // Assert
+        #expect(stuck.label != nil && stuck.label == label(second))
+        #expect(stuck.pillHidden == true)
+        #expect(earlier.label != nil && earlier.label == label(first))
+        #expect(earlier.pillHidden == false)
+        #expect(withJumpPill.label == nil)
+        #expect(withJumpPill.pillHidden == false)
+        window.close()
+        await store.release()
+    }
+
+    /// A restyle of the text layout the timeline shares (light to dark, as with a thread card open beside the
+    /// conversation, which nobody shows again) lays the shown rows out again on its own: the timeline asks for a frame,
+    /// takes the new style, and every visible row gets lines typeset in it, none left without text.
+    @Test func restyleLaysTheShownRowsOutAgain() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        try await store.sync(Self.messages(30))
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let before = window.rowViews().mapValues { $0.textView.text }
+        let dark = StyleSheet(textSize: .standard, appearance: .dark)
+
+        // Act
+        window.textLayout.restyle(dark)
+        let asked = window.frames.running
+        try #require(asked)
+        await window.run { window.timeline.shownStyle == dark.revision }
+        let after = window.rowViews()
+
+        // Assert
+        #expect(!before.isEmpty)
+        #expect(!after.isEmpty)
+        for (index, row) in after {
+            let text = try #require(row.textView.text, "row \(index) has no text")
+            if let old = before[index] ?? nil {
+                #expect(text !== old, "row \(index) kept the light lines")
+            }
+        }
         window.close()
         await store.release()
     }

@@ -101,6 +101,31 @@ struct OwnMentionTests {
         #expect(pill == MentionsOfYou(pills: .naming(PresentationStore.me), highlight: .notHighlighted))
     }
 
+    /// The highlight badge follows what the body shows: a highlighted message whose body shows `@room` or a pill of the
+    /// user carries its mention in that yellow pill and draws no badge; one that mentions the user only through
+    /// `m.mentions` (or `@room` declared without the pill) shows nothing of it, so it draws the badge; a message the rules
+    /// did not highlight draws none, pill or not.
+    @Test func onlyAHighlightNoPillShowsDrawsTheBadge() async throws {
+        // Arrange
+        let store = try await Self.store()
+        try await store.sync([
+            Self.message("$roomPill", from: PresentationStore.alice, html: "@room the review moves", mentions: #"{"room":true}"#, at: 1),
+            Self.message("$roomDeclared", from: PresentationStore.alice, html: "the review moves", mentions: #"{"room":true}"#, at: 2),
+            Self.message("$pill", from: PresentationStore.alice, html: "hi \(Self.pillOfMe)", mentions: #"{"user_ids":["@me:example.org"]}"#, at: 3),
+            Self.message("$mentionsOnly", from: PresentationStore.alice, html: "are you coming?", mentions: #"{"user_ids":["@me:example.org"]}"#, at: 4),
+            Self.message("$roomByBob", from: PresentationStore.bob, html: "@room look", mentions: #"{"room":true}"#, at: 5),
+        ])
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let facts = ["$roomPill", "$roomDeclared", "$pill", "$mentionsOnly", "$roomByBob"].map { timeline.content(of: $0)?.messageItem?.mentionsOfYou }
+        await store.release()
+
+        // Assert
+        #expect(facts[0] == MentionsOfYou(pills: .none, highlight: .highlighted, roomPill: .present))
+        #expect(facts.map { $0?.badge } == [.hidden, .shown, .hidden, .shown, .hidden])
+    }
+
     /// Disabling `.m.rule.is_user_mention` while the timeline is shown re-reads the window: the mark goes.
     @Test func pushRuleChangeRereadsTheHighlight() async throws {
         // Arrange

@@ -33,12 +33,15 @@ package struct RenderSidecar: Sendable, Equatable {
     package let field: SidecarField?
     /// The toolbar items drawn with the `.prominent` style.
     package let toolbarTints: [SidecarToolbarTint]
+    /// The text the render draws that no view's text runs hold: each text, button and heading of every SwiftUI hosting
+    /// view (whose views leave no runs), in its accessibility tree's order, and each empty field's placeholder.
+    package let drawnText: [SidecarDrawnText]
 
     /// A sidecar from its parts.
     package init(
         render: RenderKey, set: RenderSet, scale: Int, displayOptions: DesignDisplayOptions, transcriptTextSize: Double, media: MediaReadiness,
         views: [SidecarView], menus: [SidecarMenu], initialKeyView: Int? = nil, keyState: DesignKeyState = .key, scrollEdges: [SidecarScrollEdge] = [],
-        field: SidecarField? = nil, toolbarTints: [SidecarToolbarTint] = []
+        field: SidecarField? = nil, toolbarTints: [SidecarToolbarTint] = [], drawnText: [SidecarDrawnText] = []
     ) {
         self.render = render
         self.set = set
@@ -53,13 +56,15 @@ package struct RenderSidecar: Sendable, Equatable {
         self.scrollEdges = scrollEdges
         self.field = field
         self.toolbarTints = toolbarTints
+        self.drawnText = drawnText
     }
 
     /// The sidecar with its views replaced, every other fact kept (a test plants a mistake in one view this way).
     package func replacing(views: [SidecarView]) -> RenderSidecar {
         RenderSidecar(
             render: render, set: set, scale: scale, displayOptions: displayOptions, transcriptTextSize: transcriptTextSize, media: media, views: views,
-            menus: menus, initialKeyView: initialKeyView, keyState: keyState, scrollEdges: scrollEdges, field: field, toolbarTints: toolbarTints)
+            menus: menus, initialKeyView: initialKeyView, keyState: keyState, scrollEdges: scrollEdges, field: field, toolbarTints: toolbarTints,
+            drawnText: drawnText)
     }
 
     /// The nearest region named by `view` or its ancestors, and the view naming it, or `nil` when none names one.
@@ -535,6 +540,25 @@ package enum SymbolPresence: String, Sendable, Equatable {
     case present
     /// The system has no symbol of that name.
     case missing
+}
+
+/// One text a render draws outside the views' text runs: hosted SwiftUI's, as its accessibility element gives it (a
+/// `Text`'s string, a button's or a heading's label, a container's label, role `AXGroup`), or an empty field's
+/// placeholder (role `placeholder`).
+package struct SidecarDrawnText: Sendable, Equatable {
+    /// The text.
+    package let text: String
+    /// The element's role (`AXStaticText`, `AXButton`, `AXHeading`), or `placeholder`.
+    package let role: String
+    /// Where it is drawn, in window points from the top left.
+    package let frame: DesignRect
+
+    /// A text from its parts.
+    package init(text: String, role: String, frame: DesignRect) {
+        self.text = text
+        self.role = role
+        self.frame = frame
+    }
 }
 
 /// A view's accessibility element.

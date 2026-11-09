@@ -1,7 +1,8 @@
 /// DESIGN.md 5.5 `cardsCarryTheirSeparation` over one render's sidecar (2.9.6, R9): card layer shadows draw nothing
 /// offscreen (R9's answer), so the check reads the shadow, rim, highlight and edge the card's layers carry from the
-/// sidecar instead of its pixels. In light every card has `cardShadow`; in dark a `cardRim` border and a
-/// `cardHighlight` line; under Increase Contrast a `cardEdge` border in both modes.
+/// sidecar instead of its pixels. The cards sit in Slack's container (2.9.6 as revised on 2026-11-08): in light they
+/// need nothing, as Slack's sidebar meets its white conversation with no line or shadow; in dark each carries its
+/// `cardRim` border, Slack's dark divider and rim; under Increase Contrast a `cardEdge` border in both modes.
 ///
 /// Cards are found by class (C30's `FloatingCardView`) and by the `card` region; the separation lines live in the
 /// card's own layers and in its edge overlay view (`CardEdgeOverlay`), whose colours count as the card's. The role
@@ -44,11 +45,9 @@ package enum CardSeparationAudit {
         case (.high, _):
             return has(.border, roles.edge[variant]) ? [] : ["cardEdge"]
         case (.standard, .light):
-            return colours.contains { $0.slot == .shadow } ? [] : ["cardShadow"]
+            return []
         case (.standard, .dark):
-            return [
-                has(.border, roles.rim[variant]) ? nil : "cardRim", has(.background, roles.highlight[variant]) ? nil : "cardHighlight",
-            ].compactMap(\.self)
+            return has(.border, roles.rim[variant]) ? [] : ["cardRim"]
         }
     }
 }

@@ -26,8 +26,11 @@ extension DocumentWriter {
             inlines(children, attributes.colored(.link))
             output.addSpan(.link(target), from: start)
         case .mention(let target, let children, let action):
+            // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in link blue; `@room`, as
+            // Slack's @here and @channel, bold in the text's own ink on its yellow pill.
             let start = output.markStart()
-            output.append(pillText(target, children), attributes)
+            let pill = target == .roomNotification ? attributes.weight(.bold) : attributes.colored(.link)
+            output.append(pillText(target, children), pill)
             output.addSpan(.mention(target, action: action), from: start)
         case .colored(let colors, let children):
             let start = output.markStart()
@@ -105,20 +108,28 @@ extension DocumentWriter {
     }
 
     /// The text a pill shows: the member store's display name, else the link text, else the identifier itself, so
-    /// a pill is never empty (ES 1.7.4).
+    /// a pill is never empty (ES 1.7.4). A person's pill reads "@" before the name, as Slack's mentions do.
     private func pillText(_ target: MentionTarget, _ children: [RichInline]) -> String {
         if case .known(let name) = names.name(for: target), !name.revealForDisplay().isEmpty {
-            return name.revealForDisplay()
+            return Self.mark(name.revealForDisplay(), for: target)
         }
         let linkText = VisibleText.of(children)
         guard linkText.isEmpty else {
-            return linkText
+            return Self.mark(linkText, for: target)
         }
         return switch target {
         case .user(let user): user.rawValue
         case .room(let room, _), .event(let room, _, _): room.rawValue
         case .roomNotification: MentionTarget.roomNotificationText
         }
+    }
+
+    /// `text` with "@" before it on a person's pill that does not start with one already.
+    private static func mark(_ text: String, for target: MentionTarget) -> String {
+        guard case .user = target, !text.hasPrefix("@") else {
+            return text
+        }
+        return "@" + text
     }
 
     /// The space a custom emoji reserves: its declared size scaled down to at most two line heights tall
