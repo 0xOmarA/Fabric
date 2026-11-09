@@ -37,16 +37,19 @@ struct CapabilityServerTests {
         #expect(Set(history.map(\.event)).count == history.count)
     }
 
-    /// A request through one of the server's listeners that carries a user's token of another tenant fails the
-    /// server's close with the number of such requests, after every listener closed.
+    /// A request through one of the server's listeners that carries the token of a user another tenant registered (and
+    /// claimed at the proxy host through a listener of its own) is refused, and fails the server's close with the number
+    /// of such requests, after every listener closed.
     @Test func closeReportsTheRequestsAListenerRefusedForAnotherTenantsToken() async throws {
         // Arrange
         let server = try await CapabilityServer.open(test: #function, file: #fileID)
         let listener = try await server.openListener()
         let theirs = try await ServerFarm.shared.tenant()
+        let theirListener = try await theirs.proxy(clock: .virtual)
         let carol = try await theirs.registerUser(prefix: "carol")
         let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
         let refused = try await HarnessHTTP(baseURL: listener.url).send(whoami, bearer: carol.accessToken)
+        await theirListener.stop()
 
         // Act
         let closed: CapabilityServerFailure?
