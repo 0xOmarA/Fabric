@@ -1,0 +1,88 @@
+import FabricAgentAccess
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+
+/// The world's long-message room (agent access 17.3, AA-G15): a room bob created and alice joined, holding
+/// `messageCount` messages of bob's of `messageCharacters` characters each, so a page of them, even with each message's
+/// text cut to 8,000 characters (15.4), passes the result budget of 48,000 characters and must shrink. The room holds
+/// fewer events than the live filter's timeline limit, so the owner's store has all of it and a page of it never
+/// reaches a gap, whose fill a generic case would wait for on a clock it never moves.
+enum LongMessageRoom {
+    /// How many long messages the room holds.
+    static let messageCount = 7
+    /// How long each message is, in characters: more than read_messages keeps of one message.
+    static let messageCharacters = 9_000
+
+    /// The text of the `number`th long message.
+    static func text(_ number: Int) -> String {
+        let line = "Long message \(number) for the result budget, written out at length. "
+        return String(String(repeating: line, count: messageCharacters / line.count + 1).prefix(messageCharacters))
+    }
+
+    /// Creates the room as bob with alice joined and posts the long messages, oldest first.
+    static func build(on rig: ProcessRig, bob: TestAccount, alice: TestAccount) async throws -> RoomId {
+        let room = try await rig.room(createdBy: bob, joining: [alice])
+        for number in 1...messageCount {
+            try await rig.post(text(number), to: room, as: bob, transaction: "long-message-\(number)")
+        }
+        return room
+    }
+}
+
+/// What AA-G15 `resultsStayUnderTheBudget` found wrong with one answer (agent access 7.1, 17.5): none when every text
+/// block stays under the budget, the tool shrank its answer instead of refusing it, and an answer over the long-message
+/// room carried each cursor its output declares.
+enum ResultSizeFinding: Sendable, Equatable {
+    /// A text block of the answer held this many characters, at or over `ResultBudget.maximumCharacters`.
+    case textOverBudget(Int)
+    /// The answer was `result_too_large` instead of a smaller page.
+    case refusedAsTooLarge
+    /// An answer over the long-message room left out these cursors its output declares, so the rest cannot be read.
+    case missingCursors([String])
+}
+
+extension MCPScenario {
+    /// Runs `toolCase` through `client` under AA-G15's oracle (agent access 7.1, 17.5): the case is bound with its plain
+    /// room role on the world's long-message room (`WorldPart.longMessageRoom`) and every `limit` the tool takes at its
+    /// largest; the answer's text blocks each stay under 48,000 characters, the tool is never `result_too_large`, and
+    /// when the call read the long-message room every member of its output whose name ends in `cursor` is present.
+    func resultSizeFindings(of toolCase: ToolCase, client: MCPClientPeer) async throws -> [ResultSizeFinding] {
+        let listing = try await client.listing()
+        let tool = try ListedTool.named(toolCase.tool, in: listing)
+        let long = try await worldPart { try await $0.room(.longMessageRoom) }
+        bindPlainRole(to: long)
+        let bound = try await bind(toolCase, for: tool)
+        var arguments = bound.arguments
+        if let limit = tool.properties["limit"], let largest = try? limit.decode(Int64.self, at: "maximum") {
+            arguments["limit"] = .number(JSONNumber(largest))
+        }
+        let answer = try await client.callTool(tool.name, arguments: arguments)
+        try await settle()
+        var found: [ResultSizeFinding] = []
+        for block in (try? answer.member("content").elements()) ?? [] {
+            let characters = ((try? block.decode(String.self, at: "text")) ?? "").count
+            if characters >= ResultBudget.maximumCharacters {
+                found.append(.textOverBudget(characters))
+            }
+        }
+        if ToolCallAnswer(answer).leadingCode == "result_too_large" {
+            found.append(.refusedAsTooLarge)
+        }
+        let cursors = Self.cursorMembers(of: Self.outputSchemas(in: listing)[tool.name])
+        if bound.rooms.byRole[.plain] == long, !cursors.isEmpty, (try? answer.decode(Bool.self, at: "is_error")) != true {
+            let structured = try? answer.member("structured")
+            let missing = cursors.filter { structured?[JSONKey($0)] == nil }
+            if !missing.isEmpty {
+                found.append(.missingCursors(missing))
+            }
+        }
+        return found
+    }
+
+    /// The top-level members of an output schema whose names end in `cursor`, sorted.
+    static func cursorMembers(of schema: JSONView?) -> [String] {
+        let members = (try? schema?.member("properties").members()) ?? []
+        return members.map(\.key.rawValue).filter { $0.hasSuffix("cursor") }.sorted()
+    }
+}

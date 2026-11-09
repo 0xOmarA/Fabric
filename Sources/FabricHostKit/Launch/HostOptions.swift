@@ -70,6 +70,8 @@ struct HostOptions: Sendable {
     /// Whether the host serves agent access through the production composition, and on which loopback port (agent
     /// access 17.3, W12.7e's part).
     let agentAccess: HostAgentAccess
+    /// The fault seeded into the served catalog (`--seeded-fault`, agent access 17.5), `nil` for none.
+    let seededFault: SeededFault?
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -81,6 +83,7 @@ struct HostOptions: Sendable {
             throw .missing("--root")
         }
         let root = URL(filePath: rootText, directoryHint: .isDirectory)
+        let agentAccess = try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits"))
         let options = HostOptions(
             role: try HostRole(parsing: roleText),
             paths: FabricPaths(root: root, cachesRoot: root.appending(path: "caches", directoryHint: .isDirectory)),
@@ -98,7 +101,7 @@ struct HostOptions: Sendable {
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            agentAccess: try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits")))
+            agentAccess: agentAccess, seededFault: try values.take("seeded-fault").map { text throws(HostOptionError) in try SeededFault(parsing: text, access: agentAccess) })
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }

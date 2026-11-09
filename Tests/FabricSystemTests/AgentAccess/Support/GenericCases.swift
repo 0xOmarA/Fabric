@@ -244,7 +244,7 @@ extension MCPScenario {
         }
         let room: RoomId
         switch role {
-        case .plain: room = world.plainRoom
+        case .plain: room = plainRoleRoom
         case .scratch: room = try await takeScratchRoom()
         case .encrypted: room = try await worldPart { try await $0.room(.encryptedRoom) }
         }

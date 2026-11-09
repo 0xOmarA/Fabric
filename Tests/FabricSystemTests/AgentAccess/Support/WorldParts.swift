@@ -30,6 +30,12 @@ enum WorldPart: Sendable, Hashable, CaseIterable {
     case mutedRoom
     /// Public rooms in the directory beside the public room, none of which alice joined.
     case directoryEntries
+    /// Marker texts in every untrusted position (`UntrustedMarkers`, AA-G17): nio's bob writes a message, a file's
+    /// name, his display name, the plain room's name and topic and an invitation's reason; alice's scratch rooms are
+    /// named with markers too, as another of her clients would name them.
+    case untrustedMarkers
+    /// A room bob created and alice joined whose messages together pass the result budget (`LongMessageRoom`, AA-G15).
+    case longMessageRoom
 }
 
 /// The parts of one scenario's world built so far, the world's nio peers and its pool of fresh devices (agent access
@@ -61,6 +67,8 @@ actor WorldParts {
     private var names = 0
     /// The corpus files written so far.
     private var files: [WorldFile: URL] = [:]
+    /// The markers planted, once `untrustedMarkers` is built.
+    private var markers: UntrustedMarkers?
 
     /// The parts of `world` on `rig`, none built yet.
     init(rig: ProcessRig, world: StandardWorld) {
@@ -119,6 +127,12 @@ actor WorldParts {
                 let room = try await createRoom(["name": .string(name), "preset": "public_chat", "visibility": "public"])
                 entries.append(DirectoryEntry(room: room, name: name))
             }
+        case .untrustedMarkers:
+            let planted = UntrustedMarkers.fresh()
+            rooms[part] = try await plant(planted)
+            markers = planted
+        case .longMessageRoom:
+            rooms[part] = try await LongMessageRoom.build(on: rig, bob: world.bob, alice: world.alice.user)
         }
         built.insert(part)
         return true
@@ -146,6 +160,15 @@ actor WorldParts {
     func directoryEntries() async throws -> [DirectoryEntry] {
         try await build(.directoryEntries)
         return entries
+    }
+
+    /// The markers planted in the world's untrusted positions, planting them first when they are not.
+    func untrustedMarkers() async throws -> UntrustedMarkers {
+        try await build(.untrustedMarkers)
+        guard let markers else {
+            throw WorldPartsFailure.partHasNoRoom(.untrustedMarkers)
+        }
+        return markers
     }
 
     /// Bob's seeded messages in `room`, oldest first, empty when the history was not seeded there.
@@ -246,6 +269,51 @@ actor WorldParts {
         try await request(.post, "/_matrix/client/v3/join/\(room.rawValue)", body: [:], as: world.alice.user)
         try await bob.syncOnce()
         return room
+    }
+
+    /// Plants `markers` (AA-G17): through nio's bob a message and a file in the plain room, his display name, the plain
+    /// room's name and topic, and a room he creates and invites alice to with a reason; through alice at the server the
+    /// scratch rooms' names. Returns the invitation's room.
+    private func plant(_ markers: UntrustedMarkers) async throws -> RoomId {
+        let bob = try await nio(.bob)
+        let plain = world.plainRoom.rawValue
+        _ = try await bob.peer.send(
+            "send_event",
+            ["room": .string(plain), "type": "m.room.message", "content": ["msgtype": "m.text", "body": .string(markers.text(.message))], "txn_id": "marker-message"])
+        let file = markers.text(.fileName)
+        _ = try await bob.peer.send(
+            "send_event",
+            [
+                "room": .string(plain), "type": "m.room.message", "txn_id": "marker-file",
+                "content": [
+                    "msgtype": "m.file", "body": .string(file), "filename": .string(file), "url": .string("mxc://\(rig.tenant.serverName)/kitMarkerFile"),
+                    "info": ["mimetype": "text/plain", "size": 12],
+                ],
+            ])
+        try await nioRequest(bob, .put, "/_matrix/client/v3/rooms/\(plain)/state/m.room.name/", ["name": .string(markers.text(.roomName))])
+        try await nioRequest(bob, .put, "/_matrix/client/v3/rooms/\(plain)/state/m.room.topic/", ["topic": .string(markers.text(.topic))])
+        try await nioRequest(bob, .put, "/_matrix/client/v3/profile/\(world.bob.userID.rawValue)/displayname", ["displayname": .string(markers.text(.displayName))])
+        let created = try await bob.peer.send("create_room", [:])
+        let invitation = try created.decode(RoomId.self, at: "room_id")
+        await rig.tenant.claim(invitation)
+        try await nioRequest(
+            bob, .post, "/_matrix/client/v3/rooms/\(invitation.rawValue)/invite",
+            ["user_id": .string(world.alice.user.userID.rawValue), "reason": .string(markers.text(.invitationReason))])
+        for (index, room) in world.scratchRooms.enumerated() {
+            try await request(
+                .put, "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.name/", body: ["name": .string(markers.text(.scratchRoomName) + " \(index + 1)")],
+                as: world.alice.user)
+        }
+        return invitation
+    }
+
+    /// One request of nio's `peer` at tuwunel with its own token, required to succeed.
+    private func nioRequest(_ peer: NioPeer, _ method: HTTPMethod, _ path: String, _ body: JSONObject) async throws {
+        let answer = try await peer.peer.send("raw_request", ["method": .string(method.rawValue), "path": .string(path), "body": .object(body)])
+        let status = try answer.decode(Int.self, at: "status")
+        guard (200..<300).contains(status) else {
+            throw WorldPartsFailure.requestRefused(path: path, status: status)
+        }
     }
 
     /// A room bob creates at the server with `body` (`createRoom`'s fields).
@@ -387,6 +455,8 @@ enum SeededKind: Sendable, Equatable {
 enum WorldPartsFailure: Error, Equatable {
     /// The part makes no room of its own, or failed to record one.
     case partHasNoRoom(WorldPart)
+    /// The server refused a request a part made through nio: its path and status.
+    case requestRefused(path: String, status: Int)
 }
 
 extension WorldFile {
