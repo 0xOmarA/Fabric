@@ -310,7 +310,9 @@ struct SettingsOpenersCompositionTests {
 
     /// Signing out the second account (Ben) asks about Ben's own keys, never the shown account's: with no session of
     /// Ben's open, the question says Fabric couldn't check Ben's keys, although the shown account's store answers that
-    /// it holds none; and it names Ben by the user ID the Settings rows know.
+    /// it holds none; and it names Ben by the user ID the Settings rows know. The window lists Ben as signed in, as the
+    /// Settings rows do (in the app both are the registry's rows; this registry still has Ben's row being created), since
+    /// only an account the window lists has a live UI scope to ask through.
     @Test func signingOutAnotherAccountAsksAboutThatAccountsKeys() async throws {
         // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in Self.answerLegacyFacts(scene) }
@@ -324,6 +326,7 @@ struct SettingsOpenersCompositionTests {
         await open.scene.settle { model.accounts.count == 2 }
         let shownRisk = try #require(await SignOutRisk.read(from: open.session.surface.readers))
         open.scene.prompts.confirmation = .confirmed
+        open.window.signedInAccounts = listing.rows
 
         // Act
         open.window.askToLeave(Self.ben, guest: false)
