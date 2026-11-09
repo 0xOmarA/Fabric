@@ -5,9 +5,9 @@ internal import FabricMCP
 
 /// `fixture_whoami` with AA-G17's seeded fault (agent access 4.9, 17.5): listed exactly as `FixtureWhoami` and running
 /// its body, it answers a display name it read from the server inside its error's text, as the gate fact of a
-/// `not_supported` refusal, instead of in its `UntrustedText` field. A test host composes it only under
-/// `--seeded-fault untrusted-text-in-error` (`FixtureCatalog.entriesWithUntrustedTextInError`), so the generic test is
-/// shown to catch untrusted text in Fabric's own sentence. The fault reads the name through its schema value, the only
+/// `not_supported` refusal, instead of in its `UntrustedText` field. A test host serves it only under
+/// `--seeded-fault untrusted-text-in-error` (`FixtureFault.untrustedTextInError`), so the generic test is shown to catch
+/// untrusted text in Fabric's own sentence. The fault reads the name through its schema value, the only
 /// way out of `UntrustedText` that needs no reveal, which no real tool does.
 enum FixtureWhoamiNamingInError: QueryTool {
     /// `fixture_whoami`'s input.

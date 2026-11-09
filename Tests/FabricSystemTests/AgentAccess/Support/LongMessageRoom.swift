@@ -5,12 +5,14 @@ import FabricTestHarness
 
 /// The world's long-message room (agent access 17.3, AA-G15): a room bob created and alice joined, holding
 /// `messageCount` messages of bob's of `messageCharacters` characters each, so a page of them, even with each message's
-/// text cut to 8,000 characters (15.4), passes the result budget of 48,000 characters and must shrink. The room holds
-/// fewer events than the live filter's timeline limit, so the owner's store has all of it and a page of it never
-/// reaches a gap, whose fill a generic case would wait for on a clock it never moves.
+/// text cut to 8,000 characters (15.4), passes the result budget of 48,000 characters and must shrink. Its messages
+/// after alice's join are fewer than the live filter's timeline limit, so the owner's store holds them all; the store
+/// still has a gap before her join, so a page asks for at most `messageCount` items: one more than that,
+/// which a page reads to know there is more, is still a message after the join, and no page waits for a fill on a clock
+/// a generic case never moves.
 enum LongMessageRoom {
     /// How many long messages the room holds.
-    static let messageCount = 7
+    static let messageCount = 10
     /// How long each message is, in characters: more than read_messages keeps of one message.
     static let messageCharacters = 9_000
 
@@ -44,8 +46,9 @@ enum ResultSizeFinding: Sendable, Equatable {
 
 extension MCPScenario {
     /// Runs `toolCase` through `client` under AA-G15's oracle (agent access 7.1, 17.5): the case is bound with its plain
-    /// room role on the world's long-message room (`WorldPart.longMessageRoom`) and every `limit` the tool takes at its
-    /// largest; the answer's text blocks each stay under 48,000 characters, the tool is never `result_too_large`, and
+    /// room role on the world's long-message room (`WorldPart.longMessageRoom`) and a `limit` the tool takes at its
+    /// largest up to the room's long messages, which the room fills without reaching the gap before alice's join; the
+    /// answer's text blocks each stay under 48,000 characters, the tool is never `result_too_large`, and
     /// when the call read the long-message room every member of its output whose name ends in `cursor` is present.
     func resultSizeFindings(of toolCase: ToolCase, client: MCPClientPeer) async throws -> [ResultSizeFinding] {
         let listing = try await client.listing()
@@ -55,10 +58,26 @@ extension MCPScenario {
         let bound = try await bind(toolCase, for: tool)
         var arguments = bound.arguments
         if let limit = tool.properties["limit"], let largest = try? limit.decode(Int64.self, at: "maximum") {
-            arguments["limit"] = .number(JSONNumber(largest))
+            arguments["limit"] = .number(JSONNumber(min(largest, Int64(LongMessageRoom.messageCount))))
         }
         let answer = try await client.callTool(tool.name, arguments: arguments)
         try await settle()
+        let cursors = bound.rooms.byRole[.plain] == long ? Self.cursorMembers(of: Self.outputSchemas(in: listing)[tool.name]) : []
+        return ResultSizeOracle.findings(of: answer, requiring: cursors)
+    }
+
+    /// The top-level members of an output schema whose names end in `cursor`, sorted.
+    static func cursorMembers(of schema: JSONView?) -> [String] {
+        let members = (try? schema?.member("properties").members()) ?? []
+        return members.map(\.key.rawValue).filter { $0.hasSuffix("cursor") }.sorted()
+    }
+}
+
+/// AA-G15's oracle over one call's answer as the SDK read it (agent access 7.1, 17.5).
+enum ResultSizeOracle {
+    /// What `answer` breaks: a text block at or over the budget, a `result_too_large` refusal, or, when it is no error,
+    /// a member of `cursors` its structured content leaves out.
+    static func findings(of answer: JSONView, requiring cursors: [String]) -> [ResultSizeFinding] {
         var found: [ResultSizeFinding] = []
         for block in (try? answer.member("content").elements()) ?? [] {
             let characters = ((try? block.decode(String.self, at: "text")) ?? "").count
@@ -69,8 +88,7 @@ extension MCPScenario {
         if ToolCallAnswer(answer).leadingCode == "result_too_large" {
             found.append(.refusedAsTooLarge)
         }
-        let cursors = Self.cursorMembers(of: Self.outputSchemas(in: listing)[tool.name])
-        if bound.rooms.byRole[.plain] == long, !cursors.isEmpty, (try? answer.decode(Bool.self, at: "is_error")) != true {
+        if !cursors.isEmpty, (try? answer.decode(Bool.self, at: "is_error")) != true {
             let structured = try? answer.member("structured")
             let missing = cursors.filter { structured?[JSONKey($0)] == nil }
             if !missing.isEmpty {
@@ -78,11 +96,5 @@ extension MCPScenario {
             }
         }
         return found
-    }
-
-    /// The top-level members of an output schema whose names end in `cursor`, sorted.
-    static func cursorMembers(of schema: JSONView?) -> [String] {
-        let members = (try? schema?.member("properties").members()) ?? []
-        return members.map(\.key.rawValue).filter { $0.hasSuffix("cursor") }.sorted()
     }
 }

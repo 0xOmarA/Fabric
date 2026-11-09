@@ -110,4 +110,22 @@ struct HostAgentAccessOptionTests {
                 .malformed("--access-port", "0"), .missing("--access-port"),
             ])
     }
+
+    /// `--seeded-fault` (agent access 17.5) names one of `SeededFault`'s cases or none: absent is no fault, each case's
+    /// name is that fault, and any other name is refused with the option's name, so a test never runs a fault it did
+    /// not mean to.
+    @Test func seededFaultNamesOneCaseOrNone() throws {
+        // Arrange
+        let named = SeededFault.allCases.map { ["--seeded-fault", $0.rawValue] }
+
+        // Act
+        let none = try Self.parse([]).seededFault
+        let faults = try named.map { arguments throws in try Self.parse(arguments).seededFault }
+        let unknown = try Self.refusal(["--seeded-fault", "no-such-fault"])
+
+        // Assert
+        #expect(none == nil)
+        #expect(faults == SeededFault.allCases.map { Optional($0) })
+        #expect(unknown == .malformed("--seeded-fault", "no-such-fault"))
+    }
 }

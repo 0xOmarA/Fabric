@@ -4,11 +4,11 @@ import Testing
 /// AA-G15 `resultsStayUnderTheBudget` (agent access 7.1, 17.5): the body `scripts/generate-tool-case-index.sh` runs in
 /// `Generic/Generated/ResultSizeGeneric/`, one suite per scenario file whose test takes that file's cases in both eras,
 /// on the fixture host. The world holds the long-message room (`WorldPart.longMessageRoom`, seeded for these cases
-/// only), the case's plain-room role is bound to it and every `limit` the tool takes is at its largest; each text
-/// block of the answer stays under 48,000 characters, the tool shrinks its answer rather than refusing it as
-/// `result_too_large`, and an answer read from the long-message room carries every cursor its output declares, so the
-/// rest can still be read. A new scenario file adds its cases here with no edit. `ResultSizeGenericTests` runs the
-/// account-wide tools over `LargeAccount`.
+/// only), the case's plain-room role is bound to it and a `limit` the tool takes is at its largest up to the room's long
+/// messages; each text block of the answer stays under 48,000 characters, the tool shrinks its answer rather than
+/// refusing it as `result_too_large`, and an answer read from the long-message room carries every cursor its output
+/// declares, so the rest can still be read. A new scenario file adds its cases here with no edit.
+/// `ResultSizeGenericTests` runs the account-wide tools over `LargeAccount`.
 ///
 /// The function takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and `file`
 /// default to the generated test's, which names its tenant and its rig report. Each call builds its own `ProcessRig`,

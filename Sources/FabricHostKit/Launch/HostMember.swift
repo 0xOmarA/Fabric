@@ -268,11 +268,11 @@ final class HostMember: Sendable {
                 }
             }
             if case .on(let port, let rates, let catalog) = options.agentAccess {
-                let entries = options.seededFault?.entries ?? catalog.entries
                 let environment = environment
                 let demand = demand
                 let output = output
                 let serving = serving
+                let entries = SeededFault.served(catalog.entries, under: options.seededFault)
                 group.addTask("host.agentAccess") {
                     await HostAgentAccessServer.run(
                         port: port, listening: environment.platform.accessListening, rates: rates, catalog: entries,

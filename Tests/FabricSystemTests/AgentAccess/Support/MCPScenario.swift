@@ -92,18 +92,18 @@ final class MCPScenario: Sendable {
             let built: WorldParts
             switch start {
             case .appSignedIn:
-                let signingIn = try await rig.launch(.app)
+                let signingIn = try await rig.launch(.app, arguments: HostSeededFault.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
-                running = try await rig.launch(.app)
+                running = try await rig.launch(.app, arguments: HostSeededFault.arguments)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
             case .agentSignedInThenApp:
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
                 try await rig.settle()
-                running = try await rig.launch(.app)
+                running = try await rig.launch(.app, arguments: HostSeededFault.arguments)
             case .agentOwns:
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
@@ -433,7 +433,7 @@ final class MCPScenario: Sendable {
     private func answerStepWithoutRunningApp(_ step: String) async throws {
         try await rig.settle()
         let mark = try await requestMark()
-        let launched = try await rig.launch(.app)
+        let launched = try await rig.launch(.app, arguments: HostSeededFault.arguments)
         try await rig.settle()
         let appMark = try await launched.listener.logMark()
         let agentMark = try await agent.listener.logMark()
@@ -458,7 +458,7 @@ final class MCPScenario: Sendable {
             try await body(running)
             return
         }
-        let launched = try await rig.launch(.app)
+        let launched = try await rig.launch(.app, arguments: HostSeededFault.arguments)
         try await body(launched)
         try await launched.quit()
     }
@@ -528,23 +528,15 @@ enum ServedCatalog: Sendable {
     case production
     /// Production's tools, then `FabricAgentAccessFixtures`'.
     case withFixtures
-    /// The fixture catalog with a seeded fault (`--seeded-fault <name>`, agent access 17.5): the host's `SeededFault`
-    /// of that name, which a generic test is shown to catch.
-    case withFixturesSeeding(String)
 
-    /// The agent host's options.
+    /// The agent host's options, with the seeded fault switched on in this task (`HostSeededFault`).
     var arguments: [String] {
         let access =
             switch self {
             case .production: "on"
-            case .withFixtures, .withFixturesSeeding: "fixtures"
+            case .withFixtures: "fixtures"
             }
-        let seeded: [String] =
-            switch self {
-            case .withFixturesSeeding(let fault): ["--seeded-fault", fault]
-            case .production, .withFixtures: []
-            }
-        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"] + seeded
+        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"] + HostSeededFault.arguments
     }
 }
 

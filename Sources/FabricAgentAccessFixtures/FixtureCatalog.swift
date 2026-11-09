@@ -11,13 +11,4 @@ package enum FixtureCatalog {
         .tool(FixtureDevicePreference.self), .tool(FixtureWhoami.self), .tool(FixtureGated.self), .tool(FixtureRoomGated.self),
         .tool(FixtureModerate.self), .tool(FixtureTally.self),
     ]
-
-    /// `entries` with AA-G17's seeded fault (agent access 17.5): `fixture_whoami` answers the display name it read in
-    /// its error's text (`FixtureWhoamiNamingInError`), listed as before. Only a test host started with
-    /// `--seeded-fault untrusted-text-in-error` composes it.
-    package static let entriesWithUntrustedTextInError: [AccessCatalogEntry] = [
-        .tool(FixtureNumbers.self), .tool(FixtureFail.self), .tool(FixtureStep.self), .tool(FixtureMisclassed.self),
-        .tool(FixtureDevicePreference.self), .tool(FixtureWhoamiNamingInError.self), .tool(FixtureGated.self), .tool(FixtureRoomGated.self),
-        .tool(FixtureModerate.self), .tool(FixtureTally.self),
-    ]
 }

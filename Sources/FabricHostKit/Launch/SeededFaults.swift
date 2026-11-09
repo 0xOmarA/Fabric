@@ -1,35 +1,29 @@
 internal import FabricAgentAccess
 internal import FabricAgentAccessFixtures
+internal import FabricRuntime
 
-/// `--seeded-fault <name>` (agent access 17.5): a fault a generic test is shown to catch, seeded into a test host only.
-/// Each case is one fault and the switch that seeds it; the host serves the catalog the fault names in place of the
-/// one `--agent-access` names, and every fault here needs `--agent-access fixtures`, since each lives in the fixtures.
-/// A package that proves another generic test adds its case here and never edits `HostOptions.swift`.
-///
-/// ```
-/// FabricHost --host-role agent ... --agent-access fixtures --access-port any --seeded-fault untrusted-text-in-error
-/// ```
-enum SeededFault: String, Sendable, Equatable, CaseIterable {
-    /// AA-G17's: `fixture_whoami` answers the display name it read in its error's text
-    /// (`FixtureCatalog.entriesWithUntrustedTextInError`).
+/// `--seeded-fault <name>` (agent access 17.5): one mistake a generic test claims to catch, switched on in a test host,
+/// so the test is shown failing on it (W12.7i's option; W12.7s to W12.7y add their cases here and never edit
+/// `HostOptions.swift`). Every host a scenario launches gets the same option, and each fault acts only where its
+/// mistake would live: an agent host's served catalog, or an app host's writer. No shipping executable parses it.
+enum SeededFault: String, Sendable, CaseIterable {
+    /// AA-G17 `untrustedTextStaysInDataFields`: an agent host serving the fixtures serves `fixture_whoami` answering the
+    /// display name it read in its error's text (`FixtureFault.untrustedTextInError`).
     case untrustedTextInError = "untrusted-text-in-error"
 
-    /// The fault `text` names, for a host serving `access`: a name no case has, or a fault without the fixture
-    /// catalog, is refused.
-    init(parsing text: String, access: HostAgentAccess) throws(HostOptionError) {
+    /// The fault `text` names; any other name is refused with the option's name.
+    init(parsing text: String) throws(HostOptionError) {
         guard let fault = SeededFault(rawValue: text) else {
             throw .malformed("--seeded-fault", text)
-        }
-        guard case .on(_, _, .withFixtures) = access else {
-            throw .malformed("--seeded-fault", "needs --agent-access fixtures")
         }
         self = fault
     }
 
-    /// The catalog entries a host composes with this fault seeded.
-    var entries: [AccessCatalogEntry] {
-        switch self {
-        case .untrustedTextInError: AccessCatalog.productionEntries + FixtureCatalog.entriesWithUntrustedTextInError
+    /// The catalog entries an agent host serves under `fault`: `entries` with the fault's fixture twin in place.
+    static func served(_ entries: [AccessCatalogEntry], under fault: SeededFault?) -> [AccessCatalogEntry] {
+        switch fault {
+        case .untrustedTextInError: FixtureCatalog.seeding(.untrustedTextInError, into: entries)
+        case nil: entries
         }
     }
 }
