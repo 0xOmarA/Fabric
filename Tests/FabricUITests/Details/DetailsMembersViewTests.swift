@@ -41,6 +41,34 @@ struct DetailsMembersViewTests {
         #expect(mixedRows[5] == .header(.invited, count: 1))
     }
 
+    /// Slack's Find members field leads the tab (`channel-header/041`): 17 pt under the tab's top, 36 pt tall, 28 pt from
+    /// either side, the list starting 8 pt under it; its placeholder reads "Find members", and each change of its text
+    /// asks for the members the text finds.
+    @Test func findMembersFieldLeadsTheTab() throws {
+        // Arrange
+        let view = DetailsMembersView { _ in }
+        var asked: [String] = []
+        view.onFind = { asked.append($0) }
+        let window = Self.shown(view, height: 400)
+
+        // Act
+        view.findField.stringValue = "ali"
+        view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
+        let field = view.findField.frame
+        let list = view.scrollView.frame
+        let top = view.bounds.maxY
+        withExtendedLifetime(window) {}
+
+        // Assert
+        #expect(top - field.maxY == 17, "\(field)")
+        #expect(field.height == 36)
+        #expect(field.minX == 28)
+        #expect(abs(field.width - (view.bounds.width - 56)) < 0.01, "\(field) in \(view.bounds)")
+        #expect(field.minY - list.maxY == 8, "\(list) under \(field)")
+        #expect(view.findField.placeholderString == "Find members")
+        #expect(asked == ["ali"])
+    }
+
     /// The tab in a window `height` tall, laid out.
     static func shown(_ view: DetailsMembersView, height: CGFloat) -> NSWindow {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: height), styleMask: [.titled], backing: .buffered, defer: true)

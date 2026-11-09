@@ -96,6 +96,11 @@ package final class DetailsMembersFeed: FrameClient {
         model.loadMore()
     }
 
+    /// Lists only the members Find members' `text` finds; every member for empty text.
+    package func find(_ text: String) {
+        model.find(text)
+    }
+
     /// Someone's presence changed: the rows are drawn again at the next frame, if they differ.
     package func presenceChanged() {
         requestFrame()

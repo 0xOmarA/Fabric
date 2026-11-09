@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricStore
 internal import FabricSync
 internal import Observation
+internal import Foundation
 
 /// A room's member list (ES 1.8.2 inspector; DC 9.3): joined then invited members with their disambiguated names,
 /// paged; the requests to join (`knock`) apart, since they lead the list; how many members are invited and how many
@@ -98,7 +99,19 @@ package final class MemberListModel: Observable {
             return
         }
         let current = query.parameters
-        query.update(MemberListParameters(room: current.room, rows: current.rows.growing(by: Self.pageRows), leading: current.leading))
+        query.update(MemberListParameters(room: current.room, rows: current.rows.growing(by: Self.pageRows), leading: current.leading, filter: current.filter))
+    }
+
+    /// Lists only the members `text` finds (Find members, 3.13.5): those whose name, user ID or user ID's localpart, or a
+    /// word of them, starts with it, ignoring case and diacritics, as a mention completion matches; every member again
+    /// for empty text. The page starts again from its first rows.
+    package func find(_ text: String) {
+        let filter = MemberFilter(text)
+        let current = query.parameters
+        guard current.filter != filter else {
+            return
+        }
+        query.update(MemberListParameters(room: current.room, rows: PageRows(clamping: Self.pageRows), leading: current.leading, filter: filter))
     }
 
     /// The joined members the list leads with, read whatever page holds them (`MemberListOutput.leading`): the Members
@@ -108,7 +121,7 @@ package final class MemberListModel: Observable {
         guard current.leading != users else {
             return
         }
-        query.update(MemberListParameters(room: current.room, rows: current.rows, leading: users))
+        query.update(MemberListParameters(room: current.room, rows: current.rows, leading: users, filter: current.filter))
     }
 
     /// Takes one application of the query.
@@ -177,6 +190,9 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
                 pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
         }
         let limit = try parameters.rows.limit()
+        if !parameters.filter.isEmpty {
+            return try found(parameters, limit: limit.value, room: nid.value, completeness: coverage.completeness, in: snapshot)
+        }
         let rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(nid.value, limit.probe))
         let page = Array(rows.prefix(limit.value))
         let knocking = try snapshot.query(MemberPageQuery.knocking, FabricStore.Parameters(nid.value, Int64(limit.value)))
@@ -193,6 +209,29 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             present: coverage.present.map(MemberCount.counted) ?? .notCounted, invited: Int(invited), knocks: Int(knocks),
             more: rows.count > limit.value ? .available : .complete, pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot),
             leading: leading)
+    }
+
+    /// The page of the members `parameters.filter` finds: the room's joined, invited and knocking members read in full
+    /// (the index seek on the room's memberships, as an `@` completion reads its members) and matched here, every group
+    /// counted by its matches.
+    private func found(
+        _ parameters: MemberListParameters, limit: Int, room: Int64, completeness: Completeness, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> MemberListPage {
+        let filter = parameters.filter
+        let present = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(room, Int64.max)).filter { filter.matches($0) }
+        let knocking = try snapshot.query(MemberPageQuery.knocking, FabricStore.Parameters(room, Int64.max)).filter { filter.matches($0) }
+        var leading: [MemberListItem] = []
+        for user in parameters.leading {
+            if let row = try snapshot.query(MemberLeadQuery.joined, FabricStore.Parameters(room, user.rawValue)).first, filter.matches(row) {
+                leading.append(MemberListItem(row: row))
+            }
+        }
+        let invited = present.filter { $0.membership == .invite }.count
+        return MemberListPage(
+            members: present.prefix(limit).map { MemberListItem(row: $0) }, knocking: knocking.prefix(limit).map { MemberListItem(row: $0) },
+            completeness: completeness, present: .counted(Int64(present.count)), invited: invited, knocks: knocking.count,
+            more: present.count > limit ? .available : .complete,
+            pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot), leading: leading)
     }
 
     /// The items and their diff.
@@ -221,12 +260,40 @@ nonisolated package struct MemberListParameters: Sendable, Equatable {
     package let rows: PageRows
     /// The joined members read whatever page holds them.
     package let leading: [UserId]
+    /// The members listed: those Find members finds, every member while empty.
+    package let filter: MemberFilter
 
-    /// Parameters of `rows` members of `room`, besides the joined members of `leading`.
-    package init(room: RoomId, rows: PageRows, leading: [UserId] = []) {
+    /// Parameters of `rows` members of `room`, besides the joined members of `leading`, of those `filter` finds.
+    package init(room: RoomId, rows: PageRows, leading: [UserId] = [], filter: MemberFilter = MemberFilter("")) {
         self.room = room
         self.rows = rows
         self.leading = leading
+        self.filter = filter
+    }
+}
+
+/// The text Find members typed (3.13.5), folded as a mention completion folds it: a member matches when their name,
+/// user ID or user ID's localpart, or a word of the name or localpart, starts with it, ignoring case and diacritics.
+nonisolated package struct MemberFilter: Sendable, Hashable {
+    /// The typed text without case and diacritics, its surrounding spaces trimmed.
+    package let folded: String
+
+    /// The filter of `text`.
+    package init(_ text: String) {
+        folded = MentionCandidates.fold(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Whether every member is listed.
+    package var isEmpty: Bool {
+        folded.isEmpty
+    }
+
+    /// Whether `row`'s member is found.
+    func matches(_ row: MemberPageRow) -> Bool {
+        let address = String(row.user.rawValue.dropFirst())
+        let localpart = String(address.prefix { $0 != ":" })
+        return MentionCandidates.matches(folded, in: row.name ?? localpart) || MentionCandidates.matches(folded, in: localpart)
+            || MentionCandidates.fold(address).hasPrefix(folded)
     }
 }
 

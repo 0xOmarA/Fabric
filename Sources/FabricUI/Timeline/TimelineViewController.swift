@@ -133,25 +133,26 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var shownRoomCapabilities: RowRoomCapabilities {
         rowContext.room
     }
-    /// The rooms whose call of the account rings, connects or runs, which the window keeps: the shown room's latest call
-    /// row draws as live while its room is among them (`huddles/038`).
-    package var roomsWithLiveCalls: Set<RoomId> = [] {
+    /// The account's calls that ring, connect or run, by room, which the window keeps: the shown room's row of that
+    /// call's start draws as live (`huddles/038`).
+    package var liveCalls: [RoomId: CallID] = [:] {
         didSet {
-            if roomsWithLiveCalls != oldValue {
+            if liveCalls != oldValue {
                 requestFrame()
             }
         }
     }
 
-    /// The row of the call under way among `rows` of the timeline of `key`: the latest row of a call's start, while the
-    /// room has a call that rings, connects or runs.
-    static func liveCall(among rows: [TimelineItem], key: TimelineKey, live: Set<RoomId>) -> TimelineRowID? {
-        guard live.contains(key.room) else {
+    /// The row of the call under way among `rows` of the timeline of `key`: the row of the start of the room's call
+    /// that rings, connects or runs, matched by its call ID; none while that start is not loaded, so an older call's
+    /// start never draws as live.
+    static func liveCall(among rows: [TimelineItem], key: TimelineKey, live: [RoomId: CallID]) -> TimelineRowID? {
+        guard let call = live[key.room] else {
             return nil
         }
         return rows.last { item in
-            if case .call(let call) = item.content {
-                return TimelineRowMetrics.isCallStart(call)
+            if case .call(let row) = item.content {
+                return row.call == call && TimelineRowMetrics.isCallStart(row)
             }
             return false
         }?.id
@@ -372,7 +373,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             thread: model.key.thread, today: today,
-            intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: roomsWithLiveCalls),
+            intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence)
         guard let width = layoutWidth else {
             return

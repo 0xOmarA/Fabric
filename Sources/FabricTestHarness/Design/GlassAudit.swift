@@ -3,7 +3,7 @@
 /// - every drawn glass view and glass bezel sits in a host of 5.5's region table: the nearest region its own view or an
 ///   ancestor names is a host, never content (the field, the rail, the list pane, a card, a card's document view, a
 ///   table row other than the edited row's editor, the header's title and tab rows, a sheet's content, the Settings
-///   window), and some region is named at all;
+///   window, the docked call bar, the ring mirror), and some region is named at all;
 /// - none descends from another glass view (one glass layer at any point, rule 1);
 /// - the glass shapes of one host share one container (rule 2);
 /// - a glass view holds nothing beside its `contentView` (rule 3);

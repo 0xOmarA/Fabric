@@ -177,7 +177,9 @@ struct SearchSurfaceTests {
 
     /// The scoped field's trailing words and their padlock share one colour fixed for the field's appearance, light and
     /// dark: a system colour left to the toolbar's vibrant drawing would set the words apart from the padlock's picture,
-    /// which is drawn plain (the padlock then showed far brighter than the words).
+    /// which is drawn plain (the padlock then showed far brighter than the words). The colour is the band field's
+    /// placeholder ink, light on the aubergine field in both appearances as Slack's words are: the window's light
+    /// secondary ink drew them dark on the band.
     @Test func scopeWordsAndPadlockShareOneFixedInk() throws {
         for appearance in [DesignAppearance.light, .dark] {
             // Arrange
@@ -193,9 +195,14 @@ struct SearchSurfaceTests {
             window.close()
 
             // Assert
-            let expected = FabricColor.resolved(.glassSecondary, in: appearance).color
+            let expected = FabricColor.resolved(.railLabel, in: appearance)
+            let field = FabricColor.resolved(.bandSearchFill, in: appearance)
+            let drawn = words.flatMap { $0.usingColorSpace(.sRGB) }.map {
+                SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent, alpha: $0.alphaComponent)
+            }
             #expect(words?.type == .componentBased, "\(appearance): \(String(describing: words))")
-            #expect(words?.cgColor.components == expected.cgColor.components, "\(appearance)")
+            #expect(words?.cgColor.components == expected.color.cgColor.components, "\(appearance)")
+            #expect((drawn.map { $0.over(field).contrast(with: field) } ?? 0) >= 4.5, "\(appearance): the words are dark on the band")
             #expect(Self.drawn(label) == "in \u{2068}[lock]Design Review\u{2069}")
         }
     }
@@ -412,7 +419,8 @@ struct SearchSurfaceTests {
     }
 
     /// A message card is a 10 pt card inset 14 pt from the list's sides; its body stops at four lines; its matched words
-    /// are Semibold; its context line names the room, a thread's room or the person.
+    /// are Semibold; its context line names the room, a thread's room or the person. The date follows the sender's bold
+    /// name in grey on the name's baseline, as Slack's results set it (`search/021`), not at the card's corner.
     @Test func messageResultsAreMessageCards() {
         // Arrange
         let long = Array(repeating: "glass board review notes", count: 40).joined(separator: " ")
@@ -429,6 +437,14 @@ struct SearchSurfaceTests {
         let plain = Self.font(of: body, at: 0)
 
         // Assert
+        let nameBaseline = view.name.frame.minY + (view.name.font?.ascender ?? 0)
+        let timeBaseline = view.time.frame.minY + (view.time.font?.ascender ?? 0)
+        let nameWords = view.name.attributedStringValue.size().width
+        #expect(view.time.stringValue == "8:50 AM")
+        #expect(view.time.frame.minX - (view.name.frame.minX + nameWords) <= 9, "\(view.time.frame) after \(view.name.frame)")
+        #expect(view.time.frame.minX - (view.name.frame.minX + nameWords) >= 6, "\(view.time.frame) after \(view.name.frame)")
+        #expect(view.name.frame.width >= view.name.fittingSize.width, "the name is cut: \(view.name.frame)")
+        #expect(abs(nameBaseline - timeBaseline) <= 0.5, "\(nameBaseline) against \(timeBaseline)")
         #expect(view.surface.frame.minX == 14)
         #expect(view.surface.frame.width == view.bounds.width - 28, "\(view.surface.frame) in \(view.bounds)")
         #expect(view.surface.layer?.cornerRadius == 10)
@@ -485,6 +501,30 @@ struct SearchSurfaceTests {
         #expect(SearchLayout.arrangement(windowWidth: 980, chosen: false) == .resultsOnly)
         #expect(SearchLayout.arrangement(windowWidth: 960, chosen: false) == .resultsOnly)
         #expect(SearchLayout.arrangement(windowWidth: 960, chosen: true) == .conversationOnly)
+    }
+
+    /// The scope chips sit in their own row under the title, from the title's leading inset, as Slack's filter chips sit
+    /// under "Results for:" (the 2026 gallery's search), and above the tabs; the title keeps the row to itself, so a long
+    /// query is cut only by the card's edge, never by the chips.
+    @Test func scopeChipsSitInTheirOwnRowUnderTheTitle() {
+        // Arrange
+        let header = SearchResultsHeaderView()
+        header.frame = CGRect(x: 0, y: 0, width: 532, height: SearchResultsViewController.headerHeight)
+        header.show(title: SearchWords.title(query: "field notes"), query: "field notes")
+        header.showScope(conversation: SearchScopeName(name: "social", glyph: .number), scoped: false)
+
+        // Act
+        header.layoutSubtreeIfNeeded()
+        let title = header.title.frame
+        let scope = header.scope.frame
+        let tabs = header.tabs.map(\.frame)
+
+        // Assert
+        #expect(scope.minX == title.minX, "\(scope) against \(title)")
+        #expect(scope.minY >= title.maxY, "\(scope) against \(title)")
+        #expect(abs((scope.midY - title.midY) - 40) <= 1, "\(scope) against \(title)")
+        #expect(tabs.allSatisfy { $0.minY >= scope.maxY }, "\(tabs) against \(scope)")
+        #expect(abs(title.maxX - (532 - 14)) < 0.01, "\(title)")
     }
 
     /// The results card's title is Slack's "Results for: field notes": the words in Regular, the query in Bold, no quotes.
