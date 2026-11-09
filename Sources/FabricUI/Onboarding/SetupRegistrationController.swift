@@ -38,8 +38,7 @@ package final class SetupRegistrationController: NSViewController {
             self?.perform(action)
         }
         pageView.onEdit = { [weak self] field, text in
-            self?.context.values[field] = text
-            self?.refresh()
+            self?.edit(field, text: text)
         }
     }
 
@@ -110,6 +109,18 @@ package final class SetupRegistrationController: NSViewController {
         form.removeFromParent()
         stageForm = nil
         pageView.isHidden = false
+    }
+
+    /// Keeps a field's text and redraws the page; typing into the user name or the password takes down the refusal that
+    /// asked for it to be filled, as the sign-in page's do.
+    private func edit(_ field: SetupFieldID, text: String) {
+        context.values[field] = text
+        switch field {
+        case .userName: model.edited(.name)
+        case .newPassword: model.edited(.password)
+        default: break
+        }
+        refresh()
     }
 
     /// Continue registers with what was typed; Back and Cancel leave registration.

@@ -14,8 +14,9 @@ package import FabricPresentation
 package import FabricUI
 internal import FabricVoIP
 
-/// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the system
-/// sidebar with the account rows and the eight panes beside an opaque content column, 780 pt wide, its height kept.
+/// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the pane
+/// list with the account rows and the eight panes beside the content column on one opaque surface, 780 pt wide, its
+/// height kept.
 ///
 /// | Row | Content |
 /// |---|---|
@@ -33,8 +34,8 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package let model: SettingsModel
     /// Builds the panes.
     package let panes: SettingsPanes
-    /// The window's split.
-    package let split: SettingsSplitController
+    /// The window's two columns.
+    package let columns: SettingsColumnsController
     /// The accounts whose Sign Out… or Remove Guest Account… question is being prepared, asked or carried out: a second
     /// click meanwhile asks nothing, so one departure never asks twice or runs twice.
     package var departing: Set<AccountKey> = []
@@ -43,12 +44,12 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package init(model: SettingsModel, panes: SettingsPanes) {
         self.model = model
         self.panes = panes
-        split = SettingsSplitController(
+        columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        let modal = SettingsModalController(split: split) { [weak window] in window?.close() }
+        let modal = SettingsModalController(columns: columns) { [weak window] in window?.close() }
         window.contentViewController = modal
         Self.configure(window)
         super.init(window: window)
@@ -64,13 +65,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// The window became key: the pane list's selection takes `prefsNavSelected`, and the agent requests are read again,
     /// so a request that arrived (or was decided) while the person was elsewhere is listed and counted.
     package func windowDidBecomeKey(_ notification: Notification) {
-        split.list.keyState = .key
+        columns.list.keyState = .key
         panes.readAgents()
     }
 
     /// The window resigned key: the selection takes the unemphasised fill.
     package func windowDidResignKey(_ notification: Notification) {
-        split.list.keyState = .notKey
+        columns.list.keyState = .notKey
     }
 
     /// The window closed.
@@ -162,6 +163,11 @@ final class SettingsWindow: NSWindow {
 /// read again whenever the window's accounts change; an account whose session is not open yet has its session opened
 /// when one of its panes is shown. The badges follow every open full account's security overview and the agent's
 /// pending requests.
+///
+/// An account's models are registered with its UI scope (`AccountUIScope`, `.settingsPanes`) when they are built: when
+/// the account leaves, its sheets close, its models, the session opened for its panes and its figures go, and its row
+/// leaves the pane list at once (`forget(_:)`), before the registry is read again and whether or not it can be read, so
+/// no pane or sheet of it is ever drawn over another account's model.
 package final class SettingsPanes {
     /// The window parts the panes act through.
     private let window: SettingsWindowParts
@@ -187,6 +193,9 @@ package final class SettingsPanes {
     private var agentReads = 0
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
+    /// Whether the registry could be read the last time: while it cannot, the rows last read stay and the pane list says
+    /// the list can't be read (3.24).
+    package private(set) var accountsReadable = true
     /// The accounts whose sessions are being opened for a pane.
     private var opening: Set<AccountKey> = []
     /// The accounts whose sessions could not be opened.
@@ -251,20 +260,32 @@ package final class SettingsPanes {
         readAgents()
     }
 
-    /// The signed-in accounts as the pane list's rows: at once from what the panes know, then from the registry.
+    /// The signed-in accounts as the pane list's rows: at once from what the panes know, then from the registry. A
+    /// registry that cannot be read leaves the rows last read (or, before any read, the open sessions) and the pane
+    /// list says the list can't be read; it never empties the rows nor moves a chosen account row away.
     package func showAccounts() {
         publishAccounts()
         let read = window.accounts
         tasks.spawn { [weak self] in
-            let rows = await read()
-            self?.rows = rows
-            self?.publishAccounts()
+            let reading = await read()
+            guard let self else {
+                return
+            }
+            switch reading {
+            case .listed(let rows):
+                self.rows = rows
+                self.accountsReadable = true
+            case .unreadable:
+                self.accountsReadable = false
+            }
+            self.publishAccounts()
         }
     }
 
     /// The pane list's rows: the registry's accounts in its order, each with its open session's display name and access
     /// (which follows a guest's upgrade); before the registry's first answer, the open sessions, which do not yet say
-    /// that a kept account row's account signed out.
+    /// that a kept account row's account signed out. While the registry cannot be read the rows are not the registry's
+    /// answer, so they are published as incomplete.
     private func publishAccounts() {
         let opened = openSessions()
         let rows: [SettingsAccount] =
@@ -282,7 +303,7 @@ package final class SettingsPanes {
                         access: SettingsAccountModels.access(of: session))
                 }
             }
-        settings.showAccounts(rows, complete: self.rows != nil)
+        settings.showAccounts(rows, complete: self.rows != nil && accountsReadable, readable: accountsReadable)
         followBadges()
     }
 
@@ -468,9 +489,31 @@ package final class SettingsPanes {
             return .opening
         }
         let made = SettingsAccountModels(session: session, parts: window)
+        let registered = session.ui.own(.settingsPanes) { [weak self, weak made] in
+            made?.closeSheets()
+            self?.forget(key)
+        }
+        guard registered != nil else {
+            return .unavailable
+        }
         accounts[key] = made
         made.start { [weak self] in self?.publishAccounts() }
         return .ready(made)
+    }
+
+    /// `key`'s account left (its scope tore down): its models, the session opened for its panes, its figures and its
+    /// row go at once, and a chosen row of it gives way to the next account (`SettingsModel.accountLeft(_:)`).
+    package func forget(_ key: AccountKey) {
+        accounts[key] = nil
+        openedForPanes[key] = nil
+        usage[key] = nil
+        retention[key] = nil
+        opening.remove(key)
+        unopenable.remove(key)
+        rows?.removeAll { $0.key == key }
+        settings.accountLeft(key)
+        sessionsOpened.value += 1
+        publishAccounts()
     }
 
     /// Opens `key`'s session for its panes, once; the panes draw again when it opened or could not be.
@@ -485,9 +528,9 @@ package final class SettingsPanes {
                 return
             }
             opening.remove(key)
-            if let session {
+            if let session, session.ui.isLive {
                 openedForPanes[key] = session
-            } else {
+            } else if session == nil {
                 unopenable.insert(key)
             }
             sessionsOpened.value += 1
@@ -576,6 +619,7 @@ package final class SettingsPanes {
     }
 
     /// Reads agent access and the apps, for the pane and the Agents row's count; only the newest read's answer is shown.
+    /// While the registry cannot be read, the apps are read for the accounts read last.
     package func readAgents() {
         agentReads += 1
         let read = agentReads
@@ -583,7 +627,8 @@ package final class SettingsPanes {
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let access = await parts.access()
-            let apps = await parts.apps(await accounts().map(\.key))
+            let listed = await accounts().accounts ?? self?.rows ?? []
+            let apps = await parts.apps(listed.map(\.key))
             guard let self, agentReads == read else {
                 return
             }

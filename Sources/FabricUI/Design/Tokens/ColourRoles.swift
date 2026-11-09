@@ -76,6 +76,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsNavSelected
     /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
     case prefsNavSelectedText
+    /// 2.6.7; used by 3.24 the pane list's hover pill in Settings: Slack's Preferences hover grey (new role, 2.6.15)
+    case prefsNavHover
+    /// 2.6.7; used by 3.24 the pane list's glyphs in Settings: Slack's Preferences glyph grey (new role, 2.6.15)
+    case prefsNavGlyph
     /// 2.6.7; used by C69 a checked checkbox's fill and a chosen radio's ring and dot: Slack's own choice blue, #0076FF in
     /// light (`preferences/005`, `056`, `channel-management/006`) and its pale blue in dark (`search/055`), as `checkboxOn`
     case prefsChoiceFill
@@ -300,6 +304,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
         case .prefsNavSelected: ColourDefinition(.hex(0x1264A3), .hex(0x004E76), .hex(0x0B4F84), .hex(0x0A5F8C))
         case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x2B2F32), .hex(0xEBEBEB), .hex(0x33373B))
+        case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB4B7BB), .hex(0x404040), .hex(0xCCCFD3))
         case .prefsChoiceFill: ColourDefinition(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))
         case .prefsChoiceEdge: ColourDefinition(.hex(0x767676), .hex(0x848589), .hex(0x4F4F4F), .hex(0xA9AAAE))
         case .prefsChoiceWell: ColourDefinition(.hex(0xFFFFFF), .hex(0x3B3B3D), .hex(0xFFFFFF), .hex(0x3B3B3D))

@@ -360,26 +360,30 @@ final class ScriptedPrompts: WindowPrompting {
     init() {}
 
     /// Records the question and answers it.
-    func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+    func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
         answer(confirmation)
+        return .gone
     }
 
     /// Records the offer and answers it.
-    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         reactionChoices.append(choices)
         answer(reaction)
+        return .gone
     }
 
     /// Records the prompt and answers it.
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         personPrompts += 1
         answer(person)
+        return .gone
     }
 
     /// Records the message.
-    func inform(_ message: String, on window: NSWindow?) {
+    func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)
+        return .gone
     }
 }
 

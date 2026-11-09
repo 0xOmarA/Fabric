@@ -129,6 +129,7 @@ package final class SetupFlowController: NSViewController {
         case .signInWithPassword:
             if let empty = emptyPasswordField() {
                 context.unfilled = empty
+                model.dismissNotice()
                 pageView.show(page(for: model.state))
                 return
             }

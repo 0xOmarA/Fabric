@@ -310,7 +310,8 @@ nonisolated package struct ThreadCardContent: Sendable, Equatable {
     package let root: EventId
     /// The room's name.
     package let roomName: String
-    /// Whether the room is a private one (a lock) or a channel (a number sign).
+    /// Whether the room is a channel (a number sign), a private one (a lock), a one-to-one conversation (no glyph), or
+    /// not known yet (no glyph).
     package let kind: ThreadRoomKind
     /// Whether the room has no `m.room.encryption`, read from the same state as the conversation header's badge, so the
     /// reply box says "(not encrypted)" exactly when the conversation's box does.
@@ -328,18 +329,29 @@ nonisolated package struct ThreadCardContent: Sendable, Equatable {
         self.repliesWords = repliesWords
     }
 
-    /// The reply box's subject: the room's name, its glyph and whether it lacks encryption.
-    var composerSubject: ComposerSubject {
-        ComposerSubject(name: roomName, glyph: kind == .channel ? .number : .lock, notEncrypted: notEncrypted)
+    /// The reply box's subject: the room's name, its glyph (none for a one-to-one conversation or a room not known yet)
+    /// and whether it lacks encryption.
+    package var composerSubject: ComposerSubject {
+        let glyph: ComposerRoomGlyph? =
+            switch kind {
+            case .channel: .number
+            case .privateRoom: .lock
+            case .directMessage, .unknown: nil
+            }
+        return ComposerSubject(name: roomName, glyph: glyph, notEncrypted: notEncrypted)
     }
 }
 
-/// The kind of the thread's room: a channel or a private room.
+/// The kind of the thread's room, as the conversation header shows it.
 nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     /// A public room: `number`.
     case channel
     /// A private room: `lock`.
     case privateRoom
+    /// A one-to-one conversation: the person's name alone, as Slack never puts a padlock on a DM.
+    case directMessage
+    /// A room whose facts are not read yet: no glyph until they are.
+    case unknown
 }
 
 /// The card's view: Escape closes the card when nothing inside answered it.

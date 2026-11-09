@@ -833,11 +833,11 @@ enum BandMeasure {
     }
 
     /// B1 at one window width: the band item starts after the traffic lights and reaches within 20 pt of the window's
-    /// trailing edge; Show Sidebar's cell sits where the band puts it; the search field is where the band's rules say,
-    /// or, where the band ends before that, at least 200 pt wide and 8 pt inside the band; Forward is centred 25 pt
-    /// before the field and Back 32 pt before Forward.
+    /// trailing edge; Help is centred 21 pt before the window's trailing edge; the search field is where the band's
+    /// rules say, or, where Help comes before that, at least 200 pt wide and ending 8 pt before Help; Forward is centred
+    /// 25 pt before the field and Back 32 pt before Forward.
     static func placement(_ facts: ShellFacts, windowWidth: Double) -> (Bool, String) {
-        guard let band = facts.frame("band"), let field = facts.frame("searchField"), let sidebar = facts.frame("band.sidebar"),
+        guard let band = facts.frame("band"), let field = facts.frame("searchField"), let help = facts.frame("band.help"),
             let back = facts.frame("band.back"), let forward = facts.frame("band.forward"),
             let expected = facts.values["searchExpected"]?.split(separator: ",").compactMap({ Double($0) }), expected.count == 2,
             let rules = facts.values["bandRules"]?.split(separator: ",").compactMap({ Double($0) }), rules.count == 3
@@ -845,15 +845,15 @@ enum BandMeasure {
             return (false, "\(Int(windowWidth)): the shell reported no band")
         }
         let filled = band.minX <= 90 && band.maxX >= windowWidth - 20
-        let sidebarPlaced = abs(sidebar.minX - rules[0]) <= 0.5
-        let untrimmed = expected[0] + expected[1] + 8 <= band.maxX
+        let helpPlaced = abs(help.midX - (windowWidth - rules[0])) <= 0.5
+        let untrimmed = expected[0] + expected[1] + 8 <= help.minX
         let fieldPlaced = untrimmed
             ? abs(field.minX - expected[0]) <= 0.5 && abs(field.width - expected[1]) <= 0.5
-            : field.width >= 200 && field.maxX <= band.maxX - 8 + 0.5
+            : field.width >= 200 && field.maxX <= help.minX - 8 + 0.5
         let arrows = abs(forward.midX - (field.minX - rules[1])) <= 0.5 && abs(back.midX - (forward.midX - rules[2])) <= 0.5
-        let reading = "\(Int(windowWidth)): band \(band.minX)...\(band.maxX), sidebar x \(sidebar.minX), field \(field.minX) + \(field.width) "
+        let reading = "\(Int(windowWidth)): band \(band.minX)...\(band.maxX), help centre \(help.midX), field \(field.minX) + \(field.width) "
             + "(rules \(expected[0]) + \(expected[1])), forward centre \(forward.midX), back centre \(back.midX)"
-        return (filled && sidebarPlaced && fieldPlaced && arrows, reading)
+        return (filled && helpPlaced && fieldPlaced && arrows, reading)
     }
 
     /// B2: along the band's middle (y 20) and near its top (y 9), every point of the band clear of its controls (by
@@ -862,7 +862,7 @@ enum BandMeasure {
         guard let band = facts.frame("band") else {
             return ProbeAnswer(probe: "B2", passes: false, detail: "the shell reported no band")
         }
-        let controls = ["band.sidebar", "band.back", "band.forward", "searchField"].compactMap { facts.frame($0)?.insetBy(dx: -2, dy: -2) }
+        let controls = ["band.back", "band.forward", "searchField", "band.help"].compactMap { facts.frame($0)?.insetBy(dx: -2, dy: -2) }
         var differing: [String] = []
         var sampled = 0
         for (row, colours) in [(20.0, facts.bandRow), (9.0, facts.bandRowTop)] {

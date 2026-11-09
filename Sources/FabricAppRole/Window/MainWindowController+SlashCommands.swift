@@ -30,16 +30,17 @@ extension MainWindowController {
         }
         statistics.slashCommands += 1
         let surface = session.surface
+        let ui = session.ui
         let slash = RoomSlashCommands(user: surface.account.userId, commands: surface.commands, readers: surface.readers, settings: surface.forms.settings)
         switch action {
         case .invite(let user):
-            invite(user, to: room, through: surface.admin.inviter)
+            invite(user, to: room, through: surface.admin.inviter, in: ui)
         case .topic(let topic):
             tasks.spawn { [weak self] in
                 switch await slash.setTopic(topic, in: room) {
                 case .applied: break
-                case .failed(let failure): self?.tell(RoomAdminCopy.failure(failure))
-                case .refused(let refusal): self?.tell(RoomCopy.refusal(refusal))
+                case .failed(let failure): self?.tell(RoomAdminCopy.failure(failure), in: ui)
+                case .refused(let refusal): self?.tell(RoomCopy.refusal(refusal), in: ui)
                 }
             }
         case .roomNick(let name):
@@ -47,15 +48,15 @@ extension MainWindowController {
                 do throws(RoomNickFailure) {
                     try await slash.setRoomNick(name, in: room)
                 } catch {
-                    self?.tell(Self.sentence(of: error))
+                    self?.tell(Self.sentence(of: error), in: ui)
                 }
             }
         case .ban(let user, let reason):
-            moderate(user, .ban, reason: reason, in: room, through: slash)
+            moderate(user, .ban, reason: reason, in: room, through: slash, for: ui)
         case .kick(let user, let reason):
-            moderate(user, .kick, reason: reason, in: room, through: slash)
+            moderate(user, .kick, reason: reason, in: room, through: slash, for: ui)
         case .unban(let user, let reason):
-            moderate(user, .unban, reason: reason, in: room, through: slash)
+            moderate(user, .unban, reason: reason, in: room, through: slash, for: ui)
         case .join(let target):
             join(target, of: session)
         case .leave:
@@ -66,12 +67,12 @@ extension MainWindowController {
     }
 
     /// `/invite`: Invite People's backend, which answers at once for someone already in the room.
-    private func invite(_ user: UserId, to room: RoomId, through inviter: any RoomInviting) {
+    private func invite(_ user: UserId, to room: RoomId, through inviter: any RoomInviting, in ui: AccountUIScope) {
         tasks.spawn { [weak self] in
             switch await inviter.invite(user, to: room) {
             case .invited: break
-            case .alreadyMember: self?.tell(AppCopy.alreadyInRoom)
-            case .failed(let failure): self?.tell(RoomAdminCopy.failure(failure))
+            case .alreadyMember: self?.tell(AppCopy.alreadyInRoom, in: ui)
+            case .failed(let failure): self?.tell(RoomAdminCopy.failure(failure), in: ui)
             }
         }
     }
@@ -79,17 +80,17 @@ extension MainWindowController {
     /// `/ban`, `/kick` and `/unban`, recorded in the order they were typed: a refusal the store's rules give now (the
     /// composer carried the command out while they were unknown, or they changed since) is said in a sheet with the
     /// composer's sentence for it.
-    private func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId, through slash: RoomSlashCommands) {
+    private func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId, through slash: RoomSlashCommands, for ui: AccountUIScope) {
         moderations.run { [weak self] in
             do throws(ModerationFailure) {
                 try await slash.moderate(user, moderation, reason: reason, in: room)
             } catch {
                 switch error {
                 case .notPermitted(let refused, let denial):
-                    self?.tell(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence)
+                    self?.tell(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, in: ui)
                 case .notRecorded(let failure):
                     Log.ui.error("a moderation could not be recorded: \(String(describing: failure), privacy: .public)")
-                    self?.tell(RoomAdminCopy.failure(.storage))
+                    self?.tell(RoomAdminCopy.failure(.storage), in: ui)
                 }
             }
         }
@@ -101,17 +102,18 @@ extension MainWindowController {
         let links = session.surface.links
         let account = session.surface.key
         let access = session.capabilities.current.tokenAccess
+        let ui = session.ui
         switch target {
         case .room(let room):
-            joinAndShow(room, via: [], links: links, account: account, access: access)
+            joinAndShow(room, via: [], links: links, account: account, access: access, in: ui)
         case .alias(let alias):
             tasks.spawn { [weak self] in
                 switch await links.resolve(alias) {
                 case .room(let room, let via):
-                    self?.joinAndShow(room, via: via, links: links, account: account, access: access)
+                    self?.joinAndShow(room, via: via, links: links, account: account, access: access, in: ui)
                 case .unresolved:
                     self?.statistics.unresolvedLinks += 1
-                    self?.tell(AppCopy.aliasUnknown)
+                    self?.tell(AppCopy.aliasUnknown, in: ui)
                 }
             }
         }
@@ -119,16 +121,16 @@ extension MainWindowController {
 
     /// Shows `room` of `account`, joining it through `via` first unless the store already shows it joined; a refused
     /// join is said in a sheet, worded for the account's `access` (ES 1.4.7).
-    private func joinAndShow(_ room: RoomId, via: [ServerName], links: RoomLinks, account: AccountKey, access: TokenAccess) {
+    private func joinAndShow(_ room: RoomId, via: [ServerName], links: RoomLinks, account: AccountKey, access: TokenAccess, in ui: AccountUIScope) {
         tasks.spawn { [weak self] in
             if case .notJoined = await links.membership(of: room) {
                 switch await links.join(room, via: via, access: access) {
                 case .joined: break
                 case .refused(let refusal):
-                    self?.tell(GuestCopy.joinRefusal(refusal))
+                    self?.tell(GuestCopy.joinRefusal(refusal), in: ui)
                     return
                 case .notRecorded:
-                    self?.tell(RoomAdminCopy.failure(.storage))
+                    self?.tell(RoomAdminCopy.failure(.storage), in: ui)
                     return
                 case .stoppedWaiting:
                     return
@@ -138,9 +140,9 @@ extension MainWindowController {
         }
     }
 
-    /// Says `message` in a sheet on the window.
-    private func tell(_ message: String) {
-        parts.prompts.inform(message, on: window)
+    /// Says `message` in a sheet on the window for the account of `ui`, while it is signed in.
+    private func tell(_ message: String, in ui: AccountUIScope) {
+        ui.inform(message, on: window)
     }
 
     /// What a failed `/myroomnick` says.

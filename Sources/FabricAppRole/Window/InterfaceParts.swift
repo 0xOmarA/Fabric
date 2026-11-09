@@ -60,6 +60,9 @@ package struct InterfaceParts {
     /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
     /// in the running app, a fixed path in renders.
     package let agentHelperPath: String
+    /// The accessibility display settings Fabric's own drawing follows (Increase Contrast, Reduce Transparency): the
+    /// system's in the running app, values a test or render injects otherwise.
+    package var displayOptions: DisplayOptionsSource
 
     /// The helper of the bundle the process runs from.
     package static var bundledAgentHelper: String {
@@ -75,9 +78,10 @@ package struct InterfaceParts {
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
         poster: any AccessibilityPosting = SystemAccessibilityPoster(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
-        echoClock: (any EchoClock)? = nil
+        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared
     ) {
         self.agentHelperPath = agentHelperPath
+        self.displayOptions = displayOptions
         self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.frames = frames
         self.presentation = presentation

@@ -682,7 +682,7 @@ final class DesignScene {
     /// The composer's draft store over the app's `ui.sqlite`, the production `DraftStoring` the window's composers save
     /// to, once the app has its process; the corpus reads drafts through it, never the file.
     var drafts: (any DraftStoring)? {
-        composition.process.map { DraftStore(database: $0.uiState.database) }
+        composition.process.map(\.drafts)
     }
 
     /// The window's media interest: how many interests it registered with the shown account and holds, for a failure's

@@ -215,13 +215,25 @@ nonisolated package enum PrivacyAction: Sendable, Hashable {
     case readBlocked
 }
 
+/// A sheet Privacy & Security shows for its account (3.24.6): one of the encryption card's sheets (a repair's recovery
+/// key included), or Block Someone with the user ID typed so far.
+package enum PrivacySheet: Sendable, Equatable {
+    /// An encryption card's sheet.
+    case encryption(EncryptionSheet)
+    /// Block Someone, with its field's text.
+    case block(String)
+}
+
 /// Privacy & Security's model: the chosen account's facts and the action its rows carry out; the encryption card's
-/// rows read the account's security models.
+/// rows read the account's security models. The sheet the pane shows is the model's, so it belongs to the account: a
+/// pane drawn for another account shows none of it, and the account's departure closes it (`showSheet(nil)`).
 package final class PrivacyPaneModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The facts.
     private var storedFacts: PrivacyFacts
+    /// The sheet shown.
+    private var storedSheet: PrivacySheet?
     /// Carries out an action.
     package let perform: (PrivacyAction) -> Void
     /// The account's security overview, for the encryption card.
@@ -257,6 +269,22 @@ package final class PrivacyPaneModel: Observable {
         return storedFacts
     }
 
+    /// The sheet the pane shows for the account, if any.
+    package var sheet: PrivacySheet? {
+        registrar.access(self, keyPath: \.sheet)
+        return storedSheet
+    }
+
+    /// Shows `sheet`, or closes the one shown.
+    package func showSheet(_ sheet: PrivacySheet?) {
+        guard sheet != storedSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.sheet) {
+            storedSheet = sheet
+        }
+    }
+
     /// The composition read new facts.
     package func show(_ facts: PrivacyFacts) {
         guard facts != storedFacts else {
@@ -277,12 +305,6 @@ struct PrivacyPane: View {
     let accountPicker: AnyView?
     /// The save and open panels of the key sheets.
     let chooser: any FileChoosing
-    /// The block sheet's field, while it shows.
-    @State private var blocking: String?
-    /// The key sheet shown.
-    @State private var sheet: SecurityInputSheet?
-    /// The key storage repair whose recovery key is asked for.
-    @State private var repair: SecurityRepairOffer?
 
     /// The pane.
     var body: some View {
@@ -307,7 +329,7 @@ struct PrivacyPane: View {
                         rows: blocked.map(\.userId), empty: card.line,
                         removal: PrefsRowRemoval(
                             label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
-                        add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { blocking = "" }
+                        add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
                     ) { id in
                         BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil))
                     }
@@ -327,32 +349,55 @@ struct PrivacyPane: View {
             }
             PrefsSection(PrivacyCopy.encryption) {
                 EncryptionCard(model: model, guest: guest) { opened in
-                    if case .repair(let offer) = opened {
-                        repair = offer
-                    } else {
-                        sheet = opened.input
-                    }
+                    model.showSheet(.encryption(opened))
                 }
             }
         }
-        .sheet(item: $sheet) { shown in
+        .sheet(item: Binding(get: { Self.input(of: model.sheet) }, set: { if $0 == nil { model.showSheet(nil) } })) { shown in
             if let actions = model.securityActions {
-                SecurityInputSheetView(sheet: shown, actions: actions, chooser: chooser) { sheet = nil }
+                SecurityInputSheetView(sheet: shown, actions: actions, chooser: chooser) { model.showSheet(nil) }
             }
         }
-        .sheet(isPresented: Binding(get: { repair != nil }, set: { if !$0 { repair = nil } })) {
-            if let offer = repair, let actions = model.securityActions {
-                RepairSheet(offer: offer, actions: actions) { repair = nil }
+        .sheet(isPresented: Binding(get: { Self.repair(of: model.sheet) != nil }, set: { if !$0 { model.showSheet(nil) } })) {
+            if let offer = Self.repair(of: model.sheet), let actions = model.securityActions {
+                RepairSheet(offer: offer, actions: actions) { model.showSheet(nil) }
             }
         }
-        .sheet(isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } })) {
-            BlockSheet(text: Binding(get: { blocking ?? "" }, set: { blocking = $0 })) { user in
+        .sheet(isPresented: Binding(get: { Self.blocking(in: model.sheet) != nil }, set: { if !$0 { model.showSheet(nil) } })) {
+            BlockSheet(text: Binding(get: { Self.blocking(in: model.sheet) ?? "" }, set: { model.showSheet(.block($0)) })) { user in
                 if let user {
                     model.perform(.block(user))
                 }
-                blocking = nil
+                model.showSheet(nil)
             }
         }
+    }
+
+    /// The input sheet `sheet` presents, when it is one of the encryption card's other than a repair.
+    private static func input(of sheet: PrivacySheet?) -> SecurityInputSheet? {
+        guard case .encryption(let opened) = sheet else {
+            return nil
+        }
+        if case .repair = opened {
+            return nil
+        }
+        return opened.input
+    }
+
+    /// The repair whose recovery key `sheet` asks for.
+    private static func repair(of sheet: PrivacySheet?) -> SecurityRepairOffer? {
+        guard case .encryption(.repair(let offer)) = sheet else {
+            return nil
+        }
+        return offer
+    }
+
+    /// Block Someone's text, while `sheet` is that sheet.
+    private static func blocking(in sheet: PrivacySheet?) -> String? {
+        guard case .block(let text) = sheet else {
+            return nil
+        }
+        return text
     }
 }
 

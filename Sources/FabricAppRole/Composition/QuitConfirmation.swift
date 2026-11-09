@@ -11,31 +11,48 @@ internal import os
 /// worsen once Fabric is closed (`EffectiveNotificationState.isWorseAfterQuit`) is named with its reason; the user
 /// fixes the most important reason instead of quitting, or quits anyway, silencing the reasons ticked "Don't ask
 /// again". Nothing is asked while the runtime does not run, or when no account has a reason the user has not silenced.
+///
+/// The alert names accounts and its fix acts for them, so it is registered with the UI scope of every account it names:
+/// when one of them leaves while it shows, it is taken down and asked again about the accounts that remain (or not at
+/// all when none of them has a reason left). It names only accounts the window still lists as signed in (whose scope
+/// is live), and an account that left while the alert was being prepared (between the registry's read and the alert)
+/// has a dead scope, which refuses the alert before it shows: it is prepared again about the accounts that remain.
 extension AppComposition {
     /// Asks whether to quit, when quitting would leave an account's notifications worse; returns how to go on.
     package func confirmQuit() async -> QuitConfirmation {
         guard case .running = phase, let process, let window, let agentStatus, let bannerActions else {
             return .quit
         }
-        let concerns = await Self.concerns(of: process, agent: agentStatus)
-        guard let model = await QuitSheetModel.prepare(concerns: concerns, suppression: parts.preferences.quitSuppression) else {
-            return .quit
-        }
-        switch await window.askToQuit(model) {
-        case .quit:
-            return .quit
-        case .fix(let button):
-            bannerActions.perform(button)
-            return .stay
-        case .cancel:
-            return .stay
+        while true {
+            let reading = await process.listedAccounts()
+            let accounts = (reading.accounts ?? window.signedInAccounts).filter { window.scopes.admits($0.key) }
+            let concerns = await Self.concerns(of: accounts, in: process, agent: agentStatus)
+            guard
+                let model = await QuitSheetModel.prepare(
+                    concerns: concerns, suppression: parts.preferences.quitSuppression, accountsUnreadable: reading.accounts == nil)
+            else {
+                return .quit
+            }
+            await quitPrepared()
+            switch await window.askToQuit(model) {
+            case .withdrawn:
+                continue
+            case .decided(.quit):
+                return .quit
+            case .decided(.fix(let button)):
+                bannerActions.perform(button)
+                return .stay
+            case .decided(.cancel):
+                return .stay
+            }
         }
     }
 
-    /// The notification state of every account the window can show.
-    private static func concerns(of process: AppProcess, agent: AgentStatusBoard) async -> [QuitConcern] {
+    /// The notification state of each of `accounts`: the registry's signed-in accounts, or while the registry cannot be
+    /// read the ones the window read last, never none.
+    private static func concerns(of accounts: [RegisteredAccount], in process: AppProcess, agent: AgentStatusBoard) async -> [QuitConcern] {
         var concerns: [QuitConcern] = []
-        for account in await process.ownableAccounts() {
+        for account in accounts {
             guard case .readers(let readers) = await process.runtime.accounts.readers(for: account.key) else {
                 Log.platform.notice("an account's store could not be read for the quit sheet")
                 continue
@@ -60,14 +77,42 @@ nonisolated package enum QuitConfirmation: Sendable, Equatable {
     case stay
 }
 
+/// How the quit alert ended.
+nonisolated enum QuitAnswer: Sendable, Equatable {
+    /// The user decided.
+    case decided(QuitDecision)
+    /// An account it named left while it showed: it was taken down, to be asked again about the accounts that remain.
+    case withdrawn
+}
+
 /// The quit alert on the main window (DESIGN.md 3.30.4): a sheet on the main window, or app-modal with no window
 /// shown.
 extension MainWindowController {
-    /// Shows `model`'s alert and returns the user's decision.
-    func askToQuit(_ model: QuitSheetModel) async -> QuitDecision {
+    /// Shows `model`'s alert and returns the user's decision, or `withdrawn` when an account it names left meanwhile.
+    /// The alert is registered with the UI scope of every account it names before it shows; one of them leaving takes it
+    /// down (its sheet ended, or its modal session stopped, as Cancel would) and decides nothing. An account that left
+    /// before it shows has a dead scope, which refuses it: nothing shows and it is `withdrawn`.
+    func askToQuit(_ model: QuitSheetModel) async -> QuitAnswer {
         statistics.quitSheets += 1
-        quitSheet = model
         let quit = QuitAlert(model: model)
+        let withdrawal = QuitWithdrawal()
+        let named: [AccountKey] = if case .asking(let content) = model.state { content.reasons.flatMap(\.accounts).map(\.account) } else { [] }
+        let registrations = Set(named).map { account in
+            accountScope(of: account).own(.quitQuestion) { [weak self, weak quit] in
+                withdrawal.withdrawn = true
+                model.cancel()
+                if let quit {
+                    self?.takeDown(quit)
+                }
+            }
+        }
+        defer {
+            registrations.forEach { $0?.end() }
+        }
+        guard !registrations.contains(where: { $0 == nil }) else {
+            return .withdrawn
+        }
+        quitSheet = model
         quitAlert = quit
         switch parts.presentation {
         case .onScreen:
@@ -82,13 +127,28 @@ extension MainWindowController {
             quit.alert.layout()
         }
         let decision = await QuitDecisionWait.decision(of: model)
-        if let attached = window?.attachedSheet, attached === quit.alert.window {
-            window?.endSheet(attached)
-        }
+        takeDown(quit)
         quitSheet = nil
         quitAlert = nil
-        return decision
+        return withdrawal.withdrawn ? .withdrawn : .decided(decision)
     }
+
+    /// Takes `quit`'s alert off the screen: its app-modal session stops, or its sheet ends, queued or attached.
+    private func takeDown(_ quit: QuitAlert) {
+        let shown = quit.alert.window
+        if let app = NSApp, app.modalWindow === shown {
+            app.stopModal(withCode: .cancel)
+        } else if let window {
+            AccountUIScope.end(shown, on: window)
+        }
+    }
+}
+
+/// Whether an account the quit alert named left while it showed.
+@MainActor
+private final class QuitWithdrawal {
+    /// Whether it did.
+    var withdrawn = false
 }
 
 /// Waits for a quit sheet's decision through Observation. The decision is the user's (a button of the sheet), so the
