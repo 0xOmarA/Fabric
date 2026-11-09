@@ -7,7 +7,8 @@ internal import FabricStrings
 ///
 /// Key equivalents first go to `keyEquivalents`, so a key whose item is hidden still gets its answer (⌥⌘M for a guest,
 /// 3.29). F6 and ⇧F6 go to `regionKeys` before any view sees them, since no menu owns them and the focused text view
-/// would otherwise take them (3.0, 3.29.8). The key-view loop is recalculated from the views' places as views come and
+/// would otherwise take them (3.0, 3.29.8), except while an input method has marked text there: then they are the
+/// input method's (C103). The key-view loop is recalculated from the views' places as views come and
 /// go, so Tab and ⇧Tab walk every region's controls in reading order (3.32.5), and a Tab no view used moves along it.
 ///
 /// ```swift
@@ -89,12 +90,20 @@ package final class ShellWindow: NSWindow {
         }
     }
 
-    /// Hands F6 and ⇧F6 to `regionKeys`; every other event goes on as AppKit sends it.
+    /// Hands F6 and ⇧F6 to `regionKeys` unless an input method is composing; every other event goes on as AppKit sends
+    /// it.
     override package func sendEvent(_ event: NSEvent) {
-        if let direction = Self.regionDirection(of: event), regionKeys(direction) == .handled {
+        if let direction = Self.regionDirection(of: event), !isComposing, regionKeys(direction) == .handled {
             return
         }
         super.sendEvent(event)
+    }
+
+    /// Whether the focused view holds an input method's marked text. While it does, F6 and ⇧F6 go to the focused view
+    /// and through it to the input method, which may use them (the Japanese one converts with F6): no command runs while
+    /// text is marked (3.29.8, C103).
+    package var isComposing: Bool {
+        (firstResponder as? any NSTextInputClient)?.hasMarkedText() ?? false
     }
 
     /// The direction F6 (forward) or ⇧F6 (backward) moves in, for a key-down of F6 with no other modifier; nil for any

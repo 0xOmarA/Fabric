@@ -10,7 +10,8 @@ package import FabricUI
 /// on its field. A region that is not drawn (the right card while closed, the list pane collapsed, the list and the
 /// conversation under a locked account's page, the composer of an invite or a preview, everything under the sign-in
 /// page) is passed over. The list, the transcript and the composer take focus through the window's focus owners, so
-/// Escape and the transient surfaces give it back where it went.
+/// Escape and the transient surfaces give it back where it went. While an input method has marked text in the focused
+/// view, the window gives F6 and ⇧F6 to that view instead, for the input method (C103).
 extension MainWindowController {
     /// Moves focus one region in `direction`; handled whenever the window has a region to move to.
     func cycleRegions(_ direction: FocusDirection) -> KeyEquivalentAnswer {

@@ -66,6 +66,37 @@ struct WindowFocusOrderTests {
         #expect(visited == [.rail, .list])
     }
 
+    /// While an input method has marked text in the composer, F6 and ⇧F6 are the input method's (the Japanese one
+    /// converts to hiragana with F6), so focus stays in the composer and the composition stays as it is (3.29.8, C103);
+    /// once the composition is committed, F6 moves focus again.
+    @Test func f6LeavesAComposingComposerAlone() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+        composer.setMarkedText("にほんご", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Act
+        let forward = try Self.press(.forward, times: 1, in: window, reading: open.window)
+        let backward = try Self.press(.backward, times: 1, in: window, reading: open.window)
+        let responder = window.firstResponder
+        let marked = composer.hasMarkedText() ? composer.markedRange() : nil
+        let text = composer.string
+        composer.unmarkText()
+        let committed = try Self.press(.forward, times: 1, in: window, reading: open.window)
+        await open.close()
+
+        // Assert
+        #expect(forward == [.composer])
+        #expect(backward == [.composer])
+        #expect(responder === composer)
+        #expect(marked == NSRange(location: 0, length: 4))
+        #expect(text == "にほんご")
+        #expect(committed == [.rail])
+    }
+
     /// Tab from the composer walks a closed key-view loop in reading order: the toolbar's search field, the list (its
     /// header's scope button, then its rows), the transcript and the composer again; ⇧Tab walks it back. Neither stops
     /// at the scope button, a custom control that passes Tab on. Each Tab is a key-down sent to the window, so each view answers it as it
