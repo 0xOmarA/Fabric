@@ -435,6 +435,8 @@ extension CapabilityStateEvent {
     }
 }
 
+/// A room's state or history as a capability test reads it: the event of a type and key, every event of a type, a
+/// user's memberships in order.
 extension [CapabilityStateEvent] {
     /// The last event of `type` with `stateKey` (the room's current one, in a state or a history), nil when none is.
     package func latest(_ type: String, stateKey: String = "") -> CapabilityStateEvent? {
