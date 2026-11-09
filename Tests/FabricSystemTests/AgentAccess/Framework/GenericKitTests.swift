@@ -34,10 +34,9 @@ struct GenericKitTests {
     /// provider of the index over that provider's `toolCases` in both eras, calling that function. So together they
     /// cover `GenericCases.all` once per body function and era, none left out and none run twice. The suites are read as
     /// the compiler reads them, so a suite that skips a provider, names another provider's cases, calls another body or
-    /// leaves out an era fails here.
+    /// leaves out an era fails here. The body files are found beside this file (Framework/), in Generic/.
     @Test func generatedSuitesCoverEveryCaseOfEveryBody() throws {
         // Arrange
-        // This file is Framework/GenericKitTests.swift of the agent-access system tests; the body files are in Generic/.
         let generic = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Generic", directoryHint: .isDirectory)
         let bodies = try GenericSuiteSource.bodies(in: generic)
