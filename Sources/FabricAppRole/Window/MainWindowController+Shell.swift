@@ -538,6 +538,7 @@ extension MainWindowController: MenuBarFacts {
     /// Then a separator, Add Account… and Settings….
     package func accountMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.identifier = Self.accountMenuIdentifier
         let shown = session?.surface.key ?? storePageAccount
         let opened = openedSessions()
         for row in signedInAccounts {

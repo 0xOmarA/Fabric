@@ -144,6 +144,11 @@ package final class AccountSession {
     private var watching = false
     /// Whether `startFollowingOwnName()` ran.
     private var followingOwnName = false
+    /// Whether the session's own followers stopped for good (`stopFollowing()`).
+    private var stopped = false
+    /// Every composer the session made that is still alive (the shown room's and the thread card's): each one's
+    /// suggestions name the account's people and rooms, so the account's departure dismisses them all.
+    private let composers = NSHashTable<ComposerController>.weakObjects()
     /// The listening to the account's own profile reads, kept while the session follows the own name.
     private var ownProfileListening: OwnProfileRegistration?
 
@@ -224,18 +229,20 @@ package final class AccountSession {
 
     /// Registers with the account's scope the containers that open windows of their own: the media viewers (each
     /// releasing its decrypted file; a file still being fetched opens none), the call window and ring mirror (never
-    /// again) and the shown composer's suggestions, so the account's departure closes them all.
+    /// again) and the suggestions of every composer the session made (the shown room's, the thread card's and the edits
+    /// in place made from them), so the account's departure closes them all.
     private func ownWindows() {
         let viewing = viewing
         let calls = calls
+        let composers = composers
         ui.own(.mediaViewers) {
             viewing.closeAll()
         }
         ui.own(.callSurfaces) {
             calls.closeSurfaces()
         }
-        ui.own(.composerSuggestions) { [weak self] in
-            if case .room(_, _, let composer) = self?.shown {
+        ui.own(.composerSuggestions) {
+            for composer in composers.allObjects {
                 composer.dismissSuggestions()
             }
         }
@@ -282,6 +289,33 @@ package final class AccountSession {
             } catch {
                 Log.ui.error("a member's stored name could not be read: \(String(describing: error), privacy: .public)")
                 return lookup
+            }
+        }
+    }
+
+    /// The person page's profile of `user`: the server's lookup with the photo the same answer names, so the page's
+    /// name and photo are one profile's. For a guest whose lookup did not name the user (a server may refuse its
+    /// token-less profile read) both come from one stored member event instead, without the error (ES 1.4.7).
+    package func personProfile(of user: UserId) async -> ServerProfile {
+        let profile = await surface.admin.profiles.profileWithPhoto(of: user)
+        guard case .guest = capabilities.current.tokenAccess else {
+            return profile
+        }
+        switch profile.lookup {
+        case .found(.some), .cancelled:
+            return profile
+        case .found(.none), .notFound, .failed:
+            do {
+                let stored = try await surface.readers.read { snapshot throws(StoreFailure) in
+                    try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot)
+                }.value
+                switch stored.name {
+                case .named(let name): return ServerProfile(lookup: .found(name), photo: stored.photo.uri)
+                case .unnamed: return profile
+                }
+            } catch {
+                Log.ui.error("a member's stored profile could not be read: \(String(describing: error), privacy: .public)")
+                return profile
             }
         }
     }
@@ -346,7 +380,7 @@ package final class AccountSession {
     /// its active server notices, the receipt choice its typing notifications follow and the Show When I'm Online choice
     /// the profile menu shows), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
     package func startWatching() {
-        guard !watching else {
+        guard !watching, !stopped else {
             return
         }
         watching = true
@@ -357,6 +391,27 @@ package final class AccountSession {
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
         }
+    }
+
+    /// The account left (signed out or removed, 3.19): the session's own followers stop at once, whoever still holds the
+    /// session, so nothing reads from a surface whose inbox is closed: the verification flows, the health banner, the
+    /// server notices, the receipt choice, the presence of the list's people and the Show When I'm Online choice, the
+    /// own name and the stored server facts. Nothing starts them again.
+    package func stopFollowing() {
+        stopped = true
+        tasks.cancelAll()
+        verifications.stop()
+        health.stop()
+        serverNotices.stop()
+        receiptChoice.stop()
+        ownProfileListening = nil
+        settings.stopFollowing()
+    }
+
+    /// The tasks of the session's own followers still running (tests check it returns to zero once they stopped).
+    package var runningFollowers: Int {
+        tasks.count + verifications.runningTasks + health.runningTasks + serverNotices.runningTasks + receiptChoice.runningTasks
+            + settings.runningFollowers
     }
 
     /// The Show When I'm Online choice as last read; not read before the session watches it, so nothing of it is read
@@ -370,7 +425,7 @@ package final class AccountSession {
     /// which read the profile when they start and again whenever a commit changes the name the user's own member events
     /// state (a rename on another device), once for this name and Settings' profile together.
     package func startFollowingOwnName() {
-        guard !followingOwnName else {
+        guard !followingOwnName, !stopped else {
             return
         }
         followingOwnName = true
@@ -539,6 +594,7 @@ package final class AccountSession {
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
                 time: surface.time, presentation: services.presentation))
         composer.signalSink = composing
+        composers.add(composer)
         if case .room(let previous, _, _) = shown {
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
@@ -596,6 +652,7 @@ package final class AccountSession {
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
                 time: surface.time, presentation: services.presentation))
         composer.signalSink = composing
+        composers.add(composer)
         tasks.spawn {
             await composer.restoreDraft()
         }

@@ -110,7 +110,7 @@ struct SearchSurfaceTests {
     }
 
     /// A private room is never written with "#" in search, as the sidebar and the composer name it: the scoped field's
-    /// placeholder and trailing label, the results' scope segment and a thread's context line each draw the padlock
+    /// placeholder and trailing label, the results' scope chip and a thread's context line each draw the padlock
     /// straight before "Design Review"; a public room keeps "#design-review".
     @Test func privateRoomScopeAndThreadDrawThePadlockNotNumber() {
         // Arrange
@@ -128,21 +128,76 @@ struct SearchSurfaceTests {
         Self.type("glass", into: controller)
         let label = Self.drawn(controller.scopeLabel.attributedStringValue)
         header.showScope(conversation: SearchScopeName(name: "Design Review", glyph: .lock), scoped: true)
-        let segment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1)?.accessibilityDescription)
+        header.layoutSubtreeIfNeeded()
+        let segment = (Self.drawn(header.scope.chips[1].words.attributedStringValue), header.scope.chips[1].accessibilityLabel())
         header.showScope(conversation: SearchScopeName(name: "design-review", glyph: .number), scoped: true)
-        let publicSegment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1))
+        header.layoutSubtreeIfNeeded()
+        let publicSegment = (Self.drawn(header.scope.chips[1].words.attributedStringValue), header.scope.chips[1].accessibilityLabel())
         let context = Self.drawn(SearchMessageCardView(card: thread).context.attributedStringValue)
         window.close()
 
         // Assert
         #expect(placeholder == "Search in \u{2068}[lock]Design Review\u{2069}")
         #expect(label == "in \u{2068}[lock]Design Review\u{2069}")
-        #expect(segment.0 == "")
+        #expect(segment.0 == "In \u{2068}[lock]Design Review\u{2069}")
         #expect(segment.1 == "In \u{2068}Design Review\u{2069}")
         #expect(publicSegment.0 == "In \u{2068}#design-review\u{2069}")
-        #expect(publicSegment.1 == nil)
+        #expect(publicSegment.1 == "In \u{2068}#design-review\u{2069}")
         #expect(context == "Thread in \u{2068}[lock]Design Review\u{2069}")
         #expect(SearchWords.context(.thread(roomName: "design-review", mark: .publicRoom)) == "Thread in \u{2068}#design-review\u{2069}")
+    }
+
+    /// Search's padlock is the outline `lock` the sidebar and the composer's placeholder draw, not a filled one, and it is
+    /// drawn in the words' own ink: a translucent label's lock is as translucent as its words, never opaque under them.
+    /// The outline shows on a row through the lock's body a third of the way up from its foot, which is clear a quarter
+    /// of the way in from its leading side, where a filled body is ink.
+    @Test func searchPadlockIsTheOutlineLockInTheWordsInk() throws {
+        // Arrange
+        let ink = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.6)
+        let font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+        let text = SearchLockText.text("in Design Review", name: "Design Review", attributes: [.font: font, .foregroundColor: ink])
+        let runs = try AttributedString(text, including: \.appKit).runs
+        let attachment = try #require(runs.compactMap { $0.appKit.attachment }.first)
+        let image = try #require(attachment.image)
+
+        // Act
+        let side = (width: Int(image.size.width * 2), height: Int(image.size.height * 2))
+        let grid = try PixelGrid(drawing: image, width: side.width, height: side.height)
+        let alphas = (0..<side.width).flatMap { x in (0..<side.height).map { y in grid[x: x, y: y].alpha } }
+        let inkWidth = Int((image.size.width - 4) * 2)
+        let bodyRow = side.height - 1 - side.height / 3
+        let inside = grid[x: inkWidth / 4 + 1, y: bodyRow].alpha
+
+        // Assert
+        #expect(attachment.image != nil)
+        #expect((alphas.max() ?? 0) > 0.4)
+        #expect((alphas.max() ?? 1) <= 0.62, "the lock's ink is more opaque than its words'")
+        #expect(inside < 0.2, "the body is filled")
+    }
+
+    /// The scoped field's trailing words and their padlock share one colour fixed for the field's appearance, light and
+    /// dark: a system colour left to the toolbar's vibrant drawing would set the words apart from the padlock's picture,
+    /// which is drawn plain (the padlock then showed far brighter than the words).
+    @Test func scopeWordsAndPadlockShareOneFixedInk() throws {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let (controller, window) = Self.field()
+            controller.field.appearance = NSAppearance(named: appearance.name)
+            controller.name(server: "example.org", user: nil)
+
+            // Act
+            controller.scope(to: Self.room, name: SearchScopeName(name: "Design Review", glyph: .lock))
+            Self.type("glass", into: controller)
+            let label = controller.scopeLabel.attributedStringValue
+            let words = label.fontAttributes(in: NSRange(location: 0, length: 1))[.foregroundColor] as? NSColor
+            window.close()
+
+            // Assert
+            let expected = FabricColor.resolved(.glassSecondary, in: appearance).color
+            #expect(words?.type == .componentBased, "\(appearance): \(String(describing: words))")
+            #expect(words?.cgColor.components == expected.cgColor.components, "\(appearance)")
+            #expect(Self.drawn(label) == "in \u{2068}[lock]Design Review\u{2069}")
+        }
     }
 
     /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
@@ -170,6 +225,68 @@ struct SearchSurfaceTests {
         // Assert
         #expect(requests == ["g", "gl"])
         #expect(content == .typing([.query("gl"), .conversation(glass)]))
+    }
+
+    /// The field asked the account's matches for "gl" when it forgets the account (the account left): the answer, which
+    /// comes after, reaches neither the panel nor the field's next refresh, though the field still holds "gl".
+    @Test func aMatchesReadHeldAcrossForgettingTheAccountShowsNothing() async {
+        // Arrange
+        let (controller, window) = Self.field()
+        let describer = GatedDescriber()
+        controller.describer = describer
+        let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        Self.type("gl", into: controller)
+        await describer.waitForAsked(1)
+
+        // Act
+        controller.forgetAccount()
+        await describer.answer("gl", with: [glass])
+        await controller.settled()
+        let answered = controller.content
+        controller.refresh()
+        let refreshed = controller.content
+        window.close()
+
+        // Assert
+        #expect(answered == .hidden)
+        #expect(refreshed == .typing([.query("gl")]))
+    }
+
+    /// The first account's recents are being read when the account leaves and the field is set up for the next account:
+    /// the first account's answer, which comes after, is never kept, so the field focused again shows nothing until the
+    /// next account's recents are read, and then lists them only. The field must hold focus first, or no recents would be
+    /// asked for to wait on.
+    @Test func aRecentsReadHeldAcrossTheNextAccountsSetupShowsOnlyTheNextAccounts() async throws {
+        // Arrange
+        let (controller, window) = Self.field()
+        let first = GatedRecents()
+        controller.describer = first
+        controller.recents = { [Self.room] }
+        let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        let general = SearchConversation(
+            room: try! RoomId("!general:example.org"), name: "general", mark: .publicRoom, line: .members(9), membership: .joined, encrypted: false)
+        window.makeFirstResponder(controller.field)
+        controller.noteFocus()
+        try #require(controller.focused)
+        await first.waitForAsked(1)
+
+        // Act
+        controller.forgetAccount()
+        controller.describer = AnsweringRecents(recents: [general])
+        controller.recents = { [general.room] }
+        await first.answer(with: [glass])
+        await controller.settled()
+        window.makeFirstResponder(nil)
+        window.makeFirstResponder(controller.field)
+        controller.noteFocus()
+        let onFocus = controller.content
+        await controller.settled()
+        let nextRecents = controller.content
+        window.close()
+
+        // Assert
+        #expect(onFocus == .hidden)
+        #expect(nextRecents == .recents([general], photos: [], photosExpanded: false))
     }
 
     /// ↓ moves the selection, Return acts on the selected row (a conversation opens and the field clears), Escape
@@ -214,20 +331,64 @@ struct SearchSurfaceTests {
         #expect(escaped == 1)
     }
 
-    /// The results card holds no filter beyond the scope control and the four tabs: no chips, pop-ups or sort menu.
+    /// The results card holds no filter beyond the scope control and the four tabs: no from:, in: or date chips, no
+    /// pop-ups and no sort menu. The scope control is Fabric's own pair of Slack filter chips, no system segmented
+    /// control.
     @Test func searchHasNoFilterChips() {
         // Arrange
         let header = SearchResultsHeaderView()
+        header.showScope(conversation: SearchScopeName(name: "social", glyph: .number), scoped: false)
 
         // Act
         header.layoutSubtreeIfNeeded()
         let controls = Self.controls(in: header)
 
         // Assert
-        #expect(controls.filter { $0 is NSSegmentedControl }.count == 1)
-        #expect(controls.filter { $0 is NSPopUpButton || $0 is NSComboBox }.isEmpty)
+        #expect(controls.filter { $0 is SearchScopeControl }.count == 1)
+        #expect(controls.filter { $0 is NSSegmentedControl || $0 is NSPopUpButton || $0 is NSComboBox }.isEmpty)
+        #expect(header.scope.chips.map(\.label) == ["Everywhere", "In \u{2068}#social\u{2069}"])
         #expect(header.tabs.map { $0.accessibilityLabel() } == ["All 0", "Messages 0", "Conversations 0", "Files 0"])
         #expect(controls.count == 1 + 4)
+    }
+
+    /// The scope chips are drawn as Slack draws its search filters (`search/021`, `search/023`, `search/024`), light and
+    /// dark: 28 pt, radius 6, 8 pt apart, the words in 13 pt Semibold; the chosen chip filled with `filterChipChosen`
+    /// and worded in `filterChipChosenText` with no edge; the other on `cardBackground` with `bodyText` words and a 1 pt
+    /// `controlEdge`. Choosing the second chip moves the fill to it.
+    @Test func scopeChipsAreSlacksFilterChips() throws {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let header = SearchResultsHeaderView()
+            header.appearance = NSAppearance(named: appearance.isDark ? .darkAqua : .aqua)
+            header.frame = CGRect(x: 0, y: 0, width: 532, height: SearchResultsViewController.headerHeight)
+            header.showScope(conversation: SearchScopeName(name: "social", glyph: .number), scoped: false)
+
+            // Act
+            header.layoutSubtreeIfNeeded()
+            header.scope.layoutSubtreeIfNeeded()
+            let chips = header.scope.chips
+            let before = chips.map { $0.layer?.backgroundColor?.components }
+            let words = chips.map { ($0.words.attributedStringValue.fontAttributes(in: NSRange(location: 0, length: 1))[.foregroundColor] as? NSColor)?.cgColor.components }
+            header.scope.selectedSegment = 1
+            chips.forEach { $0.layoutSubtreeIfNeeded() }
+            let after = chips.map { $0.layer?.backgroundColor?.components }
+
+            // Assert
+            let chosen = FabricColor.resolved(.filterChipChosen, in: appearance).color.cgColor.components
+            let card = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor.components
+            #expect(chips.count == 2)
+            #expect(chips.allSatisfy { $0.frame.height == 28 && $0.layer?.cornerRadius == 6 })
+            #expect(chips[1].frame.minX - chips[0].frame.maxX == 8)
+            #expect(chips.allSatisfy { ($0.words.font?.pointSize ?? 0) == 13 })
+            #expect(chips.allSatisfy { $0.words.frame.width >= $0.words.fittingSize.width - 0.5 }, "a chip's words are cut")
+            #expect(before[0] == chosen, "\(appearance)")
+            #expect(before[1] == card, "\(appearance)")
+            #expect(words[0] == FabricColor.resolved(.filterChipChosenText, in: appearance).color.cgColor.components, "\(appearance)")
+            #expect(words[1] == FabricColor.resolved(.bodyText, in: appearance).color.cgColor.components, "\(appearance)")
+            #expect(after[0] == card && after[1] == chosen, "\(appearance)")
+            #expect(chips.map { $0.accessibilityValue() as? Bool } == [false, true])
+            #expect(header.scope.accessibilityRole() == .radioGroup)
+        }
     }
 
     /// A hit only the server found shows the "On Server" chip and ends its VoiceOver label with "on server"; a local hit
@@ -397,6 +558,74 @@ actor GatedDescriber: SearchResultsDescribing {
     /// Answers `text` with `conversations`.
     func answer(_ text: String, with conversations: [SearchConversation]) {
         waiting.removeValue(forKey: text)?.resume(returning: conversations)
+    }
+}
+
+/// A describer whose recents the test answers when it chooses, every ask so far at once (gaining focus may ask more than
+/// once); it matches nothing.
+actor GatedRecents: SearchResultsDescribing {
+    /// The asks for the recents not answered yet.
+    private var waiting: [CheckedContinuation<[SearchConversation], Never>] = []
+    /// How many times the recents were asked for.
+    private var asked = 0
+    /// Waits for a number of asks.
+    private var askWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+
+    /// No listing.
+    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
+        .empty
+    }
+
+    /// No matches.
+    func conversations(matching text: String) async -> [SearchConversation] {
+        []
+    }
+
+    /// Waits for the test's answer, whatever cancels the asking task: a store read already running ends with its rows.
+    func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        await withCheckedContinuation { continuation in
+            waiting.append(continuation)
+            asked += 1
+            let ready = askWaiters.filter { $0.0 <= asked }
+            askWaiters.removeAll { $0.0 <= asked }
+            ready.forEach { $0.1.resume() }
+        }
+    }
+
+    /// Returns once the recents were asked for `count` times.
+    func waitForAsked(_ count: Int) async {
+        guard asked < count else {
+            return
+        }
+        await withCheckedContinuation { askWaiters.append((count, $0)) }
+    }
+
+    /// Answers every ask of the recents so far with `conversations`.
+    func answer(with conversations: [SearchConversation]) {
+        let answered = waiting
+        waiting = []
+        answered.forEach { $0.resume(returning: conversations) }
+    }
+}
+
+/// A describer that answers the recents at once with `recents` and matches nothing.
+struct AnsweringRecents: SearchResultsDescribing {
+    /// The recents it answers.
+    let recents: [SearchConversation]
+
+    /// No listing.
+    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
+        .empty
+    }
+
+    /// No matches.
+    func conversations(matching text: String) async -> [SearchConversation] {
+        []
+    }
+
+    /// The recents.
+    func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        recents
     }
 }
 

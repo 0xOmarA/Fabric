@@ -200,6 +200,17 @@ package final class AccountSettings {
         return model
     }
 
+    /// Stops following what the panes follow for the account beyond a pane's own reads (the "Show when I'm online"
+    /// choice and its status): the account left.
+    package func stopFollowing() {
+        presenceModel?.stopFollowing()
+    }
+
+    /// The followers' tasks still running (tests check it returns to zero once stopped).
+    package var runningFollowers: Int {
+        presenceModel?.runningTasks ?? 0
+    }
+
     /// Settings › Accounts' "Show when I'm online", for every account (a guest's choice rides on `/sync`), following
     /// the stored choice from the first time it is asked for, and the Status field's message as the server reports it
     /// for the account's own user.

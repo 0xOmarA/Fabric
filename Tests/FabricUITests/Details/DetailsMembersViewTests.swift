@@ -92,6 +92,73 @@ struct DetailsMembersViewTests {
         #expect(view.trackingAreas.contains { $0.options.contains(.mouseMoved) })
     }
 
+    /// A presence report for one member of a busy room draws that member's row again in place: no row of the table is
+    /// made again, the hover stays on the row under the still pointer with its ⋯ button, and the member's row reads the
+    /// new presence. A member joining reloads the table, and the hover comes back to the row under the pointer.
+    @Test func presenceChangeDoesNotRelayoutOtherMemberRows() throws {
+        // Arrange
+        let view = DetailsMembersView { _ in }
+        let content = try Self.content(members: 5, invited: 1)
+        view.show(content)
+        let window = Self.shown(view, height: 500)
+        view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 3, of: view, in: window))
+        let cells = view.rows.indices.map { view.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
+        let joined = try #require(content.groups.first?.members)
+        var reported = joined
+        reported[3] = DetailsMember(id: joined[3].id, name: joined[3].name, avatar: joined[3].avatar, presence: .online)
+
+        // Act
+        view.show(
+            DetailsMembersContent(
+                addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: reported), content.groups[1]]))
+        view.layoutSubtreeIfNeeded()
+        view.table.layoutSubtreeIfNeeded()
+        let after = view.rows.indices.map { view.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
+        let hovered = view.hoveredRow
+        let hoveredCell = after[3]
+        hoveredCell?.layoutSubtreeIfNeeded()
+        let more = hoveredCell?.subviews.compactMap { $0 as? DetailsPillButton }.first
+        let changed = after[5]?.accessibilityLabel()
+        let newcomer = DetailsMember(id: try UserId("@new:example.org"), name: "Newcomer", avatar: .defaultAvatar(userID: "@new:example.org"))
+        view.show(
+            DetailsMembersContent(
+                addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: reported + [newcomer]), content.groups[1]]))
+        view.table.layoutSubtreeIfNeeded()
+        let afterJoin = view.hoveredRow
+
+        // Assert
+        #expect(cells.allSatisfy { $0 != nil })
+        #expect(zip(cells, after).allSatisfy { $0 === $1 })
+        #expect(hovered == 3)
+        #expect(more?.isHidden == false)
+        #expect(changed == "Member 3, Online")
+        #expect(afterJoin == 3)
+    }
+
+    /// A member with a status message keeps Slack's one-line row (`channel-header/041`, `042`): the name centred on the
+    /// row and no line under it; the status is the row's tooltip and VoiceOver reads it after the presence.
+    @Test func memberRowsAreOneLineWithTheStatusSpoken() throws {
+        // Arrange
+        let view = DetailsMembersView { _ in }
+        let ava = DetailsMember(
+            id: try UserId("@ava:example.org"), name: "Ava", avatar: .defaultAvatar(userID: "@ava:example.org"), presence: .online, status: "In a meeting")
+        view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: [ava])]))
+
+        // Act
+        _ = Self.shown(view, height: 300)
+        let cell = try #require(view.table.view(atColumn: 0, row: 0, makeIfNecessary: false))
+        cell.layoutSubtreeIfNeeded()
+        let shown = cell.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
+        let name = try #require(shown.first { $0.attributedStringValue.string.hasPrefix("Ava") })
+
+        // Assert
+        #expect(shown.count == 1, "\(shown.map(\.stringValue))")
+        #expect(!shown.contains { $0.stringValue.contains("In a meeting") })
+        #expect(abs(name.frame.midY - cell.bounds.midY) <= 1, "\(name.frame) in \(cell.bounds)")
+        #expect(cell.toolTip == "In a meeting")
+        #expect(cell.accessibilityLabel() == "Ava, Online, In a meeting")
+    }
+
     /// A list of 100 loaded members with more to come asks for the next page once, when a row within the paging margin
     /// of its end appears, and again once the next page is shown and its end appears; a list with nothing more never
     /// asks.

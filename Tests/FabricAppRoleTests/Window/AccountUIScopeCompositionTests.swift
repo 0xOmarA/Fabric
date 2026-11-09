@@ -324,8 +324,9 @@ struct AccountUIScopeCompositionTests {
     }
 
     /// The first account's results card is open, its query in the toolbar's field, when it is removed: the moment the
-    /// window hears it, while the next account's session is still opening, the results card is closed and gone, and the
-    /// field is empty, names no account and reads nothing of the removed account's store.
+    /// window hears it, while the next account's session is still opening, the results card is closed and gone, the
+    /// field is empty, names no account and reads nothing of the removed account's store, and the rail names no one: the
+    /// account tile has no letter, tooltip or VoiceOver label, and the own avatar no name and no presence.
     @Test func theShownAccountsSearchGoesTheMomentItLeaves() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, _ in
@@ -348,7 +349,9 @@ struct AccountUIScopeCompositionTests {
         }
         let registry = try #require(open.composition.process?.registry)
         let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
-        let before = (search.isOpen, field.field.stringValue, field.describer != nil)
+        let rail = window.shell.rail
+        await open.scene.settle { rail.profileTile.presence != nil }
+        let before = (search.isOpen, field.field.stringValue, field.describer != nil, Self.railNames(rail))
 
         // Act
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
@@ -357,6 +360,7 @@ struct AccountUIScopeCompositionTests {
             window.session == nil, search.isOpen, window.search == nil, field.field.stringValue, field.describer == nil,
             field.field.placeholderString
         )
+        let railHeld = (Self.railNames(rail), rail.profileTile.presence)
         gate.release()
         await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
         await open.close()
@@ -365,12 +369,24 @@ struct AccountUIScopeCompositionTests {
         #expect(before.0)
         #expect(before.1 == "message")
         #expect(before.2)
+        #expect(before.3.contains(open.account.userId.rawValue))
         #expect(held.0)
         #expect(!held.1)
         #expect(held.2)
         #expect(held.3 == "")
         #expect(held.4)
         #expect(held.5 == "")
+        #expect(railHeld.0 == ["", "", "", "", ""])
+        #expect(railHeld.1 == nil)
+    }
+
+    /// What the rail names of an account: the account tile's letter, tooltip and VoiceOver label, and the own avatar's
+    /// tooltip and VoiceOver label (empty where it names nothing).
+    static func railNames(_ rail: RailView) -> [String] {
+        [
+            rail.accountTile.accountInitial, rail.accountTile.toolTip ?? "", rail.accountTile.cell?.accessibilityLabel() ?? "",
+            rail.profileTile.toolTip ?? "", rail.profileTile.cell?.accessibilityLabel() ?? "",
+        ]
     }
 
     /// The accounts `sheet` names.

@@ -22,6 +22,9 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
     case automatic
     /// The person collapsed it (Show Sidebar, ⌃⌘S, or the window's own collapse).
     case byPerson
+    /// Search's results took its place, as Slack's results replace the sidebar (DESIGN.md 3.6.3); it comes back when
+    /// search closes.
+    case search
 }
 
 /// The main window's three split items (DESIGN.md 3.3.3, ES 1.8.2 as CR-W14-1 revises it): the list pane, the
@@ -52,6 +55,8 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var snaps = 0
     /// Who collapsed the list pane.
     package private(set) var listCollapse = ListPaneCollapse.shown
+    /// The list pane's width when search's results took its place, which the toolbar's field keeps its place by.
+    package private(set) var listWidthBeforeSearch: CGFloat = 0
     /// Called after the layout changed, so the shell places its cards and corners again.
     package var layoutChanged: () -> Void = {}
     /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
@@ -200,6 +205,27 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Whether the right card is open.
     package var isRightCardShown: Bool {
         !rightCardItem.isCollapsed
+    }
+
+    /// Search's results take the list pane's place (3.6.3): a shown pane is hidden until `restoreListAfterSearch()`; a
+    /// pane already collapsed stays as it is.
+    package func hideListForSearch() {
+        guard !listItem.isCollapsed else {
+            return
+        }
+        listWidthBeforeSearch = listItem.viewController.view.frame.width
+        listCollapse = .search
+        listItem.isCollapsed = true
+    }
+
+    /// Search closed: the list pane search hid comes back at its width. A pane the person showed or hid meanwhile
+    /// stays as they left it.
+    package func restoreListAfterSearch() {
+        guard listCollapse == .search else {
+            return
+        }
+        listCollapse = .shown
+        listItem.isCollapsed = false
     }
 
     /// Show Sidebar: the person collapses or shows the list pane.

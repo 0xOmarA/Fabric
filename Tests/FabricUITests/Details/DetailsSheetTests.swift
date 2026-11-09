@@ -66,7 +66,9 @@ struct DetailsSheetTests {
     }
 
     /// Each row form takes Slack's channel details geometry (`channel-header/039`, `043`): a label row with the 48 pt
-    /// avatar is 80 pt and one without is 76 pt (its label's 22 pt line over its value's, 16 pt above and below);
+    /// avatar is 80 pt and one without is 76 pt (its label's 22 pt line over its value's, 16 pt above and below), each
+    /// with the card's 1 pt line under it, and the card's edge is 1 pt over its first row, so a card of one label row is
+    /// Slack's 78 pt;
     /// disclosure, static and action rows are 54 pt, a subtitle row 72 pt; a checkbox row is its Bold title's line over
     /// the checkbox and its sentence, 20 pt below; a select row is its label's line, 16 pt, the 36 pt box and 16 pt; text
     /// starts 20 pt in (after the avatar 80 pt in, after an action's glyph 53 pt in, a checkbox's sentence 45 pt in) and
@@ -96,7 +98,7 @@ struct DetailsSheetTests {
 
         // Assert
         let sentence = try #require(rows[2].detail)
-        #expect(rows.map(\.frame.height) == [80, 76, rows[2].frame.height, 54, 72, 54, 54, 106])
+        #expect(rows.map(\.frame.height) == [81, 77, rows[2].frame.height, 54, 72, 54, 54, 106])
         #expect(abs(rows[2].frame.height - (sentence.frame.maxY + 20)) <= 3)
         #expect(rows[0].title.frame.minX == 80)
         #expect(rows[1].title.frame.minX == 20)
@@ -112,7 +114,9 @@ struct DetailsSheetTests {
         let select = try #require(rows[7].select)
         #expect(select.frame == CGRect(x: 20, y: 16 + 22 + 16, width: 224, height: 36))
         #expect(select.choice == "Every Message")
-        #expect(view.frame.height == rows.reduce(0) { $0 + $1.frame.height })
+        #expect(view.frame.height == 1 + rows.reduce(0) { $0 + $1.frame.height })
+        let single = DetailsCardView(card: DetailsCard(rows: [.label(DetailsLabelRow(label: "Name", value: "sglab-launch-1007"))])) { _ in }
+        #expect(single.height(forWidth: 512) == 78)
     }
 
     /// The Members tab is the second tab, after About and before Settings; its count is everyone the member list holds

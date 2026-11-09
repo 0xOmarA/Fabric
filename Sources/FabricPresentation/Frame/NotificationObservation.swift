@@ -40,7 +40,7 @@ package final class NotificationObservation {
         for name in names {
             switch delivery {
             case .duringPost:
-                let trampoline = NotificationTrampoline(handler: handler)
+                let trampoline = NotificationTrampoline { _ in handler() }
                 center.addObserver(trampoline, selector: #selector(NotificationTrampoline.posted(_:)), name: name, object: object)
                 registrations.append(.selector(trampoline))
             case .mainQueue:
@@ -51,6 +51,17 @@ package final class NotificationObservation {
                 }
                 registrations.append(.block(token))
             }
+        }
+    }
+
+    /// Observes each of `names` posted by any poster on `center`, calling `posted` inside each post with the post's object
+    /// (the menu whose tracking began, for one): for notifications AppKit posts on the main thread.
+    package init(center: NotificationCenter, duringPostOf names: [Notification.Name], posted: @escaping @MainActor (AnyObject?) -> Void) {
+        self.center = center
+        for name in names {
+            let trampoline = NotificationTrampoline(handler: posted)
+            center.addObserver(trampoline, selector: #selector(NotificationTrampoline.posted(_:)), name: name, object: nil)
+            registrations.append(.selector(trampoline))
         }
     }
 
@@ -79,18 +90,18 @@ private enum Registration {
     case block(any NSObjectProtocol)
 }
 
-/// The target of a selector observer: calls the handler inside the post.
+/// The target of a selector observer: calls the handler inside the post, with the post's object.
 private final class NotificationTrampoline: NSObject {
     /// What a post runs.
-    private let handler: @MainActor () -> Void
+    private let handler: @MainActor (AnyObject?) -> Void
 
     /// A target running `handler`.
-    init(handler: @escaping @MainActor () -> Void) {
+    init(handler: @escaping @MainActor (AnyObject?) -> Void) {
         self.handler = handler
     }
 
     /// Runs the handler for one post.
     @objc func posted(_ notification: Notification) {
-        handler()
+        handler(notification.object as AnyObject?)
     }
 }
