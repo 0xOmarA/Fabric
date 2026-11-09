@@ -6,7 +6,7 @@
 # (FabricToolingTests' everyDesignSuiteIsInExactlyOneShard). A package that adds a surface's render suites adds
 # them to its surface's shard, or a shard of their own when the surface's renders would make a shard pass the 10 s
 # per-test class or the cost report's per-shard figure.
-harness CorpusRenderCoverageTests,CriticPacketTests,DesignAuditsWriteTests,GlassRulesAuditTests,HostedFormRenderTests,RenderAuditTests,RenderMatrixTests,RevisionThreeAuditTests,StructureAuditTests
+harness CorpusRenderCoverageTests,CriticPacketTests,DesignAuditsWriteTests,GlassRulesAuditTests,HostedFormRenderTests,RenderAuditTests,RenderMatrixTests,RevisionThreeAuditTests,StructureAuditTests,TextFitAuditTests
 scene DesignSceneTests,DesignCorpusTests
 actions ActionsRenders,SendStatesRenders
 corpus CorpusRowRenders,CorpusStateRenders,CorpusSceneRenders,MainWindowRenders,ShellRenders
