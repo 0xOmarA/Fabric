@@ -7,7 +7,6 @@ Tests/FabricCapabilityTests/:InterfaceParts  # root: the AppKit parts AppRole.ru
 Tests/FabricCapabilityTests/:FabricPaths  # boundary: the data root, a scratch folder instead of the user's Application Support
 Tests/FabricCapabilityTests/:BuildStamp  # boundary: the running build's identity, which a test process has no bundle for
 Tests/FabricCapabilityTests/:ResourceCensus  # boundary: the process census AppSystem.production makes over the role's activity, so the transport counts in it
-Tests/FabricCapabilityTests/:LocalOnlySignals  # boundary: the process signals kept in the process instead of DistributedProcessSignals
 Tests/FabricCapabilityTests/:NoSystemEvents  # boundary: no sleep, wake or path change unless a test posts one
 Tests/FabricCapabilityTests/:NoHolderProbe  # boundary: the escalation probe, which never signals a process of the test machine
 Tests/FabricCapabilityTests/:FixedLocationSource  # boundary: location refused, so no test asks Core Location
