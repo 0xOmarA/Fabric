@@ -58,13 +58,19 @@ package final class AVMediaViewerController: NSWindowController, NSWindowDelegat
     }
 }
 
-/// Opens video and audio files in viewer windows and keeps them alive until the user closes them.
+/// Opens video and audio files in viewer windows and keeps them alive until the user closes them, or until their owner
+/// closes them all (`closeAll()`).
 package final class AVMediaViewers {
     /// The windows that are open.
     private var open: [ObjectIdentifier: AVMediaViewerController] = [:]
+    /// Whether the windows reach the screen: off screen a viewer's window is made and kept, never ordered front, and its
+    /// player does not play.
+    private let presentation: SurfacePresentation
 
-    /// A set of viewers with none open.
-    package init() {}
+    /// A set of viewers with none open, shown as `presentation` says.
+    package init(presentation: SurfacePresentation = .onScreen) {
+        self.presentation = presentation
+    }
 
     /// How many viewer windows are open.
     package var count: Int {
@@ -82,8 +88,18 @@ package final class AVMediaViewers {
             return nil
         }
         open[ObjectIdentifier(viewer)] = viewer
-        viewer.showWindow(nil)
-        viewer.player.play()
+        presentation.orderFront(viewer, as: .mediaViewer)
+        if case .onScreen = presentation {
+            viewer.player.play()
+        }
         return viewer
+    }
+
+    /// Closes every viewer window: each pauses its player and releases its plaintext.
+    package func closeAll() {
+        for viewer in Array(open.values) {
+            viewer.window?.close()
+        }
+        open.removeAll()
     }
 }

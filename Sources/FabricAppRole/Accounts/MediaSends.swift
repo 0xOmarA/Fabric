@@ -62,7 +62,7 @@ nonisolated package struct MediaSends: Sendable {
     }
 
     /// Sends `attachment` as one media message of `room` placed as `placement` says, with `caption`, under `transaction`
-    /// (a new one unless the caller chose it first, to know its upload by it).
+    /// (a new one unless the caller names it: Send as File, or a composer send that knows its upload by it).
     package func send(
         _ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption, transaction: TransactionId = .generate()
     ) async -> MediaSendOutcome {

@@ -28,12 +28,18 @@ extension MainWindowController {
             case .notSignedIn:
                 self?.refuseSignedOut(account)
                 return
+            case .accountsUnreadable:
+                self?.refuseUnreadableAccounts()
+                return
             case .unreadable:
                 self?.showLastState()
                 return
             }
-            self?.show(session: opened)
-            self?.chooseMentionsTab()
+            guard let self, self.show(session: opened) else {
+                self?.refuseSignedOut(account)
+                return
+            }
+            self.chooseMentionsTab()
         }
     }
 

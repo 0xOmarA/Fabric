@@ -8,6 +8,7 @@ package import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
+package import FabricUI
 internal import os
 
 /// The app role's process-long parts (backbone 10.3; ES 1.9, PN 1.13): the registry as the app's writer, the device
@@ -36,8 +37,9 @@ nonisolated package struct AppProcess: Sendable {
     package let agentStore: AgentStatusStore
     /// `ui.sqlite`.
     package let uiState: UIStateFile
-    /// The key drafts are sealed with: the shown account's.
-    package let sealing: ShownAccountSealing
+    /// The composer's drafts in `ui.sqlite`, each sealed with its own account's key (the custodian's), whichever account
+    /// the window shows.
+    package let drafts: DraftStore
     /// The environment the runtime is built from.
     package let environment: RuntimeEnvironment
     /// The runtime, not yet running.
@@ -75,14 +77,13 @@ nonisolated package struct AppProcess: Sendable {
         } catch {
             throw .registry(error)
         }
-        let sealing = ShownAccountSealing()
         let preferences: DevicePreferences
         let agentStore: AgentStatusStore
         let uiState: UIStateFile
         do throws(StoreFailure) {
             preferences = try await DevicePreferences.open(system.paths, profile: .app, signals: signals)
             agentStore = try await AgentStatusStore.open(system.paths, profile: .app)
-            uiState = try await UIStateFile.open(system.paths, sealing: sealing)
+            uiState = try await UIStateFile.open(system.paths)
         } catch {
             throw .store(error)
         }
@@ -101,9 +102,14 @@ nonisolated package struct AppProcess: Sendable {
         }
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
-            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
+            uiState: uiState, drafts: DraftStore(database: uiState.database, keys: Self.draftKeys(of: environment.custodian)), environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
             uploads: BoardUploadProgress(board: coordinator.progress), restrictions: restrictions, freshness: freshness,
             restrictionSignals: restrictionSignals)
+    }
+
+    /// The sealing keys of the drafts: each account's own, as its store's (`KeyCustodian.sealingKey(for:)`).
+    private static func draftKeys(of custodian: KeyCustodian) -> DraftSealingKeys {
+        DraftSealingKeys { account in custodian.sealingKey(for: account) }
     }
 
     /// Hands the runtime's restriction reports to the board until the calling task is cancelled.
@@ -122,12 +128,28 @@ nonisolated package struct AppProcess: Sendable {
         }
     }
 
-    /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order.
-    package func ownableAccounts() async -> [RegisteredAccount] {
-        guard let rows = try? await registry.accounts() else {
-            return []
+    /// The accounts the window can show, for a reading that only displays them (the Dock's badge, Settings' list, the quit
+    /// sheet): a registry that cannot be read is logged and said (`unreadable`), never read as no account, so each reader
+    /// keeps the accounts it last read and says the list cannot be read. Anything that decides an account is signed out
+    /// reads `signedInAccounts()`, which throws when the registry cannot be read.
+    package func listedAccounts() async -> AccountsReading {
+        do throws(RegistryFailure) {
+            return .listed(try await signedInAccounts())
+        } catch {
+            Log.launch.error("the registry could not be read for the accounts shown: \(String(describing: error), privacy: .public)")
+            return .unreadable
         }
-        return rows.filter { row in
+    }
+
+    /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order; a registry that
+    /// cannot be read throws, so no one takes it as "no account is signed in".
+    package func signedInAccounts() async throws(RegistryFailure) -> [RegisteredAccount] {
+        Self.signedIn(try await registry.accounts())
+    }
+
+    /// The accounts of `rows` (the registry's) the window can show: `active` or `softLoggedOut`, in their order.
+    package static func signedIn(_ rows: [RegisteredAccount]) -> [RegisteredAccount] {
+        rows.filter { row in
             switch row.stage {
             case .active, .softLoggedOut: true
             case .creating, .retired, .loggingOut, .unknown: false
@@ -187,5 +209,21 @@ nonisolated package struct RegistryHomeservers: AccountEndpoints {
             return .notRegistered
         }
         return .found(row.homeserver)
+    }
+}
+
+/// The registry's signed-in accounts for a reading that only displays them (`AppProcess.listedAccounts()`).
+nonisolated package enum AccountsReading: Sendable, Equatable {
+    /// The accounts, in the registry's order.
+    case listed([RegisteredAccount])
+    /// The registry cannot be read now: whatever was read last still stands, and the list is said to be unreadable.
+    case unreadable
+
+    /// The accounts read, nil while the registry cannot be read.
+    package var accounts: [RegisteredAccount]? {
+        switch self {
+        case .listed(let rows): rows
+        case .unreadable: nil
+        }
     }
 }

@@ -99,6 +99,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private var hadText = false
     /// The off-main reads.
     private let tasks: ModelTasks
+    /// Counts `forgetAccount()`: a read started before the latest one hands back nothing.
+    private var generation: UInt64 = 0
 
     /// A controller of `field`.
     package init(field: NSSearchField, census: ResourceCensus = .standalone()) {
@@ -168,16 +170,38 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         firstResponderChanged(window?.firstResponder, from: previous)
     }
 
-    /// Forgets the account's answers: another account's search starts with none.
+    /// Forgets the account: its answers, what it read of it (recents, recent photos, thumbnails, matches) and where it
+    /// reads them from (the describer, the recents, Recent Photos, the files), its reads still on their way (cancelled,
+    /// and their answers dropped), the actions that act for it, and the placeholder naming it. Until another account's
+    /// search is configured the field reads and offers nothing, and another account's search starts with none of it.
     package func forgetAccount() {
+        tasks.cancelAll()
+        generation &+= 1
+        describer = nil
+        recents = { [] }
+        canMessage = { _ in false }
+        directConversationExists = nil
+        recentPhotos = nil
+        files = nil
+        onSubmit = { _, _ in }
+        onOpenConversation = { _ in }
+        onOpenAddress = { _ in }
+        onMessage = { _ in }
+        onOpenPhotos = { _, _ in }
         directAnswers = [:]
         directAsked = []
         returnResponder = nil
+        matches = ("", [])
         recentConversations = []
         recentPhotoList = []
         photosExpanded = false
         pictures = [:]
         picturesAsked = []
+        serverName = ""
+        basePlaceholder = ""
+        applyPlaceholder()
+        applyScopeLabel()
+        hidePanel()
     }
 
     /// Show More: Recent Photos grows in place to four rows.
@@ -242,9 +266,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return answer
         }
         if directAsked.insert(user).inserted {
+            let asked = generation
             tasks.spawn { [weak self] in
                 let exists = await directConversationExists(user)
-                self?.directAnswered(exists, for: user)
+                guard let self, self.generation == asked else {
+                    return
+                }
+                self.directAnswered(exists, for: user)
             }
         }
         return false
@@ -418,9 +446,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return
         }
         matchRequests.append(text)
+        let asked = generation
         tasks.spawn { [weak self] in
             let found = await describer.conversations(matching: text)
-            self?.matched(found, for: text)
+            guard let self, self.generation == asked else {
+                return
+            }
+            self.matched(found, for: text)
         }
     }
 
@@ -459,18 +491,25 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Reads the recents' conversations and the recent photos of the conversations opened last.
     private func readRecents() {
         let opened = recents()
+        let asked = generation
         if let describer {
             let rooms = Array(opened.prefix(SearchSuggestionRules.recentLimit))
             tasks.spawn { [weak self] in
                 let found = await describer.conversations(of: rooms)
-                self?.recentsRead(found.filter { $0.membership != .other })
+                guard let self, self.generation == asked else {
+                    return
+                }
+                self.recentsRead(found.filter { $0.membership != .other })
             }
         }
         if let recentPhotos {
             let rooms = Array(opened.prefix(Self.photoRooms))
             tasks.spawn { [weak self] in
                 let photos = await recentPhotos.photos(in: rooms, limit: SearchSuggestionRules.photoLimit)
-                self?.photosRead(photos)
+                guard let self, self.generation == asked else {
+                    return
+                }
+                self.photosRead(photos)
             }
         }
     }
@@ -494,11 +533,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         picturesAsked.insert(photo.event)
         let event = photo.event
+        let asked = generation
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
             for await state in subscription.states {
                 if case .ready(.still(let decoded)) = state {
-                    self?.pictureDecoded(decoded.image, for: event)
+                    if let self, self.generation == asked {
+                        self.pictureDecoded(decoded.image, for: event)
+                    }
                     break
                 }
                 if case .failed = state {

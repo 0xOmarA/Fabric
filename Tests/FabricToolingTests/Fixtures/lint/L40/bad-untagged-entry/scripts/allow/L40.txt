@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Sources/FabricAppRole/Window/Help.swift:open  # the Help window names no account

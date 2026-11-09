@@ -283,6 +283,10 @@ package enum DatabaseSealing: Sendable {
     case notUsed
     /// Sealed columns under this provider's key.
     case provider(any SealingKeyProvider)
+    /// Sealed columns whose rows are sealed with different keys (`ui.sqlite`'s drafts, each with its own account's): every
+    /// seal and unseal names its key (`DatabaseTransaction.seal(_:column:rowKey:with:)`), and one that does not is a
+    /// Fabric bug.
+    case perRowKeys
 }
 
 /// Whether opening renamed a damaged file aside.

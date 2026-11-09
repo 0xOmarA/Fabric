@@ -92,6 +92,10 @@ package final class AccountSession {
     package let serverSearchSupport = ServerSearchSupport()
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
+    /// Everything the window shows for the account outside its main content, which goes when the account leaves (3.19):
+    /// every window, sheet, alert and late presentation of the account shows through it. A session is made once the
+    /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
+    package let ui: AccountUIScope
     /// Who a call in the shown room would go to, once read.
     package private(set) var callPeer = ShownCallPeer.unknown
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
@@ -145,6 +149,7 @@ package final class AccountSession {
         self.surface = surface
         self.services = services
         self.calls = calls
+        ui = services.scopes.admit(surface.key)
         access = surface.account.access
         self.capabilities = capabilities
         creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
@@ -176,7 +181,7 @@ package final class AccountSession {
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
         mediaOpener = MediaOpener(files: surface.media.repository)
-        viewing = MediaViewing(opener: mediaOpener)
+        viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
         let key = surface.key
@@ -206,6 +211,33 @@ package final class AccountSession {
             self?.migrationChanged(progress)
         }
         followServerFacts()
+        ownWindows()
+    }
+
+    /// Registers with the account's scope the containers that open windows of their own: the media viewers (each
+    /// releasing its decrypted file; a file still being fetched opens none), the call window and ring mirror (never
+    /// again) and the shown composer's suggestions, so the account's departure closes them all.
+    private func ownWindows() {
+        let viewing = viewing
+        let calls = calls
+        ui.own(.mediaViewers) {
+            viewing.closeAll()
+        }
+        ui.own(.callSurfaces) {
+            calls.closeSurfaces()
+        }
+        ui.own(.composerSuggestions) { [weak self] in
+            if case .room(_, _, let composer) = self?.shown {
+                composer.dismissSuggestions()
+            }
+        }
+    }
+
+    /// Whether the session may draw into the window's shared timeline and pane: its account is still signed in (its
+    /// scope is live) and the window shows this session. A late completion of another account's work (a read, a chat's
+    /// answer, a leave's confirmation) never replaces what the window shows.
+    package var drawsInWindow: Bool {
+        ui.isLive && services.shownSession() === self
     }
 
     /// The registry row of the account changed (`accountsChanged`): a guest's upgrade makes its row a member's, and the
@@ -500,7 +532,14 @@ package final class AccountSession {
     /// into that thread (R077). It writes as the account's user, whom its `m.mentions` never name (R009), and a thread
     /// message's fallback names the thread's latest message (R086). The composer of the room shown before lets go of its
     /// room, so a typing notification it announced stops at once (ES 1.8.6 rule 11).
+    ///
+    /// Only a session that `drawsInWindow` shows anything: a navigation that ends after the account left, or after the
+    /// window moved on to another account, leaves the window as it is.
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
+        guard drawsInWindow else {
+            Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
+            return
+        }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor,
             churn: services.churn(of: room, account: surface.key))
@@ -583,7 +622,9 @@ package final class AccountSession {
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
         let tasks = standingTasks
-        let inform = services.inform
+        let ui = ui
+        let pane = services.pane
+        let inform: @MainActor (String) -> Void = { [weak ui, weak pane] message in ui?.inform(message, on: pane?.hostWindow) }
         return RoomStandingBar(
             actions: RoomStandingActions(
                 accept: {
@@ -663,11 +704,18 @@ package final class AccountSession {
         }
     }
 
-    /// Shows the status line instead of a room.
+    /// Shows the status line instead of a room. A session the window does not show forgets its room without touching
+    /// the window, and one whose account left does nothing.
     package func showNoRoom() {
+        guard ui.isLive else {
+            return
+        }
         shown = .none
         standing = nil
         callPeer = .unknown
+        guard drawsInWindow else {
+            return
+        }
         services.pane.showStatus(AppCopy.noRoomSelected)
     }
 
@@ -777,8 +825,10 @@ package struct SessionServices {
     package let recording: any LaunchRecording
     /// Hears every room the window shows, for Go › Back and Forward.
     package let visited: (HistoryEntry) -> Void
-    /// Tells the user a sentence in a sheet on the window (a declined invite the server refused).
-    package let inform: @MainActor (String) -> Void
+    /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
+    package let scopes: AccountScopes
+    /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
+    package let shownSession: @MainActor () -> AccountSession?
     /// The window's automatic download limit, which the account's image rows fetch under.
     package let downloadLimit: AutomaticDownloadLimit
     /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
@@ -791,8 +841,8 @@ package struct SessionServices {
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void,
-        conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
+        shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -810,7 +860,8 @@ package struct SessionServices {
         self.downloadLimit = downloadLimit
         self.presentation = presentation
         self.visited = visited
-        self.inform = inform
+        self.scopes = scopes
+        self.shownSession = shownSession
         self.conversations = conversations
     }
 
