@@ -13695,6 +13695,11 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   question it put on a window (Send Anyway's warning about a verified person
   and Sign Out…'s question among them); the quit alert, while it names the
   account, is taken down and asked again about the accounts that remain.
+  The shown account's search goes with it: its results card closes and the
+  toolbar's field drops its query, recents and recent photos. Only an
+  account the window lists as signed in has a live scope, so an alert,
+  question or session prepared while the account left (the quit alert read
+  before it left, a session handed back after a wait) shows nothing.
   What it was still preparing (a View Source read, a re-authentication, a
   details read, a verification its relay hands over, Jump to First Unread,
   a New Message chat being made) opens nothing, and nothing of an account

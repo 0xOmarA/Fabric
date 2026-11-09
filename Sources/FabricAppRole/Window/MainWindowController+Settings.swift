@@ -51,7 +51,9 @@ extension MainWindowController {
     /// says so on the Settings window (3.24.2, 3.22.11). Sign Out… first reads from the account's store the message keys
     /// the sign-out loses, which the question names (EI 1.11): the wipe deletes every key this Mac holds.
     package func askToLeave(_ account: AccountKey, guest: Bool) {
-        guard let process = processParts else {
+        // An account the window no longer lists as signed in has a dead scope: nothing is asked for it.
+        let ui = accountScope(of: account)
+        guard let process = processParts, ui.isLive else {
             return
         }
         if let settings {
@@ -60,7 +62,6 @@ extension MainWindowController {
             }
         }
         let user = (signedInAccounts.first { $0.key == account }?.userId ?? settings?.model.accounts.first { $0.key == account }?.userId)?.rawValue ?? account.rawValue
-        let ui = accountScope(of: account)
         guard !guest else {
             let removal = process.guestRemoval
             ui.spawn { [weak self] ui in

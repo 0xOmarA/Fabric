@@ -91,9 +91,11 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's facts as last read (the header and the title change only once they are read).
     package internal(set) var shownFacts: ShownConversationFacts?
-    /// The signed-in accounts in Settings > Accounts' order, which the account tile's menu lists (3.19).
+    /// The signed-in accounts in Settings > Accounts' order, which the account tile's menu lists (3.19); only these (and
+    /// an account whose session opened after the registry listed it) have a live UI scope (`AccountScopes.list(_:)`).
     package var signedInAccounts: [RegisteredAccount] = [] {
         didSet {
+            scopes.list(Set(signedInAccounts.map(\.key)))
             followSignedInAccounts()
         }
     }
@@ -438,7 +440,17 @@ package final class MainWindowController: NSWindowController {
     /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
     /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19);
     /// a search result the account showed beside its results is not restored, as it was never a visit.
-    package func show(session: AccountSession, restoring: Bool = true) {
+    ///
+    /// A session whose account left (its UI scope is dead, `AccountUIScope.isLive`) is refused: nothing of it is drawn
+    /// (its room list, rail, search or health), the window stays as it is, and false is returned; a session handed back
+    /// after a wait its account left during cannot reach the window.
+    @discardableResult
+    package func show(session: AccountSession, restoring: Bool = true) -> Bool {
+        guard session.ui.isLive else {
+            statistics.departedSessionsRefused += 1
+            Log.ui.notice("a session whose account left was not shown")
+            return false
+        }
         leaveShownAccount(for: session)
         accountShown(session.surface.key)
         self.session = session
@@ -492,6 +504,7 @@ package final class MainWindowController: NSWindowController {
         presentVerifications(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
+        return true
     }
 
     /// The window is about to show `next` (another account, or none) in place of the account it shows: the composers of
@@ -515,11 +528,12 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
-    /// of accounts); a store page that was up goes.
+    /// of accounts); a store page that was up goes, and so does the search of the account shown before (`dropSearch()`).
     package func showStatus(_ text: String) {
         leaveShownAccount(for: nil)
         dismissStorePage()
         session = nil
+        dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
         settings?.showAccounts()
@@ -583,6 +597,7 @@ package final class MainWindowController: NSWindowController {
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
+        dropSearch()
         departedShownAccount = nil
         settings?.showAccounts()
         clearInspector()
@@ -719,7 +734,9 @@ extension MainWindowController: DestinationNavigating {
     /// verification window, its details sheet or profile panel, its galleries, media viewers and call surfaces, the right
     /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
     /// anything it would still show is refused. Its Back and Forward history goes, so no Go › Back reaches its
-    /// conversations. Another account's windows, sheets and prompts stay.
+    /// conversations. When the window shows it, its search goes with it (`dropSearch()`, as `showStatus(_:)` drops it):
+    /// the results card closes and the toolbar's field forgets its query, recents and photos. Another account's windows,
+    /// sheets and prompts stay.
     package func forget(_ session: AccountSession) {
         let account = session.surface.key
         session.ui.tearDown()
@@ -735,7 +752,8 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it
-    /// leaves (Settings' Sign Out… of an account whose session is not open asks through it).
+    /// leaves (Settings' Sign Out… of an account whose session is not open asks through it); a dead one, which shows
+    /// nothing, for an account the window does not list as signed in (`AccountScopes.scope(of:)`).
     package func accountScope(of account: AccountKey) -> AccountUIScope {
         scopes.scope(of: account)
     }
@@ -797,9 +815,12 @@ extension MainWindowController: DestinationNavigating {
                 self?.showLastState()
                 return
             }
-            self?.show(session: opened, restoring: false)
+            guard let self, self.show(session: opened, restoring: false) else {
+                self?.refuseSignedOut(account)
+                return
+            }
             opened.show(room, anchor: anchor, thread: thread)
-            self?.parts.recording.record(.navigated(record))
+            self.parts.recording.record(.navigated(record))
             then(opened)
         }
     }
@@ -986,6 +1007,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).
     package var signedOutRefusals = 0
+    /// Sessions `show(session:)` refused because their account had left (their UI scope is dead).
+    package var departedSessionsRefused = 0
     /// Destinations refused because the registry could not be read to check their account.
     package var unreadableAccountRefusals = 0
     /// Review Devices… that showed a person holding a message back (DESIGN 3.12.2).

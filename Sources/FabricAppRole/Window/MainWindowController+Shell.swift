@@ -614,9 +614,13 @@ extension MainWindowController: MenuBarFacts {
                 self?.statistics.accountSwitches += 1
                 return
             }
-            self?.split.showRightCard(false)
-            self?.show(session: opened)
-            self?.statistics.accountSwitches += 1
+            guard let self, opened.ui.isLive else {
+                self?.refuseSignedOut(row.key)
+                return
+            }
+            self.split.showRightCard(false)
+            self.show(session: opened)
+            self.statistics.accountSwitches += 1
         }
     }
 

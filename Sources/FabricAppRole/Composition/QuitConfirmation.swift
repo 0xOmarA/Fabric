@@ -14,7 +14,9 @@ internal import os
 ///
 /// The alert names accounts and its fix acts for them, so it is registered with the UI scope of every account it names:
 /// when one of them leaves while it shows, it is taken down and asked again about the accounts that remain (or not at
-/// all when none of them has a reason left).
+/// all when none of them has a reason left). It names only accounts the window still lists as signed in (whose scope
+/// is live), and an account that left while the alert was being prepared (between the registry's read and the alert)
+/// has a dead scope, which refuses the alert before it shows: it is prepared again about the accounts that remain.
 extension AppComposition {
     /// Asks whether to quit, when quitting would leave an account's notifications worse; returns how to go on.
     package func confirmQuit() async -> QuitConfirmation {
@@ -23,7 +25,7 @@ extension AppComposition {
         }
         while true {
             let reading = await process.listedAccounts()
-            let accounts = reading.accounts ?? window.signedInAccounts
+            let accounts = (reading.accounts ?? window.signedInAccounts).filter { window.scopes.admits($0.key) }
             let concerns = await Self.concerns(of: accounts, in: process, agent: agentStatus)
             guard
                 let model = await QuitSheetModel.prepare(
@@ -31,6 +33,7 @@ extension AppComposition {
             else {
                 return .quit
             }
+            await quitPrepared()
             switch await window.askToQuit(model) {
             case .withdrawn:
                 continue
@@ -87,7 +90,8 @@ nonisolated enum QuitAnswer: Sendable, Equatable {
 extension MainWindowController {
     /// Shows `model`'s alert and returns the user's decision, or `withdrawn` when an account it names left meanwhile.
     /// The alert is registered with the UI scope of every account it names before it shows; one of them leaving takes it
-    /// down (its sheet ended, or its modal session stopped, as Cancel would) and decides nothing.
+    /// down (its sheet ended, or its modal session stopped, as Cancel would) and decides nothing. An account that left
+    /// before it shows has a dead scope, which refuses it: nothing shows and it is `withdrawn`.
     func askToQuit(_ model: QuitSheetModel) async -> QuitAnswer {
         statistics.quitSheets += 1
         let quit = QuitAlert(model: model)

@@ -148,14 +148,7 @@ extension MainWindowController {
     /// showing anything again, and the field forgets the old account's text and scope: nothing of the old account's
     /// search reaches the new one (its room, its history or its selection).
     func configureSearch(for session: AccountSession) {
-        if search != nil {
-            closeSearch(restore: false)
-        }
-        search?.besideClose.removeFromSuperview()
-        header.trailingReserve = 0
-        search = nil
-        searchField.clear()
-        searchField.forgetAccount()
+        dropSearch()
         let surface = session.surface
         let locale = parts.locale
         let census = ResourceCensus(activity: parts.time.activity)
@@ -254,6 +247,23 @@ extension MainWindowController {
         }
         nameSearchField(for: session)
         followServerSearch(of: session, census: census)
+    }
+
+    /// Takes the search of the account shown down (another account is shown, or none: the account left, a status or the
+    /// sign-in shows in its place): its results card closes without showing anything again, its parked results and its
+    /// close circle go, and the toolbar's field forgets the query, scope, placeholder and everything it read of the
+    /// account (its describer, recents, recent photos and thumbnails, and any read still on its way). Nothing of the
+    /// account's search stays on screen or answers the field.
+    func dropSearch() {
+        if search != nil {
+            closeSearch(restore: false)
+        }
+        search?.besideClose.removeFromSuperview()
+        header.trailingReserve = 0
+        search = nil
+        searchNamings += 1
+        searchField.clear()
+        searchField.forgetAccount()
     }
 
     /// The search model of `session` for its server search `availability`, and how the results card names the server:

@@ -240,8 +240,8 @@ extension MainWindowController {
                 Log.ui.notice("a user link named an account whose store cannot be read")
                 return
             }
-            if self.session !== session {
-                self.show(session: session)
+            if self.session !== session, !self.show(session: session) {
+                return
             }
             self.parts.recording.record(.navigated(.profile(account, user)))
             if let click {

@@ -217,7 +217,7 @@ struct AccountUIScopeCompositionTests {
 
     /// A session the window does not show, or whose account left, draws nothing into the window's timeline and pane: a
     /// late navigation or a leave's late confirmation of the second account leaves the first account's room and composer
-    /// in place.
+    /// in place, and the window refuses to show the departed session itself (its room list stays out of the sidebar).
     @Test func aHiddenOrDepartedSessionDrawsNothingIntoTheWindow() async throws {
         // Arrange
         let open = try await WindowAccountSwitchTests.launch()
@@ -239,8 +239,10 @@ struct AccountUIScopeCompositionTests {
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         second.show(others[1], anchor: .liveEnd, thread: .main)
         second.showNoRoom()
+        let shownAgain = window.show(session: second)
         await open.commandsSettled()
         let departed = (window.timeline.model?.room, window.pane.composer === composer, window.session === first)
+        let refused = (shownAgain, window.sidebar.shown === first.sidebar, window.statistics.departedSessionsRefused)
         await open.close()
 
         // Assert
@@ -252,6 +254,9 @@ struct AccountUIScopeCompositionTests {
         #expect(departed.0 == open.rooms[0])
         #expect(departed.1)
         #expect(departed.2)
+        #expect(refused.0 == false)
+        #expect(refused.1)
+        #expect(refused.2 == 1)
     }
 
     /// The quit alert names both accounts, whose notifications would stop; the second account leaving while it shows
@@ -282,6 +287,90 @@ struct AccountUIScopeCompositionTests {
         #expect(again == [open.account.key])
         #expect(withdrawn == .decided(.cancel))
         #expect(decision == .stay)
+    }
+
+    /// The quit alert is prepared naming both accounts, and the second account leaves after the registry was read and
+    /// before the alert shows: its scope is dead, so the alert naming it is refused before it shows, and the alert that
+    /// shows names only the first account, whose answer decides.
+    @Test func theQuitAlertNamesNoAccountThatLeftWhileItWasPrepared() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let board = try #require(open.composition.process?.environment.board)
+        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        await board.report(.problem(.sessionEnded), from: .session, account: AppScene.secondAccount)
+        let gate = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        open.composition.quitPrepared = {
+            await gate.pass()
+        }
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { gate.waiting == 1 }
+
+        // Act
+        try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
+        gate.release()
+        await open.scene.settle { window.quitSheet != nil }
+        let shown = (window.quitSheet.map(Self.named(by:)), window.statistics.quitSheets, window.scopes.accounts)
+        window.quitSheet?.cancel()
+        let decision = await open.scene.result(of: asking)
+        await open.close()
+
+        // Assert
+        #expect(shown.0 == [open.account.key])
+        #expect(shown.1 == 2)
+        #expect(shown.2 == [open.account.key])
+        #expect(decision == .stay)
+    }
+
+    /// The first account's results card is open, its query in the toolbar's field, when it is removed: the moment the
+    /// window hears it, while the next account's session is still opening, the results card is closed and gone, and the
+    /// field is empty, names no account and reads nothing of the removed account's store.
+    @Test func theShownAccountsSearchGoesTheMomentItLeaves() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, _ in
+            let second = try await scene.signInSecondAccount()
+            try await scene.join(
+                WindowAccountSwitchTests.others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
+        }
+        let window = open.window
+        let field = window.searchField
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let search = try #require(window.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.results.content?.cards.count == 2 }
+        let gate = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        open.composition.surfaceOpened = { account in
+            if account == AppScene.secondAccount {
+                await gate.pass()
+            }
+        }
+        let registry = try #require(open.composition.process?.registry)
+        let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
+        let before = (search.isOpen, field.field.stringValue, field.describer != nil)
+
+        // Act
+        _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
+        await open.scene.settle { gate.waiting == 1 && window.signedInAccounts.map(\.key) == [AppScene.secondAccount] }
+        let held = (
+            window.session == nil, search.isOpen, window.search == nil, field.field.stringValue, field.describer == nil,
+            field.field.placeholderString
+        )
+        gate.release()
+        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
+        await open.close()
+
+        // Assert
+        #expect(before.0)
+        #expect(before.1 == "message")
+        #expect(before.2)
+        #expect(held.0)
+        #expect(!held.1)
+        #expect(held.2)
+        #expect(held.3 == "")
+        #expect(held.4)
+        #expect(held.5 == "")
     }
 
     /// The accounts `sheet` names.
@@ -377,6 +466,97 @@ struct AccountUIScopeCompositionTests {
         #expect(after.2 == 0)
         #expect(after.3 == 1)
         #expect(after.4)
+    }
+
+    /// The registry cannot be read once the second account's surface opened: the open is not confirmed, so its surface
+    /// closes, no session is kept or shown, and the navigation says the accounts cannot be read; the first account stays.
+    @Test func anOpenTheRegistryCannotConfirmAgainKeepsNoSurface() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let census = try #require(open.composition.process?.environment.resources)
+        let paths = open.scene.paths
+        open.composition.surfaceOpened = { account in
+            if account == AppScene.secondAccount {
+                try? UnreadableRegistry.make(under: paths)
+            }
+        }
+
+        // Act
+        window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
+        await open.scene.settle { window.statistics.unreadableAccountRefusals == 1 }
+        await open.commandsSettled()
+        let after = (
+            window.openedSessions().map(\.surface.key), census.counter(AccountSurface.liveSurfaces).current,
+            census.counter(AppComposition.liveHelpers).current, window.session?.surface.key, open.scene.prompts.informations
+        )
+        try UnreadableRegistry.restore(under: paths)
+        await open.close()
+
+        // Assert
+        #expect(after.0 == [open.account.key])
+        #expect(after.1 == 1)
+        #expect(after.2 == 1)
+        #expect(after.3 == open.account.key)
+        #expect(after.4 == [AppCopy.accountsUnreadable])
+    }
+
+    /// Two navigations open the second account at once; the one whose surface opened second keeps its session and
+    /// shows it, and the account is removed while the other closes its surface: that open hands back no session (the
+    /// one it found was dropped meanwhile), so its navigation is refused and nothing of the account is shown; the
+    /// window shows the first account, with one surface and one set of helpers.
+    @Test func anOpenThatLostHandsBackNoSessionDroppedWhileItsSurfaceClosed() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let census = try #require(open.composition.process?.environment.resources)
+        let surfaces = census.counter(AccountSurface.liveSurfaces)
+        let helpers = census.counter(AppComposition.liveHelpers)
+        let opening = HeldGate()
+        let closing = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let opened = SurfaceOpens()
+        open.composition.surfaceOpened = { account in
+            guard account == AppScene.secondAccount else {
+                return
+            }
+            opened.count += 1
+            if opened.count == 1 {
+                await opening.pass()
+            }
+        }
+        open.composition.surfaceDiscarded = { account in
+            if account == AppScene.secondAccount {
+                await closing.pass()
+            }
+        }
+        window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
+        await open.scene.settle { opening.waiting == 1 }
+        window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[1]), via: []))
+        await open.scene.settle { opened.count == 2 && window.session?.surface.key == AppScene.secondAccount }
+        opening.release()
+        await open.scene.settle { closing.waiting == 1 }
+
+        // Act
+        try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
+        await open.scene.settle { window.session?.surface.key == open.account.key }
+        closing.release()
+        await open.scene.settle { window.statistics.signedOutRefusals == 1 }
+        await open.commandsSettled()
+        await open.scene.settle { surfaces.current == 1 && helpers.current == 1 }
+        let after = (
+            window.session?.surface.key, window.statistics.departedSessionsRefused, window.openedSessions().map(\.surface.key), surfaces.current,
+            helpers.current, open.scene.prompts.informations
+        )
+        await open.close()
+
+        // Assert
+        #expect(after.0 == open.account.key)
+        #expect(after.1 == 0)
+        #expect(after.2 == [open.account.key])
+        #expect(after.3 == 1)
+        #expect(after.4 == 1)
+        #expect(after.5 == [AppCopy.accountNotSignedIn])
     }
 
     /// The question Send Anyway asks about `name`, a verified person whose identity changed.

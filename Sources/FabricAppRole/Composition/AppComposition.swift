@@ -71,9 +71,15 @@ package final class AppComposition {
     /// Runs after an account's surface opened and before its session is kept, while the account may still leave or
     /// another open may finish first; nothing in the app. Tests retire the account here.
     package var surfaceOpened: @MainActor (AccountKey) async -> Void = { _ in }
+    /// Runs once a surface that is not kept (another open of its account finished first) closed, before the sessions
+    /// are read again, while the account may still leave; nothing in the app. Tests retire the account here.
+    package var surfaceDiscarded: @MainActor (AccountKey) async -> Void = { _ in }
     /// Runs when the sign-in created an account, before the registry is read to show it; nothing in the app. Tests make
     /// the registry unreadable here.
     package var signInFinished: @MainActor (AccountKey) async -> Void = { _ in }
+    /// Runs once the quit alert's accounts were read and its model prepared, before it is asked; nothing in the app. Tests
+    /// remove an account here.
+    package var quitPrepared: @MainActor () async -> Void = {}
     /// What the window shows once the registry can be read again, while it says the list of accounts cannot be read
     /// (`showAccountsUnreadable(awaiting:in:)`); nil otherwise.
     private var awaitingAccounts: AwaitedContent?
@@ -297,8 +303,11 @@ package final class AppComposition {
     ) async -> AccountSession? {
         switch await openingSession(for: account) {
         case .opened(let session):
-            window.show(session: session)
-            return session
+            // The window refuses a session whose account left (its UI scope is dead); it shows as a departed account's.
+            if window.show(session: session) {
+                return session
+            }
+            window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
         case .accountsUnreadable:
             showAccountsUnreadable(awaiting: awaited, in: window)
         case .unreadable, .notSignedIn:
@@ -480,7 +489,9 @@ package final class AppComposition {
     /// are sealed with its own key (`AppProcess.drafts`), whichever account the window shows. Only an account the registry
     /// lists as signed in has a session: a cached one of an account that left is dropped, not returned. While
     /// the registry cannot be read, an open session is kept and returned and none is opened. A surface opened and not
-    /// kept (the account left meanwhile, or another open of it finished first) is closed.
+    /// kept (the account left meanwhile, the registry could not be read again to confirm it, or another open of it
+    /// finished first) is closed; a session is returned only while it is still kept, so one dropped during a wait is
+    /// never handed back.
     private func openSession(for account: AccountKey) async -> AccountSession? {
         guard case .opened(let session) = await openingSession(for: account) else {
             return nil
@@ -496,7 +507,7 @@ package final class AppComposition {
             return .unreadable
         }
         let row: RegisteredAccount
-        let rows: [RegisteredAccount]
+        var rows: [RegisteredAccount]
         switch await listing(of: account, in: process) {
         case .listed(let listed, let all):
             row = listed
@@ -520,16 +531,27 @@ package final class AppComposition {
         let start = await CallIntake.start(of: surface.readers)
         await surfaceOpened(account)
         // The account may have left, or another open of it finished, while this surface opened: the registry is read
-        // again, and then the sessions, after the last wait, so neither can change between the check and keeping it.
-        if case .notListed = await listing(of: account, in: process) {
+        // again, and then the sessions, after the last wait, so neither can change between the check and keeping it. A
+        // registry that cannot be read now does not confirm the account: the surface is closed and none is kept. Closing
+        // it waits, so the sessions are read again after the close: one kept meanwhile is returned, one dropped meanwhile
+        // (the account left) is not.
+        switch await listing(of: account, in: process) {
+        case .listed(_, let all):
+            rows = all
+        case .notListed:
             Log.ui.notice("an account left while its session opened; its surface was closed")
             await surface.close()
             dropSession(of: account)
             return .notSignedIn
-        }
-        if let open = sessions[account] {
+        case .unreadable:
+            Log.ui.notice("the registry could not be read once an account's surface opened; its surface was closed")
             await surface.close()
-            return .opened(open)
+            return sessions[account].map { .opened($0) } ?? .accountsUnreadable
+        }
+        if sessions[account] != nil {
+            await surface.close()
+            await surfaceDiscarded(account)
+            return sessions[account].map { .opened($0) } ?? .notSignedIn
         }
         let capabilities = LiveCapabilities(
             AccountCapabilities(

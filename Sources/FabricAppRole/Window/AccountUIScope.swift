@@ -467,8 +467,11 @@ private final class PromptSlot {
 
 /// The live scope of each account in one window (DESIGN.md 3.19): the session of an account takes its scope from here
 /// (`AccountSession.ui`), and so does whatever acts for an account whose session is not open (Settings' Sign Out… of an
-/// account whose store cannot be read). One account has one live scope at a time; its departure tears it down and
-/// forgets it, so the account signing in again starts a new one while anything still holding the old one is refused.
+/// account whose store cannot be read, the quit alert). One account has one live scope at a time, and only an account the
+/// window lists as signed in has one: the registry's rows as the window last read them (`list(_:)`), and an account whose
+/// session just opened after the registry listed it (`admit(_:)`). Its departure tears the scope down and takes the account
+/// off the list, so anything that asks for its scope later (a quit alert or a question prepared while it left, a holder
+/// of the old scope) gets a dead one and shows nothing, until the registry lists the account again.
 @MainActor
 package final class AccountScopes {
     /// Asks the window's questions.
@@ -481,6 +484,8 @@ package final class AccountScopes {
     private let sheets: any WindowSheets
     /// The live scopes, by account.
     private var live: [AccountKey: AccountUIScope] = [:]
+    /// The accounts that may have a live scope: the ones the window lists as signed in, less the ones that left since.
+    private var listed: Set<AccountKey> = []
 
     /// The scopes of a window asking through `prompts`, showing as `presentation` says, beginning their sheets through
     /// `sheets` and running their work in `tasks`.
@@ -491,14 +496,38 @@ package final class AccountScopes {
         self.sheets = sheets
     }
 
-    /// The live scope of `account`, made the first time it is asked for after the account signed in.
+    /// The live scope of `account`, made the first time it is asked for while the window lists the account as signed in;
+    /// for an account it does not list (one that left, or one it never heard of) a dead scope, which refuses everything
+    /// and is kept nowhere.
     package func scope(of account: AccountKey) -> AccountUIScope {
         if let scope = live[account], scope.isLive {
             return scope
         }
         let scope = AccountUIScope(account: account, prompts: prompts, presentation: presentation, tasks: tasks, sheets: sheets)
+        guard listed.contains(account) else {
+            scope.tearDown()
+            return scope
+        }
         live[account] = scope
         return scope
+    }
+
+    /// The live scope of `account`, whose session opens now because the registry has just listed it as signed in,
+    /// whether or not the window's rows show it yet.
+    package func admit(_ account: AccountKey) -> AccountUIScope {
+        listed.insert(account)
+        return scope(of: account)
+    }
+
+    /// The window read the registry's rows: `accounts` are signed in. An account's live scope stays until it departs
+    /// (`depart(_:)`, `keep(only:)`); this only decides which accounts may have one made.
+    package func list(_ accounts: Set<AccountKey>) {
+        listed = accounts
+    }
+
+    /// Whether `scope(of:)` hands back a live scope for `account`: it has one, or the window lists it as signed in.
+    package func admits(_ account: AccountKey) -> Bool {
+        live[account]?.isLive == true || listed.contains(account)
     }
 
     /// The accounts with a live scope (tests and diagnostics).
@@ -506,14 +535,16 @@ package final class AccountScopes {
         Set(live.filter(\.value.isLive).keys)
     }
 
-    /// `account` left: its scope tears down and is forgotten.
+    /// `account` left: its scope tears down and is forgotten, and none is made for it until it is listed again.
     package func depart(_ account: AccountKey) {
+        listed.remove(account)
         live.removeValue(forKey: account)?.tearDown()
     }
 
     /// The registry lists `remaining` as signed in: the scope of every other account tears down, whether or not its
-    /// session was open.
+    /// session was open, and none is made for those accounts until they are listed again.
     package func keep(only remaining: Set<AccountKey>) {
+        listed.formIntersection(remaining)
         for account in live.keys where !remaining.contains(account) {
             depart(account)
         }
