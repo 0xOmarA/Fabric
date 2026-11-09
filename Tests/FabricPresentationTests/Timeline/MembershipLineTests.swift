@@ -97,6 +97,38 @@ struct MembershipLineTests {
         #expect(joins.map(\.subjectName) == [UserText("Sam Taylor")])
     }
 
+    /// A member who joined as "sam" and was then removed has no display name in the room's state now, so the room names
+    /// them by their bare user ID; their join and removal lines still read "sam", the name the events carry.
+    @Test func departedMemberKeepsTheNameTheirEventsCarry() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let sam = try UserId("@sam:example.org")
+        try await store.join(Self.room, name: "Lines", members: [PresentationStore.alice], state: [Self.samRemoved])
+        try await store.sync([
+            Self.member(
+                "$join", subject: sam.rawValue, sender: sam.rawValue, content: #"{"membership":"join","displayname":"sam"}"#, previous: nil, at: 1_700_000_100_000),
+            TestMessage("$hello", in: Self.room, from: sam, body: "hello", at: 1_700_000_110_000),
+            Self.member(
+                "$kick", subject: sam.rawValue, sender: PresentationStore.alice.rawValue, content: #"{"membership":"leave"}"#,
+                previous: #"{"membership":"join","displayname":"sam"}"#, at: 1_700_000_120_000),
+        ])
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let lines = timeline.rows.flatMap { row -> [MembershipChange] in
+            switch row.content {
+            case .collapsedRun(let run): run.changes
+            case .stateChange(let item): if case .membership(let change) = item.change { [change] } else { [] }
+            default: []
+            }
+        }.filter { $0.subject == sam }
+        await store.release()
+
+        // Assert
+        #expect(lines.map(\.kind) == [.joined, .kicked])
+        #expect(lines.map(\.subjectName) == [UserText("sam"), UserText("sam")])
+    }
+
     /// A moderator declining a request to join (knock → leave by someone else) is a declined request, not a removal.
     @Test func rejectedKnockIsNotARemoval() async throws {
         // Arrange
@@ -211,6 +243,10 @@ struct MembershipLineTests {
     /// Sam's member event in the room's state as it stands now, after he set the name "Sam Taylor".
     static let samTaylor =
         #"{"event_id":"$sam-now","type":"m.room.member","state_key":"@sam:example.org","sender":"@sam:example.org","origin_server_ts":1700000120000,"content":{"membership":"join","displayname":"Sam Taylor"}}"#
+
+    /// Sam's member event in the room's state as it stands now, after Alice removed him: no display name.
+    static let samRemoved =
+        #"{"event_id":"$sam-gone","type":"m.room.member","state_key":"@sam:example.org","sender":"@alice:example.org","origin_server_ts":1700000120000,"content":{"membership":"leave"}}"#
 
     /// An `m.room.member` event with `previous` (JSON text) as its `unsigned.prev_content`.
     static func member(_ id: String, subject: String, sender: String, content: String, previous: String?, at timestamp: Int64) -> TestMessage {
