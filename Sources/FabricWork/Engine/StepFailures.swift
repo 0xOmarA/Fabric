@@ -83,13 +83,13 @@ extension StepRunner {
     }
 
     /// Storage trouble during a plan: fenced stops the engine, a Fabric bug fails the intent, an unwritable
-    /// store parks it, anything transient retries after the local backoff of the plan's profile and local
-    /// attempt (backbone 5.2); a failure or park that cannot be written retries the same way.
+    /// store parks it, anything transient retries the plan's action after the local backoff of the plan's profile
+    /// and local attempt (backbone 5.2); a failure or park that cannot be written retries the same way.
     func storeTrouble(_ failure: StoreFailure, plan: StepPlan) async -> StepCompletion {
         let header = plan.header
         let delay = RetryPolicy.backoff(
             profile: plan.kind.behaviour.profile, attempt: plan.localAttempt, jitter: jitter.next())
-        let retry = StepCompletion.localRetry(after: delay)
+        let retry = StepCompletion.localRetry(after: delay, then: plan.action.localRetryAction)
         switch failure.failureClass(under: .salvageReadOnly) {
         case .ownershipLost:
             return .ownershipLost
