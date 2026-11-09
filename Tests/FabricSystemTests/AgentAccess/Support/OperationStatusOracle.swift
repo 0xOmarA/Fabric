@@ -92,6 +92,9 @@ enum OperationStatusFinding: Sendable, Equatable {
     case resultNotTheKinds(point: String, command: String, kind: String?, resultKind: String?)
     /// The success value names, at `member`, what the server does not hold: the value read, then the server's.
     case resultNotAtTheServer(point: String, command: String, member: String, result: String, server: String)
+    /// At the last reading, once every step was allowed and every request answered, the non-owner read no status of a
+    /// command the case made, or read the command not at all.
+    case unreadAtTheEnd(command: String)
 }
 
 /// One case's run under AA-G23's oracle: the readings taken, each the non-owner's, and what was found wrong.
@@ -100,17 +103,6 @@ struct OperationStatusRun: Sendable {
     let readings: [(point: String, commands: [CommandReading])]
     /// The findings.
     let findings: [OperationStatusFinding]
-
-    /// The commands read, each with its statuses at the reading points in order.
-    var statuses: [String: [String?]] {
-        var statuses: [String: [String?]] = [:]
-        for reading in readings {
-            for command in reading.commands {
-                statuses[command.command, default: []].append(command.status)
-            }
-        }
-        return statuses
-    }
 }
 
 /// What `operationStatusRun` gathered so far.
@@ -207,7 +199,9 @@ extension MCPScenario {
     /// its runtime held, which opens the root and the account's store but never acquires the account, and quits after
     /// the reading). The non-owner's reading must equal the owner's, whose intent row and kept end are what the intent
     /// committed; its status must be one that commit allows (`allowedStatuses`), a failure must carry the committed
-    /// shared reason, and a success must hold a value of the command's own kind naming what the server holds.
+    /// shared reason, and a success must hold a value of the command's own kind naming what the server holds. Once every
+    /// step was allowed and every request answered, every command the case made must read a status: a probe or a reader
+    /// that reads nothing would otherwise agree with itself and pass.
     func operationStatusRun(of toolCase: ToolCase, client: MCPClientPeer) async throws -> OperationStatusRun {
         let tool = try ListedTool.named(toolCase.tool, in: try await client.listing())
         let bound = try await bind(toolCase, for: tool)
@@ -227,6 +221,10 @@ extension MCPScenario {
         for step in try postedSteps() where !answered.contains(step) {
             answered.insert(step)
             try await allow(step, point: "step \(answered.count - posted.count)", into: &reading)
+        }
+        let last = Dictionary((reading.readings.last?.commands ?? []).map { ($0.command, $0.status) }) { first, _ in first }
+        for command in reading.commands where (last[command] ?? nil) == nil {
+            reading.findings.append(.unreadAtTheEnd(command: command))
         }
         return OperationStatusRun(readings: reading.readings, findings: reading.findings)
     }
