@@ -55,6 +55,38 @@ struct ReauthenticationCompositionTests {
         #expect(row.access == AccessToken("reauthenticated-token"))
     }
 
+    /// Sign In Again opens Slack's dialog in a sheet on the main window (DESIGN 3.22.10), not a window of its own: titled
+    /// only to be a sheet, with no title bar buttons, not resizable, and as wide as Slack's short dialog. A window of its
+    /// own (`present(_:in:controller:)`) would be begun on no window, titled, closable and resizable.
+    @Test func signInAgainIsSlacksDialogOnTheMainWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        Self.scriptAuthorisationServer(on: open.scene.transport, account: open.account, keys: try await Self.identityKeys(of: open))
+        let registry = try #require(open.composition.process?.registry)
+        guard case .found(let row) = try await registry.account(open.account.key) else {
+            throw ReauthenticationSceneError.noRegistryRow
+        }
+        _ = try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
+
+        // Act
+        try #require(open.composition.bannerActions).perform(.reauthenticate)
+        await open.commandsSettled()
+        let form = try #require(open.window.form)
+        let isReauthentication = if case .reauthentication = form.kind { true } else { false }
+        let shown = (
+            form.sheetParent === open.window.window, form.window.styleMask, form.window.titlebarAppearsTransparent,
+            form.window.contentViewController?.view.fittingSize.width
+        )
+        await open.close()
+
+        // Assert
+        #expect(isReauthentication)
+        #expect(shown.0)
+        #expect(shown.1 == [.titled, .fullSizeContentView])
+        #expect(shown.2)
+        #expect(shown.3 == 420)
+    }
+
     /// The identity keys of the Olm account the store of `open`'s account holds, which the own `/keys/query` of a
     /// continuity check must list.
     static func identityKeys(of open: OpenWindow) async throws -> DeviceIdentityKeys {

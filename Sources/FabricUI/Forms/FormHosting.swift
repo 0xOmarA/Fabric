@@ -24,14 +24,40 @@ package enum FormHosting {
         NSHostingController(rootView: RegistrationView(model: model))
     }
 
-    /// The re-authentication sheet of a soft-logged-out account.
-    package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        NSHostingController(rootView: ReauthenticationView(model: model))
+    /// The re-authentication sheet of a soft-logged-out account, in Slack's dialog (DESIGN 3.22.10); `close` closes it.
+    package static func reauthentication(_ model: ReauthenticationModel, close: @escaping () -> Void) -> NSViewController {
+        dialog(ReauthenticationView(model: model, close: close))
     }
 
-    /// The interactive-authentication sheet of an operation that parked for the user.
+    /// The interactive-authentication sheet of an operation that parked for the user, in Slack's dialog (DESIGN
+    /// 3.22.10): the window's modal for an account operation, the setup window's stage form during registration.
     package static func authenticationStage(_ model: UIAStageModel) -> NSViewController {
-        NSHostingController(rootView: UIAStageView(model: model).padding(24).frame(width: 440))
+        dialog(UIAStageView(model: model))
+    }
+
+    /// The sheet window of a Slack dialog (`authenticationStage`, `reauthentication`; DESIGN 3.22.10): titled only so it
+    /// can be a sheet, its title bar transparent and without buttons, the dialog drawn to the window's edges, and as large
+    /// as the dialog.
+    package static func dialogWindow(_ controller: NSViewController) -> NSWindow {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.setContentSize(controller.view.fittingSize)
+        return window
+    }
+
+    /// A Slack dialog's controller: as wide as the dialog and as tall as its content (`PrefsSheet` fills any height it is
+    /// offered), with no safe area, so the sheet window that holds it, whose content runs under its title bar, takes the
+    /// dialog's own size (not the dialog and the title bar's height) and follows it as its content changes.
+    private static func dialog(_ view: some View) -> NSViewController {
+        let controller = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true))
+        controller.safeAreaRegions = []
+        return controller
     }
 
     /// Settings → Notifications.

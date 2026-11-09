@@ -201,6 +201,21 @@ nonisolated package enum AuthCopy {
         }
     }
 
+    /// The title of one interactive stage's sheet (DESIGN 3.22.10, 3.22.12): what the server asks for, in title case,
+    /// with the titles 3.22.12 gives its stage pages and Settings' add sheets give theirs.
+    package static func stageTitle(_ request: UIAStageRequest) -> String {
+        switch request.step {
+        case .collectPassword: "Confirm Your Password"
+        case .acceptTerms, .invalidParameters(.terms): "Terms and Conditions"
+        case .collectRegistrationToken: "Enter a Registration Token"
+        case .collectEmailAddress: "Add Email Address"
+        case .awaitEmailValidation: "Check Your Email"
+        case .collectPhoneNumber: "Add a Phone Number"
+        case .awaitPhoneValidation: "Enter the Code"
+        case .completeInBrowser, .submitDummy, .submitTerms, .unsupported: "Continue in Your Browser"
+        }
+    }
+
     /// Title and instruction of one interactive stage.
     package static func stage(_ request: UIAStageRequest) -> String {
         switch request.step {

@@ -1,14 +1,17 @@
+internal import AppKit
 internal import FabricAPI
 internal import FabricAccount
 internal import Foundation
 internal import SwiftUI
 
-/// The sheet for one interactive-authentication stage (EI 1.9, ES 1.4.5): the password, the terms, a registration
-/// token, an email address or its confirmation, a phone number or its code, with the server's rejection of the last
-/// attempt shown above the field. Every stage has a cancel button, which ends the exchange with a typed outcome. The
-/// terms stage shows a checkbox per policy, labelled with a link to the policy in the user's languages, and Continue
-/// answers it only once every box is ticked. A browser step's primary is Continue in Browser, which opens its page,
-/// then Done once the page is open.
+/// The sheet for one interactive-authentication stage (EI 1.9, ES 1.4.5, DESIGN 3.22.10): the password, the terms, a
+/// registration token, an email address or its confirmation, a phone number or its code, in Slack's dialog
+/// (`PrefsSheet`, 420 pt, the short form): the stage's title with the close ×, the instruction, the field under its
+/// label in Slack's input, the server's rejection of the last attempt as the error line under it, and the footer's
+/// Cancel and green primary. The close ×, Cancel and Escape end the exchange with a typed outcome; Return presses the
+/// primary. The terms stage shows Slack's checkbox per policy beside a link to the policy in the user's languages, and
+/// Continue answers it only once every box is ticked. A browser step's primary is Continue in Browser, which opens its
+/// page, then Done once the page is open; the phone code's Resend Code sits at the footer's leading edge.
 ///
 /// ```swift
 /// UIAStageView(model: stages)
@@ -23,6 +26,9 @@ struct UIAStageView: View {
     /// Why the typed phone number or code could not be sent, until the next attempt.
     @State private var entryProblem: PhoneEntryProblem?
 
+    /// The sheet's width: Slack's dialog in its short form (DESIGN 2.4 `sheetWidth`).
+    static let width: CGFloat = 420
+
     /// The stage, or nothing while no stage waits.
     var body: some View {
         switch model.state {
@@ -35,44 +41,37 @@ struct UIAStageView: View {
         }
     }
 
-    /// The sheet of `request`: its instruction, the rejection of the last attempt, its control and the buttons.
-    /// Continue stays disabled on the terms stage until every policy is ticked.
-    @ViewBuilder private func stage(_ request: UIAStageRequest) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(AuthCopy.stage(request))
-                .fixedSize(horizontal: false, vertical: true)
+    /// The sheet of `request`: its title, its instruction, its control with the rejection of the last attempt under it,
+    /// and the buttons. Continue stays disabled on the terms stage until every policy is ticked.
+    private func stage(_ request: UIAStageRequest) -> some View {
+        PrefsSheet(AuthCopy.stageTitle(request), width: Self.width, leading: resendButton(request.step), close: { model.cancel() }) {
+            PrefsText(AuthCopy.stage(request), role: .prefsBody, colour: .fixed(.bodyText))
+            input(for: request.step)
             if let rejection = AuthCopy.stageRejection(request) {
-                NoticeRow(text: rejection)
+                PrefsErrorLine(rejection)
             }
             switch entryProblem {
-            case .number(let problem): NoticeRow(text: AuthCopy.phoneNumberProblem(problem))
-            case .code(let problem): NoticeRow(text: AuthCopy.validationCodeProblem(problem))
+            case .number(let problem): PrefsErrorLine(AuthCopy.phoneNumberProblem(problem))
+            case .code(let problem): PrefsErrorLine(AuthCopy.validationCodeProblem(problem))
             case nil: EmptyView()
             }
-            input(for: request.step)
-            HStack {
-                Button {
-                    model.cancel()
-                } label: {
-                    Text(AuthCopy.cancelButton)
-                }
-                Spacer()
-                if case .awaitPhoneValidation = request.step {
-                    Button {
-                        model.resendPhoneCode()
-                    } label: {
-                        Text(AuthCopy.resendCodeButton)
-                    }
-                }
-                Button {
-                    submit(request)
-                } label: {
-                    Text(Self.primaryTitle(of: request))
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canContinue(request.step))
-            }
+        } footer: {
+            Button(AuthCopy.cancelButton) { model.cancel() }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                .keyboardShortcut(.cancelAction).accessibilityLabel(AuthCopy.cancelButton)
+            let primary = Self.primaryTitle(of: request)
+            Button(primary) { submit(request) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(primary).disabled(!canContinue(request.step))
         }
+    }
+
+    /// Resend Code at the footer's leading edge, on the phone code's page.
+    private func resendButton(_ step: UIANextStep) -> AnyView? {
+        guard case .awaitPhoneValidation = step else {
+            return nil
+        }
+        return AnyView(
+            Button(AuthCopy.resendCodeButton) { model.resendPhoneCode() }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                .accessibilityLabel(AuthCopy.resendCodeButton))
     }
 
     /// Whether Continue answers `step` now: the terms stage only once every policy is ticked.
@@ -85,54 +84,54 @@ struct UIAStageView: View {
         }
     }
 
-    /// The control that collects what `step` asks for.
+    /// The control that collects what `step` asks for, each field under its label in Slack's input.
     @ViewBuilder private func input(for step: UIANextStep) -> some View {
         switch step {
         case .collectPassword:
-            SecureField(AuthCopy.passwordField, text: $entry)
-                .accessibilityLabel(AuthCopy.passwordField)
+            labelled(AuthCopy.passwordField) { PrefsSecureInput(AuthCopy.passwordField, text: $entry, content: .password) }
         case .collectRegistrationToken:
-            TextField(AuthCopy.tokenField, text: $entry)
-                .accessibilityLabel(AuthCopy.tokenField)
+            labelled(AuthCopy.tokenField) { PrefsTextInput(AuthCopy.tokenField, text: $entry) }
         case .collectEmailAddress:
-            TextField(AuthCopy.emailField, text: $entry)
-                .accessibilityLabel(AuthCopy.emailField)
+            labelled(AuthCopy.emailField) { PrefsTextInput(AuthCopy.emailField, text: $entry) }
         case .collectPhoneNumber:
-            TextField(AuthCopy.countryField, text: $country)
-                .accessibilityLabel(AuthCopy.countryField)
-            TextField(AuthCopy.phoneField, text: $entry)
-                .accessibilityLabel(AuthCopy.phoneField)
+            labelled(AuthCopy.countryField) { PrefsTextInput(AuthCopy.countryField, text: $country) }
+            labelled(AuthCopy.phoneField) { PrefsTextInput(AuthCopy.phoneField, text: $entry) }
         case .awaitPhoneValidation(let pending):
             switch pending.code {
             case .submitURL:
-                TextField(AuthCopy.phoneCodeField, text: $entry)
-                    .accessibilityLabel(AuthCopy.phoneCodeField)
+                labelled(AuthCopy.phoneCodeField) { PrefsTextInput(AuthCopy.phoneCodeField, text: $entry) }
             case .serverValidates:
                 EmptyView()
             }
         case .acceptTerms(let policies):
             ForEach(Array(policies.enumerated()), id: \.offset) { _, policy in
-                Toggle(isOn: acceptance(of: policy)) {
-                    policyLink(policy)
-                }
-                .accessibilityLabel(shownTranslation(of: policy).name)
+                policyLine(policy)
             }
         case .awaitEmailValidation, .completeInBrowser, .submitDummy, .submitTerms, .unsupported, .invalidParameters:
             EmptyView()
         }
     }
 
-    /// The tick of `policy`, read from and written to the model.
-    private func acceptance(of policy: TermsPolicy) -> Binding<Bool> {
-        Binding(
-            get: { model.acceptedPolicies.contains(policy.id) },
-            set: { model.setAccepted(policy.id, $0) })
+    /// `field` under its label in `prefsLabel`, as Settings' sheets set them.
+    private func labelled(_ label: String, @ViewBuilder field: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+            field()
+        }
     }
 
-    /// The policy's translation in the user's languages as a link to its document.
-    private func policyLink(_ policy: TermsPolicy) -> some View {
+    /// One policy: Slack's checkbox, and the policy's name in the user's languages as a link to its document.
+    private func policyLine(_ policy: TermsPolicy) -> some View {
         let translation = shownTranslation(of: policy)
-        return Link(translation.name, destination: translation.url)
+        let accepted = model.acceptedPolicies.contains(policy.id)
+        return HStack(alignment: .top, spacing: PrefsChoiceMark.gap) {
+            PrefsChoiceButton(kind: .checkbox, title: translation.name, isOn: accepted) { model.setAccepted(policy.id, !accepted) }
+                .frame(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side).padding(.top, PrefsChoiceMark.top)
+            Link(destination: translation.url) {
+                PrefsText(translation.name, role: .prefsBody, colour: .fixed(.link))
+            }
+            .padding(.vertical, PrefsChoiceLine.halfLeading)
+        }
     }
 
     /// The translation of `policy` the sheet shows: the one in the user's languages.
@@ -153,8 +152,7 @@ struct UIAStageView: View {
     }
 
     /// Answers `request` with the entry and clears it; a phone number or code that cannot be sent stays, with its
-    /// problem. A
-    /// browser step opens its page, or once it is open reports the user done.
+    /// problem. A browser step opens its page, or once it is open reports the user done.
     private func submit(_ request: UIAStageRequest) {
         entryProblem = nil
         switch request.step {

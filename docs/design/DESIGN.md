@@ -15008,12 +15008,21 @@ Check: `everySignInStateRenders` (each `SignInState` and `SignInNotice`).
 
 #### 3.22.10 Re-authentication, UIA and retired-session sheets
 
-All three are [C67] modal sheets (Slack's modal, `states/046`), 420 pt wide (C67's short form): the title in 22 pt
-Bold at the leading edge, the close × at the top trailing corner, the body line in `metaText`, the content, and C67's
-buttons at the trailing end, Cancel as C67's outlined secondary button (28 pt, radius 6, 1 pt `controlEdge`) and the
-primary as C67's green primary button (or C67's destructive button for a destructive action), in the HIG order. A
-sheet's contents are content, so nothing inside these sheets is glass. Return presses the primary; Escape and × cancel.
-The system draws the sheet's glass and the window's dim.
+All three are Slack's dialog in a [C67] modal sheet (Slack's modal, `states/046`) on the window that asked, never a
+window of their own: the Settings window for an operation started in its panes, the main window for Sign In Again, and
+over a sheet already up there, as Slack stacks its modals (`states/050`). The sheet's window is titled only so it can
+be a sheet: its title bar is transparent and holds no buttons, and it takes the dialog's size. The dialog is the
+anatomy of Settings' sheets (`PrefsSheet`, Slack's `channel-management/005`), 420 pt wide (C67's short form): 28 pt in
+at the sides and 24 pt at the top and bottom, the title in 22/28 Black at the leading edge with the close × (`xmark`
+15 pt Medium in `metaText` on a 28 pt target) at the top trailing corner, 20 pt to the body: the sentence in 15 pt
+`prefsBody`, each field under its 15 pt Bold label in Slack's 36 pt input, a refusal as the error line under the
+field; then, 24 pt under the body, the buttons at the trailing end, 12 pt apart: Cancel as Slack's 36 pt bordered
+button and the primary as its green primary button (or the destructive button for a destructive action), in the HIG
+order, and a stage's Resend Code at the leading end. Every text is Lato. A sheet's contents are content, so nothing
+inside these sheets is glass. Return presses the primary; Escape, Cancel and × cancel. The system draws the sheet's
+glass and the window's dim. Check: `aPasswordStageIsSlacksDialogOnTheSettingsWindow`,
+`signInAgainIsSlacksDialogOnTheMainWindowThatItsCloseEnds`; `AuthenticationDialogRenders` (the stages and Sign In
+Again, light and dark, the password renders beside `channel-management/005` and `010`).
 
 - Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again): the account's avatar [C28] at 48 pt
   above the title "Sign in again as @you:example.org" (two lines at most), then AuthCopy's reassurance sentence as the

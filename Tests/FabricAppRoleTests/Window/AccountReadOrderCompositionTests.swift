@@ -152,6 +152,70 @@ struct AccountReadOrderCompositionTests {
     }
 }
 
+extension AccountReadOrderCompositionTests {
+    /// The signed-in account has a conversation switch set and Settings is open. Settings' refresh has read the registry
+    /// (the account still signed in) and is held; the account is then removed without a signal, and Add Account… signs
+    /// in a second account, whose own change reads are held too. The sign-in's read is the newest and applies: the
+    /// window and Settings list only the new account, and the removed account's conversation switches went with it, as
+    /// they go when a change's read sees an account leave. A sign-in that took only the signed-in rows would keep the
+    /// switches until the registry next changed; one that did not list the accounts again would leave Settings naming
+    /// the removed account.
+    @Test func aSignInsReadThatDropsAnAccountListsSettingsAgainAndDropsItsSwitches() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let first = open.account.key
+        let room = open.rooms[0]
+        let switches = window.parts.conversations
+        switches.set(.readReceipts, of: room, account: first, to: false)
+        SignInCompositionTests.scriptHomeserver(on: open.scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/login", status: 200,
+            body: #"{"user_id":"@noor:fabric.test","access_token":"noor-token","device_id":"NOORDEVICE"}"#)
+        window.openSettings(.notifications)
+        await open.scene.settle { window.settings?.model.accounts.map(\.key) == [first] }
+        let parts = try #require(window.processParts)
+        let older = HeldGate()
+        let later = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let reads = OpenSteps()
+        open.composition.accountsRead = {
+            reads.count += 1
+            await (reads.count == 1 ? older : later).pass()
+        }
+        let refresh = open.scene.begin("test.refresh") { await parts.refreshAccounts() }
+        await open.scene.settle { older.waiting == 1 }
+        try await AccountLeavingCompositionTests.retireQuietly(first, in: open)
+        parts.addAccount()
+        let signIn = try #require(open.composition.signIn)
+        signIn.model.submitServer(SignInCompositionTests.server)
+        await open.scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+
+        // Act
+        signIn.model.signIn(user: "me", password: "secret")
+        await open.scene.settle {
+            guard let shown = window.session?.surface.key, shown != first else {
+                return false
+            }
+            return window.settings?.model.accounts.map(\.key) == [shown]
+        }
+        let shown = window.session?.surface.key
+        let after = (window.signedInAccounts.map(\.key), window.settings?.model.accounts.map(\.key), switches.value(.readReceipts, of: room, account: first))
+        let diagnosis = "\(signIn.model.state) \(open.scene.prompts.informations) logins \(open.scene.transport.count(.post, "/_matrix/client/v3/login")) reads \(reads.count) form \(String(describing: window.signInPage)) \(open.composition.signIn == nil)"
+        older.release()
+        later.release()
+        let refreshed = await open.scene.result(of: refresh)
+        await open.close()
+
+        // Assert
+        #expect(shown != nil, "\(diagnosis)")
+        #expect(after.0 == [shown].compactMap { $0 })
+        #expect(after.1 == after.0)
+        #expect(after.2 == nil)
+        #expect(refreshed == .read)
+    }
+}
+
 /// What a test's hooks saw of the composition's steps.
 @MainActor
 private final class OpenSteps {

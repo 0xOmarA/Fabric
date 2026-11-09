@@ -1,3 +1,4 @@
+import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
@@ -454,6 +455,55 @@ struct ParkedAuthenticationCompositionTests {
         #expect(notice == .signedOut(count: 1))
         #expect(bodies.count == 2)
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.terms", "session": "terms"])
+    }
+
+    /// A device sign-out whose server asks for the password shows the stage as Slack's dialog in a sheet on the Settings
+    /// window, where the sign-out started (DESIGN 3.22.10), not in a window of its own: titled only to be a sheet, with
+    /// no title bar buttons, not resizable, as wide as Slack's short dialog and as tall as it. The password answers the
+    /// stage, the sheet ends and the device is signed out.
+    @Test func aPasswordStageIsSlacksDialogOnTheSettingsWindow() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let transport = open.scene.transport
+        transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
+        transport.answerOnce(.post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "m.login.password", session: "password"))
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+        let settingsWindow = try #require(open.window.settings?.window)
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await Self.drainMainQueue()
+        let form = try #require(open.window.form)
+        let fitting = form.window.contentViewController?.view.fittingSize
+        let shown = (
+            Self.showsAuthenticationSheet(form, of: stages), form.sheetParent === settingsWindow, form.window.styleMask,
+            form.window.titlebarAppearsTransparent, fitting?.width, form.window.frame.height - (fitting?.height ?? 0)
+        )
+
+        // Act
+        stages.submitPassword("correct horse")
+        await open.scene.settle { sessions.state.notice != nil }
+        await Self.drainMainQueue()
+        let ended = open.window.form == nil
+        let notice = sessions.state.notice
+        let bodies = transport.requests(.post, Self.deleteDevicesPath)
+        await open.close()
+
+        // Assert
+        #expect(shown.0)
+        #expect(shown.1)
+        #expect(shown.2 == [.titled, .fullSizeContentView])
+        #expect(shown.3)
+        #expect(shown.4 == 420)
+        #expect(shown.5 == 0)
+        #expect(ended)
+        #expect(notice == .signedOut(count: 1))
+        guard case .object(let auth)? = Self.auth(of: bodies.last) else {
+            Issue.record("the second sign-out carried no auth object")
+            return
+        }
+        #expect(auth["type"] == "m.login.password")
     }
 
     /// Launches the window for an identity reset: the server has no cross-signing keys and no backup, so the reset
