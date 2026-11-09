@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import AppKit
 package import FabricPresentation
 package import SwiftUI
@@ -146,7 +146,7 @@ struct SettingsColumnView: View {
                     .padding(.leading, SettingsColumnMetrics.inset).padding(.top, SettingsColumnMetrics.top).padding(.bottom, SettingsColumnMetrics.inset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .id(pane.row)
+            .id(SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(colour(.cardBackground))
@@ -156,6 +156,22 @@ struct SettingsColumnView: View {
     /// `role` in the display options' contrast.
     private func colour(_ role: ColourRole) -> Color {
         Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+}
+
+/// The content column's identity: its row and the window's chosen account, so a pane drawn for another account (the
+/// Account pop-up's choice, or the next account once the chosen one left) is a new view whose state and sheets start
+/// empty, never the state of the account shown before.
+package struct SettingsColumnIdentity: Hashable, Sendable {
+    /// The pane list's row.
+    package let row: SettingsPaneRow
+    /// The window's chosen account, if any.
+    package let account: AccountKey?
+
+    /// The identity of `row` drawn for `account`.
+    package init(row: SettingsPaneRow, account: AccountKey?) {
+        self.row = row
+        self.account = account
     }
 }
 

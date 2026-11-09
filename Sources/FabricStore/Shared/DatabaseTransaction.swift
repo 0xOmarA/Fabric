@@ -46,13 +46,27 @@ package struct DatabaseTransaction: ~Copyable {
         try SealingCodec.unseal(blob, column: column, rowKey: rowKey, with: provider())
     }
 
-    /// The provider, or the invariant failure of sealing in a database opened without one.
+    /// Seals `plaintext` for one row of one sealed column under `provider`'s key: the seal of a database whose rows are
+    /// sealed with different keys (`DatabaseSealing.perRowKeys`).
+    package func seal(_ plaintext: [UInt8], column: SealedColumn, rowKey: [UInt8], with provider: any SealingKeyProvider) throws(StoreFailure) -> SealedBlob {
+        try SealingCodec.seal(plaintext, column: column, rowKey: rowKey, with: provider)
+    }
+
+    /// Opens a value sealed for this row of this column under `provider`'s key (`DatabaseSealing.perRowKeys`).
+    package func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8], with provider: any SealingKeyProvider) throws(StoreFailure) -> [UInt8] {
+        try SealingCodec.unseal(blob, column: column, rowKey: rowKey, with: provider)
+    }
+
+    /// The provider, or the invariant failure of sealing in a database opened without one, or without naming the key in
+    /// a database whose rows have their own.
     private func provider() throws(StoreFailure) -> any SealingKeyProvider {
         switch sealing {
         case .provider(let provider):
             provider
         case .notUsed:
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "sealing in a database without sealed columns"))
+        case .perRowKeys:
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "sealing without the row's key in a database whose rows have their own"))
         }
     }
 }

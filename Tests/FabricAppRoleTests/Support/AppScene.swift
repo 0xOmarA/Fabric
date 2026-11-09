@@ -696,7 +696,7 @@ final class AppScene {
 
     /// Records `room` of `account` as the window's last selection in `ui.sqlite`, as an earlier launch left it.
     func select(_ room: RoomId, of account: AccountKey) async throws {
-        let state = try await UIStateFile.open(paths, sealing: ShownAccountSealing())
+        let state = try await UIStateFile.open(paths)
         try await SelectionStore(database: state.database).select(room, of: account)
     }
 

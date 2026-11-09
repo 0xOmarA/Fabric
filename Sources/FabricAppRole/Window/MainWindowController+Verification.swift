@@ -17,7 +17,7 @@ extension MainWindowController {
             self.showVerification(model, of: session)
         }
         session.verifications.dismiss = { [weak self] model in
-            guard let self, case .shown(let shown, _) = self.verificationSheet, shown === model else {
+            guard let self, case .shown(let shown, _, _) = self.verificationSheet, shown === model else {
                 return
             }
             self.closeVerificationWindow()
@@ -39,18 +39,18 @@ extension MainWindowController {
         }
     }
 
-    /// Shows the sheet of `model`, replacing a sheet of another flow.
+    /// Shows the sheet of `model`, replacing a sheet of another flow; one of the account's windows, which closes when
+    /// it leaves. A flow its relay hands over after the account left shows nothing.
     private func showVerification(_ model: VerificationSheetModel, of session: AccountSession) {
-        if case .shown(let shown, _) = verificationSheet, shown === model {
+        if case .shown(let shown, _, _) = verificationSheet, shown === model {
             return
         }
-        closeVerificationWindow()
         let controller = FormHosting.verification(model) { [weak self, weak session, weak model] in
             guard let model else {
                 return
             }
             session?.verifications.closed(model)
-            if case .shown(let shown, _) = self?.verificationSheet, shown === model {
+            if case .shown(let shown, _, _) = self?.verificationSheet, shown === model {
                 self?.closeVerificationWindow()
             }
         }
@@ -58,20 +58,26 @@ extension MainWindowController {
         window.styleMask = [.titled, .closable]
         window.title = VerificationCopy.title
         window.isReleasedWhenClosed = false
-        verificationSheet = .shown(model, window)
-        statistics.verificationSheets += 1
-        if case .onScreen = parts.presentation {
-            window.center()
-            window.makeKeyAndOrderFront(nil)
+        let presentation = session.ui.open(window, as: .verification) { [weak self, weak window] in
+            if case .shown(_, let shown, _) = self?.verificationSheet, shown === window {
+                self?.verificationSheet = .none
+            }
         }
+        guard let presentation else {
+            return
+        }
+        closeVerificationWindow()
+        verificationSheet = .shown(model, window, presentation)
+        statistics.verificationSheets += 1
     }
 
     /// Closes the verification window, if one is open.
     private func closeVerificationWindow() {
-        if case .shown(_, let window) = verificationSheet {
+        if case .shown(_, let window, let presentation) = verificationSheet {
+            verificationSheet = .none
+            presentation.end()
             window.close()
         }
-        verificationSheet = .none
     }
 }
 
@@ -79,12 +85,12 @@ extension MainWindowController {
 package enum VerificationSheetPresence {
     /// None.
     case none
-    /// The sheet of this model, in this window.
-    case shown(VerificationSheetModel, NSWindow)
+    /// The sheet of this model, in this window, registered with the scope of its flow's account.
+    case shown(VerificationSheetModel, NSWindow, AccountPresentation)
 
     /// The model shown, if any.
     package var model: VerificationSheetModel? {
-        guard case .shown(let model, _) = self else {
+        guard case .shown(let model, _, _) = self else {
             return nil
         }
         return model

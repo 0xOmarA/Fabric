@@ -55,13 +55,18 @@ package final class QuickLookWindowController: NSWindowController, NSWindowDeleg
     }
 }
 
-/// Opens images and files in Quick Look windows and keeps them alive until the user closes them.
+/// Opens images and files in Quick Look windows and keeps them alive until the user closes them, or until their owner
+/// closes them all (`closeAll()`).
 package final class QuickLookPresenter {
     /// The windows that are open.
     private var open: [ObjectIdentifier: QuickLookWindowController] = [:]
+    /// Whether the windows reach the screen: off screen a window is made and kept, never ordered front.
+    private let presentation: SurfacePresentation
 
-    /// A presenter with nothing shown.
-    package init() {}
+    /// A presenter with nothing shown, showing as `presentation` says.
+    package init(presentation: SurfacePresentation = .onScreen) {
+        self.presentation = presentation
+    }
 
     /// How many Quick Look windows are open.
     package var count: Int {
@@ -79,8 +84,16 @@ package final class QuickLookPresenter {
             return nil
         }
         open[ObjectIdentifier(controller)] = controller
-        controller.showWindow(nil)
+        presentation.orderFront(controller, as: .mediaViewer)
         return controller
+    }
+
+    /// Closes every Quick Look window: each releases its plaintext.
+    package func closeAll() {
+        for controller in Array(open.values) {
+            controller.window?.close()
+        }
+        open.removeAll()
     }
 }
 
