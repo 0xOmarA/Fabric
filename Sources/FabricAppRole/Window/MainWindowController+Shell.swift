@@ -144,7 +144,9 @@ extension MainWindowController: MenuBarFacts {
 
     /// Where the ring mirror sits (3.25.3): a child panel of this window at the foot of the list pane, 8 pt after the rail
     /// and 8 pt above the list pane's bottom edge (also while the list pane is collapsed), while the window is open, not
-    /// minimised and on the active Space; otherwise the screen's bottom trailing corner.
+    /// minimised and on the active Space; otherwise the screen's bottom trailing corner. "After the rail" follows the
+    /// shell's direction: in a right-to-left language the rail is at the window's right edge and the mirror sits to its
+    /// left.
     func ringAnchor() -> RingMirrorAnchor {
         guard let window else {
             return .screen
@@ -168,7 +170,8 @@ extension MainWindowController: MenuBarFacts {
         let footer = windowHealth.footer
         let shown = !footer.lines.isEmpty && !footer.isHiddenOrHasHiddenAncestor && footer.isDescendant(of: shell.view)
         let footerTop = shown ? footer.convert(footer.bounds, to: nil).maxY : split.minY
-        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: footerTop))
+        let direction = shell.field.userInterfaceLayoutDirection
+        return .window(window, origin: RingMirrorAnchor.listPaneFoot(rail: rail, footerTop: footerTop, direction: direction))
     }
 
     /// The header's facts of the shown conversation, once read.

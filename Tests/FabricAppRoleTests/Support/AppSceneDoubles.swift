@@ -174,6 +174,12 @@ final class HeldTransport: HTTPTransport {
         deliver(state.withLock { $0.script { $0.prefixed["\(access.method) \(prefix)"] = .accountData(access) } })
     }
 
+    /// Holds every later `method` request to `path` that no one-time answer answers, over the standing answer of its path
+    /// or its prefix: a server that has not answered yet. A later `answerOnce` answers a held one.
+    func hold(_ method: HTTPMethod, _ path: String) {
+        state.withLock { _ = $0.scripts.holding.insert("\(method) \(path)") }
+    }
+
     /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
     func loseAnswers(_ method: HTTPMethod, _ path: String, times: Int) {
         state.withLock { $0.scripts.losses["\(method) \(path)"] = times }
@@ -491,6 +497,8 @@ private struct WireScripts {
     var losses: [String: Int] = [:]
     /// Answers for the next requests to a method and path, oldest first, each used once before the standing answer.
     var queued: [String: [ScriptedAnswer]] = [:]
+    /// The methods and paths whose requests are held unless a one-time answer answers them.
+    var holding: Set<String> = []
 
     /// Makes the deferred answers whose trigger is `key` standing; whether there were any.
     mutating func release(after key: String) -> Bool {
@@ -522,6 +530,9 @@ private struct WireScripts {
             let answer = next.removeFirst()
             queued[request.key] = next
             return answer
+        }
+        if holding.contains(request.key) {
+            return nil
         }
         let byPrefix = prefixed.filter { request.key.hasPrefix($0.key) }.max { $0.key.count < $1.key.count }?.value
         switch standing[request.key].map(PrefixedAnswer.fixed) ?? byPrefix {
