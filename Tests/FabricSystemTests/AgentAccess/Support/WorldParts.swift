@@ -262,13 +262,13 @@ actor WorldParts {
         _ = try await rig.tenant.request(RawAdminRequest(method: method, path: path, body: .object(body)), as: account).requiring(status: 200..<300, path: path)
     }
 
-    /// Bob's 30 messages in `room` through nio (encrypted where the room is): 22 plain texts, then a mention of alice,
+    /// Bob's 30 messages in `room` through nio (encrypted where the room is): 23 plain texts, then a mention of alice,
     /// a reply, a thread reply, an edit, a reaction, an image and a long message, the last event the long message.
     private func seed(_ room: RoomId) async throws -> [SeededMessage] {
         let bob = try await nio(.bob)
         let tag = rooms.values.contains(room) ? "encrypted" : "plain"
         var messages: [SeededMessage] = []
-        for number in 1...22 {
+        for number in 1...23 {
             let content: JSONObject = ["msgtype": "m.text", "body": .string("Seeded message \(number)")]
             messages.append(try await Self.send(.text, content, in: room, through: bob, transaction: "seed-\(tag)-\(messages.count)"))
         }

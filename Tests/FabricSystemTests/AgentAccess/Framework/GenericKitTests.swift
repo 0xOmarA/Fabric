@@ -150,7 +150,7 @@ struct GenericKitTests {
     /// Every part of the world, asked for before the owner first syncs, is at the server as recorded: the encrypted
     /// room and the encrypted direct chat with bob (alice's `m.direct` naming the chat), bob's 30 seeded messages in the
     /// plain and the encrypted room (the mention, reply, thread reply, edit, reaction, image and long message among
-    /// them, nio decrypting the encrypted room's), the pending invitation, the public room under its alias and in the
+    /// them, nio decrypting every message of the encrypted room's), the pending invitation, the public room under its alias and in the
     /// directory with the directory entries, the knock-only room alice is not in, the room alice left and the room she
     /// muted.
     @Test func everyWorldPartIsAtTheServerAsRecorded() async throws {
@@ -166,7 +166,7 @@ struct GenericKitTests {
             let directory = try await kit.publicRoomIDs()
             let aliased = try await kit.roomID(ofAlias: alias)
             let bob = try await kit.nio(.bob)
-            let decrypted = try await bob.roomEvents(in: encrypted).filter { $0.decrypted }.count
+            let decrypted = try await bob.roomEvents(in: encrypted).filter { $0.type == "m.room.message" && $0.decrypted }.count
 
             // Assert
             #expect(try await kit.roomEvents(in: encrypted).contains { $0.type == "m.room.encryption" && $0.isState })
@@ -178,7 +178,7 @@ struct GenericKitTests {
                 #expect(Set(seeded.map(\.kind)) == [.text, .mention, .reply, .threadReply, .edit, .reaction, .image, .long])
                 #expect(try await kit.latestEvent(in: room) == seeded.last?.eventID)
             }
-            #expect(decrypted >= 29)
+            #expect(decrypted == 29)
             #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.pendingInvitation)) == "invite")
             #expect(aliased == (try await parts.room(.publicRoom)))
             #expect(directory.isSuperset(of: [try await parts.room(.publicRoom)] + (try await parts.directoryEntries()).map(\.room)))
@@ -513,14 +513,15 @@ extension MCPScenario {
     }
 
     /// `fixture_room_gated`'s refusal of `gate` in `room`, `nil` when the gate held. A call the tool's rate bucket
-    /// refuses is made again once the rig's clocks moved past the bucket's refill, so many reads in a row read the gate.
+    /// (`roomSettings`: 5 at once, then one every 3 minutes) refuses is made again once the rig's clocks moved past the
+    /// next token, so many reads in a row read the gate.
     func roomGateRefusal(_ gate: String, in room: RoomId, through client: MCPClientPeer) async throws -> ToolCallRefusal? {
         let arguments: JSONObject = ["conversation": .string(room.rawValue), "gate": .string(gate), "wait_seconds": 0]
         let refusal = ToolCallRefusal(try await client.callTool("fixture_room_gated", arguments: arguments))
         guard refusal?.code == "rate_limited" else {
             return refusal
         }
-        try await rig.advance(by: .seconds(60))
+        try await rig.advance(by: .seconds(180))
         return ToolCallRefusal(try await client.callTool("fixture_room_gated", arguments: arguments))
     }
 
