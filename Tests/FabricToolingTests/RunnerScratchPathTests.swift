@@ -161,14 +161,15 @@ struct RunnerScratchPathTests {
 
     /// Opt-in suites and the calls and wire-bytes suites are selected by test name, so `unit` (and therefore `all`)
     /// must skip those names or a test of a library test target would run without the owner present or twice; the
-    /// app role's tests run in `ui`, so `unit` skips their target too. No name is skipped for a wall-clock budget.
+    /// app role's tests run in `ui` and the capability tests in `integration`, so `unit` skips their targets too. No name is
+    /// skipped for a wall-clock budget.
     @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let owned = [
-            "FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests", "FabricDesignTests",
-            "FabricAppRoleTests", "Keychain", "FabricPlatformChecks", "Gui", "CallsTests(/|$)", "WireBytes",
+            "FabricIntegrationTests", "FabricCapabilityTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests",
+            "FabricDesignTests", "FabricAppRoleTests", "Keychain", "FabricPlatformChecks", "Gui", "CallsTests(/|$)", "WireBytes",
         ]
 
         // Act
