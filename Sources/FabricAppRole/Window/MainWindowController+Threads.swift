@@ -33,7 +33,7 @@ extension MainWindowController {
             case .notFound: AppCopy.originalUnreachable
             case .notLoaded: AppCopy.originalNotLoaded
             }
-            self?.parts.prompts.inform(words, on: self?.window)
+            self?.session?.ui.inform(words, on: self?.window)
         }
     }
 
