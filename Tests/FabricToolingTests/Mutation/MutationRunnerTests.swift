@@ -37,7 +37,9 @@ struct MutationRoot {
 
     /// The resolved path of the root, as the runner names it.
     var path: String {
-        url.resolvingSymlinksInPath().path(percentEncoded: false)
+        var path = url.resolvingSymlinksInPath().path(percentEncoded: false)
+        if path.hasSuffix("/") { path.removeLast() }
+        return path
     }
 
     /// Runs `scripts/mutate.sh --root <root>` with `arguments`.
