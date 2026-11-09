@@ -263,7 +263,7 @@ package struct CommandGateway: Sendable {
                 kind: WithdrawCommand.kind, payloadVersion: version, lane: .independent, payload: withdrawal.jsonValue(),
                 actionClass: withdrawal.actionClass, submission: WithdrawCommand.submission, consent: .agentSubmits)
         case .running, .waiting, .needsUser:
-            guard let payload = record.payload, let value = cancels.cancelValue(of: record.kind, payload: payload) else {
+            guard let payload = record.payload, let value = cancels.cancelValue(of: record.kind, operation: id, payload: payload) else {
                 throw .notCancellable
             }
             cancelValue = value

@@ -99,7 +99,7 @@ extension HostController {
         if case .parkedAgentWork = probe {
             let kinds: RegisteredKinds
             do {
-                kinds = try AgentAccessKinds.table()
+                kinds = try environment.options.registrations.accessKindTable()
             } catch {
                 throw .hostFailure("agent access's kind table is invalid: \(error)")
             }

@@ -396,7 +396,8 @@ enum CallPipeline {
             events: EventReads(
                 hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
                 reapproval: invocation.reapproval),
-            keys: invocation.services.gateway.keys, offers: invocation.services.offers)
+            keys: invocation.services.gateway.keys, offers: invocation.services.offers,
+            clock: QueryClock(clock: invocation.services.gateway.time.continuous, assertion: invocation.assertion))
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 

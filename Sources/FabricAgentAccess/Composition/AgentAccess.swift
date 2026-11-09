@@ -49,15 +49,24 @@ package struct AgentAccessParts: Sendable {
     /// The entries of one page of the list methods: `standard` (50) as the agent ships, `fixtureCatalog` (8) in the
     /// test host serving the fixtures (7.1).
     package let listPageSize: ListPageSize
+    /// How the cancel route cancels an imported command of each cancellable kind (7.3): production's, plus the fixture
+    /// kinds' in the test host composed with them (`FabricHost --registrations fixtures`).
+    package let cancels: CancelValues
+    /// Client identities that open custom-scheme URL elicitations besides `InteractionQuirks`' (7.4): none in
+    /// production; the kit's `.claudeCode` test identity in the fixture composition, so AA-I5 and AA-S5 drive the URL
+    /// route while every production identity keeps the default.
+    package let urlIdentities: Set<String>
 
-    /// Parts from their values.
+    /// Parts from their values; `cancels` and `urlIdentities` are production's unless a test host adds to them.
     package init(
         catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry,
         devicePreferences: DevicePreferences, agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices,
         demand: any AccessDemandSink, signals: any ProcessSignals,
         clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode,
-        listPageSize: ListPageSize
+        listPageSize: ListPageSize, cancels: CancelValues = .production, urlIdentities: Set<String> = []
     ) {
+        self.cancels = cancels
+        self.urlIdentities = urlIdentities
         self.catalog = catalog
         self.listener = listener
         self.accounts = accounts
@@ -100,7 +109,8 @@ package enum AgentAccess {
         let grants = AgentAccessGrants(
             registry: parts.accessRegistry, anchor: parts.grantAnchor, sealing: keys, rooms: ProcessGrantRoomVisibility(access: access))
         let work = AccessWork()
-        let directory = RegistryGrantDirectory(grants: grants, users: RegistryGrantedUsers(registry: access.registry), work: work)
+        let directory = RegistryGrantDirectory(
+            grants: grants, users: RegistryGrantedUsers(registry: access.registry), extraURLIdentities: parts.urlIdentities, work: work)
         let relays = AccountChangeRelays()
         let operations = ProcessOperationsSource(access: access, kinds: parts.kinds, relays: relays)
         let limiter = AccessRateLimiter(time: time, lifted: parts.rates == .lifted)
@@ -110,7 +120,7 @@ package enum AgentAccess {
             store: parts.agentStore, answers: grants, grants: grants, serverClock: clocks, elicitations: StepElicitations(feeds: feeds))
         let sent = SentNotices(time: time, sends: operations, choices: GrantSendNoticeChoices(grants: grants), notices: parts.notices)
         let gateway = CommandGateway(
-            operations: SendNoticingOperations(base: operations, sends: sent), index: parts.agentStore, keys: keys, limiter: limiter, time: time, cancels: .production, steps: steps,
+            operations: SendNoticingOperations(base: operations, sends: sent), index: parts.agentStore, keys: keys, limiter: limiter, time: time, cancels: parts.cancels, steps: steps,
             quotas: quotas, reads: sources, notices: parts.notices)
         let demand = AccessDemand(time: time, operations: operations, sink: parts.demand)
         let attention = AttentionNotices(time: time, operations: operations, names: GrantClientNames(grants: grants), notices: parts.notices)
