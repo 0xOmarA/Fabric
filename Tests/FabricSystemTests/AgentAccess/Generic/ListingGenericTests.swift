@@ -79,8 +79,23 @@ struct ListedHints: Sendable, Equatable, CustomStringConvertible {
     init(derivedFrom descriptor: AccessToolDescriptor) {
         name = descriptor.name.rawValue
         title = descriptor.title
-        let effect: ToolEffect = descriptor.raises.first.map { .command($0.effect) } ?? descriptor.effect
-        switch effect {
+        if let raise = descriptor.raises.first {
+            readOnly = false
+            openWorld = true
+            switch raise.effect {
+            case .adds:
+                destructive = false
+                idempotent = false
+            case .reachesState:
+                destructive = false
+                idempotent = true
+            case .replaces, .removes:
+                destructive = true
+                idempotent = true
+            }
+            return
+        }
+        switch descriptor.effect {
         case .readsLocalState:
             readOnly = true
             destructive = nil
