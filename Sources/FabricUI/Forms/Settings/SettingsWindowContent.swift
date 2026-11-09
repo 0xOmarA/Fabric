@@ -49,46 +49,75 @@ package struct SettingsColumnContent {
     }
 }
 
-/// The Settings window's split (3.24): the system sidebar with the pane list, 220 pt, beside the opaque content column.
+/// The Settings window's two columns (3.24): the pane list, 221 pt, beside the content column, both flat on one
+/// `cardBackground` surface as Slack's Preferences draws them, with no system sidebar, material, divider or shadow
+/// between them.
 ///
 /// ```swift
-/// let split = SettingsSplitController(model: settings, content: content) { openSignIn() }
-/// window.contentViewController = split
+/// let columns = SettingsColumnsController(model: settings, content: content) { openSignIn() }
+/// window.contentViewController = SettingsModalController(columns: columns) { window.close() }
 /// ```
-package final class SettingsSplitController: NSSplitViewController {
+package final class SettingsColumnsController: NSViewController {
     /// The pane list.
     package let list: SettingsPaneListController
     /// The content column.
     package let column: NSViewController
-    /// The sidebar's item.
-    package let listItem: NSSplitViewItem
-    /// The column's item.
-    package let columnItem: NSSplitViewItem
 
-    /// A split over `model` drawing `content`; Add Account… runs `addAccount`.
+    /// The columns over `model` drawing `content`; Add Account… runs `addAccount`.
     package init(model: SettingsModel, content: SettingsColumnContent, addAccount: @escaping () -> Void) {
         list = SettingsPaneListController(model: model, addAccount: addAccount)
         let hosting = NSHostingController(rootView: SettingsColumnView(model: model, content: content))
         hosting.sizingOptions = []
         column = hosting
-        listItem = NSSplitViewItem(sidebarWithViewController: list)
-        columnItem = NSSplitViewItem(viewController: column)
         super.init(nibName: nil, bundle: nil)
-        listItem.minimumThickness = SettingsListMetrics.width
-        listItem.maximumThickness = SettingsListMetrics.width
-        listItem.canCollapse = false
-        listItem.allowsFullHeightLayout = true
-        listItem.titlebarSeparatorStyle = .none
-        columnItem.automaticallyAdjustsSafeAreaInsets = false
-        columnItem.titlebarSeparatorStyle = .none
-        columnItem.minimumThickness = SettingsColumnMetrics.windowWidth - SettingsListMetrics.width
-        addSplitViewItem(listItem)
-        addSplitViewItem(columnItem)
     }
 
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The surface with the list at its leading edge and the column filling the rest.
+    override package func loadView() {
+        let root = SettingsSurfaceView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
+        addChild(list)
+        addChild(column)
+        let listView = list.view
+        let columnView = column.view
+        for part in [listView, columnView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            listView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            listView.topAnchor.constraint(equalTo: root.topAnchor),
+            listView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            listView.widthAnchor.constraint(equalToConstant: SettingsListMetrics.width),
+            columnView.leadingAnchor.constraint(equalTo: listView.trailingAnchor),
+            columnView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            columnView.topAnchor.constraint(equalTo: root.topAnchor),
+            columnView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        view = root
+    }
+}
+
+/// The opaque `cardBackground` both columns sit on.
+final class SettingsSurfaceView: NSView {
+    /// The surface covers its bounds.
+    override var isOpaque: Bool {
+        true
+    }
+
+    /// Nothing on the surface blends with what is behind the window.
+    override var allowsVibrancy: Bool {
+        false
+    }
+
+    /// The surface's fill.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.cardBackground).setFill()
+        dirtyRect.fill()
     }
 }
 
@@ -211,24 +240,24 @@ struct SettingsModalHeader: View {
     }
 }
 
-/// The Settings window's content (3.24): the modal header across the whole width over the split of the pane list and
-/// the content column. Escape closes the window, as it closes Slack's Preferences.
+/// The Settings window's content (3.24): the modal header across the whole width over the pane list and the content
+/// column. Escape closes the window, as it closes Slack's Preferences.
 ///
 /// ```swift
-/// window.contentViewController = SettingsModalController(split: split) { window.close() }
+/// window.contentViewController = SettingsModalController(columns: columns) { window.close() }
 /// ```
 package final class SettingsModalController: NSViewController {
-    /// The split under the header.
-    package let split: SettingsSplitController
+    /// The columns under the header.
+    package let columns: SettingsColumnsController
     /// Closes the window.
     private let close: () -> Void
     /// Runs after each layout of the content: the window's owner hides the window buttons again there, since AppKit
     /// puts them back when it lays its titlebar out anew.
     package var didLayout: () -> Void = {}
 
-    /// The header over `split`; the close × and Escape run `close`.
-    package init(split: SettingsSplitController, close: @escaping () -> Void) {
-        self.split = split
+    /// The header over `columns`; the close × and Escape run `close`.
+    package init(columns: SettingsColumnsController, close: @escaping () -> Void) {
+        self.columns = columns
         self.close = close
         super.init(nibName: nil, bundle: nil)
     }
@@ -241,15 +270,15 @@ package final class SettingsModalController: NSViewController {
     /// The header's height with its hairline.
     package static var headerHeight: CGFloat { SettingsColumnMetrics.modalHeader + 1 }
 
-    /// The header on top and the split filling the rest.
+    /// The header on top and the columns filling the rest.
     override package func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
         let close = close
         let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }))
         header.sizingOptions = []
         header.translatesAutoresizingMaskIntoConstraints = false
-        addChild(split)
-        let body = split.view
+        addChild(columns)
+        let body = columns.view
         body.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(body)
         root.addSubview(header)

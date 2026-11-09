@@ -19,12 +19,12 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
         accounts.map { .account($0.key) } + [.addAccount, .separator] + SettingsPaneKind.allCases.map { .pane($0) }
     }
 
-    /// The row's height: 44 pt for an account, 17 pt for the hairline (8, 1, 8), 32 pt otherwise.
+    /// The row's height: 17 pt for the hairline (8, 1, 8) and Slack's 32 pt row pitch for every other row, accounts
+    /// included.
     package var height: CGFloat {
         switch self {
-        case .account: 44
         case .separator: 17
-        case .addAccount, .pane: 32
+        case .account, .addAccount, .pane: SettingsListMetrics.rowHeight
         }
     }
 
@@ -38,36 +38,48 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     }
 }
 
-/// The geometry of the pane list (3.24).
+/// The geometry of the pane list (3.24), measured on Slack's Preferences at 2x (`preferences/003`, `004`, `026`, `040`):
+/// its selection runs from 16 to 221 pt across the modal, 28 pt tall on a 32 pt pitch, radius 4; its glyphs centre
+/// 16.5 pt and its labels start 32 pt inside the selection, the labels' baseline 19 pt under the selection's top.
 nonisolated package enum SettingsListMetrics {
-    /// The sidebar's width.
-    package static let width: CGFloat = 220
-    /// The space between the modal header's hairline and the first row: Slack's first selection starts 16.5 pt under
-    /// it (`preferences/003`), and a row's selection sits 2 pt inside the row.
+    /// The list's width: Slack's selection ends 221 pt from the modal's leading edge, and the content column, on the
+    /// same surface with no divider, starts there.
+    package static let width: CGFloat = 221
+    /// The space between the modal header's hairline and the first row: Slack's first selection starts 16 pt under it,
+    /// and a row's selection sits 2 pt inside the row.
     package static let top: CGFloat = 14
-    /// The selection's inset from the sidebar's sides.
-    package static let selectionInset: CGFloat = 10
-    /// The contents' inset inside the selection: Slack's glyphs sit 9 pt inside its Preferences selection
-    /// (`preferences/003`).
-    package static let contentInset: CGFloat = 9
-    /// The selection's corner radius.
-    package static let selectionRadius: CGFloat = 6
-    /// The selection's vertical inset inside a row, so selections of neighbouring rows never touch.
+    /// Every row's height but the hairline's: Slack's 32 pt pitch.
+    package static let rowHeight: CGFloat = 32
+    /// The selection's inset from the list's leading edge: Slack's 16 pt. Its trailing end is the list's own.
+    package static let selectionInset: CGFloat = 16
+    /// The selection's vertical inset inside a row, so the 28 pt selections of neighbouring rows sit 4 pt apart.
     package static let selectionGap: CGFloat = 2
-    /// A pane row's symbol size: Slack's outline glyphs are 13 to 14 pt across (`preferences/003`).
-    package static let symbolSize: CGFloat = 14
-    /// An account row's avatar size.
-    package static let avatarSize: CGFloat = 28
-    /// The gap between the symbol or avatar and the text: a pane's name starts 31 pt inside the selection, its first
-    /// letter 32 pt in, as Slack's do.
-    package static let textGap: CGFloat = 8
-    /// The hairline's inset at each end.
-    package static let hairlineInset: CGFloat = 16
+    /// The selection's and the hover's corner radius: Slack's 4 pt (8 px at 2x).
+    package static let selectionRadius: CGFloat = 4
+    /// The centre of the glyph column from the selection's leading edge: Slack's glyphs centre 16.5 pt in.
+    package static let glyphCentre: CGFloat = 16.5
+    /// A pane row's symbol size: Slack's outline glyphs are 13 to 14 pt across and 13 pt tall.
+    package static let symbolSize: CGFloat = 13
+    /// An account row's avatar and Add Account…'s + tile: 20 pt, as Fabric's sidebar person rows draw theirs
+    /// (`listRowAvatar`).
+    package static let avatarSize: CGFloat = 20
+    /// The + glyph inside Add Account…'s tile.
+    package static let plusSize: CGFloat = 11
+    /// Where the labels start from the selection's leading edge: Slack's first letters sit 32 to 33 pt in.
+    package static let textInset: CGFloat = 32
+    /// The labels' baseline from the row's top: 2 pt to the selection, then Slack's 19 pt.
+    package static let baseline: CGFloat = 21
+    /// The space between an account's name and its user ID.
+    package static let detailGap: CGFloat = 6
+    /// The badges' trailing inset inside the selection.
+    package static let badgeInset: CGFloat = 8
+    /// The keyboard focus ring's width and its inset inside the selection.
+    package static let focusRing: CGFloat = 2
 }
 
-/// The Settings window's pane list (3.24): a view-based table in the system sidebar whose selection is Fabric's own
-/// rounded `prefsNavSelected` fill. Choosing a row chooses it in the model at once; Add Account… runs its command and
-/// keeps the selection.
+/// The Settings window's pane list (3.24): a view-based table drawn flat on the window's card surface, with no
+/// material, vibrancy or divider, whose selection is Slack's rounded `prefsNavSelected` fill. Choosing a row chooses
+/// it in the model at once; Add Account… runs its command and keeps the selection.
 ///
 /// ```swift
 /// let list = SettingsPaneListController(model: settings) { openSignIn() }
@@ -114,12 +126,13 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         nil
     }
 
-    /// The scroll view and the table.
+    /// The scroll view and the table, both clear over the window's surface.
     override package func loadView() {
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: SettingsListMetrics.width, height: 400))
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: SettingsListMetrics.top, left: 0, bottom: 8, right: 0)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("pane"))
@@ -140,6 +153,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         table.target = self
         table.action = #selector(clicked(_:))
         table.setAccessibilityLabel(SettingsCopy.paneList)
+        table.pressAddAccount = { [weak self] in self?.addAccount() }
         scroll.documentView = table
         view = scroll
     }
@@ -167,6 +181,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         let next = SettingsListRow.rows(accounts: accounts)
         if next != rows || accounts != self.accounts || badges != self.badges {
             rows = next
+            table.rows = next
             self.accounts = accounts
             self.badges = badges
             reloading = true
@@ -196,7 +211,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
 
     /// Each row's height.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        rows.indices.contains(row) ? rows[row].height : 32
+        rows.indices.contains(row) ? rows[row].height : SettingsListMetrics.rowHeight
     }
 
     /// Only account and pane rows can be selected; Add Account… runs its command instead.
@@ -204,10 +219,14 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         rows.indices.contains(row) && rows[row].selectable != nil
     }
 
-    /// Fabric's own row view, which draws the rounded selection.
+    /// Fabric's own row view, which draws the rounded selection and hover and is the row's accessibility element.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let rowView = SettingsPaneRowView()
         rowView.keyState = keyState
+        rowView.table = table
+        if rows.indices.contains(row) {
+            rowView.read(as: rows[row], label: accessibilityLabel(of: rows[row]))
+        }
         return rowView
     }
 
@@ -223,13 +242,21 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             }
             return SettingsAccountCell(account: account)
         case .addAccount:
-            return SettingsPaneCell(title: SettingsCopy.addAccount, symbol: .plusCircle, badge: nil, label: SettingsCopy.addAccount)
+            return SettingsAddAccountCell()
         case .separator:
             return SettingsSeparatorCell()
         case .pane(let kind):
-            let badge = badges.badge(of: kind)
-            return SettingsPaneCell(
-                title: SettingsCopy.title(kind), symbol: SettingsCopy.symbol(kind), badge: badge, label: SettingsCopy.accessibilityLabel(kind, badge: badge))
+            return SettingsPaneCell(title: SettingsCopy.title(kind), symbol: SettingsCopy.symbol(kind), badge: badges.badge(of: kind))
+        }
+    }
+
+    /// What VoiceOver reads for `row`.
+    private func accessibilityLabel(of row: SettingsListRow) -> String {
+        switch row {
+        case .account(let key): accounts.first { $0.key == key }.map(SettingsCopy.accessibilityLabel) ?? ""
+        case .addAccount: SettingsCopy.addAccount
+        case .separator: ""
+        case .pane(let kind): SettingsCopy.accessibilityLabel(kind, badge: badges.badge(of: kind))
         }
     }
 
@@ -244,20 +271,120 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     }
 }
 
-/// The pane list's table.
-package final class SettingsPaneTable: NSTableView {}
+/// The pane list's table: Up and Down move the selection to the previous or next account or pane row, passing over
+/// Add Account… and the hairline; its keyboard focus shows as a ring on the chosen row once the keyboard brought it
+/// there (Tab into the list, or an arrow key), never after a click; VoiceOver reads it as "Settings sections" with one
+/// row per account, Add Account… and each pane.
+package final class SettingsPaneTable: NSTableView {
+    /// The rows, so the keyboard and VoiceOver know which can be chosen.
+    package var rows: [SettingsListRow] = []
+    /// Runs Add Account… for VoiceOver's press.
+    package var pressAddAccount: () -> Void = {}
+    /// Whether the table holds keyboard focus that the keyboard brought, which the chosen row draws as a ring.
+    package private(set) var showsKeyboardFocus = false {
+        didSet {
+            if showsKeyboardFocus != oldValue {
+                enumerateAvailableRowViews { rowView, _ in rowView.needsDisplay = true }
+            }
+        }
+    }
 
-/// A row view that draws the chosen row as a rounded `prefsNavSelected` fill inset 10 pt from the sidebar's sides, the
-/// unemphasised system fill while the window is not key, and `rowHover` under the pointer.
+    /// Up and Down choose the previous or next row that can be chosen; every other key is the table's.
+    override package func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            switch event.specialKey {
+            case .upArrow?:
+                step(by: -1)
+                return
+            case .downArrow?:
+                step(by: 1)
+                return
+            default:
+                break
+            }
+        }
+        super.keyDown(with: event)
+    }
+
+    /// Chooses the nearest row in `direction` that can be chosen, and shows the keyboard focus on it; at either end
+    /// the selection stays.
+    package func step(by direction: Int) {
+        showsKeyboardFocus = true
+        var index = selectedRow < 0 ? (direction > 0 ? -1 : rows.count) : selectedRow
+        while true {
+            index += direction
+            guard rows.indices.contains(index) else {
+                return
+            }
+            if rows[index].selectable != nil {
+                selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                scrollRowToVisible(index)
+                return
+            }
+        }
+    }
+
+    /// A click takes the keyboard focus ring away, as focus that a click brought shows none.
+    override package func mouseDown(with event: NSEvent) {
+        showsKeyboardFocus = false
+        super.mouseDown(with: event)
+    }
+
+    /// Keyboard focus arriving by Tab (or Shift-Tab) shows the ring; focus that a click or the window's opening
+    /// brought does not.
+    override package func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            let event = NSApplication.shared.currentEvent
+            showsKeyboardFocus = event?.type == .keyDown && event?.modifierFlags.contains(.command) == false
+        }
+        return accepted
+    }
+
+    /// Keyboard focus leaving takes the ring away.
+    override package func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted {
+            showsKeyboardFocus = false
+        }
+        return accepted
+    }
+
+    /// The loaded row views but the hairline's, in row order: one element per account, Add Account… and each pane.
+    override package func accessibilityChildren() -> [Any]? {
+        readRows()
+    }
+
+    /// The row views AppKit has loaded that VoiceOver reads, in row order.
+    private func readRows() -> [Any] {
+        var views: [Int: NSTableRowView] = [:]
+        enumerateAvailableRowViews { view, row in
+            if view.isAccessibilityElement() {
+                views[row] = view
+            }
+        }
+        return views.keys.sorted().compactMap { views[$0] }
+    }
+}
+
+/// A row view that draws the chosen row as a rounded `prefsNavSelected` fill from 16 pt in to the list's trailing
+/// edge, the unemphasised system fill while the window is not key, `prefsNavHover` under the pointer, and the keyboard
+/// focus ring inside the chosen row's fill. It is the row's accessibility element.
 final class SettingsPaneRowView: NSTableRowView {
     /// Whether the pointer is over the row.
     private var hovering = false {
         didSet { needsDisplay = true }
     }
+    /// The row it draws, so the hairline's row never fills or reads.
+    private var row = SettingsListRow.separator
+    /// The table the row is in, for its keyboard focus and Add Account…'s press.
+    weak var table: SettingsPaneTable?
 
     /// The rounded rectangle the selection and hover fill.
-    private var pill: NSRect {
-        bounds.insetBy(dx: SettingsListMetrics.selectionInset, dy: SettingsListMetrics.selectionGap)
+    var pill: NSRect {
+        let inset = SettingsListMetrics.selectionInset
+        return NSRect(
+            x: inset, y: SettingsListMetrics.selectionGap, width: max(0, bounds.width - inset), height: max(0, bounds.height - 2 * SettingsListMetrics.selectionGap))
     }
 
     /// The window's key state, which the list hands every row: the selection is `prefsNavSelected` while the window is
@@ -289,6 +416,12 @@ final class SettingsPaneRowView: NSTableRowView {
         return emphasised ? .key : .notKey
     }
 
+    /// Whether the keyboard focus ring shows on the row: it is chosen, the window is key and the table's keyboard focus
+    /// came from the keyboard.
+    var showsFocusRing: Bool {
+        isSelected && emphasised && table?.showsKeyboardFocus == true
+    }
+
     /// The row's cells.
     private var cells: [SettingsRowCell] {
         subviews.compactMap { $0 as? SettingsRowCell }
@@ -300,27 +433,66 @@ final class SettingsPaneRowView: NSTableRowView {
         (subview as? SettingsRowCell)?.chosen = rowState
     }
 
-    /// The selection is Fabric's flat fill, never blended with the sidebar's material.
+    /// Reads as `label`: an account or pane row, or Add Account…, which VoiceOver presses; the hairline is not read.
+    func read(as row: SettingsListRow, label: String) {
+        self.row = row
+        setAccessibilityElement(row != .separator)
+        setAccessibilityRole(.row)
+        setAccessibilityLabel(label)
+    }
+
+    /// Whether VoiceOver reads the row as chosen.
+    override func isAccessibilitySelected() -> Bool {
+        isSelected
+    }
+
+    /// The row is read whole: its label says everything its cell shows.
+    override func accessibilityChildren() -> [Any]? {
+        []
+    }
+
+    /// VoiceOver's press on Add Account… opens sign-in, as a click does.
+    override func accessibilityPerformPress() -> Bool {
+        guard row == .addAccount, let table else {
+            return false
+        }
+        table.pressAddAccount()
+        return true
+    }
+
+    /// The row draws flat colours: nothing it holds blends with what is behind it.
     override var allowsVibrancy: Bool {
         false
     }
 
-    /// Fabric draws the selection.
+    /// Fabric draws the selection, and the focus ring inside it.
     override func drawSelection(in dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: pill, xRadius: SettingsListMetrics.selectionRadius, yRadius: SettingsListMetrics.selectionRadius)
+        let radius = SettingsListMetrics.selectionRadius
         let fill: NSColor = emphasised ? FabricColor.color(.prefsNavSelected) : NSColor.unemphasizedSelectedContentBackgroundColor
         fill.setFill()
-        path.fill()
+        NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
+        if showsFocusRing {
+            let width = SettingsListMetrics.focusRing
+            let ring = NSBezierPath(
+                roundedRect: pill.insetBy(dx: width, dy: width), xRadius: max(radius - width, 1), yRadius: max(radius - width, 1))
+            ring.lineWidth = width
+            FabricColor.color(.prefsNavSelectedText).setStroke()
+            ring.stroke()
+        }
     }
 
-    /// Hover draws `rowHover` behind an unselected row.
+    /// Hover draws `prefsNavHover` behind an unselected row.
     override func drawBackground(in dirtyRect: NSRect) {
-        guard hovering, !isSelected else {
+        guard hovering, !isSelected, row != .separator else {
             return
         }
-        FabricColor.color(.rowHover).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: SettingsListMetrics.selectionRadius, yRadius: SettingsListMetrics.selectionRadius).fill()
+        let radius = SettingsListMetrics.selectionRadius
+        FabricColor.color(.prefsNavHover).setFill()
+        NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
     }
+
+    /// No separators between rows.
+    override func drawSeparator(in dirtyRect: NSRect) {}
 
     /// Tracks the pointer for hover.
     override func updateTrackingAreas() {
@@ -338,19 +510,22 @@ final class SettingsPaneRowView: NSTableRowView {
     override func mouseExited(with event: NSEvent) {
         hovering = false
     }
+
 }
 
 /// How a row's cell is chosen.
 enum SettingsRowState: Equatable {
     /// Not chosen.
     case none
-    /// Chosen in the key window: `prefsNavSelectedText`, Semibold.
+    /// Chosen in the key window: `prefsNavSelectedText`.
     case key
     /// Chosen in a window that is not key: the label colour on the unemphasised fill.
     case notKey
 }
 
-/// A cell of the pane list that colours itself for its row's selection.
+/// A cell of the pane list that colours itself for its row's selection and lays its parts out on Slack's lines: the
+/// leading glyph, avatar or tile centred on the glyph column, the label from 32 pt inside the selection on the row's
+/// baseline. The row view is the row's accessibility element, so no cell is one.
 class SettingsRowCell: NSTableCellView {
     /// The row's selection.
     var chosen = SettingsRowState.none {
@@ -360,13 +535,35 @@ class SettingsRowCell: NSTableCellView {
             }
         }
     }
+    /// The label.
+    let title = NSTextField(labelWithString: "")
+
+    /// An empty cell holding the label.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        title.lineBreakMode = .byTruncatingTail
+        title.maximumNumberOfLines = 1
+        addSubview(title)
+        setAccessibilityElement(false)
+    }
+
+    /// The row view reads the row whole, so none of the cell's parts is read on its own.
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        subview.setAccessibilityElement(false)
+    }
+
+    /// Cells are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
 
     /// Top-left coordinates.
     override var isFlipped: Bool {
         true
     }
 
-    /// The rows draw Fabric's roles at full strength: no vibrancy halo from the sidebar's material.
+    /// The rows draw Fabric's roles flat.
     override var allowsVibrancy: Bool {
         false
     }
@@ -379,14 +576,54 @@ class SettingsRowCell: NSTableCellView {
         case .notKey: FabricColor.color(.nameText)
         }
     }
+
+    /// The selection's leading edge in the cell (the table's one column spans the row).
+    var selectionLeading: CGFloat {
+        SettingsListMetrics.selectionInset
+    }
+
+    /// The centre of the glyph column.
+    var glyphCentre: CGPoint {
+        CGPoint(x: selectionLeading + SettingsListMetrics.glyphCentre, y: SettingsListMetrics.rowHeight / 2)
+    }
+
+    /// Where the label starts.
+    var textLeading: CGFloat {
+        selectionLeading + SettingsListMetrics.textInset
+    }
+
+    /// Where the label ends: the selection's trailing end less the badges' inset.
+    var textTrailing: CGFloat {
+        bounds.width - SettingsListMetrics.badgeInset
+    }
+
+    /// `field` showing `text` in `role` and `colour`, laid out from `x` to at most `maxX` on the row's baseline; answers
+    /// its trailing edge.
+    @discardableResult
+    func place(_ field: NSTextField, _ text: String, role: TextRole, colour: ColourRole, x: CGFloat, maxX: CGFloat) -> CGFloat {
+        var attributes = FabricFont.attributes(role)
+        attributes[.foregroundColor] = ink(colour)
+        // One line set on the row's baseline: the role's line height would only add space above the text that the
+        // field's baseline offset does not report, so the line keeps the font's own height.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = field.lineBreakMode
+        attributes[.paragraphStyle] = paragraph
+        let string = NSAttributedString(string: text, attributes: attributes)
+        field.attributedStringValue = string
+        let width = min(string.size().width.rounded(.up), max(0, maxX - x))
+        field.frame = NSRect(x: x - Self.textPadding, y: 0, width: width + Self.textPadding * 2, height: field.intrinsicContentSize.height)
+        field.frame.origin.y = (SettingsListMetrics.baseline - field.firstBaselineOffsetFromTop).rounded()
+        return x + width
+    }
+
+    /// The space a label field draws inside its frame before its first letter.
+    static let textPadding: CGFloat = 2
 }
 
-/// A pane row (and Add Account…): the 16 pt symbol in `metaText`, 10 pt, the name in `prefsNavRow`, a badge trailing.
+/// A pane row: its 13 pt symbol in `metaText`, the name in `prefsNavRow`, a badge trailing.
 final class SettingsPaneCell: SettingsRowCell {
     /// The symbol.
-    private let symbol = NSImageView()
-    /// The name.
-    private let title = NSTextField(labelWithString: "")
+    private let symbol = SettingsGlyphView()
     /// The badge.
     private let badge: SettingsBadge?
     /// The badge's view.
@@ -396,24 +633,16 @@ final class SettingsPaneCell: SettingsRowCell {
     /// The name's text.
     private let text: String
 
-    /// A cell titled `title` with `symbol` and `badge`, read as `label`.
-    init(title: String, symbol: SymbolName, badge: SettingsBadge?, label: String) {
+    /// A cell titled `title` with `symbol` and `badge`.
+    init(title: String, symbol: SymbolName, badge: SettingsBadge?) {
         self.badge = badge
         symbolName = symbol
         text = title
         super.init(frame: .zero)
         self.symbol.imageScaling = .scaleNone
-        self.title.lineBreakMode = .byTruncatingTail
-        self.title.maximumNumberOfLines = 1
-        self.title.setAccessibilityElement(false)
-        self.symbol.setAccessibilityElement(false)
         badgeView.isHidden = badge == nil
         addSubview(self.symbol)
-        addSubview(self.title)
         addSubview(badgeView)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
-        setAccessibilityLabel(label)
     }
 
     /// Cells are never decoded from archives.
@@ -424,15 +653,11 @@ final class SettingsPaneCell: SettingsRowCell {
     /// Lays the symbol, the name and the badge out and colours them for the row's state.
     override func layout() {
         super.layout()
-        let left = SettingsListMetrics.selectionInset + SettingsListMetrics.contentInset
-        let size = SettingsListMetrics.symbolSize
-        symbol.image = FabricSymbol.image(SymbolUse(symbolName, size, .regular))
+        let size = SettingsListMetrics.symbolSize + 4
+        symbol.image = FabricSymbol.image(SymbolUse(symbolName, SettingsListMetrics.symbolSize, .regular))
         symbol.contentTintColor = ink(.metaText)
-        symbol.frame = NSRect(x: left, y: (bounds.height - size) / 2, width: size, height: size)
-        var attributes = FabricFont.attributes(.prefsNavRow)
-        attributes[.foregroundColor] = ink(.nameText)
-        title.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
-        var right = bounds.width - SettingsListMetrics.selectionInset - 8
+        symbol.frame = NSRect(x: glyphCentre.x - size / 2, y: glyphCentre.y - size / 2, width: size, height: size)
+        var right = textTrailing
         if let badge {
             badgeView.show(badge, on: chosen)
             let badgeSize = badgeView.fittingSize
@@ -440,40 +665,38 @@ final class SettingsPaneCell: SettingsRowCell {
             badgeView.frame = NSRect(x: right, y: (bounds.height - badgeSize.height) / 2, width: badgeSize.width, height: badgeSize.height)
             right -= 6
         }
-        let x = left + size + SettingsListMetrics.textGap
-        let height = title.intrinsicContentSize.height
-        title.frame = NSRect(x: x, y: (bounds.height - height) / 2, width: max(0, right - x), height: height)
+        place(title, text, role: .prefsNavRow, colour: .nameText, x: textLeading, maxX: right)
     }
 }
 
-/// An account row: the 28 pt avatar, 10 pt, the display name in `prefsNavAccount` over the user ID in
-/// `prefsNavAccountDetail` (a guest's second line reads "Guest").
+/// An account row in Slack's sidebar person-row language: the 20 pt avatar on the glyph column, the display name in
+/// `prefsNavAccount`, then the user ID (a guest's "Guest") in `prefsNavAccountDetail` on the same baseline, so two
+/// accounts with one name are told apart. The name keeps its whole width first; the user ID truncates in the middle.
+/// An account with no display name shows its user ID once, as the name, truncated in the middle.
 final class SettingsAccountCell: SettingsRowCell {
     /// The avatar.
     private let avatar = AvatarView(side: SettingsListMetrics.avatarSize, surface: .card)
-    /// The name.
-    private let name = NSTextField(labelWithString: "")
     /// The user ID or "Guest".
     private let detail = NSTextField(labelWithString: "")
     /// The account.
     private let account: SettingsAccount
+    /// The line after the name, or nothing when the name is the user ID itself.
+    private let detailText: String?
 
     /// A row for `account`.
     init(account: SettingsAccount) {
         self.account = account
+        let named = SettingsCopy.name(of: account) != account.userId.rawValue
+        detailText = account.isGuest || named ? SettingsCopy.detail(of: account) : nil
         super.init(frame: .zero)
         avatar.show(.defaultAvatar(userID: account.userId.rawValue))
-        name.lineBreakMode = .byTruncatingTail
+        title.lineBreakMode = named ? .byTruncatingTail : .byTruncatingMiddle
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
-        for label in [name, detail] {
-            label.maximumNumberOfLines = 1
-            label.setAccessibilityElement(false)
-            addSubview(label)
-        }
+        detail.maximumNumberOfLines = 1
+        detail.isHidden = detailText == nil
+        addSubview(detail)
         addSubview(avatar)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
-        setAccessibilityLabel(SettingsCopy.accessibilityLabel(account))
+        toolTip = account.userId.rawValue
     }
 
     /// Cells are never decoded from archives.
@@ -481,35 +704,118 @@ final class SettingsAccountCell: SettingsRowCell {
         nil
     }
 
-    /// Lays the avatar and the two lines out and colours them for the row's state.
+    /// The least width the user ID keeps beside a long name.
+    static let detailMinimum: CGFloat = 56
+
+    /// Lays the avatar, the name and the user ID out and colours them for the row's state.
     override func layout() {
         super.layout()
-        let left = SettingsListMetrics.selectionInset + SettingsListMetrics.contentInset
         let side = SettingsListMetrics.avatarSize
-        avatar.frame = NSRect(x: left, y: (bounds.height - side) / 2, width: side, height: side)
-        var nameAttributes = FabricFont.attributes(.prefsNavAccount)
-        nameAttributes[.foregroundColor] = ink(.nameText)
-        name.attributedStringValue = NSAttributedString(string: SettingsCopy.name(of: account), attributes: nameAttributes)
-        var detailAttributes = FabricFont.attributes(.prefsNavAccountDetail)
-        detailAttributes[.foregroundColor] = ink(.metaText)
-        detail.attributedStringValue = NSAttributedString(string: SettingsCopy.detail(of: account), attributes: detailAttributes)
-        let x = left + side + SettingsListMetrics.textGap
-        let width = max(0, bounds.width - SettingsListMetrics.selectionInset - 8 - x)
-        let nameHeight = name.intrinsicContentSize.height
-        let detailHeight = detail.intrinsicContentSize.height
-        let top = (bounds.height - nameHeight - detailHeight) / 2
-        name.frame = NSRect(x: x, y: top, width: width, height: nameHeight)
-        detail.frame = NSRect(x: x, y: top + nameHeight, width: width, height: detailHeight)
+        avatar.frame = NSRect(x: glyphCentre.x - side / 2, y: glyphCentre.y - side / 2, width: side, height: side)
+        let name = SettingsCopy.name(of: account)
+        guard let detailText else {
+            place(title, name, role: .prefsNavAccount, colour: .nameText, x: textLeading, maxX: textTrailing)
+            return
+        }
+        let detailWidth = NSAttributedString(string: detailText, attributes: FabricFont.attributes(.prefsNavAccountDetail)).size().width
+        let nameRoom = textTrailing - textLeading - SettingsListMetrics.detailGap - min(detailWidth, Self.detailMinimum)
+        let nameEnd = place(title, name, role: .prefsNavAccount, colour: .nameText, x: textLeading, maxX: textLeading + nameRoom)
+        place(detail, detailText, role: .prefsNavAccountDetail, colour: .metaText, x: nameEnd + SettingsListMetrics.detailGap, maxX: textTrailing)
     }
 }
 
-/// The 1 pt `hairline` between the account rows and the panes, inset 16 pt at each end.
+/// Add Account…, as Slack's sidebar draws its "Add channels" rows: a 20 pt rounded tile in `tileFill` holding the +
+/// glyph in `metaText` on the glyph column, then the label in `prefsNavRow`.
+final class SettingsAddAccountCell: SettingsRowCell {
+    /// The tile.
+    private let tile = SettingsPlusTile()
+
+    /// The cell.
+    init() {
+        super.init(frame: .zero)
+        addSubview(tile)
+    }
+
+    /// Cells are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Lays the tile and the label out.
+    override func layout() {
+        super.layout()
+        let side = SettingsListMetrics.avatarSize
+        tile.frame = NSRect(x: glyphCentre.x - side / 2, y: glyphCentre.y - side / 2, width: side, height: side)
+        place(title, SettingsCopy.addAccount, role: .prefsNavRow, colour: .nameText, x: textLeading, maxX: textTrailing)
+    }
+}
+
+/// Slack's + tile: a rounded square at the avatars' radius in `tileFill` with the + glyph centred in `metaText`.
+final class SettingsPlusTile: NSView {
+    /// The + glyph.
+    private let glyph = SettingsGlyphView()
+
+    /// The tile.
+    init() {
+        super.init(frame: .zero)
+        glyph.image = FabricSymbol.image(SymbolUse(.plus, SettingsListMetrics.plusSize, .regular))
+        glyph.imageScaling = .scaleNone
+        glyph.contentTintColor = FabricColor.color(.metaText)
+        glyph.setAccessibilityElement(false)
+        addSubview(glyph)
+        setAccessibilityElement(false)
+    }
+
+    /// Tiles are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The glyph fills the tile, centred.
+    override func layout() {
+        super.layout()
+        glyph.frame = bounds
+    }
+
+    /// The tile draws flat.
+    override var allowsVibrancy: Bool {
+        false
+    }
+
+    /// The tile's fill.
+    override func draw(_ dirtyRect: NSRect) {
+        let radius = FabricMetric.avatarRadius(side: bounds.width)
+        FabricColor.color(.tileFill).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+    }
+}
+
+/// A row's glyph: a template symbol tinted with its role and drawn flat, which an image view would otherwise let blend
+/// with a material behind it; never read on its own.
+final class SettingsGlyphView: NSImageView {
+    /// The glyph draws flat.
+    override var allowsVibrancy: Bool {
+        false
+    }
+
+    /// Not an element: the row reads whole.
+    override func isAccessibilityElement() -> Bool {
+        false
+    }
+}
+
+/// The 1 pt `hairline` between the account rows and the panes, along the selections' span.
 final class SettingsSeparatorCell: NSTableCellView {
     /// The hairline is drawn, not a view.
     override func draw(_ dirtyRect: NSRect) {
         FabricColor.color(.hairline).setFill()
-        let inset = SettingsListMetrics.hairlineInset
-        NSRect(x: inset, y: (bounds.height - 1) / 2, width: bounds.width - inset * 2, height: 1).fill()
+        let inset = SettingsListMetrics.selectionInset
+        NSRect(x: inset, y: (bounds.height - 1) / 2, width: bounds.width - inset, height: 1).fill()
+    }
+
+    /// The hairline draws flat.
+    override var allowsVibrancy: Bool {
+        false
     }
 }
 
@@ -569,6 +875,11 @@ final class SettingsBadgeView: NSView {
         super.layout()
         let text = digits.intrinsicContentSize
         digits.frame = NSRect(x: 0, y: (bounds.height - text.height) / 2, width: bounds.width, height: text.height)
+    }
+
+    /// The badge draws flat.
+    override var allowsVibrancy: Bool {
+        false
     }
 
     /// The capsule or the dot.

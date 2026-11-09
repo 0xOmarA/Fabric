@@ -1,0 +1,285 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricUI
+import SwiftUI
+import Testing
+
+/// The Settings pane list drawn as Slack's Preferences draws its list (DESIGN.md 3.24, `preferences/003`, `004`): flat
+/// on the content's own surface with no system sidebar, material, vibrancy or divider; Slack's blue selection and grey
+/// hover from 16 to 221 pt with its radius; labels, glyphs and avatars on Slack's lines; Up and Down choosing rows past
+/// Add Account… and the hairline, with a ring once the keyboard moves the selection; VoiceOver's list of every
+/// account and pane. Each test draws the production columns in a borderless window that is never shown.
+@MainActor
+@Suite
+struct SettingsPaneListLookTests {
+    /// Ava's account.
+    let ava: SettingsAccount
+    /// Ben's account.
+    let ben: SettingsAccount
+    /// A second account named "Ava Chen", on another server.
+    let otherAva: SettingsAccount
+
+    /// The accounts.
+    init() throws {
+        ava = SettingsAccount(
+            key: try AccountKey("0123456789abcdef0123456789abcdef"), userId: try UserId("@ava:example.org"), displayName: UserText("Ava Chen"), access: .member)
+        ben = SettingsAccount(
+            key: try AccountKey("fedcba9876543210fedcba9876543210"), userId: try UserId("@ben:matrix.example.net"), displayName: UserText("Ben Ortiz"),
+            access: .member)
+        otherAva = SettingsAccount(
+            key: try AccountKey("aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb"), userId: try UserId("@ava:work.example.com"), displayName: UserText("Ava Chen"), access: .member)
+    }
+
+    /// The list and the column share one opaque `cardBackground`: no view in the window is a visual effect view or a
+    /// split view, nothing under the list allows vibrancy, and the band between the selections' end and the column's
+    /// text is the surface's colour from top to bottom, so no divider, border or shadow is drawn.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func paneListSitsFlatOnTheContentsSurface(in appearance: DesignAppearance) throws {
+        // Arrange
+        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
+        defer { hosted.window.close() }
+
+        // Act
+        let views = Self.descendants(of: hosted.root)
+        let listViews = Self.descendants(of: hosted.columns.list.view) + [hosted.columns.list.view]
+        let image = try hosted.snapshot()
+        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
+        let height = hosted.root.bounds.height
+        let band = stride(from: 222.0, through: 250.0, by: 1).flatMap { x in stride(from: 4.0, to: height - 4, by: 8).map { CGPoint(x: x, y: $0) } }
+        let lowerList = image.colour(at: CGPoint(x: 100, y: height - 20))
+
+        // Assert
+        #expect(!views.contains { $0 is NSVisualEffectView })
+        #expect(!views.contains { $0 is NSSplitView })
+        #expect(listViews.filter(\.allowsVibrancy).map { "\(type(of: $0))" } == [])
+        #expect(Self.near(lowerList, card), "\(String(lowerList, radix: 16))")
+        #expect(band.filter { !Self.near(image.colour(at: $0), card) } == [])
+    }
+
+    /// The chosen row is Slack's `prefsNavSelected` pill from 16 to 221 pt and 28 pt tall in its 32 pt row; the row under
+    /// the pointer takes `prefsNavHover` on the same pill; above the labels and glyphs every pixel of a row is the
+    /// surface's, so nothing glows around them.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func chosenRowIsSlacksBluePillAndHoverIsSlacksGrey(in appearance: DesignAppearance) throws {
+        // Arrange
+        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
+        defer { hosted.window.close() }
+        let chosen = try hosted.row(.pane(.notifications))
+        let hovered = try hosted.row(.pane(.appearance))
+        let quiet = try hosted.row(.pane(.calls))
+
+        // Act
+        let entered = try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        hosted.columns.list.table.rowView(atRow: hovered, makeIfNecessary: false)?.mouseEntered(with: entered)
+        let image = try hosted.snapshot()
+        let top = hosted.top(of: chosen)
+        let hoverTop = hosted.top(of: hovered)
+        let quietTop = hosted.top(of: quiet)
+        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
+        let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
+        let grey = FabricColor.resolved(.prefsNavHover, in: appearance).hex
+        let aboveInk = stride(from: 16.5, through: 220.5, by: 1).flatMap { x in [3.5, 5.5, 7.5].map { CGPoint(x: x, y: quietTop + $0) } }
+
+        // Assert
+        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 16)), blue))
+        #expect(Self.near(image.colour(at: CGPoint(x: 16.5, y: top + 16)), blue))
+        #expect(Self.near(image.colour(at: CGPoint(x: 220.5, y: top + 16)), blue))
+        #expect(Self.near(image.colour(at: CGPoint(x: 15.5, y: top + 16)), card))
+        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 2.5)), blue))
+        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 1.5)), card))
+        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 29.5)), blue))
+        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 30.5)), card))
+        #expect(Self.near(image.colour(at: CGPoint(x: 16.5, y: top + 2.5)), card), "the 4 pt corner leaves the corner pixel")
+        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: hoverTop + 16)), grey))
+        #expect(aboveInk.filter { !Self.near(image.colour(at: $0), card) } == [])
+    }
+
+    /// Every row is 32 pt but the 17 pt hairline; a label's first letter is 32 to 34 pt inside the selection and its
+    /// glyph centres 16.5 pt in, as Slack's do, drawn in white on the chosen row; an account row shows its 20 pt avatar
+    /// on the glyph column and then its name and user ID, so two accounts named alike read apart.
+    @Test func rowsSitOnSlacksLines() throws {
+        // Arrange
+        let model = Self.model(accounts: [ava, otherAva], choosing: .notifications)
+        let hosted = Hosted(model: model, appearance: .light)
+        defer { hosted.window.close() }
+        let chosen = try hosted.row(.pane(.notifications))
+        let table = hosted.columns.list.table
+
+        // Act
+        let image = try hosted.snapshot()
+        let top = hosted.top(of: chosen)
+        let white = stride(from: 17.0, through: 120, by: 0.5).filter { x in
+            stride(from: top + 6, through: top + 26, by: 0.5).contains { Self.near(image.colour(at: CGPoint(x: x, y: $0)), 0xFFFFFF, within: 60) }
+        }
+        let glyph = white.filter { $0 < 45 }
+        let label = white.filter { $0 >= 45 }
+        let heights = (0..<table.numberOfRows).map { table.rect(ofRow: $0).height }
+        let accountTexts = (0..<2).map { row in
+            Self.descendants(of: table.view(atColumn: 0, row: row, makeIfNecessary: true) ?? NSView())
+                .compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }.map(\.stringValue)
+        }
+        let avatar = Self.descendants(of: table.view(atColumn: 0, row: 0, makeIfNecessary: true) ?? NSView()).first { $0 is AvatarView }?.frame
+
+        // Assert
+        #expect(heights == [32, 32, 32, 17, 32, 32, 32, 32, 32, 32, 32, 32])
+        #expect((glyph.min() ?? 0) >= 24 && (glyph.max() ?? 0) <= 41, "\(glyph)")
+        #expect(abs(((glyph.min() ?? 0) + (glyph.max() ?? 0)) / 2 - 32.5) <= 1, "\(glyph)")
+        #expect((label.min() ?? 0) >= 48 && (label.min() ?? 0) <= 50, "\(label)")
+        #expect(avatar == CGRect(x: 22.5, y: 6, width: 20, height: 20))
+        #expect(accountTexts == [["Ava Chen", "@ava:example.org"], ["Ava Chen", "@ava:work.example.com"]])
+    }
+
+    /// Up and Down choose the next or previous account or pane row at once, passing over Add Account… and the hairline,
+    /// and stay at either end; the keyboard's move draws a white ring inside the chosen pill, which a list not moved by
+    /// the keyboard and a window that is not key never draw.
+    @Test func upAndDownMoveTheSelectionPastAddAccountWithAFocusRing() throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
+        let hosted = Hosted(model: model, appearance: .light)
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+        let ringPoint = { (row: Int) in CGPoint(x: 18.5, y: hosted.top(of: row) + 16) }
+        let before = try hosted.snapshot().colour(at: ringPoint(0))
+
+        // Act
+        table.keyDown(with: try Self.arrow(.downArrow))
+        let afterDown = model.pane.row
+        let ringed = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.notifications))))
+        table.keyDown(with: try Self.arrow(.upArrow))
+        let afterUp = model.pane.row
+        table.keyDown(with: try Self.arrow(.upArrow))
+        let atTop = model.pane.row
+        for _ in 0..<12 {
+            table.keyDown(with: try Self.arrow(.downArrow))
+        }
+        let atBottom = model.pane.row
+        hosted.columns.list.keyState = .notKey
+        let notKey = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.advanced))))
+
+        // Assert
+        #expect(afterDown == .pane(.notifications))
+        #expect(afterUp == .account(ava.key))
+        #expect(atTop == .account(ava.key))
+        #expect(atBottom == .pane(.advanced))
+        #expect(Self.near(before, FabricColor.resolved(.prefsNavSelected, in: .light).hex))
+        #expect(Self.near(ringed, 0xFFFFFF))
+        #expect(!Self.near(notKey, 0xFFFFFF))
+    }
+
+    /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in
+    /// order and never the hairline; exactly the chosen row reads as selected, and pressing Add Account… opens sign-in
+    /// and keeps the selection.
+    @Test func voiceOverReadsEveryAccountAndPaneInTheList() throws {
+        // Arrange
+        let model = Self.model(accounts: [ava, ben], choosing: .agents(request: nil))
+        model.showBadges(SettingsBadges(pendingAgentRequests: 1, macUnverified: true))
+        var added = 0
+        let hosted = Hosted(model: model, appearance: .light) { added += 1 }
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+
+        // Act
+        let rows = (table.accessibilityChildren() ?? []).compactMap { $0 as? NSView }
+        let labels = rows.map { $0.accessibilityLabel() ?? "" }
+        let selected = rows.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() ?? "" }
+        let pressed = rows.first { $0.accessibilityLabel() == "Add Account…" }?.accessibilityPerformPress()
+
+        // Assert
+        #expect(table.accessibilityLabel() == "Settings sections")
+        #expect(
+            labels == [
+                "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
+                "Messages & Media", "Calls", "Privacy & Security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
+            ])
+        #expect(rows.allSatisfy { $0.accessibilityRole() == .row })
+        #expect(selected == ["Agents, 1 request waiting"])
+        #expect(pressed == true)
+        #expect(added == 1)
+        #expect(model.pane == .agents(request: nil))
+    }
+
+    /// A model showing `accounts` with `pane` chosen.
+    static func model(accounts: [SettingsAccount], choosing pane: SettingsPane) -> SettingsModel {
+        let model = SettingsModel()
+        model.showAccounts(accounts)
+        model.select(pane)
+        return model
+    }
+
+    /// An arrow key's key-down event.
+    static func arrow(_ key: NSEvent.SpecialKey) throws -> NSEvent {
+        let character = String(Character(UnicodeScalar(UInt16(key.rawValue)) ?? " "))
+        return try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: character,
+            charactersIgnoringModifiers: character, isARepeat: false, keyCode: key == .downArrow ? 125 : 126))
+    }
+
+    /// Whether two `0xRRGGBB` colours are within `within` levels in each channel (a colour space's rounding apart).
+    static func near(_ one: UInt32, _ other: UInt32, within: Int = 3) -> Bool {
+        [16, 8, 0].allSatisfy { shift in abs(Int((one >> UInt32(shift)) & 0xFF) - Int((other >> UInt32(shift)) & 0xFF)) <= within }
+    }
+
+    /// Every view under `root`, depth first.
+    static func descendants(of root: NSView) -> [NSView] {
+        root.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+}
+
+/// The Settings columns hosted in a borderless window that is never shown, at the size they take under the window's
+/// header.
+@MainActor
+private struct Hosted {
+    /// The columns.
+    let columns: SettingsColumnsController
+    /// Their window.
+    let window: NSWindow
+    /// The columns' view.
+    var root: NSView { columns.view }
+
+    /// The columns over `model` in `appearance`; Add Account… runs `addAccount`.
+    init(model: SettingsModel, appearance: DesignAppearance, addAccount: @escaping () -> Void = {}) {
+        columns = SettingsColumnsController(model: model, content: SettingsColumnContent(pane: { _ in AnyView(EmptyView()) }), addAccount: addAccount)
+        let size = NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight - SettingsModalController.headerHeight)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = appearance.appearance
+        window.contentView = columns.view
+        columns.view.setFrameSize(size)
+        window.layoutIfNeeded()
+        columns.list.refresh()
+        columns.view.layoutSubtreeIfNeeded()
+    }
+
+    /// The index of `row` in the list.
+    func row(_ row: SettingsListRow) throws -> Int {
+        try #require(columns.list.rows.firstIndex(of: row))
+    }
+
+    /// The top of `row` in the columns' view, from its top edge.
+    func top(of row: Int) -> CGFloat {
+        let table = columns.list.table
+        let rect = table.convert(table.rect(ofRow: row), to: root)
+        return root.isFlipped ? rect.minY : root.bounds.height - rect.maxY
+    }
+
+    /// The columns as drawn, at 2x in sRGB.
+    func snapshot() throws -> Snapshot {
+        columns.view.layoutSubtreeIfNeeded()
+        let bitmap = try GalleryRenderer.blankBitmap(size: root.bounds.size)
+        root.cacheDisplay(in: root.bounds, to: bitmap)
+        return Snapshot(grid: try PixelGrid(bitmap))
+    }
+}
+
+/// A drawing of the columns.
+private struct Snapshot {
+    /// The pixels.
+    let grid: PixelGrid
+
+    /// The colour at `point`, in points from the top left, as `0xRRGGBB`.
+    func colour(at point: CGPoint) -> UInt32 {
+        grid.colour(atPoint: point).hex
+    }
+}

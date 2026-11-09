@@ -12,8 +12,8 @@ import Foundation
 import Testing
 
 /// The Settings window (DESIGN.md 3.24) rendered through `DesignScene` after Noor signs in: every pane of the list and
-/// each of her account's three tabs, in light and dark, at the window's 780 by 640 pt. Each render draws the system
-/// sidebar with the account row and the eight panes, the pane's header and its sections.
+/// each of her account's three tabs, in light and dark, at the window's 780 by 640 pt. Each render draws the pane list
+/// with the account row and the eight panes, the pane's header and its sections.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsRenders {

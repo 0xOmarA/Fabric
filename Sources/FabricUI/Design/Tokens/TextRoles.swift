@@ -279,7 +279,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case prefsLabel
     /// prefsNavRow (pane rows and "Add Account…" in the pane list): 15 regular, one line, line height 19.5; semibold when selected (3.24 pane list).
     case prefsNavRow
-    /// prefsNavAccount (an account row's display name): 15 semibold, one line, line height 19.5 (3.24 pane list).
+    /// prefsNavAccount (an account row's display name): 15 regular, one line, line height 19.5 (3.24 pane list).
     case prefsNavAccount
     /// prefsNavAccountDetail (an account row's user ID, or "Guest"): 12 regular, one line, line height 16 (3.24 pane list).
     case prefsNavAccountDetail
@@ -440,7 +440,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsHelp: TextStyle(13, .regular, lineHeight: .exact(18))
         case .prefsLabel: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(22))
         case .prefsNavRow: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
-        case .prefsNavAccount: TextStyle(15, .semibold, lines: .atMost(1), lineHeight: .exact(19.5))
+        case .prefsNavAccount: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccountDetail: TextStyle(12, .regular, lines: .atMost(1), lineHeight: .exact(16))
         case .setupTitle: TextStyle(48, .black, lines: .atMost(2), lineHeight: .exact(52))
         case .setupBody: TextStyle(18, .regular, lineHeight: .exact(26))
