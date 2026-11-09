@@ -80,7 +80,7 @@ extension SignInFlows {
         let tokens = IssuedTokens(
             access: access, refresh: RefreshTokenGrant(response.refreshToken), lifetime: TokenLifetime(milliseconds: response.expiresInMs),
             issuedAt: issueInstant(of: received))
-        return .answered(SignedInSession(homeserver: homeserver, userId: response.userId, deviceId: answered, api: .legacy, tokens: tokens))
+        return .answered(SignedInSession(homeserver: homeserver, userId: response.userId, deviceId: answered, api: .legacy, tokens: tokens, signIn: .password))
     }
 
     /// Whether `failure` is a server's refusal to upgrade guests before any stage (EI 1.36 step 2, T7).

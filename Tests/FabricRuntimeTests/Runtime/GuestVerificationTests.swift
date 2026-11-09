@@ -143,7 +143,7 @@ struct GuestVerificationPair: Sendable {
         let memberUnit = try await RuntimeUnit.make(role: .app, time: world.time.timeSource, sender: world.server.sender(time: world.time.timeSource))
         let session = SignedInSession(
             homeserver: try HomeserverURL(validating: "https://example.org"), userId: member.userId, deviceId: member.deviceId, api: .legacy,
-            tokens: IssuedTokens(access: member.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+            tokens: IssuedTokens(access: member.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)), signIn: .password)
         let creation = AccountCreation(stores: AppStoreCreation(environment: memberUnit.environment), recovery: memberUnit.environment.creationRecovery)
         let memberKey = try await creation.create(for: .member(session))
         world.model.bind(memberKey, to: member)

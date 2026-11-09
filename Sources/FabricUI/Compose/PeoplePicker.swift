@@ -8,7 +8,7 @@ internal import FabricSearch
 /// not one).
 ///
 /// ```swift
-/// let picker = PeoplePicker(field: box.tokens, people: model.suggestions, server: "example.org")
+/// let picker = PeoplePicker(box: box, people: model.suggestions, server: "example.org")
 /// body.addArrangedSubview(picker.panel)    // under the field; it takes room only while it shows
 /// ```
 @MainActor
@@ -56,6 +56,14 @@ package final class PeoplePicker {
             field.onUpdateConstraints = { [weak self] in self?.follower?.update() }
             field.needsUpdateConstraints = true
         }
+    }
+
+    /// A picker over `box`'s field whose box draws its plain edge while the panel is open under it, as Slack's field does
+    /// under its autocomplete (`channel-management/015`).
+    package convenience init(box: PeopleFieldBox, people: PeopleSuggestionsModel?, server: String) {
+        self.init(field: box.tokens, people: people, server: server)
+        box.suggestionsShown = !panel.isHidden
+        panel.onShownChange = { [weak box] shown in box?.suggestionsShown = shown }
     }
 
     /// Shows `suggestions` in the panel at once, highlighting `highlighted`, with the searching row when `searching`:

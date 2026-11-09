@@ -38,6 +38,11 @@ package final class AccountSession {
     package private(set) var creationOffer: RoomCreationOffer
     /// The access of the account's registry row, which the window re-reads at every `accountsChanged`.
     private var access: AccountAccess
+    /// How the account signed in on this Mac, from its registry row as the window last read it: the surface's row when the
+    /// session opened, then the row of every `accountsChanged`, so a guest's upgrade, which registers a password and
+    /// records it in the same update as the access (`RegistryAccessStatement`), shows here while the session stays open.
+    /// Change Password asks for the current password only of an account that has one (DESIGN 3.24.2).
+    package private(set) var signIn: SignInMethod
     /// The window's shared parts.
     private let services: SessionServices
     /// The room list.
@@ -153,6 +158,7 @@ package final class AccountSession {
         self.calls = calls
         ui = services.scopes.admit(surface.key)
         access = surface.account.access
+        signIn = surface.account.signIn
         self.capabilities = capabilities
         creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
         listModel = RoomListModel(
@@ -242,12 +248,14 @@ package final class AccountSession {
         ui.isLive && services.shownSession() === self
     }
 
-    /// The registry row of the account changed (`accountsChanged`): a guest's upgrade makes its row a member's, and the
-    /// models offer a member's actions from now on (ES 1.4.7).
+    /// The registry row of the account changed (`accountsChanged`): a guest's upgrade makes its row a member's that signed
+    /// in with a password, and the models offer a member's actions from now on (ES 1.4.7; DESIGN 3.24.2). The method is
+    /// taken before the capabilities change, so whatever follows the access reads the row's method.
     package func accountChanged(_ row: RegisteredAccount) {
         guard row.key == surface.key else {
             return
         }
+        signIn = row.signIn
         access = row.access
         let current = capabilities.current
         capabilities.update(AccountCapabilities(access: row.access, versions: current.versions, policy: current.policy))

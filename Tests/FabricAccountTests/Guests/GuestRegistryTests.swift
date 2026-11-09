@@ -97,7 +97,7 @@ struct GuestRegistryTests {
         #expect(decoded == LogoutStep.allCases.map(AccountStage.loggingOut))
     }
 
-    /// An existing registry of version 1 migrates to version 2 with every row a member's that replaces nothing, and the
+    /// An existing registry of version 1 migrates to the current version with every row a member's that replaces nothing, and the
     /// registry's `min_writer_build` keeps its declared value after the first guest row.
     @Test func accessMigrationKeepsEveryExistingRegistryRowAMember() async throws {
         // Arrange
@@ -121,7 +121,36 @@ struct GuestRegistryTests {
         #expect(row.replaces == .original)
         #expect(row.stage == .active)
         #expect(try await reopened.account(guest) != .confirmedAbsent)
-        #expect(catalog == RegistryCatalogRow(version: 2, minWriterBuild: 0))
+        #expect(catalog == RegistryCatalogRow(version: RegistryModule.currentVersion.value, minWriterBuild: 0))
+    }
+
+    /// Each row keeps the sign-in method it was created with (DESIGN 3.24.2): a guest's has no password and the guest
+    /// upgrade's access change records the password it registered with; a registry of version 2 migrates with every
+    /// existing row's method not recorded, so Change Password still asks those accounts for their current password.
+    @Test func signInMethodIsKeptRecordedByTheUpgradeAndNotRecordedAfterMigration() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
+        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let existing = try await Self.activeMember(1, in: current)
+        try Self.downgradeToVersionTwo(paths.registry)
+
+        // Act
+        let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let member = try await Self.activeMember(2, in: reopened)
+        let guest = try await Self.activeGuest(3, in: reopened)
+        let asGuest = try await reopened.accounts().first { $0.key == guest }
+        guard let asGuest, case .applied = try await reopened.transitionAccess(guest, from: asGuest.sequence, to: .member) else {
+            throw FixtureError.registrySetup
+        }
+        let rows = try await reopened.accounts()
+        let catalog = try Self.registryCatalog(paths.registry)
+
+        // Assert
+        #expect(rows.first { $0.key == existing }?.signIn == .notRecorded)
+        #expect(rows.first { $0.key == member }?.signIn == .password)
+        #expect(asGuest.signIn == .withoutPassword)
+        #expect(rows.first { $0.key == guest }?.signIn == .password)
+        #expect(catalog == RegistryCatalogRow(version: RegistryModule.currentVersion.value, minWriterBuild: 0))
     }
 
     /// A row whose step this build cannot decode (a payload a newer build wrote) is not advanced by the journal: nothing
@@ -172,7 +201,7 @@ struct GuestRegistryTests {
         let row = try await registry.create(
             NewRegistration(
                 key: try key(number), userId: guestRow.userId, deviceId: try DeviceId("NEW\(number)"), homeserver: guestRow.homeserver,
-                access: .member, replaces: .replacing(guest)))
+                access: .member, replaces: .replacing(guest), signIn: .password))
         guard case .applied(let storing) = try await registry.transition(row.key, from: row.sequence, to: .creating(.creatingStore)) else {
             throw FixtureError.registrySetup
         }
@@ -186,7 +215,8 @@ struct GuestRegistryTests {
         let row = try await registry.create(
             NewRegistration(
                 key: try key(number), userId: try UserId("@user\(number):example.org"), deviceId: try DeviceId("DEV\(number)"),
-                homeserver: try HomeserverURL(validating: "https://example.org/"), access: access, replaces: replaces))
+                homeserver: try HomeserverURL(validating: "https://example.org/"), access: access, replaces: replaces,
+                signIn: access == .guest ? .withoutPassword : .password))
         guard case .applied(let storing) = try await registry.transition(row.key, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await registry.transition(row.key, from: storing.sequence, to: .active)
         else {
@@ -235,14 +265,23 @@ struct GuestRegistryTests {
         try connection.execute("UPDATE account SET stage = \(code), stage_detail = X'\(blob)' WHERE account_key = '\(key.rawValue)'")
     }
 
-    /// Turns a registry file back into version 1: the guest columns and table gone, the catalog at 1.
+    /// Turns a registry file back into version 1: the guest and sign-in columns and the guest table gone, the catalog at 1.
     private static func downgradeToVersionOne(_ url: URL) throws {
         let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
         try connection.execute("ALTER TABLE account DROP COLUMN access")
         try connection.execute("ALTER TABLE account DROP COLUMN replaces")
+        try connection.execute("ALTER TABLE account DROP COLUMN sign_in")
         try connection.execute("DROP TABLE pending_guest_leave")
         try connection.execute("UPDATE schema_module SET version = 1 WHERE module = 'registry'")
+    }
+
+    /// Turns a registry file back into version 2: the sign-in column gone, the catalog at 2.
+    private static func downgradeToVersionTwo(_ url: URL) throws {
+        let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        try connection.execute("ALTER TABLE account DROP COLUMN sign_in")
+        try connection.execute("UPDATE schema_module SET version = 2 WHERE module = 'registry'")
     }
 
     /// The registry module's catalog row.

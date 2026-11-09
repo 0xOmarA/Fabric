@@ -90,6 +90,33 @@ struct RoomFormBehaviourTests {
         _ = picker
     }
 
+    /// The people box draws Slack's focus look (the `link` edge in its halo) while it is edited with no suggestions under
+    /// it, and keeps its plain `controlEdge` with no halo while the suggestions panel is open, as Slack's field does under
+    /// its autocomplete (3.17.1, `channel-management/015`).
+    @Test func peopleBoxKeepsItsPlainEdgeWhileSuggestionsShow() {
+        // Arrange
+        let box = PeopleFieldBox(placeholder: "Name")
+        let picker = PeoplePicker(box: box, people: nil, server: "example.org")
+        box.showEditingLook(true)
+        let editingEdge = box.edge
+        let editingHalo = box.showsHalo
+
+        // Act
+        picker.show(PersonSuggestion.list([(Self.ava, "Ava"), (Self.bob, "Bob")]))
+        let opened = !picker.panel.isHidden
+        let openEdge = box.edge
+        let openHalo = box.showsHalo
+        picker.show([])
+        let closedEdge = box.edge
+        let closedHalo = box.showsHalo
+
+        // Assert
+        #expect(editingEdge == .link && editingHalo)
+        #expect(opened)
+        #expect(openEdge == .controlEdge && !openHalo)
+        #expect(closedEdge == .link && closedHalo)
+    }
+
     /// ↑ and ↓ move the suggestion highlight and Return adds the highlighted person, once however often they are chosen
     /// (3.17.1).
     @Test func suggestionHighlightMovesAndReturnAddsIt() {

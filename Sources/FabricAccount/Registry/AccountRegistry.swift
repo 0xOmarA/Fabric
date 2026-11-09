@@ -147,7 +147,7 @@ package actor AccountRegistry {
                     RegistryInsertStatement.insert,
                     Parameters(
                         registration.key.rawValue, registration.userId.rawValue, registration.deviceId.rawValue,
-                        registration.homeserver.baseText, stored.code, stored.detail, registration.access.code, replaces))
+                        registration.homeserver.baseText, stored.code, stored.detail, registration.access.code, replaces, registration.signIn.code))
                 guard let created = try Self.row(registration.key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "inserted registry row missing"))
                 }
@@ -249,7 +249,7 @@ package actor AccountRegistry {
                 let stored = StoredStage(stage, access: .member)
                 try txn.execute(
                     RegistryAccessStatement.transition,
-                    Parameters(AccountAccess.member.code, stored.code, stored.detail, key.rawValue, expected.value))
+                    Parameters(AccountAccess.member.code, stored.code, stored.detail, SignInMethod.password.code, key.rawValue, expected.value))
                 guard try txn.changes() == 1, let updated = try Self.row(key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry access transition changed no row"))
                 }

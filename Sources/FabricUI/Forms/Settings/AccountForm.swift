@@ -305,6 +305,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var removalBlocked: Bool
     /// How the password changes (full accounts).
     package var password: PasswordOffer?
+    /// Whether Change Password asks for the current password: false for an account that signed in without one (single
+    /// sign-on, a login token), true for a password sign-in and for one Fabric has no record of (DESIGN 3.24.2).
+    package var asksCurrentPassword: Bool
     /// Whether Sign Out… (Remove Guest Account… for a guest) is offered.
     package var signOut: Bool
     /// Whether a guest's Create Account… is offered.
@@ -322,8 +325,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
-        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false
+        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true
     ) {
+        self.asksCurrentPassword = asksCurrentPassword
         self.addsContacts = addsContacts
         self.removalBlocked = removalBlocked
         self.account = account
@@ -722,8 +726,9 @@ private struct StatusFieldRow: View {
     }
 }
 
-/// The Change Password sheet (3.24.2, [C67]): Current Password (left empty by an account that signed in without one;
-/// the server's own stage then asks), New Password with the strength help, Verify Password,
+/// The Change Password sheet (3.24.2, [C67]): Current Password (drawn only for an account that signed in with a
+/// password; for one that signed in without, the server's own stage asks), New Password with the strength help, Verify
+/// Password,
 /// "Sign out of your other devices" (off by default), Cancel and Continue, enabled once the fields are filled and New
 /// and Verify match; then "Your password was changed." and Done.
 package struct ChangePasswordSheet: View {
@@ -773,11 +778,14 @@ package struct ChangePasswordSheet: View {
         }
     }
 
-    /// The fields and the checkbox.
+    /// The fields and the checkbox: Current Password only for an account that signed in with a password (3.24.2); without
+    /// it, the server's own stage asks the account to prove who it is.
     @ViewBuilder private func fields(_ state: PasswordSheetState) -> some View {
         let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
-        secure(AccountFormCopy.currentPassword, $current, content: .password)
+        if model.facts.asksCurrentPassword {
+            secure(AccountFormCopy.currentPassword, $current, content: .password)
+        }
         secure(AccountFormCopy.newPassword, $new, content: .newPassword)
         if case .editing(.some(let weak), _) = state {
             PrefsErrorLine(weak)
