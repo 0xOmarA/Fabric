@@ -1,0 +1,14 @@
+# Declared admission edges (scripts/affected.py --admit; docs/TESTING.md section 5): the test files a changed file
+# runs through without declaring them, which admission runs as if they had changed. An edge only adds a selection:
+# it never takes a test out of a pass or relaxes a check. A new provider or body file needs no edge (its generated
+# suites are new test files of the change).
+#
+# SOURCE -> SELECTED... # why
+#
+# SOURCE is a repository path that may hold `{name}` once (letters, digits and underscores within one path segment).
+# Each SELECTED is a pattern of test files under Tests/: `{name}` stands for what SOURCE's matched, `*` for any
+# characters within one path segment.
+
+Tests/FabricSystemTests/AgentAccess/Generic/{name}.swift -> Tests/FabricSystemTests/AgentAccess/Generic/Generated/{name}/*.swift  # a body file of the generic tests runs in every suite scripts/generate-tool-case-index.sh generates from it (agent access 17.5)
+Tests/FabricSystemTests/AgentAccess/Tools/{name}ToolTests.swift -> Tests/FabricSystemTests/AgentAccess/Generic/Generated/*/{name}ToolTests*.swift  # a production tool's scenario file registers the cases its generated suites run, one per body file (agent access 17.4, 17.5)
+Tests/FabricSystemTests/AgentAccess/Framework/{name}ToolTests.swift -> Tests/FabricSystemTests/AgentAccess/Generic/Generated/*/{name}ToolTests*.swift  # a fixture's scenario file registers the cases its generated suites run, one per body file (agent access 17.4, 17.5)

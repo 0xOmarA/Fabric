@@ -5058,7 +5058,22 @@ they claim.
 | AA-G22 | `accountWideReadsNeverShowHiddenRooms` (every `AgentReadable` type the seam vends, through its leak probe): with encrypted conversations excluded, in a world whose hidden encrypted rooms hold unread messages, mentions, members and names, no output names a hidden room, its name or a member only it has, and every count equals the count over visible rooms | the leak probes the generated index collects, SDK |
 | AA-G23 | `operationStatusMatchesTheIntent` (× `MCPOwner`, every registered kind a catalog tool or fixture prepares, and every value of it that a `ToolCase` reaches, which for `sync.membership` is all of them through `fixture_moderate` and `fixture_membership`): at each change of the intent, `OperationStatusReader` read from the non-owning process gives the state, result and failure reason that the intent committed | host `probe agentOperations`, the owner's intent rows |
 
-As built (CR-W12-112): AA-G1, AA-G3, AA-G4 and AA-G5 run over the registered cases (`Generic/`). AA-G3 derives each
+As built (CR-W12-112, CR-W12-113): AA-G1, AA-G3, AA-G4 and AA-G5 run over the registered cases (`Generic/`). AA-G1's
+`ListingGenericTests` is one suite over era and scope, since the listing is one answer over the whole catalog. The
+bodies of AA-G3 and AA-G5 are static functions of `Generic/ArgumentsGeneric.swift`, and AA-G4's of
+`Generic/AnnotationsGeneric.swift`, files with no `@Test` of their own: `scripts/generate-tool-case-index.sh` also
+writes `Generic/Generated/<Body>/<Provider><Body>Tests.swift`, one `@Suite(.scratchDirectory)` per body file and
+provider holding one `@Test(arguments: <Provider>.toolCases, [MCPClientEra.modern, .legacy])` per body function. It
+names `<Provider>.toolCases` symbolically, so the file does not change when a provider gains a case, and writes one file
+per body and provider, so a later body file re-admits no old case. Swift Testing 6.4's `--filter` matches test IDs
+without their arguments, so separate generated functions are the only way to admit one provider's cases alone.
+Admission's declared edges (`scripts/admit-edges.txt`, `docs/TESTING.md` section 5) select every generated suite of a
+changed body file and the generated suites of a changed scenario file. Each case builds its own `ProcessRig`, scratch
+scope and `ServerFarm` tenant (`MCPScenario.with`), so neither the generated suites nor `ListingGenericTests` carries
+`.serialized` and all run side by side. `GenericKitTests` reads the generated suites as source and checks that together
+they run `GenericCases.all` once per body function and era, and lint L38 (AA-L8) fails on a generated suite that is
+stale, missing or edited by hand. The MCP peer's `server/discover` probe waits for its answer without the SDK's 10 s
+real-time budget, which under load switched a modern-era case to the legacy handshake (`docs/TESTING.md` rule 2). AA-G3 derives each
 malformation from the listed schema and the case's bound arguments; since the rate bucket of a tool's class is taken
 before decoding (5.9 steps 5 and 6), its calls go out from a fresh approved client every four calls, under the smallest
 burst. AA-G5 checks the Read Only listing, `scope_insufficient` for a send tool and `client_not_approved` for an
@@ -5366,8 +5381,9 @@ package enum LeaveConversation: CommandTool {
 No catalog line: the generated index picks the file up (5.8). The scenario file:
 
 ```swift
-/// `leave_conversation` (agent access 19.2): the leave reaches nio once, whichever process owns the account.
-@Suite(.scratchDirectory, .serialized)
+/// `leave_conversation` (agent access 19.2): the leave reaches nio once, whichever process owns the account. Each
+/// case builds its own rig, scratch scope and tenant (`MCPScenario.with`), so the suite runs without `.serialized`.
+@Suite(.scratchDirectory)
 struct LeaveConversationToolTests: ToolCaseProvider {
     /// The generic tests leave a scratch room; the default oracle (the proxy's write log) sees one leave.
     static let toolCase = ToolCase("leave_conversation", arguments: ["conversation": .room(.scratch)])
@@ -5408,6 +5424,10 @@ struct LeaveConversationToolTests: ToolCaseProvider {
     }
 }
 ```
+
+`scripts/generate-tool-case-index.sh` adds `LeaveConversationToolTests` to the index and writes its generated suites,
+`Generic/Generated/<Body>/LeaveConversationToolTests<Body>Tests.swift` for each body file, without `.serialized`, so
+they run side by side with every other suite (17.5); admission selects them as the new test files of the change.
 
 What it gets for free: AA-G1 to AA-G23 run for `leave_conversation`: listing, schemas, malformed arguments, the
 annotation claims, scope with a read-only client, the `leave` account gate (classified universal in

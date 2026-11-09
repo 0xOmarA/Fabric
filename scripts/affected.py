@@ -51,6 +51,12 @@ files changed, and one run of the self-tests of a changed test-support module, n
 - A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
   scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the parallel pass only; such
   a module without a line there is refused, so a new support module declares its self-tests (or `none`).
+- Declared admission edges (scripts/admit-edges.txt, `SOURCE -> SELECTED... # why`) add the test files a changed file
+  runs through without declaring them: a changed body file of the agent-access generic tests selects every suite
+  generated from it, a changed scenario file the suites generated over its cases. Each selected file is admitted as
+  a changed one (its enclosing suites in the parallel pass; a test is new, and in the serial pass, only when the merge
+  base does not declare it). Edges only add selections: they never take a test out of a pass or relax a check. The plan
+  lists each edge that applied (`edges`; `admit-edge` lines in shell format).
 - Budget and LongTests suites are refused (L20, rule 7): a suite or its file named for a budget, never a test whose
   function name holds the word, which its suite runs like any other (no suite selects or skips by it); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
   a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
@@ -67,6 +73,7 @@ build of another branch, never runs against this tree.
 """
 
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -862,6 +869,66 @@ class SelfTests:
             return SelfTests(handle.read(), repo, graph)
 
 
+class AdmitEdges:
+    """scripts/admit-edges.txt: `SOURCE -> SELECTED... # why`, the test files a changed file runs through without
+    declaring them (docs/TESTING.md section 5). SOURCE is a repository path that may hold `{name}` once: one or more
+    letters, digits or underscores within one path segment. Each SELECTED is a pattern of test files under Tests/, in
+    which `{name}` stands for what SOURCE's matched and `*` for any characters within one path segment. A missing file
+    declares no edge."""
+
+    NAME = '{name}'
+
+    def __init__(self, text):
+        self.edges = []
+        for number, raw in enumerate(text.splitlines(), 1):
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            body, _, reason = line.partition('#')
+            source, arrow, selected = body.partition('->')
+            source = source.strip()
+            selected = selected.split()
+            where = 'scripts/admit-edges.txt:%d' % number
+            if not reason.strip():
+                raise AffectedError('%s has no reason (`# why`)' % where)
+            if not arrow or not source or not selected:
+                raise AffectedError('%s is not `SOURCE -> SELECTED... # why`' % where)
+            if source.count(self.NAME) > 1 or '*' in source:
+                raise AffectedError('%s: SOURCE holds `{name}` at most once and no `*`' % where)
+            for pattern in selected:
+                if not pattern.startswith('Tests/') or (self.NAME in pattern and self.NAME not in source):
+                    raise AffectedError('%s: %s is no pattern of test files under Tests/ (its `{name}` needs one in '
+                                        'SOURCE)' % (where, pattern))
+            regex = '^' + re.escape(source).replace(re.escape(self.NAME), '(?P<name>[A-Za-z0-9_]+)') + '$'
+            self.edges.append((number, re.compile(regex), selected))
+
+    @staticmethod
+    def load(repo, path=None):
+        """The file of the repository, or the one given; no edges when the repository has none."""
+        try:
+            with open(path or os.path.join(repo, 'scripts', 'admit-edges.txt'), encoding='utf-8') as handle:
+                return AdmitEdges(handle.read())
+        except FileNotFoundError:
+            return AdmitEdges('')
+
+    def selected(self, repo, path):
+        """Each edge whose SOURCE matches `path`, as (line number, the files of the repository it selects, sorted)."""
+        out = []
+        for number, regex, selected in self.edges:
+            found = regex.match(path)
+            if not found:
+                continue
+            name = found.groupdict().get('name')
+            files = set()
+            for pattern in selected:
+                concrete = pattern.replace(self.NAME, name) if name else pattern
+                for match in glob.glob(os.path.join(glob.escape(repo), concrete)):
+                    if os.path.isfile(match):
+                        files.add(os.path.relpath(match, repo))
+            out.append((number, sorted(files)))
+        return out
+
+
 def old_version(repo, commit, path):
     """The text of `path` at `commit`, or None when it did not exist there."""
     env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')}
@@ -883,6 +950,7 @@ class Admission:
         self.refused = []
         self.not_run = []
         self.notes = []
+        self.edges = []
 
     def add(self, suite, piece, reason):
         """Adds one pattern piece to a suite's parallel pass."""
@@ -907,7 +975,8 @@ class Admission:
                     'serial': '^(?:%s)' % '|'.join(self.serial[suite]) if self.serial.get(suite) else None,
                     'reasons': self.reasons[suite],
                 })
-        return {'runs': runs, 'tests': self.tests, 'refused': self.refused, 'notRun': self.not_run, 'notes': self.notes}
+        return {'runs': runs, 'tests': self.tests, 'refused': self.refused, 'notRun': self.not_run, 'notes': self.notes,
+                'edges': self.edges}
 
 
 def admission_suites(target, selector, tests, file_stem):
@@ -952,11 +1021,13 @@ def gated_symbols(repo):
     return gated
 
 
-def admit(repo, paths, merge_base, graph, self_tests):
-    """The admission plan of the changed `paths` (docs/TESTING.md section 5)."""
+def admit(repo, paths, merge_base, graph, self_tests, edges=None):
+    """The admission plan of the changed `paths` (docs/TESTING.md section 5), with the test files the declared edges
+    select for them (`edges`, scripts/admit-edges.txt)."""
     plan = Admission()
     done = set()
     gated = gated_symbols(repo)
+    edges = edges or AdmitEdges('')
     for path in paths:
         full = os.path.join(repo, path)
         if not os.path.isfile(full):
@@ -981,8 +1052,30 @@ def admit(repo, paths, merge_base, graph, self_tests):
         if not path.endswith('.swift'):
             plan.notes.append('%s is no Swift file: nothing to admit (its readers are not re-admitted)' % path)
             continue
-        admit_file(repo, plan, target, path, merge_base, gated.get(path, {}))
+        admit_file(repo, plan, target, path, merge_base, gated.get(path, {}), has_edges=bool(edges.selected(repo, path)))
+    admit_edges(repo, plan, paths, merge_base, graph, gated, edges)
     return plan
+
+
+def admit_edges(repo, plan, paths, merge_base, graph, gated, edges):
+    """The test files the declared edges select for the changed `paths` that exist, each admitted once as a changed
+    file is unless the change holds it already: edges only add selections."""
+    admitted = set(paths)
+    for path in paths:
+        if not os.path.isfile(os.path.join(repo, path)):
+            continue
+        for number, selected in edges.selected(repo, path):
+            plan.edges.append({'line': number, 'from': path, 'selected': selected})
+            for chosen in selected:
+                if chosen in admitted:
+                    continue
+                admitted.add(chosen)
+                target = graph.test_target_of(chosen)
+                if target is None or graph.excluded(target, chosen) or target in NOT_RUN or not chosen.endswith('.swift'):
+                    continue
+                admit_file(repo, plan, target, chosen, merge_base, gated.get(chosen, {}),
+                           reason='the enclosing suites of the tests in %s, which scripts/admit-edges.txt:%d selects for '
+                                  '%s' % (chosen, number, path))
 
 
 def admit_support(repo, plan, graph, module, self_tests):
@@ -1012,15 +1105,20 @@ def admit_support(repo, plan, graph, module, self_tests):
             plan.add('locale', piece, reason)
 
 
-def admit_file(repo, plan, target, path, merge_base, gated):
-    """The enclosing suites of the tests a changed test file declares, for the parallel pass; each new test by its
-    function and file, for the serial pass; and the tests themselves, each with the scripts/allow/L21.txt entries of
-    its file (`gated`, symbol to reason): the report admits a skip of a test whose function or enclosing type one of
-    them names."""
+def admit_file(repo, plan, target, path, merge_base, gated, reason=None, has_edges=False):
+    """The enclosing suites of the tests a changed (or edge-selected, `reason`) test file declares, for the parallel
+    pass; each new test by its function and file, for the serial pass; and the tests themselves, each with the
+    scripts/allow/L21.txt entries of its file (`gated`, symbol to reason): the report admits a skip of a test whose
+    function or enclosing type one of them names. A helper with declared edges (`has_edges`) re-admits what they
+    select."""
     with open(os.path.join(repo, path), encoding='utf-8', errors='replace') as handle:
         selectors = test_selectors(handle.read())
     if not any(tests for _, _, tests in selectors):
-        plan.notes.append('%s declares no tests: a helper of %s, whose users are not re-admitted' % (path, target))
+        if has_edges:
+            plan.notes.append('%s declares no tests: a helper of %s, whose users scripts/admit-edges.txt selects'
+                              % (path, target))
+        else:
+            plan.notes.append('%s declares no tests: a helper of %s, whose users are not re-admitted' % (path, target))
         return
     old = old_version(repo, merge_base, path) if merge_base else None
     old_names = {name for _, _, tests in test_selectors(old) for name in tests} if old else set()
@@ -1038,7 +1136,7 @@ def admit_file(repo, plan, target, path, merge_base, gated):
             continue
         piece = re.escape(target) + '\\.' + re.escape(name) + ('(?:[/.]|$)' if kind == 'type' else '\\(')
         for suite in suites:
-            plan.add(suite, piece, 'the enclosing suites of the tests in %s' % path)
+            plan.add(suite, piece, reason or 'the enclosing suites of the tests in %s' % path)
         for test in tests:
             new = test not in old_names
             if new:
@@ -1066,7 +1164,8 @@ def print_admission(repo, args, base_commit, paths, graph):
             base_commit = git(repo, 'merge-base', 'HEAD', args.base).strip()
         except AffectedError:
             base_commit = None
-    plan = admit(repo, paths, base_commit, graph, SelfTests.load(repo, graph, args.self_tests)).as_json()
+    plan = admit(repo, paths, base_commit, graph, SelfTests.load(repo, graph, args.self_tests),
+                 AdmitEdges.load(repo, args.admit_edges)).as_json()
     plan['changed'] = paths
     plan['base'] = {'ref': args.base, 'mergeBase': base_commit}
     if args.json_output:
@@ -1082,6 +1181,9 @@ def print_admission(repo, args, base_commit, paths, graph):
         lines += ['admit-refused %s: %s' % (item['what'], item['reason']) for item in plan['refused']]
         lines += ['admit-notrun %s: %s' % (item['what'], item['reason']) for item in plan['notRun']]
         lines += ['admit-note %s' % note for note in plan['notes']]
+        lines += ['admit-edge %s -> %d test file(s) (scripts/admit-edges.txt:%d)' % (edge['from'], len(edge['selected']),
+                                                                                  edge['line'])
+                  for edge in plan['edges']]
         sys.stdout.write('\n'.join(lines) + '\n')
     else:
         json.dump(plan, sys.stdout, indent=1, sort_keys=True)
@@ -1116,6 +1218,7 @@ def main(argv):
     parser.add_argument('--admit', action='store_true',
                         help='print the admission plan of the change instead (scripts/test.sh admit)')
     parser.add_argument('--self-tests', help='test-support self-tests (default: <repo>/scripts/support-self-tests.txt)')
+    parser.add_argument('--admit-edges', help='declared admission edges (default: <repo>/scripts/admit-edges.txt)')
     parser.add_argument('--json-output', help='with --admit, also write the JSON plan to this file')
     parser.add_argument('--test-targets', action='store_true',
                         help='print the package\'s test targets, one per line, and nothing else (scripts/test.sh unit)')
