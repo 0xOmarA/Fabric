@@ -251,9 +251,7 @@ package final class SettingsAccountModels {
         let account = self.account
         let name = SettingsCopy.name(of: account)
         let editable: Bool = if case .editable = settings.profile.editability.displayName { true } else { false }
-        let photoEditable: Bool = if !guest, case .editable = settings.profile.editability.avatar { true } else { false }
-        let removable: Bool = if case .editable(.offered) = settings.profile.editability.avatar { true } else { false }
-        let hasPhoto: Bool = if removable, case .loaded(let profile) = settings.profile.profile { profile.avatar != nil } else { false }
+        let photo = Self.photoOffer(settings.profile.editability.avatar, profile: settings.profile.profile, guest: guest)
         let online: Bool? =
             switch settings.presence.showOnline {
             case .shown: true
@@ -286,7 +284,27 @@ package final class SettingsAccountModels {
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
-            asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photoEditable, hasPhoto: hasPhoto)
+            asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
+            hasPhoto: photo.removable)
+    }
+
+    /// What the profile photo offers (3.24.1, 3.24.2): Choose Photo… for a full account whose server lets the photo be
+    /// changed (`m.profile_fields`, or `m.set_avatar_url` below v1.16); Remove Photo besides, only while the account has
+    /// a photo and the server removes profile fields (v1.16 or later); the managed line only once the server's facts say
+    /// it manages the photo, never while they are unread. A guest's form has no photo.
+    static func photoOffer(_ editability: FieldEditability, profile: OwnProfileState, guest: Bool) -> PhotoOffer {
+        guard !guest else {
+            return PhotoOffer(editable: false, managed: false, removable: false)
+        }
+        switch editability {
+        case .editable(let removal):
+            let hasPhoto: Bool = if case .loaded(let own) = profile { own.avatar != nil } else { false }
+            return PhotoOffer(editable: true, managed: false, removable: removal == .offered && hasPhoto)
+        case .managedByServer:
+            return PhotoOffer(editable: false, managed: true, removable: false)
+        case .unknown:
+            return PhotoOffer(editable: false, managed: false, removable: false)
+        }
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -672,6 +690,17 @@ nonisolated package enum BlockedRead: Sendable, Equatable {
     case read([String])
     /// The first read failed.
     case failed
+}
+
+/// What Account Information's profile photo offers (3.24.2): its menu's Choose Photo… and Remove Photo, and the line that
+/// says the server manages it.
+nonisolated struct PhotoOffer: Sendable, Equatable {
+    /// Choose Photo….
+    let editable: Bool
+    /// The line "example.org manages your photo.".
+    let managed: Bool
+    /// Remove Photo.
+    let removable: Bool
 }
 
 /// The Blocked people card's bookkeeping (3.24.6): the ignore list as last read, the reads in flight, and the blocks

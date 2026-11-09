@@ -316,6 +316,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var nameEditable: Bool
     /// Whether the photo's menu offers Choose Photo… (a full account whose server lets the photo be changed).
     package var photoEditable: Bool
+    /// Whether the server manages the photo, which the help line under it says; false while its facts are unread.
+    package var photoManaged: Bool
     /// Whether the menu offers Remove Photo: the account has a photo and its server removes profile fields (v1.16 or
     /// later, `deleteProfileField`).
     package var hasPhoto: Bool
@@ -353,9 +355,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
-        photoEditable: Bool = false, hasPhoto: Bool = false
+        photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false
     ) {
         self.photoEditable = photoEditable
+        self.photoManaged = photoManaged
         self.hasPhoto = hasPhoto
         self.asksCurrentPassword = asksCurrentPassword
         self.addsContacts = addsContacts
@@ -641,7 +644,7 @@ struct AccountInformationTab: View {
                 if !facts.account.isGuest {
                     VStack(alignment: .leading, spacing: 6) {
                         ProfilePhoto(model: model, facts: facts)
-                        if !facts.photoEditable {
+                        if facts.photoManaged {
                             PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
                         }
                         failureLine(facts, .photo)

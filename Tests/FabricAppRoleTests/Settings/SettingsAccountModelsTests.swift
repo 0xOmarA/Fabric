@@ -75,6 +75,50 @@ struct SettingsAccountModelsTests {
         #expect(recorded == nil)
     }
 
+    /// The profile photo's menu follows the server (3.24.1): Choose Photo… where the server lets the photo change,
+    /// Remove Photo besides only while there is a photo and the server removes fields (v1.16), the managed line only
+    /// once the server said it manages the photo, and nothing for a guest or while the facts are unread.
+    @Test func photoMenuFollowsTheProfileFieldsCapability() throws {
+        // Arrange
+        let photo = OwnProfileState.loaded(OwnProfile(displayName: "Ava Chen", avatar: try MxcUri("mxc://example.org/ava"), timeZone: .notShared))
+        let none = OwnProfileState.loaded(OwnProfile(displayName: "Ava Chen", avatar: nil, timeZone: .notShared))
+
+        // Act
+        let withPhoto = SettingsAccountModels.photoOffer(.editable(.offered), profile: photo, guest: false)
+        let withoutPhoto = SettingsAccountModels.photoOffer(.editable(.offered), profile: none, guest: false)
+        let olderServer = SettingsAccountModels.photoOffer(.editable(.notOffered), profile: photo, guest: false)
+        let managed = SettingsAccountModels.photoOffer(.managedByServer(.capability(.profileFields)), profile: photo, guest: false)
+        let unread = SettingsAccountModels.photoOffer(.unknown, profile: .notLoaded, guest: false)
+        let guest = SettingsAccountModels.photoOffer(.editable(.offered), profile: photo, guest: true)
+
+        // Assert
+        #expect(withPhoto == PhotoOffer(editable: true, managed: false, removable: true))
+        #expect(withoutPhoto == PhotoOffer(editable: true, managed: false, removable: false))
+        #expect(olderServer == PhotoOffer(editable: true, managed: false, removable: false))
+        #expect(managed == PhotoOffer(editable: false, managed: true, removable: false))
+        #expect(unread == PhotoOffer(editable: false, managed: false, removable: false))
+        #expect(guest == PhotoOffer(editable: false, managed: false, removable: false))
+    }
+
+    /// A photo write that failed says why under the photo: too large for the server's upload limit or not a picture
+    /// without Try Again, a server that manages the photo, a connection failure with Try Again.
+    @Test func failedPhotoWritesSayWhyUnderThePhoto() throws {
+        // Arrange
+        let retry = AccountFormAction.choosePhoto(try #require(URL(string: "file:///tmp/picked.png")))
+
+        // Act
+        let tooLarge = SettingsAccountModels.failure(of: .tooLarge, row: .photo, retry: retry, server: "example.org", attempt: 1)
+        let unreadable = SettingsAccountModels.failure(of: .unreadableImage, row: .photo, retry: retry, server: "example.org", attempt: 2)
+        let managed = SettingsAccountModels.failure(of: .notPermittedByServer(.capability(.profileFields)), row: .photo, retry: retry, server: "example.org", attempt: 3)
+        let offline = SettingsAccountModels.failure(of: .failed(.offline), row: .photo, retry: retry, server: "example.org", attempt: 4)
+
+        // Assert
+        #expect(tooLarge == AccountFormFailure(row: .photo, sentence: "This photo is larger than example.org accepts.", retry: nil, attempt: 1))
+        #expect(unreadable == AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: 2))
+        #expect(managed == AccountFormFailure(row: .photo, sentence: "example.org manages your photo.", retry: nil, attempt: 3))
+        #expect(offline == AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoFailed + " " + AuthCopy.connection(.offline), retry: retry, attempt: 4))
+    }
+
     /// A block or unblock that could not be recorded says so with Try Again; one refused for the account's own user or a
     /// guest says why without it; a recorded one says nothing.
     @Test func blockFailuresSayWhy() {
