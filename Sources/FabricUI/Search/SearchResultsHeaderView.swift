@@ -1,11 +1,10 @@
 package import AppKit
 package import FabricPresentation
-internal import FabricStrings
 
 /// The results card's header (DESIGN.md 3.6.3), 78 pt with the hard edge so its foot lines up with the conversation card
 /// beside it: the 44 pt title row (Slack's 'Results for: glass', the words in 16.5 pt Regular and the query in Bold,
 /// tail-truncated before the scope control; the
-/// scope control, a plain small `NSSegmentedControl`, 14 pt from the trailing edge) and the 34 pt tab row (All,
+/// scope control, two of Slack's filter chips, 14 pt from the trailing edge) and the 34 pt tab row (All,
 /// Messages, Conversations, Files, each a 13 pt Semibold label and its count in 13 pt Medium `metaText`; the selected
 /// tab in `bodyText` with the 2 pt `tabUnderline`). The tabs and the scope control are the only filters.
 package final class SearchResultsHeaderView: NSView {
@@ -19,7 +18,7 @@ package final class SearchResultsHeaderView: NSView {
     /// The query the title names in Bold.
     private var query = ""
     /// The scope control.
-    package let scope = NSSegmentedControl()
+    package let scope = SearchScopeControl()
     /// The tab buttons, in `SearchTab`'s order.
     package let tabs: [NSButton] = SearchTab.allCases.map { _ in NSButton() }
     /// The selected tab.
@@ -45,12 +44,8 @@ package final class SearchResultsHeaderView: NSView {
         title.maximumNumberOfLines = 1
         title.cell?.truncatesLastVisibleLine = true
         addSubview(title)
-        scope.segmentStyle = .rounded
-        scope.controlSize = .small
-        scope.trackingMode = .selectOne
         scope.target = self
         scope.action = #selector(scopeClicked(_:))
-        scope.setAccessibilityLabel(L10n.searchScopeLabel())
         addSubview(scope)
         for (button, tab) in zip(tabs, SearchTab.allCases) {
             button.isBordered = false
@@ -102,24 +97,12 @@ package final class SearchResultsHeaderView: NSView {
         return string
     }
 
-    /// Shows the scope control's segments: "Everywhere", and "In #name" when a conversation can be scoped; a private
-    /// room's segment is drawn as an image of "In", its padlock and its name, as Slack names a private channel, read by
-    /// VoiceOver as its words.
+    /// Shows the scope control's chips: "Everywhere", and "In #name" when a conversation can be scoped; a private
+    /// room's chip draws its padlock before the name, as Slack names a private channel, and VoiceOver reads its words.
     package func showScope(conversation: SearchScopeName?, scoped: Bool) {
         let labels = SearchWords.scopeSegments(conversation: conversation)
-        scope.segmentCount = labels.count
-        for (index, label) in labels.enumerated() {
-            if index == 1, let conversation, conversation.isPrivate {
-                let font = scope.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize(for: scope.controlSize))
-                scope.setImage(SearchLockText.segmentImage(label, name: conversation.name, font: font, maximumWidth: 140), forSegment: index)
-                scope.setLabel("", forSegment: index)
-            } else {
-                scope.setImage(nil, forSegment: index)
-                scope.setLabel(label, forSegment: index)
-            }
-            scope.setWidth(index == 0 ? 0 : min(160, scope.width(forSegment: index)), forSegment: index)
-        }
-        scope.selectedSegment = scoped && labels.count > 1 ? 1 : 0
+        let privateName = conversation.flatMap { $0.isPrivate ? $0.name : nil }
+        scope.show(labels: labels, privateName: privateName, selected: scoped && labels.count > 1 ? 1 : 0)
         needsLayout = true
     }
 
@@ -146,7 +129,7 @@ package final class SearchResultsHeaderView: NSView {
         let width = bounds.width
         scope.sizeToFit()
         let scopeWidth = min(scope.frame.width, max(width / 2, 120))
-        scope.frame = CGRect(x: width - 14 - scopeWidth, y: (Self.titleRow - 24) / 2, width: scopeWidth, height: 24)
+        scope.frame = CGRect(x: width - 14 - scopeWidth, y: (Self.titleRow - SearchScopeChip.height) / 2, width: scopeWidth, height: SearchScopeChip.height)
         let titleHeight: CGFloat = 21
         title.frame = CGRect(
             x: Self.leading, y: (Self.titleRow - titleHeight) / 2, width: max(scope.frame.minX - 12 - Self.leading, 0), height: titleHeight)
@@ -203,7 +186,7 @@ package final class SearchResultsHeaderView: NSView {
     }
 
     /// The scope control chose a segment.
-    @objc private func scopeClicked(_ sender: NSSegmentedControl) {
+    @objc private func scopeClicked(_ sender: SearchScopeControl) {
         scopeChosen(sender.selectedSegment)
     }
 }

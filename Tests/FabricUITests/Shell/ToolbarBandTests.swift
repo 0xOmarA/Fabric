@@ -98,6 +98,37 @@ struct ToolbarBandTests {
         withExtendedLifetime(window) {}
     }
 
+    /// While a query is typed, the field editor sits where the placeholder is drawn: 29 pt in from the field's leading
+    /// edge, after the magnifier, one line high and centred on the field's 28 pt, ending before the clear button; never
+    /// over the whole field, where the query would cover the magnifier at the field's top corner.
+    @Test func typedQueryStartsWhereThePlaceholderDoes() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let band = ToolbarBandView()
+        band.frame = CGRect(x: 0, y: 100, width: 1_440, height: 28)
+        window.contentView?.addSubview(band)
+        band.contentLeading = 332
+        band.windowWidth = 1_440
+        band.layoutSubtreeIfNeeded()
+        let field = band.searchField
+        field.placeholderString = "Search all of example.org"
+        let placeholder = try #require((field.cell as? NSSearchFieldCell)?.searchTextRect(forBounds: field.bounds))
+
+        // Act
+        window.makeFirstResponder(field)
+        field.stringValue = "glass"
+        let editor = try #require(field.currentEditor())
+        let frame = editor.convert(editor.bounds, to: field)
+        window.close()
+
+        // Assert
+        #expect(frame.minX == placeholder.minX, "\(frame) against \(placeholder)")
+        #expect(placeholder.minX == BandSearchField.textInset)
+        #expect(abs(frame.midY - field.bounds.midY) <= 0.5, "\(frame)")
+        #expect(frame.height <= placeholder.height, "\(frame) against \(placeholder)")
+    }
+
     /// In a right-to-left language the band mirrors (DESIGN.md 3.3.2): Help is centred 21 pt from the window's left
     /// edge, the field ends 332 pt from its right edge, where the conversation starts, Forward's and Back's centres sit
     /// 25 and 57 pt after it, and Back's arrow points right, to where the person came from: its tallest column of ink,

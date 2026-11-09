@@ -79,7 +79,8 @@ struct PeopleReplicaRenders {
         #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
     }
 
-    /// The profile card a click on a person opens against Slack's current card (`people/024`).
+    /// The profile card a click on a person opens against Slack's current card (`people/024`), which is the user's own:
+    /// sieun's card as sieun sees it, "sieun (you)".
     @Test func profileCardAgainstSlacksProfileCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "people-replica")
@@ -87,14 +88,14 @@ struct PeopleReplicaRenders {
 
         // Act
         let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "Carmen Vega")
+            let world = ReplicaWorld(scene: scene, ownName: "sieun")
             try await world.signIn()
             try await world.at(CorpusTime.monday(hour: 10, minute: 24))
-            let sieun = try await world.person("sieun", "sieun")
+            let carmen = try await world.person("carmen", "Carmen Vega")
             let room = try await world.ownRoom("channel")
-            try await PeopleReplica.join(sieun, room, in: scene)
+            try await PeopleReplica.join(carmen, room, in: scene)
             try await world.settle()
-            return try await PeopleReplica.renderCard(capture, of: sieun.account.userId, showing: room, in: scene, into: folder)
+            return try await PeopleReplica.renderCard(capture, of: try world.own, showing: room, in: scene, into: folder)
         }
 
         // Assert
@@ -125,7 +126,8 @@ struct PeopleReplicaRenders {
         #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
     }
 
-    /// The profile panel against the gallery's profile pane.
+    /// The profile panel against the gallery's profile pane, the person reported online with a status message, which the
+    /// pane shows under the name as the gallery's pane does.
     @Test func profilePanelAgainstSlacksProfilePane() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "people-replica")
@@ -140,6 +142,7 @@ struct PeopleReplicaRenders {
             let direct = try await world.directRoom(with: person)
             try await world.at(CorpusTime.monday(hour: 20, minute: 38))
             _ = try await world.says(person, "A quick social thread for the ScreenRove sample workspace.", in: direct)
+            PeopleReplica.present(person, "online", status: "Heads down on field notes", on: scene)
             try await world.at(CorpusTime.monday(hour: 20, minute: 59))
             try await world.settle()
             return try await PeopleReplica.renderPanel(capture, showing: direct, in: scene, into: folder)
@@ -247,6 +250,16 @@ enum PeopleReplica {
         _ = try await corpus.request(scene.noorAccount, on: scene.worlds.org, .put, "rooms/\(DesignCorpus.segment(room.rawValue))/state/\(type)/", body: content)
     }
 
+    /// Every `/sync` from now on reports `person` in `state` with the status message `status`, as a homeserver's
+    /// top-level `presence`.
+    static func present(_ person: ReplicaPerson, _ state: String, status: String, on scene: DesignScene) {
+        let event: JSONValue = [
+            "type": "m.presence", "sender": .string(person.account.userId.rawValue),
+            "content": ["presence": .string(state), "currently_active": .bool(state == "online"), "last_active_ago": 0, "status_msg": .string(status)],
+        ]
+        scene.worlds.org.server.shape(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/sync"), .setting(JSONPath(.key("presence")), ["events": [event]]))
+    }
+
     /// `person` joins `room`, which Fabric's account made public, under their name.
     static func join(_ person: ReplicaPerson, _ room: RoomId, in scene: DesignScene) async throws {
         _ = try await person.peer.sync()
@@ -321,6 +334,7 @@ enum PeopleReplica {
         try await scene.settle("the conversation's facts") { window.headerFacts != nil && window.conversation != .none }
         await scene.operate("people.openProfile") { window.perform(.toggleInspector) }
         try await scene.settle("the profile panel") { window.details.panel != nil }
+        try await scene.settle("the person's presence on the panel") { window.details.panel?.content.presence != nil }
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             try await ShellRenders.appear(appearance, in: scene)
@@ -366,14 +380,18 @@ enum PeopleReplica {
             throw CorpusFailure.world("no session")
         }
         await scene.show(room, in: session)
-        try await scene.settle("the person's member event") { window.headerFacts?.profiles.contains { $0.user == user && $0.name != nil } == true }
+        let own = session.surface.account.userId
+        try await scene.settle("the person's member event") {
+            user == own ? window.headerFacts != nil : window.headerFacts?.profiles.contains { $0.user == user && $0.name != nil } == true
+        }
         await scene.operate("people.card") { window.showProfileCard(of: user, in: session, at: CGPoint(x: 300, y: 300)) }
         try await scene.settle("the profile card") { window.details.card != nil }
         let opened = try #require(window.details.card).content
         let card = ProfileCardController(
             content: ProfileCardContent(
                 name: opened.name, userID: opened.userID, avatar: opened.avatar, isVerified: false, presence: .online,
-                status: "In my 6th meeting about reducing meetings. Back when the agenda is.", localTime: "10:24 AM", offersMessage: opened.offersMessage)
+                status: "In my 6th meeting about reducing meetings. Back when the agenda is.", localTime: "10:24 AM", offersMessage: opened.offersMessage,
+                isYou: opened.isYou)
         ) { _ in }
         // A titled window with no visible title, as the details sheet's, which the renderer can mark.
         let cardWindow = NSWindow(

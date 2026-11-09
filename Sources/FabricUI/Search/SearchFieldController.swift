@@ -83,6 +83,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private weak var window: NSWindow?
     /// Follows the window's first responder.
     private var responderObservation: NSKeyValueObservation?
+    /// Follows the field's appearance, which the scope's words and padlock are coloured in.
+    private var appearanceObservation: NSKeyValueObservation?
     /// The newest text's matches.
     private var matches: (text: String, value: [SearchConversation]) = ("", [])
     /// The recents' conversations, once read.
@@ -113,13 +115,18 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         field.target = self
         field.action = #selector(fieldAction(_:))
         scopeLabel.font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
-        scopeLabel.textColor = FabricColor.color(.glassSecondary)
         scopeLabel.alignment = .right
         scopeLabel.isHidden = true
         scopeLabel.setAccessibilityElement(false)
         field.addSubview(scopeLabel)
         suggestions.clicked = { [weak self] index in
             self?.act(on: index)
+        }
+        appearanceObservation = field.observe(\.effectiveAppearance) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.applyPlaceholder()
+                self?.applyScopeLabel()
+            }
         }
         suggestions.showMore = { [weak self] in
             self?.showMorePhotos()
@@ -602,14 +609,20 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         let text = L10n.searchScopedPlaceholder(conversation: UserText(scopeName.text))
         if scopeName.isPrivate {
-            // A private room's padlock leads its name, as in the composer's placeholder.
+            // A private room's padlock leads its name, as in the composer's placeholder, in the words' own ink.
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.placeholder),
+                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: ink(.placeholder),
             ]
             field.placeholderAttributedString = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
         } else {
             field.placeholderString = text
         }
+    }
+
+    /// `role` resolved in the field's appearance: one fixed colour for the words and the padlock among them, so the
+    /// toolbar's vibrant drawing of a system colour, which the padlock's picture does not get, never sets them apart.
+    private func ink(_ role: ColourRole) -> NSColor {
+        FabricColor.resolved(role, in: DesignAppearance(field.effectiveAppearance)).color
     }
 
     /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
@@ -620,11 +633,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         guard !text.isEmpty else {
             return
         }
+        scopeLabel.textColor = ink(.glassSecondary)
         if let scopeName {
             let text = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
             if scopeName.isPrivate {
                 let attributes: [NSAttributedString.Key: Any] = [
-                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.glassSecondary),
+                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: ink(.glassSecondary),
                 ]
                 scopeLabel.attributedStringValue = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
             } else {
