@@ -129,13 +129,14 @@ nonisolated struct EventClassifier {
                         mentionsOfYou: mentionsOfYou(event, document: nil))))
         case .callInvite(let invite):
             let media: CallMedia = invite.offer.sdp.contains("m=video") ? .video : .voice
-            return .visible(.call(CallItem(header: header, event: Self.inviteKind(media, invitee: invite.invitee, ignored: event.ignoredRing))))
-        case .callAnswer:
-            return .visible(.call(CallItem(header: header, event: .answered)))
-        case .callHangup:
-            return .visible(.call(CallItem(header: header, event: .ended)))
-        case .callReject:
-            return .visible(.call(CallItem(header: header, event: .rejected)))
+            return .visible(
+                .call(CallItem(header: header, call: invite.identity.callId, event: Self.inviteKind(media, invitee: invite.invitee, ignored: event.ignoredRing))))
+        case .callAnswer(let answer):
+            return .visible(.call(CallItem(header: header, call: answer.identity.callId, event: .answered)))
+        case .callHangup(let hangup):
+            return .visible(.call(CallItem(header: header, call: hangup.identity.callId, event: .ended)))
+        case .callReject(let reject):
+            return .visible(.call(CallItem(header: header, call: reject.identity.callId, event: .rejected)))
         case .pollStart(let poll):
             return .visible(
                 .poll(PollItem(header: header, question: UserText(poll.poll.question.plainText ?? ""), reply: reply(of: event))))

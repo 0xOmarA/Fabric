@@ -330,7 +330,7 @@ package final class CallViewController: NSViewController {
         endedButtons[.close] = CallFlatButton(
             state: CallControlState(control: .close, availability: .available, reading: .notAToggle), look: .translucent, onPress: press)
         endedButtons[.callBack] = CallFlatButton(
-            state: CallControlState(control: .callBack, availability: .available, reading: .notAToggle), look: .primary, glyph: .phoneFill, onPress: press)
+            state: CallControlState(control: .callBack, availability: .available, reading: .notAToggle), look: .primary, glyph: .headphones, onPress: press)
         endedButtons.values.forEach(endedRow.addSubview)
         endedButtons[.callBack]?.keyEquivalent = "\r"
         endedButtons[.close]?.keyEquivalent = "\u{1b}"

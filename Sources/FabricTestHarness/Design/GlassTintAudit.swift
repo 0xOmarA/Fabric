@@ -3,15 +3,14 @@
 /// - `tintColor` is nil on every `NSGlassEffectView`;
 /// - a tinted glass control (a glass bezel at a prominence other than `.none`, or the toolbar's `.prominent` style)
 ///   sits only in an area of the tint column: a card's bottom accessory (Send, a bar's forward action), an inline
-///   editor (Save), the call capsule, the call window's three control rows (one area), the ring mirror, and the toolbar
-///   (the in-call item);
+///   editor (Save), the call window's three control rows (one area), and the toolbar;
 /// - at most one per area (the `oneTintedGlassControlPerArea` that 1.1 cites);
 /// - Send, Save and the bars' forward action are untinted while the window is not key.
 package enum GlassTintAudit {
     /// The areas of 2.9.7 rule 6, by the host region that holds them; the call window's three control rows are one area.
     package static let tintAreas: [DesignRegion: TintArea] = [
-        .bottomAccessory: .bottomAccessory, .editedRowEditor: .inlineEditor, .callCapsule: .callCapsule, .ringMirror: .ringMirror,
-        .callControls: .callWindow, .callAudioControls: .callWindow, .callEndedActions: .callWindow,
+        .bottomAccessory: .bottomAccessory, .editedRowEditor: .inlineEditor, .callControls: .callWindow, .callAudioControls: .callWindow,
+        .callEndedActions: .callWindow,
     ]
 
     /// The findings of `sidecar`, in view order, the toolbar's last.
@@ -59,10 +58,6 @@ package enum TintArea: String, Sendable, Hashable {
     case bottomAccessory = "bottom-accessory"
     /// An inline editor.
     case inlineEditor = "inline-editor"
-    /// The call capsule.
-    case callCapsule = "call-capsule"
-    /// The ring mirror.
-    case ringMirror = "ring-mirror"
     /// The call window, whose three control rows are one area.
     case callWindow = "call-window"
 }

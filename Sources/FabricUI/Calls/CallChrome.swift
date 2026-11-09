@@ -350,8 +350,8 @@ package final class CallFlatButton: CallControlButton {
 
     /// The look.
     package let look: Look
-    /// The glyph, if any.
-    private var glyphName: SymbolName?
+    /// The glyph, if any: Slack's outlined headphones for `.headphones`, else the SF Symbol.
+    package private(set) var glyphName: SymbolName?
     /// The words, nil for the control's label.
     private let fixedWords: String?
     /// The space between the glyph and the words.
@@ -419,7 +419,7 @@ package final class CallFlatButton: CallControlButton {
         self.font = font
         image = glyphName.flatMap { name in
             // Slack's buttons draw its outlined headphones (the ring mirror's Join), never SF's filled cups.
-            name == .headphones ? CallGlyph.headphones(width: look.size + 1) : FabricSymbol.image(SymbolUse(name, look.size, .semibold))
+            name == .headphones ? SlackGlyph.headphones.image(width: look.size + 1, label: "") : FabricSymbol.image(SymbolUse(name, look.size, .semibold))
         }
         imagePosition = image == nil ? .noImage : .imageLeading
         contentTintColor = ink
@@ -477,7 +477,7 @@ package final class CallTitleView: NSView {
         self.text = text
         let ink = FabricColor.color(.onPrimary)
         let font = FabricFont.font(size: size, weight: .bold, design: .standard)
-        button.image = CallGlyph.headphones(width: Self.glyphWidth(forWords: size))
+        button.image = SlackGlyph.headphones.image(width: Self.glyphWidth(forWords: size), label: "")
         button.contentTintColor = ink
         button.attributedTitle = NSAttributedString(string: " " + text, attributes: [.font: font, .foregroundColor: ink])
         button.setVoiceOverLabel(text)

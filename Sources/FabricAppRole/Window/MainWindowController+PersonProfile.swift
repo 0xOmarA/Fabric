@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricAPI
+internal import FabricAccount
 package import FabricCore
 internal import FabricPresentation
 internal import FabricProtocol
@@ -15,8 +16,8 @@ internal import FabricUI
 extension MainWindowController {
     /// The person page of `user` in the profile panel, beside the shown conversation (if any), which the panel belongs
     /// to and closes with: it opens at once under the user's ID, names and pictures the person from the one profile
-    /// lookup once it answers, shows the presence and status message the runtime holds (following them while it is
-    /// open), and offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate. The panel is one of the
+    /// lookup once it answers, with the local time of the time zone that lookup shares, shows the presence and status
+    /// message the runtime holds (following them while it is open), and offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate. The panel is one of the
     /// account's: its scope closes it when the account leaves, and its lookup shows nothing after that.
     func openPersonPanel(of user: UserId, in session: AccountSession) {
         closeProfileCard()
@@ -72,6 +73,7 @@ extension MainWindowController {
             }
             let name = RoomCopy.profileName(lookup) ?? user.rawValue
             self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
+            self.details.timeZones[user] = profile.timeZone
             if let facts, let room {
                 self.details.facts = facts
                 self.details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
@@ -115,7 +117,8 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         return DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
-            offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status)
+            offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status,
+            localTime: localTime(of: user))
     }
 
     /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or
@@ -134,19 +137,20 @@ extension MainWindowController {
     }
 
     /// The profile card of `user` at `point` of the window's content (3.13.3, Slack's `people/023`): the name and photo
-    /// of one stored member event (the shown conversation's, where the person was clicked, when it holds one), "(you)"
+    /// of one stored member event (that of `room`, the conversation the person was clicked in, else the shown
+    /// conversation's, when it holds one: a sender clicked in a thread or result of another room is named as there), "(you)"
     /// on the user's own, the presence and status the runtime holds, Message and View Profile; it asks the server
     /// nothing. Message opens the one-to-one conversation (or New Message), View Profile the person page in the profile
     /// panel; either closes the card. The card is one of the account's: its scope closes it when the account leaves, and
     /// a read that ends after that shows none.
-    package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint) {
+    package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint, clickedIn clicked: RoomId? = nil) {
         closeProfileCard()
         let me = session.surface.account.userId
         let account = session.capabilities.current
         let report = session.surface.ephemeral.snapshot().presence[user]
         let readers = session.surface.readers
         let guest = account.tokenAccess == .guest
-        let room = session.shownRoom
+        let room = clicked ?? session.shownRoom
         session.ui.spawn { [weak self, weak session] ui in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.profile(of: user, preferring: room, in: snapshot) }.value
             guard let self, let session, self.session === session else {
@@ -181,6 +185,8 @@ extension MainWindowController {
             if host == nil || self.parts.presentation != .onScreen {
                 _ = card.view
             }
+            // The scope's one close path: the transient popover closing itself (a click outside, Escape) or the
+            // departure closing it releases the card, its popover and its photo, not only the next card or panel.
             slot.presentation = ui.show(
                 popover, relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, edge: .maxX, as: .profileCard
             ) { [weak self] in
@@ -195,16 +201,6 @@ extension MainWindowController {
             self.details.card = card
             self.details.cardPopover = popover
             self.details.cardPresentation = presentation
-            // The transient popover closes itself on a click outside or Escape; the card, its popover and its photo go
-            // with it then, not only when the next card or panel opens.
-            self.details.cardClosing = NotificationObservation(
-                center: .default, names: [NSPopover.didCloseNotification], object: popover, delivery: .duringPost
-            ) { [weak self, weak popover] in
-                guard let self, let popover, self.details.cardPopover === popover else {
-                    return
-                }
-                self.closeProfileCard()
-            }
             self.statistics.profileCards.append(user)
             if let photo {
                 self.showCardPhoto(photo, on: card, in: session)
@@ -214,7 +210,6 @@ extension MainWindowController {
 
     /// Closes the profile card, if one is open, and releases it, its popover and its photo.
     package func closeProfileCard() {
-        details.cardClosing = nil
         details.cardPresentation?.end()
         details.cardPresentation = nil
         let popover = details.cardPopover
@@ -257,13 +252,66 @@ extension MainWindowController {
     static func profilePresence(of user: UserId, in session: AccountSession) -> (line: DetailsPresence?, status: String?) {
         let guest = session.capabilities.current.tokenAccess == .guest
         let report = guest ? nil : session.surface.ephemeral.snapshot().presence[user]
-        let line: DetailsPresence? =
-            switch presenceMark(of: report, guest: guest) {
-            case .online?: .online
-            case .away?: .away
-            case nil: nil
+        return (profileLine(of: report?.state.map(PresenceState.init(wireValue:))), report?.statusMessage)
+    }
+
+    /// The presence line of a reported `state` (3.13.12): Online while online, and Away for anyone reported but not
+    /// active, `offline` included, as Slack's profile reads "Away" for everyone who is not active; no line while no state
+    /// was reported or for a state a later spec adds.
+    static func profileLine(of state: PresenceState?) -> DetailsPresence? {
+        switch state {
+        case .online?: .online
+        case .unavailable?, .offline?: .away
+        case .unknown?, nil: nil
+        }
+    }
+
+    /// The Local Time line's time of a person who shares `zone`, at `now` in `locale` ("8:59 PM", 3.13.13); none when
+    /// the zone is not shared or not one the Mac knows.
+    static func localTime(in zone: SharedTimeZone?, at now: Date, locale: Locale) -> String? {
+        guard case .shared(let zone)? = zone else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return now.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: zone))
+    }
+
+    /// The Local Time line's time of `user` now, from the time zone their profile shares, as last read.
+    func localTime(of user: UserId) -> String? {
+        Self.localTime(in: details.timeZones[user], at: TimeFormatter.date(of: parts.echoClock.now()), locale: parts.locale)
+    }
+
+    /// Reads the time zone `user` shares (`m.tz`, only from a v1.16 server, 3.13.13) for the open profile panel or
+    /// person page, which shows their local time once it arrives; nothing once those details closed.
+    func readTimeZone(of user: UserId, in session: AccountSession) {
+        let ticket = details.ticket
+        session.ui.spawn { [weak self, weak session] _ in
+            guard let session else {
+                return
             }
-        return (line, report?.statusMessage)
+            let lookup = await session.sharedTimeZone(of: user)
+            guard let self, self.details.ticket == ticket, case .found(let zone) = lookup else {
+                return
+            }
+            self.details.timeZones[user] = zone
+            self.redrawDetails(in: session)
+            self.refreshPersonPage(in: session)
+        }
+    }
+
+    /// Draws the person page pushed in the sheet again with the presence, status message and local time held now
+    /// (3.13.12), as the profile panel follows them: a later presence report or the person's time zone arriving.
+    func refreshPersonPage(in session: AccountSession) {
+        guard let page = details.personPage, let user = try? UserId(page.content.userID) else {
+            return
+        }
+        let presence = Self.profilePresence(of: user, in: session)
+        let next = page.content.with(presence: presence.line, status: presence.status, localTime: localTime(of: user))
+        guard next != page.content else {
+            return
+        }
+        page.show(next)
     }
 
     /// The mark a person's presence `report` draws (C29): Slack's dot while online, its ring while away, nothing while

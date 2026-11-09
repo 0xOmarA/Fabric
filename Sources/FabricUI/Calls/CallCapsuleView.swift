@@ -55,7 +55,7 @@ package final class CallCapsuleView: NSView {
         wantsLayer = true
         identifier = CallRegion.callCapsule
         glyph.imageScaling = .scaleNone
-        glyph.image = CallGlyph.headphones(width: Self.headphones)
+        glyph.image = SlackGlyph.headphones.image(width: Self.headphones, label: "")
         glyph.hideFromVoiceOver()
         title.font = CallType.dockTitle
         title.lineBreakMode = .byTruncatingTail

@@ -367,9 +367,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case localNoticeTile
     /// 2.5: tier-3 banners under the header
     case banner
-    /// 2.5: the toolbar's one prominent item, during a call
-    case inCallItem
-    /// 2.5: over the conversation card's bottom trailing corner while the call window is hidden
+    /// 2.5: the docked call bar, solid, the window's full width along its foot under the rail, the list pane and the cards, while the call window is hidden
     case callCapsule
     /// 2.5: the call window
     case callControl
@@ -597,8 +595,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .typingStrip: [16]
         case .localNoticeTile: [36]
         case .banner: [16, 20]
-        case .inCallItem: [28]
-        case .callCapsule: [36]
+        case .callCapsule: [56]
         case .callControl: [44]
         case .callSelfView: [200, 125]
         case .popoverList: [300, 420, 36, 28, 20]
