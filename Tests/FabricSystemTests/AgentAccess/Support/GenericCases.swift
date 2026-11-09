@@ -63,10 +63,10 @@ struct ListedTool: Sendable {
 /// Arguments a case does not register, synthesised from the listed input schema (agent access 17.4's
 /// `ArgumentSynthesis`): only required members, each by its leaf's grammar or a world role. Every identifier leaf has a
 /// rule (a room, a user, an event, a device, an alias, a server name, an operation handle, a cursor, an MXC URI, a
-/// request ID), so a room or user ID no case registers is the world's, never `noSynthesisRule`; text with no grammar
-/// is a fresh name and a file input the corpus JPEG. A leaf with no rule (an object or array of another shape, a string
-/// whose grammar no rule knows) is a failure naming the member, never a guess, so a new leaf type fails until it gains
-/// its rule (AA-T16's system side).
+/// request ID, a snake_case code), so a room or user ID no case registers is the world's, never `noSynthesisRule`;
+/// text with no grammar is a fresh name and a file input the corpus JPEG. A leaf with no rule (an object or array of
+/// another shape, a string whose grammar no rule knows) is a failure naming the member, never a guess, so a new leaf
+/// type fails until it gains its rule (AA-T16's system side).
 enum ArgumentSynthesis {
     /// The rule for the required member `name` of `tool`.
     static func rule(for name: String, of tool: ListedTool) throws -> SynthesisRule {
@@ -119,6 +119,8 @@ enum ArgumentSynthesis {
         case "^op_[A-Za-z0-9_-]{22}$": return .literal(.string("op_" + String(repeating: "A", count: 22)))
         // A request ID's grammar: one no earlier call used.
         case "^[A-Za-z0-9_.-]{1,64}$": return .requestID
+        // A snake_case code's grammar (`OperationCode`, e.g. `fixture_confirm`'s `question`): a code of the kit's own.
+        case "^[a-z][a-z0-9_]*$": return .literal("kit_code")
         case let pattern? where pattern.hasPrefix("^#"): return .publicAlias
         case let pattern? where pattern.hasPrefix("^mxc://"): return .mediaURI
         default: break

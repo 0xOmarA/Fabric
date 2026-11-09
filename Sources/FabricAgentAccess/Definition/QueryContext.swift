@@ -42,14 +42,18 @@ package struct QueryContext: Sendable {
     private let keys: any AccessKeySource
     /// The catalog's gates: what an account or a conversation does not offer, and why (15.1, 15.3).
     package let offers: ToolOffers
+    /// The process's continuous clock, the host's injected one in a test host, for a body that paces its own steps
+    /// (`fixture_long`, 7.3).
+    package let clock: QueryClock
 
     /// A context; only the dispatcher builds one.
     init(
         client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
         budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource,
-        offers: ToolOffers
+        offers: ToolOffers, clock: QueryClock
     ) {
         self.offers = offers
+        self.clock = clock
         self.events = events
         self.client = client
         self.device = device
@@ -73,7 +77,7 @@ package struct QueryContext: Sendable {
     var withoutRaised: QueryContext {
         QueryContext(
             client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            raised: nil, events: events, keys: keys, offers: offers)
+            raised: nil, events: events, keys: keys, offers: offers, clock: clock)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -190,6 +194,50 @@ package struct AccountReads: Sendable, Hashable {
     package func hash(into hasher: inout Hasher) {
         hasher.combine(grant)
     }
+}
+
+/// The process's continuous clock as a query body paces its own steps on it (agent access 7.3): the injected clock in a
+/// test host, so a body's step lasts exactly as long as the test advances it. A sleep runs outside the call's activity
+/// assertion, as every wait does (5.9 step 12), and ends early when the call is cancelled (`notifications/cancelled`
+/// cancels the body's task), so a body that checks the answer stops within the step it was in.
+///
+/// ```swift
+/// guard await context.clock.sleep(for: .milliseconds(input.stepMilliseconds)) == .elapsed else { return partial }
+/// ```
+package struct QueryClock: Sendable {
+    /// The clock.
+    private let clock: any Clock<Duration>
+    /// The call's activity assertion, released while the body sleeps.
+    private let assertion: CallAssertion
+
+    /// The clock of a call; only the dispatcher builds one.
+    init(clock: any Clock<Duration>, assertion: CallAssertion) {
+        self.clock = clock
+        self.assertion = assertion
+    }
+
+    /// Sleeps `duration` on the clock outside the call's activity assertion: `elapsed` once it passed, `cancelled` when
+    /// the call was cancelled first.
+    package func sleep(for duration: Duration) async -> QueryClockSleep {
+        let clock = clock
+        let slept = try? await assertion.outside { () async throws(ToolError) -> Bool in
+            do {
+                try await clock.sleep(for: duration)
+                return true
+            } catch {
+                return false
+            }
+        }
+        return slept == true ? .elapsed : .cancelled
+    }
+}
+
+/// How a `QueryClock` sleep ended.
+package enum QueryClockSleep: Sendable, Hashable {
+    /// The duration passed.
+    case elapsed
+    /// The call was cancelled first.
+    case cancelled
 }
 
 /// Where `AccountReads` reads (agent access 6.0, 6.1, 4.10): the agent's composition backs it with

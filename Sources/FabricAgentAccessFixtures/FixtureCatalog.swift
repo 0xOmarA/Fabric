@@ -11,6 +11,8 @@ package enum FixtureCatalog {
         .tool(FixtureNumbers.self), .tool(FixtureFail.self), .tool(FixtureStep.self), .tool(FixtureMisclassed.self),
         .tool(FixtureDevicePreference.self), .tool(FixtureWhoami.self), .tool(FixtureGated.self), .tool(FixtureRoomGated.self),
         .tool(FixtureModerate.self), .tool(FixtureTally.self),
+        .tool(FixtureCommand.self), .tool(FixtureLong.self), .tool(FixtureRaise.self),
+        .tool(FixtureConfirm.self), .tool(FixturePostStep.self), .tool(FixtureUpload.self),
     ]
 
     /// The agent-access registrations of the fixture command kinds a fixture host registers after production's (agent

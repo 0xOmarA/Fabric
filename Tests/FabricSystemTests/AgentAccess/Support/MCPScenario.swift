@@ -93,7 +93,7 @@ final class MCPScenario: Sendable {
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
-                running = try await rig.launch(.app)
+                running = try await rig.launch(.app, arguments: catalog.registrations)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
             case .agentSignedInThenApp:
@@ -169,6 +169,16 @@ final class MCPScenario: Sendable {
         return try await connect(as: identity, era: era, declaring: declaration)
     }
 
+    /// Review for the client `client(_:era:)` approved last (agent access 4.2), through the app's writer as the "New
+    /// abilities to review" sheet does: each of its grants consents to every class its scope admits.
+    func reviewLastClient() async throws {
+        let identity = lastApprovedIdentity
+        try await withApp { app in
+            _ = try await app.command("reviewAgentClient", ["client": .string(identity)])
+        }
+        try await rig.settle()
+    }
+
     /// The identity of the client `client(_:era:)` approved last, for a second connection of the same client.
     var lastApprovedIdentity: String {
         Self.identity(number: approved.withLock { $0 })
@@ -184,6 +194,15 @@ final class MCPScenario: Sendable {
         let client = try await MCPClientPeer.start()
         let port = serving.withLock { $0.port }
         try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, declaring: declaring)
+        return client
+    }
+
+    /// A client of `identity` connected through the shipped relay that declares form elicitation and answers every
+    /// form with `answer` (`accept` or `decline`), approved or not.
+    func connect(as identity: String, era: MCPClientEra = .modern, answeringForms answer: String) async throws -> MCPClientPeer {
+        let client = try await MCPClientPeer.start()
+        let port = serving.withLock { $0.port }
+        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, answeringForms: answer)
         return client
     }
 
@@ -222,11 +241,34 @@ final class MCPScenario: Sendable {
     /// the new agent host observes it as the first did (an observing agent host exits on `quit`, CR-W12-114); with no
     /// app the new agent host owns it. Clients connected before are cut off; connect again. A quit, not a kill, since
     /// crash safety is checked by in-process fault injection (docs/TESTING.md rule 5).
-    func restartAgentAlone() async throws {
+    ///
+    /// With `recreatingAgentStore`, `agent.sqlite` and its journal files are removed while no agent host runs, so the
+    /// new agent starts with an empty status store, as a damaged one is recreated (agent access 11).
+    func restartAgentAlone(recreatingAgentStore: Bool = false) async throws {
         try await agent.quit()
+        if recreatingAgentStore {
+            let store = FabricPaths(root: rig.root).agentStore
+            for suffix in ["", "-wal", "-shm"] {
+                let file = URL(filePath: store.path(percentEncoded: false) + suffix)
+                if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
+                    try FileManager.default.removeItem(at: file)
+                }
+            }
+        }
         let restarted = try await rig.launch(.agent, arguments: catalog.arguments)
         let port = try await AccessServerStart.of(restarted).port
         serving.withLock { $0 = AgentServing(host: restarted, port: port) }
+        try await rig.settle()
+    }
+
+    /// The parked-intent sheet's Retry for alice's operation `operation` (its command in hex), through the app host's
+    /// `answerParkedIntent` line, which writes the answer with the owner's writer as the sheet does (agent access 4.7);
+    /// settles after.
+    func answerParkedIntent(operation: String) async throws {
+        let account = world.alice.key.rawValue
+        try await withApp { app in
+            _ = try await app.command("answerParkedIntent", ["account": .string(account), "operation": .string(operation), "answer": "retry"])
+        }
         try await rig.settle()
     }
 
@@ -448,7 +490,7 @@ final class MCPScenario: Sendable {
             try await body(running)
             return
         }
-        let launched = try await rig.launch(.app)
+        let launched = try await rig.launch(.app, arguments: catalog.registrations)
         try await body(launched)
         try await launched.quit()
     }
@@ -519,14 +561,24 @@ enum ServedCatalog: Sendable {
     /// Production's tools, then `FabricAgentAccessFixtures`'.
     case withFixtures
 
-    /// The agent host's options.
+    /// The agent host's options: the catalog it serves, and the kinds every host of the scenario registers.
     var arguments: [String] {
         let access =
             switch self {
             case .production: "on"
             case .withFixtures: "fixtures"
             }
-        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"]
+        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"] + registrations
+    }
+
+    /// The kinds every host of the scenario registers, the app host's too: this build's, and with the fixture catalog
+    /// the fixture kinds after them (`--registrations fixtures`, CR-W12-113), so whichever host owns the account runs a
+    /// fixture's commands.
+    var registrations: [String] {
+        switch self {
+        case .production: []
+        case .withFixtures: ["--registrations", "fixtures"]
+        }
     }
 }
 

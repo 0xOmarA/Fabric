@@ -205,6 +205,11 @@ package struct RegisteredKinds: Sendable {
             Log.intents.fault("a succeeded intent of kind \(header.kind.rawValue, privacy: .public) has no registered success value")
             return .running(.unmeasured)
         case .parked:
+            // A kind that registers its own needs-user reason for its park (a fixture's `fixture_compare`, agent access
+            // 7.4) is read by it; any other park by the shared reading of its reason.
+            if case .needsUser(let reason) = reading {
+                return .needsUser(reason)
+            }
             switch header.parkReason {
             case .known(let reason): return .parked(reason, opening: command)
             case .absent, .unreadable: return .waiting(.forOwner)

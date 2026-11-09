@@ -80,10 +80,27 @@ struct ListedHints: Sendable, Equatable, CustomStringConvertible {
     /// The hints 5.7's table gives `descriptor`'s effect, written out here rather than read from the catalog's own
     /// derivation, so a derivation that drifts from the table fails: Fabric's own records are read-only and closed-world,
     /// conversation and directory reads and waits read-only and open-world, and a command not read-only and open-world,
-    /// destructive when it replaces or removes, idempotent unless it adds.
+    /// destructive when it replaces or removes, idempotent unless it adds. A query tool with a raising rule takes the
+    /// rule's effect, since the hints describe what the tool may do (5.7; `fixture_raise`).
     init(derivedFrom descriptor: AccessToolDescriptor) {
         name = descriptor.name.rawValue
         title = descriptor.title
+        if let raise = descriptor.raises.first {
+            readOnly = false
+            openWorld = true
+            switch raise.effect {
+            case .adds:
+                destructive = false
+                idempotent = false
+            case .reachesState:
+                destructive = false
+                idempotent = true
+            case .replaces, .removes:
+                destructive = true
+                idempotent = true
+            }
+            return
+        }
         switch descriptor.effect {
         case .readsLocalState:
             readOnly = true
@@ -169,11 +186,11 @@ struct HintRow: Sendable, Hashable {
 }
 
 extension GrantScope {
-    /// The rows of 5.7's table the fixture host's listing covers at this scope: both read rows Read Only, every row
-    /// with sending.
+    /// The rows of 5.7's table the fixture host's listing covers at this scope: both read rows Read Only, with the
+    /// `adds` row of `fixture_raise`, a Read Only tool whose raising rule adds; every row with sending.
     var hintRows: Set<HintRow> {
         switch self {
-        case .read: [.localRecords, .worldReads]
+        case .read: [.localRecords, .worldReads, .adds]
         case .readAndSend: [.localRecords, .worldReads, .adds, .reachesState, .replacesOrRemoves]
         }
     }
