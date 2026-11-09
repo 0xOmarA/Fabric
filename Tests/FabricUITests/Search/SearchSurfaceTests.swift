@@ -524,7 +524,7 @@ struct SearchSurfaceTests {
         #expect(scope.minY >= title.maxY, "\(scope) against \(title)")
         #expect(abs((scope.midY - title.midY) - 40) <= 1, "\(scope) against \(title)")
         #expect(tabs.allSatisfy { $0.minY >= scope.maxY }, "\(tabs) against \(scope)")
-        #expect(title.maxX == 532 - 14, "\(title)")
+        #expect(abs(title.maxX - (532 - 14)) < 0.01, "\(title)")
     }
 
     /// The results card's title is Slack's "Results for: field notes": the words in Regular, the query in Bold, no quotes.

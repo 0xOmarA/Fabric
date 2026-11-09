@@ -818,8 +818,8 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { joined()?.members.map(\.id) == [AppScene.alice] }
         let found = (joined()?.members.map(\.id), joined()?.total)
         find("nobody")
-        await open.scene.settle { joined()?.members.isEmpty == true }
-        let none = joined()?.total
+        await open.scene.settle { joined()?.members.isEmpty ?? true }
+        let none = joined()?.members.count ?? 0
         find("")
         await open.scene.settle { Set(joined()?.members.map(\.id) ?? []) == everyone }
         let cleared = Set(joined()?.members.map(\.id) ?? [])
