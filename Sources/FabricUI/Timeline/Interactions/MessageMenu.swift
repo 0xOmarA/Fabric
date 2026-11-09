@@ -25,7 +25,7 @@ nonisolated package enum MessageMenu {
 
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
-        let order: [[TimelineRowAction]] = [[.react], [.reply, .replyInThread], [.edit], [.copy, .copyLink], [.viewSource], [.delete]]
+        let order: [[TimelineRowAction]] = [[.react], [.reply, .replyInThread], [.edit], [.copy, .copyLink, .forward], [.pin, .unpin], [.viewSource], [.delete]]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
     }
 
@@ -39,6 +39,9 @@ nonisolated package enum MessageMenu {
         case .edit: Entry(action: action, title: L10n.actionsMenuEditMessage(), symbol: .pencil, key: "e", modifiers: .command, destructive: false)
         case .copy: Entry(action: action, title: L10n.actionCopy(), symbol: .docOnDoc, key: "c", modifiers: .command, destructive: false)
         case .copyLink: Entry(action: action, title: L10n.actionCopyLink(), symbol: .link, key: "", modifiers: [], destructive: false)
+        case .forward: Entry(action: action, title: L10n.actionsMenuForward(), symbol: .arrowshapeTurnUpRight, key: "", modifiers: [], destructive: false)
+        case .pin: Entry(action: action, title: L10n.actionsMenuPin(), symbol: .pin, key: "", modifiers: [], destructive: false)
+        case .unpin: Entry(action: action, title: L10n.actionsMenuUnpin(), symbol: .pinSlash, key: "", modifiers: [], destructive: false)
         case .viewSource:
             Entry(action: action, title: L10n.actionViewSource(), symbol: .chevronLeftForwardslashChevronRight, key: "", modifiers: [], destructive: false)
         case .delete: Entry(action: action, title: L10n.actionsMenuUndoSend(), symbol: .trash, key: "", modifiers: [], destructive: true)

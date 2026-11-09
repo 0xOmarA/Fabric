@@ -127,6 +127,8 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.metaText), on: [.fixed(.bannerInfoFill)], base: .card, .text, "an information banner's quote"),
             ContrastPair(.fixed(.bannerInfoGlyph), on: [.fixed(.bannerInfoFill)], base: .card, .glyph, "an information banner's glyph"),
             ContrastPair(.fixed(.accent), base: .card, .glyph, "an accent mark"),
+            ContrastPair(.fixed(.prefsNavFocusRing), base: .card, .glyph, "the keyboard's ring on Add Account…"),
+            ContrastPair(.fixed(.prefsNavFocusRing), on: [.fixed(.prefsNavHover)], base: .card, .glyph, "the keyboard's ring on Add Account… under the pointer"),
             ContrastPair(.fixed(.favouriteStar), base: .card, .glyph, "the favourite star"),
             ContrastPair(.theme(.tabUnderline), base: .card, .glyph, "the selected tab's underline"),
             ContrastPair(.fixed(.tabUnderlineNotKey), base: .card, .glyph, "the underline while the window is not key"),
