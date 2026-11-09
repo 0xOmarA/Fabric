@@ -18,7 +18,9 @@ import Synchronization
 /// those exchanges with the requests the listener holds (the rest rule, CR-W13-168) and settles again until they
 /// match, so a request or an answer still in a socket is never mistaken for rest.
 ///
-/// The app's process signals stay in the process (`LocalOnlySignals`), so the host posts and receives none.
+/// The app's process signals reach only the Mac's agent, in this process (`MacSignals`), and the shared clock's settle
+/// waits for each delivery, so the host relays none through the timeline. The agent runs on the same clock and sends
+/// through the same listener, so its exchanges on the wire count here too (`beside`).
 final class ComposedAppHost: TimelineHost {
     /// The host's name in failures.
     let name: String
@@ -32,6 +34,8 @@ final class ComposedAppHost: TimelineHost {
     let frames: HandFrames
     /// The external waits only something outside the process ends.
     let outsideWaits: Set<String>
+    /// The exchanges on the wire of the compositions beside it on the same clock and listener (the Mac's agent).
+    let beside: @Sendable () -> Int
     /// Whether the composition has ended: the timeline leaves it out from then on.
     private let ended = Atomic(false)
 
@@ -48,9 +52,14 @@ final class ComposedAppHost: TimelineHost {
         "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone",
     ]
 
-    /// The host of a composition named `name` on `root`, read from `time`, `exchanges` and `frames`.
-    init(name: String, root: URL, time: ManualTimeSource, exchanges: LiveCounter, frames: HandFrames, outsideWaits: Set<String> = appOutsideWaits) {
+    /// The host of a composition named `name` on `root`, read from `time`, `exchanges` and `frames`, with the
+    /// exchanges of the compositions `beside` it on the same clock and listener added.
+    init(
+        name: String, root: URL, time: ManualTimeSource, exchanges: LiveCounter, frames: HandFrames, outsideWaits: Set<String> = appOutsideWaits,
+        beside: @escaping @Sendable () -> Int = { 0 }
+    ) {
         self.name = name
+        self.beside = beside
         signalScope = root.standardizedFileURL.path(percentEncoded: false)
         self.time = time
         self.exchanges = exchanges
@@ -160,7 +169,7 @@ final class ComposedAppHost: TimelineHost {
     /// before and after it show no busy task, only outside waits and the same number of quiescences.
     private func steadyCount() -> SteadyRead {
         let before = time.activity.snapshot
-        let count = exchanges.current
+        let count = exchanges.current + beside()
         let after = time.activity.snapshot
         guard let before, let after else {
             return .read(count)

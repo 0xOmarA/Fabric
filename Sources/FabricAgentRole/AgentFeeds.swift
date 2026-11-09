@@ -101,7 +101,7 @@ package final class ActivationFeed: Sendable {
 /// ```swift
 /// let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
 /// let status = await bound.guarding(events.stopRequests, in: options.time.activity) {
-///     await AgentMain.run(options: options, events: events, activations: activations)
+///     await composition.run(system)
 /// }
 /// ```
 package struct StopBound: Sendable {
