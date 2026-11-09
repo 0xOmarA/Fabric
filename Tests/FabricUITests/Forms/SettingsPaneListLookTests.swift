@@ -253,6 +253,52 @@ struct SettingsPaneListLookTests {
         #expect(model.pane.row == .account(ava.key))
     }
 
+    /// The keyboard resting on Add Account… stays on Add Account… when an account signs in or out above it: the ring
+    /// draws on Add Account… in its new place and never on the account that took its old one, Up from there chooses the
+    /// account just above it and Return on that account does not open sign-in, and after a sign-out the keyboard is
+    /// on Add Account…, not the hairline.
+    @Test func keyboardOnAddAccountFollowsItWhenAccountsChange() throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
+        var added = 0
+        let hosted = Hosted(model: model, appearance: .light) { added += 1 }
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+        let ringPoint = { (row: Int) in CGPoint(x: 17, y: hosted.top(of: row) + 16) }
+        let blue = FabricColor.resolved(.prefsNavSelected, in: .light).hex
+        let card = FabricColor.resolved(.cardBackground, in: .light).hex
+        table.keyDown(with: try Self.arrow(.downArrow))
+        let restedAlone = table.keyboardCommandRow
+
+        // Act
+        model.showAccounts([ava, ben])
+        hosted.columns.list.refresh()
+        let afterSignIn = (rested: table.keyboardCommandRow, addAccount: try hosted.row(.addAccount))
+        let image = try hosted.snapshot()
+        let ringOnAddAccount = image.colour(at: ringPoint(afterSignIn.addAccount))
+        let ringOnBen = image.colour(at: ringPoint(try hosted.row(.account(ben.key))))
+        table.keyDown(with: try Self.arrow(.upArrow))
+        let afterUp = (pane: model.pane.row, rested: table.keyboardCommandRow)
+        table.keyDown(with: try Self.key("\r", code: 36))
+        let afterReturnOnBen = added
+        table.keyDown(with: try Self.arrow(.downArrow))
+        model.accountLeft(ben.key)
+        hosted.columns.list.refresh()
+        let afterSignOut = (rested: table.keyboardCommandRow, addAccount: try hosted.row(.addAccount))
+
+        // Assert
+        #expect(restedAlone == 1)
+        #expect(afterSignIn.addAccount == 2)
+        #expect(afterSignIn.rested == afterSignIn.addAccount)
+        #expect(Self.near(ringOnAddAccount, blue, within: 24), "\(String(ringOnAddAccount, radix: 16))")
+        #expect(Self.near(ringOnBen, card), "\(String(ringOnBen, radix: 16))")
+        #expect(afterUp.pane == .account(ben.key))
+        #expect(afterUp.rested == nil)
+        #expect(afterReturnOnBen == 0)
+        #expect(afterSignOut.addAccount == 1)
+        #expect(afterSignOut.rested == afterSignOut.addAccount)
+    }
+
     /// The pane list's labels draw Slack's Preferences ink, a neutral near-black in light and white in dark: the core of
     /// an unchosen row's letters (the darkest pixel in light, the brightest in dark) is #0F0F0F and #FFFFFF
     /// (`preferences/003`, `004`), never the plum-tinted `nameText`.

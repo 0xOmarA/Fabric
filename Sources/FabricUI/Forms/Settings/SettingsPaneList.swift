@@ -287,12 +287,21 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
 /// the keyboard brought it there (Tab into the list, or an arrow key), never after a click; VoiceOver reads it as a list,
 /// "Settings sections", with one row per account, Add Account… and each pane.
 package final class SettingsPaneTable: NSTableView {
-    /// The rows, so the keyboard and VoiceOver know which can be chosen.
-    package var rows: [SettingsListRow] = []
+    /// The rows, so the keyboard and VoiceOver know which can be chosen. While the keyboard rests on Add Account…, it
+    /// stays on Add Account… when the rows change (an account signs in or out above it), so the ring and Return never
+    /// land on whichever row now holds its old place.
+    package var rows: [SettingsListRow] = [] {
+        didSet {
+            if keyboardCommandRow != nil {
+                keyboardCommandRow = rows.firstIndex(of: .addAccount)
+            }
+        }
+    }
     /// Runs Add Account… for VoiceOver's press and the keyboard's Return or Space.
     package var pressAddAccount: () -> Void = {}
     /// The command row the keyboard rests on (Add Account…), which is never selected: it draws the keyboard's ring, and
-    /// Return or Space presses it. Nil while the keyboard is on a chosen row.
+    /// Return or Space presses it. Nil while the keyboard is on a chosen row. It follows Add Account… when the rows
+    /// change.
     package private(set) var keyboardCommandRow: Int? {
         didSet {
             if keyboardCommandRow != oldValue {
