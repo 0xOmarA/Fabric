@@ -1,0 +1,17 @@
+import FabricUI
+import Testing
+
+/// The offline render plays to no device.
+struct PlaybackTests {
+    /// The ring renders.
+    @Test func ringRenders() async {
+        // Arrange
+        let file = URL(filePath: "/ring.caf")
+
+        // Act
+        let start = await MediaPlaybackCheck.play(file)
+
+        // Assert
+        #expect(start == .playing)
+    }
+}

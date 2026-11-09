@@ -20,6 +20,7 @@ our @ISLAND_FILES = (
     'Sources/FabricTextLayout/CoreTextBridge.swift',
     'Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift',
     'Sources/FabricCallMedia/Engine/TransceiverDirectionIsland.swift',
+    'Sources/FabricCallMedia/Engine/SilentAudioIsland.swift',
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
     'Sources/FabricTestDriver/Capture/CaptureColourIsland.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',

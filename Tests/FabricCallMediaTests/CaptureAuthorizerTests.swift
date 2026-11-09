@@ -3,7 +3,7 @@ import FabricVoIP
 import Synchronization
 import Testing
 
-/// The capture authoriser's two policies (ES 1.6.6, E5, V7, V8) over a table of system facts, so every branch
+/// The capture authoriser's three policies (ES 1.6.6, E5, V7, V8) over a table of system facts, so every branch
 /// runs without a device or a prompt.
 @Suite struct CaptureAuthorizerTests {
     /// The automated policy narrows device plans to receive-only audio and no video, keeps synthetic video, and
@@ -28,6 +28,33 @@ import Testing
         #expect(
             resolved == [
                 CapturePlan(audio: .receiveOnly, video: .none), CapturePlan(audio: .receiveOnly, video: .none),
+                CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter)),
+            ])
+        #expect(access.queries.isEmpty)
+    }
+
+    /// The suite bundle's policy keeps the microphone, which its silent audio device records as a tone, narrows a
+    /// camera or a screen to no video, keeps synthetic video, and never asks the system anything.
+    @Test func syntheticMicrophonePolicyKeepsTheMicrophoneWithoutAskingTheSystem() async throws {
+        // Arrange
+        let access = TableAccess(presence: .present, authorization: .notDetermined, answer: .granted)
+        let authorizer = CaptureAuthorizer(policy: .syntheticMicrophone, access: access)
+        let plans = [
+            CapturePlan(audio: .microphone, video: .camera(.systemDefault)),
+            CapturePlan(audio: .microphone, video: .screen(ScreenShareSelection(contentID: "picked"))),
+            CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter)),
+        ]
+
+        // Act
+        var resolved: [CapturePlan] = []
+        for plan in plans {
+            resolved.append(try await authorizer.resolve(plan))
+        }
+
+        // Assert
+        #expect(
+            resolved == [
+                CapturePlan(audio: .microphone, video: .none), CapturePlan(audio: .microphone, video: .none),
                 CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter)),
             ])
         #expect(access.queries.isEmpty)

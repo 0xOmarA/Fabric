@@ -10,12 +10,13 @@ internal import os
 ///
 /// `webrtc` is ES-S2 of ES 4.3: it creates the `RTCPeerConnectionFactory` and a peer connection with receive-only
 /// audio, makes an offer and ends the session, which proves that `Contents/Frameworks/WebRTC.framework` is found
-/// through the executable's rpath and loads under the bundle's signature. It never opens a capture device
-/// (`CaptureAccessPolicy.neverRequest`), so it shows no permission prompt. `media` (CR-W12-88) decodes the bundled ring
-/// sound through AVFoundation and plays it in an `AVPlayer` at volume zero until the item is ready and the player's
-/// time control reads playing, which proves that the decoders and the audio output load under the hardened runtime;
-/// a player that never gets there runs into `bound`. AA-P5's main-executable leg and
-/// `bundledAppIsHardenedAndCallsStillWork` run both.
+/// through the executable's rpath and loads under the bundle's signature. Self-tests run only in a suite bundle, so its
+/// engine is the suite bundle's (`CallMediaConfiguration.suiteBundle`): it opens no audio device and no capture device,
+/// so it makes no sound and shows no permission prompt. `media` (CR-W12-88) decodes the bundled ring
+/// sound through AVFoundation and plays it through an `AVAudioEngine` in offline manual rendering mode
+/// (`MediaPlaybackCheck.play`), which proves that the decoders and the audio render path load under the hardened
+/// runtime without opening the Mac's output device; a render that never ends runs into `bound`. AA-P5's
+/// main-executable leg and `bundledAppIsHardenedAndCallsStillWork` run both.
 ///
 /// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by
 /// `bound`, while the main thread serves the main queue; blocking the main thread for it, as the role once did,
@@ -53,7 +54,7 @@ enum SelfTest: Sendable {
 
     /// Runs the WebRTC self-test on the role's clocks `time`; returns the process's exit status.
     static func webrtc(recording: any LaunchRecording, time: TimeSource) async -> Int32 {
-        let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest), time: time)
+        let engine = WebRTCCallEngine(configuration: .suiteBundle, time: time)
         do {
             let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .receiveOnly, video: .none)))
             _ = try await engine.makeOffer(session, .none)
@@ -66,10 +67,11 @@ enum SelfTest: Sendable {
     }
 
     /// Runs the media self-test on `sound`, the bundle's ring sound, decoding it and then playing it with `player`;
-    /// returns the process's exit status. `player` is `MediaPlaybackCheck.startPlaying` in the app; a test passes its
-    /// own, so a sound that decodes but that the player refuses can be shown to fail the self-test without a bundle.
+    /// returns the process's exit status. `player` is `MediaPlaybackCheck.play`, the offline render, in the bundle; a test
+    /// passes its own, which records what would have played, so a sound that decodes but that the player refuses can be
+    /// shown to fail the self-test without a bundle.
     static func media(
-        recording: any LaunchRecording, sound: URL?, player: @Sendable (URL) async -> MediaPlaybackStart = MediaPlaybackCheck.startPlaying
+        recording: any LaunchRecording, sound: URL?, player: @Sendable (URL) async -> MediaPlaybackStart = MediaPlaybackCheck.play
     ) async -> Int32 {
         guard let sound else {
             return failed("the media self-test failed", "the bundle has no Sounds/fabric-ring.caf", recording: recording)

@@ -1080,8 +1080,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
-    /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
-    package var beeps = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

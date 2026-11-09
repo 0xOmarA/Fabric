@@ -105,6 +105,14 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 - Call surfaces take `SurfaceDisplay.held`; their dependencies have no default display, so none goes on screen by omission.
 - No test turns the main run loop: a pass would run other tests' main-actor jobs inside it. Keys reach a field as the text system delivers them, `insertText` and `doCommand(by:)` on the first responder or its field editor, and the composer harness's `EventUndoManager` closes each simulated event's undo group itself.
 
+### Devices
+
+- No test makes a sound, reads a microphone or camera, captures a screen or raises a permission prompt: tests run on servers without speakers as on the Mac, and every check reads Fabric's own state.
+- A call engine takes `.automated` (a suite bundle `.suiteBundle`): its WebRTC factory plays and records through `SilentAudioDevice`, which pulls the received audio from WebRTC every 10 ms of the engine's clock (so it is decoded and its level measured) and drops it, and records a 440 Hz tone. Assert on `engine.audioDevices()` (samples played to nothing, the loudest, samples recorded) and the inbound statistics, never on a speaker.
+- Video is the synthetic frame-counter source; a screen capture runs over a recording stream. A test never builds a WebRTC factory of its own; it takes a test engine's.
+- Alert sounds go through `InterfaceParts.sounds`: tests pass `SilentAlertSounds` and assert what it recorded. Notifications go to `RecordingPresenter`, whose requests carry the sound that would have played. Media playback checks render offline (`MediaPlaybackCheck.play`).
+- The guard: an engine configured for the Mac's devices refuses every call outside the shipping app (`SystemDeviceGate`), and lint L41 refuses the shipping app's choices and every sound, capture and notification API in test code.
+
 ## 3. Forbidden patterns (lint)
 
 | Rule | Forbids |
@@ -123,6 +131,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, `asyncio.wait_for`, `call_later`, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
 | L39 | A reference capture in git (DESIGN.md principle 19): a tracked file under `.build/design-refs/`, a tracked file with the content of a file there (its git blob hash), or one named like a capture of an `index.json` there (CR-W14-58) |
 | L40 | In `Sources/FabricAppRole/` and `Sources/FabricUI/`, a window put on screen (`showWindow`, `orderFront`, `makeKeyAndOrderFront`, `orderFrontRegardless`, `orderWindow`), a sheet or modal session (`beginSheet`, `beginSheetModal`, `beginCriticalSheet`, `runModal`, `presentAsSheet`, `presentAsModalWindow`), a popover (`show(relativeTo:)`, `present(_:asPopoverRelativeTo:)`), a SwiftUI presentation (`.sheet`, `.alert`, `.popover`, `.confirmationDialog`, `.fileImporter`, `.fileExporter`, `.fullScreenCover`, `.inspector` with `isPresented:` or `item:`) or a question of the window's prompts (`prompts.confirm`, `inform`, `chooseReaction`, `askForPerson`) or a sheet begun through the window's sheets (`sheets.begin`) outside an account's `AccountUIScope` and outside the functions `scripts/allow/L40.txt` lists (DESIGN.md 3.19). Entries are tagged `scope:`, `owned:`, `app:`, `files:` or `unshown:` |
+| L41 | Real devices in test code (Tests/, the test-support targets, FabricHostKit): the shipping app's choices (`CallMediaConfiguration.app`, `configuration: .app`, `audio: .system`, `devices: .system`, `SystemAlertSounds(`), a WebRTC factory of its own, sound output (`NSSound`, `AVAudioPlayer`, `AVPlayer(`, `AVAudioEngine(`, `AudioServicesPlay…Sound`), capture and its prompts (`AVCaptureDevice`, `SCStream(`, `SCShareableContent`, `SCScreenshotManager`, `SCContentSharingPicker`, `CGRequestScreenCaptureAccess`, Fabric's adapters over them) and real notifications (`UNUserNotificationCenter`, `UserNotificationPresenter(`), outside the allowlist. Entries are tagged `witness:`, `stand-in:` or `opt-in:` |
 
 The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 

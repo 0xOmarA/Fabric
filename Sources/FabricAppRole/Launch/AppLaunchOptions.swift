@@ -20,7 +20,8 @@ package import Foundation
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
-/// not a suite setting: every bundle reads it (`ActivationArgument`).
+/// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
+/// silent stand-ins whatever its settings (`AppDevices.silent`), because a test runs it.
 ///
 /// ```swift
 /// let options = AppLaunchOptions.read(bundle: .main, arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
@@ -48,16 +49,19 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let signIn: SuiteSignInChoice
     /// The call the app places by itself, if any.
     package let call: SuiteCallChoice
+    /// The Mac's devices in the shipping app, silent stand-ins in a suite bundle.
+    package let devices: AppDevices
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
-    /// no sign-in started by itself.
+    /// no sign-in started by itself, the Mac's devices.
     package static let production = AppLaunchOptions(
-        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none)
+        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none,
+        devices: .system)
 
     /// Options from their parts.
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
-        selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice
+        selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices
     ) {
         self.root = root
         self.keychain = keychain
@@ -67,6 +71,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.selfTest = selfTest
         self.signIn = signIn
         self.call = call
+        self.devices = devices
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -113,7 +118,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             }
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call)
+            signIn: signIn, call: call, devices: .silent)
     }
 
     /// The data root's paths.

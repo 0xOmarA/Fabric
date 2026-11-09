@@ -1,0 +1,9 @@
+# Allowlist of lint L41 (real devices in tests; docs/TESTING.md section 2 "Devices" and section 3). One entry per line,
+# `path[:function]  # tag: reason`. The tag is `witness:` for a name read only to prove the guard refuses it,
+# `stand-in:` for an adapter built over a recording stand-in, or `opt-in:` for the owner-run platform and gui
+# automation, which drives the real system by design under one-time grants. Every other test is silent.
+Sources/FabricTestDriver/Capture/ScreenRecordingCheck.swift:requestListing  # opt-in: the owner's one-time Screen Recording grant of the GUI test driver, started only by --request-screen-recording
+Sources/FabricTestDriver/Capture/WindowCapture.swift:capture  # opt-in: the GUI test driver captures Fabric's own windows for the owner-run platform checks, never call media
+Tests/FabricCallMediaTests/ScreenSharingActivityTests.swift:capturer  # stand-in: the screen capturer runs over a recording stream; no screen is captured
+Tests/FabricCallMediaTests/SilentDevicesTests.swift:engineForTheMacsDevicesRefusesEveryCallInATestProcess  # witness: points an engine at the Mac's devices to prove the gate refuses every call before anything opens
+Tests/FabricPlatformTests/Notifications/NotificationMappingTests.swift:presenterRefusesAProcessOutsideAnApplicationBundle  # witness: the real presenter refuses a test process before it reaches the notification center

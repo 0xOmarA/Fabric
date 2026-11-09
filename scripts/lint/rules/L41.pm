@@ -1,0 +1,106 @@
+# L41 Real devices in tests (ES 1.6.6, E5; docs/TESTING.md section 2 "Devices", section 3): a test never makes a sound,
+# reads a microphone or camera, captures a screen or raises a permission prompt, on a server without speakers as on the
+# Mac. Test code (Tests/, the test-support targets of Lint::SwiftText and the test host's FabricHostKit) builds every
+# call engine with a test configuration (`.automated`, whose audio is the silent device), every window composition
+# with silent alert sounds, and names no API that plays to the Mac's output or captures from its inputs, outside
+# scripts/allow/L41.txt:
+#
+# - the shipping app's choices: `CallMediaConfiguration.app` or `configuration: .app`, `CallAudioDevices.system` or
+#   `audio: .system`, `AppDevices.system` or `devices: .system`, and `SystemAlertSounds(`;
+# - a WebRTC factory of its own, `RTCPeerConnectionFactory(` (`.init(` included), which plays and records through
+#   WebRTC's default audio device module, the Mac's speakers and microphone; a test takes a test engine's;
+# - sound output: `NSSound`, `NSBeep(`, `AVAudioPlayer`, `AVPlayer(`, `AVQueuePlayer`, `AVAudioEngine(`,
+#   `AudioServicesPlaySystemSound`, `AudioServicesPlayAlertSound`, `AVSpeechSynthesizer`, `NSSpeechSynthesizer`;
+# - capture and its prompts: `AVCaptureDevice`, `AVCaptureSession(`, `SCStream(`, `SCShareableContent`,
+#   `SCScreenshotManager`, `SCContentSharingPicker`, `CGDisplayStream`, `CGRequestScreenCaptureAccess(`, and Fabric's
+#   adapters over them, `SystemCaptureAccess(`, `SystemContentSharingPicker(`, `SystemCameras(`, `CameraCapture(`,
+#   `ScreenShareCapturer(` (whose default stream is a real `SCStream`);
+# - real notifications, whose sounds the system plays: `UNUserNotificationCenter`, `UserNotificationPresenter(`.
+#
+# The runtime half of the guard is the call engine's `SystemDeviceGate`: whatever configuration a test builds, an engine
+# for the Mac's devices refuses every call outside the shipping app. Matched on the code view (comments gone, string
+# contents blanked). Each finding's symbol is the function, initialiser or computed property it stands in, so an
+# allowlist entry `path:function  # tag: reason` lifts the names of one function.
+#
+# Every allowlist entry's reason starts with a tag (Lint::Tags):
+#
+# - `witness:` the name is read only to prove the guard refuses it or to compare a choice, never to play or capture.
+# - `stand-in:` the adapter is built over a recording stand-in (a capturer over a recording stream), never the device.
+# - `opt-in:` the owner-run platform or gui automation, which drives the real system by design with one-time grants.
+package Lint::Rule::L41;
+
+use strict;
+use warnings;
+use Lint::SwiftText;
+use Lint::Tags;
+
+# The tags of allowlist reasons (Lint::Tags); none takes a value.
+my %TAGS = map { $_ => 1 } qw(witness stand-in opt-in);
+
+# The message tail every finding shares.
+my $WHY = 'a test never makes a sound or opens a real device (docs/TESTING.md 2 "Devices")';
+
+# The production target of the test host, scanned besides the test code of Lint::SwiftText.
+my $HOST_KIT = 'Sources/FabricHostKit/';
+
+# The fixes.
+my $CONFIGURATION = 'the shipping app\'s choice opens the Mac\'s speakers, microphone, cameras and screens; a test takes the silent one (.automated, .silent, SilentAlertSounds)';
+my $FACTORY = 'a WebRTC factory of its own plays and records through the Mac\'s speakers and microphone; take a test engine\'s factory';
+my $SOUND = 'plays to the Mac\'s output device; inject a silent player and assert what it recorded';
+my $CAPTURE = 'captures from a real camera, microphone or screen or asks for access; use the synthetic source or a recording stand-in';
+my $NOTIFY = 'posts real notifications, whose sounds the system plays; use RecordingPresenter';
+
+# The names: pattern (its first group locates the finding and fills the `%s` of the name a finding gives it), the name,
+# the fix.
+my @CHECKS = (
+    [qr/(?<![A-Za-z0-9_])CallMediaConfiguration\s*\.\s*(app)(?![A-Za-z0-9_])/a, 'CallMediaConfiguration.%s', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(configuration)\s*:\s*\.\s*app(?![A-Za-z0-9_])/a, '%s: .app', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(CallAudioDevices|AppDevices)\s*\.\s*system(?![A-Za-z0-9_])/a, '%s.system', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(audio|devices)\s*:\s*\.\s*system(?![A-Za-z0-9_])/a, '%s: .system', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(SystemAlertSounds)\s*\(/a, '%s', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(RTCPeerConnectionFactory)\s*(?:\.\s*init\s*)?\(/a, '%s', $FACTORY],
+    [qr/(?<![A-Za-z0-9_])(NSSound|AVAudioPlayer|AVQueuePlayer|AVSpeechSynthesizer|NSSpeechSynthesizer)(?![A-Za-z0-9_])/a, '%s', $SOUND],
+    [qr/(?<![A-Za-z0-9_])(NSBeep|AVPlayer|AVAudioEngine|AudioServicesPlaySystemSound|AudioServicesPlayAlertSound)\s*\(/a, '%s', $SOUND],
+    [qr/(?<![A-Za-z0-9_])(AVCaptureDevice|SCShareableContent|SCScreenshotManager|SCContentSharingPicker|CGDisplayStream[A-Za-z]*)(?![A-Za-z0-9_])/a, '%s', $CAPTURE],
+    [qr/(?<![A-Za-z0-9_])(AVCaptureSession|SCStream|CGRequestScreenCaptureAccess|SystemCaptureAccess|SystemContentSharingPicker|SystemCameras|CameraCapture|ScreenShareCapturer)\s*\(/a, '%s', $CAPTURE],
+    [qr/(?<![A-Za-z0-9_])(UNUserNotificationCenter)(?![A-Za-z0-9_])/a, '%s', $NOTIFY],
+    [qr/(?<![A-Za-z0-9_])(UserNotificationPresenter)\s*\(/a, '%s', $NOTIFY],
+);
+
+return {
+    id => 'L41',
+    bases => ['Tests'],
+    lists => { allow => 1, debt => 0, folders => 0 },
+    wants => sub {
+        my ($rel, $kind) = @_;
+        return $kind eq 'swift' && (Lint::SwiftText::is_test_code($rel) || substr($rel, 0, length $HOST_KIT) eq $HOST_KIT);
+    },
+    scan => sub {
+        my ($file) = @_;
+        my $rel = $file->rel;
+        my $text = Lint::SwiftText::text($file);
+        my $string = $text->{text};
+        my @findings;
+        for my $check (@CHECKS) {
+            my ($pattern, $label, $message) = @$check;
+            while ($string =~ /$pattern/g) {
+                my ($at, $name) = ($-[1], sprintf($label, $1));
+                my $function = Lint::SwiftText::function_before($string, $at);
+                my $line = Lint::SwiftText::line_of($text, $at);
+                push @findings, {
+                    at => $at, path => $rel, symbol => $function,
+                    text => Lint::finding('L41', $rel, $line, "$name in $function: $message; $WHY"),
+                };
+            }
+        }
+        @findings = sort { $a->{at} <=> $b->{at} } @findings;
+        delete $_->{at} for @findings;
+        return (\@findings);
+    },
+    finish => sub {
+        my ($context) = @_;
+        my $changed = $context->{changed};
+        return [] if $changed && !$changed->{'scripts/allow/L41.txt'};
+        return [Lint::Tags::check($context, 'L41', \%TAGS)];
+    },
+};

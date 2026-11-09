@@ -1,0 +1,1 @@
+L41 scripts/allow/L41.txt:2: allowlist entry Tests/FabricCallMediaTests/GateTests.swift:refuses carries no tag of L41; start its reason with one of opt-in:, stand-in:, witness: (docs/TESTING.md section 3)
