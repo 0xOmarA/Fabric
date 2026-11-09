@@ -22,19 +22,19 @@ struct PresenceCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.settle("the app at rest") { true }
-            let before = try await scenario.server.presence(of: alice.userID, as: bob.account)
+            let before = try await scenario.server.presence(of: alice.userID, as: bob.account).presence
 
             // Act
             let wasChecked = try await app.chooseShowOnline()
             try await app.settle("Alice offline at tuwunel", untilAsync: {
-                (try? await scenario.server.presence(of: alice.userID, as: bob.account)) == "offline"
+                (try? await scenario.server.presence(of: alice.userID, as: bob.account))?.presence == "offline"
             })
             let atNio = try await bob.signals(in: room).presence[alice.userID]
 
             // Assert
             #expect(before == "online")
             #expect(wasChecked)
-            #expect(try await scenario.server.presence(of: alice.userID, as: bob.account) == "offline")
+            #expect(try await scenario.server.presence(of: alice.userID, as: bob.account).presence == "offline")
             #expect(atNio == "offline")
         }
     }
@@ -55,10 +55,10 @@ struct PresenceCapabilityTests {
             // Act
             try await bob.setPresence("unavailable")
             try await app.settle("Bob away on the header") { (try? app.headerPresence()) == .away }
-            let awayAtTuwunel = try await scenario.server.presence(of: bob.user, as: alice)
+            let awayAtTuwunel = try await scenario.server.presence(of: bob.user, as: alice).presence
             try await bob.setPresence("online")
             try await app.settle("Bob online on the header") { (try? app.headerPresence()) == .online }
-            let onlineAtTuwunel = try await scenario.server.presence(of: bob.user, as: alice)
+            let onlineAtTuwunel = try await scenario.server.presence(of: bob.user, as: alice).presence
 
             // Assert
             #expect(awayAtTuwunel == "unavailable")

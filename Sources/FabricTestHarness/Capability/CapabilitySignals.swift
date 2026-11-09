@@ -155,16 +155,6 @@ extension CapabilityServer {
         _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: account).requiring(status: 200..<300, path: path)
     }
 
-    /// The presence tuwunel reports of `user` to `reader` (`GET /presence/{userId}/status`), which reading never changes.
-    package func presence(of user: UserId, as reader: TestAccount) async throws(HarnessFailure) -> String {
-        let path = "/_matrix/client/v3/presence/\(Self.escaped(user.rawValue))/status"
-        let response = try await tenant.request(RawAdminRequest(method: .get, path: path), as: reader).requiring(status: 200..<300, path: path)
-        let root = try response.document().root
-        return try Self.decoded("the presence answer") { () throws(JSONDecodingError) in
-            try root.decode(String.self, at: "presence")
-        }
-    }
-
     /// The users the `m.mentions` of `event` in `room` names, as tuwunel serves the event to `reader`.
     package func mentioned(by event: EventId, in room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [UserId] {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/event/\(Self.escaped(event.rawValue))"
