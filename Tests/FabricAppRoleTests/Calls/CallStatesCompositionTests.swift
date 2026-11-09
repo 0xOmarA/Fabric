@@ -131,7 +131,7 @@ struct CallStatesCompositionTests {
         let noneOffline = Self.reading(window)
         chevron("none offline", noneOffline)
         try await ring("offline", shown)
-        await open.scene.settle { calls.coordinator.inCallItem?.label == .join }
+        await open.scene.settle { window.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .disabled)) && calls.coordinator.inCallItem?.label == .join }
         let ringingOffline = Self.reading(window)
         chevron("ringing offline", ringingOffline)
         await calls.registry.hangUp(in: shown)
