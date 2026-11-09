@@ -418,6 +418,37 @@ struct EventHubTests {
         #expect(await hub.pendingCount == 0)
     }
 
+    /// A wait that parked before its account's journal was written (an account granted a moment ago) returns the first
+    /// rows once the journal is written, and the cursor it answers resumes after them in that journal: a wait after it
+    /// returns nothing, never the same message again (8.5).
+    @Test func aWaitParkedBeforeTheJournalWasWrittenResumesAfterWhatItReturned() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let hub = world.hub(try Self.catalog(), journal: journal)
+        let start = try await hub.wait(Self.wait(["message"]))
+        let parked = world.time.activity.root("test.wait") {
+            await Self.attempt { () throws(ToolError) in try await hub.wait(Self.wait(["message"], after: start.cursor, timeout: .seconds(50))) }
+        }
+        await world.time.advance(by: .zero)
+        let pendingBeforeTheJournal = await hub.pendingCount
+
+        // Act
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+        await hub.journalChanged(AccessWorld.aliceKey)
+        await world.time.advance(by: .zero)
+        await world.time.advance(by: EventHub.coalescing)
+        await world.time.advance(by: EventHub.gather)
+        let woken = try await parked.value.get()
+        let again = try await hub.wait(Self.wait(["message"], after: woken.cursor))
+
+        // Assert
+        #expect(pendingBeforeTheJournal == 1)
+        #expect(woken.events.map(\.seq) == [1])
+        #expect(again.events.isEmpty)
+        #expect(again.skippedEvents == 0)
+    }
+
     /// Event cursors are bound to the journal epoch (4.8, 8.5): a cursor older than the oldest row continues from it and
     /// reports the skipped events; a journal restarted in a new epoch makes it `cursor_expired`; another client's or a
     /// tampered cursor is `cursor_invalid`.
