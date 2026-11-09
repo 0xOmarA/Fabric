@@ -165,6 +165,31 @@ struct CallShellCompositionTests {
         #expect(plan == CapturePlan(audio: .microphone, video: .screen(ScreenShareSelection(contentID: "window-3"))))
     }
 
+    /// The call window's camera menu lists the cameras of the window's capture parts (the scene's fixed Mac,
+    /// `InterfaceParts.capture`) after Default, never the Mac the test runs on, and choosing one pins that camera by its
+    /// identifier for the next call (ES 1.6.7).
+    @Test func callWindowsCameraMenuListsTheWindowsCaptureParts() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        try await Self.connect(in: open)
+        let controller = try #require(calls.coordinator.window(for: room)?.callViewController)
+
+        // Act
+        let menu = controller.makeMoreMenu()
+        let titles = menu.items.map(\.title)
+        let first = try #require(menu.items.firstIndex { $0.title == SceneCapture.cameras[0].name })
+        menu.performActionForItem(at: first)
+        let chosen = calls.devices.camera
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(Array(titles.suffix(3)) == ["System default camera"] + SceneCapture.cameras.map(\.name), "\(titles)")
+        #expect(chosen == .pinned(uniqueID: SceneCapture.cameras[0].uniqueID))
+    }
+
     /// The privacy setting's refusal of a share asks to open System Settings, and Open System Settings goes to the
     /// window's settings opener for Screen & System Audio Recording, recorded here, never to System Settings on the Mac.
     @Test func refusedShareOpensScreenRecordingThroughTheWindowsOpener() async throws {
