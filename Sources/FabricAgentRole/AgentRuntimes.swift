@@ -12,7 +12,8 @@ internal import FabricSync
 /// Builds the agent's runtime for each running episode (backbone 10.3; PN 1.2.5): the same `ProcessRuntime` the app
 /// and the test host run, in role `.agent`, over the platform's adapters and a fresh set of per-episode parts (request
 /// coordinator, health board, permission monitor), because a runtime that quit never runs again and its helpers'
-/// streams end with it. The process-long parts (registry, `agent.sqlite`, presenter, signals, system events) are shared.
+/// streams end with it. The process-long parts (registry, `agent.sqlite`, presenter, signals, system events, the Keychain
+/// custodian and the homeserver clocks) are shared.
 ///
 /// | Part | Value |
 /// |---|---|
@@ -85,7 +86,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
         let idle = parts.system.inputIdle
         return RuntimeEnvironment(
             role: .agent, paths: parts.paths, network: RuntimeNetwork(coordinator: coordinator), registry: parts.registry,
-            credentials: credentials, custodian: KeyCustodian(backend: parts.system.keychain, namespace: parts.options.namespace, time: time),
+            credentials: credentials, custodian: parts.custodian,
             host: parts.system.host, bindings: StoreBindingReader(profile: .agent), signals: parts.signals, systemEvents: parts.systemEvents,
             presenter: parts.presenter,
             authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),

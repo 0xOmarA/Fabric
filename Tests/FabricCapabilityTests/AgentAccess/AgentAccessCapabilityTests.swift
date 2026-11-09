@@ -27,7 +27,8 @@ struct AgentAccessCapabilityTests {
     /// A client's first call is refused as not approved with its request's code, and nothing reaches the server; Settings
     /// › Agents lists the request as waiting, its approval sheet names the measured client, starts at Read Only with
     /// Alice's account checked and keeps Allow off until "I understand"; after Allow at Read Only the client reads Bob's
-    /// message, its send is refused for its scope, and neither tuwunel nor nio ever holds a message of Alice's.
+    /// message, its send is refused for its scope, and neither tuwunel nor nio ever holds a message of Alice's. The sheet's
+/// lines are the measured signer and the name the SDK declares for itself ("mcp"), shown as what the client calls itself.
     @Test func grantsAndConsentInSettingsLetTheAgentReadAndRefuseItsSendAtReadOnly() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -65,7 +66,7 @@ struct AgentAccessCapabilityTests {
             #expect(refused.errorCode == "client_not_approved")
             #expect(waiting == .listed([AgentAppRow(id: code, name: "capability-agent", status: AgentsCopy.waiting, request: code)]))
             #expect(sheet.title == AgentsCopy.approvalTitle("capability-agent"))
-            #expect(sheet.lines == ["Signed by TESTTEAM01 \u{00B7} capability-agent"])
+            #expect(sheet.lines == ["Signed by TESTTEAM01 \u{00B7} capability-agent", "Calls itself \u{201C}mcp\u{201D}."])
             #expect(sheet.accounts.map(\.name) == [alice.userID.rawValue])
             #expect(sheet.needsAcknowledgement)
             #expect(sheet.initialChoice.readAndSend == false)

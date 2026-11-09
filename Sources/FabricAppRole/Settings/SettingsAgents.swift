@@ -118,16 +118,19 @@ nonisolated package struct AgentAppsReader: Sendable {
         return .listed(Self.rows(listing, clients: snapshot.clients, grants: grants))
     }
 
-    /// The card's rows: verified requests, damaged requests, then the decided clients by name.
+    /// The card's rows: verified requests, damaged requests, then the decided clients by name. A request row stays in
+    /// `agent.sqlite` after its answer (only the agent writes that file), so a request is waiting only while its client
+    /// has no decision: once Allow or Don't Allow is written, the client's own row says what it may do.
     static func rows(_ listing: [AccessRequestListing], clients: [AccessClientRecord], grants: GrantSetReading) -> [AgentAppRow] {
         var rows: [AgentAppRow] = []
+        let decided = Set(clients.map(\.identity.key))
         for entry in listing {
-            if case .verified(let request) = entry {
+            if case .verified(let request) = entry, !decided.contains(request.identity.key) {
                 rows.append(AgentAppRow(id: request.code.text, name: request.identity.displayName, status: AgentsCopy.waiting, request: request.code.text))
             }
         }
         for entry in listing {
-            if case .damaged(let key) = entry {
+            if case .damaged(let key) = entry, !decided.contains(key) {
                 rows.append(AgentAppRow(id: Self.hex(key), name: AgentsCopy.damagedRequest, status: AgentsCopy.damagedRequestStatus))
             }
         }

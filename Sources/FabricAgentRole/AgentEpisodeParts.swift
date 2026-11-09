@@ -39,6 +39,11 @@ package struct AgentEpisodeParts: Sendable {
     /// The process's homeserver clocks, which every episode's account contexts register into, so agent access reads the
     /// newest estimate whichever episode made it.
     let serverClocks = HomeserverClockBook()
+    /// The process's one Keychain custodian, which every episode's runtime shares: an account's sealing key that an
+    /// episode's custody check made available is the key agent access signs and verifies with, since `ProcessAccess`
+    /// reads the keys of the runtime built at composition. A custodian per episode left that runtime's keys unavailable
+    /// while an episode ran, so every request row the agent wrote then carried no MAC and the app listed it as damaged.
+    let custodian: KeyCustodian
 
     /// Parts from their values; the system's parts are production's (`AgentEpisodeSystem.production`) unless `system`
     /// names others.
@@ -47,7 +52,9 @@ package struct AgentEpisodeParts: Sendable {
         agentStore: AgentStatusStore, presenter: any NotificationPresenter, systemEvents: any SystemEvents, build: BuildStamp, appVersion: String,
         system: AgentEpisodeSystem? = nil
     ) {
-        self.system = system ?? .production(appVersion: appVersion)
+        let system = system ?? .production(appVersion: appVersion)
+        self.system = system
+        custodian = KeyCustodian(backend: system.keychain, namespace: options.namespace, time: options.time)
         self.options = options
         self.paths = paths
         self.signals = signals
