@@ -19187,7 +19187,10 @@ Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersA
 - Words: Fabric's (3.0). Counts as digits with their noun ("2 mentions"). No colour words ("red"), no symbol names
   ("at sign"), and no role words ("button"), since VoiceOver speaks the role.
 - A symbol-only control's label is its action ("Add Reaction"); its tooltip adds the key ("Add Reaction ⌘T", 3.0). A
-  titled control's label is its visible title, so Voice Control's "Click Reply" reaches it.
+  titled control's label is its visible title, so Voice Control's "Click Reply" reaches it; what the title leaves to
+  the context is its help (the profile's Message reads "Message", its help "Message Alice Liddell"). A text field reads
+  the visible label over it ("Name", "Topic"), never its example placeholder ("e.g. Design Review"), which VoiceOver
+  reads as the placeholder it is; a field with no label over it (a page's search field) reads its placeholder.
 - State lives in values: a switch, a checkbox and a checkmark item expose on or off as their value, not in the label.
   A flipping menu item is read by its current title.
 - Hidden from VoiceOver: the avatar beside a name it repeats, the field, the gutters, separators and a skeleton's
@@ -19263,10 +19266,19 @@ never repeat what the user just did and can see (no "Message sent"), and an even
 | A field's error line appearing | medium | once per line | 3.22 |
 | An alert or sheet opening | none | VoiceOver reads a dialog by itself | 3.30.10 |
 
+Every announcement goes through `AccessibilityPosting.announce(_:priority:from:)` with its row's priority, and an
+announcer reads `ScreenReaderStatus` first (the window's `InterfaceParts.screenReader`, the workspace's in the app), as
+`NewMessageAnnouncer` does. A filter change announces what the list shows now: "Unread only", the tag's name, both, or
+"Filter off". The search result count waits until neither the words nor the scope have changed for 1 s on the window's
+clock, then is announced once for those words, that scope and that count; the same words in another scope, and server
+results that arrive later and change the count, are announced again.
+
 Check: `announcementsStayWithinTheirCaps` (new: the accessibility recorder on the injected clock over a 100-message
 flood, two typers starting 1 s apart, a scope change, a toast, a health fact and a departure outcome: counts and
 priorities as the table); 3.10's `typingAnnouncementIsLimited`; 3.5's `scopeAndFilterChangesAreAnnounced`; [C70]'s
-`toastIsAnnounced`.
+`toastIsAnnounced`; the sweep's `viewChangesAreAnnouncedOnceEach`, `spaceScopeIsAnnouncedByItsNameOnlyWhileVoiceOverRuns`
+and `filterChangesAreAnnouncedOnceEach`; `resultCountIsAnnouncedOnceTypingPauses` and
+`laterServerResultsAreAnnouncedOnlyWhileVoiceOverRuns` on a manual clock.
 
 #### 3.32.7 Display settings and contrast
 
@@ -19291,6 +19303,51 @@ composer; a 100-message flood stays within the cap); `KeyViewLoopAudit`; 3.4's `
 `differentiateWithoutColorHasShapes`, `increaseContrastAddsEdges`, `reduceTransparencyFlattensFieldAndList` and
 `largestTextStepNeverClips`; `textPairsMeetContrast`; ES's freeze tests. New: `cardTitlesAreHeadings`,
 `focusRingsMeetThreeToOne`, `announcementsStayWithinTheirCaps`.
+
+The audit and its helpers, which every package that builds a control uses:
+
+- `AccessibilityAudit`'s rules (FabricUI; each planted as a defect and in its fixed form in
+  `AccessibilityAuditRulesTests`). ES 1.8.9's: every interactive element has a role (`missingRole`), a label, title
+  or value (`missingLabel`), and a name for each custom action (`unnamedAction`). On a control's cell, the element
+  VoiceOver reads:
+  - `labelNotOnCell`: a label set on the control that its cell does not carry;
+  - `roleNotOnCell`: a role set on the control that its cell does not answer (a pop-up still read as "button");
+  - `labelIsNotTitle`: a titled control whose label is not its visible title and does not start it with its first
+    phrase ("Members, 3" for "Members 3"); the title is the button's own, or for a button that draws its words in a
+    label inside it (a pill's "Message" beside its glyph), those words;
+  - `tooltipDoesNotStartWithLabel`: a symbol-only control (an image-only radio among them) whose tooltip does not start
+    with its label's first phrase;
+  - `keyInLabel`: a control's label that ends in a key equivalent ("Bold ⌘B"), which belongs in its tooltip. A glyph in
+    a row's label or inside a title is content (a message saying "press ⌘K", a conversation named "⇧ club"), not a key.
+
+  On every element: `unknownRole` (no role, or the unknown one), `unnamedImage`, `symbolName` (an element read by a
+  symbol's built-in words, "go down"), `looseRadioButton` (a radio button outside a named radio or tab group) and
+  `unnamedList` (a table, outline or list without a name). Over the views: `unreachable`, a control or table row that
+  shows and that the walk never reached. A control or row hidden on purpose names why with
+  `hideFromVoiceOver(because:)`; its reasons, `VoiceOverStandIn`, are the rule's named allow-list: `rowAction` (a
+  custom action of its row does the same, as a failed message's Retry and Delete) and `separator` (a table row that
+  only separates others, as Settings' hairline under Add Account). A control or row that shows and is hidden any other
+  way is unreachable, so hiding one by mistake fails the audit. A new reason is a new case with its doc comment, never a
+  type or a path.
+- The control helpers (`ControlAccessibility.swift`). AppKit reads a control through its cell and leaves the control out
+  of the tree, so a control is named, given a role, a value or help, and hidden only through the helpers, which write
+  the cell and the control: `setVoiceOverLabel`, `setVoiceOverRole`, `setVoiceOverValue`, `setVoiceOverHelp`,
+  `setVoiceOverElement`, `hideFromVoiceOver()` (a part that only repeats or decorates: a caption, a glyph),
+  `hideFromVoiceOver(because:)` (a control that shows) and `hideTreeFromVoiceOver()` (a row's parts that its own label
+  reads). `setAccessibilityLabel`, `setAccessibilityRole` and `setAccessibilityElement(false)` called on a control with
+  a cell are lint L43 findings. A view that is no control (a row, a card, a group) keeps AppKit's own setters.
+- `VoiceOverGroup`. Controls that share a view with other controls and make one choice (the rail's Views, the header's
+  Conversation Views, the search results' tabs, the details' sections) are gathered into a tab group or radio group
+  named for what they choose, with no view of its own: the host hands its children through `gather`. A form's radio
+  list is a `FormChoiceList`, a radio group named after its question ("Who can join", "Who Can Read History"), each
+  image-only radio's tooltip its title.
+- System parts. The VoiceOver sweep and the render matrix's audit leave out the same parts the system draws and names
+  (`AccessibilityAudit.isSystemPart`: the traffic lights, the toolbar's item viewers, a scroller's arrows and pages), so
+  the findings the critic packets and W14.15's whole-matrix check read are the sweep's.
+- The sweep (`VoiceOverSweepTests`, the production composition): the main window with a conversation and its thread,
+  the call window, the health card and footer, the details beside the conversation and the invite form, the details
+  sheet's About, Members and Settings tabs with Who Can Join and Who Can Read History, New Room's steps 1 and 2 and
+  Join Room, the profile card and panel, the sign-in pages and every Settings pane.
 
 - Rubric 3.32.a: the reading-order transcript `AccessibilityAudit` writes for the production window (S1's state, then
   S2's and S4's) reads like a person describing the screen: each region named once, each message once in 3.32.3's
