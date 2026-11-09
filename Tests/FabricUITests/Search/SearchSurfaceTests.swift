@@ -149,6 +149,8 @@ struct SearchSurfaceTests {
 
     /// Search's padlock is the outline `lock` the sidebar and the composer's placeholder draw, not a filled one, and it is
     /// drawn in the words' own ink: a translucent label's lock is as translucent as its words, never opaque under them.
+    /// The outline shows on a row through the lock's body a third of the way up from its foot, which is clear a quarter
+    /// of the way in from its leading side, where a filled body is ink.
     @Test func searchPadlockIsTheOutlineLockInTheWordsInk() throws {
         // Arrange
         let ink = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.6)
@@ -162,8 +164,6 @@ struct SearchSurfaceTests {
         let side = (width: Int(image.size.width * 2), height: Int(image.size.height * 2))
         let grid = try PixelGrid(drawing: image, width: side.width, height: side.height)
         let alphas = (0..<side.width).flatMap { x in (0..<side.height).map { y in grid[x: x, y: y].alpha } }
-        // A row through the lock's body, a third of the way up from its foot: an outline body is clear a quarter of the
-        // way in from its leading side, where a filled one is ink.
         let inkWidth = Int((image.size.width - 4) * 2)
         let bodyRow = side.height - 1 - side.height / 3
         let inside = grid[x: inkWidth / 4 + 1, y: bodyRow].alpha

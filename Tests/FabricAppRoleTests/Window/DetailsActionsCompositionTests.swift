@@ -820,7 +820,8 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { window.details.card?.content.userID == bob.rawValue && !credentials(of: "bob-face").isEmpty }
         let shownByCard = window.session?.surface.key
         window.closeProfileCard()
-        transport.answer(.get, "/_matrix/client/v3/profile/@dana:fabric.test", status: 200, body: #"{"displayname":"Dana Diaz","avatar_url":"mxc://fabric.test/dana-face"}"#)
+        let danaFace = "mxc://fabric.test/dana-face"
+        transport.answer(.get, "/_matrix/client/v3/profile/@dana:fabric.test", status: 200, body: #"{"displayname":"Dana Diaz","avatar_url":"\#(danaFace)"}"#)
         window.showProfile(dana, of: AppScene.secondAccount, click: nil)
         await open.scene.settle { window.details.panel != nil && !credentials(of: "dana-face").isEmpty }
         let fetched = (alice: credentials(of: "alice-face"), bob: credentials(of: "bob-face"), dana: credentials(of: "dana-face"))

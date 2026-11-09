@@ -200,7 +200,9 @@ struct SearchWindowTests {
 
     /// The results card's width beside a chosen result follows the content area after an account switch: half of it,
     /// clamped to 400 to 600 pt, as the window widens, as it narrows (leaving the conversation card its 400 pt), and as
-    /// the person shows the list pane the results took the place of, which narrows the content area.
+    /// the person shows the list pane the results took the place of, which narrows the content area. With the list pane
+    /// given way to the results, the content area is the window less the rail, so half of it is within 400 to 600 pt from
+    /// 1100 to 1280 pt.
     @Test func resultsCardFollowsTheContentAreasWidth() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -213,8 +215,6 @@ struct SearchWindowTests {
         await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
         let card = try #require(search.results.content?.cards.first)
         await open.scene.settled { search.results.choose(card.hit.event) }
-        // With the list pane given way to the results, the content area is the window less the rail: half of it is
-        // within 400 to 600 pt from 1100 to 1280 pt.
         Self.resize(window, to: NSSize(width: 1100, height: 900))
         let standard = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
 

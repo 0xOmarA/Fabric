@@ -43,7 +43,8 @@ struct ServerPeopleDirectoryTests {
     @Test func profilePhotoComesWithTheName() async throws {
         // Arrange
         let user = try UserId("@gina:remote.test")
-        let named = RecordingSender(answer: .body(#"{"displayname":"Gina","avatar_url":"mxc://remote.test/gina"}"#))
+        let photo = "mxc://remote.test/gina"
+        let named = RecordingSender(answer: .body(#"{"displayname":"Gina","avatar_url":"\#(photo)"}"#))
         let bare = RecordingSender(answer: .body(#"{"displayname":"Gina"}"#))
         let failing = RecordingSender(answer: .failure(.rejected(.notFound, status: 404)))
 
@@ -53,7 +54,7 @@ struct ServerPeopleDirectoryTests {
         let notFound = await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: failing).profileWithPhoto(of: user)
 
         // Assert
-        #expect(found == ServerProfile(lookup: .found(UserText("Gina")), photo: try MxcUri("mxc://remote.test/gina")))
+        #expect(found == ServerProfile(lookup: .found(UserText("Gina")), photo: try MxcUri(photo)))
         #expect(withoutPhoto == ServerProfile(lookup: .found(UserText("Gina")), photo: nil))
         #expect(notFound == ServerProfile(lookup: .notFound, photo: nil))
         #expect(named.reads.count == 1)

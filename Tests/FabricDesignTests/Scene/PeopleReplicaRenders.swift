@@ -126,7 +126,8 @@ struct PeopleReplicaRenders {
         #expect(run.value.outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
     }
 
-    /// The profile panel against the gallery's profile pane.
+    /// The profile panel against the gallery's profile pane, the person reported online with a status message, which the
+    /// pane shows under the name as the gallery's pane does.
     @Test func profilePanelAgainstSlacksProfilePane() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "people-replica")
@@ -141,7 +142,6 @@ struct PeopleReplicaRenders {
             let direct = try await world.directRoom(with: person)
             try await world.at(CorpusTime.monday(hour: 20, minute: 38))
             _ = try await world.says(person, "A quick social thread for the ScreenRove sample workspace.", in: direct)
-            // The pane's presence line and status message, as the gallery's pane shows them under the name.
             PeopleReplica.present(person, "online", status: "Heads down on field notes", on: scene)
             try await world.at(CorpusTime.monday(hour: 20, minute: 59))
             try await world.settle()
