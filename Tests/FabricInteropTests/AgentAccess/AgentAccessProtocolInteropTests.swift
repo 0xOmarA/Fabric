@@ -19,6 +19,8 @@ struct AgentAccessProtocolInteropTests {
     /// A request whose string member holds bytes that are not UTF-8.
     private static let notUTF8 = RawLine.bytes(
         Array(#"{"jsonrpc":"2.0","id":90,"method":"tools/list","params":{"note":""#.utf8) + [0xFF, 0xFE] + Array(#""}}"#.utf8))
+    /// The params of a `resources/read` naming a URI no template matches.
+    private static let unknownResource = #""uri":"fabric://nothing""#
     /// The notifications nothing answers (agent access 3.6): a legacy client's roots change and a vendor's.
     private static let unansweredNotifications = ["notifications/roots/list_changed", "notifications/vendor.example/poke"]
 
@@ -52,10 +54,10 @@ struct AgentAccessProtocolInteropTests {
                     arguments: ["--mcp-relay", "--port", String(protocolHost.port), "--client-identity", "edges-\(version)"]))
             let read: JSONView
             if version == "2026-07-28" {
-                read = try await wire.answer(RPCLines.modern(1, "resources/read", #""uri":"fabric://nothing""#))
+                read = try await wire.answer(RPCLines.modern(1, "resources/read", Self.unknownResource))
             } else {
                 _ = try await wire.answer(RPCLines.initialize(1, version: version))
-                read = try await wire.answer(RPCLines.legacy(2, "resources/read", #""uri":"fabric://nothing""#))
+                read = try await wire.answer(RPCLines.legacy(2, "resources/read", Self.unknownResource))
             }
             notFound.append(RPCAnswer.code(read))
             _ = try await wire.end()
@@ -120,7 +122,7 @@ struct AgentAccessProtocolInteropTests {
             Answered("_meta without capabilities", try await wire.answer(RPCLines.modern(6, "tools/list", capabilities: false))))
         answered.append(Answered("unknown prompt", try await wire.answer(RPCLines.modern(7, "prompts/get", #""name":"nothing""#))))
         answered.append(
-            Answered("unknown resource", try await wire.answer(RPCLines.modern(8, "resources/read", #""uri":"fabric://nothing""#))))
+            Answered("unknown resource", try await wire.answer(RPCLines.modern(8, "resources/read", unknownResource))))
         let templates = try await templatePages(on: wire) { id, params in RPCLines.modern(id, "resources/templates/list", params) }
         answered.append(
             Answered("invalid cursor", try await wire.answer(RPCLines.modern(9, "resources/templates/list", #""cursor":"bogus""#))))
@@ -144,7 +146,7 @@ struct AgentAccessProtocolInteropTests {
         answered.append(Answered("tool name not a string", try await wire.answer(RPCLines.legacy(4, "tools/call", #""name":5"#))))
         answered.append(Answered("unknown prompt", try await wire.answer(RPCLines.legacy(5, "prompts/get", #""name":"nothing""#))))
         answered.append(
-            Answered("unknown resource", try await wire.answer(RPCLines.legacy(6, "resources/read", #""uri":"fabric://nothing""#))))
+            Answered("unknown resource", try await wire.answer(RPCLines.legacy(6, "resources/read", unknownResource))))
         let templates = try await templatePages(on: wire) { id, params in RPCLines.legacy(id, "resources/templates/list", params) }
         answered.append(
             Answered("invalid cursor", try await wire.answer(RPCLines.legacy(7, "resources/templates/list", #""cursor":"bogus""#))))
@@ -170,7 +172,7 @@ struct AgentAccessProtocolInteropTests {
         answered.append(Answered("logging/setLevel", try await wire.answer(RPCLines.legacy(5, "logging/setLevel", #""level":"info""#))))
         answered.append(Answered("tool name not a string", try await wire.answer(RPCLines.legacy(6, "tools/call", #""name":5"#))))
         answered.append(Answered("unknown prompt", try await wire.answer(RPCLines.legacy(7, "prompts/get", #""name":"nothing""#))))
-        answered.append(Answered("unknown resource", try await wire.answer(RPCLines.legacy(8, "resources/read", #""uri":"fabric://nothing""#))))
+        answered.append(Answered("unknown resource", try await wire.answer(RPCLines.legacy(8, "resources/read", unknownResource))))
         let templates = try await templatePages(on: wire) { id, params in RPCLines.legacy(id, "resources/templates/list", params) }
         answered.append(Answered("invalid cursor", try await wire.answer(RPCLines.legacy(9, "resources/templates/list", #""cursor":"bogus""#))))
         _ = try await wire.unanswered(notUTF8)
