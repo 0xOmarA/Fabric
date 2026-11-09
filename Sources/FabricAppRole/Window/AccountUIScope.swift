@@ -4,7 +4,7 @@ package import FabricPresentation
 package import FabricUI
 
 /// Everything the window shows or acts on for one account, outside its main content (DESIGN.md 3.19): its windows
-/// (View Source, the forms, the verification window, the galleries), the sheets on the main window (its details), the
+/// (View Source, the verification window, the galleries), its sheets on the main window (its details, the forms), the
 /// right card's profile panel, its alerts and questions, the containers that open windows of their own (the media
 /// viewers, the call window and ring mirror), and the work in flight that ends in any of them (a store read, a server
 /// request).
@@ -139,7 +139,7 @@ package final class AccountUIScope {
         }
     }
 
-    /// Puts `window` in the middle of the screen and in front for the account (a form, the verification window) and
+    /// Puts `window` in the middle of the screen and in front for the account (the verification window) and
     /// registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the account left.
     @discardableResult
     package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
@@ -160,7 +160,7 @@ package final class AccountUIScope {
         return entry
     }
 
-    /// Begins `sheet` on `parent` for the account (its details sheet), laid out off screen, and registers it: at the
+    /// Begins `sheet` on `parent` for the account (its details sheet, a form), laid out off screen, and registers it: at the
     /// departure the sheets on it end, then it ends, and `ended` runs, also while it is still queued behind another sheet
     /// of `parent` (an alert that was up when it began), so it never shows after the account left. Nil once the account
     /// left.
@@ -450,8 +450,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case profilePanel
     /// A View Source window.
     case sourceWindow
-    /// A form window: New Room, Join Room, Invite People, Report, Explore Space, an authentication stage,
-    /// re-authentication.
+    /// A form's sheet on the window: New Room, Join Room, Invite People, Report, Explore Space, an authentication
+    /// stage, re-authentication.
     case form
     /// The verification window.
     case verification

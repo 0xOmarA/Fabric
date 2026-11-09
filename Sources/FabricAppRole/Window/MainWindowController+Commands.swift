@@ -471,7 +471,7 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Forms
 
-    /// File › New Group or Room (and Create Space… when `isSpace`): the stepped sheet in its own window, offering what
+    /// File › New Group or Room (and Create Space… when `isSpace`): the stepped sheet on the window, offering what
     /// the server's room versions allow (owner decision 3); a created room closes it and is shown. With a space as the
     /// list's scope the sheet opens in it, its Add to the space switch offered only once the store says the account may
     /// send `m.space.child` there (DESIGN.md 3.17.2), so that read comes first.
@@ -505,12 +505,12 @@ extension MainWindowController: MenuCommandHandling {
         let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         present(
-            .createRoom(model), in: session.ui,
+            .createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui,
             controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
         follow(model, of: session)
     }
 
-    /// File › Join Room: the directory in its own window; joined rooms appear in the list once a sync carries them. The
+    /// File › Join Room: the directory as a sheet on the window; joined rooms appear in the list once a sync carries them. The
     /// address band's Open closes it and opens the room it names through the window's one link path: the conversation
     /// when the account is in it, else its preview (DESIGN.md 3.16.1).
     private func presentDirectory() {
@@ -533,26 +533,60 @@ extension MainWindowController: MenuCommandHandling {
                     } : nil
             },
             close: { [weak self] in self?.closeForm() })
-        present(.directory(model), in: session.ui, controller: controller)
+        present(.directory(model), titled: FormsCopy.browseTitle, in: session.ui, controller: controller)
     }
 
-    /// Shows `controller` as the window of the form `kind`, built for the session of `ui`'s account, replacing the form
-    /// shown before; one of the account's windows, which closes when it leaves. Once the account left nothing opens.
-    func present(_ kind: PresentedFormKind, in ui: AccountUIScope, controller: NSViewController) {
-        let window = NSWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable, .resizable]
-        window.isReleasedWhenClosed = false
-        let presentation = ui.open(window, as: .form) { [weak self, weak window] in
-            if let window, self?.form?.window === window {
+    /// Shows `controller` as the sheet of the form `kind`, named `title`, built for the session of `ui`'s account, and
+    /// replaces the form shown before. The sheet goes on `parent`'s topmost sheet, or on the main window's, as Slack
+    /// opens its dialogs over the window and DESIGN.md 3.30.1 makes a form, its progress or an authentication stage a
+    /// sheet [C67]. It is never a window of its own: the sheet draws no title bar and no window buttons, since the form
+    /// draws its own title and close, and its title names it for VoiceOver. It is one of the account's sheets and ends
+    /// when the account leaves. Once the account left, nothing opens and the form shown before stays.
+    func present(_ kind: PresentedFormKind, titled title: String, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil) {
+        if ui.isLive {
+            closeForm()
+        }
+        let sheet = Self.formSheet(for: controller, titled: title)
+        let holder = Self.topmostSheet(of: parent ?? window)
+        let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
+            if let sheet, self?.form?.window === sheet {
                 self?.form = nil
             }
         }
         guard let presentation else {
             return
         }
-        closeForm()
-        form = PresentedForm(kind: kind, window: window, account: ui.account, presentation: presentation)
+        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation)
         statistics.formsPresented += 1
+    }
+
+    /// The sheet window of a form: `controller` at the size it asks for, named `title`, its content under a hidden,
+    /// transparent title bar without the close, minimise and zoom buttons, so nothing but the form draws (the details
+    /// sheet's recipe, C67).
+    static func formSheet(for controller: NSViewController, titled title: String) -> NSWindow {
+        controller.title = title
+        let sheet = NSWindow(contentViewController: controller)
+        let size = sheet.contentRect(forFrameRect: sheet.frame).size
+        sheet.styleMask = [.titled, .fullSizeContentView]
+        sheet.title = title
+        sheet.titleVisibility = .hidden
+        sheet.titlebarAppearsTransparent = true
+        sheet.isReleasedWhenClosed = false
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            sheet.standardWindowButton(button)?.isHidden = true
+        }
+        sheet.setContentSize(size)
+        return sheet
+    }
+
+    /// The sheet a new sheet goes on: `window`'s topmost attached sheet (the details sheet a form opened from), or
+    /// `window` itself while it has none.
+    static func topmostSheet(of window: NSWindow?) -> NSWindow? {
+        var holder = window
+        while let sheet = holder?.attachedSheet {
+            holder = sheet
+        }
+        return holder
     }
 
     /// Shows the room `model` created once it reaches `created`, and closes its window.
@@ -634,12 +668,15 @@ extension MainWindowController: MenuCommandHandling {
     }
 }
 
-/// A form shown in its own window.
+/// A form shown as a sheet on the window.
 package struct PresentedForm {
     /// Which form.
     package let kind: PresentedFormKind
-    /// Its window.
+    /// Its sheet's window.
     package let window: NSWindow
+    /// The window the sheet is on: the main window, a sheet on it, or the Settings window; nil while there is none (a
+    /// window under test that has no window).
+    package let parent: NSWindow?
     /// The account whose session the form acts through: the form closes when that account leaves (3.19).
     package let account: AccountKey
     /// Its registration with the account's scope, which closes it when the account leaves.

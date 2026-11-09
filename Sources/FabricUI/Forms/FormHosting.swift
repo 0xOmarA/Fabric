@@ -26,12 +26,12 @@ package enum FormHosting {
 
     /// The re-authentication sheet of a soft-logged-out account.
     package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        NSHostingController(rootView: ReauthenticationView(model: model))
+        sheet(ReauthenticationView(model: model))
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user.
     package static func authenticationStage(_ model: UIAStageModel) -> NSViewController {
-        NSHostingController(rootView: UIAStageView(model: model).padding(24).frame(width: 440))
+        sheet(UIAStageView(model: model).padding(24).frame(width: 440))
     }
 
     /// Settings → Notifications.
@@ -82,7 +82,7 @@ package enum FormHosting {
         RoomSettingsTabController(model: model)
     }
 
-    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; the address band's Open hands
+    /// Browse Public Rooms in a sheet of its own, listing the server's rooms as it opens; the address band's Open hands
     /// the room it names to `open`, and its close button and Escape call `close`.
     package static func directory(
         _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, createAccount: (() -> Void)? = nil, close: @escaping () -> Void
@@ -94,7 +94,7 @@ package enum FormHosting {
         return page
     }
 
-    /// The space browser of the space named `spaceName` with `topic`, in a window of its own; its close button and
+    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; its close button and
     /// Escape call `close`.
     package static func spaceExplorer(_ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, close: @escaping () -> Void) -> NSViewController {
         let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
@@ -104,7 +104,15 @@ package enum FormHosting {
 
     /// The report form.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: ReportView(model: model, close: close))
+        sheet(ReportView(model: model, close: close))
+    }
+
+    /// Hosts `view` as a form the window shows in a sheet: the sheet's hidden title bar takes no room from it (no safe
+    /// area), so the form starts at the sheet's top edge on screen and off, as the form's own padding places it.
+    private static func sheet<Content: View>(_ view: Content) -> NSViewController {
+        let controller = NSHostingController(rootView: view)
+        controller.safeAreaRegions = []
+        return controller
     }
 }
 

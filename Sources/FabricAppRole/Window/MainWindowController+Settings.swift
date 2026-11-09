@@ -13,7 +13,7 @@ internal import Foundation
 
 /// The window's Settings window, health banner and authentication sheet (ES 1.8.11): Settings shows the shown account's
 /// panes over the process's parts the composition handed over (`WindowProcessParts`), and each account's
-/// authentication sheet is the window's form window while an operation waits for the user.
+/// authentication sheet is the window's form sheet while an operation waits for the user.
 extension MainWindowController {
     /// Opens Settings on `pane`, for `account` when the opener names one and else for the account this window shows, so
     /// Notifications and Privacy & Security show that account (3.24); asked before the process is open (during the
@@ -263,7 +263,7 @@ extension MainWindowController {
         statistics.externalLinksOpened += 1
     }
 
-    /// Wires `session`'s Settings and health to the window: the authentication sheet as the form window, the card and the
+    /// Wires `session`'s Settings and health to the window: the authentication sheet as the form sheet, the card and the
     /// footer lines while the session is shown.
     func attach(_ session: AccountSession) {
         let account = session.surface.key
@@ -284,7 +284,9 @@ extension MainWindowController {
                 return
             }
             self.statistics.authenticationSheets += 1
-            self.present(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages))
+            // The stage is a sheet on the window that asked (DESIGN.md 3.22.10): Settings while it is the key window.
+            let asking = self.settings?.window.flatMap { $0.isKeyWindow ? $0 : nil }
+            self.present(.authentication(stages), titled: AuthCopy.stageTitle, in: session.ui, controller: FormHosting.authenticationStage(stages), on: asking)
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {

@@ -201,6 +201,9 @@ nonisolated package enum AuthCopy {
         }
     }
 
+    /// The name of an interactive stage's sheet, which VoiceOver reads for it; the stage's instruction is its first line.
+    package static let stageTitle = "Confirm It's You"
+
     /// Title and instruction of one interactive stage.
     package static func stage(_ request: UIAStageRequest) -> String {
         switch request.step {
