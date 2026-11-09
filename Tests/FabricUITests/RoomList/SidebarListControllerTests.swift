@@ -670,8 +670,9 @@ struct SidebarListControllerTests {
         #expect(shown)
     }
 
-    /// The DMs view's Unread switch takes keyboard focus from Tab, draws the focus ring on its capsule, and Space flips
-    /// it, turning the Unread filter on.
+    /// The DMs view's Unread switch takes keyboard focus, from Tab whenever the system's keyboard navigation lets
+    /// controls take it, as the system switch does; it draws the focus ring on its capsule, and Space flips it, turning
+    /// the Unread filter on.
     @Test func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -690,6 +691,7 @@ struct SidebarListControllerTests {
 
         // Act
         let accepts = toggle.acceptsFirstResponder
+        let tabStop = toggle.canBecomeKeyView == NSApplication.shared.isFullKeyboardAccessEnabled
         let focused = window.window.makeFirstResponder(toggle)
         let ring = toggle.focusRingMaskBounds
         toggle.keyDown(with: space)
@@ -698,7 +700,7 @@ struct SidebarListControllerTests {
         await store.release()
 
         // Assert
-        #expect(accepts && focused && window.window.firstResponder === toggle)
+        #expect(accepts && tabStop && focused && window.window.firstResponder === toggle)
         #expect(ring == toggle.bounds && toggle.focusRingType != .none)
         #expect(filter.unread && toggle.state == .on)
     }
