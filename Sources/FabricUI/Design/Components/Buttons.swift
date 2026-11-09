@@ -207,8 +207,14 @@ package final class TintedPushButton: NSButton {
     /// The role the bezel takes.
     package let bezelRole: ColourRole
     /// The display options' contrast: the bezel takes the role's increased-contrast value under Increase Contrast
-    /// (`primaryGreen` #006249, 2.6.12, 2.9.9).
-    package let contrast: ContrastSetting
+    /// (`primaryGreen` #006249, 2.6.12, 2.9.9). A change re-resolves the bezel, as an appearance change does.
+    package var contrast: ContrastSetting {
+        didSet {
+            if contrast != oldValue {
+                applyTint()
+            }
+        }
+    }
 
     /// A push button titled `title` at `size`, its bezel in `bezelRole`.
     package init(title: String, size: NSControl.ControlSize, bezelRole: ColourRole, contrast: ContrastSetting = .standard) {

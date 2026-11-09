@@ -36,6 +36,8 @@ package actor CredentialStore: CredentialSource {
     private var attached: [AccountKey: AttachedAccount] = [:]
     /// What each account's reads found, and the streams that follow it.
     private nonisolated let generations = GenerationBroadcast()
+    /// The generation of each account's last rejected token whose recovery was to wait for the owner's refresh.
+    private var ownerWaits: [AccountKey: CredentialGeneration] = [:]
 
     /// A store over `registry`.
     package init(registry: AccountRegistry) {
@@ -65,6 +67,7 @@ package actor CredentialStore: CredentialSource {
     /// the next attach announces the generation it reads.
     package func detach(_ account: AccountKey) {
         attached.removeValue(forKey: account)
+        ownerWaits.removeValue(forKey: account)
         generations.record(.unreadable, for: account, readStarted: generations.startRead())
     }
 
@@ -86,8 +89,39 @@ package actor CredentialStore: CredentialSource {
     }
 
     /// Reports a rejected token and returns what to do: a newer generation means retry at once; the owner
-    /// refreshes; a non-owner asks the owner and waits for the generation change.
+    /// refreshes; a non-owner asks the owner and waits for the generation change. A rejection answered with
+    /// `waitForOwner` is kept for `awaitsOwnerRefresh(of:)`.
     package func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery {
+        let recovery = await recovery(after: rejection)
+        if case .waitForOwner = recovery {
+            ownerWaits[rejection.account] = max(ownerWaits[rejection.account] ?? rejection.generation, rejection.generation)
+        }
+        return recovery
+    }
+
+    /// Whether a request of this process whose token the server rejected still waits for the owner's refresh (agent
+    /// access 6.2): the last rejection was answered `waitForOwner`, and a read of the store now finds no generation newer
+    /// than the rejected one. The read announces a newer generation to the requests that wait for it, as any read does,
+    /// and a newer generation ends the wait it answers.
+    package func awaitsOwnerRefresh(of account: AccountKey) async -> Bool {
+        guard ownerWaits[account] != nil else {
+            return false
+        }
+        guard let readers = attached[account]?.readers, case .token(_, let generation, _) = await readRecorded(account, in: readers) else {
+            return true
+        }
+        guard let rejected = ownerWaits[account] else {
+            return false
+        }
+        if generation > rejected {
+            ownerWaits[account] = nil
+            return false
+        }
+        return true
+    }
+
+    /// What follows `rejection`, before it is kept.
+    private func recovery(after rejection: TokenRejection) async -> CredentialRecovery {
         switch await signInState(of: rejection.account) {
         case .signedOut(.softLoggedOut): return .softLoggedOut
         case .signedOut(.retired): return .deviceRevoked

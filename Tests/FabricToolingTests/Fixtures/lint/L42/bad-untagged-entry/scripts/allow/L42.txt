@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricCapabilityTests/:AppRoot  # the fixture's composition root
