@@ -243,14 +243,14 @@ struct RoomSettingsCapabilityTests {
         }
     }
 
-    /// Alice checks Allow Guests in the Settings tab: tuwunel's state holds her `m.room.guest_access` of `can_join`,
-    /// nio reads it in the room's history, and the save reports applied.
+    /// Alice checks Allow Guests in the Settings tab of her public room (whose preset keeps guests out): tuwunel's state
+    /// holds her `m.room.guest_access` of `can_join`, nio reads it in the room's history, and the save reports applied.
     @Test func allowGuestsInSettingsReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
+            let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", joinRule: .publicRoom, members: [bob.account]))
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)

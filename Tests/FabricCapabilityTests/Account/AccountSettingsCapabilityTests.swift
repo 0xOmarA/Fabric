@@ -133,12 +133,19 @@ struct AccountSettingsCapabilityTests {
             // Act
             await app.perform(.changePassword, on: form)
             await app.perform(.submitPassword(current: alice.password, new: newPassword, signOutOthers: false), on: form)
-            try await app.settle("the password changed") { form.passwordSheet == .changed }
+            do {
+                try await app.settle("the change answered") { form.passwordSheet != .sending }
+            } catch {
+                Issue.record("the password sheet rested in \(String(describing: form.passwordSheet)); surfaces \(app.surfaces.events)")
+                throw error
+            }
+            let answered = form.passwordSheet
 
             let newAccepted = try await scenario.server.acceptsPassword(newPassword, of: alice.userID)
             let oldAccepted = try await scenario.server.acceptsPassword(alice.password, of: alice.userID)
 
             // Assert
+            #expect(answered == .changed)
             #expect(newAccepted)
             #expect(!oldAccepted)
         }

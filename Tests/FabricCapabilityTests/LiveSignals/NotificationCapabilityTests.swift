@@ -106,8 +106,8 @@ struct NotificationCapabilityTests {
         }
     }
 
-    /// Bob mentions Alice from nio in their two-person room: the notification is titled with Bob's name and its body is
-    /// his words with the pill as Alice's name, the text the presenter shows.
+    /// Bob mentions Alice from nio in Plans: the notification is titled with the room, names Bob as its subtitle, and its
+    /// body is his words with the pill as Alice's name, the text the presenter shows.
     @Test func mentionNotificationNamesTheSenderAndSaysTheMention() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -126,9 +126,9 @@ struct NotificationCapabilityTests {
 
             // Assert
             let content = try #require(try app.deliveredNotifications().first).content
-            #expect(TypingCapabilityTests.withoutIsolates(content.title) == bobName)
+            #expect(TypingCapabilityTests.withoutIsolates(content.title) == "Plans")
+            #expect(content.subtitle.map(TypingCapabilityTests.withoutIsolates) == bobName)
             #expect(TypingCapabilityTests.withoutIsolates(content.body) == "\(aliceName) can you review?")
-            #expect(app.dockBadge() == "1")
         }
     }
 

@@ -122,11 +122,13 @@ struct ForwardCapabilityTests {
 
     /// Alice forwards Bob's reply from the clear Plans into the encrypted Vault (EI 1.17): tuwunel holds in Vault her
     /// `m.room.encrypted` with no cleartext body and no `m.relates_to`, and Bob's nio decrypts it to "I will", an
-    /// `m.room.message` without `m.relates_to`; the reply's relation stays in Plans.
+    /// `m.room.message` without `m.relates_to`; the reply's relation stays in Plans. Bob cross-signed his nio device, so
+    /// Alice's default sharing policy (`crossSignedOnly`) gives it the room key.
     @Test func forwardIntoAnEncryptedConversationIsEncrypted() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: [CapabilityServer.trustExtensions])
+            try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let plans = try await bob.createRoom(named: "Plans", members: [alice])
             let vault = try await bob.createRoom(named: "Vault", encryption: .encrypted, members: [alice])
@@ -150,6 +152,7 @@ struct ForwardCapabilityTests {
             // Assert
             let copy = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let atTuwunel = try await scenario.server.messageEvents(of: vault, as: bob.account).filter { $0.sender == alice.userID && $0.event == copy }
+            try await bob.nio.syncOnce()
             let atNio = try await bob.messageEvents(in: vault).messages(from: alice.userID)
             #expect(atTuwunel.map(\.type) == ["m.room.encrypted"])
             #expect(atTuwunel.map(\.body) == [nil])
@@ -188,6 +191,7 @@ struct ForwardCapabilityTests {
             let offered = try await app.hoverCells(on: notice).names
             app.prompts.conversation = review
             try await app.perform(.forward, on: notice)
+            try await app.settle("the chooser") { !app.prompts.conversationChoices.isEmpty }
 
             // Assert
             #expect(!withheld.menu.contains(TimelineRowAction.forward.title))
