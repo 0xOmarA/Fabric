@@ -57,6 +57,16 @@ Fifth pass (after the fourth review):
   BB-A20 this trace chose (GRAPH_RULE_ROWS), as REQ_MAP's requirements do.
 - A root without one of the documents gives no rows from it, so a fixture root holds only what its case needs
   (FabricToolingTests' TraceGeneratorTests run this script on such roots).
+
+Sixth pass (after the fifth review):
+- A row takes every own test of each row its test cells name, whatever its own count (C7 PN-S35's, C23 BB-A9's and
+  BB-A14's); only a row with fewer than two tests of its own also takes the rows its prose alone mentions, as
+  suggestions. No count limits what a row lists: a referenced row, a law's or a rule's rows and a lint rule's rule
+  tests give every test.
+- A budget or mode whose test cell names the package that owes its test ("(owed by run-17 S-CALLS)", PN 1.15 and
+  ES 1.10's way, CR-W13-99) owes it as "until a count test lands" does; the Gap names the test and the package.
+- Section 12 lists the capability tests (FabricCapabilityTests) of each capability, by the row their suite's doc
+  comment names; only a capability without one carries the W15.2 gap.
 """
 import json, os, re, sys, collections
 
@@ -583,8 +593,9 @@ class Found:
                 self.prov[t['ref']] = 'named'
         return self
 
-    def merge(self, other, limit=None, prov=None):
-        for t in other.tests[:limit]:
+    def merge(self, other, prov=None):
+        """Every test of `other`, found as `other` found it or as `prov`."""
+        for t in other.tests:
             self.add([t], prov or other.prov[t['ref']])
         return self
 
@@ -635,25 +646,37 @@ def variant_ids(text):
     return set(m.group(1) for m in re.finditer(ID_RE.pattern + r'\s+variants?\b', expand_ranges(text)))
 
 
-def row_tests(rid, depth=0):
+def cell_rows(rid):
+    """The rows a row's test cells name; for a test cell that reads "as above" (PN 2.3's MP1 to MP9, MP11), also the
+    rows of the row's mechanism cell."""
+    ids = set(referenced_ids(' '.join(own_test_texts(rid))))
+    if test_cells(rid).strip() == 'as above':
+        ids |= set(referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]))
+    return ids
+
+
+def row_tests(rid):
+    """A row's tests: its own (direct_tests), then every own test of each row its test cells name (cell_rows), whatever
+    its own count, found as that row found it; and, only when it has fewer than two tests of its own, every own test of
+    each row its prose alone mentions, as a suggestion (`ref`, a W15.3 gap). A row's own tests are those the documents
+    name in its rows and those whose doc comment cites it, never those of the rows it names in turn. A row written as
+    "<id> variant" gives none of its tests: the variant is a test of its own, which the Gap names."""
     direct = direct_tests(rid)
     found = Found().merge(direct)
     found.missing = list(direct.missing)
     found.unrecorded = list(direct.unrecorded)
-    if len(found.tests) < 2 and depth == 0:
-        # A row the test cell names gives its tests as named; one the prose mentions only suggests them. A test cell
-        # that reads "as above" (PN 2.3's MP1 to MP9, MP11) names the rows of the row's mechanism cell. A row written
-        # as "<id> variant" gives none of its tests: the variant is a test of its own, which the Gap names.
-        test_text = ' '.join(own_test_texts(rid))
-        in_test_cell = set(referenced_ids(test_text))
-        if test_cells(rid).strip() == 'as above':
-            in_test_cell |= set(referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]))
-        texts = row_texts.get(rid, []) + [own_text(rid)]
-        variants = variant_ids(' '.join(texts))
-        found.variants = sorted(variants - {rid})
-        for ref_id in referenced_ids(' '.join(texts)):
-            if ref_id != rid and ref_id not in variants:
-                found.merge(row_tests(ref_id, 1), 3, None if ref_id in in_test_cell else 'ref')
+    in_test_cell = cell_rows(rid)
+    texts = row_texts.get(rid, []) + [own_text(rid)]
+    variants = variant_ids(' '.join(texts))
+    found.variants = sorted(variants - {rid})
+    suggest = len(found.tests) < 2
+    for ref_id in referenced_ids(' '.join(texts)):
+        if ref_id == rid or ref_id in variants:
+            continue
+        if ref_id in in_test_cell:
+            found.merge(direct_tests(ref_id))
+        elif suggest:
+            found.merge(direct_tests(ref_id), 'ref')
     return found
 
 
@@ -693,7 +716,7 @@ def lint_rule_tests(n):
             found.add([by_ref(FIXTURE_PAIR[1])], 'rule')
     pat = re.compile(r'(?<![A-Za-z0-9-])L%d(?![0-9])' % n)
     own = [t for t in TESTS if t['ref'] and RULE_FILE.match(t['file']) and pat.search(body_of(t))]
-    found.add(sorted(own, key=lambda t: t['name'])[:5], 'rule')
+    found.add(sorted(own, key=lambda t: t['name']), 'rule')
     return found
 
 
@@ -842,38 +865,110 @@ MODULE_KEYWORDS = {
     'typing_notifications': r'(?i)typing', 'voip_events': r'(?i)call(Invite|Answer|Hangup|Candidates|Signal)|voip',
 }
 
+# The user-visible capabilities of PLAN W15.2, each a row of section 12: (key, title, the words the names of its tests
+# start with). PLAN's "rooms and spaces", "invites and knocks" and the sign-out of "account management" are the rows the
+# capability tests name (`trace rows CAP-join, CAP-leave`), and the capabilities PLAN leaves to "and the rest" that a
+# capability test names (forward, mentions, display names and avatars, account settings) have rows of their own.
 CAPABILITIES = [
-    ('send', 'Send a message', r'(?i)send(s)?(A|The)?(Plain|Text|Encrypted)?Message'),
-    ('receive', 'Receive a message', r'(?i)receive(s)?|arriv'),
-    ('edit', 'Edit a message', r'(?i)edit'),
-    ('redact', 'Remove (redact) a message', r'(?i)redact|unsend'),
-    ('react', 'React to a message', r'(?i)reaction|react'),
-    ('reply', 'Reply to a message', r'(?i)reply'),
-    ('thread', 'Reply in a thread', r'(?i)thread'),
-    ('typing', 'Typing notifications', r'(?i)typing'),
-    ('presence', 'Presence', r'(?i)presence'),
-    ('receipts', 'Read receipts and read state', r'(?i)receipt'),
-    ('search', 'Message search', r'(?i)messageSearch|searchFinds|searchResult'),
-    ('people-search', 'People search', r'(?i)peopleSearch|userDirectory|searchPeople'),
-    ('profiles', 'Profiles (own and others)', r'(?i)profile|displayName|avatar'),
-    ('rooms-and-spaces', 'Rooms and spaces: create, join, leave, browse', r'(?i)createRoom|joinRoom|leaveRoom|space'),
-    ('invites-and-knocks', 'Invites and knocks', r'(?i)invite|knock'),
-    ('calls-signalling', 'Call signalling', r'(?i)callInvite|callAnswer|hangup|callSignal'),
-    ('media', 'Media: send, view, download', r'(?i)media|upload|thumbnail'),
-    ('notifications', 'Notifications', r'(?i)notif'),
-    ('verification', 'Device and user verification', r'(?i)verif'),
-    ('backup-and-recovery', 'Key backup and recovery', r'(?i)backup|recovery'),
-    ('account-management', 'Account management: sign-in, sign-out, password, deactivation', r'(?i)signIn|login|logout|deactivat|password'),
-    ('storage-cleanup', 'Storage cleanup', r'(?i)evict|cleanup|storageClean|reclaim'),
-    ('moderation', 'Moderation: kick, ban, power levels', r'(?i)kick|ban\b|banned|powerLevel'),
-    ('pins', 'Pinned messages', r'Pinned|pinned|PinMessage|pinMessage|Unpin|unpin|PinOrUnpin'),
-    ('polls', 'Polls', r'Poll(?:Start|End|Response|Answer|Vote|Kind|Details)|poll(?:Start|End|Response|Answer|Vote)|EndPoll|endPoll'),
-    ('room-settings', 'Room settings: name, topic, avatar, encryption, history', r'(?i)roomName|topic|roomSettings|historyVisib'),
-    ('drafts', 'Composer drafts', r'(?i)draft'),
-    ('multiple-accounts', 'Several accounts at once', r'(?i)multipleAccounts|twoAccounts|secondAccount|accountSwitch'),
-    ('agent-access', 'Agent access over MCP', r'(?i)tool(s)?Call|mcp|listConversations|readMessages'),
-    ('export-logs', 'Export Logs', r'(?i)exportLogs|logExport'),
+    ('send', 'Send a message', r'send'),
+    ('receive', 'Receive a message', r'receive'),
+    ('edit', 'Edit a message', r'edit'),
+    ('redact', 'Remove (redact) a message', r'redact'),
+    ('react', 'React to a message', r'react'),
+    ('reply', 'Reply to a message', r'reply'),
+    ('thread', 'Reply in a thread', r'thread'),
+    ('forward', 'Forward a message', r'forward'),
+    ('typing', 'Typing notifications', r'typing'),
+    ('presence', 'Presence', r'presence'),
+    ('receipts', 'Read receipts and read state', r'readReceipt|seenBy'),
+    ('mentions', 'Mentions', r'mention'),
+    ('search', 'Message search', r'messageSearch'),
+    ('people-search', 'People search', r'peopleSearch'),
+    ('profiles', 'Profiles (own and others)', r'ownProfile|othersProfile'),
+    ('display-names-avatars', 'Display names and avatars', r'displayName|avatar'),
+    ('create-room', 'Create a room', r'createRoom'),
+    ('direct-chat', 'Start a direct conversation', r'directMessage'),
+    ('directory', 'Browse the room directory and join from it', r'directory'),
+    ('join', 'Join a room by its address', r'join'),
+    ('leave', 'Leave a room, or be removed from one', r'leave|removal'),
+    ('spaces', 'Spaces: create, show, browse and join their rooms', r'createSpace|space|browseSpace'),
+    ('space-rooms', 'Create a room in a space', r'createRoomInAChosenSpace'),
+    ('invite', 'Invites: send, accept, decline', r'invite'),
+    ('knock', 'Knocks: ask to join, be let in', r'knock'),
+    ('calls-signalling', 'Call signalling', r'call'),
+    ('media', 'Media: send, view, download', r'media|files'),
+    ('notifications', 'Notifications', r'notification|readingTheRoom'),
+    ('verification', 'Device and user verification', r'verif'),
+    ('backup-and-recovery', 'Key backup and recovery', r'backup|recovery'),
+    ('account-management', 'Account management: sign-in, password, deactivation', r'signIn|password|deactivat'),
+    ('sign-out', 'Sign out', r'signOut'),
+    ('account-settings', 'Account settings: status message', r'accountSettings'),
+    ('storage-cleanup', 'Storage cleanup', r'storageCleanup'),
+    ('moderation', 'Moderation: kick, ban, power levels', r'kick|ban|powerLevel'),
+    ('pins', 'Pinned messages', r'pin'),
+    ('polls', 'Polls', r'poll'),
+    ('room-settings', 'Room settings: name, topic, avatar, encryption, history', r'roomSettings|rename|settings'),
+    ('drafts', 'Composer drafts', r'draft'),
+    ('multiple-accounts', 'Several accounts at once', r'multipleAccounts|twoAccounts|secondAccount|accountSwitch'),
+    ('agent-access', 'Agent access over MCP', r'grants|reading|waiting|sending|joining'),
+    ('export-logs', 'Export Logs', r'exportLogs'),
 ]
+# The parts of a capability with capability tests that none of them drives yet, for its W15.2 gap.
+CAPABILITY_PARTS = {'room-settings': 'the room\'s avatar or encryption'}
+CAPABILITY_TARGET = 'FabricCapabilityTests'
+CAP_ID = re.compile(r'\bCAP-([a-z0-9]+(?:-[a-z0-9]+)*)\b')
+
+
+def suite_doc(t):
+    """The doc comment of the type that holds a test (its outermost type), from the type's declaration in the test's
+    target."""
+    if not t['types']:
+        return ''
+    decl = re.compile(r'^\s*(?:(?:public|internal|private|fileprivate|final)\s+)*(?:struct|class|enum|actor)\s+%s\b'
+                      % re.escape(t['types'][0]))
+    files = [t['file']] + sorted(set(x['file'] for x in TESTS if x['target'] == t['target']) - {t['file']})
+    for rel in files:
+        lines = file_lines(rel)
+        for i, line in enumerate(lines):
+            if not decl.match(line):
+                continue
+            j = i - 1
+            while j >= 0 and lines[j].strip().startswith('@'):
+                j -= 1
+            doc = []
+            while j >= 0 and lines[j].strip().startswith('///'):
+                doc.append(lines[j].strip()[3:])
+                j -= 1
+            return ' '.join(reversed(doc))
+    return ''
+
+
+def capability_tests():
+    """The capability tests of each row of section 12, by key: a test of FabricCapabilityTests belongs to the row its
+    suite's doc comment names ("trace row CAP-send"); in a suite that names several rows ("trace rows CAP-join,
+    CAP-leave, CAP-invite and CAP-knock"), to the one of them whose words its name starts with (docs/TESTING.md: each
+    test is named after its capability first). A test that lands in no row or in several, or a suite that names a row
+    section 12 does not have, stops the generator, so no capability test is left out silently."""
+    words = {key: pattern for key, _, pattern in CAPABILITIES}
+    tests, errors = collections.defaultdict(list), []
+    for t in sorted(TESTS, key=lambda x: (x['file'], x['line'])):
+        if t['target'] != CAPABILITY_TARGET or not t['ref'] or harness(t):
+            continue
+        named = list(dict.fromkeys(CAP_ID.findall(suite_doc(t))))
+        unknown = [key for key in named if key not in words]
+        if unknown:
+            errors.append('%s: its suite names %s, which section 12 has no row for' % (t['ref'], ', '.join('CAP-' + k for k in unknown)))
+            continue
+        rows = named if len(named) < 2 else [key for key in named if re.match(r'(?:%s)' % words[key], t['name'])]
+        if len(rows) != 1:
+            errors.append('%s: %s' % (t['ref'], 'its suite names no CAP row' if not named else
+                                       'its name starts with the words of %s of its suite\'s rows %s'
+                                       % ('none' if not rows else ' and '.join(rows), ', '.join(named))))
+            continue
+        tests[rows[0]].append(t)
+    if errors:
+        raise SystemExit('gen_trace.py: a capability test maps to no row of section 12:\n  ' + '\n  '.join(errors))
+    return tests
 
 
 def symbol_search(text, limit=3):
@@ -975,15 +1070,21 @@ def gap_text(missing, extras, unrecorded=()):
     return ('W15.3: ' + '; '.join(bits)) if bits else ''
 
 
-OWED = re.compile(r'until a count test|no test pins|not yet gated|no gating test\b[^.;]*\byet\b', re.I)
+# What a test cell says when the design still owes the test that gates the row: a budget's "*Report only* until a count
+# test lands", "which no test pins yet", "not yet gated", or the package that owes it, which PN 1.15 and ES 1.10 name
+# until its test lands (CR-W13-99): "(owed by run-17 S-CALLS)". scripts/lint/lib/Lint/Trace.pm's $OWED is the same.
+OWED = re.compile(r'until a count test|no test pins|not yet gated|no gating test\b[^.;]*\byet\b|\bowed by [^);]*[^);\s]', re.I)
+OWED_BY = re.compile(r'\bowed by (run-\d+ [A-Z][A-Z0-9-]*[A-Z0-9]|[A-Z][A-Za-z0-9.-]*[A-Za-z0-9])')
 
 
-# What each budget that owes a count test leaves ungated, in the design's words (its gating cell), for the Gap cell.
+# What each row that owes a test leaves ungated, in the design's words (its test cell), for the Gap cell.
 OWED_WORDS = {
     'DC-B13': 'no gating test bounds a keystroke\'s rows yet (the word and trigram tables are not among the plan check\'s large tables)',
     'DC-B21': 'the agent\'s cache_size and mmap_size are the connection pragmas of DC 2.1, which no test pins yet; the footprint is only a report',
     'EI-B5': 'report only for the preparation\'s transactions until a count test pins them',
     'PN-BUD11': 'an empty /sync response\'s statement steps, bounded by owned accounts and pending candidates, are not yet gated (no package owns them after CR-W13-129)',
+    'PN-BUD3': 'that a call invite whose key arrives inside the grace rings at the exact instant of the manual clock',
+    'EI-M32': 'the agent\'s resource census over simulated hours and handovers (PN-S28, PN-S28c)',
 }
 
 
@@ -992,18 +1093,20 @@ BUDGET = re.compile(r'^(?:(?:DC|EI|ES|AA)-B|PN-BUD)\d+$')
 
 
 def owed_count(rid):
-    """What a budget's gating cell says is still owed a count test ("*Report only* until a count test lands", "which
-    no test pins yet", "not yet gated"), with the change request named there; None when it owes none."""
+    """What a row's test cell says is still owed a test ("*Report only* until a count test lands", "which no test pins
+    yet", "not yet gated", "(owed by run-17 S-CALLS)"), with who owes it (the package or change request named there);
+    None when it owes none."""
     text = test_cells(rid)
     m = OWED.search(text)
     if not m:
         return None
+    owner = OWED_BY.search(text)
     cr = re.search(r'\bCR-W\d+-\d+\b', text)
     words = OWED_WORDS.get(rid)
     if not words:
-        print('warning: %s owes a count test; add its words to OWED_WORDS' % rid, file=sys.stderr)
+        print('warning: %s owes a test; add its words to OWED_WORDS' % rid, file=sys.stderr)
         words = clean(re.sub(r'[`*]', '', text), 140)
-    return words, cr.group(0) if cr else None
+    return words, owner.group(1) if owner else (cr.group(0) if cr else None)
 
 
 def report_only(rid):
@@ -1034,7 +1137,7 @@ def pn_mode_tests(rid, found, extras):
         for mechanism in referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]):
             found.merge(build(mechanism)[0])
     elif cell == 'ES tests' and ('ES-' + local) in REQ_BY_ID:
-        found.merge(build('ES-' + local)[0], None, 'ref')
+        found.merge(build('ES-' + local)[0], 'ref')
         if not found.tests:
             extras.append('the design leaves the mode to ES-%s, which has no test' % local)
     if not found.tests and not extras and cell and not referenced_ids(cell) and '`' not in cell and not cell.startswith('none'):
@@ -1069,7 +1172,7 @@ def make_row(rid):
         found.add(named.tests, 'named')
         found.missing, found.unrecorded = named.missing, named.unrecorded
         for x in referenced_ids(text):
-            found.merge(row_tests(x), 3)
+            found.merge(row_tests(x))
         if not found.tests:
             extras.append('the matrix names "%s" but no test' % clean(re.sub(r'`', '', text), 120))
     elif re.match(r'^BB-L\d+$', rid) or re.match(r'^AA-L\d+$', rid):
@@ -1085,13 +1188,13 @@ def make_row(rid):
         found.missing, found.unrecorded = named.missing, named.unrecorded
         rows = GRAPH_RULE_ROWS.get(rid, [])
         for x in rows:
-            found.merge(row_tests(x), 3)
+            found.merge(row_tests(x))
         # A row the Enforced-by cell names (G3's BB-A28) is the design's; BB-A20 is this trace's choice.
         by_hand = [x for x in rows if x not in referenced_ids(text)]
         if by_hand:
             extras.append(GRAPH_HAND_GAP % ', '.join(by_hand))
         for n in re.findall(r'\bL(\d+)\b', text):
-            found.merge(lint_rule_tests(int(n)), 3)
+            found.merge(lint_rule_tests(int(n)))
         found.merge(row_tests(rid))
         if not found.tests:
             found.add(symbol_search(r['text']), 'search')
@@ -1102,7 +1205,7 @@ def make_row(rid):
     elif rid.startswith('BB-B'):
         # BB 0.1 has no test column and no document maps a design rule to tests.
         for x in DESIGN_RULE_MAP[rid]:
-            found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L')) else row_tests(x), 3)
+            found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L')) else row_tests(x))
         extras.append(HAND_GAP % ('those of ' + ', '.join(DESIGN_RULE_MAP[rid])) if found.tests
                       else 'no test found for the rows it rests on')
     elif rid.startswith('OP-'):
@@ -1152,10 +1255,10 @@ def make_row(rid):
             found.add(symbol_search(REQ_BY_ID[rid]['text']), 'search')
         if PN_MODE.match(rid):
             pn_mode_tests(rid, found, extras)
-        owed = owed_count(rid) if BUDGET.match(rid) else None
+        owed = owed_count(rid)
         if owed:
-            words, cr = owed
-            extras.append('the design owes a count test%s: %s' % (f' ({cr})' if cr else '', words))
+            words, by = owed
+            extras.append('the design owes a %s test%s: %s' % ('count' if BUDGET.match(rid) else 'regression', f' ({by})' if by else '', words))
         if not found.tests and BUDGET.match(rid) and report_only(rid):
             na = 'report only by the design (no count bounds it); the release report measures it'
         elif not found.tests and not found.missing and not owed and rid not in HAND_TESTS and not extras:
@@ -1214,8 +1317,8 @@ def render(rid, title=None):
         GAPS['operation with only generic tests'] += 1
     if 'only the lint rule is traced' in gap:
         GAPS['only the lint half traced'] += 1
-    if 'the design owes a count test' in gap:
-        GAPS['owes a count test'] += 1
+    if 'the design owes a ' in gap:
+        GAPS['owes a test'] += 1
     if 'only report tests reach the budget' in gap:
         GAPS['only report tests'] += 1
     if 'names no test for the row; these were found by the setting' in gap:
@@ -1299,13 +1402,17 @@ for title, note, pattern, order in plan:
         out.append(line)
     counts[title] = len(ids)
 
+CAPABILITY_GAP = 'W15.2: no capability test drives it through the production composition'
+CAPABILITY_PART_GAP = 'W15.2: no capability test drives %s through the production composition'
 out += ['', '## 12. User-visible capabilities (W15.2)', '',
-        'One row per capability of PLAN W15.2. Each needs a capability test that obtains the behaviour from the shipping composition root and drives it headlessly (W15.2); the tests listed today reach the capability through narrower rigs.',
+        'One row per user-visible capability of PLAN W15.2: its tests are the capability tests (`FabricCapabilityTests`), which obtain the behaviour from the shipping composition root, drive it through the window and read the effect at nio and tuwunel. A test belongs to the row its suite\'s doc comment names ("trace row CAP-send"), and in a suite that names several rows to the one whose capability its name starts with (`joinByAddressFromJoinRoomReachesNioAndTuwunel` is CAP-join\'s). PLAN\'s "rooms and spaces" and "invites and knocks" are the rows those tests name (create-room to knock), and capabilities its "and the rest" covers have rows once a capability test names them. A capability without a capability test lists none and carries the W15.2 gap, as does a part of one that no capability test drives yet; the narrower tests of its behaviour are in the rows of sections 1 to 11.',
         '', HEADER]
-for key, title, pat in CAPABILITIES:
-    found = rank([t for t in tests_named(pat, targets=PREFERRED) if t['gate'] == 'default'])[:3]
+CAPABILITY_TESTS = capability_tests()
+for key, title, _ in CAPABILITIES:
+    found = CAPABILITY_TESTS.get(key, [])
     cell = cell_of(found) if found else 'none'
-    out.append(f'| CAP-{key} | {title} | {cell} | W15.2: no capability test drives it through the production composition |')
+    gap = CAPABILITY_GAP if not found else (CAPABILITY_PART_GAP % CAPABILITY_PARTS[key] if key in CAPABILITY_PARTS else '')
+    out.append(f'| CAP-{key} | {title} | {cell} | {gap} |')
 
 json.dump({'counts': counts, 'gaps': GAPS, 'designCited': DESIGN_CITED}, open(os.path.join(WORK, 'stats.json'), 'w'), indent=1)
 open(OUT, 'w', encoding='utf-8').write('\n'.join(out) + '\n')

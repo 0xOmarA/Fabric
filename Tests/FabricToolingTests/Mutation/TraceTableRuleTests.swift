@@ -334,8 +334,9 @@ struct TraceTableRuleTests {
     }
 
     /// A budget whose test column says its design still owes a count test ("until a count test lands", "not yet
-    /// gated") is never n/a: the row lists its tests or `none` and names the owed test in its Gap. A report-only budget
-    /// stays n/a, and the words in a column that holds no tests (the report's) owe nothing.
+    /// gated", or the package that owes it, "(owed by run-17 S-CALLS)" as PN 1.15 and ES 1.10 write it) is never n/a:
+    /// the row lists its tests or `none` and names the owed test in its Gap. A report-only budget stays n/a, and the
+    /// words in a column that holds no tests (the report's) owe nothing.
     @Test func traceRuleRefusesNotApplicableWhileACountTestIsOwed() async throws {
         // Arrange
         let dataCore = """
@@ -349,6 +350,7 @@ struct TraceTableRuleTests {
             | Parse a 1 MB sync body | 5 ms | *Report only* | `sync.parse` |
             | Agent idle work | bounded | Idle wakeups only; an empty response's steps are not yet gated | `agent.idle` |
             | Decode an image | 15 ms | *Report only* | `media.decode`, report only until a count test exists |
+            | Call ring | 1 s | A key inside the grace rings at the exact instant of the manual clock (owed by run-17 S-CALLS) | `call.ring` |
 
             ## 18. Failure-mode defenses
 
@@ -373,6 +375,7 @@ struct TraceTableRuleTests {
             rows: [
                 "| DC-B1 | Keystroke | n/a: report only | |", "| DC-B2 | Parse | n/a: report only | |",
                 "| DC-B3 | Idle work | n/a: report only | |", "| DC-B4 | Decode | n/a: report only | |",
+                "| DC-B5 | Call ring | n/a: report only | |",
             ],
             files: files)
         let owed = try TraceFixture.root(
@@ -382,6 +385,7 @@ struct TraceTableRuleTests {
                 "| DC-B2 | Parse | n/a: report only | |",
                 "| DC-B3 | Idle work | none | W15.3: the count test of an empty response's steps |",
                 "| DC-B4 | Decode | n/a: report only | |",
+                "| DC-B5 | Call ring | none | W15.3: the count of a ring inside the grace (run-17 S-CALLS) |",
             ],
             files: files)
 
@@ -394,6 +398,7 @@ struct TraceTableRuleTests {
             refused.standardOutput == """
                 L43 docs/TRACE.md:5: row DC-B1 is n/a, but its design still owes a count test ("until a count test"); write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)
                 L43 docs/TRACE.md:7: row DC-B3 is n/a, but its design still owes a count test ("not yet gated"); write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)
+                L43 docs/TRACE.md:9: row DC-B5 is n/a, but its design still owes a count test ("owed by run-17 S-CALLS"); write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)
 
                 """)
         #expect(refused.status == 1)

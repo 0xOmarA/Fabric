@@ -57,7 +57,7 @@ lines.append('The W15.3 gaps by kind (a row can have more than one): '
              f"{g.get('report scenario no test records', 0)} rows whose design names a report scenario that no test of the suite it names records; "
              f"{g.get('variant no test declares', 0)} row whose test cell names a variant of another row's test that no test declares; "
              f"{g.get('test cell names no test', 0)} PN 2.3 modes whose test cell names no test (\"DC tests\", \"FabricBench\", \"backbone\"); "
-             f"{g.get('owes a count test', 0)} budgets whose design says a count test is still owed"
+             f"{g.get('owes a test', 0)} rows whose design says a test is still owed (a budget's count test, or the test a package it names owes)"
              + (f"; {g['only report tests']} budgets that only report tests reach" if g.get('only report tests') else '')
              + f"; {g.get('found by the setting', 0)} row whose tests were found by the setting it states.")
 counts = '\n'.join(lines)

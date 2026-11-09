@@ -115,8 +115,9 @@ my $GROUP_ITEM = qr/[A-Z][A-Z0-9]*?-?\d+/;
 our $TEST_COLUMN = qr/^(?:Tests?|Regression tests?|Protected by\b.*|Enforced by|Check)$/;
 
 # What a budget's test column says when the design still owes the count test that gates it ("*Report only* until a
-# count test lands", "which no test pins yet", "not yet gated").
-our $OWED = qr/until a count test|no test pins|not yet gated|no gating test\b[^.;]*\byet\b/i;
+# count test lands", "which no test pins yet", "not yet gated"), or the package that owes it ("(owed by run-17
+# S-CALLS)": PN 1.15 and ES 1.10 name the package until its test lands, CR-W13-99).
+our $OWED = qr/until a count test|no test pins|not yet gated|no gating test\b[^.;]*\byet\b|\bowed by [^);]*[^);\s]/i;
 
 # The ids of trace rows: what a first cell of a trace table must look like.
 my $ROW_ID = qr/^[A-Z][A-Za-z0-9]*(?:[-.][A-Za-z0-9_]+)*$/;

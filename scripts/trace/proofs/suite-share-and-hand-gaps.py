@@ -34,7 +34,7 @@ mutants = [
      "    return ('\"%s' % scenario) in text", SCENARIO),
     ('M5', "        if (suite in placed and in_brackets(text, m.start())) or possessive_scenario(text, m):",
      "        if suite in placed and in_brackets(text, m.start()):", SCENARIO),
-    ('M6', "            if ref_id != rid and ref_id not in variants:", "            if ref_id != rid:", VARIANT),
+    ('M6', "        if ref_id == rid or ref_id in variants:", "        if ref_id == rid:", VARIANT),
     ('M7', "        extras.append(HAND_GAP % ('those of ' + ', '.join(DESIGN_RULE_MAP[rid])) if found.tests\n"
            "                      else 'no test found for the rows it rests on')\n", "", HAND),
     ('M8', "            extras.append(GRAPH_HAND_GAP % ', '.join(by_hand))", "            pass", HAND),

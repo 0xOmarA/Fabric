@@ -20,9 +20,10 @@ struct TraceGenerationFailed: Error, CustomStringConvertible {
 
 /// The trace generator (scripts/trace/dump.pl, then scripts/trace/gen_trace.py) run on a fixture root.
 enum TraceGeneration {
-    /// A Swift Testing file of suite `suite`, each test written whole after `@Test` with its doc comment.
-    static func suite(_ suite: String, _ tests: [String]) -> String {
-        "import Testing\n\n@Suite\nstruct \(suite) {\n\(tests.joined(separator: "\n\n"))\n}\n"
+    /// A Swift Testing file of suite `suite`, each test written whole after `@Test` with its doc comment, and the
+    /// suite's own doc comment `doc` when given.
+    static func suite(_ suite: String, doc: String? = nil, _ tests: [String]) -> String {
+        "import Testing\n\n\(doc.map { "/// \($0)\n" } ?? "")@Suite\nstruct \(suite) {\n\(tests.joined(separator: "\n\n"))\n}\n"
     }
 
     /// One test with its doc comment and an Arrange, Act, Assert body holding `body`.
@@ -326,5 +327,235 @@ struct TraceGeneratorTests {
                 == GeneratedTraceRow(
                     tests: ["FabricToolingTests/manifestRejectsLayeringViolations"],
                     gap: "W15.3: BB 1.2 does not name BB-A20 for the rule; this trace took its tests by hand, since the rule's `precondition`s are what BB-A20 edits; confirm each fails when it breaks"))
+    }
+
+    /// A row takes every test of each row its test column names, whatever its own count: PLAN 3's C23 names two tests
+    /// of its own in DC 18.1 and BB-A9 and BB-A14 in ARCHITECTURE 4.2, and lists all of theirs, as law 12 lists all four
+    /// of BB-A14's. A lint rule lists every rule test that names it. No count limits a row.
+    @Test func traceGeneratorGivesARowEveryTestOfTheRowsItsTestColumnNames() async throws {
+        // Arrange
+        let files = [
+            "docs/PLAN.md": """
+                # Plan
+
+                ## 3. Failure-mode regression tests by package
+
+                | Mode | Package |
+                |------|---------|
+                | C23 | W5.1 |
+
+                """,
+            "docs/ARCHITECTURE.md": """
+                # Architecture
+
+                ### 4.1 Laws
+
+                | Law | Mechanism | Regression tests |
+                |-----|-----------|------------------|
+                | 12 Every derived value can be rebuilt | Projections rebuild from primary data | BB-A14 |
+
+                ### 4.2 Critical failure modes
+
+                | Mode | Mechanism | Regression tests |
+                |------|-----------|------------------|
+                | C23 No self-healing | Anomaly detectors, chunked per-room repair | BB-A9, BB-A14 |
+
+                """,
+            "docs/architecture/00-backbone.md": """
+                # Backbone
+
+                ### 1.7 Lint rules
+
+                | Rule | Forbids |
+                |------|---------|
+                | L7 Sample rule | Something the rule forbids. |
+
+                ## 11. Backbone acceptance tests
+
+                | # | Test | Target | Counterparts | Asserts |
+                |---|------|--------|--------------|---------|
+                | BB-A9 | `quarantinedRoomRepairsWithinOneCycle` | FabricIntegrationTests | tuwunel | A quarantined room is repaired. |
+                | BB-A14 | `rebuildEqualsIncrementalForEveryProjection`, `auditDigestsMatchAfterRepair`, `repairedRoomKeepsItsReceipts`, `repairedRoomKeepsItsDrafts` | FabricIntegrationTests | none | A rebuild equals the incremental projection. |
+
+                """,
+            "docs/architecture/20-data-core.md": """
+                # Data core
+
+                ### 18.1 Critical failure modes
+
+                | Mode | Failure | Fabric mechanism | Why | Regression test |
+                |------|---------|------------------|-----|-----------------|
+                | C23 | No self-healing | The repair intent | Element repaired per symptom | BB-A14, `corruptedNameEncryptionCountRepairedWithinOneCycle` [T], `backPaginationOfTheSeededStateHistoryMatchesTuwunel` [T N] |
+
+                """,
+            "Tests/FabricIntegrationTests/RepairTests.swift": TraceGeneration.suite(
+                "RepairTests",
+                [
+                    TraceGeneration.test("quarantinedRoomRepairsWithinOneCycle", doc: "A quarantined room is repaired."),
+                    TraceGeneration.test("rebuildEqualsIncrementalForEveryProjection", doc: "A rebuild equals the projection."),
+                    TraceGeneration.test("auditDigestsMatchAfterRepair", doc: "The audit's digests match."),
+                    TraceGeneration.test("repairedRoomKeepsItsReceipts", doc: "Receipts survive a repair."),
+                    TraceGeneration.test("repairedRoomKeepsItsDrafts", doc: "Drafts survive a repair."),
+                    TraceGeneration.test("corruptedNameEncryptionCountRepairedWithinOneCycle", doc: "A corrupted count is repaired."),
+                    TraceGeneration.test("backPaginationOfTheSeededStateHistoryMatchesTuwunel", doc: "The history matches tuwunel's."),
+                ]),
+            "Tests/FabricToolingTests/LintSampleRuleTests.swift": TraceGeneration.suite(
+                "LintSampleRuleTests",
+                ["first", "second", "third", "fourth", "fifth", "sixth"].map {
+                    TraceGeneration.test("\($0)SampleRuleCaseIsFound", doc: "A case of the rule.", body: "let rule = \"L7\"")
+                }),
+        ]
+        let bbA14 = [
+            "FabricIntegrationTests/rebuildEqualsIncrementalForEveryProjection", "FabricIntegrationTests/auditDigestsMatchAfterRepair",
+            "FabricIntegrationTests/repairedRoomKeepsItsReceipts", "FabricIntegrationTests/repairedRoomKeepsItsDrafts",
+        ]
+
+        // Act
+        let rows = try await TraceGeneration.rows(files)
+
+        // Assert
+        #expect(
+            rows["C23"]
+                == GeneratedTraceRow(
+                    tests: [
+                        "FabricIntegrationTests/corruptedNameEncryptionCountRepairedWithinOneCycle",
+                        "FabricIntegrationTests/backPaginationOfTheSeededStateHistoryMatchesTuwunel",
+                        "FabricIntegrationTests/quarantinedRoomRepairsWithinOneCycle",
+                    ] + bbA14, gap: ""))
+        #expect(rows["LAW-12"] == GeneratedTraceRow(tests: bbA14, gap: ""))
+        #expect(
+            rows["BB-L7"]
+                == GeneratedTraceRow(
+                    tests: ["fifth", "first", "fourth", "second", "sixth", "third"].map { "FabricToolingTests/\($0)SampleRuleCaseIsFound" },
+                    gap: ""))
+    }
+
+    /// A suite right after a named test says where that test lives and adds none of its other tests, in square brackets
+    /// (DC 18.3's `scrolling...` [unit, `TimelineModelWindowTests`: ...]) and after "in" (`name` in `Suite`); a suite
+    /// named whole gives every one of its tests, however many it holds.
+    @Test func traceGeneratorTakesASuiteAfterANamedTestAsWhereItLives() async throws {
+        // Arrange
+        let files = [
+            "docs/architecture/20-data-core.md": """
+                # Data core
+
+                ### 18.3 Major modes of DC's domains
+
+                | Domain, mode | Mechanism | Test |
+                |--------------|-----------|------|
+                | Timeline: unbounded memory | Windows of at most 400 rows. | `scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt` [unit, `TimelineModelWindowTests`: the window never holds more than 400 rows] |
+
+                """,
+            "docs/architecture/10-process-and-notifications.md": """
+                # Process and notifications
+
+                ### 4.2 Tests
+
+                | # | Test | Asserts |
+                |---|------|---------|
+                | PN-S5 | `awakeOutageIsCaughtUpOnce` in `OutageSystemTests` | An awake outage is caught up once. |
+                | PN-S40 | `CatchUpMatrixTests` | Every catch-up holds. |
+
+                """,
+            "Tests/FabricPresentationTests/TimelineModelWindowTests.swift": TraceGeneration.suite(
+                "TimelineModelWindowTests",
+                [
+                    TraceGeneration.test("scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt", doc: "The window grows, then moves."),
+                    TraceGeneration.test("jumpingToTheLiveEdgeResetsTheWindow", doc: "A jump resets the window."),
+                ]),
+            "Tests/FabricSystemTests/OutageSystemTests.swift": TraceGeneration.suite(
+                "OutageSystemTests",
+                [
+                    TraceGeneration.test("awakeOutageIsCaughtUpOnce", doc: "An awake outage is caught up once."),
+                    TraceGeneration.test("outageLongerThanTheHorizonIsSummarised", doc: "A long outage is summarised."),
+                ]),
+            "Tests/FabricSystemTests/CatchUpMatrixTests.swift": TraceGeneration.suite(
+                "CatchUpMatrixTests",
+                ["One", "Two", "Three", "Four", "Five", "Six", "Seven"].map {
+                    TraceGeneration.test("catchUpOfRoom\($0)HoldsItsEpisode", doc: "A catch-up holds its episode.")
+                }),
+        ]
+
+        // Act
+        let rows = try await TraceGeneration.rows(files)
+
+        // Assert
+        #expect(rows["DC-M1"] == GeneratedTraceRow(tests: ["FabricPresentationTests/scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt"], gap: ""))
+        #expect(rows["PN-S5"] == GeneratedTraceRow(tests: ["FabricSystemTests/awakeOutageIsCaughtUpOnce"], gap: ""))
+        #expect(
+            rows["PN-S40"]
+                == GeneratedTraceRow(
+                    tests: ["Five", "Four", "One", "Seven", "Six", "Three", "Two"].map { "FabricSystemTests/catchUpOfRoom\($0)HoldsItsEpisode" },
+                    gap: ""))
+    }
+
+    /// A budget whose gating cell names the package that still owes its count ("(owed by run-17 S-CALLS)", PN 1.15's
+    /// call ring) owes a count test: its Gap names the test and the package, never "no test found".
+    @Test func traceGeneratorNamesThePackageThatOwesABudgetsCount() async throws {
+        // Arrange
+        let files = [
+            "docs/architecture/10-process-and-notifications.md": """
+                # Process and notifications
+
+                ### 1.15 Budgets and agent resource limits
+
+                | Metric | Budget | Protected by (gating count) | Reported by |
+                |--------|--------|-----------------------------|-------------|
+                | Call invite with key present to ring add | p95 1 s | A key inside the grace rings at the exact instant of the manual clock (owed by run-17 S-CALLS) | the release report |
+
+                """
+        ]
+
+        // Act
+        let rows = try await TraceGeneration.rows(files)
+
+        // Assert
+        #expect(
+            rows["PN-BUD1"]
+                == GeneratedTraceRow(
+                    tests: [],
+                    gap: "W15.3: the design owes a count test (run-17 S-CALLS): A key inside the grace rings at the exact instant of the manual clock (owed by run-17 S-CALLS)"))
+    }
+
+    /// Section 12 lists each capability's capability tests (FabricCapabilityTests): those whose suite names its row, and
+    /// in a suite that names several rows the test whose name starts with the row's capability. Only a capability
+    /// without one carries the W15.2 gap, and a narrower test of the behaviour elsewhere is never a capability's. A
+    /// capability test whose suite names a row section 12 lacks stops the generator.
+    @Test func traceGeneratorListsTheCapabilityTestsOfEachCapability() async throws {
+        // Arrange
+        let files = [
+            "Tests/FabricCapabilityTests/Messages/SendReceiveCapabilityTests.swift": TraceGeneration.suite(
+                "SendReceiveCapabilityTests", doc: "Send and receive through the app as it ships (trace rows CAP-send and CAP-receive).",
+                [
+                    TraceGeneration.test("sendFromTheComposerReachesNioAndTuwunel", doc: "Alice sends from the composer."),
+                    TraceGeneration.test("receiveFromNioShowsInTheOpenTimeline", doc: "Bob sends from nio."),
+                ]),
+            "Tests/FabricCapabilityTests/Messages/EditCapabilityTests.swift": TraceGeneration.suite(
+                "EditCapabilityTests", doc: "Edits through the app as it ships (trace row CAP-edit).",
+                [
+                    TraceGeneration.test("editInPlaceReachesNioAndTuwunel", doc: "Alice edits her message."),
+                    TraceGeneration.test("editFromNioReplacesTheTextInTheOpenTimeline", doc: "Bob edits his message."),
+                ]),
+            "Tests/FabricIntegrationTests/SendPathTests.swift": TraceGeneration.suite(
+                "SendPathTests", [TraceGeneration.test("sendsTheMessageThroughTheRuntime", doc: "The runtime sends.")]),
+        ]
+        var unknown = files
+        unknown["Tests/FabricCapabilityTests/Teleport/TeleportCapabilityTests.swift"] = TraceGeneration.suite(
+            "TeleportCapabilityTests", doc: "Teleporting (trace row CAP-teleport).",
+            [TraceGeneration.test("teleportFromTheMenuReachesNio", doc: "Alice teleports.")])
+
+        // Act
+        let rows = try await TraceGeneration.rows(files)
+
+        // Assert
+        #expect(rows["CAP-send"] == GeneratedTraceRow(tests: ["FabricCapabilityTests/sendFromTheComposerReachesNioAndTuwunel"], gap: ""))
+        #expect(rows["CAP-receive"] == GeneratedTraceRow(tests: ["FabricCapabilityTests/receiveFromNioShowsInTheOpenTimeline"], gap: ""))
+        #expect(
+            rows["CAP-edit"]
+                == GeneratedTraceRow(
+                    tests: ["FabricCapabilityTests/editInPlaceReachesNioAndTuwunel", "FabricCapabilityTests/editFromNioReplacesTheTextInTheOpenTimeline"],
+                    gap: ""))
+        #expect(rows["CAP-react"] == GeneratedTraceRow(tests: [], gap: "W15.2: no capability test drives it through the production composition"))
+        await #expect(throws: TraceGenerationFailed.self) { try await TraceGeneration.rows(unknown) }
     }
 }
