@@ -478,17 +478,20 @@ package final class RoomSettingsTabController: NSViewController {
         }
     }
 
-    /// Opens `sheet` stacked over the tab, the last save's result dismissed.
+    /// Opens `sheet` stacked over the tab, the last save's result dismissed. The sheet is presented only over a window
+    /// that is on screen: a tab in a window nobody sees (an offscreen render or composition, or no window at all) keeps
+    /// the sheet unpresented, since AppKit runs a sheet begun on a hidden window as a modal session of its own, and the
+    /// end of that session stops the main run loop. Closing it dismisses only what was presented.
     private func open(_ sheet: FormSheetController) {
         model.dismiss()
         editSheet = sheet
         sheet.onCancel = { [weak self, weak sheet] in
-            if let sheet {
-                self?.dismiss(sheet)
+            if let self, let sheet, self.presentedViewControllers?.contains(sheet) == true {
+                self.dismiss(sheet)
             }
             self?.editSheet = nil
         }
-        if FormKit.window(of: view) != nil {
+        if let window = FormKit.window(of: view), window.isVisible {
             presentAsSheet(sheet)
         }
     }
@@ -590,7 +593,9 @@ private final class SettingsDocumentView: NSView {
 }
 
 /// A stacked sheet of the Settings tab (3.18.1): the title, the controls, Cancel and Save Changes, which is enabled once
-/// something changed and saves the section in one change.
+/// its section changed and saves that section in one change. The room's settings may change under an open sheet
+/// (another member's change shows in the tab while it is open), so the sheet saves only its own section, set on the
+/// settings the tab shows when Save Changes is pressed, and keeps the rows it listed when it opened.
 package final class SettingsEditSheet: FormSheetController {
     /// What the sheet edits.
     package enum Kind: Sendable {
@@ -608,8 +613,12 @@ package final class SettingsEditSheet: FormSheetController {
     package let model: RoomSettingsModel
     /// What the sheet edits.
     package let kind: Kind
-    /// The settings being edited.
+    /// The settings as the sheet opened, with its section as edited; only that section is saved (`edited`).
     package private(set) var draft: RoomSettings
+    /// The rules Who Can Join lists, the same list whichever row is chosen and whatever rule another member sets while
+    /// the sheet is open: those for the rule the room had when the sheet opened, so its space rows and an unrecognised
+    /// rule stay, the person can click back to the rule they started from, and a row's place always names its rule.
+    package let joinRules: [RoomJoinRule]
     /// The text field of a name or topic sheet.
     private var box: FormTextBox?
     /// Save Changes.
@@ -642,6 +651,7 @@ package final class SettingsEditSheet: FormSheetController {
         self.model = model
         self.kind = kind
         draft = model.settingsShown
+        joinRules = model.pickableJoinRules(current: model.settingsShown.joinRule)
         super.init()
     }
 
@@ -731,7 +741,7 @@ package final class SettingsEditSheet: FormSheetController {
                 return row
             }
             body = [FormKit.column(rows, spacing: 8)]
-            if let footer = SettingsWords.historyFooter(draft.history, encrypted: draft.encrypted) {
+            if let footer = SettingsWords.historyFooter(draft.history, encrypted: model.settingsShown.encrypted) {
                 body.append(FormKit.label(footer, font: FormKit.helpFont, ink: .metaText, lines: 2))
             }
         }
@@ -739,9 +749,22 @@ package final class SettingsEditSheet: FormSheetController {
         show(FormSheetView(width: width, title: title, body: body, buttons: [cancel, save]), firstResponder: first)
     }
 
-    /// Whether the sheet holds something to save: a changed setting or a chosen photo.
+    /// Whether the sheet holds something to save: its section changed or a chosen photo.
     private var hasChanges: Bool {
-        draft != model.settingsShown || photo != .unchanged
+        edited != model.settingsShown || photo != .unchanged
+    }
+
+    /// What Save Changes saves: the settings the tab shows now with this sheet's section as edited, so a name, topic,
+    /// rule or history another member changed while the sheet was open is kept, never sent back as the sheet first read
+    /// it (3.18.1: saving sends only that section's change).
+    package var edited: RoomSettings {
+        let shown = model.settingsShown
+        return switch kind {
+        case .name: shown.with(name: draft.name)
+        case .topic: shown.with(topic: draft.topic)
+        case .joinRule: shown.with(joinRule: draft.joinRule)
+        case .history: shown.with(history: draft.history)
+        }
     }
 
     /// The file the system's open panel gives for one file, nil when cancelled or when it is not an image AppKit reads.
@@ -833,12 +856,6 @@ package final class SettingsEditSheet: FormSheetController {
         }
     }
 
-    /// The rules Who Can Join lists, the same list whichever row is chosen: those for the rule the room has, so its
-    /// space rows and an unrecognised rule stay and the person can click back to the rule they started from.
-    package var joinRules: [RoomJoinRule] {
-        model.pickableJoinRules(current: model.settingsShown.joinRule)
-    }
-
     /// The draft changed.
     private func changed(_ newer: RoomSettings?) {
         guard let newer else {
@@ -879,10 +896,10 @@ package final class SettingsEditSheet: FormSheetController {
         cancel()
     }
 
-    /// Save Changes was pressed: the section's change is saved and the sheet closes.
+    /// Save Changes was pressed: the section's change, on the settings shown now, is saved and the sheet closes.
     @objc private func savePressed() {
         model.dismiss()
-        model.save(draft, photo: photo)
+        model.save(edited, photo: photo)
         cancel()
     }
 }
