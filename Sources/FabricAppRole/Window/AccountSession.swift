@@ -153,6 +153,8 @@ package final class AccountSession {
     private let composers = NSHashTable<ComposerController>.weakObjects()
     /// The listening to the account's own profile reads, kept while the session follows the own name.
     private var ownProfileListening: OwnProfileRegistration?
+    /// The shown conversation's typing line, which follows who else is typing in it (C59).
+    package private(set) var shownTyping: ShownTyping?
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
@@ -425,6 +427,7 @@ package final class AccountSession {
     package func stopFollowing() {
         stopped = true
         tasks.cancelAll()
+        shownTyping?.end()
         verifications.stop()
         health.stop()
         serverNotices.stop()
@@ -625,9 +628,17 @@ package final class AccountSession {
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
+        shownTyping?.end()
         shown = .room(room, model, composer)
         services.timeline.show(model, history: surface.pagination)
-        services.pane.showRoom(composer: composer, bar: standingBar(for: room))
+        let pane = services.pane
+        pane.showRoom(composer: composer, bar: standingBar(for: room))
+        shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface) { [weak self, weak pane, weak composer] in
+            guard let self, let pane, let composer else {
+                return false
+            }
+            return self.drawsInWindow && pane.composer === composer
+        }
         watchStanding(of: room)
         if let window = services.pane.hostWindow {
             services.focus.register(composer.textView, as: .mainComposer(room), in: window)
@@ -778,6 +789,8 @@ package final class AccountSession {
         guard ui.isLive else {
             return
         }
+        shownTyping?.end()
+        shownTyping = nil
         shown = .none
         standing = nil
         callPeer = .unknown

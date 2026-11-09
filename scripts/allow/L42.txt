@@ -24,3 +24,4 @@ Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call med
 Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
 Tests/FabricCapabilityTests/:BootSessionUUID  # value: the fixed boot session of the host double
+Sources/FabricTestHarness/Capability/:JSONKey  # value: the key of a request body a set-up step writes straight at tuwunel (m.direct's other user)
