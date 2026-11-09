@@ -111,7 +111,10 @@ package final class ComposerUploadPill: ComposerFillView {
 
     /// The width "100%" takes in `font`, so the label stays put while the share counts up.
     private static func percentWidth(_ font: NSFont?) -> CGFloat {
-        ("100%" as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 15)]).width.rounded(.up) + 4
+        guard let font else {
+            return 0
+        }
+        return ("100%" as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 4
     }
 
     /// The label from the leading padding, the percentage against the trailing padding, both centred in the pill.

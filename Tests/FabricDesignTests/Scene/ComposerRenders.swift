@@ -21,7 +21,8 @@ struct ComposerRenders {
     /// Design-review's composer through its states, light and dark, each reading the picture: the composer's glass is
     /// shown at the card's foot with the height its layout gives; the empty placeholder names the conversation; typed
     /// text tints Send and shows the Return hint; wrapped text, the formatting row, the reply row, the notice row and
-    /// the chips take two rows.
+    /// the chips take two rows. The video chip's frame and length are given as the readers give them for a real clip,
+    /// since the scratch file holds no movie.
     @Test func composerRendersDesignReviewsStates() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "composer")
@@ -79,7 +80,6 @@ struct ComposerRenders {
             outputs += try await Self.renderBoth("notice", in: scene, window: window, into: folder)
             await Self.clear(in: scene, window: window)
             await scene.operate("scene.videoFrame") {
-                // The video's frame and length as the readers give them for a real clip; the file itself holds no movie.
                 let surface = window.pane.composerSurface
                 let read = surface.thumbnail
                 let frame = Self.videoFrame()
