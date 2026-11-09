@@ -55,3 +55,4 @@ Sources/FabricUI/Media/AVMediaViewer.swift:show  # owned: the player windows, wh
 Sources/FabricUI/Media/QuickLookPresenter.swift:show  # owned: the Quick Look windows, which the account's MediaViewing closes for good when its scope tears down
 Sources/FabricUI/Onboarding/SetupWindow.swift:showWindow  # app: the setup window before any account exists
 Sources/FabricAppRole/Window/MainWindowController+Media.swift:sendAsFile  # app: says the message's account is not shown in this window, so no account scope exists to show it through
+Sources/FabricUI/Forms/Settings/AgentsPane.swift:body  # app: the approval sheet of an agent app's request, which covers every account the request was verified on, so no one account's scope owns it (AA 4.5)
