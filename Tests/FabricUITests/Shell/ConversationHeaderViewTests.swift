@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricUI
 import Testing
 
@@ -169,8 +170,8 @@ struct ConversationHeaderViewTests {
     }
 
     /// The call split button shows only with a call to offer: ready with Slack's headphones segment, a divider and the
-    /// chevron (58 pt, as Slack's huddle button), Join with a single segment, and nothing where no call can be placed;
-    /// its segment calls the window's call action.
+    /// chevron (58 pt, as Slack's huddle button), Join as Slack's Join pill with its chevron, and nothing where no call
+    /// can be placed; its segment calls the window's call action.
     @Test func callSplitButtonFollowsItsState() {
         // Arrange
         let ready = Self.header(showing: Self.room("!a", call: .menu(.enabled)))
@@ -187,33 +188,30 @@ struct ConversationHeaderViewTests {
         #expect(ready.callChevron.isHidden == false)
         #expect(ready.callButton.image?.accessibilityDescription?.isEmpty == false)
         #expect(ready.callCapsule.frame.width == 58)
-        #expect(join.callChevron.isHidden)
-        #expect(join.callButton.title == "Join")
+        #expect(!join.callChevron.isHidden)
+        #expect(join.callButton.accessibilityLabel() == "Join")
         #expect(none.callCapsule.isHidden)
         #expect(pressed == 1)
     }
 
     /// While the conversation's call is under way the call button is Slack's green huddle button (`huddles/038`): a
-    /// 68 x 32 pt `callActive` rounded rectangle of radius 8 on the capsules' centre line, Slack's headphones in its
-    /// 42 pt main segment whatever the call's media, a hairline at 42 pt, then the chevron; Join is the green headphones
-    /// and the word with no chevron; the ready button keeps its glass split button, headphones, rule and chevron, with no
-    /// fill.
+    /// 68 x 32 pt `callActive` rounded rectangle of radius 8 on the capsules' centre line, Slack's outlined headphones
+    /// (20 pt wide) in its 42 pt main segment whatever the call's media, a hairline at 42 pt, then the chevron; the ready
+    /// button keeps its glass split button, headphones, rule and chevron, with no fill.
     @Test func inCallButtonIsSlacksGreenButtonWithTheCallsGlyph() {
         // Arrange
         let video = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: true))))
         let voice = Self.header(showing: Self.room("!p", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: false))))
         let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
         let ready = Self.header(showing: Self.room("!r", call: .menu(.enabled)))
-        let headphones = FabricSymbol.image(SymbolUse(.headphones, ConversationHeaderView.inCallGlyph))?.accessibilityDescription
-
         // Act
-        let glyphs = [video, voice, join].map { $0.callButton.image?.accessibilityDescription }
+        let glyphs = [video.callButton.image, voice.callButton.image, join.joinGlyph.image].map { $0.map { (template: $0.isTemplate, width: $0.size.width) } }
         let fill = video.callFill.layer?.backgroundColor.map { FabricColor.components(of: NSColor(cgColor: $0) ?? .clear, in: .light) }
         let segments = (main: video.callButton.frame, divider: video.callDivider.frame, chevron: video.callChevron.frame)
         let centres = [video.callCapsule.frame.midY, ready.callCapsule.frame.midY, video.bellCapsule.frame.midY]
 
         // Assert
-        #expect(glyphs.allSatisfy { $0 == headphones && $0 != nil })
+        #expect(glyphs.allSatisfy { $0?.template == true && $0?.width == ConversationHeaderView.inCallGlyph }, "\(glyphs)")
         #expect(!video.callFill.isHidden && [FabricColor.resolved(.callActive, in: .light), FabricColor.resolved(.callActive, in: .dark)].contains(fill))
         #expect(video.callButton.contentTintColor == FabricColor.color(.onPrimary))
         #expect(video.callCapsule.frame.size == CGSize(width: 68, height: 32) && video.callCapsule.cornerRadius == 8)
@@ -222,9 +220,130 @@ struct ConversationHeaderViewTests {
         #expect(!video.callDivider.isHidden && segments.divider.minX == 42 && segments.divider.width == 1)
         #expect(!video.callChevron.isHidden && video.callChevron.isEnabled && segments.chevron.minX == 43 && segments.chevron.maxX == 68)
         #expect(centres[0] == centres[1] && centres[0] == centres[2])
-        #expect(join.callChevron.isHidden && join.callDivider.isHidden && join.callCapsule.frame.height == 32 && join.callButton.title == "Join")
         let readySize = ready.callCapsule.frame.size
         #expect(ready.callFill.isHidden && readySize == CGSize(width: 58, height: ConversationHeaderView.buttonSide))
+    }
+
+    /// While the call rings for the user the call button is Slack's Join pill (`huddles/039`), measured ink to ink: 32 pt
+    /// tall, radius 8, in `callRingPill` mint with a 1 pt `callRingPillEdge` edge, the caller's 24 pt avatar 12 pt in,
+    /// 11 pt to Slack's outlined headphones (20 pt), 8 pt to the count "1" (the caller, in the call), 11 pt to a green
+    /// hairline and the 24 pt chevron segment, about Slack's 118 pt in all. The headphones, the count and the chevron
+    /// take the pill's dark green ink, the chevron at full ink although it is disabled. Pressing the call segment, which
+    /// spans the pill up to its hairline, or the avatar, calls the window's call action, which answers.
+    @Test func joinIsSlacksMintPillWithTheCallersAvatar() throws {
+        // Arrange
+        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let content = ConversationHeaderContent(
+            name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!ava", call: .join(JoinItem(purpose: .answer, enablement: .enabled)), callPeer: "Ava Chen")
+        let join = Self.header(showing: content)
+        var pressed = 0
+        join.onCall = { pressed += 1 }
+
+        // Act
+        let fill = try #require(join.callFill.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) })
+        let edge = try #require(join.callFill.layer?.borderColor.flatMap { NSColor(cgColor: $0) })
+        let appearance = DesignAppearance(join.effectiveAppearance)
+        let ink = ConversationHeaderView.countInk(of: join.joinCount)
+        let spacing = (
+            avatar: join.joinGlyph.frame.minX - join.callAvatar.frame.maxX, count: join.joinCount.frame.minX + ink.minX - join.joinGlyph.frame.maxX,
+            divider: join.callDivider.frame.minX - (join.joinCount.frame.minX + ink.maxX)
+        )
+        let inks = [join.joinGlyph.contentTintColor, join.joinCount.textColor, join.callChevron.contentTintColor].map { $0.map { FabricColor.components(of: $0, in: appearance) } }
+        join.callButton.performClick(nil)
+
+        // Assert
+        #expect(FabricColor.components(of: fill, in: appearance) == FabricColor.resolved(.callRingPill, in: appearance))
+        #expect(FabricColor.components(of: edge, in: appearance) == FabricColor.resolved(.callRingPillEdge, in: appearance))
+        #expect(join.callFill.layer?.borderWidth == 1 && join.callFill.layer?.cornerRadius == 8 && !join.callFill.isHidden)
+        #expect(join.callCapsule.frame.height == 32 && abs(join.callCapsule.frame.width - 118) <= 2, "\(join.callCapsule.frame)")
+        #expect(!join.callAvatar.isHidden && join.callAvatar.frame == CGRect(x: 12, y: 4, width: 24, height: 24))
+        #expect(join.joinCount.stringValue == "1" && !join.joinCount.isHidden && join.joinGlyph.frame.width == ConversationHeaderView.inCallGlyph)
+        #expect(spacing.avatar == 11 && abs(spacing.count - 8) <= 0.5 && abs(spacing.divider - 11) <= 0.5, "\(spacing)")
+        #expect(inks.allSatisfy { $0 == FabricColor.resolved(.callRingPillInk, in: appearance) }, "\(inks)")
+        #expect((join.callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled == false)
+        #expect(join.callButton.image == nil && join.callButton.frame == CGRect(x: 0, y: 0, width: join.callDivider.frame.minX, height: 32))
+        #expect(!join.callDivider.isHidden && join.callDivider.frame.minX == join.callButton.frame.maxX)
+        #expect(!join.callChevron.isHidden && join.callChevron.frame.width == 24 && join.callChevron.frame.maxX == join.callCapsule.frame.width)
+        #expect(pressed == 1)
+    }
+
+    /// The Join pill draws the face of the person the call rings from, whatever the conversation's kind: after a
+    /// one-to-one conversation's pill, a room's pill (a call rings in any room of two joined members) draws the room's
+    /// other member, and a room's pill without that face a default avatar, never the face the previous pill drew.
+    @Test func joinPillAvatarIsTheCallersInEveryKindOfConversation() {
+        // Arrange
+        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let ben = AvatarContent.defaultAvatar(userID: "@ben:example.org")
+        let ringing = CallToolbarItem.join(JoinItem(purpose: .answer, enablement: .enabled))
+        let direct = ConversationHeaderContent(
+            name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!ava", call: ringing, callPeer: "Ava Chen")
+        let room = ConversationHeaderContent(
+            name: "pairing", kind: .privateRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!pair", call: ringing, callPeer: "@ben:example.org", callPeerFace: ben)
+        let faceless = ConversationHeaderContent(
+            name: "pairing", kind: .publicRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!open", call: ringing, callPeer: "@cy:example.org")
+        let header = Self.header(showing: direct)
+
+        // Act
+        let first = header.callAvatar.content
+        header.show(room)
+        let second = header.callAvatar.content
+        header.show(faceless)
+        let third = header.callAvatar.content
+
+        // Assert
+        #expect(first == ava)
+        #expect(second == ben)
+        #expect(third == .defaultAvatar(userID: "@cy:example.org"))
+    }
+
+    /// One helper scales Slack's headphones for every surface, its height rounded to the half point, so one width draws
+    /// one glyph everywhere: the header's 20 pt in-call and Join headphones are the docked bar's.
+    @Test func headphonesAtOneWidthAreOneSizeEverywhere() {
+        // Arrange
+        let inCall = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled))))
+        let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
+        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+
+        // Act
+        let sizes = [inCall.callButton.image?.size, join.joinGlyph.image?.size, bar.glyph.image?.size]
+
+        // Assert
+        #expect(SlackGlyph.headphones.size(width: 20) == CGSize(width: 20, height: 20.5))
+        #expect(sizes.allSatisfy { $0 == SlackGlyph.headphones.size(width: 20) }, "\(sizes)")
+    }
+
+    /// The Join pill's chevron is drawn but disabled while the call rings, with Join enabled and with Join disabled
+    /// offline: the call menu it would open holds only the placing items, all disabled while a call rings (3.25.1), so a
+    /// click on it asks for no menu.
+    @Test func joinPillChevronOffersNothingWhileTheCallRings() {
+        // Arrange
+        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let headers = [ItemEnablement.enabled, .disabled].map { enablement in
+            Self.header(
+                showing: ConversationHeaderContent(
+                    name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting,
+                    tabs: .all, conversation: "!ava", call: .join(JoinItem(purpose: .answer, enablement: enablement)), callPeer: "Ava Chen"))
+        }
+        var asked = 0
+        for header in headers {
+            header.callMenu = {
+                asked += 1
+                return nil
+            }
+        }
+
+        // Act
+        headers.forEach { $0.callChevron.performClick(nil) }
+
+        // Assert
+        #expect(headers.map(\.callChevron.isHidden) == [false, false])
+        #expect(headers.map(\.callChevron.isEnabled) == [false, false])
+        #expect(headers.map(\.callButton.isEnabled) == [true, false])
+        #expect(asked == 0)
     }
 
     /// A joined conversation's kind, name and chevron are one button that opens the details, and its facepile opens the

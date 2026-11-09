@@ -11,8 +11,15 @@ With --schema-dir, every message the server writes is validated against the offi
 revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violation event and is counted in
 schema_report, which tests read at teardown.
 
-Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, status,
-schema_report, disconnect.
+Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
+status, schema_report, disconnect.
+
+`raw` drives the server command without the SDK (17.2): `{"action": "start", "command", "args", "env"}` starts it,
+`{"action": "line", "text" | "base64" | "filler", "answers": n}` writes one line as given (bad JSON, batches, unknown
+methods, over-long and non-UTF-8 lines) and reads exactly n answers, and `{"action": "end"}` closes its stdin and reads
+stdout and stderr to their end. It reads in lockstep, so nothing waits on the clock. Every line read is validated as
+the SDK's are; schema_report also counts `"id": null` lines and, per answered method, the answers whose server info
+carried an icon.
 """
 
 import argparse
@@ -30,6 +37,7 @@ from pathlib import Path
 import mcp.client.session as session_module
 import mcp.client.stdio as stdio_module
 from jsonschema import Draft7Validator, Draft202012Validator
+from jsonschema.exceptions import SchemaError
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.shared.tool_name_validation import validate_tool_name
@@ -67,6 +75,10 @@ class SchemaOracle:
         self.pending = []
         self.checked = 0
         self.violations = []
+        # Lines whose `id` member is JSON null, which no revision allows (agent access 3.7, AA-I1).
+        self.null_ids = 0
+        # Per answered method, how many answers carried an icon in their server info (AA-I13).
+        self.icons = {}
 
     def note_request(self, message):
         if isinstance(message, dict) and "method" in message and "id" in message:
@@ -109,6 +121,7 @@ class SchemaOracle:
         except ValueError:
             self.violate("not JSON")
             return
+        self.note_shape(message)
         names = []
         if "method" in message and "id" in message:
             names = [["JSONRPCRequest"], ["ElicitRequest"] if message["method"] == "elicitation/create" else []]
@@ -130,6 +143,20 @@ class SchemaOracle:
             present = [name for name in candidates if self.schema(name)[1]]
             if present and not any(self.matches(name, value) for name in present):
                 self.violate(f"{'/'.join(present)} does not accept a {message.get('method', 'response')} message")
+
+    def note_shape(self, message):
+        """Counts a null `id` and, for an answer, whether its server info carried an icon."""
+        if not isinstance(message, dict):
+            return
+        if "id" in message and message["id"] is None:
+            self.null_ids += 1
+        result = message.get("result")
+        if not isinstance(result, dict):
+            return
+        infos = [result.get("serverInfo"), (result.get("_meta") or {}).get("io.modelcontextprotocol/serverInfo")]
+        if any(isinstance(info, dict) and "icons" in info for info in infos):
+            method = self.requests.get(json.dumps(message.get("id")), "?")
+            self.icons[method] = self.icons.get(method, 0) + 1
 
     def violate(self, text):
         self.violations.append({"revision": self.revision, "message": text})
@@ -192,6 +219,7 @@ class Peer:
         self.stack = None
         self.client = None
         self.errlog = None
+        self.raw = None
 
     async def call(self, name, args):
         handler = getattr(self, "cmd_" + name, None)
@@ -252,6 +280,8 @@ class Peer:
             "pages": pages,
             "listed": [tool.model_dump(mode="json", by_alias=True, exclude_none=True) for tool in tools],
             "invalid_names": [tool.name for tool in tools if not validate_tool_name(tool.name).is_valid],
+            "schema_faults": schema_faults(tools),
+            "schemas_checked": sum(1 for tool in tools for schema in (tool.input_schema, tool.output_schema) if schema is not None),
             "raw": LISTING_LINES[start:],
         }
 
@@ -296,7 +326,25 @@ class Peer:
         return {"connected": self.client is not None}
 
     async def cmd_schema_report(self, args):
-        return {"checked": ORACLE.checked, "violations": ORACLE.violations}
+        return {"checked": ORACLE.checked, "violations": ORACLE.violations, "null_ids": ORACLE.null_ids, "icons": ORACLE.icons}
+
+    async def cmd_raw(self, args):
+        """A raw connection (17.2): `start` launches `command`, `line` writes one line and reads its answers, `end`
+        closes stdin and reads stdout and stderr to their end."""
+        action = args.get("action")
+        if action == "start":
+            if self.raw is not None:
+                raise PeerError("raw_open", "a raw connection is already open")
+            self.raw = await RawConnection.start(args)
+            return {}
+        if self.raw is None:
+            raise PeerError("raw_closed", "no raw connection is open")
+        if action == "line":
+            return await self.raw.line(args)
+        if action == "end":
+            raw, self.raw = self.raw, None
+            return await raw.end()
+        raise PeerError("raw_action", f"unknown raw action {action!r}")
 
     async def cmd_disconnect(self, args):
         if self.stack is not None:
@@ -305,6 +353,131 @@ class Peer:
         self.client = None
         ORACLE.revision = None
         return {}
+
+
+class RawConnection:
+    """One server process the peer drives with raw lines (17.2), in lockstep: each line is written, then exactly the
+    answers it asked for are read (a server notification read meanwhile is kept apart and is no answer), so nothing
+    waits on the clock. Every line the server writes is validated as the SDK's are and counted in schema_report."""
+
+    def __init__(self, process, errors):
+        self.process = process
+        self.errors = errors
+        self.oracle = SchemaOracle(ORACLE.folder)
+        self.session = None
+        self.ended = False
+
+    @classmethod
+    async def start(cls, args):
+        environment = args.get("env") or stdio_module.get_default_environment()
+        process = await asyncio.create_subprocess_exec(
+            args["command"], *args.get("args", []), env=environment, stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, limit=64 * 1024 * 1024)
+        return cls(process, asyncio.ensure_future(process.stderr.read()))
+
+    async def line(self, args):
+        """Writes one line (`text`, `base64` or `filler` bytes) and reads `answers` answers; answers them and the
+        notifications read on the way."""
+        data = raw_bytes(args)
+        sent = parse_object(data)
+        if isinstance(sent, dict) and "method" in sent and "id" in sent:
+            self.oracle.note_request(sent)
+        try:
+            self.process.stdin.write(data + b"\n")
+            await self.process.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        revision = raw_revision(sent, self.session)
+        answers, notifications = [], []
+        while not self.ended and len(answers) < int(args.get("answers", 0)):
+            line = await self.process.stdout.readline()
+            if not line:
+                self.ended = True
+                break
+            self.read(line, revision, answers, notifications)
+        if isinstance(sent, dict) and sent.get("method") == "initialize":
+            version = next((answer.get("result", {}).get("protocolVersion") for answer in answers if isinstance(answer, dict)), None)
+            self.session = version or self.session
+        return {"answers": answers, "notifications": notifications}
+
+    async def end(self):
+        """Closes stdin and reads stdout and stderr to their end; answers what was left, stderr and the exit status."""
+        if not self.process.stdin.is_closing():
+            self.process.stdin.close()
+        answers, notifications = [], []
+        while True:
+            line = await self.process.stdout.readline()
+            if not line:
+                break
+            self.read(line, self.session or "2026-07-28", answers, notifications)
+        stderr = (await self.errors).decode("utf-8", "replace")
+        status = await self.process.wait()
+        ORACLE.checked += self.oracle.checked
+        ORACLE.violations.extend(self.oracle.violations)
+        ORACLE.null_ids += self.oracle.null_ids
+        for method, count in self.oracle.icons.items():
+            ORACLE.icons[method] = ORACLE.icons.get(method, 0) + count
+        return {"answers": answers, "notifications": notifications, "stderr": stderr, "status": status}
+
+    def read(self, line, revision, answers, notifications):
+        """Validates one line the server wrote, an answer against `revision` and anything else against the
+        session's, and files it."""
+        received = parse_object(line)
+        is_answer = not (isinstance(received, dict) and "method" in received)
+        self.oracle.revision = revision if is_answer else (self.session or "2026-07-28")
+        self.oracle.check(line)
+        (answers if is_answer else notifications).append(readable(received, line))
+
+
+def schema_faults(tools):
+    """Every listed tool's input and output schema checked against the 2020-12 meta-schema (AA-I3, AA-T3)."""
+    faults = []
+    for tool in tools:
+        listed = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for member in ("inputSchema", "outputSchema"):
+            if member not in listed:
+                continue
+            try:
+                Draft202012Validator.check_schema(listed[member])
+            except SchemaError as error:
+                faults.append({"tool": tool.name, "schema": member, "message": error.message})
+    return faults
+
+
+def raw_bytes(step):
+    """A raw step's line without its newline: `text` as UTF-8, `base64` decoded, or `filler` bytes of `x`."""
+    if "text" in step:
+        return step["text"].encode()
+    if "base64" in step:
+        return base64.b64decode(step["base64"])
+    return b"x" * int(step["filler"])
+
+
+def parse_object(data):
+    """The JSON value of a line, or None when it is not JSON (bad JSON, non-UTF-8, filler)."""
+    try:
+        return json.loads(data)
+    except ValueError:
+        return None
+
+
+def readable(received, line):
+    """A line as read: its JSON value, or the text of a line that is not JSON."""
+    return received if received is not None else {"unparsable": line.decode("utf-8", "replace")}
+
+
+def raw_revision(sent, session):
+    """The revision a raw request's answer is validated against: the one its modern `_meta` names (2026-07-28 for a
+    discover, whose answer is modern whatever it named), the one an `initialize` asked for (a revision Fabric does not
+    speak is answered at 2025-11-25), else the session's, else the modern one."""
+    if isinstance(sent, dict):
+        params = sent.get("params") if isinstance(sent.get("params"), dict) else {}
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        if sent.get("method") == "server/discover" or "io.modelcontextprotocol/protocolVersion" in meta:
+            return "2026-07-28"
+        if sent.get("method") == "initialize":
+            return params.get("protocolVersion") if params.get("protocolVersion") == "2025-06-18" else "2025-11-25"
+    return session or "2026-07-28"
 
 
 def _stdio_connector(parameters, errlog):
@@ -339,6 +512,8 @@ async def serve(peer):
             emit({"id": request["id"], "ok": False, "error": {"kind": type(error).__name__, "message": str(error)}})
     try:
         await peer.cmd_disconnect({})
+        if peer.raw is not None:
+            await peer.raw.end()
     except Exception:  # noqa: BLE001
         LOG.exception("disconnect at exit failed")
 

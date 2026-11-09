@@ -28,7 +28,8 @@
 #   {"formatVersion": 1, "host": "<host>", "milestone": "<name>", "recordedAt": "<UTC ISO 8601>", "commit": "<sha>" | null,
 #    "scenarios": {"<name>": {"unit": .., "runs": N, "median": N, "p95": N, "p99": N, "budget": {..}}}}
 # (p95, p99 and budget may be absent: the first report was converted from the medians-only baseline file.) The previous
-# milestone is the report of this host with the latest recordedAt.
+# milestone is the report of this host with the latest recordedAt. A milestone may hold only some scenarios (a report
+# run of a few report suites records theirs), so each scenario is compared with the latest milestone that holds it.
 #
 # Environment: FABRIC_BENCH_HOST names the host folder, FABRIC_BENCH_BIN uses an existing FabricBench binary instead of
 # building one, FABRIC_BENCH_RECORDED_AT replaces the recording time and FABRIC_BENCH_TMP_ROOT the folder of the run
@@ -250,7 +251,8 @@ jq -s --argjson format "$FIGURE_FORMAT" '
     else error("a figure file is not formatVersion \($format) with scenario, unit, runs, median, p95, p99 and a well-formed budget") end
 ' "${FIGURE_FILES[@]}" > "$MEASURED" || internal_error "cannot read the figures under ${SOURCES[*]}"
 
-# The previous milestone of this host: the report with the latest recordedAt, or none.
+# The previous milestone of this host: the report with the latest recordedAt (its name), each scenario's figure taken
+# from the latest report that holds the scenario; or none.
 PREVIOUS="$WORK/previous.json"
 PREVIOUS_FILES=()
 if [[ -d "$HOST_REPORTS" ]]; then
@@ -260,7 +262,7 @@ if [[ ${#PREVIOUS_FILES[@]} -gt 0 ]]; then
     jq -s --argjson format "$MILESTONE_FORMAT" '
         if all(.[]; .formatVersion == $format and (.milestone | type == "string") and (.recordedAt | type == "string")
                 and (.scenarios | type == "object"))
-        then sort_by(.recordedAt, .milestone) | last
+        then sort_by(.recordedAt, .milestone) | {milestone: (last | .milestone), scenarios: (map(.scenarios) | add)}
         else error("a milestone report is not formatVersion \($format)") end
     ' "${PREVIOUS_FILES[@]}" > "$PREVIOUS" || internal_error "cannot read the milestone reports under $HOST_REPORTS"
 else

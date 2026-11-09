@@ -110,6 +110,63 @@ struct LedgerDeadlinesStartTests {
         await rig.end()
     }
 
+    /// As above, and Bob's invite arrives in a final segment that commits after the failed run ended and before the
+    /// supervisor's next run starts: the next run's commit subscription is newer than that segment, so only the first
+    /// segment's latch, which the failed run kept registered, can tell it the segment committed. The ring still re-alerts
+    /// once, after 25 s of awake time, and ends as `expired` at its end. A failed run that left the latch, or a next run
+    /// that did not read the latch it found set, would never resume rings, and the ring would ring on with no deadline.
+    @Test
+    func aRunAfterOneThatFailedResumesRingsAtAFinalSegmentCommittedBetweenTheRuns() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.reconciler.prepare()
+        fixture.homeserver.set(RingMatrixTests.start)
+        try await fixture.createRoom(RingMatrixTests.room, members: [RingMatrixTests.bob])
+        try await fixture.sync(RingMatrixTests.room, [Self.undecryptable("$sealed", from: RingMatrixTests.bob)])
+        let deadlines = LedgerDeadlines(
+            ledger: fixture.ledger, writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, homeserver: fixture.homeserver,
+            time: fixture.time.timeSource)
+        let failing = CrashScopeRule(name: "store.beforeCommit", match: .every, action: .fail)
+        let world = fixture.store.paths.store.deletingLastPathComponent()
+        let firstRun = await CrashPoints.withRules([failing], world: world) { scope in
+            let run = fixture.time.activity.root("ledgerDeadlines.failedRun") { () async -> Bool in
+                do {
+                    try await deadlines.run()
+                    return false
+                } catch {
+                    return true
+                }
+            }
+            await fixture.time.settle()
+            run.cancel()
+            return (failed: await run.value, commits: scope.occurrences(of: "store.beforeCommit"))
+        }
+        var invite = PosterEvent.invite("$call", from: RingMatrixTests.bob, call: "c1", lifetime: 30_000)
+        invite.age = 1_000
+        try await fixture.sync(RingMatrixTests.room, [invite])
+        await fixture.time.settle()
+        let running = fixture.time.activity.root("ledgerDeadlines.nextRun") { _ = try? await deadlines.run() }
+        let rig = RingRig(fixture: fixture, deadlines: running)
+        await fixture.time.settle()
+        try await fixture.reconciler.pass()
+        await fixture.time.settle()
+        let identifier = try await fixture.ringIdentifier()
+        let end = try #require(try await rig.ring()?.endsAt)
+
+        // Act
+        try await rig.advance(by: RingMatrixTests.start.duration(to: end))
+
+        // Assert
+        let state = try fixture.center.state()
+        #expect(firstRun.failed)
+        #expect(firstRun.commits == 1)
+        #expect(RingMatrixTests.start.duration(to: end) == .seconds(29))
+        #expect(state.adds(of: identifier).count == 2)
+        #expect(!state.isDelivered(identifier))
+        #expect(try await rig.ring()?.outcome == .expired)
+        await rig.end()
+    }
+
     /// An encrypted message from `sender` that stays undecryptable: the fixture decrypts nothing.
     private static func undecryptable(_ id: String, from sender: UserId) -> PosterEvent {
         PosterEvent(

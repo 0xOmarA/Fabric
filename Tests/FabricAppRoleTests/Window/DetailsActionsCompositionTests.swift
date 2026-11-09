@@ -735,7 +735,8 @@ struct ProfileCardCompositionTests {
     }
 
     /// A profile card its transient popover closed (a click outside, Escape) is released at once with its popover and its
-    /// photo subscription, not kept until the next card or panel opens.
+    /// photo subscription, not kept until the next card or panel opens, through the account scope's one close path: the
+    /// scope forgets the card as it closes, and a second post of the closing finds nothing to close.
     @Test func aCardItsPopoverClosedIsReleased() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
@@ -746,16 +747,186 @@ struct ProfileCardCompositionTests {
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
         await open.scene.settle { window.details.card != nil && open.session.profilePhotos.openSubscriptions == 1 }
         let popover = try #require(window.profileCardPopover)
+        let before = open.session.ui.presented.filter { $0 == .profileCard }.count
 
         // Act
         NotificationCenter.default.post(name: NSPopover.didCloseNotification, object: popover)
-        let afterClose = (card: window.details.card, popover: window.profileCardPopover, photos: open.session.profilePhotos.openSubscriptions)
+        let afterClose = (
+            card: window.details.card, popover: window.profileCardPopover, photos: open.session.profilePhotos.openSubscriptions,
+            shown: open.session.ui.presented.filter { $0 == .profileCard }.count
+        )
+        NotificationCenter.default.post(name: NSPopover.didCloseNotification, object: popover)
+        let afterSecond = open.session.ui.presented.filter { $0 == .profileCard }.count
         await open.close()
 
         // Assert
+        #expect(before == 1)
         #expect(afterClose.card == nil)
         #expect(afterClose.popover == nil)
         #expect(afterClose.photos == 0)
+        #expect(afterClose.shown == 0)
+        #expect(afterSecond == 0)
+    }
+
+    /// A person clicked in a conversation other than the shown one (a thread or a result of another room) is named on
+    /// the card by the member event of the conversation they were clicked in, not the shown conversation's.
+    @Test func aCardNamesThePersonAsTheClickedConversationDoes() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice One", in: try RoomId("!room0:fabric.test"), of: account.key)
+            try await scene.name(AppScene.alice, "Alice Two", in: try RoomId("!room1:fabric.test"), of: account.key)
+        }
+        let window = open.window
+        try await open.showRoomWithRows(open.rooms[1])
+
+        // Act
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300), in: open.rooms[0])
+        await open.scene.settle { window.details.card != nil }
+        let clickedElsewhere = window.details.card?.content.name
+        window.closeProfileCard()
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let clickedHere = window.details.card?.content.name
+        await open.close()
+
+        // Assert
+        #expect(clickedElsewhere == "Alice One")
+        #expect(clickedHere == "Alice Two")
+    }
+
+    /// Find members (Slack's field over the Members tab, `channel-header/041`) lists only the members whose name or user
+    /// ID it finds, ignoring case and diacritics, with the groups counted by their matches; clearing it lists everyone.
+    @Test func findMembersListsOnlyThePeopleItFinds() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Álice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        window.perform(.toggleInspector)
+        await open.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == AppScene.alice } == true }
+        let sheet = try #require(window.details.sheet)
+        let joined = { window.details.feed?.shown?.groups.first { $0.kind == .joined } }
+        let everyone = Set(joined()?.members.map(\.id) ?? [])
+        let find = { (text: String) in
+            sheet.members.findField.stringValue = text
+            sheet.members.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: sheet.members.findField))
+        }
+
+        // Act
+        find("ALI")
+        await open.scene.settle { joined()?.members.map(\.id) == [AppScene.alice] }
+        let found = (joined()?.members.map(\.id), joined()?.total)
+        find("nobody")
+        await open.scene.settle { joined()?.members.isEmpty ?? true }
+        let none = joined()?.members.count ?? 0
+        find("")
+        await open.scene.settle { Set(joined()?.members.map(\.id) ?? []) == everyone }
+        let cleared = Set(joined()?.members.map(\.id) ?? [])
+        await open.close()
+
+        // Assert
+        #expect(everyone.count > 1)
+        #expect(found.0 == [AppScene.alice])
+        #expect(found.1 == 1)
+        #expect(none == 0)
+        #expect(cleared == everyone)
+    }
+
+    /// The person page pushed from the Members tab follows the presence reports while it is pushed, as the profile panel
+    /// does: Online with "In a meeting" when pushed, then Away with no status once a new report says so.
+    @Test func membersTabPersonPageFollowsPresence() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let presence = { open.session.surface.ephemeral.snapshot().presence[AppScene.alice]?.state }
+        open.scene.transport.answer(
+            .get, WindowHeaderPeopleTests.syncPath, status: 200,
+            body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
+        await open.scene.settle { presence() == "online" }
+        window.perform(.toggleInspector)
+        await open.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == AppScene.alice } == true }
+        let sheet = try #require(window.details.sheet)
+
+        // Act
+        sheet.handle(.member(AppScene.alice))
+        let page = try #require(sheet.pages.last?.profile)
+        let pushed = (page.content.presence, page.content.status)
+        open.scene.transport.answer(.get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p2", #"{"presence":"unavailable"}"#))
+        await open.scene.settle { presence() == "unavailable" && page.content.presence == .away }
+        let later = (page.content.presence, page.content.status)
+        await open.close()
+
+        // Assert
+        #expect(pushed.0 == .online)
+        #expect(pushed.1 == "In a meeting")
+        #expect(later.0 == .away)
+        #expect(later.1 == nil)
+    }
+
+    /// The person page shows the person's local time from the time zone their profile shares, read with the profile the
+    /// page reads, on a server advertising v1.16 (3.13.13, Slack's "8:59 PM local time"); before v1.16, or with no zone
+    /// shared, there is no Local Time line.
+    @Test(arguments: [("v1.16", #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#, true), ("v1.15", #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#, false), ("v1.16", #"{"displayname":"Alice Liddell"}"#, false)])
+    func personPageShowsTheSharedLocalTime(_ version: String, _ body: String, _ shows: Bool) async throws {
+        // Arrange
+        let facts = try AccountPolicyCompositionTests.facts(versions: [version])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: body)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+
+        // Act
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel?.content.name == "Alice Liddell" }
+        await open.commandsSettled()
+        let shown = window.details.panel?.content.localTime
+        let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = tokyo
+        let now = TimeFormatter.date(of: window.parts.echoClock.now())
+        let expected = now.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: window.parts.locale, calendar: calendar, timeZone: tokyo))
+        await open.close()
+
+        // Assert
+        #expect(shown == (shows ? expected : nil), "\(version) \(body)")
+    }
+
+    /// A person Matrix reports `offline` reads "Away" on their page, as Slack reads Away for anyone not active; a person
+    /// with no report shows no presence line.
+    @Test func offlinePersonReadsAway() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel != nil }
+        let unreported = window.details.panel?.content.presence
+
+        // Act
+        open.scene.transport.answer(
+            .get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"offline"}"#))
+        await open.scene.settle {
+            open.session.surface.ephemeral.snapshot().presence[AppScene.alice]?.state == "offline" && window.details.panel?.content.presence != nil
+        }
+        let offline = window.details.panel?.content.presence
+        await open.close()
+
+        // Assert
+        #expect(offline == .away)
+        #expect(unreported == nil)
     }
 
     /// The person page shows the presence and status message the runtime holds under the name, as Slack's profile shows

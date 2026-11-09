@@ -272,6 +272,13 @@ extension ProfileContent {
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: buttons, cards: cards)
     }
+
+    /// This profile with the presence line, status message and Local Time line given in place of its own.
+    package func with(presence: DetailsPresence?, status: String?, localTime: String?) -> ProfileContent {
+        ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: buttons, cards: cards)
+    }
 }
 
 /// The conversation a profile panel belongs to.
