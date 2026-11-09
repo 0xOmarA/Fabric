@@ -172,7 +172,7 @@ final class DesignScene {
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
-            locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
+            locale: Self.interfaceLocale, webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
             appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
@@ -193,6 +193,11 @@ final class DesignScene {
     static func echoClock(on time: ManualTimeSource) -> any EchoClock {
         InstantEchoClock(clock: TimeSourceInstantClock(time.timeSource), wall: MemoryHomeserver.defaultEpoch.advanced(by: time.continuous.now.offset))
     }
+
+    /// The locale the app formats its texts in (`InterfaceParts.locale`, `Locale.autoupdatingCurrent` in the shipped
+    /// app): `en_US_POSIX`, so no render depends on the Mac's region, except in set G's locale child, which sets the
+    /// locale it renders before its first scene (`LocaleChild`, DESIGN.md 5.3, 5.4 step 4).
+    static var interfaceLocale = Locale(identifier: "en_US_POSIX")
 
     /// The installed app's helper, which Settings › Agents names in renders (agent access 3.9), never the test bundle's.
     static let agentHelperPath = "/Applications/Fabric.app/Contents/Helpers/fabric-mcp"
@@ -718,7 +723,7 @@ final class DesignScene {
             guard let process = composition.process, let window = composition.window else {
                 return
             }
-            let locale = Locale(identifier: "en_US_POSIX")
+            let locale = Self.interfaceLocale
             addedSignIns.append(SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: locale) { _ in })
         }
         guard addedSignIns.count > before, let surface = addedSignIns.last else {

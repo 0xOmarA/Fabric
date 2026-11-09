@@ -18,7 +18,7 @@ internal import Foundation
 ///            --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds> --homeserver <url>
 ///            --signals relay|platform --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
 ///            --runtime immediate|held --registrations current|next --ignore-yields true|false
-///            --machine-slept <milliseconds>
+///            --machine-slept <milliseconds> --locale <identifier>
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
@@ -26,7 +26,9 @@ internal import Foundation
 /// clocks, each account's own homeserver, signals over the platform's channel, the shared delivered list, this Mac's
 /// boot session and a runtime that starts at once (`held` waits for a `start` line, so a test can inspect the root
 /// after the files opened and before any account is acquired) and this build's kinds and handlers (`next` stands in for
-/// the release after it, so a host of each is a newer and an older build on one root, BB-A30).
+/// the release after it, so a host of each is a newer and an older build on one root, BB-A30). `--locale` (`tr_TR`,
+/// `ar_EG`, `en_US_POSIX`) runs the host in that locale and language, as a Mac set to them runs the app (`HostLocale`,
+/// BB-A18); without it the host keeps the locale it was started with.
 ///
 /// `--clock manual` puts every clock of the host on one manual time source that moves only through `advanceClock`
 /// (backbone 3.7; docs/TESTING.md 2); `--clock-epoch` is the machine clock's reading, in nanoseconds since boot, at
@@ -70,6 +72,8 @@ struct HostOptions: Sendable {
     /// Whether the host serves agent access through the production composition, and on which loopback port (agent
     /// access 17.3, W12.7e's part).
     let agentAccess: HostAgentAccess
+    /// The locale the host runs in, or `nil` for the one it was started with.
+    let locale: HostLocale?
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -98,7 +102,8 @@ struct HostOptions: Sendable {
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            agentAccess: try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits")))
+            agentAccess: try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits")),
+            locale: try values.take("locale").map(HostLocale.init(parsing:)))
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }

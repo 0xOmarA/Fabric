@@ -1148,7 +1148,7 @@ Two `URLSession`s per process, created once, shared by all accounts:
 
 | Session | Rate classes | Configuration | Why |
 |---------|--------------|---------------|-----|
-| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` a backstop 60 s behind the later of the `TimeoutProfile` deadlines (E10), which the coordinator times itself (`TransportBackstop.after`); under a manual clock (`CoordinatorConfiguration.backstops == .disabled`, CR-W13-40) none, so only the coordinator's deadline ends a request a test holds, and the request gets the 7-day resource limit. | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
+| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`, `Accept-Language: *` (URLSession otherwise adds the user's preferred languages to every request, so the wire bytes would follow the Mac's language, C105; the one endpoint whose spec mentions the header, the user directory search, gets no language either, BB-A18). Per-request `timeoutInterval` a backstop 60 s behind the later of the `TimeoutProfile` deadlines (E10), which the coordinator times itself (`TransportBackstop.after`); under a manual clock (`CoordinatorConfiguration.backstops == .disabled`, CR-W13-40) none, so only the coordinator's deadline ends a request a test holds, and the request gets the 7-day resource limit. | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
 | `transfer` | mediaDownload, mediaUpload | same base; uploads stream from files (`uploadTask(with:fromFile:)` gives a known `Content-Length`, C91); downloads go to files; `httpMaximumConnectionsPerHost = 4`. Created lazily (the agent creates it only to resume an upload intent it inherited). | A 2 GB transfer never shares a connection with `/sync`, so it cannot delay the long poll. |
 
 A session delegate implements `willPerformHTTPRedirection`: a hop within the
@@ -5729,8 +5729,12 @@ one fault-proxy profile.
    toolchain finds the macros itself), ignoring the known linker search-path
    warning (E16).
 4. `swift test --skip-build --filter <suite regex>` with the same flags; the
-   `locale` suite reruns the interop wire-bytes test with hosts under `tr_TR`,
-   `ar_EG`, `fa_IR` (C105). A `--filter PATTERN` among the extra arguments
+   `locale` suite reruns the wire-bytes tests with `LANG`, `LC_ALL` and
+   `FABRIC_LOCALE` set to `tr_TR`, `ar_EG`, `fa_IR` (C105). Foundation on macOS
+   reads none of them (its locale and languages come from `AppleLocale` and
+   `AppleLanguages`), so those passes check the encoding in the Mac's own
+   locale; BB-A18's gate starts each host in its locale itself (`--locale`,
+   W13.2, in `system`). A `--filter PATTERN` among the extra arguments
    narrows the suite to its tests that PATTERN also matches
    (`scripts/test.sh integration -- --filter TuwunelInstanceTests` runs that
    one suite): `swift test` ORs its `--filter` options, so the runner takes the
