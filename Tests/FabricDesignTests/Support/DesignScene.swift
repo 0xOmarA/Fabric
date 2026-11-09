@@ -377,6 +377,10 @@ final class DesignScene {
         throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(await restReport())")
     }
 
+    /// The freshness a render waits for the shown list to read (`waitForRenderable()`): live, unless a render-time state
+    /// that holds sets what its list reads instead.
+    var renderedFreshness = StreamFreshness.live
+
     /// Every move of the scene's clock, oldest first: where the continuous clock stood, how far it moved and why, so a
     /// corpus that finds the clock past its next instant names the move that took it there.
     private(set) var moves: [ClockMove] = []
@@ -598,10 +602,12 @@ final class DesignScene {
     /// each account's stream standing to the window's freshness board (CR-W13-169), so a list that never loaded, is
     /// catching up or is offline is waited for and fails the render at rest, naming the account's standing
     /// (`restReport()`). The corpus ends each move of its clock with the worlds' answer to Fabric's parked long polls
-    /// (`answerParkedLongPolls()`), so a seeded scene reaches its render with its list live.
+    /// (`answerParkedLongPolls()`), so a seeded scene reaches its render with its list live. A state whose list is meant
+    /// to read otherwise (row 17's transport failure, offline) sets `renderedFreshness` while it holds.
     func waitForRenderable() async throws {
         if let session = shownSession() {
-            try await settle("the shown account's list to be live") { session.listModel.freshness == .live }
+            let freshness = renderedFreshness
+            try await settle("the shown account's list to be \(freshness)") { session.listModel.freshness == freshness }
             if session.shownRoom != nil, let timeline = composition.window?.timeline {
                 try await settle("the shown room's rows") { timeline.table.numberOfRows > 0 }
             }
