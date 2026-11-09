@@ -840,6 +840,10 @@ def main(argv):
                 good = built == 'passed' and tested == 'passed'
                 baselines[target] = (good, min(options.timeout, max(120, int(took * 3) + 60)))
                 say('%s: baseline %s (build %s, tests %s in %d s)' % (target, 'passed' if good else 'FAILED', built, tested, took))
+                if not good:
+                    kept = os.path.join(runner.work, 'baseline-%s.log' % target)
+                    os.replace(os.path.join(runner.work, 'last-%s.log' % ('test' if built == 'passed' else 'build')), kept)
+                    say('%s: its log is %s' % (target, os.path.relpath(kept, root)))
         for number, mutant in enumerate(mutants, 1):
             target = mutant['target']
             owners = owning_tests(root, target)
