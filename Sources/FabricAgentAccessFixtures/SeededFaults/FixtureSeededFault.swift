@@ -14,24 +14,19 @@ package enum FixtureSeededFault: Sendable, Hashable, CaseIterable {
 extension FixtureCatalog {
     /// The fixture entries with `fault`'s variant in place of the fixture of the same wire name, in the same position.
     package static func entries(seeding fault: FixtureSeededFault) -> [AccessCatalogEntry] {
-        let variant: AnyAccessTool =
+        let variant: AccessCatalogEntry =
             switch fault {
-            case .schemaMismatch: Self.erased(MismatchedDevicePreference.self)
-            case .leakedToken: Self.erased(LeakedTokenNumbers.self)
+            case .schemaMismatch: .tool(MismatchedDevicePreference.self)
+            case .leakedToken: .tool(LeakedTokenNumbers.self)
             }
+        guard case .tool(let replacing) = variant else {
+            return entries
+        }
         return entries.map { entry in
-            guard case .tool(let tool) = entry, tool.descriptor.name == variant.descriptor.name else {
+            guard case .tool(let tool) = entry, tool.descriptor.name == replacing.descriptor.name else {
                 return entry
             }
-            return .tool(variant)
+            return variant
         }
-    }
-
-    /// A query tool's erased entry.
-    private static func erased<Tool: QueryTool>(_ tool: Tool.Type) -> AnyAccessTool {
-        guard case .tool(let erased) = AccessCatalogEntry.tool(tool) else {
-            preconditionFailure("a query tool's entry is a tool")
-        }
-        return erased
     }
 }

@@ -8,8 +8,7 @@ import Testing
 /// client can use.
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct TokensGenericFaultTests {
-    /// Another approved client reads the next page with the first client's cursor; a changed cursor is still refused
-    /// and the cursor still works for its own client.
+    /// Another approved client reads the next page with the first client's cursor; a changed cursor is still refused.
     @Test func leakedTokenIsFound() async throws {
         // Arrange
         let toolCase = FixtureNumbersToolTests.toolCase

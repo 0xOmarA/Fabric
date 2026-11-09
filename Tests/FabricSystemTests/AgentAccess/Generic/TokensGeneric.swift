@@ -9,8 +9,14 @@ import Testing
 /// `confirmation_required` error. Each goes back the way the answer says it does (the output member's "Pass as <input>"
 /// for a cursor, `get_operation` for an operation handle, `confirmation` for a confirmation token) from another approved
 /// client of the same account and scope, and changed in one character from its own client: both are refused with
-/// `cursor_invalid` or `operation_not_found` and no data, while the token itself, from its own client, works. A tool
-/// whose case returns no token has nothing to check. A new scenario file adds its cases here with no edit.
+/// `cursor_invalid` or `operation_not_found` and no data. A tool whose case returns no token has nothing to check. A
+/// new scenario file adds its cases here with no edit.
+///
+/// The token's own client does not send it back: following a cursor reads beyond what the case's world prepared
+/// (`read_messages`' older page reaches the gap before alice's join, whose fill waits on the agent's manual clock, which
+/// nothing moves during a call). That a token works for its own client is what the paging tests show (AA-I4,
+/// `ReadMessagesToolTests`), and `TokensGenericFaultTests` shows this oracle sending a cursor back the way the answer
+/// says and finding it used.
 ///
 /// The function takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and `file`
 /// default to the generated test's, which names its tenant and its rig report. Each call builds its own `ProcessRig`,
@@ -19,7 +25,7 @@ import Testing
 /// `.genericCaseSlot`, its reason at `GenericCaseSlots`). `TokensGenericFaultTests` shows the same oracle finding the
 /// host's seeded leaked cursor.
 enum TokensGeneric {
-    /// Every token the case's call gives works for its own client only, and not changed.
+    /// No token the case's call gives works for another client, or changed.
     static func tokensAreBoundToTheirClient(
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
@@ -34,7 +40,7 @@ enum TokensGeneric {
     }
 
     /// What AA-G18's oracle finds wrong with `toolCase` in `era` on a host serving `catalog`: none when every token its
-    /// call gave is refused to another client and changed, and works for its own.
+    /// call gave is refused to another client and changed.
     static func tokenFindings(
         of toolCase: ToolCase, era: MCPClientEra, catalog: ServedCatalog, test: String, file: String
     ) async throws -> [TokenFinding] {
@@ -59,15 +65,11 @@ enum TokensGeneric {
                 }
                 let theirs = TokenAnswer(try await other.callTool(use.tool, arguments: use.arguments(token.text)))
                 let changed = TokenAnswer(try await owner.callTool(use.tool, arguments: use.arguments(token.changed)))
-                let own = TokenAnswer(try await owner.callTool(use.tool, arguments: use.arguments(token.text)))
                 if !theirs.refusedAsUnknown {
                     findings.append(.otherClientUsed(token.path, theirs.description))
                 }
                 if !changed.refusedAsUnknown {
                     findings.append(.changedTokenUsed(token.path, changed.description))
-                }
-                if own.refusedAsUnknown {
-                    findings.append(.ownClientRefused(token.path, own.description))
                 }
             }
             for client in [owner, other] {
@@ -87,8 +89,6 @@ enum TokenFinding: Sendable, Equatable {
     case otherClientUsed(String, String)
     /// The token at this path, changed in one character, was not refused as unknown: its answer.
     case changedTokenUsed(String, String)
-    /// The token's own client was refused with it, so the check proves nothing: its answer.
-    case ownClientRefused(String, String)
 }
 
 /// How a call that sent a token back was answered.
