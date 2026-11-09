@@ -101,6 +101,18 @@ package struct DirectoryReads: Sendable {
         }
     }
 
+    /// `person`'s display name as their server holds it, `nil` when they have none: `profile(of:)` with its answers as
+    /// a body throws them, `person_not_found` for `M_NOT_FOUND`, a failure by its class naming `person`'s server, and a
+    /// lookup that ended without an answer `server_unreachable`. A lookup.
+    package func displayName(of person: UserId) async throws(ToolError) -> UserText? {
+        switch try await profile(of: person) {
+        case .found(let name): return name
+        case .notFound: throw .personNotFound
+        case .failed(let failure): throw ToolError(failureClass: failure, server: person.server)
+        case .cancelled: throw .serverUnreachable(person.server)
+        }
+    }
+
     /// The room an alias names and the servers it names for joining, as the account's homeserver answers: an alias it
     /// does not know is `conversation_not_found`, an unreachable server `server_unreachable` naming the alias's. A
     /// lookup.
@@ -166,6 +178,8 @@ package protocol DirectorySource: AccountReaders {
     func awaitsOwner(of account: AccountKey) async -> Bool
 }
 
+/// The process's accounts as directory reads reach them: the newest episode's sender, waited for while none runs, and
+/// whether a read waits for an owner (agent access 2.4, 6.2).
 extension ProcessAccess: DirectorySource {}
 
 /// The damage sink of the searches agent access runs (agent access 6.4): the agent writes nothing to an account store

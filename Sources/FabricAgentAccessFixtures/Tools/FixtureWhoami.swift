@@ -1,7 +1,6 @@
 internal import FabricAgentAccess
 internal import FabricCore
 internal import FabricMCP
-internal import FabricSearch
 
 /// `fixture_whoami {account?, from_server?}` (agent access 7, 7.8): answers the account the framework resolved for the
 /// call, so the shared `account` field's resolution (optional with one granted account, `account_required` with
@@ -62,11 +61,7 @@ enum FixtureWhoami: QueryTool {
         guard input.fromServer == true else {
             return Output(account: account.user, displayName: nil)
         }
-        switch try await context.directory().profile(of: account.user) {
-        case .found(let name): return Output(account: account.user, displayName: UntrustedText.nonEmpty(name))
-        case .notFound: throw .personNotFound
-        case .failed(let failure): throw ToolError(failureClass: failure, server: account.user.server)
-        case .cancelled: throw .serverUnreachable(account.user.server)
-        }
+        let name = try await context.directory().displayName(of: account.user)
+        return Output(account: account.user, displayName: UntrustedText.nonEmpty(name))
     }
 }
