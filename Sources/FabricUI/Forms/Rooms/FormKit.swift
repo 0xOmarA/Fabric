@@ -490,6 +490,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         var inset: CGFloat = 12
         if let glyph {
             let image = FormKit.symbol(glyph, size: font.pointSize - 2, weight: .regular, ink: .metaText)
+            image.hideFromVoiceOver()
             addSubview(image)
             NSLayoutConstraint.activate([
                 image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),

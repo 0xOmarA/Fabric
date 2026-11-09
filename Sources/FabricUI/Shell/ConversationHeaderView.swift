@@ -250,7 +250,11 @@ package final class ConversationHeaderView: NSView {
         didSet { needsLayout = true }
     }
     /// The selected tab.
-    package private(set) var selectedTab = HeaderTab.messages
+    package private(set) var selectedTab = HeaderTab.messages {
+        didSet {
+            readSelection()
+        }
+    }
     /// The star's glass.
     package let starCapsule = NSGlassEffectView()
     /// The star's glass container: the star is a header button of its own on the leading side.
@@ -333,6 +337,13 @@ package final class ConversationHeaderView: NSView {
     package var onCall: () -> Void = {}
     /// A tab was chosen.
     package var onTab: (HeaderTab) -> Void = { _ in }
+
+    /// Gives each tab its selection for VoiceOver as soon as the selection changes, before the next layout draws it.
+    private func readSelection() {
+        for (button, tab) in zip(tabs, HeaderTab.allCases) {
+            button.setVoiceOverValue(tab == selectedTab)
+        }
+    }
 
     /// The tab group VoiceOver reads the tabs in, named "Conversation Views" (DESIGN.md 3.32.2).
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yHeaderTabs(), host: self, members: tabs)

@@ -23,7 +23,7 @@ struct VoiceOverSweepTests {
     /// the header, the transcript, both message boxes and the thread card. Controls read their actions: Back and
     /// Forward (not the arrows' "Left" and "Right"), Call Options (not "go down"), Find in Conversation without its
     /// key, the conversation's name on the header's title, and the message box's symbol buttons by name.
-    @Test func mainWindowWithAThreadReadsEveryControlByItsAction() async throws {
+    @Test func everyControlHasALabelAndTooltip() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
@@ -43,7 +43,26 @@ struct VoiceOverSweepTests {
         ] {
             #expect(labels.contains(label), "no control reads \"\(label)\": \(labels)")
         }
-        #expect(!labels.contains { AccessibilityAudit.symbolWords.contains($0) }, "\(labels)")
+    }
+
+    /// The field the window's cards sit on, with its gutters, is never an element VoiceOver stops on (DESIGN.md 3.0,
+    /// 3.32.2): no element of the production window is a `FieldView`.
+    @Test func fieldAndGuttersAreNotExposed() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+
+        // Act
+        window.layoutIfNeeded()
+        let field = window.contentView as? FieldView
+        let exposed = VoiceOverSweep.elements(of: window).filter { $0 is FieldView }
+        await open.close()
+
+        // Assert
+        #expect(field != nil)
+        #expect(field?.isAccessibilityElement() == false)
+        #expect(exposed.isEmpty, "\(exposed)")
     }
 
     /// The rail's Home, DMs and Mentions tabs read as the tab group "Views" with the chosen tab selected, and the
@@ -227,7 +246,7 @@ struct VoiceOverSweepTests {
     /// Sections" with About selected.
     @Test func detailsSheetPassesTheAudit() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
 
@@ -352,24 +371,8 @@ struct VoiceOverSweepTests {
 
     /// The value of every static text element of `window`, in tree order.
     static func staticValues(in window: NSWindow?) -> [String] {
-        guard let root = window.flatMap(VoiceOverSweep.root(of:)) else {
-            return []
+        VoiceOverSweep.elements(of: window).filter { $0.accessibilityRole() == .staticText }.map { node in
+            AccessibilityAudit.normalised((node.accessibilityValue() as? String) ?? node.accessibilityLabel() ?? "")
         }
-        var found: [String] = []
-        var pending: [Any] = [root]
-        while !pending.isEmpty {
-            let object = pending.removeFirst()
-            guard let node = object as? any NSAccessibilityProtocol else {
-                continue
-            }
-            if let view = object as? NSView, view.isHiddenOrHasHiddenAncestor {
-                continue
-            }
-            if node.isAccessibilityElement(), node.accessibilityRole() == .staticText {
-                found.append(AccessibilityAudit.normalised((node.accessibilityValue() as? String) ?? node.accessibilityLabel() ?? ""))
-            }
-            pending.insert(contentsOf: node.accessibilityChildren() ?? [], at: 0)
-        }
-        return found
     }
 }

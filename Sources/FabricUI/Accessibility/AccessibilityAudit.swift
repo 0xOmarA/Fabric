@@ -9,12 +9,13 @@ package import AppKit
 /// elements AppKit has created, so a table contributes the rows it has loaded; tests scroll to reach the rest.
 ///
 /// 3.32's rules on top: a label set on a control reaches the cell VoiceOver reads (`ControlAccessibility`); a titled
-/// control reads its visible title first ("Pins, 2"); a symbol-only control (an emoji's title is a symbol) has a tooltip that starts
-/// with its label's first phrase, the name before any state; every element has a role;
-/// an image is named and never by its symbol's built-in words; a radio button sits in a named radio or tab group; a
-/// list (a table, an outline) is named; no control reads a key equivalent; and every control and row that shows is
-/// reachable. SwiftUI's hosting views are left out: SwiftUI builds their elements only for a connected assistive
-/// application, so the in-process walk cannot see them (`swiftUIFormsPassAccessibilityAudit` is the XCUI suite's).
+/// control reads its visible title, or a label whose first phrase starts it ("Members, 3" for "Members 3"); a
+/// symbol-only control (an emoji's title is a symbol; a checkbox's image is its box) has a tooltip that starts with its
+/// label's first phrase, the name before any state; every element has a role; an image is named and never by its
+/// symbol's built-in words; a radio button sits in a named radio or tab group; a list (a table, an outline) is named;
+/// no control reads a key equivalent; and every control and row that shows is reachable. SwiftUI's hosting views are
+/// left out: SwiftUI builds their elements only for a connected assistive application, so the in-process walk cannot
+/// see them (`swiftUIFormsPassAccessibilityAudit` is the XCUI suite's).
 ///
 /// ```swift
 /// let report = AccessibilityAudit.audit(window.contentView)
@@ -261,12 +262,12 @@ private struct AuditWalk {
         // symbol-only, its label the action and its tooltip starting with it.
         let named = title.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
         if named {
-            if !own.isEmpty, !AccessibilityAudit.valueTitledRoles.contains(role), AccessibilityAudit.normalised(AccessibilityAudit.firstPhrase(of: own)) != title,
-                AccessibilityAudit.normalised(own) != title
+            if !own.isEmpty, !AccessibilityAudit.valueTitledRoles.contains(role), AccessibilityAudit.normalised(own) != title,
+                !title.hasPrefix(AccessibilityAudit.normalised(AccessibilityAudit.firstPhrase(of: own)))
             {
                 findings.append(.labelIsNotTitle(path: path, label: own, title: title))
             }
-        } else if button.image != nil || !title.isEmpty, !own.isEmpty {
+        } else if button.image != nil && button.imagePosition != .noImage || !title.isEmpty, role != .checkBox, !own.isEmpty {
             let tooltip = button.toolTip ?? ""
             if !AccessibilityAudit.normalised(tooltip).hasPrefix(AccessibilityAudit.normalised(AccessibilityAudit.firstPhrase(of: own))) {
                 findings.append(.tooltipDoesNotStartWithLabel(path: path, label: own, tooltip: tooltip))

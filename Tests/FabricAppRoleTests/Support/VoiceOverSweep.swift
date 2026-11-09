@@ -54,10 +54,15 @@ enum VoiceOverSweep {
 
     /// The label of every element of `window` whose role is `role`, interactive or not, in tree order.
     static func labels(of role: NSAccessibility.Role, in window: NSWindow?) -> [String] {
+        elements(of: window).filter { $0.accessibilityRole() == role }.map { AccessibilityAudit.normalised($0.accessibilityLabel() ?? "") }
+    }
+
+    /// Every element of `window` VoiceOver can reach, interactive or not, in tree order.
+    static func elements(of window: NSWindow?) -> [any NSAccessibilityProtocol] {
         guard let root = window.flatMap(root(of:)) else {
             return []
         }
-        var found: [String] = []
+        var found: [any NSAccessibilityProtocol] = []
         var pending: [Any] = [root]
         while !pending.isEmpty {
             let object = pending.removeFirst()
@@ -67,8 +72,8 @@ enum VoiceOverSweep {
             if let view = object as? NSView, view.isHiddenOrHasHiddenAncestor {
                 continue
             }
-            if node.isAccessibilityElement(), node.accessibilityRole() == role {
-                found.append(AccessibilityAudit.normalised(node.accessibilityLabel() ?? ""))
+            if node.isAccessibilityElement() {
+                found.append(node)
             }
             pending.insert(contentsOf: node.accessibilityChildren() ?? [], at: 0)
         }

@@ -16,8 +16,8 @@ package final class DetailsSheetHeaderView: NSView {
 
     /// What the header shows now.
     package private(set) var mode: Mode
-    /// The room's glyph.
-    private let glyph = NSImageView()
+    /// The room's glyph, drawn and not read: the title names the room.
+    private let glyph = DecorativeImageView()
     /// A group's or space's avatar.
     private let avatar = AvatarView(side: DetailsMetrics.titleAvatar, surface: .card)
     /// The name, or the page's title.
