@@ -502,7 +502,10 @@ struct CallShellCompositionTests {
     }
 
     /// The account answers the call ringing in the first room without a microphone; the answer goes out once gathering
-    /// completes and ICE connects.
+    /// completes and ICE connects. It returns once the account's calls and the call surfaces both hold the connected
+    /// call: the registry publishes it before `deliver` returns, but each follower takes it on a later turn of the main
+    /// actor, so a reading made straight after `deliver`, or after a settle on something else, could still find the
+    /// in-call item at "Connecting…".
     static func answerAndConnect(in open: OpenWindow) async throws {
         let calls = open.session.calls
         let room = open.rooms[0]
@@ -510,6 +513,12 @@ struct CallShellCompositionTests {
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
         await calls.registry.deliver(.connection(.connected), from: session)
+        await open.scene.settle {
+            guard let live = calls.live[room], case .connected = live.phase else {
+                return false
+            }
+            return calls.coordinator.connectedFor(in: room) != nil
+        }
     }
 
     /// The value VoiceOver reads for the element labelled `label` in `window`, found by walking the window's

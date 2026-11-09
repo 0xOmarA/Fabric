@@ -126,7 +126,7 @@ struct CallStatesCompositionTests {
         await open.scene.settle { window.header.content?.call == .menu(.disabled) && window.toolbar.inCallContent == nil }
         let noneOffline = Self.reading(window)
         try await ring("offline", shown)
-        await open.scene.settle { window.toolbar.inCallContent?.label == .join }
+        await open.scene.settle { window.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .disabled)) && window.toolbar.inCallContent?.label == .join }
         let ringingOffline = Self.reading(window)
         await calls.registry.hangUp(in: shown)
         events.goOnline()
