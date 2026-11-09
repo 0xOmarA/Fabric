@@ -8,11 +8,13 @@ internal import Testing
 ///
 /// The guard itself is FabricTestBeeps, installed as the test bundle loads in every test process that has AppKit: the
 /// responder chain's three ends where AppKit beeps (a key down, a command or text nobody handled) record the beep
-/// instead of playing it, and AppKit's other beeps are silent. Every beep the guard records reaches
+/// instead of playing it, and AppKit's other beeps (`NSBeep()` in the text system, a control, a menu, a window) are
+/// silent and heard through the line AppKit's sound log writes for each. Every beep the guard records reaches
 /// `fabric_test_appkit_beep` below: inside `expecting(_:)` it is collected, anywhere else it is an issue of the test
-/// whose action made it ("AppKit beeped: a keyDown: nobody handled at NSWindow, the end of the responder chain"). The
-/// guard never depends on the machine queue's injected stopgap library. Fabric's own beeps go through its alert-sounds
-/// part (`InterfaceParts.sounds`), which tests record instead.
+/// whose action made it ("AppKit beeped: a keyDown: nobody handled at NSWindow, the end of the responder chain",
+/// "AppKit beeped: NSBeep() from -[NSTextField textShouldEndEditing:]"). The guard never depends on the machine queue's
+/// injected stopgap library. Fabric's own beeps go through its alert-sounds part (`InterfaceParts.sounds`), which tests
+/// record instead.
 ///
 /// ```swift
 /// let (_, beeps) = AppKitBeeps.expecting { field.doCommand(by: #selector(NSResponder.insertTab(_:))) }
@@ -38,6 +40,11 @@ package enum AppKitBeeps {
     /// Whether AppKit's other beeps are silent in this process.
     package static var isSilent: Bool {
         fabric_test_beeps_silent()
+    }
+
+    /// Whether the guard hears every `NSBeep()` of this process.
+    package static var isListening: Bool {
+        fabric_test_beeps_listening()
     }
 
     /// How many beeps the guard recorded in this process so far.

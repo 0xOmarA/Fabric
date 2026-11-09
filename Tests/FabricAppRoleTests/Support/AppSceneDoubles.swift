@@ -1631,7 +1631,7 @@ final class ScriptedQRCodeCameras: QRCodeCameras {
     func scan(
         in view: NSView, found: @escaping @MainActor ([UInt8]) -> Void, failed: @escaping @MainActor (CameraScanFailure) -> Void
     ) -> any QRCodeScan {
-        let scan = ScriptedQRCodeScan(found: found, failed: failed)
+        let scan = ScriptedQRCodeScan(view: view, found: found, failed: failed)
         scans.append(scan)
         return scan
     }
@@ -1640,6 +1640,8 @@ final class ScriptedQRCodeCameras: QRCodeCameras {
 /// One scan of `ScriptedQRCodeCameras`.
 @MainActor
 final class ScriptedQRCodeScan: QRCodeScan {
+    /// The view the scan shows its preview in.
+    let view: NSView
     /// Receives a code.
     let found: @MainActor ([UInt8]) -> Void
     /// Receives a failure.
@@ -1647,8 +1649,9 @@ final class ScriptedQRCodeScan: QRCodeScan {
     /// Whether the scan was stopped.
     private(set) var stopped = false
 
-    /// A scan reporting to these handlers.
-    init(found: @escaping @MainActor ([UInt8]) -> Void, failed: @escaping @MainActor (CameraScanFailure) -> Void) {
+    /// A scan in `view` reporting to these handlers.
+    init(view: NSView, found: @escaping @MainActor ([UInt8]) -> Void, failed: @escaping @MainActor (CameraScanFailure) -> Void) {
+        self.view = view
         self.found = found
         self.failed = failed
     }
