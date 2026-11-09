@@ -30,6 +30,31 @@ struct AgentAccessProbeTests {
         #expect(probes.map(\.agentAccessName) == names)
     }
 
+    /// The `agentCommands` probe line names its commands in the order given, each as 32 hex digits (AA-G23's reading);
+    /// a line without commands, or with one that is not 32 hex digits, is refused as a bad request naming the probe.
+    @Test func agentCommandsProbeLineNamesItsCommandsInOrder() throws {
+        // Arrange
+        let first = String(repeating: "0a", count: 16)
+        let second = String(repeating: "f1", count: 16)
+        let parse: (JSONValue) throws -> HostProbe = { line in try HostProbe(arguments: try JSONDocument.parse(line.encoded()).root) }
+
+        // Act
+        let named = try parse(["probe": "agentCommands", "commands": [.string(second), .string(first)]])
+        let missing = Result { try parse(["probe": "agentCommands"]) }
+        let short = Result { try parse(["probe": "agentCommands", "commands": [.string(String(first.dropLast(2)))]]) }
+        let notHex = Result { try parse(["probe": "agentCommands", "commands": [.string(String(repeating: "zz", count: 16))]]) }
+
+        // Assert
+        guard case .agentCommands(let commands) = named else {
+            Issue.record("the line read as \(named)")
+            return
+        }
+        #expect(commands.map(\.description) == [second, first])
+        #expect(throws: ControlFailure.badRequest("the agentCommands probe needs command IDs")) { try missing.get() }
+        #expect(throws: ControlFailure.badRequest("the agentCommands probe needs command IDs of 32 hex digits")) { try short.get() }
+        #expect(throws: ControlFailure.badRequest("the agentCommands probe needs command IDs of 32 hex digits")) { try notHex.get() }
+    }
+
     /// An account store whose journal holds a placement still waiting for its highlight and a gap: the probe answers
     /// the epoch in hex, the oldest sequence, the settled watermark held before the waiting row, and both rows with
     /// their sources and flags by name.
