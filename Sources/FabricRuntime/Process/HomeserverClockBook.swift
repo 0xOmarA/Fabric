@@ -26,6 +26,12 @@ package final class HomeserverClockBook: Sendable {
     private let asking = Mutex<Set<AccountKey>>([])
     /// Notified whenever a request of `asking` ended.
     private let asked = WakeSignal()
+    /// When each account's last request gave no `Date`, so the readings of the next `askRetry` do not ask again.
+    private let failed = Mutex<[AccountKey: FailedAsk]>([:])
+
+    /// How long after a request that gave no `Date` the readings answer unknown without asking again: the retry the
+    /// quotas tell a refused client (agent access 12.1), so a server that does not answer gets one request a second.
+    package static let askRetry = Duration.seconds(1)
 
     /// An empty book.
     package init() {}
@@ -47,12 +53,16 @@ package final class HomeserverClockBook: Sendable {
     /// `ask` answers the `Date` of a response the homeserver gave outside the account's own sender, which feeds the
     /// account's registered estimate, or one measuring on `time` when no context registered one. One request per
     /// account runs at a time: a caller that finds one running waits for its end (or its own cancellation) and answers
-    /// what it gave. Unknown while `ask` gives no `Date`; the next reading asks again.
+    /// what it gave. Unknown while `ask` gives no `Date`; a reading `askRetry` or more after such a request, on `time`'s
+    /// continuous clock, asks again, and the readings before it answer unknown at once.
     package func now(
         on account: AccountKey, time: TimeSource, asking ask: @Sendable () async -> Knowledge<ServerInstant>
     ) async -> Knowledge<ServerInstant> {
         if case .known(let now) = now(on: account) {
             return .known(now)
+        }
+        if let failure = failed.withLock({ $0[account] }), failure.clock.now < failure.at.advanced(by: Self.askRetry) {
+            return .unknown(.notYetLoaded)
         }
         guard asking.withLock({ $0.insert(account).inserted }) else {
             while !Task.isCancelled {
@@ -66,6 +76,14 @@ package final class HomeserverClockBook: Sendable {
         }
         let date = await ask()
         observe(date, for: account, time: time)
+        failed.withLock { failed in
+            if case .known = date {
+                failed[account] = nil
+            } else {
+                let clock = OpenedClock.continuous(of: time)
+                failed[account] = FailedAsk(clock: clock, at: clock.now)
+            }
+        }
         asking.withLock { _ = $0.remove(account) }
         asked.notify()
         return now(on: account)
@@ -83,4 +101,12 @@ package final class HomeserverClockBook: Sendable {
         }
         estimate.observe(serverDate)
     }
+}
+
+/// A request for a homeserver's `Date` that gave none, and when on the continuous clock it ended.
+private struct FailedAsk: Sendable {
+    /// The clock `at` was read on.
+    let clock: OpenedClock
+    /// When the request ended.
+    let at: ClockReading
 }

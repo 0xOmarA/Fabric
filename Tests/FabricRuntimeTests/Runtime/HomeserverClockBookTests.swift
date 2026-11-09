@@ -38,26 +38,35 @@ struct HomeserverClockBookTests {
         #expect(asked.withLock { $0 } == 1)
     }
 
-    /// An account no context registered, whose homeserver gives no `Date` at first: that reading is unknown, and the
-    /// next one asks again and answers the `Date` it got.
-    @Test func readingWithoutADateStaysUnknownAndTheNextAsksAgain() async throws {
+    /// An account no context registered, whose homeserver gives no `Date` at first: that reading is unknown, a reading
+    /// just before `askRetry` has passed is unknown without asking, and the first one at `askRetry` asks again and
+    /// answers the `Date` it got.
+    @Test func readingWithoutADateStaysUnknownForTheRetryThenAsksAgain() async throws {
         // Arrange
         let clock = ManualTimeSource()
         let book = HomeserverClockBook()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let date = ServerInstant(milliseconds: 1_760_000_000_000)
         let answers = Mutex<[Knowledge<ServerInstant>]>([.unknown(.notReportedByServer), .known(date)])
+        let asked = Mutex(0)
         let ask: @Sendable () async -> Knowledge<ServerInstant> = {
-            answers.withLock { $0.removeFirst() }
+            asked.withLock { $0 += 1 }
+            return answers.withLock { $0.removeFirst() }
         }
 
         // Act
         let first = await book.now(on: account, time: clock.timeSource, asking: ask)
-        let second = await book.now(on: account, time: clock.timeSource, asking: ask)
+        await clock.advance(by: HomeserverClockBook.askRetry - .milliseconds(1))
+        let withinRetry = await book.now(on: account, time: clock.timeSource, asking: ask)
+        let askedWithinRetry = asked.withLock { $0 }
+        await clock.advance(by: .milliseconds(1))
+        let afterRetry = await book.now(on: account, time: clock.timeSource, asking: ask)
 
         // Assert
         #expect(first == .unknown(.notYetLoaded))
-        #expect(second == .known(date))
-        #expect(answers.withLock { $0.isEmpty })
+        #expect(withinRetry == .unknown(.notYetLoaded))
+        #expect(askedWithinRetry == 1)
+        #expect(afterRetry == .known(date))
+        #expect(asked.withLock { $0 } == 2)
     }
 }

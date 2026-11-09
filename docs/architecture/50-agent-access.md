@@ -4247,8 +4247,9 @@ the process owns it, backbone 3.7). A process that does not own the account, the
 of those responses, so while its estimate has seen no `Date` a reading asks the account's homeserver for one: one
 unauthenticated `GET /_matrix/client/versions` through the running episode's sender, failing at once offline, whose
 `Date` feeds the estimate, which then runs on the continuous clock (`ProcessAccess.serverTime(of:)`, one request per
-account at a time). While no episode runs or the request fails, the clock stays unknown and the next reading asks
-again (CR-W12-114).
+account at a time). While no episode runs or the request fails, the clock stays unknown; after a failed request the
+readings of the next second answer unknown without asking (the quotas' one-second retry), and the first reading after
+it asks again (CR-W12-114).
 
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
