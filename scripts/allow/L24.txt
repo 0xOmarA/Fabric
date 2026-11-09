@@ -53,6 +53,7 @@ Tests/FabricSystemTests/AgentAccess/Bundle/AgentAccessGuiReportTests.swift:init 
 Tests/FabricSystemTests/AgentRole/AgentRoleProcessTests.swift:agentRoleOutsideAnAssembledBundleExitsBeforeTouchingAnyDataRoot  # real-process: the executable's own exit before it touches a data root
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:run  # real-process: the bundle's executable started with a malformed role argument
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:run  # real-process: launchctl, plutil and security set up and read the bundled agent's launch
+Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:appFirstSyncLargeAccountReport  # own-server: ES-B18's bundle signs in to the large account's prebuilt database, which the farm cannot share (gui report suite)
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount  # opt-in: the gui suite signs in through the system browser sheet against a native OAuth server
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:open  # opt-in: the gui suite opens the assembled app bundle
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:values  # oracle: the system's sqlite3 reads the rows the hosts wrote

@@ -70,6 +70,7 @@ package protocol PassRecordCommitting: Sendable {
     ) async throws(StoreFailure) -> Int
 }
 
+/// The owner's writer commits a pass's record as one fenced write.
 extension FencedWriter: PassRecordCommitting {
     /// One fenced write.
     package func commitRecord(
