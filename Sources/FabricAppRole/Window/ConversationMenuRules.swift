@@ -7,8 +7,9 @@ internal import FabricStrings
 package import FabricUI
 
 /// The gating rules of the Conversation menu's items and of the toolbar's call item (DESIGN.md 3.29, 3.3, CR-W14-24),
-/// stated once as pure functions of the window's facts, so the menu, its validation, the toolbar and the hidden-key
-/// answer read one rule.
+/// and the titles of the View menu's items that flip (Show Sidebar or Hide Sidebar, Show Details or Hide Details,
+/// 3.29.2), stated once as pure functions of the window's facts, so the menu, its validation, the toolbar and the
+/// hidden-key answer read one rule.
 ///
 /// Hidden (owner decision 15) is for a fact that says the action cannot work: a guest's tags and alerts, a call fact
 /// that fails, an older server for Jump to Date…, a held conversation for every joined-room item. Disabled is only for a
@@ -79,6 +80,10 @@ package struct ConversationMenuRules {
                 return .absent
             }
             return .titled(L10n.menuVerifyPerson(name: UserText(person)))
+        case .toggleListPane:
+            return .titled(facts.panes.listPaneShown ? L10n.menuHideSidebar() : L10n.menuShowSidebar())
+        case .toggleDetails:
+            return .titled(facts.panes.detailsOpen ? L10n.menuHideDetails() : L10n.menuShowDetails())
         case .startVideoCall, .startVoiceCall, .shareMyScreen:
             return placingItemsShown ? .shown : .absent
         case .jumpToDate:
@@ -229,12 +234,14 @@ package struct WindowMenuFacts {
     package let person: String?
     /// The names of the rail's spaces in its order, which View's space items take (3.29.2: fewer spaces, fewer items).
     package let spaces: [String]
+    /// What the window's panes show, which View › Show Sidebar and Show Details are titled by.
+    package let panes: MenuPanes
 
     /// Facts of a window.
     package init(
         capabilities: AccountCapabilities, conversation: MenuConversation, calls: AccountCallActivity, connection: MenuConnection,
-        registered: @escaping (FabricMenuAction) -> Bool, callHasVideo: Bool = false, read: ShownReadState = .unknown, person: String? = nil,
-        spaces: [String] = []
+        registered: @escaping (FabricMenuAction) -> Bool, callHasVideo: Bool = false, panes: MenuPanes = MenuPanes(), read: ShownReadState = .unknown,
+        person: String? = nil, spaces: [String] = []
     ) {
         self.capabilities = capabilities
         self.conversation = conversation
@@ -245,6 +252,23 @@ package struct WindowMenuFacts {
         self.read = read
         self.person = person
         self.spaces = spaces
+        self.panes = panes
+    }
+}
+
+/// What the window's panes show as the View menu opens (DESIGN.md 3.29.2: titles that flip keep one item and one
+/// selector): the list pane, which Show Sidebar collapses while it shows, and the details, which Show Details closes
+/// while they are open or opening.
+nonisolated package struct MenuPanes: Sendable, Equatable {
+    /// Whether the list pane shows, so the item reads Hide Sidebar.
+    package let listPaneShown: Bool
+    /// Whether the details are open or opening, so the item reads Hide Details.
+    package let detailsOpen: Bool
+
+    /// The panes from their facts; by default the list pane shows and no details are open, as a window opens.
+    package init(listPaneShown: Bool = true, detailsOpen: Bool = false) {
+        self.listPaneShown = listPaneShown
+        self.detailsOpen = detailsOpen
     }
 }
 

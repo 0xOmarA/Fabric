@@ -10,7 +10,7 @@ package import FabricStrings
 ///
 /// ```swift
 /// let bar = MainMenuBuilder.build()
-/// bar.facts = windowController           // the Conversation and Help menus ask it from menuNeedsUpdate(_:)
+/// bar.facts = windowController           // the View, Conversation and Help menus ask it from menuNeedsUpdate(_:)
 /// NSApp.mainMenu = bar.menu
 /// ```
 package enum MainMenuBuilder {
@@ -83,9 +83,9 @@ package enum MainMenuBuilder {
     }
 }
 
-/// The built menu bar: the menus AppKit must know, and the delegate of the menus whose items the shell shows or hides
-/// each time they open (DESIGN.md 3.29: View's space items, the Conversation menu's gated items and Tags ›, Help › Contact
-/// Server Support…).
+/// The built menu bar: the menus AppKit must know, and the delegate of the menus whose items the shell shows, hides or
+/// titles each time they open (DESIGN.md 3.29: View › Show Sidebar or Hide Sidebar, Show Details or Hide Details and the
+/// space items, the Conversation menu's gated items and Tags ›, Help › Contact Server Support…).
 @MainActor
 package final class FabricMenuBar: NSObject, NSMenuDelegate {
     /// The identifier of Conversation › Tags ›.
@@ -212,7 +212,7 @@ nonisolated package enum MenuItemAppearance: Sendable, Equatable {
     case absent
     /// Shown with its base title.
     case shown
-    /// Shown with this title (Unpin, Show Alerts, Remove from Low Priority, Mark as Unread, Verify Alice…).
+    /// Shown with this title (Unpin, Show Alerts, Remove from Low Priority, Hide Sidebar, Hide Details, Verify Alice…).
     case titled(String)
 }
 

@@ -23,7 +23,7 @@ import UniformTypeIdentifiers
 /// 2. `channel-header/041`: a channel's details on their Members tab, against the details sheet's Members tab of a room
 ///    of the same name and people.
 /// 3. The 2026 gallery's profile pane: the profile pane beside a conversation, against the profile panel of a one-to-one
-///    conversation with a person of the same name, in a window scaled as the replica scenes scale theirs.
+///    conversation with a person of the same name and local time, in a window scaled as the replica scenes scale theirs.
 /// 4. The 2026 gallery's search: a query with nothing found, against Fabric's results for the same query.
 /// 5. `channel-header/043`: a private channel's details on their Settings tab (2x), against the details sheet's Settings
 ///    tab of a private room of the same name, at 580 by 640 pt.
@@ -32,7 +32,8 @@ import UniformTypeIdentifiers
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PeopleReplicaRenders {
-    /// The details sheet's About tab against `channel-header/039`.
+    /// The details sheet's About tab against `channel-header/039`, whose topic sets "on track" in bold: the topic's HTML
+    /// rendering (`m.topic`) carries it.
     @Test func detailsAboutAgainstSlacksChannelDetails() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "people-replica")
@@ -44,7 +45,12 @@ struct PeopleReplicaRenders {
             try await world.signIn()
             try await world.at(CorpusTime.monday(hour: 9, minute: 0))
             let room = try await world.ownRoom("sglab-launch-1007")
-            try await PeopleReplica.topic("Launch Oct 14 \u{1F680} on track runbook https://example.com/runbook", of: room, in: scene)
+            let topic = "Launch Oct 14 \u{1F680} on track runbook https://example.com/runbook"
+            let html = "Launch Oct 14 \u{1F680} <strong>on track</strong> runbook https://example.com/runbook"
+            try await PeopleReplica.state(
+                "m.room.topic",
+                ["topic": .string(topic), "m.topic": ["m.text": [["mimetype": "text/html", "body": .string(html)], ["body": .string(topic)]]]],
+                of: room, in: scene)
             try await world.at(CorpusTime.monday(hour: 9, minute: 5))
             try await world.settle()
             return try await PeopleReplica.renderSheet(capture, of: room, tab: .about, in: scene, into: folder)
@@ -127,7 +133,8 @@ struct PeopleReplicaRenders {
     }
 
     /// The profile panel against the gallery's profile pane, the person reported online with a status message, which the
-    /// pane shows under the name as the gallery's pane does.
+    /// pane shows under the name as the gallery's pane does, and sharing London's time zone, which reads "8:59 PM local
+    /// time" on UTC in late October as the pane's line does.
     @Test func profilePanelAgainstSlacksProfilePane() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "people-replica")
@@ -143,6 +150,7 @@ struct PeopleReplicaRenders {
             try await world.at(CorpusTime.monday(hour: 20, minute: 38))
             _ = try await world.says(person, "A quick social thread for the ScreenRove sample workspace.", in: direct)
             PeopleReplica.present(person, "online", status: "Heads down on field notes", on: scene)
+            scene.worlds.org.routes.setTimeZone(of: person.account.userId, to: "Europe/London")
             try await world.at(CorpusTime.monday(hour: 20, minute: 59))
             try await world.settle()
             return try await PeopleReplica.renderPanel(capture, showing: direct, in: scene, into: folder)
@@ -335,6 +343,7 @@ enum PeopleReplica {
         await scene.operate("people.openProfile") { window.perform(.toggleInspector) }
         try await scene.settle("the profile panel") { window.details.panel != nil }
         try await scene.settle("the person's presence on the panel") { window.details.panel?.content.presence != nil }
+        try await scene.settle("the person's local time on the panel") { window.details.panel?.content.localTime != nil }
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             try await ShellRenders.appear(appearance, in: scene)

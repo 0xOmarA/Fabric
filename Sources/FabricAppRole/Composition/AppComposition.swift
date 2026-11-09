@@ -90,6 +90,12 @@ package final class AppComposition {
     package var accountsReading: @MainActor () async -> Void = {}
     /// Runs once that read ended and before its rows are applied; nothing in the app. Tests hold an older read here.
     package var accountsRead: @MainActor () async -> Void = {}
+    /// Runs once the launch's read of the registry ended and before its rows are applied; nothing in the app. Tests apply
+    /// a newer read here.
+    package var launchAccountsRead: @MainActor () async -> Void = {}
+    /// Runs once a read of the registry that decides whether an account is signed in (to open it) ended and before its
+    /// answer is taken; nothing in the app. Tests apply a newer read here.
+    package var accountListed: @MainActor (AccountKey) async -> Void = { _ in }
     /// The account helpers running (`app.accountHelpers`, backbone 6.4): one per opened account from its helpers' start
     /// until its session is dropped or the app quits.
     package static let liveHelpers = CensusName("app.accountHelpers")
@@ -262,9 +268,14 @@ package final class AppComposition {
     /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in when no
     /// account exists, or the unreadable state. A registry that cannot be read is said so, never taken for "no account is
     /// signed in": the window shows no sign-in and waits to show the accounts until the registry can be read.
+    ///
+    /// Settings can read the registry once the process is open (its Sign Out… of an account it does not list), before
+    /// this read ends; when that newer read was applied first, its rows are the ones to show by, and the launch content
+    /// is still shown from them unless the window already shows an account or the sign-in: applying a read after a change
+    /// shows nothing of its own while no account is shown.
     private func showLaunchContent(_ process: AppProcess, in window: MainWindowController) async {
         let read = accountReads.begin()
-        let accounts: [RegisteredAccount]
+        var accounts: [RegisteredAccount]
         do throws(RegistryFailure) {
             accounts = try await process.signedInAccounts()
         } catch {
@@ -273,8 +284,13 @@ package final class AppComposition {
             showAccountsUnreadable(awaiting: .launchContent, in: window)
             return
         }
-        guard accountReads.apply(read) else {
-            return
+        await launchAccountsRead()
+        if !accountReads.apply(read) {
+            guard window.session == nil, signIn == nil, awaitingAccounts == nil else {
+                return
+            }
+            Log.launch.notice("a newer registry read was applied before the launch's; the launch content follows its rows")
+            accounts = window.signedInAccounts
         }
         await showContent(of: accounts, process, in: window)
     }
@@ -372,9 +388,11 @@ package final class AppComposition {
             showAccountsUnreadable(awaiting: .account(account), in: window)
             return
         }
-        // A newer read applied meanwhile (a change the registry signalled) holds the rows to show by.
+        // A newer read applied meanwhile (a change the registry signalled) holds the rows to show by. Rows that apply are
+        // taken as a change's are: an account they leave out (one that left while the sign-in ran, whose change read
+        // started before this one and is then ignored) is dropped, and one an older read left out is listed again.
         if accountReads.apply(read) {
-            window.signedInAccounts = rows
+            take(rows)
         } else {
             rows = window.signedInAccounts
         }
@@ -488,14 +506,25 @@ package final class AppComposition {
 
     /// Whether the registry lists `account` as signed in now (`AppProcess.signedInAccounts()`); a registry that cannot
     /// be read is said so (and counted in `unreadableRegistryReads`), never read as an account that left.
+    ///
+    /// The read is ordered with the reads whose rows the window takes (`RegistryReadOrder`): when a read that started
+    /// after it was applied before it ended (a change that saw the account leave), the window's rows, the newest
+    /// applied, decide instead of this read's, which may still list an account that has left since; otherwise the
+    /// opening would give a departed account a session and a live scope again.
     private func listing(of account: AccountKey, in process: AppProcess) async -> RegistryListing {
-        let rows: [RegisteredAccount]
+        let read = accountReads.begin()
+        var rows: [RegisteredAccount]
         do throws(RegistryFailure) {
             rows = try await process.signedInAccounts()
         } catch {
             unreadableRegistryReads += 1
             Log.ui.error("the registry could not be read to open an account: \(String(describing: error), privacy: .public)")
             return .unreadable
+        }
+        await accountListed(account)
+        if accountReads.isSuperseded(read), let window {
+            Log.ui.notice("a registry read that ended after a newer one was applied was taken from the window's rows")
+            rows = window.signedInAccounts
         }
         guard let row = rows.first(where: { $0.key == account }) else {
             return .notListed
@@ -767,6 +796,23 @@ package final class AppComposition {
         parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
         let previous = window?.signedInAccounts ?? []
+        take(rows)
+        if let awaited = awaitingAccounts, let window {
+            awaitingAccounts = nil
+            await showAwaited(awaited, of: rows, process, in: window)
+        } else {
+            await followDeparture(from: previous, to: rows, process)
+        }
+        window?.accountsChanged()
+        window?.settings?.showAccounts()
+        return .read
+    }
+
+    /// Takes `rows`, the signed-in accounts of the registry read just applied (a change's or the sign-in's): the window
+    /// lists them, the session of every other account is dropped, the UI scope of every other account torn down and the
+    /// Dock told (`accountsLeft(keeping:)`, which also gives the Dock back an account an older read left out), and every
+    /// open session takes its row and the count of signed-in accounts.
+    private func take(_ rows: [RegisteredAccount]) {
         window?.signedInAccounts = rows
         let remaining = Set(rows.map(\.key))
         for account in sessions.keys where !remaining.contains(account) {
@@ -779,15 +825,6 @@ package final class AppComposition {
         for session in sessions.values {
             session.calls.signedInAccounts = rows.count
         }
-        if let awaited = awaitingAccounts, let window {
-            awaitingAccounts = nil
-            await showAwaited(awaited, of: rows, process, in: window)
-        } else {
-            await followDeparture(from: previous, to: rows, process)
-        }
-        window?.accountsChanged()
-        window?.settings?.showAccounts()
-        return .read
     }
 
     /// The registry can be read again after the window said it cannot: the window shows the account it waited for (the
@@ -932,8 +969,10 @@ nonisolated private enum AwaitedContent: Sendable, Equatable {
 
 /// The order of the registry reads whose rows the window takes (DESIGN.md 3.19): each read is numbered as it starts,
 /// and rows of a read that started before the last one applied are not applied, so two reads that end out of order (an
-/// activation's beside a change's) never give an account the newer one saw leave its rows and its UI scope again. It
-/// also keeps whether a read failed after the last one applied, which the next activation reads again for.
+/// activation's beside a change's) never give an account the newer one saw leave its rows and its UI scope again. The
+/// reads an opening makes to check one account are numbered too, and one that a newer applied read overtook defers to
+/// the window's rows (`isSuperseded(_:)`). It also keeps whether a read failed after the last one applied, which the
+/// next activation reads again for.
 nonisolated struct RegistryReadOrder: Sendable, Equatable {
     /// The number of the last read started.
     private var started = 0
@@ -955,6 +994,13 @@ nonisolated struct RegistryReadOrder: Sendable, Equatable {
     mutating func begin() -> Int {
         started += 1
         return started
+    }
+
+    /// Whether a read that started after `read` was applied already: `read`'s rows are older than the window's, and an
+    /// account they list may have left since. A read that is never applied (an opening's check of one account) asks
+    /// this instead of `apply(_:)`.
+    func isSuperseded(_ read: Int) -> Bool {
+        applied > read
     }
 
     /// Whether the rows of `read` apply: false when a read that started after it was applied already.

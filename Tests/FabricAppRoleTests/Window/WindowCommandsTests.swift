@@ -8,6 +8,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSearch
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
@@ -700,6 +701,44 @@ struct WindowCommandsTests {
         #expect(reopened.forwarded == 2)
         #expect(reopened.pane == false)
         #expect(reopened.by == .shown)
+    }
+
+    /// View › Show Sidebar and Show Details keep one item each and take their titles from the window as the View menu
+    /// opens (DESIGN.md 3.29.2): Hide Sidebar while the list pane shows and Show Sidebar once the person collapsed it;
+    /// Show Details while nothing is open and Hide Details while the shown room's details sheet is.
+    @Test func viewMenuTitlesFollowTheListPaneAndTheDetails() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let view = try #require(window.menuBar.menu(.view))
+        let sidebar = try #require(view.items.first { $0.action == FabricMenuAction.toggleListPane.selector })
+        let details = try #require(view.items.first { $0.action == FabricMenuAction.toggleDetails.selector })
+        let titles = { () -> [String] in
+            view.delegate?.menuNeedsUpdate?(view)
+            return [sidebar.title, details.title]
+        }
+        try await open.show(open.rooms[0])
+        await open.scene.settle { window.headerFacts != nil }
+
+        // Act
+        let initial = titles()
+        window.perform(.toggleSidebar)
+        let collapsed = titles()
+        window.perform(.toggleSidebar)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let form = window.details.form
+        let detailsOpen = titles()
+        window.perform(.toggleInspector)
+        let closed = titles()
+        await open.close()
+
+        // Assert
+        #expect(initial == [L10n.menuHideSidebar(), L10n.menuShowDetails()])
+        #expect(collapsed == [L10n.menuShowSidebar(), L10n.menuShowDetails()])
+        #expect(form == .sheet)
+        #expect(detailsOpen == [L10n.menuHideSidebar(), L10n.menuHideDetails()])
+        #expect(closed == [L10n.menuHideSidebar(), L10n.menuShowDetails()])
     }
 
     /// Without an account (the sign-in shows) the commands that act on an account are disabled.
