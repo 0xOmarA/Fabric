@@ -105,6 +105,7 @@ struct AgentAccessConnectionCountTests {
             // Arrange
             let identities = try await kit.approvedIdentities(4)
             try await kit.writeBackgroundDelivery(.off)
+            try await kit.quitApp()
             try await kit.restartAgentAlone()
             var clients: [MCPClientPeer] = []
             for identity in identities {
