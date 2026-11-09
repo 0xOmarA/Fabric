@@ -246,7 +246,8 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             guard let account = accounts.first(where: { $0.key == key }) else {
                 return nil
             }
-            return SettingsAccountCell(account: account)
+            let name = SettingsCopy.name(of: account)
+            return SettingsAccountCell(account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name })
         case .accountsUnreadable:
             return SettingsNoteCell(text: SettingsCopy.accountsUnreadable)
         case .addAccount:
@@ -280,15 +281,39 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     }
 }
 
-/// The pane list's table: Up and Down move the selection to the previous or next account or pane row, passing over
-/// Add Account… and the hairline; its keyboard focus shows as a ring on the chosen row once the keyboard brought it
-/// there (Tab into the list, or an arrow key), never after a click; VoiceOver reads it as "Settings sections" with one
-/// row per account, Add Account… and each pane.
+/// The pane list's table: Up and Down move the selection to the previous or next account or pane row, passing over the
+/// hairline, and stop on Add Account…, a command row the keyboard rests on without choosing it (the selection stays and
+/// the ring moves there), where Return or Space opens sign-in; its keyboard focus shows as a ring on the chosen row once
+/// the keyboard brought it there (Tab into the list, or an arrow key), never after a click; VoiceOver reads it as a list,
+/// "Settings sections", with one row per account, Add Account… and each pane.
 package final class SettingsPaneTable: NSTableView {
-    /// The rows, so the keyboard and VoiceOver know which can be chosen.
-    package var rows: [SettingsListRow] = []
-    /// Runs Add Account… for VoiceOver's press.
+    /// The rows, so the keyboard and VoiceOver know which can be chosen. While the keyboard rests on Add Account…, it
+    /// stays on Add Account… when the rows change (an account signs in or out above it), so the ring and Return never
+    /// land on whichever row now holds its old place.
+    package var rows: [SettingsListRow] = [] {
+        didSet {
+            if keyboardCommandRow != nil {
+                keyboardCommandRow = rows.firstIndex(of: .addAccount)
+            }
+        }
+    }
+    /// Runs Add Account… for VoiceOver's press and the keyboard's Return or Space.
     package var pressAddAccount: () -> Void = {}
+    /// The command row the keyboard rests on (Add Account…), which is never selected: it draws the keyboard's ring, and
+    /// Return or Space presses it. Nil while the keyboard is on a chosen row. It follows Add Account… when the rows
+    /// change.
+    package private(set) var keyboardCommandRow: Int? {
+        didSet {
+            if keyboardCommandRow != oldValue {
+                enumerateAvailableRowViews { rowView, _ in rowView.needsDisplay = true }
+            }
+        }
+    }
+
+    /// A list, as VoiceOver reads Slack's Preferences list: one row per account, Add Account… and each pane.
+    override package func accessibilityRole() -> NSAccessibility.Role? {
+        .list
+    }
     /// Whether the table holds keyboard focus that the keyboard brought, which the chosen row draws as a ring.
     package private(set) var showsKeyboardFocus = false {
         didSet {
@@ -298,9 +323,15 @@ package final class SettingsPaneTable: NSTableView {
         }
     }
 
-    /// Up and Down choose the previous or next row that can be chosen; every other key is the table's.
+    /// Up and Down move to the previous or next row the keyboard stops on; Return or Space on Add Account… presses it;
+    /// every other key is the table's.
     override package func keyDown(with event: NSEvent) {
         if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            let presses = event.specialKey == .carriageReturn || event.specialKey == .enter || event.charactersIgnoringModifiers == " "
+            if keyboardCommandRow != nil, presses {
+                pressAddAccount()
+                return
+            }
             switch event.specialKey {
             case .upArrow?:
                 step(by: -1)
@@ -315,18 +346,25 @@ package final class SettingsPaneTable: NSTableView {
         super.keyDown(with: event)
     }
 
-    /// Chooses the nearest row in `direction` that can be chosen, and shows the keyboard focus on it; at either end
-    /// the selection stays.
+    /// Moves to the nearest row in `direction` the keyboard stops on, and shows the keyboard focus there: a row that
+    /// can be chosen is chosen; Add Account… takes the ring and leaves the selection as it was; at either end nothing
+    /// moves.
     package func step(by direction: Int) {
         showsKeyboardFocus = true
-        var index = selectedRow < 0 ? (direction > 0 ? -1 : rows.count) : selectedRow
+        var index = keyboardCommandRow ?? (selectedRow < 0 ? (direction > 0 ? -1 : rows.count) : selectedRow)
         while true {
             index += direction
             guard rows.indices.contains(index) else {
                 return
             }
             if rows[index].selectable != nil {
+                keyboardCommandRow = nil
                 selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                scrollRowToVisible(index)
+                return
+            }
+            if rows[index] == .addAccount {
+                keyboardCommandRow = index
                 scrollRowToVisible(index)
                 return
             }
@@ -336,6 +374,7 @@ package final class SettingsPaneTable: NSTableView {
     /// A click takes the keyboard focus ring away, as focus that a click brought shows none.
     override package func mouseDown(with event: NSEvent) {
         showsKeyboardFocus = false
+        keyboardCommandRow = nil
         super.mouseDown(with: event)
     }
 
@@ -355,6 +394,7 @@ package final class SettingsPaneTable: NSTableView {
         let accepted = super.resignFirstResponder()
         if accepted {
             showsKeyboardFocus = false
+            keyboardCommandRow = nil
         }
         return accepted
     }
@@ -426,9 +466,17 @@ final class SettingsPaneRowView: NSTableRowView {
     }
 
     /// Whether the keyboard focus ring shows on the row: it is chosen, the window is key and the table's keyboard focus
-    /// came from the keyboard.
+    /// came from the keyboard, unless the keyboard rests on Add Account…, which then draws the ring itself.
     var showsFocusRing: Bool {
-        isSelected && emphasised && table?.showsKeyboardFocus == true
+        isSelected && emphasised && table?.showsKeyboardFocus == true && table?.keyboardCommandRow == nil
+    }
+
+    /// Whether the keyboard rests on this row as the command row (Add Account…) in a key window.
+    var showsCommandRing: Bool {
+        guard emphasised, let table, table.showsKeyboardFocus, let row = table.keyboardCommandRow else {
+            return false
+        }
+        return table.row(for: self) == row
     }
 
     /// The row's cells.
@@ -490,14 +538,23 @@ final class SettingsPaneRowView: NSTableRowView {
         }
     }
 
-    /// Hover draws `prefsNavHover` behind an unselected row.
+    /// Hover draws `prefsNavHover` behind an unselected row; the keyboard resting on Add Account… draws a 2 pt
+    /// `prefsNavFocusRing` ring on its pill, Slack's focus blue, since the row is never filled: the selection's dark
+    /// blue would be under 3:1 on the dark card.
     override func drawBackground(in dirtyRect: NSRect) {
-        guard hovering, !isSelected, row != .separator else {
-            return
-        }
         let radius = SettingsListMetrics.selectionRadius
-        FabricColor.color(.prefsNavHover).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
+        if hovering, !isSelected, row != .separator {
+            FabricColor.color(.prefsNavHover).setFill()
+            NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
+        }
+        if showsCommandRing {
+            let width = SettingsListMetrics.focusRing
+            let ring = NSBezierPath(
+                roundedRect: pill.insetBy(dx: width / 2, dy: width / 2), xRadius: max(radius - width / 2, 1), yRadius: max(radius - width / 2, 1))
+            ring.lineWidth = width
+            FabricColor.color(.prefsNavFocusRing).setStroke()
+            ring.stroke()
+        }
     }
 
     /// No separators between rows.
@@ -674,14 +731,16 @@ final class SettingsPaneCell: SettingsRowCell {
             badgeView.frame = NSRect(x: right, y: (bounds.height - badgeSize.height) / 2, width: badgeSize.width, height: badgeSize.height)
             right -= 6
         }
-        place(title, text, role: .prefsNavRow, colour: .nameText, x: textLeading, maxX: right)
+        place(title, text, role: .prefsNavRow, colour: .prefsNavText, x: textLeading, maxX: right)
     }
 }
 
-/// An account row in Slack's sidebar person-row language: the 20 pt avatar on the glyph column, the display name in
-/// `prefsNavAccount`, then the user ID (a guest's "Guest") in `prefsNavAccountDetail` on the same baseline, so two
-/// accounts with one name are told apart. The name keeps its whole width first; the user ID truncates in the middle.
-/// An account with no display name shows its user ID once, as the name, truncated in the middle.
+/// An account row in Slack's sidebar person-row language: the 20 pt avatar on the glyph column and the display name in
+/// `prefsNavAccount`, whole where it fits, as Slack's person rows show a name alone. The user ID follows in
+/// `prefsNavAccountDetail` on the same baseline only where another listed account has the same display name, so the two
+/// are told apart (a guest's "Guest" always follows); the name keeps its whole width first and the user ID truncates in
+/// the middle. An account with no display name shows its user ID once, as the name, truncated in the middle. The
+/// tooltip is always the whole user ID.
 final class SettingsAccountCell: SettingsRowCell {
     /// The avatar.
     private let avatar = AvatarView(side: SettingsListMetrics.avatarSize, surface: .card)
@@ -692,11 +751,12 @@ final class SettingsAccountCell: SettingsRowCell {
     /// The line after the name, or nothing when the name is the user ID itself.
     private let detailText: String?
 
-    /// A row for `account`.
-    init(account: SettingsAccount) {
+    /// A row for `account`, whose user ID follows its name when `sharesName` (another listed account has its display
+    /// name).
+    init(account: SettingsAccount, sharesName: Bool) {
         self.account = account
         let named = SettingsCopy.name(of: account) != account.userId.rawValue
-        detailText = account.isGuest || named ? SettingsCopy.detail(of: account) : nil
+        detailText = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
         super.init(frame: .zero)
         avatar.show(.defaultAvatar(userID: account.userId.rawValue))
         title.lineBreakMode = named ? .byTruncatingTail : .byTruncatingMiddle
@@ -723,18 +783,18 @@ final class SettingsAccountCell: SettingsRowCell {
         avatar.frame = NSRect(x: glyphCentre.x - side / 2, y: glyphCentre.y - side / 2, width: side, height: side)
         let name = SettingsCopy.name(of: account)
         guard let detailText else {
-            place(title, name, role: .prefsNavAccount, colour: .nameText, x: textLeading, maxX: textTrailing)
+            place(title, name, role: .prefsNavAccount, colour: .prefsNavText, x: textLeading, maxX: textTrailing)
             return
         }
         let detailWidth = NSAttributedString(string: detailText, attributes: FabricFont.attributes(.prefsNavAccountDetail)).size().width
         let nameRoom = textTrailing - textLeading - SettingsListMetrics.detailGap - min(detailWidth, Self.detailMinimum)
-        let nameEnd = place(title, name, role: .prefsNavAccount, colour: .nameText, x: textLeading, maxX: textLeading + nameRoom)
+        let nameEnd = place(title, name, role: .prefsNavAccount, colour: .prefsNavText, x: textLeading, maxX: textLeading + nameRoom)
         place(detail, detailText, role: .prefsNavAccountDetail, colour: .metaText, x: nameEnd + SettingsListMetrics.detailGap, maxX: textTrailing)
     }
 }
 
-/// Add Account…, as Slack's sidebar draws its "Add channels" rows: a 20 pt rounded tile in `tileFill` holding the +
-/// glyph in `metaText` on the glyph column, then the label in `prefsNavRow`.
+/// Add Account…, as Slack's sidebar draws its "Add channels" rows: a 20 pt rounded tile in `prefsNavHover` holding the
+/// + glyph in `prefsNavGlyph` on the glyph column, then the label in `prefsNavRow`.
 final class SettingsAddAccountCell: SettingsRowCell {
     /// The tile.
     private let tile = SettingsPlusTile()
@@ -755,11 +815,12 @@ final class SettingsAddAccountCell: SettingsRowCell {
         super.layout()
         let side = SettingsListMetrics.avatarSize
         tile.frame = NSRect(x: glyphCentre.x - side / 2, y: glyphCentre.y - side / 2, width: side, height: side)
-        place(title, SettingsCopy.addAccount, role: .prefsNavRow, colour: .nameText, x: textLeading, maxX: textTrailing)
+        place(title, SettingsCopy.addAccount, role: .prefsNavRow, colour: .prefsNavText, x: textLeading, maxX: textTrailing)
     }
 }
 
-/// Slack's + tile: a rounded square at the avatars' radius in `tileFill` with the + glyph centred in `metaText`.
+/// Slack's + tile: a rounded square at the avatars' radius in the list's neutral hover grey (`prefsNavHover`) with the +
+/// glyph centred in the list's glyph grey (`prefsNavGlyph`), never the plum-tinted `tileFill` and `metaText`.
 final class SettingsPlusTile: NSView {
     /// The + glyph.
     private let glyph = SettingsGlyphView()
@@ -769,7 +830,7 @@ final class SettingsPlusTile: NSView {
         super.init(frame: .zero)
         glyph.image = FabricSymbol.image(SymbolUse(.plus, SettingsListMetrics.plusSize, .regular))
         glyph.imageScaling = .scaleNone
-        glyph.contentTintColor = FabricColor.color(.metaText)
+        glyph.contentTintColor = FabricColor.color(.prefsNavGlyph)
         glyph.hideFromVoiceOver()
         addSubview(glyph)
         setAccessibilityElement(false)
@@ -794,7 +855,7 @@ final class SettingsPlusTile: NSView {
     /// The tile's fill.
     override func draw(_ dirtyRect: NSRect) {
         let radius = FabricMetric.avatarRadius(side: bounds.width)
-        FabricColor.color(.tileFill).setFill()
+        FabricColor.color(.prefsNavHover).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
     }
 }

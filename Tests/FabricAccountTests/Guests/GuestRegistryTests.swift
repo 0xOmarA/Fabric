@@ -153,6 +153,50 @@ struct GuestRegistryTests {
         #expect(catalog == RegistryCatalogRow(version: RegistryModule.currentVersion.value, minWriterBuild: 0))
     }
 
+    /// A row from before Fabric recorded the sign-in method takes the method learnt later (DESIGN 3.24.2), with no stage
+    /// change: its sequence stays and `accountsChanged` is posted. A row that records a method keeps it, since only a
+    /// sign-in on the row changes a recorded method, and `notRecorded` writes nothing.
+    @Test func recordSignInFillsOnlyARowThatRecordsNone() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
+        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let legacy = try await Self.activeMember(1, in: current)
+        try Self.downgradeToVersionTwo(paths.registry)
+        let signals = RecordingSignals()
+        let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
+        let recorded = try await Self.activeMember(2, in: reopened)
+        let before = try await reopened.accounts()
+        let posted = signals.signals.count
+
+        // Act
+        let unchanged = try await reopened.recordSignIn(legacy, .notRecorded)
+        let filled = try await reopened.recordSignIn(legacy, .withoutPassword)
+        let again = try await reopened.recordSignIn(legacy, .password)
+        let kept = try await reopened.recordSignIn(recorded, .withoutPassword)
+        let after = try await reopened.accounts()
+
+        // Assert
+        #expect(before.first { $0.key == legacy }?.signIn == .notRecorded)
+        #expect([unchanged, filled, again, kept] == [false, true, false, false])
+        #expect(after.first { $0.key == legacy }?.signIn == .withoutPassword)
+        #expect(after.first { $0.key == legacy }?.sequence == before.first { $0.key == legacy }?.sequence)
+        #expect(after.first { $0.key == recorded }?.signIn == .password)
+        #expect(signals.signals.count == posted + 1)
+    }
+
+    /// What a server's sign-in methods tell of a row that records none: only a server that offers no password says the
+    /// account has none (DESIGN 3.24.2).
+    @Test func serversWithoutAPasswordFlowLeaveTheirAccountsWithoutOne() throws {
+        // Arrange
+        let flows: [[LoginFlowType]] = [[.sso, .token], [.password], [.password, .sso], [], [.token]]
+
+        // Act
+        let learnt = flows.map { types in SignInMethod(learntFrom: LoginFlows(flows: types.map { LoginFlow(type: $0) })) }
+
+        // Assert
+        #expect(learnt == [.withoutPassword, .notRecorded, .notRecorded, .withoutPassword, .withoutPassword])
+    }
+
     /// A row whose step this build cannot decode (a payload a newer build wrote) is not advanced by the journal: nothing
     /// is sent and the row keeps its stage and sequence.
     @Test func journalLeavesARowWhoseStepItCannotDecodeAlone() async throws {

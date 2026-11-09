@@ -7,9 +7,9 @@ import Testing
 
 /// The Settings pane list drawn as Slack's Preferences draws its list (DESIGN.md 3.24, `preferences/003`, `004`): flat
 /// on the content's own surface with no system sidebar, material, vibrancy or divider; Slack's blue selection and grey
-/// hover from 16 to 221 pt with its radius; labels, glyphs and avatars on Slack's lines; Up and Down choosing rows past
-/// Add Account… and the hairline, with a ring once the keyboard moves the selection; VoiceOver's list of every
-/// account and pane. Each test draws the production columns in a borderless window that is never shown.
+/// hover from 16 to 221 pt with its radius; labels in Slack's ink, glyphs and avatars on Slack's lines; Up and Down
+/// choosing rows past the hairline and resting on Add Account…, with a ring once the keyboard moves that stands 3:1 off
+/// the card in light and dark; VoiceOver's list of every account and pane. Each test draws the production columns in a borderless window that is never shown.
 @MainActor
 @Suite
 struct SettingsPaneListLookTests {
@@ -162,27 +162,42 @@ struct SettingsPaneListLookTests {
         #expect(accountTexts == [["Ava Chen", "@ava:example.org"], ["Ava Chen", "@ava:work.example.com"]])
     }
 
-    /// Up and Down choose the next or previous account or pane row at once, passing over Add Account… and the hairline,
-    /// and stay at either end; the keyboard's move draws a white ring inside the chosen pill, which a list not moved by
-    /// the keyboard and a window that is not key never draw.
-    @Test func upAndDownMoveTheSelectionPastAddAccountWithAFocusRing() throws {
+    /// Up and Down choose the next or previous account or pane row at once, passing over the hairline and stopping on
+    /// Add Account…, which takes the keyboard's ring in `prefsNavFocusRing` and leaves the selection as it was; they
+    /// stay at either end. The ring as drawn stands at least 3:1 off the card, in dark as in light, where the
+    /// selection's dark blue would not. The keyboard's move draws a white ring inside the chosen pill, which a list not
+    /// moved by the keyboard and a window that is not key never draw.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing(in appearance: DesignAppearance) throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
-        let hosted = Hosted(model: model, appearance: .light)
+        let hosted = Hosted(model: model, appearance: appearance)
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
         let ringPoint = { (row: Int) in CGPoint(x: 18.5, y: hosted.top(of: row) + 16) }
+        let commandRingPoint = { (row: Int) in CGPoint(x: 17, y: hosted.top(of: row) + 16) }
+        let addAccount = try hosted.row(.addAccount)
+        let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
+        let focusBlue = FabricColor.resolved(.prefsNavFocusRing, in: appearance).hex
+        let card = FabricColor.resolved(.cardBackground, in: appearance)
         let before = try hosted.snapshot().colour(at: ringPoint(0))
 
         // Act
         table.keyDown(with: try Self.arrow(.downArrow))
+        let onAddAccount = (pane: model.pane.row, rested: table.keyboardCommandRow)
+        let addAccountImage = try hosted.snapshot()
+        let commandRing = addAccountImage.colour(at: commandRingPoint(addAccount))
+        let chosenRingWhileResting = addAccountImage.colour(at: ringPoint(0))
+        table.keyDown(with: try Self.arrow(.downArrow))
         let afterDown = model.pane.row
         let ringed = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.notifications))))
+        table.keyDown(with: try Self.arrow(.upArrow))
+        let backOnAddAccount = (pane: model.pane.row, rested: table.keyboardCommandRow)
         table.keyDown(with: try Self.arrow(.upArrow))
         let afterUp = model.pane.row
         table.keyDown(with: try Self.arrow(.upArrow))
         let atTop = model.pane.row
-        for _ in 0..<12 {
+        for _ in 0..<13 {
             table.keyDown(with: try Self.arrow(.downArrow))
         }
         let atBottom = model.pane.row
@@ -190,13 +205,184 @@ struct SettingsPaneListLookTests {
         let notKey = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.advanced))))
 
         // Assert
+        #expect(onAddAccount.pane == .account(ava.key))
+        #expect(onAddAccount.rested == addAccount)
+        #expect(Self.near(commandRing, focusBlue, within: 24), "\(String(commandRing, radix: 16))")
+        #expect(SRGBValue(hex: commandRing).contrast(with: card) >= 3, "\(String(commandRing, radix: 16))")
+        #expect(Self.near(chosenRingWhileResting, blue))
         #expect(afterDown == .pane(.notifications))
+        #expect(backOnAddAccount.pane == .pane(.notifications))
+        #expect(backOnAddAccount.rested == addAccount)
         #expect(afterUp == .account(ava.key))
         #expect(atTop == .account(ava.key))
         #expect(atBottom == .pane(.advanced))
-        #expect(Self.near(before, FabricColor.resolved(.prefsNavSelected, in: .light).hex))
+        #expect(Self.near(before, blue))
         #expect(Self.near(ringed, 0xFFFFFF))
         #expect(!Self.near(notKey, 0xFFFFFF))
+    }
+
+    /// Add Account… opens sign-in from the keyboard (Return or Space once the arrows rest on it) and from VoiceOver's
+    /// press, and the list keeps its selection each time (DESIGN.md 3.24, "Add Account…").
+    @Test func addAccountRowOpensSignIn() throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .calls)
+        var added = 0
+        let hosted = Hosted(model: model, appearance: .light) { added += 1 }
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+        let addAccount = try hosted.row(.addAccount)
+
+        // Act
+        let returnBeforeResting = try Self.key("\r", code: 36)
+        table.keyDown(with: returnBeforeResting)
+        let beforeResting = added
+        for _ in 0..<5 {
+            table.keyDown(with: try Self.arrow(.upArrow))
+        }
+        table.keyDown(with: try Self.arrow(.downArrow))
+        let rested = table.keyboardCommandRow
+        table.keyDown(with: try Self.key("\r", code: 36))
+        let afterReturn = added
+        table.keyDown(with: try Self.key(" ", code: 49))
+        let afterSpace = added
+        let row = (table.accessibilityChildren() ?? []).compactMap { $0 as? NSView }.first { $0.accessibilityLabel() == "Add Account…" }
+        let pressed = row?.accessibilityPerformPress()
+
+        // Assert
+        #expect(beforeResting == 0)
+        #expect(rested == addAccount)
+        #expect(afterReturn == 1)
+        #expect(afterSpace == 2)
+        #expect(pressed == true)
+        #expect(added == 3)
+        #expect(model.pane.row == .account(ava.key))
+    }
+
+    /// The keyboard resting on Add Account… stays on Add Account… when an account signs in or out above it: the ring
+    /// draws on Add Account… in its new place and never on the account that took its old one, Up from there chooses the
+    /// account just above it and Return on that account does not open sign-in, and after a sign-out the keyboard is
+    /// on Add Account…, not the hairline. The moved ring stands at least 3:1 off the card in light and dark.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func keyboardOnAddAccountFollowsItWhenAccountsChange(in appearance: DesignAppearance) throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
+        var added = 0
+        let hosted = Hosted(model: model, appearance: appearance) { added += 1 }
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+        let ringPoint = { (row: Int) in CGPoint(x: 17, y: hosted.top(of: row) + 16) }
+        let focusBlue = FabricColor.resolved(.prefsNavFocusRing, in: appearance).hex
+        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
+        table.keyDown(with: try Self.arrow(.downArrow))
+        let restedAlone = table.keyboardCommandRow
+
+        // Act
+        model.showAccounts([ava, ben])
+        hosted.columns.list.refresh()
+        let afterSignIn = (rested: table.keyboardCommandRow, addAccount: try hosted.row(.addAccount))
+        let image = try hosted.snapshot()
+        let ringOnAddAccount = image.colour(at: ringPoint(afterSignIn.addAccount))
+        let ringOnBen = image.colour(at: ringPoint(try hosted.row(.account(ben.key))))
+        table.keyDown(with: try Self.arrow(.upArrow))
+        let afterUp = (pane: model.pane.row, rested: table.keyboardCommandRow)
+        table.keyDown(with: try Self.key("\r", code: 36))
+        let afterReturnOnBen = added
+        table.keyDown(with: try Self.arrow(.downArrow))
+        model.accountLeft(ben.key)
+        hosted.columns.list.refresh()
+        let afterSignOut = (rested: table.keyboardCommandRow, addAccount: try hosted.row(.addAccount))
+
+        // Assert
+        #expect(restedAlone == 1)
+        #expect(afterSignIn.addAccount == 2)
+        #expect(afterSignIn.rested == afterSignIn.addAccount)
+        #expect(Self.near(ringOnAddAccount, focusBlue, within: 24), "\(String(ringOnAddAccount, radix: 16))")
+        #expect(SRGBValue(hex: ringOnAddAccount).contrast(with: SRGBValue(hex: card)) >= 3, "\(String(ringOnAddAccount, radix: 16))")
+        #expect(Self.near(ringOnBen, card), "\(String(ringOnBen, radix: 16))")
+        #expect(afterUp.pane == .account(ben.key))
+        #expect(afterUp.rested == nil)
+        #expect(afterReturnOnBen == 0)
+        #expect(afterSignOut.addAccount == 1)
+        #expect(afterSignOut.rested == afterSignOut.addAccount)
+    }
+
+    /// The pane list's labels draw Slack's Preferences ink, a neutral near-black in light and white in dark: the core of
+    /// an unchosen row's letters (the darkest pixel in light, the brightest in dark) is #0F0F0F and #FFFFFF
+    /// (`preferences/003`, `004`), never the plum-tinted `nameText`.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func paneLabelsAreSlacksInk(in appearance: DesignAppearance) throws {
+        // Arrange
+        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
+        defer { hosted.window.close() }
+        let rows: [SettingsListRow] = [.pane(.appearance), .pane(.storage), .addAccount, .account(ava.key)]
+
+        // Act
+        let image = try hosted.snapshot()
+        let cores = try rows.map { row in
+            let top = hosted.top(of: try hosted.row(row))
+            let letters = stride(from: 49.0, through: 120, by: 0.5).flatMap { x in
+                stride(from: top + 8, through: top + 24, by: 0.5).map { image.colour(at: CGPoint(x: x, y: $0)) }
+            }
+            let byLightness = letters.sorted { Self.lightness($0) < Self.lightness($1) }
+            return (appearance == .light ? byLightness.first : byLightness.last) ?? 0
+        }
+
+        // Assert
+        let slack: UInt32 = appearance == .light ? 0x0F0F0F : 0xFFFFFF
+        #expect(cores.allSatisfy { Self.near($0, slack) }, "\(cores.map { String($0, radix: 16) })")
+    }
+
+    /// An account whose display name no other listed account shares shows that name alone, whole, as Slack's person rows
+    /// do, with the user ID as its tooltip and in what VoiceOver reads; a guest still says "Guest" after its name.
+    @Test func aLoneAccountShowsItsWholeName() throws {
+        // Arrange
+        let noor = SettingsAccount(
+            key: try AccountKey("11112222333344445555666677778888"), userId: try UserId("@noor:example.org"), displayName: UserText("Noor Haddad"),
+            access: .member)
+        let guest = SettingsAccount(
+            key: try AccountKey("99990000aaaabbbbccccddddeeeeffff"), userId: try UserId("@guest42:example.org"), displayName: UserText("Visitor"),
+            access: .guest)
+        let hosted = Hosted(model: Self.model(accounts: [noor, guest], choosing: .notifications), appearance: .light)
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+
+        // Act
+        let cells = (0..<2).map { table.view(atColumn: 0, row: $0, makeIfNecessary: true) ?? NSView() }
+        let texts = cells.map { cell in
+            Self.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }
+                .map { field in (field.stringValue, field.attributedStringValue.size().width <= field.frame.width) }
+        }
+        let labels = (table.accessibilityChildren() ?? []).compactMap { ($0 as? NSView)?.accessibilityLabel() }
+
+        // Assert
+        #expect(texts[0].map(\.0) == ["Noor Haddad"])
+        #expect(texts[0].allSatisfy { $0.1 })
+        #expect(texts[1].map(\.0) == ["Visitor", "Guest"])
+        #expect(cells[0].toolTip == "@noor:example.org")
+        #expect(labels.first == "Noor Haddad, @noor:example.org, account")
+    }
+
+    /// Add Account…'s tile is the list's neutral grey with the glyph grey's +, never the plum-tinted tile fill and meta
+    /// ink: the tile's corner area reads `prefsNavHover` exactly, and the core of the + (its darkest pixel in light, its
+    /// brightest in dark) is `prefsNavGlyph`.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func addAccountTileIsTheListsNeutralGrey(in appearance: DesignAppearance) throws {
+        // Arrange
+        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
+        defer { hosted.window.close() }
+
+        // Act
+        let image = try hosted.snapshot()
+        let top = hosted.top(of: try hosted.row(.addAccount))
+        let tile = image.colour(at: CGPoint(x: 26, y: top + 10))
+        let plus = stride(from: 27.0, through: 38, by: 0.5).flatMap { x in
+            stride(from: top + 11, through: top + 21, by: 0.5).map { image.colour(at: CGPoint(x: x, y: $0)) }
+        }.sorted { Self.lightness($0) < Self.lightness($1) }
+        let core = (appearance == .light ? plus.first : plus.last) ?? 0
+
+        // Assert
+        #expect(Self.near(tile, FabricColor.resolved(.prefsNavHover, in: appearance).hex, within: 1), "\(String(tile, radix: 16))")
+        #expect(Self.near(core, FabricColor.resolved(.prefsNavGlyph, in: appearance).hex), "\(String(core, radix: 16))")
     }
 
     /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in
@@ -219,6 +405,7 @@ struct SettingsPaneListLookTests {
 
         // Assert
         #expect(table.accessibilityLabel() == "Settings sections")
+        #expect(table.accessibilityRole() == .list)
         #expect(
             labels == [
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
@@ -245,6 +432,13 @@ struct SettingsPaneListLookTests {
         return try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: character,
             charactersIgnoringModifiers: character, isARepeat: false, keyCode: key == .downArrow ? 125 : 126))
+    }
+
+    /// A key-down event of `characters` with the virtual key `code`.
+    static func key(_ characters: String, code: UInt16) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
     }
 
     /// Whether two `0xRRGGBB` colours are within `within` levels in each channel (a colour space's rounding apart).

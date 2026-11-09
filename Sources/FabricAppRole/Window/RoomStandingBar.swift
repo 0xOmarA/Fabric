@@ -3,8 +3,9 @@ package import FabricPresentation
 package import FabricUI
 
 /// The bar that takes the composer's place when the account cannot send in the shown room ([C60], ES 1.4.7): an invite
-/// with Decline and Accept, an Accept the server refused (its sentence, the invite kept with Decline), or the line of a
-/// room the account left. It sits in the composer's slot, container and glass: a 44 pt shape for a one-line caption and
+/// with Decline and Accept, an Accept the server refused (its sentence, the invite kept with Decline), a request to join
+/// someone refused ("Your request to join wasn't accepted", with Ask Again while the knock conditions hold), or the line
+/// of a room the account left. It sits in the composer's slot, container and glass: a 44 pt shape for a one-line caption and
 /// 64 pt when the caption wraps; the caption is 14 pt in the label colour, 12 pt in from the leading edge, or centred
 /// when the bar has no button; the buttons are 28 pt capsules on the trailing side, 8 pt apart, and the one action that
 /// moves forward is the bar's only tinted control.
@@ -20,6 +21,8 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package let acceptButton = ComposerBarButton(title: AppCopy.acceptInvite, forward: true)
     /// Decline (reject the invite, which also settles a refused Accept).
     package let declineButton = ComposerBarButton(title: AppCopy.declineInvite, forward: false)
+    /// Ask Again (a refused request's new request, written in the popover it opens): the bar's forward action.
+    package let askAgainButton = ComposerBarButton(title: FormsCopy.askAgain, forward: true)
     /// What the buttons do.
     private let actions: RoomStandingActions
     /// What the bar shows.
@@ -42,9 +45,12 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self
         declineButton.action = #selector(decline(_:))
+        askAgainButton.target = self
+        askAgainButton.action = #selector(askAgain(_:))
         addSubview(line)
         addSubview(declineButton)
         addSubview(acceptButton)
+        addSubview(askAgainButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
@@ -69,6 +75,8 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             .bar(StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
         case .invited(.acceptRefused(let refusal)):
             .bar(StandingBarContent(line: GuestCopy.joinRefusal(refusal), buttons: [.decline]))
+        case .requestRefused(let request):
+            .bar(StandingBarContent(line: FormsCopy.requestNotAccepted, buttons: request.askAgain ? [.askAgain] : []))
         case .left(let departure):
             .bar(StandingBarContent(line: GuestCopy.departureLine(departure), buttons: []))
         }
@@ -82,6 +90,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         setAccessibilityLabel(content.line)
         acceptButton.isHidden = !content.buttons.contains(.accept)
         declineButton.isHidden = !content.buttons.contains(.decline)
+        askAgainButton.isHidden = !content.buttons.contains(.askAgain)
         line.alignment = content.buttons.isEmpty ? .center : .natural
         needsLayout = true
     }
@@ -93,7 +102,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
 
     /// The buttons shown, in their order on the trailing side: Decline, then the forward action.
     private var shownButtons: [ComposerBarButton] {
-        [declineButton, acceptButton].filter { !$0.isHidden }
+        [declineButton, acceptButton, askAgainButton].filter { !$0.isHidden }
     }
 
     /// The caption's width in a bar `barWidth` wide, beside the buttons.
@@ -135,6 +144,11 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     @objc package func decline(_ sender: Any?) {
         actions.decline()
     }
+
+    /// Ask Again: the request popover under the button.
+    @objc package func askAgain(_ sender: Any?) {
+        actions.askAgain(askAgainButton)
+    }
 }
 
 /// What the pane shows below the timeline.
@@ -165,6 +179,8 @@ package enum StandingBarButton: Hashable {
     case accept
     /// Decline the invite.
     case decline
+    /// Ask to join again after a refused request.
+    case askAgain
 }
 
 /// What the standing bar's buttons do.
@@ -173,10 +189,13 @@ package struct RoomStandingActions {
     package let accept: () -> Void
     /// Declines the invite.
     package let decline: () -> Void
+    /// Opens a refused request's new request under the given button.
+    package let askAgain: (NSView) -> Void
 
     /// Actions from their closures.
-    package init(accept: @escaping () -> Void, decline: @escaping () -> Void) {
+    package init(accept: @escaping () -> Void, decline: @escaping () -> Void, askAgain: @escaping (NSView) -> Void = { _ in }) {
         self.accept = accept
         self.decline = decline
+        self.askAgain = askAgain
     }
 }

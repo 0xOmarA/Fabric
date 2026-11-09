@@ -12,8 +12,10 @@ extension SignInFlows {
     /// Re-authenticates `account` as the same user and device with `method`, then checks continuity: the own
     /// `/keys/query` must list this device with `keys`, the identity keys of the store's Olm account.
     ///
-    /// Pass: the pair is stored as the next generation and the registry moves `softLoggedOut → active`, so
-    /// parked work resumes with the store, the Olm account and the sync position untouched. Fail (the server
+    /// Pass: the pair is stored as the next generation and the registry moves `softLoggedOut → active`, recording how the
+    /// account signed in this time (a password, or single sign-on or OAuth without one; DESIGN 3.24.2), so parked work
+    /// resumes with the store, the Olm account and the sync position untouched and Change Password asks for the field the
+    /// account has now. Fail (the server
     /// dropped or replaced the device): the new session is ended and the account retires with
     /// `deviceRevoked(.keysMissingAfterReauth)`; the store stays byte-identical for salvage. A sign-in as another
     /// user, a continuity check that could not run and a pair the store could not take are ended too and change
@@ -39,7 +41,7 @@ extension SignInFlows {
                 await logOut(session)
                 throw .store(error)
             }
-            try await move(account.key, in: registry, to: .active)
+            try await move(account.key, in: registry, to: .active, signedInBy: session.signIn)
             Log.identity.notice("re-authentication passed the continuity check; the session resumes")
             return .resumed(generation)
         case .broken:
@@ -121,14 +123,21 @@ extension SignInFlows {
         return .intact
     }
 
-    /// Moves `account` from `softLoggedOut` to `stage` in the registry.
-    private func move(_ account: AccountKey, in registry: AccountRegistry, to stage: AccountStage) async throws(ReauthFailure) {
+    /// Moves `account` from `softLoggedOut` to `stage` in the registry, writing the sign-in's method `signIn` with it when
+    /// the account resumes.
+    private func move(
+        _ account: AccountKey, in registry: AccountRegistry, to stage: AccountStage, signedInBy signIn: SignInMethod? = nil
+    ) async throws(ReauthFailure) {
         let outcome: TransitionOutcome
         do throws(RegistryFailure) {
             guard case .found(let row) = try await registry.account(account) else {
                 throw RegistryFailure.accountNotFound(account)
             }
-            outcome = try await registry.transition(account, from: row.sequence, to: stage)
+            if let signIn {
+                outcome = try await registry.transition(account, from: row.sequence, to: stage, signedInBy: signIn)
+            } else {
+                outcome = try await registry.transition(account, from: row.sequence, to: stage)
+            }
         } catch {
             throw .registry(error)
         }

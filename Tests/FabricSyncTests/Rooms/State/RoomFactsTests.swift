@@ -116,9 +116,11 @@ struct RoomFactsTests {
     }
 
     /// A request to join that another user answered with a leave over the knock is refused (`knockRefused`, DESIGN
-    /// 3.16.2): a request the account withdrew itself, an invitation rescinded the same way and a room still knocked on
-    /// are not, nor is a leave that states no previous membership.
-    @Test func knockRefusedOnlyWhenAnotherUserLeftTheKnock() async throws {
+    /// 3.16.2), whether the leave's `unsigned.prev_content` states the knock or the server left it out and only the store
+    /// held the knock (`KnockRefusals`); `knockRefusal` names who refused it. A request the account withdrew itself, an
+    /// invitation rescinded the same way (stated or held by the store), a room still knocked on, and a refusal the account
+    /// answered with a new request it then withdrew are not.
+    @Test func knockRefusedWhenAnotherUserLeftTheKnockWithOrWithoutPrevContent() async throws {
         // Arrange
         let harness = try await RoomStateHarness.make()
         let facts = harness.facts
@@ -127,29 +129,41 @@ struct RoomFactsTests {
         let rescinded = try RoomId("!rescinded:example.org")
         let pending = try RoomId("!pending:example.org")
         let unstated = try RoomId("!unstated:example.org")
-        for room in [refused, withdrawn, pending, unstated] {
+        let unstatedInvite = try RoomId("!unstatedinvite:example.org")
+        let askedAgain = try RoomId("!askedagain:example.org")
+        for room in [refused, withdrawn, pending, unstated, askedAgain] {
             try await harness.apply(try RoomEvents.delta(.knock(try Self.ownStripped("knock", sender: "@me:example.org")), RoomEvents.after([]), in: room))
         }
-        try await harness.apply(
-            try RoomEvents.delta(.invite(try Self.ownStripped("invite", sender: "@alice:example.org")), RoomEvents.after([]), in: rescinded))
+        for room in [rescinded, unstatedInvite] {
+            try await harness.apply(
+                try RoomEvents.delta(.invite(try Self.ownStripped("invite", sender: "@alice:example.org")), RoomEvents.after([]), in: room))
+        }
 
         // Act
         let leaves: [(RoomId, String, String?)] = [
             (refused, "@alice:example.org", "knock"), (withdrawn, "@me:example.org", "knock"), (rescinded, "@alice:example.org", "invite"),
-            (unstated, "@alice:example.org", nil),
+            (unstated, "@alice:example.org", nil), (unstatedInvite, "@alice:example.org", nil), (askedAgain, "@alice:example.org", nil),
         ]
         for (room, sender, previous) in leaves {
             try await harness.apply(try RoomEvents.delta(.leave, RoomEvents.after([try Self.ownLeave(in: room, sender: sender, over: previous)]), in: room))
         }
+        let refusedBeforeAskingAgain = try await harness.read { txn throws(StoreFailure) in try facts.knockRefused(of: askedAgain, in: txn) }
+        try await harness.apply(try RoomEvents.delta(.knock(try Self.ownStripped("knock", sender: "@me:example.org")), RoomEvents.after([]), in: askedAgain))
+        try await harness.apply(
+            try RoomEvents.delta(.leave, RoomEvents.after([try Self.ownLeave(in: askedAgain, sender: "@me:example.org", over: nil, id: "again")]), in: askedAgain))
         let read = try await harness.read { txn throws(StoreFailure) in
-            [
-                try facts.knockRefused(of: refused, in: txn), try facts.knockRefused(of: withdrawn, in: txn), try facts.knockRefused(of: rescinded, in: txn),
-                try facts.knockRefused(of: pending, in: txn), try facts.knockRefused(of: unstated, in: txn),
-            ]
+            try [refused, withdrawn, rescinded, pending, unstated, unstatedInvite, askedAgain].map { room throws(StoreFailure) in
+                try facts.knockRefused(of: room, in: txn)
+            }
+        }
+        let refusers = try await harness.read { txn throws(StoreFailure) in
+            [try facts.knockRefusal(of: refused, in: txn), try facts.knockRefusal(of: unstated, in: txn)]
         }
 
         // Assert
-        #expect(read == [true, false, false, false, false])
+        #expect(read == [true, false, false, false, true, false, false])
+        #expect(refusedBeforeAskingAgain)
+        #expect(refusers == [try UserId("@alice:example.org"), try UserId("@alice:example.org")])
     }
 
     /// The account's own member event of a knock or invite section's stripped state, with `membership`, sent by `sender`.
@@ -162,12 +176,13 @@ struct RoomFactsTests {
         ])
     }
 
-    /// The account's own `leave` in `room`, sent by `sender`, its `unsigned.prev_content` stating `previous` when given.
-    private static func ownLeave(in room: RoomId, sender: String, over previous: String?) throws -> Decoded<TimelineEvent> {
+    /// The account's own `leave` in `room`, sent by `sender`, its `unsigned.prev_content` stating `previous` when given;
+    /// `id` tells a second leave in the same room apart.
+    private static func ownLeave(in room: RoomId, sender: String, over previous: String?, id: String = "") throws -> Decoded<TimelineEvent> {
         let unsigned = previous.map { #","unsigned":{"prev_content":{"membership":"\#($0)"}}"# } ?? ""
         return try RoomEvents.decode(
             """
-            {"event_id":"$leave-\(room.rawValue.dropFirst())","type":"m.room.member","state_key":"@me:example.org",\
+            {"event_id":"$leave\(id)-\(room.rawValue.dropFirst())","type":"m.room.member","state_key":"@me:example.org",\
             "sender":"\(sender)","origin_server_ts":1700000000000,"content":{"membership":"leave"}\(unsigned)}
             """, in: room)
     }
