@@ -4929,7 +4929,8 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   W12.7e everything else below, except `--agent-access fixtures`, which comes with W12.7f's fixtures (CR-W12-105),
   `--registrations fixtures`, which comes with W12.7g's fixture kinds, and `approveAgentClient`'s `consented`, which
   comes with W12.7i (CR-W12-113). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
-  --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only); control
+  --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only),
+  `--seeded-fault <name>` (17.5's seeded faults, W12.7i; its cases in `SeededFaults.swift`); control
   lines
   `approveAgentClient {client, scope, accounts, options, consented}` (`consented`: the classes the grant consents to,
   each one `scope` admits, every one of them when absent, so a test writes a grant as an older release left it, AA-G1
@@ -5108,8 +5109,18 @@ malformation from the listed schema and the case's bound arguments; since the ra
 before decoding (5.9 steps 5 and 6), its calls go out from a fresh approved client every four calls, under the smallest
 burst. AA-G5 checks the Read Only listing, `scope_insufficient` for a send tool and `client_not_approved` for an
 unapproved client, with nothing sent. AA-G1 runs at both scopes and checks the rows of 5.7's table its listing covers
-(every row, `waits` through `reads`); its legs under narrower consented classes and a failing gate, AA-G3's nio side,
-AA-G5's request-row and account-independent-listing legs are W12.7i's, AA-G2 and AA-G6 to AA-G23 but AA-G14 are W12.7s
+(every row, `waits` through `reads`). W12.7i added the remaining legs of these three: AA-G1 under a grant consenting to
+`read` and `converse` only (`kit.client(…, consented:)`, an older release's grant) and under a server that manages the
+profile (the agent's listener rewrites `/capabilities` to disable `m.profile_fields`, then the app quits so the agent
+reads the facts as owner), each withholding exactly the tools of the other classes or gated on the profile;
+AA-G3's nio side (bob syncs before and after the malformed calls and receives no room event, invitation or to-device
+message); AA-G5's unapproved client, refused twice, leaving one request row (`agentRequests`) and listing every catalog
+tool in catalog order with no account named. `Generic/SeededFaultGenericTests.swift` runs AA-G4 and AA-G5 unchanged
+on `fixture_step` under their seeded faults (`FabricHost --seeded-fault`, cases in
+`Sources/FabricHostKit/Launch/SeededFaults.swift`, the kit's `HostSeededFault` task-local passing it to every host a
+scenario launches): `wrong-annotation` serves `fixture_step` as reaching a state, so the listing calls it idempotent,
+and `unenforced-scope` makes the app's `approveAgentClient` write Read and Send whatever the line names; each body must
+record a failed expectation of its own and nothing else. AA-G2 and AA-G6 to AA-G23 but AA-G14 are W12.7s
 to W12.7y's over the fixture catalog, one body file each, sized so that no row's admission passes 2,700 s, and AA-G14,
 which reads `get_conversation`'s available actions, is W12.8's (CR-W12-113). AA-I4 `pagingCoversEveryItemOnce`
 (`Framework/AgentAccessPagingTests.swift`) reads the first page of `tools/list` and of `fixture_numbers`, restarts the
@@ -5122,7 +5133,16 @@ new gate, kind, leaf, read model or reason fails until it is covered: a gate, ki
 model's probe by the scenario file of the tool that registers it) in `FabricSystemTests` beside `GenericKitTests`
 (`Framework/KitCoverageTests.swift`), since the witness and trigger tables, `ArgumentSynthesis`'s rules and the
 generated index it reads live in the kit's `Support/`, which no other test target imports (W12.7i; its leak-probe leg
-is W12.8's, whose tools first read the production models, CR-W12-113).
+is W12.8's, whose tools first read the production models, CR-W12-113). As built, its checks are functions of plain
+values in `Support/KitCoverage.swift`, run over the fixture host's catalog and over tables with one hole each
+(`eachCoverageCheckFindsItsHole`): every `GateCase` a declaring fixture (`fixture_room_gated` gained `pending_invite`)
+and every declared gate a witness that makes it hold; every `AccountAction`'s classification a side its falsifier
+reaches, read from `AccountCapabilities` for a guest on the newest and the minimum version and for a member on a server
+withholding every account fact (the classification itself is an exhaustive switch, so an unclassified action does not
+compile); every kind a trigger and every `ArrivalSource` a kind; every required member's leaf a rule; every
+needs-user reason a park gives a destination naming its intent and an answer `answerNeedsUser` carries out. The gaps
+known when it was built are named in `KitCoverage.owed` with what closes each: the `messages_missing` trigger (W12.8)
+and the to-device and account-data sources (W12.7m's fixture kinds).
 
 ### 17.6 Gate witnesses and event triggers
 
