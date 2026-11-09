@@ -231,6 +231,16 @@ package final class ConversationHeaderView: NSView {
     package static let inCallGlyph: CGFloat = 20
     /// The green button's chevron point size: its ink 10 x 6 pt, as Slack's.
     package static let inCallChevron: CGFloat = 11
+    /// The Join pill's padding before the caller's avatar (`huddles/039`: 12 pt).
+    package static let joinPadding: CGFloat = 12
+    /// The caller's avatar in the Join pill (`huddles/039`: 24 pt).
+    package static let joinAvatar: CGFloat = 24
+    /// The avatar to the headphones (`huddles/039`: 10 pt).
+    package static let joinAvatarGap: CGFloat = 10
+    /// The count to the Join pill's hairline (`huddles/039`: 9 pt).
+    package static let joinCountGap: CGFloat = 9
+    /// The Join pill's chevron segment after its hairline (`huddles/039`: 24 pt).
+    package static let joinChevron: CGFloat = 24
 
     /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
@@ -285,9 +295,11 @@ package final class ConversationHeaderView: NSView {
     package let callCapsule = NSGlassEffectView()
     /// The call segment: Voice Call, Join, or the call under way.
     package let callButton = NSButton()
-    /// Slack's green fill of the call button while the conversation's call rings for the user or is under way
-    /// (`huddles/038`): the glyph, the words and the chevron draw white on it.
+    /// The call button's fill: Slack's green while the conversation's call is under way (`huddles/038`), the glyph and the
+    /// chevron white on it; Slack's mint Join pill with its green edge while the call rings for the user (`huddles/039`).
     package let callFill = NSView()
+    /// The caller's avatar at the Join pill's leading end while the call rings for the user (`huddles/039`).
+    package let callAvatar = AvatarView(side: ConversationHeaderView.joinAvatar, surface: .card)
     /// The 1 pt rule between the call segments, as Slack's split button draws it, and the hairline between the in-call
     /// button's headphones and its chevron.
     package let callDivider = NSView()
@@ -413,6 +425,10 @@ package final class ConversationHeaderView: NSView {
         facepileCapsule.contentView = facepileInner
         let callInner = NSView()
         callInner.addSubview(callFill)
+        callAvatar.isHidden = true
+        callAvatar.setAccessibilityElement(false)
+        callAvatar.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(callAvatarClicked(_:))))
+        callInner.addSubview(callAvatar)
         callInner.addSubview(callButton)
         callInner.addSubview(callDivider)
         callInner.addSubview(callChevron)
@@ -553,23 +569,54 @@ package final class ConversationHeaderView: NSView {
             callButton.isEnabled = enablement == .enabled
             callChevron.isEnabled = enablement == .enabled
         case .join(let join):
-            // Slack's huddle button draws its headphones while the call rings or runs (`huddles/038`): the glyph the call
-            // window's title, the docked bar and Accept carry, its ink 20 pt.
-            callButton.image = FabricSymbol.image(SymbolUse(.headphones, Self.inCallGlyph))
+            // Slack's huddle button draws its outlined headphones while the call rings or runs (`huddles/038`,
+            // `huddles/039`), as every call surface does, their ink 20 pt.
+            callButton.image = Self.headphones(width: Self.inCallGlyph)
             switch join.purpose {
             case .answer:
-                callButton.title = L10n.headerJoinCall()
+                // Slack's Join pill: the caller's avatar, the headphones and how many are in the call (the caller).
+                callButton.title = 1.formatted()
                 callButton.imagePosition = .imageLeading
                 callButton.imageHugsTitle = true
                 callButton.toolTip = L10n.headerJoinCall()
                 callButton.setAccessibilityLabel(L10n.headerJoinCall())
+                if case .person(let avatar) = content.kind {
+                    callAvatar.show(avatar)
+                }
             case .showCall:
                 callButton.toolTip = L10n.headerShowCall()
                 callButton.setAccessibilityLabel(L10n.headerShowCall())
             }
             callButton.isEnabled = join.enablement == .enabled
+            // The Join pill draws Slack's chevron (`huddles/039`), but it opens nothing: the call menu holds only the
+            // placing items, each disabled while a call rings (3.25.1's table), and answering is the pill's one action.
+            // So the chevron is disabled while the call rings, online and offline, and draws as a disabled control.
             callChevron.isEnabled = join.purpose == .showCall
         }
+        callAvatar.isHidden = !Self.isJoinPill(content.call)
+    }
+
+    /// Slack's outlined headphones `width` wide.
+    static func headphones(width: CGFloat) -> NSImage {
+        let glyph = SlackGlyph.headphones
+        let size = CGSize(width: width, height: (glyph.size.height * width / glyph.size.width).rounded())
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else {
+                return false
+            }
+            glyph.draw(in: context, rect: rect)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// Whether `call` draws Slack's Join pill: the call rings for the user.
+    static func isJoinPill(_ call: CallToolbarItem) -> Bool {
+        if case .join(let join) = call, join.purpose == .answer {
+            return true
+        }
+        return false
     }
 
     /// Places every part by Slack's channel header geometry (C35).
@@ -749,10 +796,21 @@ package final class ConversationHeaderView: NSView {
                 let tall = Self.inCallHeight
                 let buttonWidth: CGFloat
                 if join.purpose == .answer {
+                    // Slack's Join pill (`huddles/039`): 12 pt in, the caller's 24 pt avatar, 10 pt, the headphones and the
+                    // count, 9 pt, a hairline, then the chevron's 24 pt segment.
                     callButton.sizeToFit()
-                    buttonWidth = (callButton.frame.width + 24).rounded(.up)
-                    callButton.frame = CGRect(x: 0, y: 0, width: buttonWidth, height: tall)
-                    callChevron.isHidden = true
+                    let avatarX = Self.joinPadding
+                    callAvatar.frame = CGRect(x: avatarX, y: ((tall - Self.joinAvatar) / 2).rounded(), width: Self.joinAvatar, height: Self.joinAvatar)
+                    let contentX = avatarX + Self.joinAvatar + Self.joinAvatarGap
+                    let mainEnd = (contentX + callButton.frame.width + Self.joinCountGap).rounded(.up)
+                    // The button's content is centred, so its frame stands as far before the headphones as it runs past
+                    // the count; a click on the avatar answers as well.
+                    callButton.frame = CGRect(x: contentX - Self.joinCountGap, y: 0, width: mainEnd - contentX + Self.joinCountGap, height: tall)
+                    callDivider.frame = CGRect(x: mainEnd, y: 5, width: 1, height: tall - 10)
+                    callDivider.isHidden = false
+                    buttonWidth = mainEnd + 1 + Self.joinChevron
+                    callChevron.frame = CGRect(x: mainEnd + 1, y: 0, width: Self.joinChevron, height: tall)
+                    callChevron.isHidden = false
                 } else {
                     buttonWidth = Self.inCallWidth
                     callButton.frame = CGRect(x: 0, y: 0, width: Self.inCallMain, height: tall)
@@ -856,10 +914,25 @@ package final class ConversationHeaderView: NSView {
                 button.contentTintColor = FabricColor.color(.headerGlyph)
             }
             callDivider.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
+            callFill.layer?.borderWidth = 0
             switch content?.call {
+            case .join(let join) where join.purpose == .answer:
+                // Slack's Join pill while the call rings for the user (`huddles/039`): mint with a 1 pt green edge and a
+                // green hairline, the headphones, the count and the chevron in the name's ink.
+                let ink = FabricColor.color(.nameText)
+                let edge = FabricColor.color(.callRingPillEdge)
+                callFill.layer?.backgroundColor = FabricColor.color(.callRingPill).cgColor
+                callFill.layer?.borderColor = edge.cgColor
+                callFill.layer?.borderWidth = 1
+                callDivider.layer?.backgroundColor = edge.cgColor
+                callButton.contentTintColor = ink
+                callChevron.contentTintColor = ink
+                callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, Self.inCallChevron, .semibold))
+                callButton.attributedTitle = NSAttributedString(
+                    string: callButton.title, attributes: [.font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: ink])
             case .join:
-                // Slack fills its huddle button green with a white glyph and chevron while the call rings or runs, and
-                // parts the two with a darker hairline.
+                // Slack fills its huddle button green with a white glyph and chevron while the call runs, and parts the
+                // two with a darker hairline.
                 let green = FabricColor.color(.callActive)
                 callFill.layer?.backgroundColor = green.cgColor
                 callDivider.layer?.backgroundColor = (green.blended(withFraction: 0.12, of: .black) ?? green).cgColor
@@ -899,6 +972,14 @@ package final class ConversationHeaderView: NSView {
 
     /// The call segment was pressed.
     @objc private func callClicked(_ sender: NSButton) {
+        onCall()
+    }
+
+    /// The Join pill's avatar was clicked: the call segment's press, while it can be pressed.
+    @objc private func callAvatarClicked(_ sender: NSClickGestureRecognizer) {
+        guard callButton.isEnabled else {
+            return
+        }
         onCall()
     }
 

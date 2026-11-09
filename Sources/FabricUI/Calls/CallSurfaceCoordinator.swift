@@ -91,10 +91,10 @@ nonisolated package enum SurfaceDisplay: Sendable, Equatable {
 /// Facts are kept only for the rooms whose calls the coordinator follows, so a reading that returns after its call was
 /// forgotten is dropped; a call the coordinator starts following asks for its room's facts (`needsRoomFacts`).
 ///
-/// It also works out what the main window draws for the calls (3.25.2): the in-call item (`inCallItem`) and, while the
-/// call window is minimised or closed, the call capsule (`capsule`). While a call is connected the duration ticks each
-/// second on the dependencies' time, redrawing the window's status line and the item; `changed` tells the main window
-/// after every change.
+/// It also works out what the main window draws for the calls (3.25.2): the call the account follows and its status
+/// (`inCallItem`) and, while the call window is minimised or closed, the docked call bar (`capsule`). While a call is
+/// connected the duration ticks each second on the dependencies' time, redrawing the window's status line and the bar's
+/// label; `changed` tells the main window after every change.
 ///
 /// ```swift
 /// let coordinator = CallSurfaceCoordinator(dependencies)
@@ -338,13 +338,11 @@ package final class CallSurfaceCoordinator {
         else {
             return nil
         }
-        return CallCapsuleContent(
-            room: item.room, name: item.peer, face: labels.avatar(of: call.counterpart, in: item.room), microphone: call.microphone,
-            held: call.streams.hold != .none, duration: item.title)
+        return CallCapsuleContent(room: item.room, name: item.peer, face: labels.avatar(of: call.counterpart, in: item.room), duration: item.title)
     }
 
-    /// Carries out a press of the call capsule: the avatar (`.more`) shows the call window, mute toggles the microphone
-    /// as the window's control does, and End ends the call.
+    /// Carries out a press of the docked call bar: Show Call Window (`.more`) shows the call window and Leave ends the
+    /// call; the bar has no microphone, as Slack's has none (`huddles/038`), so every other press does nothing.
     package func capsulePressed(_ control: CallControl) {
         guard let content = capsule else {
             return
@@ -354,28 +352,10 @@ package final class CallSurfaceCoordinator {
         switch control {
         case .more:
             reopen(room)
-        case .microphone:
-            let next: MuteState = content.microphone == .muted ? .unmuted : .muted
-            tasks.spawn { await actions.setMute(.microphone, next, in: room) }
         case .hangUp:
             tasks.spawn { await actions.hangUp(in: room) }
-        case .camera, .screenShare, .answer, .decline, .close, .callBack:
+        case .microphone, .camera, .screenShare, .answer, .decline, .close, .callBack:
             return
-        }
-    }
-
-    /// Carries out a press of the in-call item: Join answers the ringing call, every other label shows the call window.
-    package func inCallItemPressed() {
-        guard let item = inCallItem else {
-            return
-        }
-        let room = item.room
-        switch item.press {
-        case .answer:
-            let actions = dependencies.actions
-            tasks.spawn { await actions.answer(in: room) }
-        case .showWindow:
-            reopen(room)
         }
     }
 

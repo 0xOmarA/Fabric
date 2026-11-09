@@ -150,6 +150,9 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let today: TranscriptToday
     /// The conversation intro's facts, which the row at the top of history shows (DESIGN 3.8.1).
     package let intro: TranscriptIntroState
+    /// The row of the call under way in the conversation, which draws Slack's live call row (its mint tint and the LIVE
+    /// badge, `huddles/038`); nil while no call of the account rings, connects or runs here.
+    package let liveCall: TimelineRowID?
     /// The presence of a one-to-one conversation's person, which the intro marks after their name (C29); nil while
     /// they are offline, their presence is unknown or the conversation is not one-to-one.
     package let introPresence: PresenceMark?
@@ -160,9 +163,11 @@ nonisolated package struct TimelineRowContext: Equatable {
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
         locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main,
-        today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, introPresence: PresenceMark? = nil
+        today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
+        introPresence: PresenceMark? = nil
     ) {
         self.intro = intro
+        self.liveCall = liveCall
         self.introPresence = introPresence
         self.capabilities = capabilities
         self.room = room
@@ -189,6 +194,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
         guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
+            lhs.liveCall == rhs.liveCall,
             lhs.introPresence == rhs.introPresence,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count

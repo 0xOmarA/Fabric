@@ -133,6 +133,30 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var shownRoomCapabilities: RowRoomCapabilities {
         rowContext.room
     }
+    /// The rooms whose call of the account rings, connects or runs, which the window keeps: the shown room's latest call
+    /// row draws as live while its room is among them (`huddles/038`).
+    package var roomsWithLiveCalls: Set<RoomId> = [] {
+        didSet {
+            if roomsWithLiveCalls != oldValue {
+                requestFrame()
+            }
+        }
+    }
+
+    /// The row of the call under way among `rows` of the timeline of `key`: the latest row of a call's start, while the
+    /// room has a call that rings, connects or runs.
+    static func liveCall(among rows: [TimelineItem], key: TimelineKey, live: Set<RoomId>) -> TimelineRowID? {
+        guard live.contains(key.room) else {
+            return nil
+        }
+        return rows.last { item in
+            if case .call(let call) = item.content {
+                return TimelineRowMetrics.isCallStart(call)
+            }
+            return false
+        }?.id
+    }
+
     /// Whether a frame is asked for.
     var frameRequest = ControllerFrameRequest.idle
     /// The off-main measurement job.
@@ -348,7 +372,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             thread: model.key.thread, today: today,
-            intro: Self.intro(model.intro?.state ?? .unknown, among: target), introPresence: introPresence)
+            intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: roomsWithLiveCalls),
+            introPresence: introPresence)
         guard let width = layoutWidth else {
             return
         }
