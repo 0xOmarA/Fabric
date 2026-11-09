@@ -42,6 +42,9 @@ package final class DockController {
     package private(set) var accounts: [DockAccount] = []
     /// The badge as last set.
     package private(set) var badge = BadgeValue.hidden
+    /// Whether the list of accounts could be read the last time: while it cannot, the accounts and the badge stay as
+    /// last read and the menu says the list can't be read.
+    package private(set) var accountsReadable = true
     /// Reads completed (tests and diagnostics).
     package private(set) var reads = 0
 
@@ -88,7 +91,7 @@ package final class DockController {
 
     /// The Dock menu from the last read.
     package func menu() -> NSMenu {
-        let facts = DockMenuFacts(accounts: accounts, newMessageEnabled: window?.canPerform(.newMessage) ?? false)
+        let facts = DockMenuFacts(accounts: accounts, newMessageEnabled: window?.canPerform(.newMessage) ?? false, accountsReadable: accountsReadable)
         let actions = DockMenuActions(
             open: { [weak self] account, room, section in self?.open(room, of: account, from: section) },
             showMentions: { [weak self] account in self?.showMentions(of: account) },
@@ -108,12 +111,20 @@ package final class DockController {
         }
     }
 
-    /// Reads every signed-in account and applies the badge.
+    /// Reads every signed-in account and applies the badge. A registry that cannot be read changes neither the accounts
+    /// nor the badge: the menu lists the accounts read last and says the list can't be read, and the badge keeps its
+    /// value, never dropping to none as if no account were signed in.
     private func readAll() async {
         var read: [DockAccount] = []
         var rooms: [BadgeRoom] = []
         var badges: [AccountKey: BadgeValue] = [:]
-        for row in await process.ownableAccounts() {
+        guard let rows = await process.listedAccounts().accounts else {
+            accountsReadable = false
+            reads += 1
+            return
+        }
+        accountsReadable = true
+        for row in rows {
             let (account, badgeRooms) = await self.read(row)
             read.append(account)
             rooms += badgeRooms

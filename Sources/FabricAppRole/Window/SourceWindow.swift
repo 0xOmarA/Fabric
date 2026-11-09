@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricCore
 internal import FabricUI
 
 /// A timeline row's View Source (ES 1.8.5): the event's JSON exactly as the store holds it, in a read-only text view of
@@ -16,11 +17,14 @@ package final class SourceWindowController: NSWindowController {
     package let event: String
     /// The text shown.
     package let text: String
+    /// The account whose store the event is in: the window closes when that account leaves.
+    package let account: AccountKey
 
-    /// A window showing `text`, the source of `event`.
-    package init(event: String, text: String) {
+    /// A window showing `text`, the source of `event` of `account`.
+    package init(event: String, text: String, account: AccountKey) {
         self.event = event
         self.text = text
+        self.account = account
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 560, height: 480), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = AppCopy.sourceTitle(event)

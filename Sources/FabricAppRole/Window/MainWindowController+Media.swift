@@ -1,9 +1,10 @@
 internal import AppKit
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricMedia
 internal import FabricPresentation
+internal import FabricStore
 internal import FabricSync
 internal import FabricUI
 internal import os
@@ -13,104 +14,114 @@ internal import os
 /// as media messages.
 ///
 /// Opening goes through FabricUI's `MediaViewing` (the original fetched at user priority past the automatic limits,
-/// a local file only, C92); in-process tests keep windows off screen, so there the original is fetched and closed
-/// without a viewer, which still proves the fetch.
+/// a local file only, C92), whose windows belong to the account and close when it leaves; in-process tests keep those
+/// windows off screen, made and counted but never ordered front.
 extension MainWindowController {
-    /// Opens `item` of `timeline`'s account in its viewer; a failure tells the user why nothing opened.
+    /// Opens `item` of `timeline`'s account in its viewer; a failure tells the user why nothing opened. A file whose
+    /// account left while it was fetched opens nothing and says nothing.
     func openMedia(_ item: MediaItem, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let entry = GalleryEntry(item)
         statistics.mediaOpens += 1
-        switch parts.presentation {
-        case .onScreen:
-            let viewing = session.viewing
-            tasks.spawn { [weak self] in
-                if case .failure(let failure) = await viewing.open(entry) {
-                    self?.mediaOpenFailed(failure)
-                }
-            }
-        case .offscreen:
-            let opener = session.mediaOpener
-            tasks.spawn { [weak self] in
-                do throws(MediaOpenFailure) {
-                    let file = try await opener.open(entry)
-                    file.close()
-                    self?.statistics.mediaFilesOpened += 1
-                } catch {
-                    self?.mediaOpenFailed(error)
-                }
+        let viewing = session.viewing
+        session.ui.spawn { [weak self] ui in
+            switch await viewing.open(entry) {
+            case .shown:
+                self?.statistics.mediaFilesOpened += 1
+            case .failed(let failure):
+                self?.mediaOpenFailed(failure, in: ui)
+            case .closed:
+                break
             }
         }
     }
 
     /// Quick Look over `items` of the shown account from the one at `index` (DESIGN.md 3.6.2, 3.6.5: the Files tab's
     /// files, Recent Photos' photos), ← and → stepping through them; each original is fetched as `openMedia` fetches
-    /// one. In-process tests keep the window off screen: there the original of the file chosen is fetched and closed.
+    /// one. The window is one of the account's and closes when it leaves. In-process tests keep the window off screen:
+    /// there the original of the file chosen is fetched and closed.
     func openQuickLook(_ items: [MediaItem], at index: Int, account: AccountKey) {
         guard let session, session.surface.key == account, let series = QuickLookSeries(entries: items.map(GalleryEntry.init), index: index) else {
             return
         }
         statistics.quickLookSeries.append(series)
         let opener = session.mediaOpener
+        let ui = session.ui
         switch parts.presentation {
         case .onScreen:
-            let controller = QuickLookSeriesWindowController(series: series) { [weak self] entry in
+            let shown = PresentationSlot()
+            let controller = QuickLookSeriesWindowController(series: series) { [weak self, weak ui] entry in
                 do throws(MediaOpenFailure) {
                     return try await opener.open(entry)
                 } catch {
-                    self?.mediaOpenFailed(error)
+                    if let ui {
+                        self?.mediaOpenFailed(error, in: ui)
+                    }
                     return nil
                 }
             } onClose: { [weak self] closed in
                 self?.quickLooks.removeAll { $0 === closed }
+                shown.presentation?.end()
             }
             guard let controller else {
                 return
             }
+            shown.presentation = ui.open(controller, as: .mediaViewers)
+            guard shown.presentation != nil else {
+                return
+            }
             quickLooks.append(controller)
-            controller.showWindow(nil)
         case .offscreen:
-            tasks.spawn { [weak self] in
+            ui.spawn { [weak self] ui in
                 do throws(MediaOpenFailure) {
                     let file = try await opener.open(series.current)
                     file.close()
                     self?.statistics.mediaFilesOpened += 1
                 } catch {
-                    self?.mediaOpenFailed(error)
+                    self?.mediaOpenFailed(error, in: ui)
                 }
             }
         }
     }
 
-    /// The gallery of the shown room in its window (Room Info's Media and Files).
+    /// The gallery of the shown room in its window (Room Info's Media and Files), one of the account's windows: it
+    /// closes when the account leaves.
     func showGallery(of room: RoomId) {
         guard let session else {
             return
         }
         if let open = session.galleries[room] {
-            if case .onScreen = parts.presentation {
-                open.showWindow(nil)
-            }
+            session.ui.reopen(open)
             return
         }
         let surface = session.surface
+        let ui = session.ui
         let context = GalleryContext(
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
             eviction: surface.media.repository, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
         let gallery = GalleryViewController(
             model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing, limit: downloadLimit,
-            onOpenFailure: { [weak self] failure in self?.mediaOpenFailed(failure) })
+            onOpenFailure: { [weak self, weak ui] failure in
+                if let ui {
+                    self?.mediaOpenFailed(failure, in: ui)
+                }
+            })
+        let shown = PresentationSlot()
         let controller = GalleryWindowController(room: room, galleryViewController: gallery) { [weak session] room in
             session?.galleries[room] = nil
+            shown.presentation?.end()
+        }
+        _ = gallery.view
+        shown.presentation = session.ui.open(controller, as: .gallery) { [weak session] in
+            session?.galleries[room] = nil
+        }
+        guard shown.presentation != nil else {
+            return
         }
         session.galleries[room] = controller
         statistics.galleriesShown += 1
-        switch parts.presentation {
-        case .onScreen: controller.showWindow(nil)
-        case .offscreen: _ = gallery.view
-        }
     }
 
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
@@ -121,14 +132,14 @@ extension MainWindowController {
             return
         }
         let sends = session.mediaSends
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             for file in files {
                 let outcome = await sends.send(file, in: room, placement: placement, caption: .none)
                 self?.statistics.filesSent += outcome == .sent ? 1 : 0
                 switch outcome {
                 case .sent: break
-                case .notPrepared(let failure): self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
-                case .notRecorded: self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
+                case .notPrepared(let failure): ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
+                case .notRecorded: ui.inform(AppCopy.fileNotRecorded, on: self?.window)
                 }
             }
         }
@@ -139,10 +150,12 @@ extension MainWindowController {
     /// file that could not be staged or recorded tells the user why and leaves the message, with its Try Again and
     /// Delete Message, where it was.
     ///
-    /// It happens once per message: from the click until the message is gone, a second Send as File (the inline fix
-    /// again, or the fix menu's item) is ignored, so the message never becomes two files. A file that was sent while its
-    /// message could not be dropped says so, and the message keeps only its Delete Message working; a file that was not
-    /// sent lets Send as File be tried again.
+    /// It sends one file per message, in this run and after a relaunch: the file's send carries a transaction ID made
+    /// from the message's (`fileTransaction(replacing:)`), so whether it was recorded is read from the account's stored
+    /// state, not remembered. While a Send as File of the message runs, another one is ignored; once the file of the
+    /// message is recorded (on its way, sent, or refused by the server), Send as File sends nothing more and only removes
+    /// the message again. A message that cannot be removed is said each time; one whose stored state cannot be read is
+    /// said too, and nothing is sent.
     func sendAsFile(_ file: FileToSend, placement: MessagePlacement, replacing transaction: TransactionId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -153,34 +166,103 @@ extension MainWindowController {
         }
         let sends = session.mediaSends
         let drop = dropReplacedMessage
+        let fileTransaction = Self.fileTransaction(replacing: transaction)
+        let recorded = RecordedFileSend(echoes: session.surface.echoes, readers: session.surface.readers)
+        let ui = session.ui
         tasks.spawn { [weak self, weak session] in
-            let outcome = await sends.send(file, in: timeline.room, placement: placement, caption: .none)
-            switch outcome {
-            case .sent:
-                self?.statistics.filesSent += 1
-                guard let session else {
+            defer { self?.sendingAsFile.remove(transaction) }
+            switch await recorded.state(of: fileTransaction, in: timeline.room) {
+            case .recorded:
+                self?.statistics.repeatedSendsAsFile += 1
+            case .notRecorded:
+                switch await sends.send(file, in: timeline.room, placement: placement, caption: .none, transaction: fileTransaction) {
+                case .sent:
+                    self?.statistics.filesSent += 1
+                case .notPrepared(let failure):
+                    ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
+                    return
+                case .notRecorded:
+                    ui.inform(AppCopy.fileNotRecorded, on: self?.window)
                     return
                 }
-                do {
-                    try await drop(session, transaction, timeline.room)
-                } catch {
-                    Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
-                    self?.parts.prompts.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
-                }
-            case .notPrepared(let failure):
-                self?.sendingAsFile.remove(transaction)
-                self?.parts.prompts.inform(AppCopy.fileNotSent(failure), on: self?.window)
-            case .notRecorded:
-                self?.sendingAsFile.remove(transaction)
-                self?.parts.prompts.inform(AppCopy.fileNotRecorded, on: self?.window)
+            case .unreadable:
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                return
+            }
+            guard let session else {
+                return
+            }
+            do {
+                try await drop(session, transaction, timeline.room)
+            } catch {
+                Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
+                ui.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
             }
         }
     }
 
-    /// Tells the user why a file did not open.
-    private func mediaOpenFailed(_ failure: MediaOpenFailure) {
+    /// The transaction ID of the file Send as File sends for the unsent message `transaction`: the message's own with
+    /// "-file" after it, longer than any ID Fabric generates, so it never names another send and is the same in every
+    /// run.
+    nonisolated package static func fileTransaction(replacing transaction: TransactionId) -> TransactionId {
+        (try? TransactionId(transaction.rawValue + "-file")) ?? .generate()
+    }
+
+    /// Tells the user, for the account of `ui`, why a file did not open.
+    private func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
         statistics.mediaOpenFailures += 1
         Log.media.notice("a file did not open: \(String(describing: failure), privacy: .public)")
-        parts.prompts.inform(failure.explanation, on: window)
+        ui.inform(failure.explanation, on: window)
     }
+}
+
+/// Whether the file a Send as File sends under one transaction ID was recorded before: among the account's outgoing items
+/// (this process's submissions, the inbox and the store's rows), or linked by the store to the event it became.
+nonisolated struct RecordedFileSend: Sendable {
+    /// The account's outgoing items.
+    let echoes: any EchoSource
+    /// The account's store.
+    let readers: ReaderPool
+
+    /// What the stored state says of `transaction` in `room`.
+    func state(of transaction: TransactionId, in room: RoomId) async -> RecordedFileState {
+        do throws(StoreFailure) {
+            if try await echoes.echoes(in: room).contains(where: { $0.transaction == transaction }) {
+                return .recorded
+            }
+            let linked = try await readers.read { snapshot throws(StoreFailure) -> Bool in
+                try !snapshot.query(PlacedTransactionQuery.byTransaction, transaction.rawValue).isEmpty
+            }.value
+            return linked ? .recorded : .notRecorded
+        } catch {
+            Log.ui.error("whether a file was sent for a message could not be read: \(String(describing: error), privacy: .public)")
+            return .unreadable
+        }
+    }
+}
+
+/// What the stored state says of a Send as File's file.
+nonisolated enum RecordedFileState: Sendable, Equatable {
+    /// It was recorded: it is on its way, sent or refused.
+    case recorded
+    /// It was never recorded.
+    case notRecorded
+    /// The stored state cannot be read now.
+    case unreadable
+}
+
+/// The event the store linked to a transaction it reconciled (`event_txn`, DC 3.3).
+nonisolated private enum PlacedTransactionQuery: StoreQuery {
+    /// By transaction ID.
+    case byTransaction
+
+    /// The transaction ID.
+    typealias Bindings = String
+    /// The event.
+    typealias Row = EventNid
+
+    /// The SQL.
+    var sql: StaticString { "SELECT event_nid FROM event_txn WHERE txn_id = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

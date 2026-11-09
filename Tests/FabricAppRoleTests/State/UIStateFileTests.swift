@@ -20,11 +20,11 @@ struct UIStateFileTests {
         let account = try AccountKey("ffeeddccbbaa99887766554433221100")
         let first = try RoomId("!first:fabric.test")
         let second = try RoomId("!second:fabric.test")
-        let writing = try await UIStateFile.open(paths, sealing: ShownAccountSealing())
+        let writing = try await UIStateFile.open(paths)
 
         // Act
         try await SelectionStore(database: writing.database).select(first, of: account)
-        let reopened = try await UIStateFile.open(paths, sealing: ShownAccountSealing())
+        let reopened = try await UIStateFile.open(paths)
         let afterFirst = try await SelectionStore(database: reopened.database).selection()
         try await SelectionStore(database: reopened.database).select(second, of: account)
         let afterSecond = try await SelectionStore(database: reopened.database).selection()
@@ -47,7 +47,7 @@ struct UIStateFileTests {
         try Data(repeating: 0x5A, count: 8_192).write(to: paths.uiStore)
 
         // Act
-        let state = try await UIStateFile.open(paths, sealing: ShownAccountSealing())
+        let state = try await UIStateFile.open(paths)
         let selection = try await SelectionStore(database: state.database).selection()
         let aside = try FileManager.default.contentsOfDirectory(atPath: paths.root.path(percentEncoded: false)).filter { $0.hasPrefix("ui.sqlite.corrupt") }
 
@@ -57,41 +57,58 @@ struct UIStateFileTests {
         #expect(aside.count == 1)
     }
 
-    /// Drafts are sealed with the shown account's key: with no account shown a draft is refused with nothing written,
-    /// and once an account's key is shown the draft is saved and read back.
-    @Test func draftsNeedTheShownAccountsSealingKey() async throws {
+    /// Each draft is sealed with its own account's key: a draft of an account whose key is unavailable is refused with
+    /// nothing written, another account's draft is saved and read back with its own key, and it does not open with a
+    /// key that is not its account's.
+    @Test func draftsAreSealedWithTheirOwnAccountsKey() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "ui-state"))
-        let sealing = ShownAccountSealing()
-        let state = try await UIStateFile.open(paths, sealing: sealing)
-        let drafts = DraftStore(database: state.database)
-        let key = DraftKey(account: try AccountKey("ffeeddccbbaa99887766554433221100"), room: try RoomId("!draft:fabric.test"), thread: .main)
+        let first = try AccountKey("ffeeddccbbaa99887766554433221100")
+        let locked = try AccountKey("00112233445566778899aabbccddeeff")
+        let state = try await UIStateFile.open(paths)
+        let drafts = DraftStore(database: state.database, keys: DraftSealingKeys { $0 == first ? FixedSealing() as any SealingKeyProvider : LockedSealing() })
+        let room = try RoomId("!draft:fabric.test")
+        let key = DraftKey(account: first, room: room, thread: .main)
+        let lockedKey = DraftKey(account: locked, room: room, thread: .main)
         let document = RichContent.document(html: "kept <b>draft</b>")
 
         // Act
         let refused: Bool
         do {
-            try await drafts.save(document, for: key)
+            try await drafts.save(document, for: lockedKey)
             refused = false
         } catch {
             refused = true
         }
-        let afterRefusal = try? await drafts.draft(for: key)
-        sealing.show(FixedSealing())
         try await drafts.save(document, for: key)
         let saved = try await drafts.draft(for: key)
+        let otherKey = DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing(byte: 0x43) })
+        let underOtherKey = try? await otherKey.draft(for: key)
+        let lockedRow = try await DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() }).draft(for: lockedKey)
 
         // Assert
         #expect(refused)
-        #expect(afterRefusal == DraftRead.none)
         #expect(saved == .saved(document))
+        #expect(underOtherKey == nil)
+        #expect(lockedRow == DraftRead.none)
     }
 }
 
 /// A sealing key that is always available.
 struct FixedSealing: SealingKeyProvider {
+    /// The key's repeated byte.
+    var byte: UInt8 = 0x42
+
     /// The key.
     func currentSealingKey() -> SealingKeyRead {
-        .available(try! SealingKey(SecretBytes(Array(repeating: 0x42, count: 32))))
+        .available(try! SealingKey(SecretBytes(Array(repeating: byte, count: 32))))
+    }
+}
+
+/// A sealing key that is never available, as a locked Keychain answers.
+struct LockedSealing: SealingKeyProvider {
+    /// Unavailable.
+    func currentSealingKey() -> SealingKeyRead {
+        .unavailable(.interactionRequired)
     }
 }

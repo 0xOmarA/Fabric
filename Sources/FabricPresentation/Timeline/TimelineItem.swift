@@ -132,6 +132,8 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// While the trust policy blocks it, the names of the people whose changed identity holds it back, which its failure
     /// line names (DESIGN 3.12.2); empty otherwise, or while they are not known.
     package var heldBy: [UserText] = []
+    /// The people `heldBy` names, in the same order: the ones Send Anyway accepts, and nobody else (DESIGN 3.12.2).
+    package var heldPeople: [HeldPerson] = []
     /// Whether it has been on its way (queued, sending or waiting) for 2 s since the timeline first showed it, so its row
     /// turns grey and its status line says "Sending…" (DESIGN 3.12.1, 3.12.2); the model sets it from its echo clock.
     package var pendingLook = PendingLook.notYet
@@ -141,6 +143,24 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// Where it goes, read from its content's `m.relates_to`: the main timeline, a thread, or a reply to a message there,
     /// so Send as File sends the file to the same place (DESIGN 3.12.3).
     package var placement = MessagePlacement.main
+}
+
+/// One person whose changed identity holds an own message back, as its failure line names them (DESIGN 3.12.2, C69).
+nonisolated package struct HeldPerson: Sendable, Equatable {
+    /// The person.
+    package let user: UserId
+    /// Their name in the room.
+    package let name: UserText
+    /// Whether the account had verified the identity that changed (`verifiedThenChanged`): accepting the change removes
+    /// that verification, so Send Anyway warns first.
+    package let verified: Bool
+
+    /// A person from their parts.
+    package init(user: UserId, name: UserText, verified: Bool) {
+        self.user = user
+        self.name = name
+        self.verified = verified
+    }
 }
 
 /// Reading a placement back from an outgoing message's content.

@@ -102,12 +102,13 @@ struct EchoClockCompositionTests {
             recording: base.recording, time: base.time, clock: base.clock, locale: base.locale, webSessions: base.webSessions,
             prompts: base.prompts, preferences: base.preferences, calls: base.calls, systemSettings: base.systemSettings,
             timeZone: base.timeZone, conversations: base.conversations, appActivity: base.appActivity, echoClock: SettableWall(wall))
-        let state = try await UIStateFile.open(FabricPaths(root: try TestScratch.newFolder(named: "echo-clock")), sealing: ShownAccountSealing())
+        let state = try await UIStateFile.open(FabricPaths(root: try TestScratch.newFolder(named: "echo-clock")))
         let controller = MainWindowController(parts: parts)
 
         // Act
         let services = controller.services(
-            drafts: DraftStore(database: state.database), selection: SelectionStore(database: state.database), freshness: FreshnessBoard())
+            drafts: DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() }), selection: SelectionStore(database: state.database),
+            freshness: FreshnessBoard())
         let stamped = services.echoClock.now()
         let today = controller.timeline.environment.today.today()
 
