@@ -782,9 +782,14 @@ CREATE TABLE account (
   stage_seq      INTEGER NOT NULL,       -- +1 per transition; every UPDATE is WHERE stage_seq = expected
   ordinal        INTEGER NOT NULL,       -- display order
   access         INTEGER NOT NULL DEFAULT 1, -- AccountAccess: 1 member, 2 guest (1.36); added by a migration step, so older rows are members
-  replaces       TEXT                    -- AccountKey of the guest this row's device replaces (an upgrade onto another device,
+  replaces       TEXT,                   -- AccountKey of the guest this row's device replaces (an upgrade onto another device,
                                          --   or a member sign-in of the guest's user, 1.9, 1.36): the row becomes active only
                                          --   in a compare-and-set after which that guest is in no ownable stage; NULL otherwise
+  sign_in        INTEGER NOT NULL DEFAULT 1 -- SignInMethod: 1 not recorded, 2 password (a password login or a registration),
+                                         --   3 without a password (a login token, single sign-on, OAuth, a guest); written
+                                         --   with the row, and 2 by the guest upgrade's access compare-and-set (1.36);
+                                         --   Change Password asks for the current password unless it is 3 (DESIGN 3.24.2);
+                                         --   added by a migration step, so older rows are not recorded
 ) STRICT;
 
 CREATE TABLE pending_server_logout (     -- server logout after the local wipe (1.11)

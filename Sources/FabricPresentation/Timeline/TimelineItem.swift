@@ -306,6 +306,9 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// The replies bar's repliers and last-reply words when the event roots a thread (DESIGN.md C53); a header built
     /// without the timeline's read has none, and its bar shows the count alone.
     package var replies: RepliesSummary? = nil
+    /// The sender's picture in the room (their member event's `avatar_url`), which the row's avatar shows in place of the
+    /// default avatar once decoded (C28); nil while they have none or a header was built without the timeline's read.
+    package var senderAvatar: MxcUri? = nil
 }
 
 /// What the replies bar shows beside the count (DESIGN.md C53): up to three repliers, the latest first, and the day and
@@ -439,22 +442,29 @@ nonisolated package struct MentionsOfYou: Sendable, Equatable {
     package let highlight: PushHighlight
     /// Whether the body shows an `@room` pill, which takes the same yellow fill as a pill of the user (`messages/024`).
     package let roomPill: RoomMention
+    /// The words of the text the row draws that the account's keyword rules match, on a message they highlighted: the
+    /// body marks them pale yellow, as Slack marks a keyword alert's words (`messages/025`); empty otherwise, and empty
+    /// when only text the row does not draw holds a keyword (a reply's fallback, a pill, a spoiler, a media caption), so
+    /// the badge says it instead (`KeywordHighlights.marked(in:)`).
+    package let keywords: [String]
 
     /// The facts from their parts.
-    package init(pills: OwnPills, highlight: PushHighlight, roomPill: RoomMention = .absent) {
+    package init(pills: OwnPills, highlight: PushHighlight, roomPill: RoomMention = .absent, keywords: [String] = []) {
         self.pills = pills
         self.highlight = highlight
         self.roomPill = roomPill
+        self.keywords = keywords
     }
 
-    /// Whether the row draws the highlight badge: the rules highlighted the message and its body shows no yellow pill (of
-    /// the user or `@room`) that says so. Slack lets the yellow pill alone carry a mention and tints no row
-    /// (`messages/023`, `024`); a Matrix message can mention the user through `m.mentions`, a keyword or another highlight
-    /// rule with no pill at all (`mentions.md`), and the badge is Slack's yellow pill for it, in the name row.
+    /// Whether the row draws the highlight badge: the rules highlighted the message and its body shows nothing yellow
+    /// that says so, neither a pill (of the user or `@room`) nor a keyword's marked words. Slack lets the yellow pill or
+    /// the marked words alone carry a mention, keeping the message in its run (`messages/023` to `025`); a Matrix message
+    /// can mention the user through `m.mentions` or another highlight rule with nothing in its body (`mentions.md`), and
+    /// the badge is Slack's yellow pill for it, in the name row.
     package var badge: HighlightBadge {
         switch (highlight, pills, roomPill) {
         case (.notHighlighted, _, _), (.highlighted, .naming, _), (.highlighted, .none, .present): .hidden
-        case (.highlighted, .none, .absent): .shown
+        case (.highlighted, .none, .absent): keywords.isEmpty ? .shown : .hidden
         }
     }
 

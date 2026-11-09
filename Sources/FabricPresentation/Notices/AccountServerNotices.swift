@@ -78,6 +78,12 @@ package final class AccountServerNotices: Observable {
         }
     }
 
+    /// Stops following the notices (the account left); a later `start` changes nothing.
+    package func stop() {
+        started = .started
+        tasks.cancelAll()
+    }
+
     /// The number of tasks the watcher still owns (tests check it returns to zero).
     package var runningTasks: Int {
         tasks.count

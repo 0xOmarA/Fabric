@@ -101,10 +101,17 @@ package final class MainWindowController: NSWindowController {
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
     var accountBadges: [AccountKey: BadgeValue] = [:]
+    /// The Dock tile's badge and menu, once the composition made them: an account that leaves goes from them at once.
+    package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
     var searchNamings = 0
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
+    /// Follows every menu's tracking, so each menu the window opens is registered with the scope of the accounts it may
+    /// name while it is open (`menuBegan(_:)`).
+    private var menuObservations: [NotificationObservation] = []
+    /// The menus open now that name an account, each with its registrations.
+    var openMenus: [OpenMenu] = []
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
@@ -158,6 +165,8 @@ package final class MainWindowController: NSWindowController {
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
     package let inlineImages = WindowInlineImages()
+    /// The people's pictures the conversation and the thread card show, sent to the shown account's avatars (C28).
+    package let peoplePhotos = WindowPeoplePhotos()
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// The shell's own responder of the menu bar.
@@ -262,6 +271,7 @@ package final class MainWindowController: NSWindowController {
         textLayout = layout
         let actions = TimelineActionRelay()
         let media = mediaInterest
+        let people = peoplePhotos
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
@@ -269,7 +279,7 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: parts.echoClock)))
+                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
         // One formatting bar choice for the window's every box, the conversation's, the thread's and every edit's, kept in
         // the window's preferences so it comes back after a relaunch.
         let preferences = parts.preferences
@@ -289,7 +299,7 @@ package final class MainWindowController: NSWindowController {
                     announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
-                    typing: threadTyping, census: census, today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
+                    typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
@@ -353,6 +363,7 @@ package final class MainWindowController: NSWindowController {
             }
             self.shell.isFullScreen = window.styleMask.contains(.fullScreen)
         }
+        followMenus()
         appearanceObservation = window.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] window, _ in
             MainActor.assumeIsolated {
                 let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -419,6 +430,23 @@ package final class MainWindowController: NSWindowController {
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Follows the tracking of every menu: a menu that begins tracking is registered with the scope of each account it
+    /// may name (`menuBegan(_:)`), and one that ends is forgotten.
+    private func followMenus() {
+        menuObservations = [
+            NotificationObservation(center: .default, duringPostOf: [NSMenu.didBeginTrackingNotification]) { [weak self] menu in
+                if let menu = menu as? NSMenu {
+                    self?.menuBegan(menu)
+                }
+            },
+            NotificationObservation(center: .default, duringPostOf: [NSMenu.didEndTrackingNotification]) { [weak self] menu in
+                if let menu = menu as? NSMenu {
+                    self?.menuEnded(menu)
+                }
+            },
+        ]
     }
 
     /// Puts the window on screen (unless the composition keeps windows off screen) and starts tracking its attention.
@@ -490,6 +518,7 @@ package final class MainWindowController: NSWindowController {
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
+        peoplePhotos.use(session.avatars)
         sidebar.show(session.sidebar)
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
@@ -545,6 +574,8 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
     /// of accounts); a store page that was up goes, and so does the search of the account shown before (`dropSearch()`).
+    /// The rail names no account: the account tile's letter, tooltip and VoiceOver label, the own avatar's name and its
+    /// presence go with the account shown before, so an account that left is never named there.
     package func showStatus(_ text: String) {
         leaveShownAccount(for: nil)
         dismissStorePage()
@@ -552,6 +583,7 @@ package final class MainWindowController: NSWindowController {
         dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
+        shell.rail.showNoAccount()
         settings?.showAccounts()
         clearInspector()
         sidebar.showStatus(text)
@@ -756,13 +788,14 @@ extension MainWindowController: DestinationNavigating {
     /// form (New Room, Join Room, Invite People, Report, Explore Space, an authentication stage, re-authentication), its
     /// verification window, its details sheet or profile panel, its galleries, media viewers and call surfaces, the right
     /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
-    /// anything it would still show is refused. Its Back and Forward history goes, so no Go › Back reaches its
+    /// anything it would still show is refused, and the session's own followers stop (`AccountSession.stopFollowing()`). Its Back and Forward history goes, so no Go › Back reaches its
     /// conversations. When the window shows it, its search goes with it (`dropSearch()`, as `showStatus(_:)` drops it):
     /// the results card closes and the toolbar's field forgets its query, recents and photos. Its edits in place kept
     /// while their room or thread was not shown go too, with their session's sender, so none comes back if the account
     /// signs in again. Another account's windows, sheets, prompts and kept edits stay.
     package func forget(_ session: AccountSession) {
         let account = session.surface.key
+        session.stopFollowing()
         session.ui.tearDown()
         scopes.depart(account)
         settings?.departing.remove(account)
@@ -785,10 +818,12 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// The registry lists `remaining` as the signed-in accounts: the UI scope of every other account tears down, its
-    /// session open or not, so nothing it asked or showed outside a session (a departure question in Settings) stays.
+    /// session open or not, so nothing it asked or showed outside a session (a departure question in Settings) stays,
+    /// and the Dock's menu and badge drop it, whatever the Dock's own read of the registry kept.
     package func accountsLeft(keeping remaining: Set<AccountKey>) {
         scopes.keep(only: remaining)
         settings?.departing.formIntersection(remaining)
+        dock?.accountsLeft(keeping: remaining)
     }
 
     /// Shows the store page of `account`, a signed-in account whose store cannot be opened (3.19, [S31]).
@@ -982,6 +1017,9 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var addAccountRequests = 0
     /// Sign Out… or Remove Guest Account… confirmed in Settings.
     package var departuresConfirmed = 0
+    /// Sign Out… or Remove Guest Account… of an account the window did not list as signed in, which read the registry
+    /// before asking or saying why not.
+    package var departureListingReads = 0
     /// Times Help was opened.
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).
@@ -1015,6 +1053,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var filesSent = 0
     /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
+    /// Send as File asked for a message of an account the window does not show, and refused with a notice.
+    package var sendsAsFileWithoutAccount = 0
     /// View Source windows opened.
     package var sourcesShown = 0
     /// Room links whose alias the server did not resolve.

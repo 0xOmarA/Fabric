@@ -108,6 +108,110 @@ struct CreationSetupTests {
         #expect(plainShown.contains { if case .collapsedRun = $0.content { true } else { false } })
     }
 
+    /// A direct conversation whose other person leaves before anyone writes: the opening's invitation and joins still
+    /// show nothing, but the departure ends the opening and shows, so the conversation says why nobody else is in it.
+    /// Declined and withdrawn invitations show the same way.
+    @Test func departureInADirectOpeningShows() async throws {
+        // Arrange
+        let opening = [
+            Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, at: 1),
+            Self.state("$join", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"join","displayname":"Alice"}"#, at: 2),
+            Self.state("$invite", type: "m.room.member", key: "@me:example.org", content: #"{"membership":"invite"}"#, at: 3),
+            Self.state("$meJoin", type: "m.room.member", key: "@me:example.org", content: #"{"membership":"join"}"#, from: "@me:example.org", at: 4),
+            Self.state("$leave", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"leave"}"#, previous: #"{"membership":"join"}"#, at: 5),
+        ]
+        let declining = [
+            Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, at: 1),
+            Self.state("$join", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"join","displayname":"Alice"}"#, at: 2),
+            Self.state("$inviteBob", type: "m.room.member", key: "@bob:example.org", content: #"{"membership":"invite"}"#, at: 3),
+            Self.state(
+                "$decline", type: "m.room.member", key: "@bob:example.org", content: #"{"membership":"leave"}"#, from: "@bob:example.org",
+                previous: #"{"membership":"invite"}"#, at: 4),
+        ]
+        let left = try await Self.direct(opening)
+        let declined = try await Self.direct(declining)
+
+        // Act
+        let leftShown = await TimelineProbe.open(left, room: Self.room).rows
+        let declinedShown = await TimelineProbe.open(declined, room: Self.room).rows
+        await left.release()
+        await declined.release()
+
+        // Assert
+        #expect(Self.events(of: leftShown) == ["$leave"])
+        #expect(Self.events(of: declinedShown) == ["$decline"])
+    }
+
+    /// A room set up as `createRoom` with invitations does it (the 2026 gallery's new channel, the design corpus's Design
+    /// Review): the creator's invitations show, but the name, topic and profile the creator sets after them still fold
+    /// into the creation row, and the joins that answer the invitations fold with them into one run that names the
+    /// people who joined, never the creator.
+    @Test func creatorsInvitationsKeepTheSetupGoing() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Setup", members: [PresentationStore.alice])
+        try await store.sync([
+            Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, at: 1),
+            Self.state("$join", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"join"}"#, at: 2),
+            Self.state("$inviteBob", type: "m.room.member", key: "@bob:example.org", content: #"{"membership":"invite"}"#, at: 3),
+            Self.state("$inviteMe", type: "m.room.member", key: "@me:example.org", content: #"{"membership":"invite"}"#, at: 4),
+            Self.state("$name", type: "m.room.name", content: #"{"name":"Design Review"}"#, at: 5),
+            Self.state("$topic", type: "m.room.topic", content: #"{"topic":"Reviews"}"#, at: 6),
+            Self.state("$profile", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"join","displayname":"Alice"}"#, at: 7),
+            Self.state("$bobJoin", type: "m.room.member", key: "@bob:example.org", content: #"{"membership":"join","displayname":"Bob"}"#, from: "@bob:example.org", at: 8),
+            Self.state("$meJoin", type: "m.room.member", key: "@me:example.org", content: #"{"membership":"join","displayname":"Me"}"#, from: "@me:example.org", at: 9),
+            TestMessage("$hello", in: Self.room, body: "hello", at: 1_700_000_000_010),
+        ])
+
+        // Act
+        let rows = await TimelineProbe.open(store, room: Self.room).rows
+        await store.release()
+
+        // Assert
+        let runs = rows.compactMap { row -> CollapsedRun? in if case .collapsedRun(let run) = row.content { run } else { nil } }
+        #expect(Self.events(of: rows) == ["$create", "$hello"])
+        #expect(runs.count == 1)
+        let joined = runs.first?.changes.filter { $0.kind == .joined }.map(\.subject.rawValue) ?? []
+        #expect(joined == ["@bob:example.org", "@me:example.org"])
+        #expect(runs.first?.changes.contains { $0.subject.rawValue == "@alice:example.org" } == false)
+    }
+
+    /// Whether a room is direct is read with every page and the timeline reads again when it changes, so `m.direct`
+    /// listing the room after its window showed hides its creation row and opening, with no new row in the room.
+    @Test func directnessArrivingLaterHidesTheOpening() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Alice", members: [PresentationStore.alice])
+        try await store.sync([
+            Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, at: 1),
+            Self.state("$join", type: "m.room.member", key: "@alice:example.org", content: #"{"membership":"join","displayname":"Alice"}"#, at: 2),
+            Self.state("$invite", type: "m.room.member", key: "@me:example.org", content: #"{"membership":"invite"}"#, at: 3),
+            Self.state("$meJoin", type: "m.room.member", key: "@me:example.org", content: #"{"membership":"join"}"#, from: "@me:example.org", at: 4),
+            TestMessage("$hello", in: Self.room, body: "hello", at: 1_700_000_000_005),
+        ])
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let before = timeline.events
+
+        // Act
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!setup:example.org"]}"#)
+        await timeline.nextWindow()
+        let after = timeline.events
+        await store.release()
+
+        // Assert
+        #expect(before.contains("$create"))
+        #expect(after == ["$hello"])
+    }
+
+    /// A store whose room `!setup` is direct with Alice, holding `opening`.
+    static func direct(_ opening: [TestMessage]) async throws -> PresentationStore {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Alice", members: [PresentationStore.alice])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!setup:example.org"]}"#)
+        try await store.sync(opening)
+        return store
+    }
+
     /// The event IDs of `rows`' event rows, in order.
     static func events(of rows: [TimelineItem]) -> [String] {
         rows.compactMap { row -> String? in
@@ -117,7 +221,11 @@ struct CreationSetupTests {
 
     /// A state event of `type` with `content` sent by `sender` (Alice by default), `offset` milliseconds after a fixed
     /// instant.
-    static func state(_ id: String, type: String, key: String = "", content: String, from sender: String = "@alice:example.org", at offset: Int64) -> TestMessage {
-        TestMessage(id, in: room, from: try! UserId(sender), type: type, extra: #","state_key":"\#(key)""#, content: content, at: 1_700_000_000_000 + offset)
+    static func state(
+        _ id: String, type: String, key: String = "", content: String, from sender: String = "@alice:example.org", previous: String? = nil, at offset: Int64
+    ) -> TestMessage {
+        let unsigned = previous.map { #","unsigned":{"prev_content":\#($0)}"# } ?? ""
+        return TestMessage(
+            id, in: room, from: try! UserId(sender), type: type, extra: #","state_key":"\#(key)""# + unsigned, content: content, at: 1_700_000_000_000 + offset)
     }
 }

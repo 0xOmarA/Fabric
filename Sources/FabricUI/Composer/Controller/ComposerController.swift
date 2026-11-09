@@ -50,7 +50,7 @@ package final class ComposerController: NSObject {
     package private(set) var attachmentsRevision = 0
 
     /// Which draft this composer keeps.
-    let draftKey: DraftKey
+    package let draftKey: DraftKey
     /// Where drafts are kept.
     let drafts: any DraftStoring
     /// The composer's tasks: sends, draft saves and loads.
@@ -80,6 +80,9 @@ package final class ComposerController: NSObject {
     private var pastedChangeCounts: Set<Int> = []
     /// A document to put back once the input method finishes its composition.
     var pendingRestore: PendingRestore = .none
+    /// The edits in place made from this composer that are still alive (`makeEditor(for:)`), whose suggestions go with
+    /// this composer's (`dismissSuggestions()`).
+    private let editors = NSHashTable<ComposerController>.weakObjects()
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
     /// Waiters for every send to settle.
@@ -150,6 +153,7 @@ package final class ComposerController: NSObject {
         editor.prompts = prompts
         editor.window = window
         editor.beginEdit(of: message)
+        editors.add(editor)
         return editor
     }
 
@@ -231,9 +235,13 @@ package final class ComposerController: NSObject {
         autocomplete.popup.panel
     }
 
-    /// Hides the autocomplete popup and forgets its query (the composer's account left, 3.19).
+    /// Hides the autocomplete popup and forgets its query, and so does every edit in place made from this composer (the
+    /// composer's account left, 3.19).
     package func dismissSuggestions() {
         autocomplete.dismiss()
+        for editor in editors.allObjects {
+            editor.dismissSuggestions()
+        }
     }
 
     /// Waits until every autocomplete request has been answered and applied or dropped, or until the waiting task is

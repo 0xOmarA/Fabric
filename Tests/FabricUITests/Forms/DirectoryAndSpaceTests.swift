@@ -297,6 +297,42 @@ struct DirectoryAndSpaceTests {
         #expect(after == .askToJoin)
     }
 
+    /// A row whose earlier request someone refused (DESIGN.md 3.16.2, [C60]) reads "Your request to join wasn't accepted"
+    /// with Ask Again while the room still lets the account ask, and Ask Again sends a new request with its message; a
+    /// refused room that turned invite-only gives the needs-an-invitation caption in its place, and a guest the guest
+    /// caption.
+    @Test func refusedRequestOffersAskAgainWhileTheRoomLetsTheAccountAsk() async {
+        // Arrange
+        let refused = Self.room("refused", rule: .knock)
+        let closed = Self.room("closed", rule: .invite)
+        var script = ScriptedRoomGateways.Script()
+        script.search = { _, _ in .page(DirectoryPage(rooms: [refused, closed], nextBatch: nil)) }
+        script.standing = { _ in [refused.id: .requestRefused, closed.id: .requestRefused] }
+        script.enter = { _, action in action == .knock ? .knocked : .joined }
+        let gateways = ScriptedRoomGateways(script)
+        let model = await Self.listed([refused, closed], through: gateways)
+        let offers = [refused, closed].map(model.offer(for:))
+        let page = DirectoryPageController(model: model, server: "example.org")
+        let buttons = [refused, closed].map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
+        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
+        var guestScript = ScriptedRoomGateways.Script()
+        guestScript.search = script.search
+        guestScript.standing = script.standing
+        let guestModel = await Self.listed([refused, closed], through: ScriptedRoomGateways(guestScript), capabilities: guest)
+
+        // Act
+        model.knock(refused, message: "Please let me in")
+        await model.settled()
+
+        // Assert
+        #expect(offers == [.requestNotAccepted, .needsInvitation])
+        #expect(offers.map(DirectoryRowsText.caption) == [FormsCopy.requestNotAccepted, FormsCopy.needsInvitation])
+        #expect(buttons == [[FormsCopy.askAgain], []])
+        #expect(guestModel.offer(for: refused) == .needsFullAccount(.knock))
+        #expect(gateways.asked.filter { !$0.hasPrefix("search") } == ["knock !refused:example.org (Please let me in)"])
+        #expect(model.offer(for: refused) == .requestSent)
+    }
+
     /// A guest's rows (3.16.2): a knock row reads "Guest accounts can't ask to join" and a room whose chunk says
     /// `guest_can_join` false "This conversation doesn't allow guests", each with Create Account… when the page can open
     /// it; a room that admits guests still offers Join.

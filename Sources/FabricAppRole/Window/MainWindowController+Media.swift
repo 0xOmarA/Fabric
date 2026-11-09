@@ -158,6 +158,10 @@ extension MainWindowController {
     /// said too, and nothing is sent.
     func sendAsFile(_ file: FileToSend, placement: MessagePlacement, replacing transaction: TransactionId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
+            // The message's account is not the one shown any more (the window switched accounts, or signed it out while
+            // the row was open): nothing is sent, and the user is told why rather than left with a click that did nothing.
+            statistics.sendsAsFileWithoutAccount += 1
+            parts.prompts.inform(AppCopy.sendAsFileAccountNotShown, on: window)
             return
         }
         guard sendingAsFile.insert(transaction).inserted else {

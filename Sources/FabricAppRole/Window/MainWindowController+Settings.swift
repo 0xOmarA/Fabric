@@ -9,7 +9,7 @@ package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
 internal import os
-package import Foundation
+internal import Foundation
 
 /// The window's Settings window, health banner and authentication sheet (ES 1.8.11): Settings shows the shown account's
 /// panes over the process's parts the composition handed over (`WindowProcessParts`), and each account's
@@ -50,10 +50,17 @@ extension MainWindowController {
     /// signs the account out of this Mac (or removes the guest) through the process; a departure that could not start
     /// says so on the Settings window (3.24.2, 3.22.11). Sign Out… first reads from the account's store the message keys
     /// the sign-out loses, which the question names (EI 1.11): the wipe deletes every key this Mac holds.
+    ///
+    /// An account the window does not list as signed in (Settings listed it from a newer read of the registry, or it
+    /// left) has no live scope to ask through: the window reads the registry first, then asks for an account it lists,
+    /// and otherwise says on the Settings window that the account is not signed in or that the accounts cannot be read.
     package func askToLeave(_ account: AccountKey, guest: Bool) {
-        // An account the window no longer lists as signed in has a dead scope: nothing is asked for it.
+        guard let process = processParts else {
+            return
+        }
         let ui = accountScope(of: account)
-        guard let process = processParts, ui.isLive else {
+        guard ui.isLive else {
+            askToLeaveAfterReading(account, guest: guest, process: process)
             return
         }
         if let settings {
@@ -78,6 +85,31 @@ extension MainWindowController {
             }
             self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, as: .signOut, user: user, process: process, in: ui)
         }
+    }
+
+    /// Sign Out… of `account`, which the window does not list as signed in: the registry is read into the window, then
+    /// the account is asked about once it is listed, and otherwise the Settings window says why nothing is asked.
+    private func askToLeaveAfterReading(_ account: AccountKey, guest: Bool, process: WindowProcessParts) {
+        statistics.departureListingReads += 1
+        let refresh = process.refreshAccounts
+        tasks.spawn { [weak self] in
+            let read = await refresh()
+            guard let self else {
+                return
+            }
+            guard self.accountScope(of: account).isLive else {
+                self.refuseLeaving(read == .unreadable ? AppCopy.accountsUnreadable : AppCopy.accountNotSignedIn)
+                return
+            }
+            self.askToLeave(account, guest: guest)
+        }
+    }
+
+    /// Says on the Settings window why Sign Out… asks nothing: the account is not signed in on this Mac, or the list of
+    /// accounts cannot be read; it names no account.
+    private func refuseLeaving(_ reason: String) {
+        Log.ui.notice("Sign Out… asked nothing: the account is not listed as signed in")
+        parts.prompts.inform(reason, on: settings?.window)
     }
 
     /// Asks before removing the guest `account` as where it stands calls for (ES 1.4.7): a signed-in guest with the
@@ -163,7 +195,6 @@ extension MainWindowController {
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
-            accountFolder: process.accountFolder,
             cameras: SystemCameras(), captureAccess: SystemCaptureAccess(), systemSettings: parts.systemSettings, prompts: parts.prompts,
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
@@ -276,6 +307,14 @@ extension MainWindowController {
     }
 }
 
+/// Whether a read of the registry into the window could read it.
+nonisolated package enum AccountsRefresh: Sendable, Equatable {
+    /// The registry was read: the window lists its signed-in accounts as of this read or a newer one.
+    case read
+    /// The registry cannot be read now: the window keeps the accounts it listed.
+    case unreadable
+}
+
 /// How Account Information's account-ending button takes an account off this Mac, once confirmed (Sign Out… or Remove
 /// Guest Account…).
 nonisolated package enum LeaveKind: Sendable, Equatable {
@@ -303,6 +342,9 @@ package struct WindowProcessParts {
     package let agentApps: AgentAppsReader?
     /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
     package let accounts: () async -> AccountsReading
+    /// Reads the registry's signed-in accounts into the window, as at a change of the registry (its rows, its UI scopes,
+    /// the departures it finds), and says whether the registry could be read.
+    package let refreshAccounts: () async -> AccountsRefresh
     /// Opens an account's session without showing it (Settings' panes of an account the window has not shown).
     package let openSession: (AccountKey) async -> AccountSession?
     /// Opens the sign-in for another account (Settings' Add Account…).
@@ -316,8 +358,6 @@ package struct WindowProcessParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet, which a guest's Account Information opens.
     package let guestUpgrades: GuestUpgradeSlot
-    /// An account's folder on this Mac, which Storage measures.
-    package let accountFolder: (AccountKey) -> URL?
     /// The tasks Settings' writes run in.
     package let tasks = ModelTasks()
 
@@ -325,11 +365,12 @@ package struct WindowProcessParts {
     package init(
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
+        refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
         guestRemoval: @escaping (AccountKey) async -> GuestRemovalConfirmation = { _ in .guest(leaveConversations: .offered) },
         departures: AccountDepartureSlot = AccountDepartureSlot(),
-        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(), accountFolder: @escaping (AccountKey) -> URL? = { _ in nil }
+        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot()
     ) {
         self.bannerActions = bannerActions
         self.damagedFiles = damagedFiles
@@ -338,12 +379,12 @@ package struct WindowProcessParts {
         self.devicePreferences = devicePreferences
         self.agentApps = agentApps
         self.accounts = accounts
+        self.refreshAccounts = refreshAccounts
         self.openSession = openSession
         self.addAccount = addAccount
         self.leaveAccount = leaveAccount
         self.guestRemoval = guestRemoval
         self.departures = departures
         self.guestUpgrades = guestUpgrades
-        self.accountFolder = accountFolder
     }
 }

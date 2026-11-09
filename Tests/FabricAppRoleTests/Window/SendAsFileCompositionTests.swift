@@ -242,6 +242,30 @@ struct SendAsFileCompositionTests {
         #"{"next_batch":"placed","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$file:fabric.test","type":"m.room.message","sender":"@me:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.file","body":"message.txt","url":"mxc://fabric.test/upload1"},"unsigned":{"transaction_id":"\#(transaction.rawValue)"}}]}}}}}"#
     }
 
+    /// Send as File on a message of an account the window no longer shows (the window switched accounts while the row
+    /// was open) sends nothing and says why, rather than doing nothing; the message stays with its fixes.
+    @Test func sendAsFileForAnAccountNotShownIsRefusedAndSaid() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch { transport in
+            transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        }
+        let (send, row) = try await Self.refusedReply(in: open)
+        let elsewhere = TimelineKey(account: try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"), room: SendQueueCompositionTests.room, thread: .main)
+
+        // Act
+        open.window.pane.perform(.sendAsFile, on: row, in: elsewhere)
+        await open.commandsSettled()
+        let told = open.scene.prompts.informations
+        let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
+        await open.close()
+
+        // Assert
+        #expect(told == [AppCopy.sendAsFileAccountNotShown])
+        #expect(items.map(\.transaction) == [send.transaction])
+        #expect(open.window.statistics.filesSent == 0)
+        #expect(open.window.statistics.sendsAsFileWithoutAccount == 1)
+    }
+
     /// Submits a reply to alice's message that the server refuses, opens the room and returns the send and its row once
     /// the row shows it failed.
     static func refusedReply(in open: OpenWindow) async throws -> (SendRoomEventCommand, TimelineItem) {

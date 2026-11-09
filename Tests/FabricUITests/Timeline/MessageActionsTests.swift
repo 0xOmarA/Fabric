@@ -88,21 +88,27 @@ struct MessageActionsTests {
         #expect(undecryptableCells.cells == [.more])
     }
 
-    /// The bar's emoji come from the recents, three at most, before the actions with a separator between the groups and
-    /// before More.
+    /// The bar's emoji come from the recents, three at most, before the actions with a separator between the groups;
+    /// More follows the actions with none, as Slack's ⋮ does (`message-actions/004`, `006`). The bar is Slack's 40 pt
+    /// bar with 10 pt corners, not a capsule, of 32 pt cells, and More is the ellipsis turned upright.
     @Test func hoverBarShowsThreeRecentEmojiThenTheActions() throws {
         // Arrange
         let plain = Self.row(try Self.header())
+        let bar = TimelineHoverBar()
 
         // Act
         let shown = HoverBarCells.cells(for: plain, context: Self.context(), recents: ["🎉", "👀", "✅", "🔥"])
         let separators = TimelineHoverBar.separatorPositions(of: shown.cells)
+        bar.show(shown.cells, disabled: [])
+        let more = try #require(bar.cellButtons.last?.image)
 
         // Assert
         #expect(shown.cells == [.emoji("🎉"), .emoji("👀"), .emoji("✅"), .addReaction, .reply, .replyInThread, .more])
-        #expect(separators == [3, 6])
-        let expectedWidth: CGFloat = 5 + 217 + 18
+        #expect(separators == [3])
+        let expectedWidth: CGFloat = 8 + 7 * 32 + 9
         #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
+        #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 10)
+        #expect(more.size.height > more.size.width)
     }
 
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the

@@ -115,7 +115,7 @@ package final class InviteSheetController: FormSheetController {
     private func showEditing(problem: InviteProblem?) {
         let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.setTokens(chosen)
-        let picker = PeoplePicker(field: box.tokens, people: model.suggestions, server: server)
+        let picker = PeoplePicker(box: box, people: model.suggestions, server: server)
         picker.onTokensChange = { [weak self] tokens in self?.chosenChanged(tokens) }
         box.tokens.onReturn = { [weak self] in self?.add() }
         self.picker = picker
@@ -130,7 +130,7 @@ package final class InviteSheetController: FormSheetController {
         let notice = problem.map { FormWeatherLine(RoomCopy.problem($0)) }
         let sheet = FormSheetView(
             width: 520, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
-            body: [box, picker.panel, hints], spacing: 8, buttons: [add], notice: notice)
+            body: [box, picker.panel, hints], spacing: 8, buttons: [add], notice: notice, titleGap: FormKit.addPeopleTitleGap)
         show(sheet, firstResponder: box.tokens.input)
         chosenChanged(chosen)
     }

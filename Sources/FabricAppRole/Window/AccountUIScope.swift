@@ -94,8 +94,8 @@ package final class AccountUIScope {
     // MARK: Windows and sheets
 
     /// Registers `kind`, which its owner shows and `close` takes down at the departure (the profile panel, the media
-    /// viewers, the call surfaces, the composer's suggestions, an open still reading); nil once the account left, and the
-    /// owner shows nothing.
+    /// viewers, the call surfaces, the composers' suggestions, an open menu, an open still reading); nil once the account
+    /// left, and the owner shows nothing.
     @discardableResult
     package func own(_ kind: AccountPresentationKind, close: @escaping @MainActor () -> Void) -> AccountPresentation? {
         guard isLive else {
@@ -431,10 +431,14 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case mediaViewers
     /// The call window and ring mirror, which the account's call coordinator opens.
     case callSurfaces
-    /// The shown composer's autocomplete popup, which names the account's people and rooms.
+    /// The autocomplete popups of the account's composers (the shown room's, the thread card's and their edits in place),
+    /// which name the account's people and rooms.
     case composerSuggestions
     /// A person's profile card, the popover a click on a person opens.
     case profileCard
+    /// A menu open over the window (a context menu, the hover bar's or the header's, the rail's account and profile
+    /// menus), which names the account's conversations, people or user ID; its tracking ends at the departure.
+    case menu
     /// Settings' panes of the account (Account, Notifications, Privacy & Security) with their sheets, and the session
     /// Settings opened for them.
     case settingsPanes

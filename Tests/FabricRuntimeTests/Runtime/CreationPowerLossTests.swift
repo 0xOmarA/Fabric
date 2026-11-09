@@ -236,7 +236,7 @@ private struct CreationJournalWorkload: PowerCutScenario {
             deviceId: try DeviceId("CREATORDEV"), api: .legacy,
             tokens: IssuedTokens(
                 access: AccessToken("creation-token"), refresh: .notIssued, lifetime: .unstated,
-                issuedAt: .unknown(.notReportedByServer)))
+                issuedAt: .unknown(.notReportedByServer)), signIn: .password)
     }
 }
 

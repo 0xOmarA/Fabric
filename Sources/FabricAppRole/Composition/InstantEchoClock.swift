@@ -39,9 +39,11 @@ package struct InstantEchoClock: EchoClock {
 
 /// The echo clock of the running app (DESIGN C40, C45, 3.12.2): the Mac's wall clock, read at every `now()`, so echo
 /// stamps and the day dividers' "Today" follow the clock as NTP corrects it and as the user changes it, never a
-/// projection that drifts from it over days of uptime. Waits run on the continuous clock for the wall-clock distance
-/// left when they start; a wake that comes early because the wall clock moved is checked against `now()` again by its
-/// caller.
+/// projection that drifts from it over days of uptime. A reading keeps the continuous clock's instant beside the wall
+/// time, so an echo stamped before the user set the clock is told on the clock as it is set now (`wallTime(of:)`), and
+/// its 2 s pending look counts 2 s of real time whatever the clock was set to meanwhile. Waits run on the continuous
+/// clock for the wall-clock distance left when they start; a wake that comes early because the wall clock moved is
+/// checked against `now()` again by its caller.
 ///
 /// ```swift
 /// let echoes = WallEchoClock(clock: TimeSourceInstantClock(time))
@@ -68,5 +70,19 @@ package struct WallEchoClock: EchoClock {
     package func sleep(until instant: ServerInstant) async throws {
         let left = max(.zero, now().duration(to: instant))
         try await clock.sleep(until: clock.now().advanced(by: left))
+    }
+
+    /// The wall time with the continuous clock's instant beside it.
+    package func reading() -> EchoClockReading {
+        EchoClockReading(wall: wall.now(), steady: clock.now())
+    }
+
+    /// The wall time now, less the continuous time that has passed since `reading`: the moment of the reading on the
+    /// clock as it is set now, however the user or NTP set it since.
+    package func wallTime(of reading: EchoClockReading) -> ServerInstant {
+        guard let steady = reading.steady else {
+            return reading.wall
+        }
+        return now().advanced(by: .zero - steady.duration(to: clock.now()))
     }
 }

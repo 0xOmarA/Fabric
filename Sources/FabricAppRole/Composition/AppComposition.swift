@@ -83,6 +83,13 @@ package final class AppComposition {
     /// What the window shows once the registry can be read again, while it says the list of accounts cannot be read
     /// (`showAccountsUnreadable(awaiting:in:)`); nil otherwise.
     private var awaitingAccounts: AwaitedContent?
+    /// The order of the registry reads whose rows the window takes, and whether the newest one failed.
+    private var accountReads = RegistryReadOrder()
+    /// Runs before the registry is read after a change or an activation; nothing in the app. Tests make the registry
+    /// unreadable here.
+    package var accountsReading: @MainActor () async -> Void = {}
+    /// Runs once that read ended and before its rows are applied; nothing in the app. Tests hold an older read here.
+    package var accountsRead: @MainActor () async -> Void = {}
     /// The account helpers running (`app.accountHelpers`, backbone 6.4): one per opened account from its helpers' start
     /// until its session is dropped or the app quits.
     package static let liveHelpers = CensusName("app.accountHelpers")
@@ -202,12 +209,13 @@ package final class AppComposition {
     /// opened and the first frame drawn, so an activation heard during the launch is kept and given to the runtime when it
     /// starts (after the first frame, so no permission prompt precedes it, C83); without that the launch's activation,
     /// usually the only one, would never ask for a permission that is still `notDetermined`. While the window says the
-    /// list of accounts cannot be read, the registry is read again, as at its next change.
+    /// list of accounts cannot be read, or the last read of the registry after a change failed (a departure it would
+    /// have seen is still to be followed), the registry is read again, as at its next change.
     package func activated() async {
         switch phase {
         case .running:
             await process?.runtime.activated()
-            if awaitingAccounts != nil, let process {
+            if awaitingAccounts != nil || accountReads.needsReading, let process {
                 await accountsChanged(process)
             }
         case .launching:
@@ -255,6 +263,7 @@ package final class AppComposition {
     /// account exists, or the unreadable state. A registry that cannot be read is said so, never taken for "no account is
     /// signed in": the window shows no sign-in and waits to show the accounts until the registry can be read.
     private func showLaunchContent(_ process: AppProcess, in window: MainWindowController) async {
+        let read = accountReads.begin()
         let accounts: [RegisteredAccount]
         do throws(RegistryFailure) {
             accounts = try await process.signedInAccounts()
@@ -262,6 +271,9 @@ package final class AppComposition {
             unreadableRegistryReads += 1
             Log.launch.error("the registry could not be read at launch: \(String(describing: error), privacy: .public)")
             showAccountsUnreadable(awaiting: .launchContent, in: window)
+            return
+        }
+        guard accountReads.apply(read) else {
             return
         }
         await showContent(of: accounts, process, in: window)
@@ -350,7 +362,8 @@ package final class AppComposition {
         }
         signIn = nil
         await signInFinished(account)
-        let rows: [RegisteredAccount]
+        let read = accountReads.begin()
+        var rows: [RegisteredAccount]
         do throws(RegistryFailure) {
             rows = try await process.signedInAccounts()
         } catch {
@@ -359,7 +372,12 @@ package final class AppComposition {
             showAccountsUnreadable(awaiting: .account(account), in: window)
             return
         }
-        window.signedInAccounts = rows
+        // A newer read applied meanwhile (a change the registry signalled) holds the rows to show by.
+        if accountReads.apply(read) {
+            window.signedInAccounts = rows
+        } else {
+            rows = window.signedInAccounts
+        }
         guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
             return
         }
@@ -427,6 +445,7 @@ package final class AppComposition {
                 anchor: KeychainGrantAnchor(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
                 sealing: CustodianAccessSealing(custodian: environment.custodian)),
             accounts: { await process.listedAccounts() },
+            refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in
                 if let self, let window {
@@ -434,14 +453,15 @@ package final class AppComposition {
                 }
             },
             leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
-            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
-            accountFolder: { key in process.system.paths.account(key).directory })
+            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) })
         let tile: any DockTileShowing =
             switch parts.presentation {
             case .onScreen: SystemDockTile()
             case .offscreen: RecordedDockTile()
             }
-        dock = DockController(process: process, window: window, tile: tile, locale: parts.locale)
+        let dock = DockController(process: process, window: window, tile: tile, locale: parts.locale)
+        self.dock = dock
+        window.dock = dock
     }
 
     /// The window's way to another account (a notification's click, a link, the Dock, the account menu): its session,
@@ -720,16 +740,29 @@ package final class AppComposition {
     /// calls learn how many accounts are signed in (the ring mirror names the account with two or more, 3.25.3).
     ///
     /// A registry that cannot be read changes nothing: every session stays and the window keeps the accounts it listed,
-    /// so no signed-in account is taken for signed out; the next change it signals is read again. When the window said
-    /// the accounts cannot be read, it now shows what it waited to show.
-    private func accountsChanged(_ process: AppProcess) async {
+    /// so no signed-in account is taken for signed out; the registry is read again at its next change or the app's next
+    /// activation. When the window said the accounts cannot be read, it now shows what it waited to show.
+    ///
+    /// Reads can end out of order (an activation's beside a change's): rows of a read that started before the last one
+    /// applied are ignored, so an older read never lists again an account a newer one saw leave. Returns whether the
+    /// registry could be read.
+    @discardableResult
+    private func accountsChanged(_ process: AppProcess) async -> AccountsRefresh {
+        let read = accountReads.begin()
+        await accountsReading()
         let registered: [RegisteredAccount]
         do throws(RegistryFailure) {
             registered = try await process.registry.accounts()
         } catch {
             unreadableRegistryReads += 1
+            accountReads.failed(read)
             Log.ui.error("the registry could not be read after it changed: \(String(describing: error), privacy: .public)")
-            return
+            return .unreadable
+        }
+        await accountsRead()
+        guard accountReads.apply(read) else {
+            Log.ui.notice("a registry read that ended after a newer one was applied was ignored")
+            return .read
         }
         parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
@@ -754,6 +787,7 @@ package final class AppComposition {
         }
         window?.accountsChanged()
         window?.settings?.showAccounts()
+        return .read
     }
 
     /// The registry can be read again after the window said it cannot: the window shows the account it waited for (the
@@ -787,6 +821,7 @@ package final class AppComposition {
         if let window {
             window.forget(session)
         } else {
+            session.stopFollowing()
             session.ui.tearDown()
         }
         let calls = session.calls
@@ -893,6 +928,48 @@ nonisolated private enum AwaitedContent: Sendable, Equatable {
     case launchContent
     /// This account, which the sign-in just created.
     case account(AccountKey)
+}
+
+/// The order of the registry reads whose rows the window takes (DESIGN.md 3.19): each read is numbered as it starts,
+/// and rows of a read that started before the last one applied are not applied, so two reads that end out of order (an
+/// activation's beside a change's) never give an account the newer one saw leave its rows and its UI scope again. It
+/// also keeps whether a read failed after the last one applied, which the next activation reads again for.
+nonisolated struct RegistryReadOrder: Sendable, Equatable {
+    /// The number of the last read started.
+    private var started = 0
+    /// The number of the last read whose rows were applied.
+    private var applied = 0
+    /// The number of the newest read that failed.
+    private var failedRead = 0
+
+    /// No read yet.
+    init() {}
+
+    /// Whether a read failed after the last one applied: a change it would have shown (a departure) is still to be
+    /// followed.
+    var needsReading: Bool {
+        failedRead > applied
+    }
+
+    /// Numbers a read that starts now.
+    mutating func begin() -> Int {
+        started += 1
+        return started
+    }
+
+    /// Whether the rows of `read` apply: false when a read that started after it was applied already.
+    mutating func apply(_ read: Int) -> Bool {
+        guard read > applied else {
+            return false
+        }
+        applied = read
+        return true
+    }
+
+    /// `read` failed.
+    mutating func failed(_ read: Int) {
+        failedRead = max(failedRead, read)
+    }
 }
 
 /// What the registry says of one account now.

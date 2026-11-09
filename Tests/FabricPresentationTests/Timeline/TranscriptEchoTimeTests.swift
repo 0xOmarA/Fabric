@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Observation
@@ -23,7 +24,8 @@ struct TranscriptEchoTimeTests {
 
     /// An echo first found sending at t0 keeps t0 when a read 5 s later finds it sent (not placed yet): it is stamped
     /// once, not at every read. It stays as it is until 2 s have passed on the echo clock, then takes the pending look
-    /// without another read; sent, it no longer shows it. An echo first found failed at t0 + 5 s is never stamped.
+    /// without another read; sent, it no longer shows it. An echo first found failed at t0 + 5 s takes that time, so its
+    /// name row shows one (C40's `nameRowTimeIsAlwaysShown`).
     @Test func echoKeepsItsFirstStampAndTakesThePendingLookAfterTwoSeconds() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -56,7 +58,67 @@ struct TranscriptEchoTimeTests {
         #expect(before?.pendingLook == .notYet)
         #expect(sent?.stamp?.instant == start)
         #expect(sent?.pendingLook == .notYet)
-        #expect(failed != nil && failed?.stamp == nil)
+        #expect(failed?.stamp?.instant == start.advanced(by: .seconds(5)))
+        await store.release()
+    }
+
+    /// Echoes a timeline first finds already sent, blocked or failed (sent before it opened) are stamped with the time
+    /// it first showed them, as echoes on their way are, so each starts its run with a time in its name row (C40's
+    /// `nameRowTimeIsAlwaysShown`).
+    @Test func echoFirstFoundSentBlockedOrFailedIsStamped() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        try await store.sync([TestMessage("$mine", in: Self.room, from: PresentationStore.me, body: "before", at: Self.mine)])
+        let start = ServerInstant(milliseconds: Self.mine + 60_000)
+        let echoes = SteppedEchoes(room: Self.room)
+        echoes.set([
+            echoes.item("sent", .sent(try EventId("$sent")), .finished), echoes.item("blocked", .blocked(.trustPolicy), .waiting),
+            echoes.item("failed", .failed(.noAnswer), .failed(.gaveUp)),
+        ])
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: FixedEchoClock(start)), room: Self.room, thread: .main)
+
+        // Act
+        await Self.until(model) { $0.count == 3 }
+        let stamps = ["sent", "blocked", "failed"].map { Self.echo($0, in: model.echoes)?.stamp }
+
+        // Assert
+        #expect(stamps.map { $0?.instant } == [start, start, start])
+        #expect(stamps.allSatisfy { $0?.time.isEmpty == false })
+        await store.release()
+    }
+
+    /// The Mac's clock is set back an hour half a second after an echo was first shown: the echo's stamp follows the
+    /// clock (the moment it was shown, on the clock as it is set now), and it takes the pending look once 2 s of real
+    /// time have passed, not an hour later. The wait ends when the model shows the look or goes back to sleep for a
+    /// later one, so a model that would wait the hour fails here rather than parking the test.
+    @Test func echoStampAndPendingLookFollowTheClockBeingSet() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        try await store.sync([TestMessage("$mine", in: Self.room, from: PresentationStore.me, body: "before", at: Self.mine)])
+        let start = ServerInstant(milliseconds: Self.mine + 60_000)
+        let clock = SettableEchoClock(start)
+        let echoes = SteppedEchoes(room: Self.room)
+        echoes.set([echoes.item("first", .sending, .running)])
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames, echoes: echoes, clock: clock), room: Self.room, thread: .main)
+        await Self.until(model) { Self.echo("first", in: $0)?.stamp != nil }
+
+        await Self.untilSleeping(clock, count: 1)
+
+        // Act
+        let sleeps = clock.sleeps
+        clock.pass(.milliseconds(500))
+        clock.set(by: .seconds(-3_600))
+        clock.pass(.milliseconds(1_500))
+        await Self.until(model, orNextSleepOf: clock, after: sleeps) { Self.echo("first", in: $0)?.pendingLook == .shown }
+        let shown = Self.echo("first", in: model.echoes)
+
+        // Assert
+        #expect(shown?.pendingLook == .shown)
+        #expect(shown?.stamp?.instant == start.advanced(by: .seconds(-3_600)))
         await store.release()
     }
 
@@ -196,6 +258,35 @@ struct TranscriptEchoTimeTests {
         }.first
     }
 
+    /// Waits on the model's observation until its echoes satisfy `done`, or until the model sleeps on `clock` again (its
+    /// sleep count passes `sleeps`), so a model that will not change its echoes before a later wake ends the wait too.
+    static func until(_ model: TimelineModel, orNextSleepOf clock: SettableEchoClock, after sleeps: Int, _ done: ([TimelineItem]) -> Bool) async {
+        while !done(model.echoes), clock.sleeps <= sleeps {
+            await withCheckedContinuation { (resume: CheckedContinuation<Void, Never>) in
+                let once = Mutex(Optional(resume))
+                let fire: @Sendable () -> Void = { once.withLock { $0.take() }?.resume() }
+                clock.onSleep = fire
+                withObservationTracking {
+                    _ = model.echoes
+                } onChange: {
+                    fire()
+                }
+            }
+            clock.onSleep = nil
+        }
+    }
+
+    /// Waits until `clock` was asked for `count` sleeps (the model's wake for the pending look started waiting).
+    static func untilSleeping(_ clock: SettableEchoClock, count: Int) async {
+        while clock.sleeps < count {
+            await withCheckedContinuation { (resume: CheckedContinuation<Void, Never>) in
+                let once = Mutex(Optional(resume))
+                clock.onSleep = { once.withLock { $0.take() }?.resume() }
+            }
+            clock.onSleep = nil
+        }
+    }
+
     /// Waits on the model's observation until its echoes satisfy `done`.
     static func until(_ model: TimelineModel, _ done: ([TimelineItem]) -> Bool) async {
         while !done(model.echoes) {
@@ -286,6 +377,121 @@ final class SteppedEchoClock: EchoClock {
             sleeper?.continuation.resume(throwing: CancellationError())
         }
     }
+}
+
+/// An echo clock like the running app's (`WallEchoClock`): a wall clock the test can set, beside a steady count only real
+/// time moves (`pass`); a sleep for a wall instant waits for the steady count to cover the distance left when it
+/// started, as the app's waits run on the continuous clock.
+final class SettableEchoClock: EchoClock {
+    /// The wall time, the steady count and the sleepers by steady deadline.
+    private let state: Mutex<SettableClockState>
+    /// The steady count's origin: a manual clock's instant, never the real one.
+    private let origin = ManualTimeSource().timeSource.continuousNow
+
+    /// A clock reading `instant`, its steady count at zero.
+    init(_ instant: ServerInstant) {
+        state = Mutex(SettableClockState(wall: instant))
+    }
+
+    /// The wall time.
+    func now() -> ServerInstant {
+        state.withLock { $0.wall }
+    }
+
+    /// The wall time and the steady instant.
+    func reading() -> EchoClockReading {
+        state.withLock { EchoClockReading(wall: $0.wall, steady: origin.advanced(by: $0.steady)) }
+    }
+
+    /// The wall time now less the steady time passed since `reading`.
+    func wallTime(of reading: EchoClockReading) -> ServerInstant {
+        state.withLock { state in
+            guard let steady = reading.steady else {
+                return reading.wall
+            }
+            return state.wall.advanced(by: .zero - steady.duration(to: origin.advanced(by: state.steady)))
+        }
+    }
+
+    /// How many sleeps were asked for so far.
+    var sleeps: Int {
+        state.withLock { Int($0.next) }
+    }
+
+    /// Called when a sleep starts waiting (tests wait on it).
+    var onSleep: (@Sendable () -> Void)? {
+        get { state.withLock { $0.onSleep } }
+        set { state.withLock { $0.onSleep = newValue } }
+    }
+
+    /// Sets the wall clock by `offset`, the steady count unmoved (the user setting the Mac's clock).
+    func set(by offset: Duration) {
+        state.withLock { $0.wall = $0.wall.advanced(by: offset) }
+    }
+
+    /// Lets `duration` of real time pass: both clocks move, and the sleepers whose steady deadline it reaches wake.
+    func pass(_ duration: Duration) {
+        let woken = state.withLock { state -> [CheckedContinuation<Void, any Error>] in
+            state.wall = state.wall.advanced(by: duration)
+            state.steady += duration
+            let due = state.sleepers.filter { $0.value.deadline <= state.steady }
+            for key in due.keys {
+                state.sleepers[key] = nil
+            }
+            return due.values.map(\.continuation)
+        }
+        for continuation in woken {
+            continuation.resume()
+        }
+    }
+
+    /// Waits for the steady count to cover the wall distance to `instant` left now.
+    func sleep(until instant: ServerInstant) async throws {
+        let (number, deadline, told) = state.withLock { state -> (UInt64, Duration, (@Sendable () -> Void)?) in
+            state.next &+= 1
+            return (state.next, state.steady + max(.zero, state.wall.duration(to: instant)), state.onSleep)
+        }
+        told?()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let ready = state.withLock { state -> Bool in
+                    if state.steady >= deadline {
+                        return true
+                    }
+                    state.sleepers[number] = SettableSleeper(deadline: deadline, continuation: continuation)
+                    return false
+                }
+                if ready {
+                    continuation.resume()
+                }
+            }
+        } onCancel: {
+            let sleeper = state.withLock { $0.sleepers.removeValue(forKey: number) }
+            sleeper?.continuation.resume(throwing: CancellationError())
+        }
+    }
+}
+
+/// A settable clock's wall time, steady count and sleepers.
+struct SettableClockState: Sendable {
+    /// The wall time.
+    var wall: ServerInstant
+    /// The steady count since the clock was made.
+    var steady: Duration = .zero
+    /// The number of the last sleep.
+    var next: UInt64 = 0
+    /// The sleepers by number.
+    var sleepers: [UInt64: SettableSleeper] = [:]
+    /// Called when a sleep starts waiting.
+    var onSleep: (@Sendable () -> Void)?
+}
+
+/// One sleeper of a settable clock.
+struct SettableSleeper: Sendable {
+    /// The steady count it wakes at.
+    let deadline: Duration
+    /// Its continuation.
+    let continuation: CheckedContinuation<Void, any Error>
 }
 
 /// A stepped clock's instant and sleepers.

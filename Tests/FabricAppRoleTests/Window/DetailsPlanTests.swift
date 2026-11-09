@@ -338,6 +338,25 @@ struct DetailsPlanTests {
         #expect(shown.map(\.3) == [.number, .number, .lock, .lock, .lock, .lock])
     }
 
+    /// The profile panel and the person page show the presence line and status message they are given under the name,
+    /// as Slack's profile shows them; without a report they show neither.
+    @Test func profilesShowPresenceAndStatus() throws {
+        // Arrange
+        let room = try Self.facts(power: 0)
+
+        // Act
+        let panel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account(), presence: .online, status: "In a meeting")
+        let page = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account(), presence: .away, status: "Lunch")
+        let quiet = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account())
+
+        // Assert
+        #expect(panel.presence == .online)
+        #expect(panel.status == "In a meeting")
+        #expect(page.presence == .away)
+        #expect(page.status == "Lunch")
+        #expect(quiet.presence == nil && quiet.status == nil)
+    }
+
     /// A delivered photo takes the monogram's place: the profile panel's and the person page's photo, and the Name row's
     /// and a group's title avatar; without one each keeps its monogram.
     @Test func photosReplaceTheMonograms() throws {

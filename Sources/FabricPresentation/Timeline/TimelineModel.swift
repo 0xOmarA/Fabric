@@ -117,6 +117,8 @@ package final class TimelineModel: Observable {
     private var dateJumps: UInt64 = 0
     /// Whether this thread view asked DC to seed and fill its thread's order.
     private var threadStart = ThreadStartRequest.notAsked
+    /// Whether `retryOlder()` asked the window's failed read again and its answer is not applied yet.
+    private var failedReadRetry = FailedReadRetry.notAsked
     /// The formatter, whose calendar turns a day into the instant a jump to date asks for and in which the rows' times,
     /// and the Seen by list's, are written.
     package let formatter: TimeFormatter
@@ -124,7 +126,9 @@ package final class TimelineModel: Observable {
     private let echoClock: any EchoClock
     /// Each echo's stamp, from the read that first found it, so it keeps its place and time until the placed event
     /// replaces it.
-    private var echoStamps: [TransactionId: EchoStamp] = [:]
+    private var echoReadings: [TransactionId: EchoClockReading] = [:]
+    /// The observation of the Mac's clock being set, after which the echoes' stamps are told again on the new clock.
+    private var clockSet: NotificationObservation?
     /// The wake of the next echo to take the pending look, on the echo clock: its instant and the task sleeping until it.
     private var pendingLookWake = PendingLookWake.none
     /// Who the trust policy holds this room's sends back for, read while an echo is blocked by it.
@@ -190,6 +194,9 @@ package final class TimelineModel: Observable {
                 self?.refreshFreshness()
             }
         }
+        clockSet = NotificationObservation(center: .default, names: [.NSSystemClockDidChange], object: nil, delivery: .mainQueue) { [weak self] in
+            self?.showEchoes()
+        }
     }
 
     /// What the window shows.
@@ -227,7 +234,7 @@ package final class TimelineModel: Observable {
         switch content {
         case .loaded(let loaded):
             let output = loaded.output
-            guard holdsNewest(at: output.liveEdge) else {
+            guard holdsNewest(output) else {
                 return TranscriptRuns.placed(output.items, own: output.own)
             }
             let placed = Set(output.items.map(\.id))
@@ -241,13 +248,13 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Whether a window whose live end stands at `edge` holds the newest rows, where echoes follow: it reaches the live
-    /// end, or it is a thread's page (`ThreadRowsQuery.latest`), which is always the thread's newest replies though it
-    /// never reads as at the live end.
-    private func holdsNewest(at edge: LiveEdgeState) -> Bool {
+    /// Whether `output` holds the newest rows, where echoes follow: a main window that reaches the live end, or a thread's
+    /// page of its newest replies (`ThreadRowsQuery.latest`), which never reads as at the live end; not a thread page the
+    /// card moved back from them (`TimelineAnchor.threadBefore`).
+    private func holdsNewest(_ output: TimelineOutput) -> Bool {
         switch thread {
-        case .thread: true
-        case .main: Self.reachesLiveEnd(edge)
+        case .thread: output.holdsThreadNewest
+        case .main: Self.reachesLiveEnd(output.liveEdge)
         }
     }
 
@@ -396,50 +403,101 @@ package final class TimelineModel: Observable {
         case .stored where parameters.rows != .maximum && parameters.anchor == .liveEnd:
             query.update(parameters.moved(to: .liveEnd, rows: parameters.rows.grown))
         case .stored:
-            guard let cursor = Self.mainCursor(in: loaded.output.cursors, at: TimelineRows.maximum.value - TimelineRows.page.value) else {
+            guard let anchor = Self.olderAnchor(in: loaded.output.cursors, at: TimelineRows.maximum.value - TimelineRows.page.value) else {
                 return
             }
-            query.update(parameters.moved(to: .before(cursor), rows: .maximum))
+            query.update(parameters.moved(to: anchor, rows: .maximum))
         case .boundary, .nothingStored:
             return
         }
     }
 
-    /// Whether `loadOlder()` can still bring older rows into the window: while the first read runs, or the window has a
-    /// gap to fill, room to grow, or a main-timeline row to move back from. False once it holds the timeline's first row,
-    /// after a failed read, and for a thread window that already holds as many rows as a window holds (a thread reads its
-    /// newest rows only), so whatever waits for an older row knows it will not come. A thread the store holds no order
-    /// for shows nothing stored until its first open (DC 8.5) is answered and read, so it stays true until then.
-    package var canLoadOlder: Bool {
+    /// Asks again for the older rows a failed request left out, when the user asks for them (Show Original): the
+    /// window's own read of the store that failed, the history fill at the window's top whose last request failed, or a
+    /// thread's first open that failed. Nothing else is asked; the answer, a commit or another failure, reads the window
+    /// again, and until a failed read's answer is applied `olderRows` says the rows are coming.
+    package func retryOlder() {
         let loaded: LoadedTimeline
         switch storedContent {
-        case .loading: return true
-        case .failed, .failedKeeping: return false
+        case .loading:
+            return
+        case .failed, .failedKeeping:
+            failedReadRetry = .asked
+            refresh()
+            return
+        case .loaded(let window):
+            loaded = window
+        }
+        switch loaded.output.older {
+        case .gap(let gap):
+            if Self.stalled(storedBackward, at: gap) {
+                setBackward(.idle)
+            }
+            requestHistory(gap)
+        case .nothingStored where threadStart == .failed:
+            refresh()
+        case .nothingStored, .stored, .boundary:
+            return
+        }
+    }
+
+    /// Whether `loadOlder()` can still bring older rows into the window: while the first read runs or a failed read is
+    /// asked again, or the window has a gap to fill, room to grow, or a main-timeline row to move back from. False once
+    /// it holds the timeline's first row, after a failed read, and for a thread window that already holds as many rows
+    /// as a window holds (a thread reads its newest rows only), so whatever waits for an older row knows it will not
+    /// come. A thread the store holds no order for shows nothing stored until its first open (DC 8.5) is answered and
+    /// read, so it stays true until then.
+    package var canLoadOlder: Bool {
+        olderRows == .coming
+    }
+
+    /// Whether the history request `activity` stopped at `gap`: its last request failed, or the server cannot fill it.
+    private static func stalled(_ activity: PaginationActivity, at gap: HistoryGap) -> Bool {
+        switch activity {
+        case .failing(let failing, _), .unavailable(let failing): failing == gap
+        case .idle, .loading: false
+        }
+    }
+
+    /// Whether `loadOlder()` can still bring older rows into the window (`canLoadOlder`), or why not: the window holds
+    /// the timeline's first row (or a thread window as many rows as a window holds and nothing to move back from), or
+    /// the request that would bring them failed: a failed read, a history fill at the window's top whose last request
+    /// failed, a thread's first open that failed (DESIGN 3.8.6 keeps a message not found apart from one that could not be
+    /// loaded). A failed request is asked again by `retryOlder()`; a failed read it asked again is coming until its
+    /// answer is applied.
+    package var olderRows: OlderRows {
+        let loaded: LoadedTimeline
+        switch storedContent {
+        case .loading: return .coming
+        case .failed, .failedKeeping: return failedReadRetry == .asked ? .coming : .failed
         case .loaded(let window): loaded = window
         }
         switch loaded.output.older {
-        case .gap:
-            return true
+        case .gap(let gap):
+            return Self.stalled(storedBackward, at: gap) ? .failed : .coming
         case .stored where query.parameters.rows != .maximum && query.parameters.anchor == .liveEnd:
-            return true
+            return .coming
         case .stored:
-            return Self.mainCursor(in: loaded.output.cursors, at: TimelineRows.maximum.value - TimelineRows.page.value) != nil
+            return Self.olderAnchor(in: loaded.output.cursors, at: TimelineRows.maximum.value - TimelineRows.page.value) != nil ? .coming : .none
         case .nothingStored:
-            return threadStartPending(loaded.output)
+            if threadStart == .failed {
+                return .failed
+            }
+            return threadStartPending(loaded.output) ? .coming : .none
         case .boundary:
-            return false
+            return .none
         }
     }
 
     /// The view's bottom came near the window's bottom while the window does not reach the live end: move the window
     /// toward newer rows.
     package func loadNewer() {
-        guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.output.liveEdge,
-            let cursor = Self.mainCursor(in: loaded.output.cursors, at: TimelineRows.page.value - 1)
+        guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.output.liveEdge, !holdsNewest(loaded.output),
+            let anchor = Self.newerAnchor(in: loaded.output.cursors, at: TimelineRows.page.value - 1)
         else {
             return
         }
-        query.update(query.parameters.moved(to: .after(cursor), rows: .maximum))
+        query.update(query.parameters.moved(to: anchor, rows: .maximum))
     }
 
     /// How the timeline shows the changes that fold into runs.
@@ -773,6 +831,7 @@ package final class TimelineModel: Observable {
         if case .answered = threadStart {
             threadStart = .settled
         }
+        failedReadRetry = .notAsked
         let next: TimelineContent =
             switch (application, storedContent) {
             case (.output(let output, let version), _): .loaded(LoadedTimeline(output: output, version: version))
@@ -860,28 +919,25 @@ package final class TimelineModel: Observable {
         showEchoes()
     }
 
-    /// Stamps each echo with the clock's time when a read first finds it on its way, and forgets the stamps of echoes
-    /// gone. An echo first found failed, blocked or sent was sent at a time the store does not record (before this
-    /// timeline opened, perhaps days ago), so it stays unstamped, starting a run without a time, until Try Again sends
-    /// it now.
+    /// Reads the clock for each echo a read finds for the first time, in whatever phase, and forgets the readings of
+    /// echoes gone: every echo's name row shows a time (C40's `nameRowTimeIsAlwaysShown`). An echo first found failed,
+    /// blocked or sent was sent at a time the store does not record, so it takes the time the timeline first showed it.
+    /// The stamp is told from the reading each time the echoes show (`showEchoes`), so it follows a change of the Mac's
+    /// clock (`EchoClock.wallTime(of:)`).
     private func stampEchoes() {
-        let now = echoClock.now()
-        var stamps: [TransactionId: EchoStamp] = [:]
+        var readings: [TransactionId: EchoClockReading] = [:]
         for echo in recordedEchoes {
-            if let stamp = echoStamps[echo.transaction] {
-                stamps[echo.transaction] = stamp
-            } else if Self.isOnItsWay(echo.phase) {
-                stamps[echo.transaction] = EchoStamp(instant: now, time: formatter.time(of: now))
-            }
+            readings[echo.transaction] = echoReadings[echo.transaction] ?? echoClock.reading()
         }
-        echoStamps = stamps
+        echoReadings = readings
     }
 
-    /// Whether an echo in `phase` is being sent now: queued, waiting, uploading or sending.
-    static func isOnItsWay(_ phase: OutgoingPhase) -> Bool {
-        switch phase {
-        case .queued, .waiting, .uploading, .sending: true
-        case .sent, .blocked, .failed: false
+    /// The stamp of the echo of `transaction`: the wall time, as the clock is set now, of the moment the timeline first
+    /// showed it.
+    private func stamp(of transaction: TransactionId) -> EchoStamp? {
+        echoReadings[transaction].map { reading in
+            let instant = echoClock.wallTime(of: reading)
+            return EchoStamp(instant: instant, time: formatter.time(of: instant))
         }
     }
 
@@ -938,7 +994,7 @@ package final class TimelineModel: Observable {
         var nextLook: ServerInstant?
         let rows = recordedEchoes.map { recorded -> TimelineItem in
             var echo = recorded
-            echo.stamp = echoStamps[echo.transaction]
+            echo.stamp = stamp(of: echo.transaction)
             let held = echo.phase == .blocked(.trustPolicy) ? heldBy : []
             echo.heldBy = held.map(\.name)
             echo.heldPeople = held
@@ -1053,12 +1109,27 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// The main-sequence cursor at `index` of the window, clamped to its last row.
-    private static func mainCursor(in cursors: [RowCursorPosition], at index: Int) -> WindowCursor? {
-        guard !cursors.isEmpty, case .main(let cursor) = cursors[min(index, cursors.count - 1)] else {
+    /// The anchor of the window just before the row at `index` of the window (clamped to its last row): before its
+    /// main-sequence cursor, or before its key in a thread's order.
+    private static func olderAnchor(in cursors: [RowCursorPosition], at index: Int) -> TimelineAnchor? {
+        guard !cursors.isEmpty else {
             return nil
         }
-        return cursor
+        switch cursors[min(index, cursors.count - 1)] {
+        case .main(let cursor): return .before(cursor)
+        case .thread(let key): return .threadBefore(key)
+        }
+    }
+
+    /// The anchor of the window just after the row at `index` of the window (clamped to its last row).
+    private static func newerAnchor(in cursors: [RowCursorPosition], at index: Int) -> TimelineAnchor? {
+        guard !cursors.isEmpty else {
+            return nil
+        }
+        switch cursors[min(index, cursors.count - 1)] {
+        case .main(let cursor): return .after(cursor)
+        case .thread(let key): return .threadAfter(key)
+        }
     }
 
     /// Shows the board's freshness when it changed; leaving `offline` is connectivity returning.
@@ -1182,8 +1253,26 @@ private enum PendingLookWake {
     case at(ServerInstant, ModelTasks)
 }
 
+/// Whether a timeline can still bring older rows into its window (`TimelineModel.olderRows`).
+package enum OlderRows: Sendable, Equatable {
+    /// It can: they are being read, filled or asked for, or the window can move back.
+    case coming
+    /// It cannot: the window holds the first row it can show.
+    case none
+    /// The request that would bring them failed; `retryOlder()` asks again.
+    case failed
+}
+
+/// Whether `TimelineModel.retryOlder()` asked the window's failed read again (Show Original).
+private enum FailedReadRetry: Equatable {
+    /// Not asked, or its answer was applied.
+    case notAsked
+    /// Asked; the read's answer is not applied yet.
+    case asked
+}
+
 /// Whether a thread view asked DC to seed and fill its thread's order (DC 8.5 "First open").
-private enum ThreadStartRequest {
+private enum ThreadStartRequest: Equatable {
     /// Not asked.
     case notAsked
     /// Asked; DC's answer is pending.
@@ -1265,6 +1354,39 @@ package protocol EchoClock: Sendable {
     /// Returns once the clock reads `instant` or later, which wakes an echo's pending look 2 s after it was first shown
     /// (DESIGN 3.12.2); throws when the task is cancelled, or at once from a clock that never reaches it.
     func sleep(until instant: ServerInstant) async throws
+    /// A reading of the clock now, which `wallTime(of:)` turns into the wall time of that moment later: an echo's stamp
+    /// is a reading, so it follows the clock when the user or NTP sets it.
+    func reading() -> EchoClockReading
+    /// The wall time, as the clock is set now, of the moment `reading` was taken: its wall time moved by however far the
+    /// clock was set since. A clock nobody sets gives the reading's own wall time.
+    func wallTime(of reading: EchoClockReading) -> ServerInstant
+}
+
+extension EchoClock {
+    /// A reading of a clock nobody sets: its wall time alone.
+    package func reading() -> EchoClockReading {
+        EchoClockReading(wall: now(), steady: nil)
+    }
+
+    /// The reading's own wall time: the clock was never set since.
+    package func wallTime(of reading: EchoClockReading) -> ServerInstant {
+        reading.wall
+    }
+}
+
+/// One reading of an echo clock: the wall time, and where a steady count that nobody sets stood then, when the clock
+/// has one, so the moment can be told on the wall clock as it is set later.
+nonisolated package struct EchoClockReading: Sendable, Hashable {
+    /// The wall time read.
+    package let wall: ServerInstant
+    /// The steady count then (the process's continuous clock), nil for a clock that has none.
+    package let steady: ContinuousClock.Instant?
+
+    /// A reading from its parts.
+    package init(wall: ServerInstant, steady: ContinuousClock.Instant?) {
+        self.wall = wall
+        self.steady = steady
+    }
 }
 
 /// The system's wall clock: the echo clock of a timeline built outside the app's composition, which stamps echoes with

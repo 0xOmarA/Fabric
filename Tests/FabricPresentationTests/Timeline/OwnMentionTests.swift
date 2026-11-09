@@ -51,7 +51,8 @@ struct OwnMentionTests {
 
     /// A message the push rules highlight without a pill of the user gets the mark alone: `m.mentions` naming the user, a
     /// keyword, and `@room` from Alice, who holds `notifications.room`; `@room` from Bob, below it, highlights nothing, and
-    /// the account's own message never does.
+    /// the account's own message never does. The keyword's message names the word it matched, which its body marks in
+    /// place of the badge (`messages/025`); the others, with nothing in the body to mark, draw the badge.
     @Test func ownMentionWithoutPillShowsTheMentionMark() async throws {
         // Arrange
         let store = try await Self.store()
@@ -72,10 +73,11 @@ struct OwnMentionTests {
 
         // Assert
         #expect(facts[0] == MentionsOfYou(pills: .none, highlight: .highlighted))
-        #expect(facts[1] == MentionsOfYou(pills: .none, highlight: .highlighted))
+        #expect(facts[1] == MentionsOfYou(pills: .none, highlight: .highlighted, keywords: ["lunch"]))
         #expect(facts[2] == MentionsOfYou(pills: .none, highlight: .highlighted))
         #expect(facts[3] == MentionsOfYou(pills: .none, highlight: .notHighlighted))
         #expect(facts[4] == .unmentioned)
+        #expect(facts.prefix(3).map { $0?.badge } == [.shown, .hidden, .shown])
     }
 
     /// With the account's `.m.rule.is_user_mention` disabled, an `m.mentions`-only message gets neither fact, and a pill
