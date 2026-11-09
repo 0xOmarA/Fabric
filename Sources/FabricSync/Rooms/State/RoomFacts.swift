@@ -177,26 +177,35 @@ package struct RoomFacts: Sendable {
         }
     }
 
-    /// Whether the account's request to join `room` was refused: its own membership is `left`, and its own member event
-    /// in the room's state is a `leave` another user sent over its `knock`, as the event's `unsigned.prev_content` states
-    /// (`_index.md` "Knocking on rooms": a knock is rejected by kicking the user). DESIGN 3.16.2's directory row and
-    /// [C60]'s bar read it as "Your request to join wasn't accepted". A leave the user sent (a withdrawn request), a
-    /// leave over an invite (a rescinded invitation) or a removal, and an event that states no previous membership, are
-    /// not refusals; a room the store never saw was never refused.
+    /// Whether the account's request to join `room` was refused (`knockRefusal(of:in:)` names someone).
     package func knockRefused<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+        try knockRefusal(of: room, in: txn) != nil
+    }
+
+    /// Who refused the account's request to join `room`, if someone did: its own membership is `left`, and its own member
+    /// event in the room's state is a `leave` another user sent over its `knock` (`_index.md` "Knocking on rooms": a
+    /// knock is rejected by kicking the user). The previous membership is the one the event's `unsigned.prev_content`
+    /// states, else the one the store held when the leave arrived, which ingest records in `refused_knock`
+    /// (`KnockRefusals`), so a server that leaves `prev_content` out still reads as a refusal. DESIGN 3.16.2's directory
+    /// row and [C60]'s bar read it as "Your request to join wasn't accepted". A leave the user sent (a withdrawn
+    /// request), a leave over an invite (a rescinded invitation) or a removal are not refusals; a room the store never
+    /// saw was never refused.
+    package func knockRefusal<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> UserId? {
         guard case .known(.left) = try ownMembership(of: room, in: txn), case .interned(let nid) = try txn.lookup(room),
             let row = try txn.query(StateContentQuery.byKey, Parameters(nid, StateTypes.member, account.rawValue)).first,
             let content = try row.validContent(), let member = try? MemberContent(json: content), member.membership == .leave
         else {
-            return false
+            return nil
         }
-        guard let root = try? RawJSON(bytes: row.raw).document().root, let sender = try? root.member("sender").string(),
-            sender != account.rawValue,
-            let previous = try? root.member("unsigned").member("prev_content").member("membership").string()
+        guard let root = try? RawJSON(bytes: row.raw).document().root, let rawSender = try? root.member("sender").string(),
+            rawSender != account.rawValue, let sender = try? UserId(rawSender)
         else {
-            return false
+            return nil
         }
-        return MembershipState(wireValue: previous) == .knock
+        if let previous = try? root.member("unsigned").member("prev_content").member("membership").string() {
+            return MembershipState(wireValue: previous) == .knock ? sender : nil
+        }
+        return try KnockRefusals.recorded(nid, in: txn) ? sender : nil
     }
 
     /// Whether the room list holds the room after the user was removed or banned (DC 10.5), with the kind, the

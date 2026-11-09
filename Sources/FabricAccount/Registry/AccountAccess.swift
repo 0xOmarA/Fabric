@@ -55,8 +55,10 @@ package enum RowReplacement: Sendable, Equatable {
 
 /// How the account signed in on this Mac (registry `account.sign_in`; DESIGN 3.24.2): Change Password asks for the
 /// current password only of an account that signed in, or registered, with one. A single sign-on, a login token, OAuth
-/// or a guest's registration leaves the account with no password Fabric knows of. Written with the row at creation and
-/// once more by the guest upgrade, which registers the guest with a password (EI 1.36).
+/// or a guest's registration leaves the account with no password Fabric knows of. Written with the row at creation, by
+/// the guest upgrade, which registers the guest with a password (EI 1.36), and by every re-authentication on the row
+/// (EI 1.11), which may sign in another way than the row's first sign-in did. A row from before the method was recorded
+/// learns it from its server's sign-in methods once Settings reads them (`init(learntFrom:)`).
 package enum SignInMethod: Sendable, Equatable {
     /// A row written before Fabric recorded the method (code 1, the column's default), or a code a newer build wrote.
     case notRecorded
@@ -72,6 +74,14 @@ package enum SignInMethod: Sendable, Equatable {
         case 3: self = .withoutPassword
         default: self = .notRecorded
         }
+    }
+
+    /// What a server's sign-in methods (`GET /login`) tell of an account whose row records no method: a server that
+    /// offers no `m.login.password` leaves its accounts without a password Fabric can use, whichever way they signed in,
+    /// so the account signed in without one; a server that offers a password tells nothing (the account may have signed
+    /// in with it or with single sign-on beside it), and the method stays not recorded.
+    package init(learntFrom flows: LoginFlows) {
+        self = flows.flow(of: .password) == nil ? .withoutPassword : .notRecorded
     }
 
     /// The stored code.

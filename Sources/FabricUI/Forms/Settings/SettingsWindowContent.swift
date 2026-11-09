@@ -24,8 +24,12 @@ nonisolated package enum SettingsColumnMetrics {
     package static let accountTitle: CGFloat = 40
     /// An account header's tab row.
     package static let tabRow: CGFloat = 34
-    /// The column's side insets.
+    /// The column's trailing inset, and the space under its last section.
     package static let inset: CGFloat = 32
+    /// The column's leading inset from the pane list's end: Slack's section titles' first ink sits 250 pt from the
+    /// modal's leading edge (`preferences/003`, 500 px at 2x), 29 pt after its list's 221 pt; a label's own side bearing
+    /// takes the other half point.
+    package static let leadingInset: CGFloat = 28.5
     /// The space above the first section, so its title's cap sits 28 pt under the modal header's hairline as Slack's
     /// first section does.
     package static let top: CGFloat = 24
@@ -138,12 +142,13 @@ struct SettingsColumnView: View {
         VStack(alignment: .leading, spacing: 0) {
             if case .account = pane {
                 SettingsAccountHeaderView(model: model)
-                Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.horizontal, SettingsColumnMetrics.inset)
+                Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, SettingsColumnMetrics.leadingInset)
+                    .padding(.trailing, SettingsColumnMetrics.inset)
             }
             ScrollView(.vertical) {
                 content.pane(pane)
                     .frame(width: PreferencesRows.measure, alignment: .leading)
-                    .padding(.leading, SettingsColumnMetrics.inset).padding(.top, SettingsColumnMetrics.top).padding(.bottom, SettingsColumnMetrics.inset)
+                    .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.top, SettingsColumnMetrics.top).padding(.bottom, SettingsColumnMetrics.inset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .id(SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key))
@@ -190,11 +195,11 @@ struct SettingsAccountHeaderView: View {
                 title(for: pane)
                 Spacer(minLength: 8)
             }
-            .padding(.leading, SettingsColumnMetrics.inset).padding(.trailing, SettingsColumnMetrics.inset)
+            .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.trailing, SettingsColumnMetrics.inset)
             .frame(height: SettingsColumnMetrics.accountTitle, alignment: .bottom)
             if case .account(_, let tab) = pane {
                 SettingsTabRow(chosen: tab) { model.selectTab($0) }
-                    .padding(.leading, SettingsColumnMetrics.inset).frame(height: SettingsColumnMetrics.tabRow, alignment: .bottomLeading)
+                    .padding(.leading, SettingsColumnMetrics.leadingInset).frame(height: SettingsColumnMetrics.tabRow, alignment: .bottomLeading)
             }
         }
     }
