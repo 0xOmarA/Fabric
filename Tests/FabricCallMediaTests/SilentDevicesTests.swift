@@ -90,22 +90,24 @@ import Testing
     }
 
     /// The system's screen picker stands behind the gate: in this test process a present never reaches
-    /// `SCContentSharingPicker` (a recording stand-in here), is counted as refused and answers the waiting pick
-    /// `unavailable`; its activity never reaches the system's picker either.
-    @Test func systemPickerRefusesEveryPresentInATestProcess() async {
+    /// `SCContentSharingPicker` (a recording stand-in here), is counted as refused and tells the picker's observers it
+    /// could not start, which answers a waiting pick `unavailable`; its activity never reaches the system's picker either.
+    @Test func systemPickerRefusesEveryPresentInATestProcess() {
         // Arrange
         let system = RecordingSharingSystem()
         let gated = SystemContentSharingPicker(system: system)
-        let picker = SystemScreenPicker(sharing: ScreenSharingActivity(picker: gated)) { _ in ScreenShareSelection(contentID: "never") }
+        let observer = StartFailures()
+        gated.add(observer)
 
         // Act
-        let pick = await picker.pick()
+        gated.present()
         gated.isActive = true
 
         // Assert
-        #expect(pick == .unavailable)
         #expect(gated.devices == .refused)
         #expect(gated.refusedPresents == 1)
+        #expect(observer.count == 1)
+        #expect(gated.isActive)
         #expect(system.calls == [])
     }
 
@@ -210,6 +212,28 @@ private final class RecordingSharingSystem: ContentSharingPicking {
     /// Records the present.
     func present() {
         calls.append("present")
+    }
+}
+
+/// A picker observer that counts the starts it heard failed.
+private final class StartFailures: NSObject, SCContentSharingPickerObserver, Sendable {
+    /// The failures so far.
+    private let failures = Mutex(0)
+
+    /// The number of failed starts heard.
+    var count: Int {
+        failures.withLock { $0 }
+    }
+
+    /// No pick is cancelled here.
+    func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {}
+
+    /// No content is chosen here.
+    func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {}
+
+    /// Counts the failed start.
+    func contentSharingPickerStartDidFailWithError(_ error: any Error) {
+        failures.withLock { $0 += 1 }
     }
 }
 
