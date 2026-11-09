@@ -195,6 +195,16 @@ extension MainWindowController {
             self.details.card = card
             self.details.cardPopover = popover
             self.details.cardPresentation = presentation
+            // The transient popover closes itself on a click outside or Escape; the card, its popover and its photo go
+            // with it then, not only when the next card or panel opens.
+            self.details.cardClosing = NotificationObservation(
+                center: .default, names: [NSPopover.didCloseNotification], object: popover, delivery: .duringPost
+            ) { [weak self, weak popover] in
+                guard let self, let popover, self.details.cardPopover === popover else {
+                    return
+                }
+                self.closeProfileCard()
+            }
             self.statistics.profileCards.append(user)
             if let photo {
                 self.showCardPhoto(photo, on: card, in: session)
@@ -204,15 +214,17 @@ extension MainWindowController {
 
     /// Closes the profile card, if one is open, and releases it, its popover and its photo.
     package func closeProfileCard() {
+        details.cardClosing = nil
         details.cardPresentation?.end()
         details.cardPresentation = nil
-        details.cardPopover?.close()
+        let popover = details.cardPopover
         details.cardPopover = nil
         details.card = nil
         if let (source, token) = details.cardPhoto {
             source.release(token)
         }
         details.cardPhoto = nil
+        popover?.close()
     }
 
     /// The popover holding the profile card, while one is open (tests post its closing, as the system does).

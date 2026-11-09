@@ -39,6 +39,8 @@ package final class WindowDetails {
     var cardPopover: NSPopover?
     /// The card's registration with its account's scope, which closes it when the account leaves.
     var cardPresentation: AccountPresentation?
+    /// Hears the card's transient popover close itself (a click outside, Escape), which releases the card.
+    var cardClosing: NotificationObservation?
     /// The card's photo subscription, with the source to release it to.
     var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
     /// The conversation the open details belong to.
