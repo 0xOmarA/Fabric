@@ -162,6 +162,10 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var confirmations: [Confirmation] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The reaction the user picks when asked, when the window offers it; nil cancels the choice.
+    var reaction: String?
+    /// The reactions each choice offered, in order.
+    private(set) var reactionChoices: [[String]] = []
 
     /// Prompts that confirm until told otherwise.
     init() {}
@@ -173,9 +177,14 @@ final class ScriptedPrompts: WindowPrompting {
         return .gone
     }
 
-    /// Cancels the reaction choice.
+    /// Records the choices and picks `reaction` among them, or cancels.
     func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
-        answer(.cancelled)
+        reactionChoices.append(choices)
+        if let reaction, choices.contains(reaction) {
+            answer(.chosen(reaction))
+        } else {
+            answer(.cancelled)
+        }
         return .gone
     }
 

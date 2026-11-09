@@ -1,0 +1,232 @@
+package import FabricCore
+internal import FabricJSON
+
+/// The message capabilities' reads and writes at tuwunel and nio (PLAN W15.2): every event of a room with the parts an
+/// edit, a redaction, a reaction, a reply, a thread reply or a pin carries, read where another user sees it (tuwunel's
+/// `/messages` as a member, nio's own sync), and the same kinds of event written by a counterpart for the reverse
+/// direction.
+///
+/// ```swift
+/// let atTuwunel = try await server.roomEvents(of: room, as: bob.account)
+/// let edit = atTuwunel.first { $0.relation?.type == "m.replace" }
+/// let reaction = try await bob.react(to: event, with: "👍", in: room)
+/// ```
+extension CapabilityServer {
+    /// Every event of `room` the server serves `reader` (a member), oldest first, paged to the start with `/messages`,
+    /// with its relation, replacement, redaction and pinned list.
+    package func roomEvents(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityRoomEvent] {
+        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/messages"
+        var collected: [CapabilityRoomEvent] = []
+        var from: String?
+        repeat {
+            var query = ["dir": "b", "limit": "100"]
+            if let from {
+                query["from"] = from
+            }
+            let response = try await tenant.request(RawAdminRequest(method: .get, path: path, query: query), as: reader)
+                .requiring(status: 200..<300, path: path)
+            let root = try response.document().root
+            let page = try Self.decoded("the /messages page") { () throws(JSONDecodingError) in
+                (try root.member("chunk").elements(), try root.decodeIfPresent(String.self, at: "end"))
+            }
+            for event in page.0 {
+                collected.append(try CapabilityRoomEvent(json: event, what: "an event of /messages"))
+            }
+            from = page.1
+        } while from != nil
+        return collected.reversed()
+    }
+
+    /// The events `room`'s `m.room.pinned_events` state names, in its order, as the server serves it to `reader`; empty
+    /// while the room has no such state.
+    package func pinnedEvents(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [EventId] {
+        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.pinned_events/"
+        let response = try await tenant.request(RawAdminRequest(method: .get, path: path), as: reader)
+        guard response.status != 404 else {
+            return []
+        }
+        let root = try response.requiring(status: 200..<300, path: path).document().root
+        return try Self.decoded("the pinned events") { () throws(JSONDecodingError) in
+            try root.decode([EventId].self, at: "pinned")
+        }
+    }
+
+    /// Sets `room`'s `m.room.pinned_events` to `events` as `account`, straight at tuwunel; the state event's ID.
+    package func pin(_ events: [EventId], in room: RoomId, as account: TestAccount) async throws(HarnessFailure) -> EventId {
+        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.pinned_events/"
+        let body: JSONValue = ["pinned": .array(events.map { .string($0.rawValue) })]
+        let root = try await tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: account)
+            .requiring(status: 200..<300, path: path).document().root
+        return try Self.decoded("the pinned events' state event") { () throws(JSONDecodingError) in
+            try root.decode(EventId.self, at: "event_id")
+        }
+    }
+}
+
+extension CapabilityCounterpart {
+    /// Syncs once without waiting and returns every event of `room` nio has received so far, oldest first, as its sync
+    /// delivered them (a message, a reaction, a redaction, a state event alike).
+    package func roomEvents(in room: RoomId) async throws(HarnessFailure) -> [CapabilityRoomEvent] {
+        try await nio.syncOnce()
+        var events: [CapabilityRoomEvent] = []
+        for event in nio.peer.events where event.name == "room_message" || event.name == "room_event" {
+            let data = event.data
+            guard (try? data.decode(String.self, at: "room_id")) == room.rawValue, let source = data["source"],
+                (try? source.decode(String.self, at: "event_id")) != nil
+            else {
+                continue
+            }
+            events.append(try CapabilityRoomEvent(json: source, what: "nio's \(event.name)"))
+        }
+        return events
+    }
+
+    /// Sends an event of `type` with `content` into `room` straight at tuwunel; its event.
+    func send(_ type: String, content: JSONValue, to room: RoomId) async throws(HarnessFailure) -> EventId {
+        let result = try await nio.peer.send("send_event", ["room": .string(room.rawValue), "type": .string(type), "content": content])
+        return try CapabilityServer.decoded("send_event result") { () throws(JSONDecodingError) in
+            try result.decode(EventId.self, at: "event_id")
+        }
+    }
+
+    /// Replaces the text of its own `event` in `room` with `body` (`m.replace`, `event_replacements.md`); the edit's event.
+    package func edit(_ event: EventId, to body: String, in room: RoomId) async throws(HarnessFailure) -> EventId {
+        let content: JSONValue = [
+            "msgtype": "m.text", "body": .string("* \(body)"),
+            "m.new_content": ["msgtype": "m.text", "body": .string(body)],
+            "m.relates_to": ["rel_type": "m.replace", "event_id": .string(event.rawValue)],
+        ]
+        return try await send("m.room.message", content: content, to: room)
+    }
+
+    /// Reacts to `event` in `room` with `key` (`m.annotation`); the reaction's event.
+    package func react(to event: EventId, with key: String, in room: RoomId) async throws(HarnessFailure) -> EventId {
+        let content: JSONValue = ["m.relates_to": ["rel_type": "m.annotation", "event_id": .string(event.rawValue), "key": .string(key)]]
+        return try await send("m.reaction", content: content, to: room)
+    }
+
+    /// Answers `event` in `room` with `body` as a rich reply (`m.in_reply_to`); the reply's event.
+    package func reply(to event: EventId, with body: String, in room: RoomId) async throws(HarnessFailure) -> EventId {
+        let content: JSONValue = [
+            "msgtype": "m.text", "body": .string(body), "m.relates_to": ["m.in_reply_to": ["event_id": .string(event.rawValue)]],
+        ]
+        return try await send("m.room.message", content: content, to: room)
+    }
+
+    /// Replies in the thread of `root` in `room` with `body`, as a client without thread-aware replies does: the
+    /// `m.thread` relation with the fallback `m.in_reply_to` naming `latest`, `is_falling_back` true (`threading.md`);
+    /// the reply's event.
+    package func replyInThread(of root: EventId, latest: EventId, with body: String, in room: RoomId) async throws(HarnessFailure) -> EventId {
+        let content: JSONValue = [
+            "msgtype": "m.text", "body": .string(body),
+            "m.relates_to": [
+                "rel_type": "m.thread", "event_id": .string(root.rawValue), "is_falling_back": true,
+                "m.in_reply_to": ["event_id": .string(latest.rawValue)],
+            ],
+        ]
+        return try await send("m.room.message", content: content, to: room)
+    }
+
+    /// Redacts `event` in `room` straight at tuwunel; the redaction's event.
+    package func redact(_ event: EventId, in room: RoomId) async throws(HarnessFailure) -> EventId {
+        let result = try await nio.peer.send("redact", ["room": .string(room.rawValue), "event_id": .string(event.rawValue)])
+        return try CapabilityServer.decoded("redact result") { () throws(JSONDecodingError) in
+            try result.decode(EventId.self, at: "event_id")
+        }
+    }
+}
+
+/// One room event as tuwunel serves it or a counterpart received it, with the parts the message capabilities compare.
+package struct CapabilityRoomEvent: Sendable, Equatable {
+    /// The event.
+    package let event: EventId
+    /// Its sender.
+    package let sender: UserId
+    /// Its type.
+    package let type: String
+    /// Its content's `body`, when it has a string one; nil on a redacted event.
+    package let body: String?
+    /// Its content's `m.relates_to`, when it has one.
+    package let relation: CapabilityRelation?
+    /// The `body` of its `m.new_content` (an edit's new text).
+    package let newBody: String?
+    /// The event a redaction redacts (top level, or in the content from room version 11).
+    package let redacts: EventId?
+    /// Whether the server serves it redacted (`unsigned.redacted_because`).
+    package let redacted: Bool
+    /// The events an `m.room.pinned_events` names.
+    package let pinned: [EventId]?
+
+    /// One event's JSON (`what` names it in a failure).
+    init(json: JSONView, what: String) throws(HarnessFailure) {
+        self = try CapabilityServer.decoded(what) { () throws(JSONDecodingError) in
+            let content = json["content"]
+            let relates = content?["m.relates_to"]
+            let redactsAtTop = try json.decodeIfPresent(EventId.self, at: "redacts")
+            let redactsInContent = try content?.decodeIfPresent(EventId.self, at: "redacts")
+            return CapabilityRoomEvent(
+                event: try json.decode(EventId.self, at: "event_id"), sender: try json.decode(UserId.self, at: "sender"),
+                type: try json.decode(String.self, at: "type"), body: try content?.decodeIfPresent(String.self, at: "body"),
+                relation: try relates.map { relates throws(JSONDecodingError) in try CapabilityRelation(json: relates) },
+                newBody: try content?["m.new_content"]?.decodeIfPresent(String.self, at: "body"),
+                redacts: redactsAtTop ?? redactsInContent,
+                redacted: json["unsigned"]?["redacted_because"] != nil,
+                pinned: try content?.decodeIfPresent([EventId].self, at: "pinned"))
+        }
+    }
+
+    /// An event from its parts.
+    private init(
+        event: EventId, sender: UserId, type: String, body: String?, relation: CapabilityRelation?, newBody: String?, redacts: EventId?,
+        redacted: Bool, pinned: [EventId]?
+    ) {
+        self.event = event
+        self.sender = sender
+        self.type = type
+        self.body = body
+        self.relation = relation
+        self.newBody = newBody
+        self.redacts = redacts
+        self.redacted = redacted
+        self.pinned = pinned
+    }
+}
+
+/// An event's `m.relates_to`.
+package struct CapabilityRelation: Sendable, Equatable {
+    /// `rel_type`, when it has one (a rich reply alone has none).
+    package let type: String?
+    /// `event_id`: the event it relates to.
+    package let event: EventId?
+    /// An annotation's `key`.
+    package let key: String?
+    /// `m.in_reply_to.event_id`: the event it replies to.
+    package let inReplyTo: EventId?
+    /// A thread reply's `is_falling_back`, when stated.
+    package let isFallingBack: Bool?
+
+    /// A relation from its parts; none is set unless given.
+    package init(type: String? = nil, event: EventId? = nil, key: String? = nil, inReplyTo: EventId? = nil, isFallingBack: Bool? = nil) {
+        self.type = type
+        self.event = event
+        self.key = key
+        self.inReplyTo = inReplyTo
+        self.isFallingBack = isFallingBack
+    }
+
+    /// An `m.relates_to` object.
+    init(json: JSONView) throws(JSONDecodingError) {
+        self.init(
+            type: try json.decodeIfPresent(String.self, at: "rel_type"), event: try json.decodeIfPresent(EventId.self, at: "event_id"),
+            key: try json.decodeIfPresent(String.self, at: "key"), inReplyTo: try json["m.in_reply_to"]?.decodeIfPresent(EventId.self, at: "event_id"),
+            isFallingBack: try json.decodeIfPresent(Bool.self, at: "is_falling_back"))
+    }
+}
+
+extension [CapabilityRoomEvent] {
+    /// The `m.room.message` events `user` sent, in order: their messages, edits, replies and thread replies, without their
+    /// membership or other state.
+    package func messages(from user: UserId) -> [CapabilityRoomEvent] {
+        filter { $0.sender == user && $0.type == "m.room.message" }
+    }
+}
