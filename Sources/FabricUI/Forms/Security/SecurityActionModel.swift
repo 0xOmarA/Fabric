@@ -27,8 +27,8 @@ nonisolated package enum SecurityActionState: Sendable, Equatable {
 ///
 /// ```swift
 /// let model = SecurityActionModel(account: key, gateway: gateway, stages: stages)
-/// model.begin(.resetBackup)   // .confirming
-/// model.confirm()             // .running, then .finished(.resetBackup, result)
+/// model.begin(.resetBackup(entry))   // .confirming
+/// model.confirm()                    // .running, then .finished(.resetBackup(entry), result)
 /// ```
 package final class SecurityActionModel: StateModel<SecurityActionState> {
     /// The account the actions change.

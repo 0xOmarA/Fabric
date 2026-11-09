@@ -122,13 +122,13 @@ struct SecurityRepairActionTests {
         #expect(
             actions == [
                 [], [], [.setUpRecovery(.randomKey)], [.reencryptUnderDefault(defaultKey: Self.entry, otherKey: Self.otherEntry)],
-                [.storeHeldSecrets(Self.entry)], [.enterRecovery(Self.entry), .resetBackup], [], [.startVerification(.ownDevices)],
-                [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])], [.enterRecovery(Self.entry), .resetBackup],
+                [.storeHeldSecrets(Self.entry)], [.enterRecovery(Self.entry), .resetBackup(Self.entry)], [], [.startVerification(.ownDevices)],
+                [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])], [.enterRecovery(Self.entry), .resetBackup(Self.entry)],
             ])
         #expect(
             withoutInput == [
-                [], [], [], [], [], [.resetBackup], [], [.startVerification(.ownDevices)], [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])],
-                [.resetBackup],
+                [], [], [], [], [], [.resetBackup(nil)], [], [.startVerification(.ownDevices)], [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])],
+                [.resetBackup(nil)],
             ])
     }
 

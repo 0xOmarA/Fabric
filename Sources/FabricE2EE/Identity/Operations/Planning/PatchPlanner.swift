@@ -99,8 +99,10 @@ enum PatchPlanner {
 
     /// The new backup key under the default, minus the frozen stale set (`enableBackup`, `resetBackup` step 4);
     /// nothing when a concurrent version won. Without the default key nothing is added: only the frozen stale set is
-    /// removed, which `enableBackup` freezes as every copy it found (none of them opens a version) and `resetBackup`
-    /// never freezes (the old key stays until someone enters the default key).
+    /// removed, which both operations then freeze as every copy they found (`enableBackup`: none of them opens a version;
+    /// `resetBackup`: none opens the new one, whose key only this device holds). No copy that opens no current version
+    /// stays, so the configuration verdict asks for the recovery key (`backupKeyMissingFromSecretStorage`) instead of
+    /// reading `consistent`.
     private static func storeBackupPatch(for payload: IdentityOperationPayload, material: OperationMaterial) -> PlanResult {
         if case .some(.theirs) = payload.facts.backup.winner {
             return .patches([])

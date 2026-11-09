@@ -42,8 +42,6 @@ struct OperationChecks {
                 return true
             }
             return false
-        case .backupKeyStaleSet:
-            return payload.facts.target == nil
         case .replacedKeysHeld:
             if case .some(.version) = payload.facts.backup.before {
                 return false
@@ -69,7 +67,7 @@ struct OperationChecks {
                 return false
             }
             return true
-        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore:
+        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore, .backupKeyStaleSet:
             return false
         }
     }
@@ -121,10 +119,17 @@ struct OperationChecks {
             }
             return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = copies }, in: &txn)
         case .backupKeyStaleSet:
-            guard let target = payload.facts.target, DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
+            let copies = SecretEntries(content: content(document(results, 1))).keyIds
+            guard let target = payload.facts.target else {
+                if !copies.isEmpty {
+                    Log.backup.notice("backup reset without the default key removes the replaced backup keys (\(copies.count, privacy: .public))")
+                }
+                return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = copies }, in: &txn)
+            }
+            guard DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
                 return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
             }
-            let stale = SecretEntries(content: content(document(results, 1))).keyIds.filter { $0 != target }
+            let stale = copies.filter { $0 != target }
             return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = stale }, in: &txn)
         case .replacedKeysHeld:
             return try replacedKeysHeld(version(results, 0), payload, in: &txn)

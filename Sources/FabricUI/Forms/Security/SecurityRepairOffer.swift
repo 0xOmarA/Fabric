@@ -24,7 +24,8 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
     /// (`SecurityAction.reencryptUnderDefault`).
     case reencryptUnderDefault(secret: SecretName, key: SecretStorageKeyId)
     /// Enter the recovery key or the backup key (`SecurityAction.enterRecovery`), or reset the backup with consent
-    /// (`SecurityAction.resetBackup`): the repair of `backupUntrusted` and `backupKeyMismatchesBackupVersion`.
+    /// (`SecurityAction.resetBackup`, the new backup key stored under the default key the entry unlocks): the repair of
+    /// `backupUntrusted` and `backupKeyMismatchesBackupVersion`.
     case enterRecoveryOrResetBackup
     /// Remove the other copies after the user confirms (`SecurityAction.removeOtherCopies`).
     case removeOtherCopies(SecretName, [SecretStorageKeyId])
@@ -61,7 +62,7 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
         case .setUpRecovery: choice.map { [.setUpRecovery($0)] } ?? []
         case .storeHeldSecrets: recovery.map { [.storeHeldSecrets($0)] } ?? []
         case .reencryptUnderDefault: recovery.map { [.reencryptUnderDefault(defaultKey: $0, otherKey: otherKey)] } ?? []
-        case .enterRecoveryOrResetBackup: (recovery.map { [SecurityAction.enterRecovery($0)] } ?? []) + [.resetBackup]
+        case .enterRecoveryOrResetBackup: (recovery.map { [SecurityAction.enterRecovery($0)] } ?? []) + [.resetBackup(recovery)]
         case .removeOtherCopies(let secret, let keys): [.removeOtherCopies(secret, keys)]
         case .verifyThisDevice: [.startVerification(.ownDevices)]
         }

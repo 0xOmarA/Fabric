@@ -197,6 +197,39 @@ struct SecurityRecoveryCompositionTests {
         #expect(bodies == [expected])
     }
 
+    /// Resetting the backup with the recovery key the user typed in Reset Key Backup…'s sheet: an entry that opens no
+    /// described key, or one that opens a key other than the default, is refused before anything runs; the default key's
+    /// entry runs the reset with that key as the one the new backup key is stored under, so a server whose default key
+    /// changed meanwhile (`k2` here) ends it `concurrentRecoveryKeyChange` at its first read, as only a reset with an
+    /// entered key ends. Nothing is created, deleted or written either way.
+    @Test func resettingTheBackupWithTheRecoveryKeyRunsUnderTheDefaultKeyOnly() async throws {
+        // Arrange
+        let storage = SecretStorageKey.generate()
+        let other = SecretStorageKey.generate()
+        let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
+            try await Self.storeSecretStorage(describing: storage, in: account, of: scene, also: other)
+            scene.transport.answer(.get, Self.accountData + "m.secret_storage.default_key", status: 200, body: #"{"key":"k2"}"#)
+        }
+        let gateway = Self.gateway(open)
+        let consent = DestructiveConsent(confirming: .keyBackup(open.session.surface.key))
+        let wrong = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
+
+        // Act
+        let withWrong = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(wrong)), consent: consent, responder: LateSheet())
+        let withOther = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(other.recoveryKey)), consent: consent, responder: LateSheet())
+        let withDefault = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(storage.recoveryKey)), consent: consent, responder: LateSheet())
+        let versionWrites = [HTTPMethod.post, .put, .delete].map { open.scene.transport.paths($0, prefix: Self.versionPath).count }
+        let writes = Self.secretWrites(open)
+        await open.close()
+
+        // Assert
+        #expect(withWrong == .refused(.recoveryInputWrong))
+        #expect(withOther == .refused(.recoverySecretsUseOtherKey))
+        #expect(withDefault == .identityOperationEnded(.concurrentRecoveryKeyChange))
+        #expect(versionWrites == [0, 0, 0])
+        #expect(writes == [])
+    }
+
     /// Re-encrypting under the default key with the key a secret is under: a wrong entry for that key is refused before
     /// anything runs; the right one first adopts the identity with it (the server here publishes no identity, so the
     /// adoption ends `secretsDoNotMatchIdentity` and the re-encryption never starts). Nothing is written either way.

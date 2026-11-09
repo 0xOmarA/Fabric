@@ -94,7 +94,38 @@ struct SettingsPaneRowsTests {
         #expect(unreadRow.line == PrivacyCopy.backupLoading)
         #expect(untrustedRow.toggle == nil)
         #expect(untrustedRow.button == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
-        #expect(untrustedRow.link == .action(SecurityCopy.resetBackup, .resetBackup))
+        #expect(untrustedRow.link == .sheet(SecurityCopy.resetBackup, .resetBackup))
+    }
+
+    /// Reset Key Backup… asks for the recovery key first while recovery is set up, so the new backup key is stored under
+    /// the default key (EI 1.27): the link opens the reset's sheet, whose Continue resets with what the user typed (a
+    /// recovery key or a passphrase) and waits for something typed, and whose Reset Without Recovery Key goes on without
+    /// it, which the confirmation then says leaves the new backup openable only on this Mac. Without recovery there is no
+    /// key to ask for, and the link starts the reset at once.
+    @Test func resetKeyBackupAsksForTheRecoveryKeyFirst() {
+        // Arrange
+        let configured = Self.overview(.verified, keyStorage: .backupKeyMismatchesBackupVersion)
+        let unconfigured = Self.overview(.verified, recovery: .loaded(.notConfigured), keyStorage: .backupUntrusted)
+        let key = "EsTc 9Rz2 Kd7m Qp4x Lw8n Hy3v Bt6j Fg5c Zs2k Nr9e Xu4a Mq7w"
+
+        // Act
+        let asking = EncryptionRows.backup(configured).link
+        let direct = EncryptionRows.backup(unconfigured).link
+        let withKey = ResetBackupSheet.action(typed: key, withoutKey: false)
+        let withPassphrase = ResetBackupSheet.action(typed: "correct horse", withoutKey: false)
+        let nothingTyped = ResetBackupSheet.action(typed: "", withoutKey: false)
+        let withoutKey = ResetBackupSheet.action(typed: "", withoutKey: true)
+
+        // Assert
+        #expect(asking == .sheet(SecurityCopy.resetBackup, .resetBackup))
+        #expect(asking?.accountAction == .recoveryAndBackup)
+        #expect(direct == .action(SecurityCopy.resetBackup, .resetBackup(nil)))
+        #expect(withKey == .resetBackup(.recoveryKey(RecoveryKeyText(key))))
+        #expect(withPassphrase == .resetBackup(.passphrase(Passphrase("correct horse"))))
+        #expect(nothingTyped == nil)
+        #expect(withoutKey == .resetBackup(nil))
+        #expect(withKey?.consequences == [.oldBackupUnusable])
+        #expect(withoutKey?.consequences == [.oldBackupUnusable, .newBackupOnlyOnThisMac])
     }
 
     /// A first read of the security overview that failed is said, with Try Again, instead of leaving This Mac, Recovery
@@ -141,8 +172,8 @@ struct SettingsPaneRowsTests {
     @Test func statusStripSaysEveryEnd() {
         // Arrange
         let refused = SecurityActionState.finished(.enableBackup, .refused(.recoveryNotLoaded))
-        let failed = SecurityActionState.finished(.resetBackup, .failed(.internalFault))
-        let confirming = SecurityActionState.confirming(.resetBackup)
+        let failed = SecurityActionState.finished(.resetBackup(nil), .failed(.internalFault))
+        let confirming = SecurityActionState.confirming(.resetBackup(.passphrase(Passphrase("correct horse"))))
 
         // Act
         let refusedStrip = EncryptionStatus(refused)
@@ -152,7 +183,7 @@ struct SettingsPaneRowsTests {
         // Assert
         #expect(refusedStrip == .finished(sentence: SecurityCopy.result(.refused(.recoveryNotLoaded)), succeeded: false, recoveryKey: nil))
         #expect(failedStrip == .finished(sentence: SecurityCopy.result(.failed(.internalFault)), succeeded: false, recoveryKey: nil))
-        #expect(confirmingStrip == .confirming(title: SecurityCopy.confirmationTitle(.resetBackup), consequences: [SecurityCopy.consequence(.oldBackupUnusable)]))
+        #expect(confirmingStrip == .confirming(title: SecurityCopy.confirmationTitle(.resetBackup(nil)), consequences: [SecurityCopy.consequence(.oldBackupUnusable)]))
         #expect(confirmingStrip.isBusy)
         #expect(EncryptionStatus(.idle) == .none)
     }

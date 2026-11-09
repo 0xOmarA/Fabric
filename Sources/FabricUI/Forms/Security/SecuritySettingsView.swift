@@ -114,7 +114,8 @@ struct SecuritySettingsView: View {
 
     /// What the pane does for a control's request while the key storage verdict is `keyStorage` (nil before the first
     /// read): a This Mac control starts its action or opens the recovery entry; a key storage fix runs the verdict's own
-    /// repair, through the sheet that collects the key it needs.
+    /// repair, through the sheet that collects the key it needs; Reset Key Backup… asks for the recovery key first, so the
+    /// new backup key is stored under it (the link is offered only for verdicts that a default key exists for).
     static func step(for action: SecuritySlotAction, keyStorage: CryptoConfigurationVerdict?) -> SecurityPaneStep? {
         switch action {
         case .thisMac(.verifyWithAnotherDevice): .begin(.startVerification(.ownDevices))
@@ -124,7 +125,7 @@ struct SecuritySettingsView: View {
         case .thisMac(.resetIdentity): .begin(.resetIdentity)
         case .repair(.changeRecoveryKey): .sheet(.changeRecoveryKey)
         case .repair: keyStorage.flatMap(Self.repair(of:))
-        case .recoveryLink(.resetKeyBackup): .begin(.resetBackup)
+        case .recoveryLink(.resetKeyBackup): .sheet(.resetBackup)
         case .setKeyBackup(let on): .setKeyBackup(on)
         case .exportKeys: .sheet(.exportKeys)
         case .importKeys: .sheet(.importKeys)

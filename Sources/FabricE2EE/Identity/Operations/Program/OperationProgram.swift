@@ -135,7 +135,9 @@ enum OperationProgram {
 
     /// `resetBackup` (EI 1.27): restore V afresh (or take the consent), check that this device now holds every key V
     /// holds (or no more than the consent named), create V' and adopt it, wait until every key is in V', then
-    /// replace the key in secret storage from its check step, then delete V.
+    /// replace the key in secret storage from its check step, then delete V. Started without the default key (the
+    /// user went on without the recovery key), the key step stores nothing and removes every copy instead, so the
+    /// configuration verdict reads `backupKeyMissingFromSecretStorage` and asks for the recovery key until it is entered.
     private static let resetBackup: [ProgramStep] = [
         ProgramStep(1, .prepareBackup),
         ProgramStep(1, .check(.seenDefault)),
@@ -246,7 +248,10 @@ enum CheckKind: Sendable, Equatable {
     /// `backupKeyMissingFromSecretStorage` (whose repair stores the key once the user enters it) and not a copy that
     /// looks like ours (EI 1.26).
     case backupCopiesWithoutKey
-    /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4).
+    /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4). A
+    /// `resetBackup` the user went on with without the recovery key freezes every key ID instead: the new version's key
+    /// is held only on this device, so no copy there opens it, and one left in place would make the configuration verdict
+    /// read `consistent` while a new device that enters the recovery key gets a key that opens no current version.
     case backupKeyStaleSet
     /// The version to replace is still current and this device holds every key it holds, or the server holds no
     /// more keys than the user consented to lose; otherwise `consentRequired` naming the server's count (EI 1.27

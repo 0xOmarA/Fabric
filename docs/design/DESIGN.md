@@ -12421,8 +12421,13 @@ quiet link as `link` text with no border, as Slack's "Edit" links are (`channel-
     access to those copies.
   - `backupKeyMismatchesBackupVersion`, `backupUntrusted`: "Key backup can't be trusted on this Mac.", Enter Recovery
     Key…, with "Reset Key Backup…" as the quiet link beside it. This is the only place Reset Key Backup… appears, and
-    only for these two verdicts: it runs `resetBackup` (EI 1.27) through the destructive consent [S30], which names the
-    server's `count` of keys at risk (C73) and has Cancel as its default.
+    only for these two verdicts: it first opens a sheet, "Reset Key Backup", with the recovery key field, the line "The new
+    backup is protected with your recovery key, so your other devices can open it. Without the key, only this Mac can
+    open it until you enter the key." and Cancel, Reset Without Recovery Key and Continue (default, enabled once
+    something is typed), so the new backup key is stored under the default key; it then runs `resetBackup` (EI 1.27)
+    through the destructive consent [S30], which names the server's `count` of keys at risk (C73), adds "Until you enter
+    your recovery key, only this Mac can open the new backup." when the user went on without the key, and has Cancel as
+    its default.
   - `publicKeysNotPublished`: "Setting up encryption didn't finish.", Finish Setting Up….
   - `privateKeysMismatchPublished`: "Your identity was reset on another device.", Verify This Mac….
   - `backupDisabledByPreference`: "Recovery is set up." (the verdict is reached only after every secret check has

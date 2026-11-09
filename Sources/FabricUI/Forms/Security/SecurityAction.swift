@@ -38,8 +38,11 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     /// Turns off the server-side key backup: `m.key_backup` becomes `{enabled: false}` and nothing new is uploaded; the
     /// backup and its key stay where they are, so turning it on again picks the same backup up (EI 1.27).
     case disableBackup
-    /// Replaces the server-side key backup by a new one: the old backup can no longer be used.
-    case resetBackup
+    /// Replaces the server-side key backup by a new one: the old backup can no longer be used. The recovery key or
+    /// passphrase the user entered unlocks the default key the new backup key is stored under (EI 1.27). Without it the
+    /// new key stays on this Mac and the backup key copies in secret storage, which open no current version, are removed,
+    /// so the recovery row asks for the recovery key until it is entered (EI 1.26 `backupKeyMissingFromSecretStorage`).
+    case resetBackup(RecoveryEntry?)
     /// Writes the room keys to a file protected by a passphrase.
     case exportKeys(destination: URL, passphrase: Passphrase)
     /// Reads room keys from a file.
@@ -65,7 +68,8 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     package var consequences: [SecurityConsequence] {
         switch self {
         case .resetIdentity: [.otherDevicesMustVerifyAgain, .recoveryKeyReplaced, .contactsSeeNewIdentity]
-        case .resetBackup: [.oldBackupUnusable]
+        case .resetBackup(.some): [.oldBackupUnusable]
+        case .resetBackup(.none): [.oldBackupUnusable, .newBackupOnlyOnThisMac]
         case .withdrawVerification(let user): [.userBecomesUnverified(user)]
         case .removeOtherCopies: [.otherKeysLoseAccess]
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .disableBackup, .exportKeys, .importKeys,
@@ -103,6 +107,8 @@ nonisolated package enum SecurityConsequence: Sendable, Equatable {
     case contactsSeeNewIdentity
     /// Keys backed up so far can no longer be restored from the old backup.
     case oldBackupUnusable
+    /// Reset without the recovery key: only this Mac holds the new backup's key until the user enters the recovery key.
+    case newBackupOnlyOnThisMac
     /// This user is no longer marked verified.
     case userBecomesUnverified(UserId)
     /// Whoever holds one of the other keys can no longer read the secret.

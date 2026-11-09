@@ -14,7 +14,7 @@ internal import os
 ///
 /// | Action | What runs |
 /// |---|---|
-/// | Set up recovery, change the recovery key, create the identity, reset the identity, turn the backup on or off, reset the backup | EI's identity operation (`IdentityOperations.start` with the prepared material, in one transaction of the owner's writer), followed to its journal's end, its interactive authentication asked through the sheet |
+/// | Set up recovery, change the recovery key, create the identity, reset the identity, turn the backup on or off, reset the backup | EI's identity operation (`IdentityOperations.start` with the prepared material, in one transaction of the owner's writer), followed to its journal's end, its interactive authentication asked through the sheet; a reset with the recovery key the user entered first checks it against the synced secret storage, as entering the recovery key does |
 /// | Enter the recovery key or passphrase | checked against the synced secret storage (`RecoveryValidator`), then EI's `adoptIdentity` with the key it unlocked; a key that opens no secret-storage key but is the current backup version's decryption key is adopted as that (`EnteredBackupKey`, EI 1.26) |
 /// | Store the held secrets, re-encrypt under the default key | the configuration verdict's repairs (EI 1.26): the entry must unlock the default key; `adoptIdentity` with the other key first when one is given, then `changeRecoveryKey(.currentDefault)` |
 /// | Remove the other copies of a secret | `removeOtherCopies`, only with the user's consent to it |
@@ -90,12 +90,24 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             }
         case .disableBackup:
             return await identity(responder: responder) { () throws(OperationPreparationError) in PreparedIdentityOperation.disableBackup() }
-        case .resetBackup:
+        case .resetBackup(let entry):
             guard consent != nil else {
                 Log.ui.fault("a backup reset reached the gateway without the user's consent")
                 return .failed(.internalFault)
             }
-            let key = await defaultKey()
+            let key: UnlockedSecretStorageKey?
+            switch entry {
+            case .some(let entry):
+                switch await enteredDefaultKey(entry) {
+                case .success(let unlocked):
+                    entered.remember(unlocked)
+                    key = unlocked
+                case .failure(let end):
+                    return end.result
+                }
+            case .none:
+                key = await defaultKey()
+            }
             return await identity(responder: responder) { () throws(OperationPreparationError) in
                 try PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey: key)
             }
@@ -227,15 +239,10 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         case .success(let read): contents = read
         case .failure(let unreadable): return unreadable.result
         }
-        guard case .key(let defaultId) = contents.defaultKey else {
-            return .refused(.recoveryNotLoaded)
-        }
         let unlocked: UnlockedSecretStorageKey
-        switch await Self.unlock(Self.input(entry), against: contents) {
-        case .failure(.malformed): return .refused(.recoveryKeyMalformed)
-        case .failure(.wrongKey): return .refused(.recoveryInputWrong)
-        case .success(let key) where key.keyId != defaultId: return .refused(.recoverySecretsUseOtherKey)
+        switch await Self.unlockDefault(entry, in: contents) {
         case .success(let key): unlocked = key
+        case .failure(let end): return end.result
         }
         if let other {
             switch await Self.unlock(Self.input(other), against: contents) {
@@ -255,11 +262,34 @@ nonisolated package struct SecurityGateway: SecurityOperating {
     }
 
     /// The synced secret storage, read from the UI's readers.
-    private func secretStorage() async -> Result<SecretStorageContents, UnreadableSecretStorage> {
+    private func secretStorage() async -> Result<SecretStorageContents, EarlyEnd> {
         do {
             return .success(try await readers.read { snapshot throws(StoreFailure) in try SecretStorageReading.contents(in: snapshot) }.value)
         } catch {
-            return .failure(UnreadableSecretStorage(result: .failed(.storage(StoreUnavailability(error)))))
+            return .failure(EarlyEnd(result: .failed(.storage(StoreUnavailability(error)))))
+        }
+    }
+
+    /// The default key the user's `entry` unlocks against the synced secret storage, or how the action ends when it
+    /// unlocks none.
+    private func enteredDefaultKey(_ entry: RecoveryEntry) async -> Result<UnlockedSecretStorageKey, EarlyEnd> {
+        switch await secretStorage() {
+        case .success(let contents): await Self.unlockDefault(entry, in: contents)
+        case .failure(let unreadable): .failure(unreadable)
+        }
+    }
+
+    /// The default key of `contents` that `entry` unlocks; refused when no default key is described, the entry is no
+    /// recovery key, opens nothing, or opens another described key.
+    private static func unlockDefault(_ entry: RecoveryEntry, in contents: SecretStorageContents) async -> Result<UnlockedSecretStorageKey, EarlyEnd> {
+        guard case .key(let defaultId) = contents.defaultKey else {
+            return .failure(EarlyEnd(result: .refused(.recoveryNotLoaded)))
+        }
+        switch await unlock(input(entry), against: contents) {
+        case .failure(.malformed): return .failure(EarlyEnd(result: .refused(.recoveryKeyMalformed)))
+        case .failure(.wrongKey): return .failure(EarlyEnd(result: .refused(.recoveryInputWrong)))
+        case .success(let key) where key.keyId != defaultId: return .failure(EarlyEnd(result: .refused(.recoverySecretsUseOtherKey)))
+        case .success(let key): return .success(key)
         }
     }
 
@@ -414,8 +444,8 @@ nonisolated package struct SecurityGateway: SecurityOperating {
     }
 }
 
-/// Secret storage could not be read: the result the action ends with.
-nonisolated private struct UnreadableSecretStorage: Error {
+/// How an action ends before its operation starts: secret storage could not be read, or the user's entry was refused.
+nonisolated private struct EarlyEnd: Error {
     /// The result.
     let result: SecurityResult
 }
