@@ -42,22 +42,19 @@ enum AppBundleRig {
     }
 
     /// Launches a new instance of `bundle` through LaunchServices on `root`, opening `urls`, reporting to `report`, with
-    /// the suite settings of `environment` added, made the active app when `activates` says so. The run's
-    /// `FABRIC_WINDOW_SCREEN` (the machine queue sets `builtin`) goes on to the app, whose main window follows it onto the
-    /// Mac's built-in display.
+    /// the suite settings of `environment` added.
     @MainActor
     static func open(
         _ bundle: GuiAgentBundle, root: URL, keychainRun: String, report: URL, urls: [URL] = [], arguments: [String] = [],
-        environment: [String: String] = [:], activates: Bool = true
+        environment: [String: String] = [:]
     ) async throws -> NSRunningApplication {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.activates = activates
+        configuration.activates = true
         configuration.arguments = ["--no-agent-registration"] + arguments
-        let screen = ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"].map { ["FABRIC_WINDOW_SCREEN": $0] } ?? [:]
         configuration.environment = [
             "FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun, "FABRIC_APP_REPORT": report.path(percentEncoded: false),
-        ].merging(screen) { _, added in added }.merging(environment) { _, added in added }
+        ].merging(environment) { _, added in added }
         if urls.isEmpty {
             return try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
         }

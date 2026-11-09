@@ -16,9 +16,9 @@ import Testing
 /// beside their BB 9.1 targets and never fail a run; the counted tests of the ui suite gate the work behind them. A
 /// test still fails on what the scenario must do (the first page shows 60 rooms, the media scroll reaches both ends and
 /// holds media interest within five screens). Only `scripts/test.sh report` with `gui --opt-in` runs it, the owner at
-/// the Mac (the windows come on screen and the sealing items go into the login keychain). The app is launched in the
-/// background (it never takes the user's focus) with its window on the built-in display when the run asks for it
-/// (`FABRIC_WINDOW_SCREEN`); only `app.idleCPU` brings it forward, for its frontmost phase.
+/// the Mac (the windows come on screen and the sealing items go into the login keychain). The app's window goes on the
+/// built-in display when the run asks for it (`FABRIC_WINDOW_SCREEN`); `app.idleCPU` brings the app forward for its
+/// frontmost phase.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
 struct AppGuiReportTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: five launches, each timed from the launcher's
@@ -277,6 +277,12 @@ struct BenchRun {
         }
     }
 
+    /// The run's `FABRIC_WINDOW_SCREEN` (the machine queue sets `builtin`), passed on to the app, whose main window then
+    /// goes on the Mac's built-in display.
+    static var windowScreen: [String: String] {
+        ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"].map { ["FABRIC_WINDOW_SCREEN": $0] } ?? [:]
+    }
+
     /// One launch of `name`.
     @MainActor
     private func launch(_ name: String, measuringCPU: Bool = false) async throws -> CPUObservation {
@@ -285,7 +291,7 @@ struct BenchRun {
         let report = try AppReport.make(named: name)
         let app = try await AppBundleRig.open(
             bundle, root: seeded.root, keychainRun: seeded.keychainRun, report: report.file,
-            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)], activates: false)
+            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)], environment: Self.windowScreen)
         defer { app.forceTerminate() }
         let line = try await Self.pollResult("the scenario writes its result", timeout: .seconds(600), interval: .milliseconds(50)) {
             try? JSONDocument.parse(Array(try Data(contentsOf: result))).root
