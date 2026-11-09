@@ -1,3 +1,3 @@
 # Allowlist of the fixture.
 Tests/FabricCallMediaTests/GateTests.swift:refuses  # witness: the gate refuses an engine for the Mac's devices
-Sources/FabricTestDriver/Capture/WindowCapture.swift:capture  # opt-in: the GUI test driver captures Fabric's own windows
+Sources/FabricTestDriver/Capture/WindowCapture.swift:capture  # approved: product owner 2026-11-09, the GUI test driver captures the probe shell's window in the opt-in platform suite

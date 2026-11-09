@@ -66,6 +66,9 @@ Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleMa
 Sources/FabricStore/Files/StoreFileKind.swift -> FabricToolingTests lint  # L25 counts the store: entries of scripts/allow/L25.txt against its cases; LintBoundaryRuleTests names its path in fixtures and finding text
 Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
+Sources/FabricTestDriver/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver is the one code that may name its permission requests
+Tests/FabricTestDriverTests/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver's own tests may name its permission requests
+Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)

@@ -31,7 +31,10 @@
 #
 # - `witness:` the name is read only to prove the guard refuses it or to compare a choice, never to play or capture.
 # - `stand-in:` the adapter is built over a recording stand-in (a capturer over a recording stream), never the device.
-# - `opt-in:` the owner-run platform or gui automation, which drives the real system by design with one-time grants.
+# - `approved:` a real device the product owner approved as an exception, listed in docs/TESTING.md section 2
+#   "Devices": the reason names the decision as `product owner YYYY-MM-DD`, and the path lies in the opt-in code that
+#   no default, affected or merge run starts (@OPT_IN), so an approval never lifts a name in a test that runs by
+#   default. Opt-in code has no tag of its own: it opens a real device only under an approval.
 package Lint::Rule::L41;
 
 use strict;
@@ -40,7 +43,14 @@ use Lint::SwiftText;
 use Lint::Tags;
 
 # The tags of allowlist reasons (Lint::Tags); none takes a value.
-my %TAGS = map { $_ => 1 } qw(witness stand-in opt-in);
+my %TAGS = map { $_ => 1 } qw(witness stand-in approved);
+
+# The opt-in code an `approved:` entry may name: the platform and gui automation and the GUI test driver, which only
+# `scripts/test.sh platform --opt-in` and `gui --opt-in` start.
+my @OPT_IN = ('Tests/Platform/', 'Tests/XCUI/', 'Sources/FabricTestDriver/');
+
+# The citation an `approved:` reason carries: the product owner's decision and its date.
+my $DECISION = qr/\bproduct owner \d{4}-\d{2}-\d{2}\b/a;
 
 # The message tail every finding shares.
 my $WHY = 'a test never makes a sound or opens a real device (docs/TESTING.md 2 "Devices")';
@@ -111,6 +121,14 @@ return {
         my ($context) = @_;
         my $changed = $context->{changed};
         return [] if $changed && !$changed->{'scripts/allow/L41.txt'};
-        return [Lint::Tags::check($context, 'L41', \%TAGS)];
+        return [Lint::Tags::check($context, 'L41', \%TAGS, sub {
+            my ($entry, $word, $value, $add) = @_;
+            return unless $word eq 'approved';
+            my $path = $entry->{path};
+            $add->($entry, "allowlist entry $entry->{key} is approved: without the decision; name it as `product owner YYYY-MM-DD` (docs/TESTING.md 2 \"Devices\")")
+                unless $entry->{reason} =~ $DECISION;
+            $add->($entry, "allowlist entry $entry->{key} is approved: outside the opt-in code (" . join(', ', @OPT_IN) . "); a test that runs by default never opens a real device (docs/TESTING.md 2 \"Devices\")")
+                unless grep { substr($path, 0, length $_) eq $_ } @OPT_IN;
+        })];
     },
 };

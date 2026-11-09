@@ -2936,7 +2936,9 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   bundle's notification presenter posts every notification without sound
   (`NotificationSounds`, read from the bundle). Lint L41 keeps test code off
   the shipping app's configuration, on-screen media viewers and every sound
-  and capture API.
+  and capture API. Its one approved exception (docs/TESTING.md section 2
+  "Devices") is the opt-in `GlassScreenCheck` capture of the glass probe
+  shell's window, which no call media test reaches.
 - Cameras: `RTCCameraVideoCapturer` with the system default unless pinned; a
   pinned camera that disappears falls back to the default; device
   connect/disconnect notifications re-evaluate. Audio input and output follow

@@ -4,7 +4,8 @@ internal import CoreGraphics
 ///
 /// Like the Accessibility grant, the Screen Recording grant is keyed to the signed driver's designated requirement, so
 /// every rebuild keeps it. The check never prompts: `CGPreflightScreenCaptureAccess` only reads the state. Only the
-/// owner's `--request-screen-recording` start asks macOS to list the driver, and nothing answers a prompt for them.
+/// owner's `--request-screen-recording` start asks macOS to list the driver, and nothing answers a prompt for them; no
+/// script or test passes that option (PermissionRequestOptionTests, product owner 2026-11-09).
 enum ScreenRecordingCheck {
     /// The grant now, without a prompt.
     static func current() -> ScreenRecordingTrust {
