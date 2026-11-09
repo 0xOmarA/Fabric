@@ -1855,7 +1855,8 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
 | `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's pane list, on `cardBackground` | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
 | `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, its keyboard focus ring, and the IC inner edge (new role, 2.6.15) |
-| `prefsNavHover` | #F4F4F4 | #2B2F32 | #EBEBEB | #33373B | the Settings window's pane list, on `cardBackground` | decorative; `nameText` on it L 15.64, D 12.81, L IC 17.62, D IC 12.00; the `metaText` glyphs L 5.88, D 5.89, L IC 8.19, D IC 6.95 | 3.24 the pane list's hover pill: Slack's Preferences hover grey, which measures #F4F4F4 and #2B2F32 (`preferences/003`, `004`); `rowHover` is plum-tinted and darker in dark (new role, 2.6.15) |
+| `prefsNavHover` | #F4F4F4 | #2B2F32 | #EBEBEB | #33373B | the Settings window's pane list, on `cardBackground` | decorative; `nameText` on it L 15.64, D 12.81, L IC 17.62, D IC 12.00; the `prefsNavGlyph` glyphs L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane list's hover pill: Slack's Preferences hover grey, which measures #F4F4F4 and #2B2F32 (`preferences/003`, `004`); `rowHover` is plum-tinted and darker in dark (new role, 2.6.15) |
+| `prefsNavGlyph` | #575757 | #B4B7BB | #404040 | #CCCFD3 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | glyph 3:1. L 7.23, D 8.40, L IC 10.37, D IC 10.82; on `prefsNavHover` L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane rows' symbols: Slack's Preferences glyph grey, a neutral grey whose stroke cores measure #545454 to #5A5A5A in light (`preferences/003`, `026`, `028`, `040`) and #B1B5B8 to #B6B7BB in dark (`004`, `027`); `metaText` is plum-tinted, lighter in light and darker in dark (new role, 2.6.15) |
 | `prefsChoiceFill` [Sys] | `systemBlue` [#007AFF] | `systemBlue` [#0A84FF] | same | same | card | system; white check and dot 3:1 on the stand-ins: L 4.01, D 3.65 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices, which are the system blue as `checkboxOn` is (`preferences/005`, `056` and `channel-management/006` measure #0076FF, `channel-header/043` #0275FF); neither the link blue #1264A3 nor the magenta of the older `003`, `040` captures is used |
 | `prefsChoiceEdge` | #767676 | #848589 | #4F4F4F | #A9AAAE | card | 3:1 for the control's edge: L 4.54, D 4.59, L IC 8.19, D IC 7.29 | C69 an unchecked checkbox's and an unchosen radio's 1 pt edge (`preferences/003`, `004`) |
 | `prefsChoiceWell` | #FFFFFF | #3B3B3D | #FFFFFF | #3B3B3D | card | decorative; the edge carries the control | C69 the inside of an unchecked checkbox and an unchosen radio (`preferences/004`) |
@@ -14962,9 +14963,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   selection. Check: `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`.
 - A 1 pt `hairline` along the selections' span (16 pt to the list's trailing edge), 8 pt above and below, as Slack's
   sidebar separates its groups.
-- Pane rows, 32 pt each: a 13 pt SF Symbol (Slack's glyphs are 13 to 14 pt across and 13 pt tall) in `metaText`
-  (monochrome, as Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4), then the pane's name in
-  `prefsNavRow`. In order:
+- Pane rows, 32 pt each: a 13 pt SF Symbol (Slack's glyphs are 13 to 14 pt across and 13 pt tall) in `prefsNavGlyph`,
+  Slack's neutral glyph grey (monochrome, as Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4),
+  then the pane's name in `prefsNavRow`. Check: `paneGlyphsAreSlacksGrey`. In order:
 
   | Row | Symbol | `SettingsPane` | Section |
   |-----|--------|----------------|---------|

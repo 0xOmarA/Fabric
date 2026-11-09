@@ -96,6 +96,37 @@ struct SettingsPaneListLookTests {
         #expect(aboveInk.filter { !Self.near(image.colour(at: $0), card) } == [])
     }
 
+    /// An unchosen pane row's glyph is drawn in Slack's neutral glyph grey: the core of its strokes (the darkest pixel
+    /// in light, the brightest in dark) lies within Slack's measured cores, #545454 to #5A5A5A in light (`preferences/003`,
+    /// `026`, `028`, `040`) and #B1B5B8 to #B6B7BB in dark (`004`, `027`), two levels either side for rounding.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func paneGlyphsAreSlacksGrey(in appearance: DesignAppearance) throws {
+        // Arrange
+        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
+        defer { hosted.window.close() }
+        let panes: [SettingsPaneKind] = [.appearance, .messagesAndMedia, .calls, .storage, .advanced]
+        let slack: [ClosedRange<Int>] = appearance == .light ? [0x54...0x5A, 0x54...0x5A, 0x54...0x5A] : [0xB1...0xB6, 0xB5...0xB7, 0xB8...0xBB]
+
+        // Act
+        let image = try hosted.snapshot()
+        let cores = try panes.map { pane in
+            let top = hosted.top(of: try hosted.row(.pane(pane)))
+            let glyph = stride(from: 24.0, through: 41, by: 0.5).flatMap { x in
+                stride(from: top + 6, through: top + 26, by: 0.5).map { image.colour(at: CGPoint(x: x, y: $0)) }
+            }
+            let byLightness = glyph.sorted { Self.lightness($0) < Self.lightness($1) }
+            return (appearance == .light ? byLightness.first : byLightness.last) ?? 0
+        }
+        let outside = cores.filter { core in
+            zip([16, 8, 0], slack).contains { shift, range in
+                !(range.lowerBound - 2...range.upperBound + 2).contains(Int((core >> UInt32(shift)) & 0xFF))
+            }
+        }
+
+        // Assert
+        #expect(outside == [], "\(cores.map { String($0, radix: 16) })")
+    }
+
     /// Every row is 32 pt but the 17 pt hairline; a label's first letter is 32 to 34 pt inside the selection and its
     /// glyph centres 16.5 pt in, as Slack's do, drawn in white on the chosen row; an account row shows its 20 pt avatar
     /// on the glyph column and then its name and user ID, so two accounts named alike read apart.
@@ -219,6 +250,11 @@ struct SettingsPaneListLookTests {
     /// Whether two `0xRRGGBB` colours are within `within` levels in each channel (a colour space's rounding apart).
     static func near(_ one: UInt32, _ other: UInt32, within: Int = 3) -> Bool {
         [16, 8, 0].allSatisfy { shift in abs(Int((one >> UInt32(shift)) & 0xFF) - Int((other >> UInt32(shift)) & 0xFF)) <= within }
+    }
+
+    /// A `0xRRGGBB` colour's sum of channels weighted as Rec. 709 luma, enough to order greys by lightness.
+    static func lightness(_ colour: UInt32) -> Int {
+        Int((colour >> 16) & 0xFF) * 2126 + Int((colour >> 8) & 0xFF) * 7152 + Int(colour & 0xFF) * 722
     }
 
     /// Every view under `root`, depth first.

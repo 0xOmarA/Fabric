@@ -620,7 +620,7 @@ class SettingsRowCell: NSTableCellView {
     static let textPadding: CGFloat = 2
 }
 
-/// A pane row: its 13 pt symbol in `metaText`, the name in `prefsNavRow`, a badge trailing.
+/// A pane row: its 13 pt symbol in `prefsNavGlyph`, the name in `prefsNavRow`, a badge trailing.
 final class SettingsPaneCell: SettingsRowCell {
     /// The symbol.
     private let symbol = SettingsGlyphView()
@@ -655,7 +655,7 @@ final class SettingsPaneCell: SettingsRowCell {
         super.layout()
         let size = SettingsListMetrics.symbolSize + 4
         symbol.image = FabricSymbol.image(SymbolUse(symbolName, SettingsListMetrics.symbolSize, .regular))
-        symbol.contentTintColor = ink(.metaText)
+        symbol.contentTintColor = ink(.prefsNavGlyph)
         symbol.frame = NSRect(x: glyphCentre.x - size / 2, y: glyphCentre.y - size / 2, width: size, height: size)
         var right = textTrailing
         if let badge {
