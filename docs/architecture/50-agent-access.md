@@ -5119,9 +5119,11 @@ it, after which the rig settles; the device pool logs alice in afresh for each `
 pool grows when cases take more rooms than it holds. A scenario's start is one `ScenarioStart`; its default stays
 `.agentSignedInThenApp` until W12.7o's clock lets it be `.appSignedIn`. `ArgumentSynthesis` has a rule for every
 identifier leaf, text and file input; `.media` and `.toDevice` read through nio's bob. `GateWitness` covers every room
-gate case and `AccountActionWitnesses.swift` classifies every `AccountAction`; the `.action` false side, which needs the
-guest account or a server rewrite, the `.unknown` side of every witness, `StandardWorld(.twoAccounts)` and the
-`messages_missing` trigger are not built yet (CR-W12-113).
+gate case, `.membership` carrying the gate's allowed set and moving alice to a membership in it or outside it (bob's
+invite and kick, her joining and leaving), and `AccountActionWitnesses.swift` classifies every `AccountAction`; the
+kit's witness test runs both sides of each declared room gate case through a tool declaring it. The `.action` false
+side, which needs the guest account or a server rewrite, the `.unknown` side of every witness,
+`StandardWorld(.twoAccounts)` and the `messages_missing` trigger are not built yet (CR-W12-113).
 
 ### 17.7 Changes to the test infrastructure
 
