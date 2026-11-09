@@ -118,6 +118,31 @@ extension CapabilityApp {
         }
     }
 
+    /// Chooses `title` in the Settings tab's `field` sheet (Who Can Join, Who Can Read History) and saves; returns once
+    /// the save has a result for every change.
+    func choose(_ title: String, for field: SettingsChoice, in tab: RoomSettingsTabController) async throws {
+        await act {
+            switch field {
+            case .joinRule: tab.editJoinRule()
+            case .history: tab.editHistory()
+            }
+        }
+        guard let sheet = tab.editSheet else {
+            throw CapabilityFailure.noForm("the \(field) sheet")
+        }
+        guard let choice = sheet.view.descendants(of: FormChoiceRow.self).first(where: { $0.label.stringValue == title }) else {
+            throw CapabilityFailure.noForm("the \(field) sheet's \(title)")
+        }
+        await act { Self.press(choice.radio) }
+        guard let save = sheet.sheet?.buttons.last else {
+            throw CapabilityFailure.noForm("the \(field) sheet's Save Changes")
+        }
+        await act { Self.press(save) }
+        try await settle("the \(field) saved") {
+            if case .saved = tab.model.state { true } else { false }
+        }
+    }
+
     // MARK: Membership
 
     /// Leaves the shown room through Room › Leave, confirming the question; returns once the window no longer shows it.
@@ -293,6 +318,22 @@ enum SettingsField: CustomStringConvertible {
         switch self {
         case .name: "name"
         case .topic: "topic"
+        }
+    }
+}
+
+/// A setting of a room that is chosen from a list in a sheet of its own.
+enum SettingsChoice: CustomStringConvertible {
+    /// Who Can Join.
+    case joinRule
+    /// Who Can Read History.
+    case history
+
+    /// The sheet's subject.
+    var description: String {
+        switch self {
+        case .joinRule: "join rule"
+        case .history: "history visibility"
         }
     }
 }

@@ -10,7 +10,7 @@ import Testing
 /// Room settings through the app as it ships (PLAN W15.2; trace row CAP-room-settings): Alice signs in through the
 /// window and changes a room's name and topic from its details' Settings tab; Bob is a nio client in the room. The
 /// changes are read in the room's state at tuwunel and in its history as Bob's nio reads it; the reverse, Bob renaming
-/// the room, shows in Alice's room list.
+/// the room or changing its topic, shows in Alice's room list and in her open Settings tab.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomSettingsCapabilityTests {
@@ -57,6 +57,48 @@ struct RoomSettingsCapabilityTests {
         }
     }
 
+    /// Alice lets people ask to join her room in the Settings tab's Who Can Join and keeps its history to members since
+    /// they joined in Who Can Read History: tuwunel's state holds both from her, Bob's nio reads both in the room's
+    /// history, and both saves report applied.
+    @Test func roomSettingsWhoCanJoinAndHistoryReachNioAndTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Plans", members: [bob.account]))
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let tab = try await app.openSettings()
+
+            // Act
+            try await app.choose(SettingsWords.joinRule(.knock), for: .joinRule, in: tab)
+            let ruled = tab.model.state
+            try await app.choose(SettingsWords.history(.joined), for: .history, in: tab)
+            let historied = tab.model.state
+
+            // Assert
+            let state = try await scenario.server.state(of: room, as: bob.account)
+            let history = try await bob.stateHistory(in: room)
+            let rule = state.latest("m.room.join_rules")
+            let visibility = state.latest("m.room.history_visibility")
+            #expect(rule?.string("join_rule") == "knock")
+            #expect(rule?.sender == alice.userID)
+            #expect(visibility?.string("history_visibility") == "joined")
+            #expect(visibility?.sender == alice.userID)
+            #expect(history.all("m.room.join_rules").values("join_rule") == ["invite", "knock"])
+            #expect(history.all("m.room.history_visibility").values("history_visibility") == ["shared", "joined"])
+            guard case .saved(let ruleResults) = ruled, case .saved(let historyResults) = historied else {
+                Issue.record("the saves ended \(ruled) and \(historied)")
+                return
+            }
+            #expect(ruleResults.map(\.change) == [.joinRule(.knock)])
+            #expect(ruleResults.map(\.outcome) == [.applied])
+            #expect(historyResults.map(\.change) == [.history(.joined)])
+            #expect(historyResults.map(\.outcome) == [.applied])
+        }
+    }
+
     /// Bob renames the room from nio: Alice's room list shows the new name.
     @Test func renameFromNioShowsInTheRoomList() async throws {
         try await CapabilityScenario.run { scenario in
@@ -74,6 +116,37 @@ struct RoomSettingsCapabilityTests {
 
             // Assert
             #expect(try app.listTitle(of: room) == "Plans 2026")
+        }
+    }
+
+    /// Bob, an admin too, renames the room and changes its topic from nio while Alice has its Settings tab open: the
+    /// tab shows the new name and topic, so her next edit starts from them.
+    @Test func settingsChangedFromNioShowInTheOpenSettingsTab() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await scenario.server.createRoom(
+                as: alice, CapabilityRoomSetup(name: "Plans", topic: "Weekly", members: [bob.account], membersAreAdmins: true))
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let tab = try await app.openSettings()
+
+            // Act
+            try await bob.rename(room, to: "Plans 2026")
+            try await bob.setTopic("Quarterly planning", of: room)
+            try await app.settle("the new name and topic in the Settings tab") {
+                tab.model.settingsShown.name == "Plans 2026" && tab.model.settingsShown.topic == "Quarterly planning"
+            }
+
+            // Assert
+            guard case .editing(let shown) = tab.model.state else {
+                Issue.record("the Settings tab is \(tab.model.state)")
+                return
+            }
+            #expect(shown.name == "Plans 2026")
+            #expect(shown.topic == "Quarterly planning")
         }
     }
 }

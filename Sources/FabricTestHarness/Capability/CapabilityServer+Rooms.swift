@@ -196,11 +196,14 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
     package var members: [TestAccount]
     /// Whether it is a space (`creation_content.type` `m.space`).
     package var isSpace: Bool
+    /// Whether the people invited at creation get the creator's power (`trusted_private_chat`), so another member may
+    /// change the room's settings too; a public room's preset gives them none.
+    package var membersAreAdmins: Bool
 
     /// A room named `name` of the given parts; by default unlisted, invite-only and with no one else in it.
     package init(
         name: String, topic: String? = nil, aliasLocalPart: String? = nil, listed: Bool = false, joinRule: CapabilityJoinRule = .invite,
-        invite: [UserId] = [], members: [TestAccount] = [], isSpace: Bool = false
+        invite: [UserId] = [], members: [TestAccount] = [], isSpace: Bool = false, membersAreAdmins: Bool = false
     ) {
         self.name = name
         self.topic = topic
@@ -210,14 +213,16 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
         self.invite = invite
         self.members = members
         self.isSpace = isSpace
+        self.membersAreAdmins = membersAreAdmins
     }
 
-    /// The `createRoom` body: the preset of the rule (public or private chat), the rule itself as initial state when the
-    /// preset has another, and the members invited first so they can join.
+    /// The `createRoom` body: the preset of the rule (public, private or trusted private chat), the rule itself as initial
+    /// state when the preset has another, and the members invited first so they can join.
     var body: JSONValue {
+        let preset = joinRule == .publicRoom ? "public_chat" : membersAreAdmins ? "trusted_private_chat" : "private_chat"
         var body: JSONObject = [
             "name": .string(name),
-            "preset": .string(joinRule == .publicRoom ? "public_chat" : "private_chat"),
+            "preset": .string(preset),
             "visibility": .string(listed ? "public" : "private"),
             "invite": .array((invite + members.map(\.userID)).map { .string($0.rawValue) }),
         ]
@@ -400,6 +405,11 @@ extension CapabilityCounterpart {
     /// Renames `room` to `name` through nio (`m.room.name`).
     package func rename(_ room: RoomId, to name: String) async throws(HarnessFailure) {
         try await setState("m.room.name", content: ["name": .string(name)], in: room)
+    }
+
+    /// Sets `room`'s topic to `topic` through nio (`m.room.topic`).
+    package func setTopic(_ topic: String, of room: RoomId) async throws(HarnessFailure) {
+        try await setState("m.room.topic", content: ["topic": .string(topic)], in: room)
     }
 
     /// Leaves `room` through nio.
