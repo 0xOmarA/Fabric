@@ -197,7 +197,7 @@ extension DesignCorpus {
     func designReviewRemovalSteps() -> [CorpusStep] {
         let row = CorpusRow.designReview
         return [
-            action(at: CorpusTime.wednesday(hour: 9, minute: 20)) { corpus in
+            action(at: CorpusTime.wednesday(hour: 9, minute: 23)) { corpus in
                 let room = try corpus.room(.designReview)
                 let event = try await corpus.noorSends(Self.undoneText, in: room)
                 try await corpus.session.actions.redact(event, in: room, reason: .none)
@@ -208,7 +208,7 @@ extension DesignCorpus {
                 }
                 corpus.manifest.expect(.redacted(event, in: room), for: row)
             },
-            action(at: CorpusTime.wednesday(hour: 9, minute: 21)) { corpus in
+            action(at: CorpusTime.wednesday(hour: 9, minute: 24)) { corpus in
                 let room = try corpus.room(.designReview)
                 let maya = try corpus.user(.maya)
                 guard let levels = corpus.scene.worlds.org.model.timeline(of: room).last(where: { $0.type == "m.room.power_levels" && $0.stateKey == "" }),
@@ -222,7 +222,7 @@ extension DesignCorpus {
                 try await corpus.putState(as: .ava, in: room, type: "m.room.power_levels", content: .object(content))
                 corpus.events["off-topic"] = try await corpus.peerSends(Self.removedText, from: .bob, in: room)
             },
-            action(at: CorpusTime.wednesday(hour: 9, minute: 22)) { corpus in
+            action(at: CorpusTime.wednesday(hour: 9, minute: 26)) { corpus in
                 let room = try corpus.room(.designReview)
                 let event = try corpus.event("off-topic")
                 _ = try await corpus.request(
@@ -596,7 +596,7 @@ extension DesignCorpus {
     /// then decrypts it once the key comes.
     func undecryptableSteps() -> [CorpusStep] {
         [
-            action(at: CorpusTime.wednesday(hour: 9, minute: 42)) { corpus in
+            action(at: CorpusTime.wednesday(hour: 9, minute: 33)) { corpus in
                 let room = try corpus.room(.designReview)
                 let priya = try await corpus.peer(.priya)
                 try await priya.sync()
@@ -607,7 +607,7 @@ extension DesignCorpus {
                     await CorpusPresence.storedUndecrypted(event, in: room, readers: readers)
                 })
             },
-            action(at: CorpusTime.wednesday(hour: 9, minute: 43)) { corpus in
+            action(at: CorpusTime.wednesday(hour: 9, minute: 34)) { corpus in
                 let room = try corpus.room(.designReview)
                 let event = try corpus.event("late-key")
                 let shared = try await corpus.peer(.priya).shareHeldRoomKeys(in: room)
