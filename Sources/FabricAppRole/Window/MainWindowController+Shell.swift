@@ -226,6 +226,7 @@ extension MainWindowController: MenuBarFacts {
             window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
             peerPresenceWatch = nil
+            timeline.introPresence = nil
             return
         }
         guard let facts = shownFacts, facts.room == room else {
@@ -244,6 +245,8 @@ extension MainWindowController: MenuBarFacts {
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
             images: headerImages.images)
         header.show(content)
+        // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
+        timeline.introPresence = direct == nil ? nil : content.kindPresence
         retitleThreadCard(from: content, of: room)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)

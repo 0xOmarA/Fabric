@@ -36,6 +36,8 @@ package final class MessageMenuReceipts {
     package let delivery: NSMenuItem?
     /// The Seen by row, on a stored message, until a read says the store cannot name its readers.
     package private(set) var seenBy: NSMenuItem?
+    /// The Seen by list's people with their pictures, which take each picture as it arrives.
+    private var people: [(item: NSMenuItem, photo: MxcUri, user: UserId)] = []
 
     /// The section's rows, already in `menu`.
     private init(menu: NSMenu, separator: NSMenuItem, delivery: NSMenuItem?, seenBy: NSMenuItem?) {
@@ -103,7 +105,9 @@ package final class MessageMenuReceipts {
     /// where the store cannot say. A person chosen in the list sends `selector` to `target` with their `UserId` boxed as
     /// the item's represented object (`SeenByPerson`). Times are written by `times`, the time alone on `today` and with
     /// their day before it otherwise.
-    package func fill(_ seen: SeenBy, times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector) {
+    package func fill(
+        _ seen: SeenBy, times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector, photos: [PersonPhoto: CGImage] = [:]
+    ) {
         guard let item = seenBy else {
             return
         }
@@ -115,8 +119,55 @@ package final class MessageMenuReceipts {
             item.isEnabled = false
         case .readers(let readers):
             item.title = L10n.actionsMenuSeenBy(count: readers.count)
-            item.submenu = Self.list(of: readers, times: times, today: today, target: target, selector: selector)
+            let list = Self.list(of: readers, times: times, today: today, target: target, selector: selector, photos: photos)
+            item.submenu = list
             item.isEnabled = true
+            people = zip(list.items, readers.prefix(Self.namedReaders)).compactMap { entry, reader in
+                reader.avatar.map { (entry, $0, reader.reader.user) }
+            }
+        }
+    }
+
+    /// Shows the pictures of `photos` on the Seen by list's people who have one, in place of their default avatar (C28).
+    package func showPhotos(_ photos: [PersonPhoto: CGImage]) {
+        for person in people {
+            guard let image = photos[PersonPhoto(uri: person.photo, pixels: TimelinePeoplePhotos.rowPixels)], let box = person.item.representedObject as? SeenByPerson
+            else {
+                continue
+            }
+            box.face = .photo(image)
+            person.item.image = Self.image(of: box.face)
+        }
+    }
+
+    /// What each person of the Seen by list's avatar shows (tests read it): their picture once decoded, else their
+    /// default avatar.
+    package var listedFaces: [UserId: AvatarContent] {
+        var faces: [UserId: AvatarContent] = [:]
+        for entry in seenBy?.submenu?.items ?? [] {
+            if let person = entry.representedObject as? SeenByPerson {
+                faces[person.user] = person.face
+            }
+        }
+        return faces
+    }
+
+    /// The 20 pt image of a Seen by row's avatar.
+    static func image(of face: AvatarContent) -> NSImage {
+        let side: CGFloat = 20
+        switch face {
+        case .photo(let photo):
+            let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+                let radius = FabricMetric.avatarRadius(side: side)
+                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+                NSGraphicsContext.current?.cgContext.draw(photo, in: rect)
+                return true
+            }
+            return image
+        case .defaultAvatar(let user):
+            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: side)
+        case .roomMonogram(let room, let name):
+            return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: room, locale: .current), hue: MonogramPalette.hue(for: room), side: side)
         }
     }
 
@@ -135,7 +186,9 @@ package final class MessageMenuReceipts {
 
     /// The Seen by list: each person newest first with their avatar, name and time, the time right-aligned in `metaText`
     /// as the menu's key hints are; at most `namedReaders`, then the count of the others.
-    static func list(of readers: [NamedReader], times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector) -> NSMenu {
+    static func list(
+        of readers: [NamedReader], times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector, photos: [PersonPhoto: CGImage] = [:]
+    ) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let named = readers.prefix(namedReaders)
@@ -156,8 +209,11 @@ package final class MessageMenuReceipts {
             let item = NSMenuItem(title: row.name, action: selector, keyEquivalent: "")
             item.attributedTitle = title
             item.target = target
-            item.representedObject = SeenByPerson(user: row.reader.reader.user)
-            item.image = DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: row.reader.reader.user.rawValue), side: 20)
+            let person = SeenByPerson(
+                user: row.reader.reader.user,
+                face: TimelinePeoplePhotos.content(of: row.reader.avatar, user: row.reader.reader.user.rawValue, in: photos))
+            item.representedObject = person
+            item.image = image(of: person.face)
             item.setAccessibilityLabel(row.time.isEmpty ? row.name : L10n.actionsMenuSeenByPerson(person: UserText(row.name), time: row.time))
             menu.addItem(item)
         }
@@ -184,7 +240,9 @@ package final class MessageMenuReceipts {
                 return MenuDelivery(title: words, detail: reasons, symbol: .exclamationmarkCircle)
             case .status(let words):
                 if case .sent = echo.phase {
-                    return MenuDelivery(title: words, detail: nil, symbol: .checkmark)
+                    // Its server has it: the time is the one its row shows, when the timeline first showed it.
+                    let title = echo.stamp.map { L10n.timelineDeliveredAt(time: when($0.instant, shown: $0.time, times: times, today: today)) } ?? words
+                    return MenuDelivery(title: title, detail: nil, symbol: .checkmark)
                 }
                 return MenuDelivery(title: words, detail: reasons, symbol: .clock)
             case .quiet:
@@ -195,9 +253,16 @@ package final class MessageMenuReceipts {
         else {
             return nil
         }
-        let sameDay = if case .known(let day) = today { (try? times.dayStamp(of: header.timestamp)) == day } else { false }
-        let time = sameDay ? header.time : times.moment(of: header.timestamp)
-        return MenuDelivery(title: L10n.timelineDeliveredAt(time: time), detail: nil, symbol: .checkmark)
+        return MenuDelivery(title: L10n.timelineDeliveredAt(time: when(header.timestamp, shown: header.time, times: times, today: today)), detail: nil, symbol: .checkmark)
+    }
+
+    /// When `instant` was, as the menu's rows write it: `shown`, its row's own time, on `today`; the day and time otherwise,
+    /// without the year in the current year as Slack writes them ("Oct 28 at 10:00 AM").
+    private static func when(_ instant: ServerInstant, shown: String, times: TimeFormatter, today: TranscriptToday) -> String {
+        guard case .known(let day) = today else {
+            return times.moment(of: instant)
+        }
+        return (try? times.dayStamp(of: instant)) == day ? shown : times.moment(of: instant, inTheYearOf: day)
     }
 
     /// The stored event whose readers the Seen by row lists: any message the store holds, the account's own or anyone
@@ -232,10 +297,7 @@ package final class MessageMenuReceipts {
         guard let instant = reader.reader.readAt else {
             return ""
         }
-        if case .known(let day) = today, (try? times.dayStamp(of: instant)) == day {
-            return times.time(of: instant)
-        }
-        return times.moment(of: instant)
+        return when(instant, shown: times.time(of: instant), times: times, today: today)
     }
 }
 
@@ -253,9 +315,12 @@ nonisolated package struct MenuDelivery: Sendable, Equatable {
 package final class SeenByPerson: NSObject {
     /// The person.
     package let user: UserId
+    /// What their row's avatar shows: their picture once decoded, else their default avatar.
+    package var face: AvatarContent
 
-    /// A box of `user`.
-    init(user: UserId) {
+    /// A box of `user` showing `face`.
+    init(user: UserId, face: AvatarContent) {
         self.user = user
+        self.face = face
     }
 }

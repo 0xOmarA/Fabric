@@ -28,8 +28,12 @@ extension MainWindowController {
         threadCard.onMore = { [weak self] anchor in
             self?.showThreadRootMenu(from: anchor)
         }
-        threadCard.timeline.onOriginalUnreachable = { [weak self] _ in
-            self?.parts.prompts.inform(AppCopy.originalUnreachable, on: self?.window)
+        threadCard.timeline.onOriginalUnreachable = { [weak self] _, why in
+            let words = switch why {
+            case .notFound: AppCopy.originalUnreachable
+            case .notLoaded: AppCopy.originalNotLoaded
+            }
+            self?.parts.prompts.inform(words, on: self?.window)
         }
     }
 

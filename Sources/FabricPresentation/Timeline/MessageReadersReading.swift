@@ -59,7 +59,9 @@ nonisolated package struct MessageReadersReading: Sendable {
                 }
                 return .readers(
                     try list.map { reader throws(StoreFailure) in
-                        NamedReader(reader: reader, name: try RoomSummaryRead.memberName(of: reader.user, in: room, snapshot: snapshot))
+                        NamedReader(
+                            reader: reader, name: try RoomSummaryRead.memberName(of: reader.user, in: room, snapshot: snapshot),
+                            avatar: try RoomSummaryRead.memberAvatar(of: reader.user, in: room, snapshot: snapshot))
                     })
             }.value
         } catch {
@@ -91,10 +93,13 @@ nonisolated package struct NamedReader: Sendable, Equatable {
     package let reader: MessageReader
     /// Their disambiguated name, when the summary projection named them.
     package let name: MemberNameLookup
+    /// Their picture in the room, which their row of the Seen by list shows once decoded (C28).
+    package let avatar: MxcUri?
 
-    /// A reader with their name.
-    package init(reader: MessageReader, name: MemberNameLookup) {
+    /// A reader with their name and picture.
+    package init(reader: MessageReader, name: MemberNameLookup, avatar: MxcUri? = nil) {
         self.reader = reader
         self.name = name
+        self.avatar = avatar
     }
 }

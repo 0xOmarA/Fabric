@@ -1,5 +1,7 @@
 package import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
+internal import FabricPush
 package import FabricStore
 
 /// Whether the account's push rules highlight each event of one room, for views that mark mentions of the user
@@ -18,11 +20,13 @@ package import FabricStore
 package struct EventHighlights: Sendable {
     /// The classification, absent when the store has never seen the room.
     private let rules: UnreadRules?
+    /// The account's keyword rules that highlight, whose words a highlighted message's body marks (`keywords`).
+    package let keywords: KeywordHighlights
 
     /// Reads the account's push rules and `room`'s push context for `account`.
     package static func prepare(room: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EventHighlights {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
-            return EventHighlights(rules: nil)
+            return EventHighlights(rules: nil, keywords: .none)
         }
         let own: UserNid? =
             switch try snapshot.lookup(account) {
@@ -33,7 +37,7 @@ package struct EventHighlights: Sendable {
         let rules = try UnreadRules.prepare(
             room: nid, roomId: room, account: account, own: own, presence: try RoomMetaStore.presence(of: nid, in: snapshot), facts: facts,
             plaintext: DecryptedRelationPlaintext(), in: snapshot)
-        return EventHighlights(rules: rules)
+        return EventHighlights(rules: rules, keywords: KeywordHighlights(facts.rules))
     }
 
     /// Whether the push rules highlight `event`: its decision under the rules notifies with the `highlight` tweak.
@@ -56,6 +60,91 @@ package struct EventHighlights: Sendable {
             return .message
         }
         return .state
+    }
+}
+
+/// The words of a message that the account's keyword rules match (`push_rules.md`: a content rule's `pattern` matches
+/// `content.body` at word boundaries), which Slack marks pale yellow in the body of a message its keyword alerts
+/// highlighted (`messages/025`). Only enabled content rules with the `highlight` tweak count: the words of a rule that
+/// does not highlight are not why a message was highlighted.
+///
+/// ```swift
+/// let words = highlights.keywords.matches(in: "the deploy is done") // ["deploy"]
+/// ```
+package struct KeywordHighlights: Sendable, Equatable {
+    /// The patterns, in rule order.
+    private let patterns: [FabricPush.GlobPattern]
+
+    /// No keyword rules.
+    package static let none = KeywordHighlights(patterns: [])
+
+    /// The most words one match may span: a keyword rule of several words still matches, without trying every span of a
+    /// long message.
+    static let longestSpan = 8
+
+    /// The patterns of `rules`' enabled content rules that highlight.
+    init(_ rules: PushRuleset) {
+        patterns = rules.content.compactMap { rule -> FabricPush.GlobPattern? in
+            guard rule.enablement == .enabled, rule.actions.highlight == .highlight, rule.conditions.count == 1,
+                case .eventMatch(let key, let pattern) = rule.conditions[0], key.source == "content.body"
+            else {
+                return nil
+            }
+            return pattern
+        }
+    }
+
+    /// A matcher of `patterns`.
+    private init(patterns: [FabricPush.GlobPattern]) {
+        self.patterns = patterns
+    }
+
+    /// Whether there is no keyword to match.
+    package var isEmpty: Bool {
+        patterns.isEmpty
+    }
+
+    /// The distinct spans of `body` that a pattern matches whole, each starting and ending at a word boundary (a
+    /// character outside `[A-Za-z0-9_]` or the text's end), shortest first at each start, in the order they occur.
+    package func matches(in body: String) -> [String] {
+        guard !patterns.isEmpty else {
+            return []
+        }
+        let characters = Array(body)
+        let words = Self.words(in: characters)
+        var found: [String] = []
+        for start in words.indices {
+            for end in start..<min(start + Self.longestSpan, words.count) {
+                let span = String(characters[words[start].lowerBound..<words[end].upperBound])
+                if patterns.contains(where: { $0.matches(span, mode: .wholeValue) }) {
+                    if !found.contains(span) {
+                        found.append(span)
+                    }
+                    break
+                }
+            }
+        }
+        return found
+    }
+
+    /// The ranges of `characters`' words: runs of `[A-Za-z0-9_]`.
+    private static func words(in characters: [Character]) -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        var start: Int?
+        for (index, character) in characters.enumerated() {
+            let word = character.isASCII && (character.isLetter || character.isNumber || character == "_")
+            switch (word, start) {
+            case (true, nil): start = index
+            case (false, .some(let open)):
+                ranges.append(open..<index)
+                start = nil
+            default: break
+            }
+        }
+        if let start {
+            ranges.append(start..<characters.count)
+        }
+        return ranges
     }
 }
 

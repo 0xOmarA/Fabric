@@ -189,7 +189,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case composerRadius
     /// 2.4: the bands inside the composer, square, clipped by the box's corners
     case composerFillRadius
-    /// 2.4: hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5)
+    /// 2.4: hover and pressed fills of the hover bar's 32 pt cells, rounded squares 2 pt inside each cell (Slack's)
     case hoverCellRadius
     /// 2.4: images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge
     case mediaRadius
@@ -506,7 +506,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .tabUnderlineRadius: [1]
         case .composerRadius: [8]
         case .composerFillRadius: [0]
-        case .hoverCellRadius: [15.5]
+        case .hoverCellRadius: [6]
         case .mediaRadius: [8]
         case .codeRadius: [6]
         case .inlineRadius: [3]
@@ -582,7 +582,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .failureGlyph: [16]
         case .dateDivider: [41, 30, 30]
         case .newLine: [1]
-        case .hoverBar: [36, 31, 1, 16]
+        case .hoverBar: [40, 32, 1, 16]
         case .jumpPill: [28]
         case .composerOneRow: [80]
         case .composerTwoRow: [118, 22, 40]

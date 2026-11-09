@@ -37,6 +37,25 @@ struct WallEchoClockTests {
         #expect(continuous.deadlines == [continuous.start.advanced(by: .seconds(2))])
     }
 
+    /// The Mac's clock is set back an hour 2 s after a reading was taken: the reading is told on the clock as it is set
+    /// now (an hour earlier than it read, 2 s before the new now), so an echo stamped before the change follows it.
+    @Test func readingFollowsTheClockBeingSet() {
+        // Arrange
+        let wall = SettableWall(ServerInstant(milliseconds: 1_794_139_200_000))
+        let continuous = MovingInstantClock()
+        let clock = WallEchoClock(clock: continuous, wall: wall)
+        let reading = clock.reading()
+
+        // Act
+        continuous.advance(by: .seconds(2))
+        wall.set(ServerInstant(milliseconds: 1_794_139_200_000 - 3_600_000 + 2_000))
+        let told = clock.wallTime(of: reading)
+
+        // Assert
+        #expect(reading.wall == ServerInstant(milliseconds: 1_794_139_200_000))
+        #expect(told == ServerInstant(milliseconds: 1_794_139_200_000 - 3_600_000))
+    }
+
     /// The Mac's clock passes midnight (November 8, 23:59:30 to November 9, 00:00:30 UTC) while the continuous clock has
     /// counted less (it lags after days of uptime): at the system's day change the day reader names the new day; when the
     /// user sets the clock back, the clock change brings the old day back and tells observers, so the dividers' "Today"
@@ -91,7 +110,8 @@ struct EchoClockCompositionTests {
     }
 
     /// A window built on parts whose echo clock reads noon UTC on March 16, 2030 hands that clock to its sessions' timelines and
-    /// names that day as the transcript's today, whatever the Mac's own clock reads.
+    /// names that day as the transcript's today, whatever the Mac's own clock reads; the thread card's day is read from
+    /// the same clock, never a projection of the Mac's date at launch.
     @Test func windowStampsEchoesAndReadsTheDayOnThePartsClock() async throws {
         // Arrange
         let scene = try AppScene()
@@ -110,10 +130,13 @@ struct EchoClockCompositionTests {
             drafts: DraftStore(database: state.database), selection: SelectionStore(database: state.database), freshness: FreshnessBoard())
         let stamped = services.echoClock.now()
         let today = controller.timeline.environment.today.today()
+        let cardToday = controller.threadCard.timeline.environment.today.today()
 
         // Assert
+        let day = try TimeFormatter(calendar: .autoupdatingCurrent, locale: .current).dayStamp(of: wall)
         #expect(stamped == wall)
-        #expect(today == .known(try TimeFormatter(calendar: .autoupdatingCurrent, locale: .current).dayStamp(of: wall)))
+        #expect(today == .known(day))
+        #expect(cardToday == .known(day))
     }
 }
 
@@ -139,6 +162,27 @@ private final class SettableWall: EchoClock {
 
     /// Never used: the clock under test sleeps on its continuous clock.
     func sleep(until instant: ServerInstant) async throws {
+        throw CancellationError()
+    }
+}
+
+/// A continuous clock the test moves; it never sleeps.
+private final class MovingInstantClock: InstantClock {
+    /// The instant it reads: a manual clock's, never the real one.
+    private let instant = Mutex(ManualTimeSource().timeSource.continuousNow)
+
+    /// The instant.
+    func now() -> ContinuousClock.Instant {
+        instant.withLock { $0 }
+    }
+
+    /// Moves the clock by `duration`.
+    func advance(by duration: Duration) {
+        instant.withLock { $0 = $0.advanced(by: duration) }
+    }
+
+    /// Never used.
+    func sleep(until deadline: ContinuousClock.Instant) async throws {
         throw CancellationError()
     }
 }

@@ -150,6 +150,8 @@ package final class MainWindowController: NSWindowController {
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
     package let inlineImages = WindowInlineImages()
+    /// The people's pictures the conversation and the thread card show, sent to the shown account's avatars (C28).
+    package let peoplePhotos = WindowPeoplePhotos()
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// The shell's own responder of the menu bar.
@@ -236,6 +238,7 @@ package final class MainWindowController: NSWindowController {
         textLayout = layout
         let actions = TimelineActionRelay()
         let media = mediaInterest
+        let people = peoplePhotos
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
@@ -243,7 +246,7 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: parts.echoClock)))
+                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
         pane = RoomPaneController(timeline: timeline)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
@@ -257,7 +260,7 @@ package final class MainWindowController: NSWindowController {
                     announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
-                    typing: threadTyping, census: census, today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
+                    typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
@@ -449,6 +452,7 @@ package final class MainWindowController: NSWindowController {
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
+        peoplePhotos.use(session.avatars)
         sidebar.show(session.sidebar)
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
@@ -905,6 +909,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var filesSent = 0
     /// Send as File asked again for a message whose file is on its way or sent, and ignored.
     package var repeatedSendsAsFile = 0
+    /// Send as File asked for a message of an account the window does not show, and refused with a notice.
+    package var sendsAsFileWithoutAccount = 0
     /// View Source windows opened.
     package var sourcesShown = 0
     /// Room links whose alias the server did not resolve.

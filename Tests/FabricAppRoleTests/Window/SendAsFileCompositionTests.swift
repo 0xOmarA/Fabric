@@ -125,6 +125,30 @@ struct SendAsFileCompositionTests {
         #expect(open.scene.prompts.informations == [AppCopy.replacedMessageNotDropped])
     }
 
+    /// Send as File on a message of an account the window no longer shows (the window switched accounts while the row
+    /// was open) sends nothing and says why, rather than doing nothing; the message stays with its fixes.
+    @Test func sendAsFileForAnAccountNotShownIsRefusedAndSaid() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch { transport in
+            transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+        }
+        let (send, row) = try await Self.refusedReply(in: open)
+        let elsewhere = TimelineKey(account: try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"), room: SendQueueCompositionTests.room, thread: .main)
+
+        // Act
+        open.window.pane.perform(.sendAsFile, on: row, in: elsewhere)
+        await open.commandsSettled()
+        let told = open.scene.prompts.informations
+        let items = try await open.session.surface.echoes.echoes(in: SendQueueCompositionTests.room)
+        await open.close()
+
+        // Assert
+        #expect(told == [AppCopy.sendAsFileAccountNotShown])
+        #expect(items.map(\.transaction) == [send.transaction])
+        #expect(open.window.statistics.filesSent == 0)
+        #expect(open.window.statistics.sendsAsFileWithoutAccount == 1)
+    }
+
     /// Submits a reply to alice's message that the server refuses, opens the room and returns the send and its row once
     /// the row shows it failed.
     static func refusedReply(in open: OpenWindow) async throws -> (SendRoomEventCommand, TimelineItem) {

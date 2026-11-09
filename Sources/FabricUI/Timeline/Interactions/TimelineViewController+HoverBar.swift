@@ -158,13 +158,19 @@ extension TimelineViewController {
             return
         }
         let sender = TimelineRowHeader.header(of: item.content)?.sender
+        openReceipts = section
         tasks.spawn { [weak self] in
             let read = await model.readers(of: event)
             let seen = sender.map(read.excluding) ?? read
             guard let self else {
                 return
             }
-            section.fill(seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)))
+            if case .readers(let readers) = seen {
+                self.environment.people?.wantForMenu(
+                    Set(readers.prefix(MessageMenuReceipts.namedReaders).compactMap(\.avatar).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }))
+            }
+            section.fill(
+                seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)), photos: self.environment.people?.images ?? [:])
         }
     }
 

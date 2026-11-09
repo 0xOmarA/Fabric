@@ -240,7 +240,7 @@ nonisolated struct EventClassifier {
         let document = RichContent.document(for: shown)
         return MessageItem(
             header: header, style: style, document: document, mentions: Self.mentions(of: shown, document: document), reply: reply,
-            mentionsOfYou: mentionsOfYou(event, document: document))
+            mentionsOfYou: mentionsOfYou(event, document: document, body: shown.body))
     }
 
     /// The media item of the shown revision: its caption when `filename` is present, non-empty and differs from `body`
@@ -257,18 +257,20 @@ nonisolated struct EventClassifier {
         let caption = MessageCaption(document: document, mentions: Self.mentions(of: shown, document: document))
         return MediaItem(
             header: header, kind: kind, media: media, body: UserText(shown.body), caption: caption, reply: reply,
-            mentionsOfYou: mentionsOfYou(event, document: document))
+            mentionsOfYou: mentionsOfYou(event, document: document, body: shown.body))
     }
 
     /// How the message mentions the account's user (A123): the pills of `document` that name the user, on a message
-    /// someone else sent, whether it shows an `@room` pill and, apart from them, whether the push rules highlighted it.
-    private func mentionsOfYou(_ event: SourceEvent, document: RichDocument?) -> MentionsOfYou {
+    /// someone else sent, whether it shows an `@room` pill and, apart from them, whether the push rules highlighted it;
+    /// a highlighted message's `body` names the words its keyword rules match, which the body marks (`messages/025`).
+    private func mentionsOfYou(_ event: SourceEvent, document: RichDocument?, body: String? = nil) -> MentionsOfYou {
         guard event.sender != account else {
             return .unmentioned
         }
         let shown = document.map(MentionExtractor.mentions(in:))
         let pills: OwnPills = if let shown, shown.users.contains(account) { .naming(account) } else { .none }
-        return MentionsOfYou(pills: pills, highlight: event.highlight, roomPill: shown?.room ?? .absent)
+        let keywords = event.highlight == .highlighted ? body.map(event.keywords.matches(in:)) ?? [] : []
+        return MentionsOfYou(pills: pills, highlight: event.highlight, roomPill: shown?.room ?? .absent, keywords: keywords)
     }
 
     /// What a call invite says: an invite whose ring the ledger suppressed is shown as ignored with its reason (spec
@@ -324,6 +326,7 @@ nonisolated struct EventClassifier {
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
             reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
+        header.senderAvatar = event.senderAvatar
         if case .root = thread, let repliers = event.repliers {
             let moment = LastReplyText.moment(of: repliers.latest, formatter: formatter)
             header.replies = RepliesSummary(
