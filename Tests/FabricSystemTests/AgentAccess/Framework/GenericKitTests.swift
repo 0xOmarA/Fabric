@@ -37,8 +37,9 @@ struct GenericKitTests {
     /// leaves out an era fails here.
     @Test func generatedSuitesCoverEveryCaseOfEveryBody() throws {
         // Arrange
-        let generic = HarnessEnvironment.current.repositoryRoot.appending(
-            path: "Tests/FabricSystemTests/AgentAccess/Generic", directoryHint: .isDirectory)
+        // This file is Framework/GenericKitTests.swift of the agent-access system tests; the body files are in Generic/.
+        let generic = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Generic", directoryHint: .isDirectory)
         let bodies = try GenericSuiteSource.bodies(in: generic)
         let providers = Dictionary(uniqueKeysWithValues: ToolCaseIndex.providers.map { (String(describing: $0), $0) })
         let eras = [MCPClientEra.modern, .legacy]
