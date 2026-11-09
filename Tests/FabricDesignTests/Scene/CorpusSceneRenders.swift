@@ -13,8 +13,8 @@ import Testing
 /// The self-test renders of what today's window draws of the corpus rows whose state needs a scene of its own (DESIGN.md
 /// 5.2, PLAN W14.17b): row 19's "This Mac isn't verified" in Settings › Privacy & Security, over Noor's identity
 /// published by her first device before Fabric signs in; row 19's notifications line in the list pane's footer, over the
-/// denied presenter; and row 21's sign-in states, each variant's form as the window draws it just before the step that
-/// leaves it. Each renders in light and dark with its audits' findings written beside it, and reads its picture: the
+/// denied presenter; row 20's list and rail at scale, in a clone of the large account's template; and row 21's sign-in
+/// states, each variant's form as the window draws it just before the step that leaves it. Each renders in light and dark with its audits' findings written beside it, and reads its picture: the
 /// state's words among the text the render draws, with ink in their frame, or, for single sign-on, the providers'
 /// pictures among its pixels.
 @MainActor
@@ -88,6 +88,43 @@ struct CorpusSceneRenders {
         for output in outputs {
             let problems = Self.drawn(words, in: output)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
+        }
+    }
+
+    /// The fewest list rows and rail space tiles a render of row 20's account shows: a 900 pt window shows dozens of
+    /// rooms and more than a dozen of the 200 spaces.
+    static let atScale = 10
+
+    /// Row 20's list and rail at scale (set H) in a clone of the large account's template, light and dark: the list
+    /// pane shows rows of the account's 3,000 rooms ("Room 0001" onwards) and the rail shows tiles of its 200 spaces,
+    /// each tile with ink in its frame.
+    @Test
+    func rowTwentyRendersTheListAndRailAtScale() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "corpus-scenes")
+        let template = try await DesignCorpusTemplate.template(.largeAccount)
+
+        // Act
+        let run = try await DesignScene.run(cloning: template) { scene, _ in
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s4", state: "row-20-large-account", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            _ = try DesignAudits.write(outputs, surface: "s4-row-20-large-account", context: .other, into: folder)
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
+        for output in run.value {
+            let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
+            #expect(rooms.count >= Self.atScale, "\(output.sidecar.render): \(RenderedTranscript.listRows(in: output.sidecar))")
+            let tiles = output.sidecar.views.filter { $0.visibility == .shown && ($0.identifier ?? "").contains(GeometryPart.railSpace.rawValue) }
+            #expect(tiles.count >= Self.atScale, "\(output.sidecar.render): \(tiles.count) space tiles")
+            for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.criticPixels) <= 2 {
+                Issue.record("\(output.sidecar.render): the space tile at \(tile.frame) is blank")
+            }
         }
     }
 

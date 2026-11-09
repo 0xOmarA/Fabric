@@ -23,6 +23,7 @@ struct CorpusStateRenders {
     nonisolated static let states: [CorpusStateRender] = [
         CorpusStateRender(state: .heldSend, parts: [.row(.delays)], skipping: [], surface: "s8", name: "row-17-pending-send"),
         CorpusStateRender(state: .pacedUpload, parts: [.row(.delays)], skipping: [], surface: "s8", name: "row-17-upload-held"),
+        CorpusStateRender(state: .transportFailure, parts: [.row(.delays)], skipping: [], surface: "s4", name: "row-17-offline"),
         CorpusStateRender(state: .aclJoin, parts: [], skipping: [], surface: "s15", name: "row-18-join-refused"),
         CorpusStateRender(state: .remoteDirectory, parts: [], skipping: [], surface: "s15", name: "row-18-directory-failed"),
         CorpusStateRender(state: .serverNotice, parts: [.row(.health)], skipping: [.catchUp], surface: "s3", name: "row-19-server-notice"),

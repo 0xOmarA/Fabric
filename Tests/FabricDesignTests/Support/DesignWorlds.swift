@@ -32,6 +32,13 @@ final class DesignWorlds: Sendable {
         net = DesignWorld(name: Self.other, time: time)
     }
 
+    /// Forks of `parent`'s worlds as they stand now, on `time` (`DesignWorld.fork(time:)`): a scene cloned from a
+    /// template (`DesignCorpusTemplate`) talks to these, and nothing either does shows in the other.
+    init(forking parent: DesignWorlds, time: ManualTimeSource) {
+        org = parent.org.fork(time: time)
+        net = parent.net.fork(time: time)
+    }
+
     /// The world whose server name is `name`, if it is one of the two.
     func world(named name: String) -> DesignWorld? {
         switch name {
@@ -70,6 +77,25 @@ final class DesignWorld: Sendable {
         model = ServerModel(server: server, serverName: name, registrationToken: Self.registrationToken, timelineLimit: 50)
         routes = DesignRoutes(server: server, model: model, serverName: name, registrationToken: Self.registrationToken)
         server.setLongPolls(.parkUntilAnswered)
+    }
+
+    /// A world from its parts.
+    private init(name: String, server: MemoryHomeserver, model: ServerModel, routes: DesignRoutes) {
+        self.name = name
+        self.server = server
+        self.model = model
+        self.routes = routes
+    }
+
+    /// A fork of this world as it stands now, on `time`: the server's scripts, rules and long-poll mode
+    /// (`MemoryHomeserver.fork(time:)`, whose wall clock reads on from this server's), the model's whole state
+    /// (`ServerModel.fork(onto:)`) and the scripted routes' (`DesignRoutes.fork(onto:model:)`), added in the order this
+    /// world added them.
+    func fork(time: ManualTimeSource) -> DesignWorld {
+        let server = server.fork(time: time)
+        let model = model.fork(onto: server)
+        let routes = routes.fork(onto: server, model: model)
+        return DesignWorld(name: name, server: server, model: model, routes: routes)
     }
 
     /// The token the world's registration-token stage takes (row 21).

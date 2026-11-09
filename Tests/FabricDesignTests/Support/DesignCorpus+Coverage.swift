@@ -9,12 +9,10 @@ extension RowPart {
     /// How the part is covered.
     var coverage: PartCoverage {
         switch self {
-        case .aliceVerifiedBySAS, .priyaVerified, .lateKey: .owed(.peerGaps)
-        case .bobTyping, .designReviewUndoAndRemoval, .upgradeRoute, .knockRoomVersionAndKnock, .largeAccount, .largeAccountTemplate:
-            .owed(.testServerForkAndRoutes)
+        case .aliceVerifiedBySAS, .priyaVerified: .owed(.peerGaps)
         case .userTagThroughFabric: .owed(.setTag)
         case .uploadProgressDrawn: .owed(.uploadProgress)
-        case .offlineLine, .healthFromFreshness: .owed(.freshnessBoard)
+        case .healthFromFreshness: .owed(.freshnessBoard)
         case .federationRoomTrouble: .owed(.serverTrouble)
         case .notificationsDenied: .ownScene(.deniedPresenter)
         case .macNotVerified: .ownScene(.unverifiedMac)
@@ -23,6 +21,8 @@ extension RowPart {
         case .singleSignOn: .ownScene(.signIn(.singleSignOn))
         case .tokenRegistration: .ownScene(.signIn(.tokenRegistration))
         case .guestSignIn, .guestRoom: .ownScene(.guest)
+        case .knockRequest: .ownScene(.knock)
+        case .largeAccount, .largeAccountTemplate: .ownScene(.largeAccount)
         default: .shared
         }
     }
@@ -80,6 +80,12 @@ enum CorpusScene: Sendable, Hashable {
     case unverifiedMac
     /// One of row 21's sign-in variants: `designCorpusSeedsEachSignInVariantInItsOwnScene`.
     case signIn(SignInVariant)
+    /// Row 14's knock through the directory form, which leaves the form open on "Request sent", so the row's other
+    /// renders keep Ask to Join: `designCorpusSeedsTheKnockInItsOwnScene`.
+    case knock
+    /// Row 20's large account, built once per process into `DesignCorpusTemplate`'s `largeAccount` template and read in a
+    /// clone of it: `designCorpusSeedsTheLargeAccountInItsOwnScene`.
+    case largeAccount
 }
 
 /// Row 21's sign-in variants, each in a scene of its own (the guest is row 24's scene).
@@ -108,20 +114,16 @@ enum SignInVariant: String, Sendable, Hashable, CaseIterable, CustomStringConver
 }
 
 /// Who owns a corpus part the corpus does not make yet: one case for each line W14.17 routed to a package outside it
-/// (`.build/run17/elsewhere.jsonl`). Each names the package that builds what the part needs (`package`) and the PLAN row
-/// that adds the part to the corpus (`builtInto`). G-SERVER-FORK, G-PEER-SAS and G-FRESHNESS have landed on develop;
-/// W14.17 seeds none of their parts, and PLAN row W14.17b adds them (CR-W14-63). The parts only a window row can draw
+/// (`.build/run17/elsewhere.jsonl`) that is still owed. Each names the package that builds what the part needs
+/// (`package`) and the PLAN row that adds the part to the corpus (`builtInto`). W14.17b added G-SERVER-FORK's parts
+/// (the routes' typing, redaction, upgrade, knock and room version, and the template with row 20) and G-PEER-SAS's late
+/// key; SAS verification and the freshness board's parts are still owed to it. The parts only a window row can draw
 /// wait for that row.
 enum CorpusOwner: String, Sendable, CaseIterable {
     /// Rows 2, 15 and 16's parts that need a peer to run SAS verification with the v2 MAC over its device and master keys
     /// and to hold a Megolm session's key back and share it later. G-PEER-SAS gave `InProcessPeer` both (develop
     /// b147f5d9c); the corpus's peers do neither yet.
     case peerGaps = "F-PEER SAS and held keys"
-    /// The parts that need G-SERVER-FORK's worlds and routes (develop a22ba4de1): `DesignCorpusTemplate` on
-    /// `MemoryHomeserver.fork` and `ServerModel.fork` with row 20's large account, and rows 3, 4, 12 and 14's typing,
-    /// redaction, upgrade, knock and room version through the model's routes. Of those routes the corpus uses only the
-    /// tags API so far (rows 10 and 19).
-    case testServerForkAndRoutes = "FabricTestServer fork and routes"
     /// Row 17's offline line and row 19's health read from the freshness board. G-FRESHNESS feeds the board from sync
     /// (develop 5250ee390), so the window's lists read live, catching up and offline; the corpus renders neither yet.
     case freshnessBoard = "freshness board"
@@ -141,7 +143,6 @@ enum CorpusOwner: String, Sendable, CaseIterable {
     var package: String {
         switch self {
         case .peerGaps: "G-PEER-SAS"
-        case .testServerForkAndRoutes: "G-SERVER-FORK"
         case .freshnessBoard: "G-FRESHNESS"
         case .uploadProgress: "W14.5 and W14.7"
         case .setTag: "W14.3"
@@ -153,7 +154,7 @@ enum CorpusOwner: String, Sendable, CaseIterable {
     /// window's own rows for the parts a wave 14 row draws.
     var builtInto: String {
         switch self {
-        case .peerGaps, .testServerForkAndRoutes, .freshnessBoard: "W14.17b"
+        case .peerGaps, .freshnessBoard: "W14.17b"
         case .uploadProgress: "W14.5 and W14.7"
         case .setTag: "W14.3"
         case .serverTrouble: "W14.4"
@@ -175,10 +176,11 @@ enum CorpusRenderCoverage {
     static let owedToW1417b: [CorpusRow: [String]] = [
         .delays: ["the gap row after the transport failure"],
         .health: ["the catch-up"],
-        .largeAccount: ["the list and the rail at scale (set H)", "the skeleton segments"],
+        .largeAccount: ["the skeleton segments"],
     ]
 
-    /// The rows rendered from scenes of their own: row 19's unverified Mac and notifications line and row 21's sign-in
-    /// variants (`CorpusSceneRenders`), and row 23's call window (`CallCorpusRenders`).
-    static let sceneRows: [CorpusRow] = [.health, .signInVariants, .calls]
+    /// The rows rendered from scenes of their own: row 19's unverified Mac and notifications line, row 20's list and rail
+    /// at scale on the template and row 21's sign-in variants (`CorpusSceneRenders`), and row 23's call window
+    /// (`CallCorpusRenders`).
+    static let sceneRows: [CorpusRow] = [.health, .largeAccount, .signInVariants, .calls]
 }

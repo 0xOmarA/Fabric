@@ -55,8 +55,10 @@ final class DesignScene {
     private let inFlight: LiveCounter
     /// The data root.
     let paths: FabricPaths
+    /// The data root's folder.
+    let root: URL
     /// The Keychain.
-    let keychain = MemoryKeychain()
+    let keychain: MemoryKeychain
     /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
     /// The launch milestones.
@@ -109,21 +111,48 @@ final class DesignScene {
     /// stores on the test file system when `storage` asks for it. The process reaches the wire through what `handOff`
     /// makes of it: the wire itself, unless a test of the rest rule puts a gate of its own in between, which stands for a
     /// hand-off FabricNet's activity does not track.
-    private init(presenter: DesignScenePresenter, storage kind: DesignSceneStorage, handOff: DesignHandOff) throws {
+    ///
+    /// With `template`, the scene is a clone of it (`DesignCorpusTemplate`, DESIGN.md 5.2): its worlds are forks of the
+    /// template's on `time`, which the caller already moved to where the template's clock stopped; its data root is a
+    /// copy of the template's (copy-on-write clones on APFS); its Keychain holds the template's items under the template's
+    /// namespace; and Noor is the template's account, registered there.
+    init(
+        presenter: DesignScenePresenter, storage kind: DesignSceneStorage, handOff: DesignHandOff, time: ManualTimeSource, template: DesignTemplate?,
+        keptAs name: String? = nil
+    ) throws {
         RenderProcess.prepare()
-        let time = ManualTimeSource()
         self.time = time
-        worlds = DesignWorlds(time: time)
+        worlds = template.map { DesignWorlds(forking: $0.worlds, time: time) } ?? DesignWorlds(time: time)
         wire = DesignWire(worlds: worlds, wake: wake)
         milestones = RecordedMilestones(wake: wake)
         frames = HandFrames(wake: wake)
-        let root = try TestScratch.newFolder(named: "design-app-root")
+        let root: URL
+        if let template {
+            root = try TestScratch.newFolder(named: "design-clone").appending(path: "root", directoryHint: .isDirectory)
+            do {
+                try FileManager.default.copyItem(at: template.root, to: root)
+            } catch {
+                throw DesignSceneFailure.world("the template's data root could not be cloned: \(error)")
+            }
+        } else if let name {
+            /* A template's data root outlives the test that builds it: every later scene of the process clones it. */
+            root = try TestScratch.processFolder().appending(path: "design-templates/\(name)", directoryHint: .isDirectory)
+            do {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            } catch {
+                throw DesignSceneFailure.world("the template's data root could not be made: \(error)")
+            }
+        } else {
+            root = try TestScratch.newFolder(named: "design-app-root")
+        }
+        self.root = root
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         switch kind {
         case .plain: storage = nil
         case .faultable: storage = try TestStorage.world(at: paths.accounts)
         }
-        namespace = KeychainNamespace.testRun("w1417-\(UUID().uuidString.prefix(8))")
+        keychain = template?.keychain.duplicate() ?? MemoryKeychain()
+        namespace = template?.namespace ?? KeychainNamespace.testRun("w1417-\(UUID().uuidString.prefix(8))")
         let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
         let notifications: any NotificationPresenter =
             switch presenter {
@@ -143,6 +172,10 @@ final class DesignScene {
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
             appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
+        if let template {
+            noorAccount = template.noorAccount
+            return
+        }
         guard let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
         else {
             throw DesignSceneFailure.world("register \(Self.noor.userID)")
@@ -169,11 +202,17 @@ final class DesignScene {
         presenter: DesignScenePresenter = .quiet, storage: DesignSceneStorage = .plain, handOff: @escaping DesignHandOff = { $0 },
         _ body: (DesignScene) async throws -> Value
     ) async throws -> DesignRun<Value> {
+        try await run(composing: { try DesignScene(presenter: presenter, storage: storage, handOff: handOff, time: ManualTimeSource(), template: nil) }, body)
+    }
+
+    /// Composes the scene `compose` makes, runs `body`, quits its app, shuts its worlds down and checks its end, as
+    /// `run(presenter:storage:handOff:_:)` says.
+    static func run<Value>(composing compose: () throws -> DesignScene, _ body: (DesignScene) async throws -> Value) async throws -> DesignRun<Value> {
         let outcome: Result<Value, any Error>
         let ending: DesignSceneEnding
         do {
             /* The scene's scope ends with this block, so nothing of this function keeps its app alive past it. */
-            var scene: DesignScene? = try DesignScene(presenter: presenter, storage: storage, handOff: handOff)
+            var scene: DesignScene? = try compose()
             do {
                 outcome = .success(try await body(scene!))
             } catch {
@@ -192,6 +231,11 @@ final class DesignScene {
             throw DesignSceneFailure.notQuiescentAtEnd(end.problems, report: end.report)
         }
         return DesignRun(value: value, end: end)
+    }
+
+    /// A Keychain holding the items this scene's Keychain holds now, for a template to give its clones.
+    func keychainCopy() -> MemoryKeychain {
+        keychain.duplicate()
     }
 
     /// Launches the app role as `applicationWillFinishLaunching` does, its run a tracked task of the scene's clock.
@@ -768,9 +812,10 @@ final class DesignScene {
     }
 
     /// Quits the app (its quit a tracked task, the clock moved to each next deadline of the teardown), shuts the worlds
-    /// down and reads how the scene ended. A quit that comes to rest without ending is cancelled, never awaited, so it
-    /// shows as the end's phase and live tasks instead of hanging the test.
-    private func finish() async -> DesignSceneEnding {
+    /// down unless `keepingWorlds` (a template's, which scenes fork) and reads how the scene ended. A quit that comes to
+    /// rest without ending is cancelled, never awaited, so it shows as the end's phase and live tasks instead of hanging
+    /// the test.
+    func finish(keepingWorlds: Bool = false) async -> DesignSceneEnding {
         var ran = false
         if let appRun {
             ran = true
@@ -797,7 +842,9 @@ final class DesignScene {
                 appRun.cancel()
             }
         }
-        worlds.shutDown()
+        if !keepingWorlds {
+            worlds.shutDown()
+        }
         return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)
     }
 

@@ -67,6 +67,31 @@ package final class DesignRoutes: Sendable {
         }
     }
 
+    /// Routes for `server` holding a copy of these routes' state as it stands now, added after `model`'s: the people with
+    /// their passwords, names and photos, the tokens and the devices Fabric signed in, the directory, the previews, the
+    /// presence answers, the media, each person's push rules and the sign-in book (DESIGN.md 5.2, `DesignCorpusTemplate`).
+    /// `server` is a fork of this world's server and `model` a fork of its model onto `server`, so a fork answers as this
+    /// world did when it was taken. Every value is copied, so nothing done to one world later shows in the other.
+    package func fork(onto server: MemoryHomeserver, model: ServerModel) -> DesignRoutes {
+        let fork = DesignRoutes(server: server, model: model, serverName: serverName, registrationToken: registrationToken)
+        let people = people.withLock { $0 }
+        let tokens = tokens.withLock { $0 }
+        let loggedIn = loggedIn.withLock { $0 }
+        let directory = directory.withLock { $0 }
+        let previews = previews.withLock { $0 }
+        let presence = presence.withLock { $0 }
+        fork.people.withLock { $0 = people }
+        fork.tokens.withLock { $0 = tokens }
+        fork.loggedIn.withLock { $0 = loggedIn }
+        fork.directory.withLock { $0 = directory }
+        fork.previews.withLock { $0 = previews }
+        fork.presence.withLock { $0 = presence }
+        media.copy(into: fork.media)
+        pushRules.copy(into: fork.pushRules)
+        signIn.copy(into: fork.signIn)
+        return fork
+    }
+
     /// Registers `localpart` on the model with a first device, signs it in with `password` from now on and shows it as
     /// `displayName`; returns its first device's account, which the person's peer uses.
     package func register(_ localpart: String, password: String, displayName: String) throws(ServerModelError) -> ModelAccount {

@@ -12,23 +12,22 @@ struct DesignCorpusTests {
     /// How many store facts each built row records when seeded whole: a row that silently stops seeding part of its
     /// table (a dropped reaction, a room no longer made) changes its count. Row 4's is the sum of its parts'.
     static let expectationCounts: [CorpusRow: Int] = [
-        .cast: 14, .aliceDirect: 6, .bobDirect: 7, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 27, .invites: 3, .tags: 11, .accountData: 4,
-        .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .priyaDirect: 7, .delays: 3, .health: 4, .heldRooms: 4, .calls: 3,
+        .cast: 14, .aliceDirect: 6, .bobDirect: 8, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 27, .invites: 3, .tags: 11, .accountData: 4,
+        .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 2, .priyaDirect: 7, .delays: 3, .health: 4, .heldRooms: 4, .calls: 3,
     ]
 
     /// The parts owed to packages outside W14.17, pinned so a part that silently stops being built (and is moved here)
     /// shows in this list's diff.
     static let owedParts: [RowPart: CorpusOwner] = [
-        .aliceVerifiedBySAS: .peerGaps, .priyaVerified: .peerGaps, .lateKey: .peerGaps, .bobTyping: .testServerForkAndRoutes,
-        .designReviewUndoAndRemoval: .testServerForkAndRoutes, .upgradeRoute: .testServerForkAndRoutes, .knockRoomVersionAndKnock: .testServerForkAndRoutes,
-        .largeAccount: .testServerForkAndRoutes, .largeAccountTemplate: .testServerForkAndRoutes, .userTagThroughFabric: .setTag, .uploadProgressDrawn: .uploadProgress, .offlineLine: .freshnessBoard,
+        .aliceVerifiedBySAS: .peerGaps, .priyaVerified: .peerGaps,
+        .userTagThroughFabric: .setTag, .uploadProgressDrawn: .uploadProgress,
         .healthFromFreshness: .freshnessBoard, .federationRoomTrouble: .serverTrouble,
     ]
 
     /// Row 4's facts by part: the room, its encryption, Ben's name and the six peer messages of the conversation; the
     /// thread, the twelve reactions, the edits, the replies, the location, the pins and the laptop's message; the
     /// thirteen photos and files and the reaction on Ben's image.
-    static let designReviewCounts: [DesignReviewPart: Int] = [.conversation: 9, .relations: 18, .files: 14]
+    static let designReviewCounts: [DesignReviewPart: Int] = [.conversation: 9, .relations: 20, .files: 14]
 
     /// The cases: the corpus's coverage, then each group of parts in a scene of its own.
     nonisolated static let cases: [CorpusSeedCase] = [
@@ -171,6 +170,55 @@ struct DesignCorpusTests {
         #expect(run.value.manifest.expectations[.signInVariants]?.count == 1)
         #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
         #expect(run.value.manifest.parts == RowPart.made(in: scene))
+    }
+
+    /// Row 20: 3,000 rooms and 200 spaces made through `example.org`'s room creation before Fabric signs in, once per
+    /// test process, into `DesignCorpusTemplate`'s `largeAccount` template; this scene is a clone of it (a fork of its
+    /// worlds, a copy of its data root and Keychain, a launch and a settle, DESIGN.md 5.4 step 1) and Fabric's store in
+    /// it summarises every room and every space as a space. The template is built once: a second request gives the same
+    /// template without building it again.
+    @Test
+    func designCorpusSeedsTheLargeAccountInItsOwnScene() async throws {
+        // Arrange
+        let template = try await DesignCorpusTemplate.template(.largeAccount)
+
+        // Act
+        let again = try await DesignCorpusTemplate.template(.largeAccount)
+        let run = try await DesignScene.run(cloning: template) { scene, session in
+            var manifest = template.manifest
+            manifest.made(.largeAccountTemplate)
+            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: scene))
+        }
+
+        // Assert
+        #expect(again.root == template.root)
+        #expect(DesignCorpusTemplate.builds[.largeAccount] == 1, "\(DesignCorpusTemplate.builds)")
+        #expect(run.value.manifest.rows == [.largeAccount])
+        #expect(run.value.manifest.parts == RowPart.made(in: .largeAccount), "\(run.value.manifest.parts)")
+        #expect(run.value.manifest.expectations[.largeAccount]?.count == 1)
+        #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
+    }
+
+    /// Row 14's knock: over the row's Knock Club, Noor asks to join through File › Join Room's directory form, which then
+    /// offers "Request sent", and Fabric's store holds her knock.
+    @Test
+    func designCorpusSeedsTheKnockInItsOwnScene() async throws {
+        // Arrange
+        let parts = [CorpusPart.row(.knock)]
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let corpus = DesignCorpus(scene: scene, session: session)
+            _ = try await corpus.seed(parts: parts)
+            let manifest = try await corpus.seedKnock()
+            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: scene))
+        }
+
+        // Assert
+        #expect(run.value.manifest.parts == RowPart.shared(in: CorpusSelection(parts)).union(RowPart.made(in: .knock)), "\(run.value.manifest.parts)")
+        #expect(run.value.manifest.expectations[.knock]?.contains { if case .knocked = $0 { true } else { false } } == true)
+        #expect(run.value.unmet.isEmpty, "\(run.value.unmet)")
     }
 
     /// The case's parts seeded in a scene of their own; nothing for the coverage case.

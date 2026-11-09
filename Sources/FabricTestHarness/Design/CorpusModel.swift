@@ -216,8 +216,10 @@ package enum RowPart: String, Sendable, CaseIterable, Comparable, CustomStringCo
     case readOnlyRoom
     /// Row 14: "Knock Club", with the knock join rule, in the directory.
     case knockClub
-    /// Row 14: room version 7 and the knock itself.
-    case knockRoomVersionAndKnock
+    /// Row 14: Knock Club's room version, 7, the first that takes knocks.
+    case knockRoomVersion
+    /// Row 14: Noor's knock through the directory form's Ask to Join, which then says "Request sent".
+    case knockRequest
     /// Row 15: the message from a Priya device that never shares its key.
     case undecryptable
     /// Row 15: the message whose key arrives one clock step later.
@@ -310,7 +312,7 @@ package enum RowPart: String, Sendable, CaseIterable, Comparable, CustomStringCo
         case .recentEmoji, .imagePack, .packSticker: .accountData
         case .upgrade, .upgradeRoute: .upgrade
         case .readOnlyRoom: .announcements
-        case .knockClub, .knockRoomVersionAndKnock: .knock
+        case .knockClub, .knockRoomVersion, .knockRequest: .knock
         case .undecryptable, .lateKey: .undecryptable
         case .priyaDirect, .priyaVerified, .priyaIdentityReset, .trustBlockedSend: .priyaDirect
         case .heldSend, .pacedUpload, .uploadProgressDrawn, .transportFailure, .offlineLine: .delays
@@ -550,6 +552,13 @@ package enum CorpusExpectation: Sendable, Equatable {
     /// Every one of `rooms` is summarised in Fabric's store, and every one of `spaces` as a space (row 20's large
     /// account, read in one snapshot).
     case summarised(rooms: [RoomId], spaces: [RoomId])
+    /// The account's latest typing list of `room` names `user` (row 3's Bob typing); read from the account's ephemeral
+    /// maps, not the store.
+    case typing(UserId, in: RoomId)
+    /// Fabric's store holds the event redacted, its content gone (row 4's Undo Send and Maya's removal).
+    case redacted(EventId, in: RoomId)
+    /// Fabric's account knocked on the room and waits for an answer (row 14).
+    case knocked(RoomId)
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

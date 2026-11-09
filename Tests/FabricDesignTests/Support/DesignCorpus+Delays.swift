@@ -178,12 +178,16 @@ extension DesignCorpus {
         try await scene.settleOnClock("Fabric's sync failing", within: .seconds(60)) {
             Self.failedSyncs(on: world, matching: syncs) >= failedBefore + 2
         }
+        /* Fabric counts its server unreachable after the failures (ES 1.3.7) and the runtime tells the freshness board
+           (G-FRESHNESS), so the list reads offline and its status line says so. */
+        let list = session.listModel
+        try await scene.settleOnClock("the list offline on the freshness board", within: .seconds(300)) { list.freshness == .offline }
         guard let window = scene.window, let first = missed.first, let last = missed.last else {
             throw CorpusFailure.fabric("no main window or no message")
         }
         let readers = session.surface.readers
         let history = Self.clientPaths("rooms/", room.rawValue).map { RequestPattern(.get, $0 + "/messages") }
-        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([])) {
+        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([L10n.timelineGapOffline()])) {
             for match in history {
                 world.server.hold(match)
             }
