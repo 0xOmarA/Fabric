@@ -237,7 +237,7 @@ struct SecurityActionModelTests {
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
 
         // Act
-        for action in [SecurityAction.resetBackup(nil), .resetIdentity, .enableBackup] {
+        for action in [SecurityAction.resetBackup(nil), .resetBackupLosingKeys(nil, keysAtRisk: 4), .resetIdentity, .enableBackup] {
             let model = Self.model(gateway)
             Self.start(action, on: model)
             _ = await Self.settle(model)
@@ -247,6 +247,7 @@ struct SecurityActionModelTests {
         #expect(
             gateway.calls == [
                 SecurityCall(action: .resetBackup(nil), consent: DestructiveConsent(confirming: .keyBackup(Self.account))),
+                SecurityCall(action: .resetBackupLosingKeys(nil, keysAtRisk: 4), consent: DestructiveConsent(confirming: .keyBackup(Self.account))),
                 SecurityCall(action: .resetIdentity, consent: nil),
                 SecurityCall(action: .enableBackup, consent: nil),
             ])

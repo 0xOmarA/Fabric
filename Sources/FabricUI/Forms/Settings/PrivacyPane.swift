@@ -2,6 +2,7 @@ package import FabricAccount
 internal import FabricCore
 internal import AppKit
 internal import FabricE2EE
+internal import FabricProtocol
 package import FabricPresentation
 package import SwiftUI
 
@@ -76,6 +77,9 @@ nonisolated package enum PrivacyCopy {
     package static let backupOff = "Your server keeps no copy of your message keys, so a new device can't read earlier messages."
     /// This Mac can't use the backup.
     package static let backupUnreadable = "This Mac can't read your key backup. Enter your recovery key, or reset the backup."
+    /// The backup's key is stored only under an older recovery key, which the Recovery row asks for.
+    package static let backupUnderOlderKey =
+        "Your key backup's key is stored under an older recovery key. Enter it under Recovery, or reset the backup if you no longer have it."
     /// The backup needs recovery first.
     package static let backupNeedsRecovery = "Set up recovery to back up your message keys."
     /// The backup waits for recovery's repair.
@@ -614,17 +618,22 @@ package enum EncryptionRows {
             }
         case .backupDisabledByPreference:
             return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
-        case .backupUntrusted, .backupKeyMismatchesBackupVersion:
-            let reset: EncryptionControl =
-                overview.recovery == .loaded(.configured)
-                ? .sheet(SecurityCopy.resetBackup, .resetBackup) : .action(SecurityCopy.resetBackup, .resetBackup(nil))
-            return EncryptionRow(line: PrivacyCopy.backupUnreadable, button: .sheet(SecurityCopy.enterRecovery, .enterRecovery), link: reset)
+        case .backupUntrusted, .backupKeyMismatchesBackupVersion, .backupKeyNotHeld:
+            return EncryptionRow(line: PrivacyCopy.backupUnreadable, button: .sheet(SecurityCopy.enterRecovery, .enterRecovery), link: resetBackup(overview))
+        case .secretEncryptedWithNonDefaultKey(.megolmBackupV1, _):
+            return EncryptionRow(line: PrivacyCopy.backupUnderOlderKey, link: resetBackup(overview))
         case .noSecretStorage:
             return EncryptionRow(line: PrivacyCopy.backupNeedsRecovery)
         case .secretEncryptedWithNonDefaultKey, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage, .publicKeysNotPublished,
             .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys:
             return EncryptionRow(line: PrivacyCopy.backupWaits)
         }
+    }
+
+    /// Reset Key Backup…: its sheet, which asks for the recovery key first, while recovery is set up; the reset without
+    /// the key otherwise.
+    private static func resetBackup(_ overview: SecurityOverview) -> EncryptionControl {
+        overview.recovery == .loaded(.configured) ? .sheet(SecurityCopy.resetBackup, .resetBackup) : .action(SecurityCopy.resetBackup, .resetBackup(nil))
     }
 
     /// Message keys' row: Export Keys… and Import Keys….
@@ -669,8 +678,9 @@ package enum EncryptionStatus: Sendable, Equatable {
     case confirming(title: String, consequences: [String])
     /// An action runs.
     case running
-    /// An action ended: the sentence, whether it worked, and a recovery key made for the user, shown once.
-    case finished(sentence: String, succeeded: Bool, recoveryKey: String?)
+    /// An action ended: the sentence, whether it worked, a recovery key made for the user, shown once, and the action it
+    /// offers next (`SecurityActionState.followUp`: the backup reset accepting the loss the server counted).
+    case finished(sentence: String, succeeded: Bool, recoveryKey: String?, followUp: SecurityAction?)
 
     /// The strip of `state`.
     package init(_ state: SecurityActionState) {
@@ -683,7 +693,7 @@ package enum EncryptionStatus: Sendable, Equatable {
             self = .running
         case .finished(_, let result):
             let key: String? = if case .completed(.recoveryKeyCreated(.some(let key))) = result { key.revealForRecovery() } else { nil }
-            self = .finished(sentence: SecurityCopy.result(result), succeeded: result.succeeded, recoveryKey: key)
+            self = .finished(sentence: SecurityCopy.result(result), succeeded: result.succeeded, recoveryKey: key, followUp: state.followUp)
         }
     }
 
@@ -859,14 +869,18 @@ private struct EncryptionStatusStrip: View {
                 ProgressView().controlSize(.small)
             }
             .padding(.bottom, 12)
-        case .finished(let sentence, let succeeded, let key):
+        case .finished(let sentence, let succeeded, let key, let followUp):
             VStack(alignment: .leading, spacing: 6) {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
                     Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                 }
-                PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
+                if let followUp {
+                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway) { actions.begin(followUp) }])
+                } else {
+                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
+                }
             }
             .padding(.bottom, 12)
         }
@@ -883,8 +897,9 @@ extension RecoveryEntry {
     }
 }
 
-/// The sheet that asks for the recovery key a key storage repair needs (EI 1.26), then starts the repair's action.
-private struct RepairSheet: View {
+/// The sheet that asks for the recovery key a key storage repair needs (EI 1.26), and for a re-encryption the older key a
+/// secret this Mac does not hold is stored under, then starts the repair's action.
+struct RepairSheet: View {
     /// The repair.
     let offer: SecurityRepairOffer
     /// The running action's model.
@@ -893,22 +908,37 @@ private struct RepairSheet: View {
     let close: () -> Void
     /// The typed key or passphrase.
     @State private var secret = ""
+    /// The older key or passphrase, for a re-encryption that may need it.
+    @State private var older = ""
 
     /// The sheet.
     var body: some View {
         PrefsSheet(SecurityCopy.enterRecovery, close: close) {
             PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
+            if case .reencryptUnderDefault = offer {
+                PrefsSecureInput(SecurityCopy.olderRecoveryKeyField, text: $older)
+                PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            }
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
             Button(SecurityCopy.confirm) {
-                if let action = offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: nil, choice: nil).first {
+                if let action = Self.action(of: offer, typed: secret, older: older) {
                     actions.begin(action)
                 }
                 close()
             }
             .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
         }
+    }
+
+    /// The repair `offer` runs with what the user typed: the current key, and the older one when typed (a re-encryption
+    /// obtains the secret this Mac lacks with it); nil while the current key is empty.
+    static func action(of offer: SecurityRepairOffer, typed secret: String, older: String) -> SecurityAction? {
+        guard !secret.isEmpty else {
+            return nil
+        }
+        return offer.actions(recovery: RecoveryEntry.typed(secret), otherKey: older.isEmpty ? nil : RecoveryEntry.typed(older), choice: nil).first
     }
 }
 

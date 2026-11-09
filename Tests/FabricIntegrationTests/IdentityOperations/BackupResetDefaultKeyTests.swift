@@ -83,7 +83,7 @@ extension IdentityOperationTests {
     }
 
     /// Runs `resetBackup` without consent over `old`, playing the restore it asks for, and returns how it settled.
-    private static func reset(_ old: BackupVersionID, defaultKey: UnlockedSecretStorageKey?, in scenario: IdentityScenario) async throws
+    static func reset(_ old: BackupVersionID, defaultKey: UnlockedSecretStorageKey?, in scenario: IdentityScenario) async throws
         -> IntentOutcome
     {
         let device = scenario.device
@@ -96,7 +96,7 @@ extension IdentityOperationTests {
     }
 
     /// The status the server answers for `version`.
-    private static func versionStatus(_ version: BackupVersionID, in scenario: IdentityScenario) async throws -> Int {
+    static func versionStatus(_ version: BackupVersionID, in scenario: IdentityScenario) async throws -> Int {
         try await scenario.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version/\(version.rawValue)"), as: scenario.alice
         ).status

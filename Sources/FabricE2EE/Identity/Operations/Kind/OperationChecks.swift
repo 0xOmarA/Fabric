@@ -23,6 +23,7 @@ struct OperationChecks {
         case .switchConfirmed: [.document(.defaultKey)] + SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
         case .carryDecision, .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
         case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.version, .ownKeys]
+        case .unlockBackupKey: [.document(.secret(.megolmBackupV1)), .version]
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
         case .stillWinning: [.version]
         case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
@@ -67,7 +68,8 @@ struct OperationChecks {
                 return false
             }
             return true
-        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore, .backupKeyStaleSet:
+        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .unlockBackupKey, .backupBefore,
+            .backupKeyStaleSet:
             return false
         }
     }
@@ -95,6 +97,8 @@ struct OperationChecks {
             return try carryDecision(version(results, 0), payload, in: &txn)
         case .unlockSecrets:
             return try OperationUnlock(context: context).decide(results, keys: keys, payload, in: &txn)
+        case .unlockBackupKey:
+            return try OperationUnlock(context: context).backupKey(document(results, 0), version(results, 1), payload, in: &txn)
         case .backupBefore:
             let before = version(results, 0)
             let next = payload.updatingFacts { facts in
@@ -194,7 +198,7 @@ struct OperationChecks {
                 return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
             }
         case (.setupRecovery, .none), (.changeRecoveryKey(.newKey), _), (.resetIdentity, _), (.bootstrapCrossSigning, _), (.adoptIdentity, _),
-            (.removeOtherCopies, _), (.disableBackup, _):
+            (.adoptBackupKey, _), (.removeOtherCopies, _), (.disableBackup, _):
             break
         }
         return try flow.advance(payload.updatingFacts { $0.seenDefault = seen }, in: &txn)
@@ -268,7 +272,10 @@ struct OperationChecks {
         return try flow.advance(payload.updatingFacts { $0.staleSets = stale }, in: &txn)
     }
 
-    /// EI 1.28 step 12: (a) carry, (b) nothing, (c) leave `m.megolm_backup.v1` as it is.
+    /// Whether the held backup key opens the current version. EI 1.28 step 12: (a) carry, (b) remove the copies, none of
+    /// which opens a version, (c) leave `m.megolm_backup.v1` as it is. `setupRecovery` and `changeRecoveryKey` read it
+    /// before `addHeldSecrets`, which writes the backup key only in (a): a key that opens no current version never goes
+    /// into secret storage (EI 1.26).
     private func carryDecision(_ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -282,13 +289,13 @@ struct OperationChecks {
             {
                 decision = .carry(version.version)
             } else {
-                Log.backup.notice("reset leaves the backup key where it is: no held key opens the current version")
+                Log.backup.notice("the backup key in secret storage stays as it is: no held key opens the current version")
                 decision = .keyNotHeld
             }
         }
         let next = payload.updatingFacts { facts in
             facts.backup.carry = decision
-            if case .carry(let version) = decision {
+            if case .carry(let version) = decision, case .resetIdentity = payload.kind {
                 facts.backup.signTarget = version
             }
         }

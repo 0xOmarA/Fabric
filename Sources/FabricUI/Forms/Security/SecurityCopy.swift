@@ -25,6 +25,8 @@ nonisolated package enum SecurityCopy {
     package static let resetBackupTitle = "Reset Key Backup"
     /// The button that resets the key backup without the recovery key.
     package static let resetWithoutKey = "Reset Without Recovery Key"
+    /// The button that resets the key backup accepting the loss of the keys only the old backup holds.
+    package static let resetAnyway = "Reset Anyway…"
     /// Why the reset asks for the recovery key.
     package static let resetBackupKeyHelp =
         "The new backup is protected with your recovery key, so your other devices can open it. Without the key, only this Mac can open it until you enter the key."
@@ -67,6 +69,8 @@ nonisolated package enum SecurityCopy {
         case .contactsSeeNewIdentity: "People who verified you will see that your identity changed."
         case .oldBackupUnusable: "Keys backed up so far can no longer be restored from the old backup."
         case .newBackupOnlyOnThisMac: "Until you enter your recovery key, only this Mac can open the new backup."
+        case .keysOnlyInOldBackupLost(let count):
+            "\(count == 1 ? "1 message key is" : "\(count) message keys are") only in the old backup. The messages they unlock can no longer be read."
         case .userBecomesUnverified: "This person is no longer marked as verified."
         case .otherKeysLoseAccess: "Anyone who has one of your other recovery keys can no longer read this secret."
         }
@@ -76,7 +80,7 @@ nonisolated package enum SecurityCopy {
     package static func confirmationTitle(_ action: SecurityAction) -> String {
         switch action {
         case .resetIdentity: "Reset your identity?"
-        case .resetBackup: "Reset the key backup?"
+        case .resetBackup, .resetBackupLosingKeys: "Reset the key backup?"
         case .withdrawVerification: "Withdraw verification?"
         case .removeOtherCopies: "Remove the other copies?"
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .disableBackup, .exportKeys, .importKeys,
@@ -90,6 +94,8 @@ nonisolated package enum SecurityCopy {
         switch result {
         case .completed(let completion): completed(completion)
         case .identityOperationEnded(let end): ended(end)
+        case .consentRequired(let count):
+            "The key backup holds \(count == 1 ? "1 message key" : "\(count) message keys") this Mac couldn't restore. Nothing was changed; reset anyway to lose them."
         case .cancelledByUser: "Cancelled. Nothing was changed."
         case .refused(let refusal): refused(refusal)
         case .failed(let failure): failed(failure)

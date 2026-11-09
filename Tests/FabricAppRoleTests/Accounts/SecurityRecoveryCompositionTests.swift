@@ -249,16 +249,80 @@ struct SecurityRecoveryCompositionTests {
 
         // Act
         let withWrongOther = await Self.perform(on: gateway, in: open, 
-            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(wrong)), consent: nil, responder: LateSheet())
-        let withOther = await Self.perform(on: gateway, in: open, 
-            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey)), consent: nil,
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(wrong), obtaining: .crossSigningMaster), consent: nil,
             responder: LateSheet())
+        let withOther = await Self.perform(on: gateway, in: open, 
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey), obtaining: .crossSigningMaster),
+            consent: nil, responder: LateSheet())
         let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
         #expect(withWrongOther == .refused(.recoveryInputWrong))
         #expect(withOther == .identityOperationEnded(.secretsDoNotMatchIdentity))
+        #expect(writes == [])
+    }
+
+    /// Re-encrypting under the default key when the backup key is the secret under the older key (EI 1.28 step 12 c):
+    /// the older key's entry adopts the backup key alone, reading `m.megolm_backup.v1` and the version but no cross-signing
+    /// secret, whose copies under that key are gone after a reset or a recovery-key change. The server here holds no copy
+    /// under that key, so the adoption ends `secretsDoNotMatchIdentity` and nothing is written.
+    @Test func reencryptingTheBackupKeyAdoptsOnlyTheBackupKey() async throws {
+        // Arrange
+        let storage = SecretStorageKey.generate()
+        let other = SecretStorageKey.generate()
+        let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
+            try await Self.storeSecretStorage(describing: storage, in: account, of: scene, also: other)
+            for secret in ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1"] {
+                scene.transport.answer(.get, Self.accountData + secret, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
+            }
+        }
+        let gateway = Self.gateway(open)
+        let crossSigningReads = open.scene.transport.paths(.get, prefix: Self.accountData + "m.cross_signing.").count
+        let backupKeyReads = open.scene.transport.paths(.get, prefix: Self.accountData + "m.megolm_backup.v1").count
+
+        // Act
+        let result = await Self.perform(
+            on: gateway, in: open,
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey), obtaining: .megolmBackupV1),
+            consent: nil, responder: LateSheet())
+        let crossSigningReadsAfter = open.scene.transport.paths(.get, prefix: Self.accountData + "m.cross_signing.").count
+        let backupKeyReadsAfter = open.scene.transport.paths(.get, prefix: Self.accountData + "m.megolm_backup.v1").count
+        let writes = Self.secretWrites(open)
+        await open.close()
+
+        // Assert
+        #expect(result == .identityOperationEnded(.secretsDoNotMatchIdentity))
+        #expect(crossSigningReadsAfter == crossSigningReads)
+        #expect(backupKeyReadsAfter > backupKeyReads)
+        #expect(writes == [])
+    }
+
+    /// Resetting the backup whose version holds keys this Mac does not hold (none of its keys is held, so nothing can be
+    /// restored first): the reset ends before anything is created, and the gateway answers the server's count of keys at
+    /// risk, which Reset Anyway… names (EI 1.27, C73), rather than a bare end.
+    @Test func resettingABackupWithKeysAtRiskAnswersTheirCount() async throws {
+        // Arrange
+        let storage = SecretStorageKey.generate()
+        let key = try BackupPrivateKey.generate()
+        let open = try await Self.launch(version: key) { scene, account in
+            try await Self.storeSecretStorage(describing: storage, in: account, of: scene)
+            scene.transport.answer(.get, Self.accountData + "m.secret_storage.default_key", status: 200, body: #"{"key":"k1"}"#)
+        }
+        let body = #"{"algorithm":"m.megolm_backup.v1.curve25519-aes-sha2","auth_data":{"public_key":"\#(key.publicKey.base64)"},"count":7,"etag":"2","version":"1"}"#
+        open.scene.transport.answer(.get, Self.versionPath, status: 200, body: body)
+        let gateway = Self.gateway(open)
+        let consent = DestructiveConsent(confirming: .keyBackup(open.session.surface.key))
+
+        // Act
+        let result = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(storage.recoveryKey)), consent: consent, responder: LateSheet())
+        let versionWrites = [HTTPMethod.post, .put, .delete].map { open.scene.transport.paths($0, prefix: Self.versionPath).count }
+        let writes = Self.secretWrites(open)
+        await open.close()
+
+        // Assert
+        #expect(result == .consentRequired(keysAtRisk: 7))
+        #expect(versionWrites == [0, 0, 0])
         #expect(writes == [])
     }
 

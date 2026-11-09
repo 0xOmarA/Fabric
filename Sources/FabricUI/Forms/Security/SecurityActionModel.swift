@@ -12,6 +12,22 @@ nonisolated package enum SecurityActionState: Sendable, Equatable {
     case running(SecurityAction)
     /// The action ended, with its typed result, until the user dismisses it.
     case finished(SecurityAction, SecurityResult)
+
+    /// The action the finished one offers next: a backup reset that ended because the old backup holds keys this Mac
+    /// could not restore offers the same reset accepting the loss of exactly the count the server named, which asks for
+    /// confirmation again (EI 1.27, C73). Nil otherwise.
+    package var followUp: SecurityAction? {
+        guard case .finished(let action, .consentRequired(let count)) = self else {
+            return nil
+        }
+        switch action {
+        case .resetBackup(let entry), .resetBackupLosingKeys(let entry, _): return .resetBackupLosingKeys(entry, keysAtRisk: count)
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .disableBackup, .exportKeys,
+            .importKeys, .startVerification, .withdrawVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault,
+            .removeOtherCopies:
+            return nil
+        }
+    }
 }
 
 /// The model behind every button of the security pane (ES 1.8.11, EI E7): runs one action at a time to a typed
@@ -117,7 +133,7 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
             return
         }
         switch action {
-        case .resetBackup: run(action, consent: DestructiveConsent(confirming: .keyBackup(account)))
+        case .resetBackup, .resetBackupLosingKeys: run(action, consent: DestructiveConsent(confirming: .keyBackup(account)))
         case .removeOtherCopies: run(action, consent: DestructiveConsent(confirming: .secretStorageCopies(account)))
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .disableBackup, .exportKeys,
             .importKeys, .startVerification, .withdrawVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:

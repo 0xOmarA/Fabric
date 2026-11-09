@@ -12415,19 +12415,28 @@ quiet link as `link` text with no border, as Slack's "Edit" links are (`channel-
   - `crossSigningMissingFromSecretStorage`, `backupKeyMissingFromSecretStorage`: "Your recovery key doesn't hold all
     your keys yet.", Finish Setting Up…, which asks for the recovery key or passphrase and writes the held secrets.
   - `secretEncryptedWithNonDefaultKey`: "Some keys are stored under an older recovery key.", Update Recovery…, which
-    asks for the current key, and the older key when this Mac does not hold the secret.
+    asks for the current key, and the older key when this Mac does not hold the secret. When that secret is the backup
+    key (`m.megolm_backup.v1`, left under the older key by an identity reset on a Mac that did not hold it), the older
+    key yields the backup key alone, and "Reset Key Backup…" is the quiet link beside the button on a verified Mac, for
+    the user who no longer has the older key; the Key Backup row then reads "Your key backup's key is stored under an
+    older recovery key. Enter it under Recovery, or reset the backup if you no longer have it." with the same link.
   - `secretAlsoEncryptedUnderOtherKeys`: "Copies of your keys are also stored under another key.", Remove Other
     Copies…, through the destructive consent [S30] that names the consequence: anyone holding the other key loses
     access to those copies.
+  - `backupKeyNotHeld`: "This Mac doesn't have your key backup's key yet.", Enter Recovery Key…, with "Reset Key
+    Backup…" as the quiet link, as below.
   - `backupKeyMismatchesBackupVersion`, `backupUntrusted`: "Key backup can't be trusted on this Mac.", Enter Recovery
-    Key…, with "Reset Key Backup…" as the quiet link beside it. This is the only place Reset Key Backup… appears, and
-    only for these two verdicts: it first opens a sheet, "Reset Key Backup", with the recovery key field, the line "The new
+    Key…, with "Reset Key Backup…" as the quiet link beside it. Reset Key Backup… appears only on these rows, for these
+    verdicts and the backup key under an older recovery key above: it first opens a sheet, "Reset Key Backup", with the recovery key field, the line "The new
     backup is protected with your recovery key, so your other devices can open it. Without the key, only this Mac can
     open it until you enter the key." and Cancel, Reset Without Recovery Key and Continue (default, enabled once
     something is typed), so the new backup key is stored under the default key; it then runs `resetBackup` (EI 1.27)
     through the destructive consent [S30], which names the server's `count` of keys at risk (C73), adds "Until you enter
     your recovery key, only this Mac can open the new backup." when the user went on without the key, and has Cancel as
-    its default.
+    its default. A reset that ends because the old backup holds keys this Mac could not restore says "The key backup
+    holds 12 message keys this Mac couldn't restore. Nothing was changed; reset anyway to lose them." with Done and
+    "Reset Anyway…", which runs the same reset accepting the loss of exactly that count through the consent again, now
+    naming "12 message keys are only in the old backup. The messages they unlock can no longer be read."
   - `publicKeysNotPublished`: "Setting up encryption didn't finish.", Finish Setting Up….
   - `privateKeysMismatchPublished`: "Your identity was reset on another device.", Verify This Mac….
   - `backupDisabledByPreference`: "Recovery is set up." (the verdict is reached only after every secret check has

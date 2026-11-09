@@ -135,7 +135,7 @@ struct SecuritySettingsSlotsTests {
         let verdicts: [(CryptoConfigurationVerdict, SecurityAction)] = [
             (.crossSigningMissingFromSecretStorage, .storeHeldSecrets(current)),
             (.backupKeyMissingFromSecretStorage, .storeHeldSecrets(current)),
-            (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, older), .reencryptUnderDefault(defaultKey: current, otherKey: nil)),
+            (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, older), .reencryptUnderDefault(defaultKey: current, otherKey: nil, obtaining: .crossSigningMaster)),
             (.backupUntrusted, .enterRecovery(current)),
             (.backupKeyMismatchesBackupVersion, .enterRecovery(current)),
             (.noSecretStorage, .setUpRecovery(.randomKey)),
@@ -161,7 +161,7 @@ struct SecuritySettingsSlotsTests {
         for (action, (verdict, expected)) in zip(started, verdicts) {
             #expect(action == expected, "\(verdict)")
         }
-        #expect(withOlder == .reencryptUnderDefault(defaultKey: current, otherKey: previous))
+        #expect(withOlder == .reencryptUnderDefault(defaultKey: current, otherKey: previous, obtaining: .crossSigningMaster))
         #expect(empty == nil)
         #expect(SecuritySettingsView.repair(of: .publicKeysNotPublished(try IntentID(bytes: Array(repeating: 3, count: 16)))) == nil)
     }

@@ -9,7 +9,9 @@ internal import FabricStore
 ///
 /// The rules that make concurrent resets safe live here: the new keys are added only under N, never under O or
 /// any other key ID; removals name exactly the key IDs frozen at the check before them; the backup key is
-/// added under the new default in the same patch that removes its frozen stale set.
+/// added under the new default in the same patch that removes its frozen stale set, and only when it opens the
+/// version the operation's check read (EI 1.26: the key in `m.megolm_backup.v1` always opens a version that holds
+/// every key).
 enum PatchPlanner {
     /// The patches of `group` for `payload`; an empty list skips the phase.
     static func plan(
@@ -31,7 +33,7 @@ enum PatchPlanner {
             guard case .secretStorageKey(let key) = material, let target = facts.target else {
                 return .fault
             }
-            return encrypting(try heldSecrets(in: txn), under: target, key: key)
+            return encrypting(try heldSecrets(for: payload, in: txn), under: target, key: key)
         case .switchDefault:
             return switchPatch(for: payload)
         case .removeStaleCrossSigning:
@@ -76,15 +78,22 @@ enum PatchPlanner {
         case .resetIdentity: return .patches([.defaultKey(.unconditional(to: target))])
         case .setupRecovery: return .patches([.defaultKey(.compareAndSet(expected: .none, to: target))])
         case .changeRecoveryKey: return .patches([.defaultKey(.compareAndSet(expected: seen, to: target))])
-        case .bootstrapCrossSigning, .adoptIdentity, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies: return .fault
+        case .bootstrapCrossSigning, .adoptIdentity, .adoptBackupKey, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies: return .fault
         }
     }
 
-    /// EI 1.28 step 12a: the held backup key under N and the frozen stale set removed, in one patch.
+    /// EI 1.28 step 12: (a) the held backup key under N and the frozen stale set removed, in one patch; (b) with no
+    /// version, the frozen stale set removed, since no copy there opens a version (a client that deletes backups without
+    /// clearing secret storage leaves one); (c) nothing.
     private static func carryPatch(
         for payload: IdentityOperationPayload, material: OperationMaterial, in txn: borrowing WriteTransaction
     ) -> PlanResult {
-        guard case .carry = payload.facts.backup.carry else {
+        switch payload.facts.backup.carry {
+        case .some(.carry):
+            break
+        case .some(.noVersion):
+            return removals(of: [.megolmBackupV1], stale: payload.facts.staleSets)
+        case .some(.keyNotHeld), .none:
             return .patches([])
         }
         guard case .reset(_, let key) = material, let target = payload.facts.target,
@@ -144,10 +153,20 @@ enum PatchPlanner {
         return .patches(patches)
     }
 
-    /// The private keys this device holds, as the secrets they are stored as.
-    private static func heldSecrets(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [HeldSecret] {
+    /// The private keys this device holds, as the secrets they are stored as. The backup key is among them only when it
+    /// derives the public key of the version the operation's check read (`carryDecision`): a held key that stopped
+    /// opening the current version (another device reset the backup) would otherwise replace or stand beside the copy
+    /// that opens it, and `changeRecoveryKey` would then remove that copy with the old key's entries. Without it
+    /// `m.megolm_backup.v1` is left as it is.
+    private static func heldSecrets(for payload: IdentityOperationPayload, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> [HeldSecret]
+    {
+        var usages: [PrivateKeyUsage] = [.master, .selfSigning, .userSigning]
+        if case .some(.carry) = payload.facts.backup.carry {
+            usages.append(.backupDecryption)
+        }
         var held: [HeldSecret] = []
-        for usage in [PrivateKeyUsage.master, .selfSigning, .userSigning, .backupDecryption] {
+        for usage in usages {
             if case .found(let key) = try PrivateKeyStore.key(usage, in: txn) {
                 held.append(HeldSecret(name: usage.secretName, material: key.material))
             }

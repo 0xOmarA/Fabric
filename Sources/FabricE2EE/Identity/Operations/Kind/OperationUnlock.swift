@@ -8,8 +8,8 @@ internal import FabricWork
 internal import os
 
 /// The checks that open secrets with a key the user entered (EI 1.24, 1.25, 1.27): `adoptIdentity`'s
-/// adoption of the published identity and the backup key, and `enableBackup`'s key for a version another device
-/// created.
+/// adoption of the published identity and the backup key, `adoptBackupKey`'s adoption of the backup key alone, and
+/// `enableBackup`'s key for a version another device created.
 ///
 /// A secret is kept only when it derives the published key of its role (a cross-signing seed its Ed25519 key,
 /// the backup key the version's Curve25519 public key), so a stale copy under the entered key is never
@@ -117,6 +117,39 @@ struct OperationUnlock {
         let trust = try BackupTrustEvaluation.evaluate(known, algorithm: current.algorithm, own: context.device, in: txn)
         try BackupStateStore.recordRead(.known(known), trust: trust.code, in: &txn)
         return false
+    }
+
+    /// `adoptBackupKey`: the backup key in `m.megolm_backup.v1` under the entered key, read with the current version. It is
+    /// kept only when it derives that version's public key: held (source `secretStorage`), the version adopted as the one
+    /// uploads go to and its restore started, and the version signed with the master key afterwards when this device holds
+    /// the published identity (EI 1.27 trust by key match). No cross-signing secret is read: the older recovery key this
+    /// repair takes (EI 1.26 `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`) opens only the copies a reset or a
+    /// recovery-key change left under it, never the current identity's. A key that opens no current version, or no
+    /// version at all, ends `secretsDoNotMatchIdentity` with nothing stored.
+    func backupKey(_ copy: DocumentCopy, _ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        let flow = OperationFlow(context: context)
+        guard let target = payload.facts.target, case .secretStorageKey(let key) = try IdentityJournal.material(of: payload.operation, in: txn) else {
+            return .failed(.localFault)
+        }
+        guard case .version(let current) = read, current.algorithm == BackupTrustEvaluation.algorithm, let published = current.publicKey,
+            case .some(.copy(let entry)) = SecretEntries(content: copy.object).entries[target],
+            let material = try? SecretStorageCrypto.decrypt(entry, as: .megolmBackupV1, key: key),
+            let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, derived.base64 == published
+        else {
+            Log.backup.notice("the entered key opens no backup key that opens the current version")
+            return try flow.end(payload, .secretsDoNotMatchIdentity, in: &txn)
+        }
+        try PrivateKeyStore.store(material, as: .backupDecryption, publicKey: derived.bytes, source: .secretStorage, in: &txn)
+        try context.backupJobs.adopt(AdoptedBackupVersion(version: current.version, authData: current.authData), in: &txn)
+        try context.backupJobs.startRestore(of: current.version, in: &txn)
+        Log.backup.info("backup key adopted from secret storage for version \(current.version.rawValue, privacy: .public)")
+        var next = payload
+        if try OperationPreparation.holdsPublishedCrossSigning(context.device, in: txn) {
+            next.facts.backup.signTarget = current.version
+        }
+        return try flow.advance(next, in: &txn)
     }
 
     /// `enableBackup`: the winning version's key from `m.megolm_backup.v1` under the entered default key. The winner

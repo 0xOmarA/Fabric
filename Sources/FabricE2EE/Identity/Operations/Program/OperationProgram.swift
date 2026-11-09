@@ -24,6 +24,7 @@ enum OperationProgram {
         case .changeRecoveryKey(.newKey): changeToNewKey
         case .changeRecoveryKey(.currentDefault): changeToCurrentDefault
         case .adoptIdentity: adoptIdentity
+        case .adoptBackupKey: adoptBackupKey
         case .enableBackup: enableBackup
         case .disableBackup: disableBackup
         case .resetBackup: resetBackup
@@ -62,22 +63,28 @@ enum OperationProgram {
     ]
 
     /// EI 1.28 `setupRecovery`: describe N, store the held secrets under N, then the compare-and-set switch
-    /// from no default, which detects a recovery set up concurrently elsewhere.
+    /// from no default, which detects a recovery set up concurrently elsewhere. The backup key is among the held
+    /// secrets only when it opens the version read just before (EI 1.26: the key in `m.megolm_backup.v1` always opens
+    /// a version that holds every key).
     private static let setupRecovery: [ProgramStep] = [
         ProgramStep(1, .prepareSecretStorage),
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .check(.carryDecision)),
         ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.recoveryCreatedElsewhere))),
         ProgramStep(5, .finish),
     ]
 
     /// EI 1.28 `changeRecoveryKey` to a new key: add every held secret under N, switch from O to N by
-    /// compare-and-set, then remove the O entries it re-encrypted.
+    /// compare-and-set, then remove the O entries it re-encrypted. A held backup key that does not open the version read
+    /// before the adds is not one of them, so `m.megolm_backup.v1` keeps its copy under O, which may be the only copy of
+    /// the current version's key (another device reset the backup); the verdict then asks for that older key.
     private static let changeToNewKey: [ProgramStep] = [
         ProgramStep(1, .prepareSecretStorage),
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .check(.carryDecision)),
         ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.concurrentRecoveryKeyChange))),
         ProgramStep(5, .patches(.removeOldCopies, resume: .refetch, onPrecondition: .fault)),
@@ -85,10 +92,12 @@ enum OperationProgram {
     ]
 
     /// `changeRecoveryKey` to the current default: every held secret written under the default the user
-    /// entered (EI 1.26 repairs); the pointer stays.
+    /// entered (EI 1.26 repairs); the pointer stays. The backup key is written only when it opens the version read just
+    /// before, so a stale held key never overwrites the default key's copy of the current version's key.
     private static let changeToCurrentDefault: [ProgramStep] = [
         ProgramStep(1, .prepareSecretStorage),
         ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .check(.carryDecision)),
         ProgramStep(2, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(3, .finish),
     ]
@@ -101,6 +110,15 @@ enum OperationProgram {
         ProgramStep(2, .signDevice),
         ProgramStep(3, .signBackup),
         ProgramStep(4, .finish),
+    ]
+
+    /// `adoptBackupKey`: open only `m.megolm_backup.v1` with the entered key and read the backup version with it; keep the
+    /// key when it derives the version's public key (adopting the version and restoring it), and sign the version with
+    /// the master key when this device holds the published identity (EI 1.27 trust by key match, 1.28 step 12 c).
+    private static let adoptBackupKey: [ProgramStep] = [
+        ProgramStep(1, .check(.unlockBackupKey)),
+        ProgramStep(2, .signBackup),
+        ProgramStep(3, .finish),
     ]
 
     /// `enableBackup` (EI 1.27 "Creating a version"): read, create, read again, yield to a concurrent winner,
@@ -223,10 +241,14 @@ enum CheckKind: Sendable, Equatable {
     case masterStillOurs
     /// Master still ours and the default is N; freeze the stale sets (EI 1.28 step 10).
     case switchConfirmed(retryFrom: Int64)
-    /// Whether the backup is carried forward (EI 1.28 step 12 a, b, c).
+    /// Whether the held backup key opens the current version: the backup is carried forward (EI 1.28 step 12 a, b, c),
+    /// and `addHeldSecrets` stores the key only then.
     case carryDecision
     /// Open the secrets with the entered key and keep the valid ones (adoption).
     case unlockSecrets
+    /// Open `m.megolm_backup.v1` with the entered key and keep the backup key when it opens the version read with it
+    /// (`adoptBackupKey`).
+    case unlockBackupKey
     /// The backup version before creating one.
     case backupBefore
     /// The backup version after creating one: ours, or a concurrent winner.

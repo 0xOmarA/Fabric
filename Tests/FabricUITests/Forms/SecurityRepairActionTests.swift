@@ -29,8 +29,9 @@ struct SecurityRepairActionTests {
 
     /// Every action this change adds, with each variant of its input.
     nonisolated private static let actions: [SecurityAction] = [
-        .disableBackup, .storeHeldSecrets(entry), .storeHeldSecrets(otherEntry), .reencryptUnderDefault(defaultKey: entry, otherKey: nil),
-        .reencryptUnderDefault(defaultKey: entry, otherKey: otherEntry), .removeOtherCopies(.megolmBackupV1, [otherKey]),
+        .disableBackup, .storeHeldSecrets(entry), .storeHeldSecrets(otherEntry),
+        .reencryptUnderDefault(defaultKey: entry, otherKey: nil, obtaining: .crossSigningMaster),
+        .reencryptUnderDefault(defaultKey: entry, otherKey: otherEntry, obtaining: .megolmBackupV1), .removeOtherCopies(.megolmBackupV1, [otherKey]),
     ]
 
     /// Ways a gateway can end them, the new completion among them.
@@ -121,7 +122,7 @@ struct SecurityRepairActionTests {
             ])
         #expect(
             actions == [
-                [], [], [.setUpRecovery(.randomKey)], [.reencryptUnderDefault(defaultKey: Self.entry, otherKey: Self.otherEntry)],
+                [], [], [.setUpRecovery(.randomKey)], [.reencryptUnderDefault(defaultKey: Self.entry, otherKey: Self.otherEntry, obtaining: .crossSigningMaster)],
                 [.storeHeldSecrets(Self.entry)], [.enterRecovery(Self.entry), .resetBackup(Self.entry)], [], [.startVerification(.ownDevices)],
                 [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])], [.enterRecovery(Self.entry), .resetBackup(Self.entry)],
             ])

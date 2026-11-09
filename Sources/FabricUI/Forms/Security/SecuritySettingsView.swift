@@ -91,7 +91,9 @@ struct SecuritySettingsView: View {
     static func slot(of action: SecurityAction) -> SecuritySlot {
         switch action {
         case .bootstrapCrossSigning, .resetIdentity, .startVerification, .withdrawVerification, .acknowledgeIdentityChange: .thisMac
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .storeHeldSecrets, .reencryptUnderDefault, .removeOtherCopies, .resetBackup: .recovery
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .storeHeldSecrets, .reencryptUnderDefault, .removeOtherCopies, .resetBackup,
+            .resetBackupLosingKeys:
+            .recovery
         case .enableBackup, .disableBackup: .keyBackup
         case .exportKeys, .importKeys: .messageKeys
         }

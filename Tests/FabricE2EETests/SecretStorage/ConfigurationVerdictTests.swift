@@ -32,6 +32,10 @@ struct ConfigurationVerdictTests {
                 .publicKeysNotPublished(fixture.operation), .resumeOperation(fixture.operation)),
             VerdictCase(fixture.consistent.with(entries: [.megolmBackupV1: []]), .backupKeyMissingFromSecretStorage, .storeHeldSecrets),
             VerdictCase(fixture.consistent.with(held: [.backupDecryption: fixture.otherKey]), .backupKeyMismatchesBackupVersion, .adoptBackupKeyOrResetBackup),
+            VerdictCase(fixture.consistent.with(held: [:], dropping: .backupDecryption), .backupKeyNotHeld, .adoptBackupKeyOrResetBackup),
+            VerdictCase(
+                fixture.consistent.with(held: [:], dropping: .backupDecryption).with(entries: [.megolmBackupV1: []]), .backupKeyNotHeld,
+                .adoptBackupKeyOrResetBackup),
             VerdictCase(fixture.consistent.with(standing: .untrusted, held: [:], dropping: .backupDecryption), .backupUntrusted, .enterRecoveryKeyOrResetBackup),
             VerdictCase(fixture.consistent.with(preference: .disabled), .backupDisabledByPreference, ConfigurationRepair.none),
         ]
