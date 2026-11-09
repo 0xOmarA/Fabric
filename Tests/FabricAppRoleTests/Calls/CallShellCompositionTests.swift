@@ -122,7 +122,8 @@ struct CallShellCompositionTests {
     /// Conversation › Share My Screen… is enabled in a one-to-one conversation with no call and places a call sharing
     /// the picked window (3.25.6, CR-W14-24). Before the invite, a picker that cannot be shown tells the user "Couldn't
     /// share your screen" and the privacy setting's refusal asks to open System Settings; neither places a call, and a
-    /// closed picker asks nothing.
+    /// closed picker asks nothing. The refused attempt's call record leaves on its own turn after the prompt, so whether
+    /// a call stays placed is read once the scene is at rest.
     @Test func shareMyScreenPlacesACallSharingThePickedWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -147,6 +148,7 @@ struct CallShellCompositionTests {
         engine.prepareRefusal = .permissionDenied(.screen)
         open.window.perform(.shareMyScreen)
         await open.scene.settle { prompts.confirmations.count == 1 }
+        _ = await open.scene.rest()
         let placedBeforeShare = calls.live[room] != nil
         engine.prepareRefusal = nil
         open.window.perform(.shareMyScreen)
@@ -164,8 +166,8 @@ struct CallShellCompositionTests {
     }
 
     /// The docked bar's presses follow the account the window shows (3.25.2): when the window draws the bar again for
-    /// another account's call (an account switch with each account's call window hidden), its Leave and mute go to the
-    /// presses handed with the new content, never to the account that first showed it.
+    /// another account's call (an account switch with each account's call window hidden), its Leave and Show Call Window
+    /// go to the presses handed with the new content, never to the account that first showed it.
     @Test func callCapsulePressesFollowTheShownAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -173,15 +175,15 @@ struct CallShellCompositionTests {
         let room = open.rooms[0]
         var first: [CallControl] = []
         var second: [CallControl] = []
-        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:fabric.test"), microphone: .unmuted, held: false, duration: "1:02")
-        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .defaultAvatar(userID: "@ben:fabric.test"), microphone: .unmuted, held: false, duration: "0:12")
+        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:fabric.test"), duration: "1:02")
+        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .defaultAvatar(userID: "@ben:fabric.test"), duration: "0:12")
         window.showCallBar(ava) { first.append($0) }
 
         // Act
         window.showCallBar(ben) { second.append($0) }
         let bar = window.shell.dockBar as? CallCapsuleView
         bar?.endButton.performClick(nil)
-        bar?.muteButton.performClick(nil)
+        bar?.showWindowButton.performClick(nil)
         window.showCallBar(ben) { first.append($0) }
         bar?.endButton.performClick(nil)
         let title = bar?.title.stringValue
@@ -190,79 +192,52 @@ struct CallShellCompositionTests {
         await open.close()
 
         // Assert
-        #expect(second == [.hangUp, .microphone])
+        #expect(second == [.hangUp, .more])
         #expect(first == [.hangUp])
         #expect(title == "Call with \u{2068}Ben Ortiz\u{2069}")
         #expect(after == nil)
     }
 
-    /// The toolbar's in-call item follows the call as the system's prominent item in Slack's huddle green: "Join" with
-    /// `phone.fill` while Alice's call rings for the user, and pressing it through the toolbar answers through the
-    /// production registry; "Connecting…" until ICE connects; then the duration on the scene's clock, ticking each second
-    /// with no new snapshot; a press then, with the call window closed, brings the window back and takes the docked bar
-    /// away; and the item is gone the moment the call ends while the ended window stays. VoiceOver, walking the window's
-    /// accessibility tree, reads the item labelled "Call with Alice" with the value "Join", then the duration in words.
-    @Test func inCallItemFollowsTheCall() async throws {
+    /// The toolbar draws nothing for a call, as Slack's title bar carries nothing for a huddle (`huddles/038`,
+    /// `huddles/031`): while Alice's call rings for the user, connects and runs, the toolbar holds its band alone; and
+    /// while the duration ticks on the scene's clock, which redraws the call's status each second, the toolbar is never
+    /// rebuilt, so no tick walks the window's views or lays the window out. The call's status still follows the clock.
+    @Test func toolbarDrawsNothingWhileACallTicks() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
         let toolbar = open.window.toolbar
         open.session.open(room, origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
 
         // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
-        await open.scene.settle { toolbar.inCallContent?.label == .join && toolbar.currentIdentifiers.contains(MainToolbar.inCall) }
-        let item = try #require(toolbar.item(MainToolbar.inCall))
-        let join = (title: item.title, symbol: toolbar.inCallContent?.symbol, tip: item.toolTip, label: item.label)
-        let joinSpoken = Self.spokenValue(labelled: join.label, in: open.window.window)
-        let look = (style: item.style, tint: item.backgroundTintColor, bordered: item.isBordered)
-        let prepared = open.scene.callMedia.engine.prepared.count
-        Self.press(item)
-        await open.scene.settle { toolbar.inCallContent?.label == .connecting }
-        let answers = open.scene.callMedia.engine.prepared.count - prepared
-        let connecting = toolbar.item(MainToolbar.inCall)?.title
-        let session = try #require(open.scene.callMedia.engine.prepared.last)
-        await calls.registry.deliver(.gatheringComplete, from: session)
-        await calls.registry.deliver(.connection(.connected), from: session)
-        await open.scene.settle { toolbar.inCallContent?.label == .duration(.zero) }
-        await open.scene.time.advance(by: .seconds(1))
-        let second = toolbar.item(MainToolbar.inCall)?.title
-        await open.scene.time.advance(by: .seconds(4))
-        let fiveSeconds = (title: toolbar.item(MainToolbar.inCall)?.title, shown: toolbar.currentIdentifiers.contains(MainToolbar.inCall))
-        let fiveSpoken = Self.spokenValue(labelled: join.label, in: open.window.window)
-        calls.coordinator.window(for: room)?.close()
-        await open.scene.settle { open.window.shell.dockBar is CallCapsuleView }
-        Self.press(try #require(toolbar.item(MainToolbar.inCall)))
-        await open.scene.settle { open.window.shell.dockBar == nil }
-        let broughtBack = calls.coordinator.window(for: room) != nil
+        await open.scene.settle { calls.coordinator.inCallItem?.label == .join }
+        let ringing = toolbar.currentIdentifiers
+        try await Self.answerAndConnect(in: open)
+        await open.scene.settle { calls.coordinator.inCallItem?.label == .duration(.zero) }
+        let connected = toolbar.currentIdentifiers
+        let rebuildsAtConnection = toolbar.rebuilds
+        await open.scene.time.advance(by: .seconds(5))
+        let afterTicks = (status: calls.coordinator.inCallItem?.title, rebuilds: toolbar.rebuilds, items: toolbar.currentIdentifiers)
         await calls.registry.hangUp(in: room)
-        await open.scene.settle { !toolbar.currentIdentifiers.contains(MainToolbar.inCall) }
-        let endedWindow = calls.coordinator.window(for: room)?.callViewController.content.layout
+        await open.scene.settle { calls.coordinator.inCallItem == nil }
         await open.close()
 
         // Assert
-        #expect(join.title == "Join" && join.symbol == .phoneFill)
-        #expect(join.tip == "Answer the Call from \u{2068}\(AppScene.alice.rawValue)\u{2069}")
-        #expect(join.label == "Call with \u{2068}\(AppScene.alice.rawValue)\u{2069}")
-        #expect(look.style == .prominent && look.bordered)
-        #expect(look.tint.map { FabricColor.components(of: $0, in: .light) } == FabricColor.resolved(.callActive, in: .light))
-        #expect(answers == 1)
-        #expect(connecting == "Connecting\u{2026}")
-        #expect(second == "0:01")
-        #expect(fiveSeconds.title == "0:05" && fiveSeconds.shown)
-        #expect(joinSpoken == "Join")
-        #expect(fiveSpoken == CallDurationText.spoken(.seconds(5), locale: .current) && fiveSpoken != "0:05", "\(String(describing: fiveSpoken))")
-        #expect(broughtBack)
-        #expect(endedWindow == .ended)
+        #expect(ringing == [MainToolbar.bandItem])
+        #expect(connected == [MainToolbar.bandItem])
+        #expect(afterTicks.status == "0:05")
+        #expect(afterTicks.rebuilds == rebuildsAtConnection, "the toolbar was rebuilt \(afterTicks.rebuilds - rebuildsAtConnection) times in 5 ticks")
+        #expect(afterTicks.items == [MainToolbar.bandItem])
     }
 
     /// Closing the call window shows Slack's docked call bar along the window's foot: the window's full width, 56 pt
     /// high, under the rail, the list pane and the cards, which stop above it; it fades in over `quick` while the split
-    /// view makes room over `standard`, and the call goes on. Its mute sets the microphone the window shows; Show Call
-    /// Window brings the window back and takes the bar away; minimising the window shows it again; Window › Call Window
-    /// brings the window back; and Leave ends the call. It is absent while the call rings for the user and after the call
-    /// ends.
+    /// view makes room over `standard`, and the call goes on. Like Slack's bar it has no microphone; Show Call Window
+    /// brings the window back and takes the bar away; minimising the window shows it again; Window › Call Window brings
+    /// the window back; and Leave ends the call. It is absent while the call rings for the user and after the call ends.
     @Test func callCapsuleShowsWhileTheCallWindowIsHidden() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -287,12 +262,10 @@ struct CallShellCompositionTests {
         let motion = (fade: bar.layer?.animation(forKey: "opacity")?.duration, move: window.shell.split.view.layer?.animation(forKey: "bounds")?.duration)
         let reduced = window.shell.options.options.motion == .reduced
         let goesOn = calls.live[room] != nil
-        bar.muteButton.performClick(nil)
-        await open.scene.settle { calls.coordinator.capsule?.microphone == .muted }
+        let barControls = bar.subviews.compactMap { ($0 as? NSButton)?.identifier?.rawValue }
         bar.showWindowButton.performClick(nil)
         await open.scene.settle { window.shell.dockBar == nil }
         let back = calls.coordinator.window(for: room) != nil
-        let microphone = calls.coordinator.window(for: room)?.callViewController.content.facts.microphone
         calls.coordinator.window(for: room)?.windowDidMiniaturize(Notification(name: NSWindow.didMiniaturizeNotification))
         await open.scene.settle { window.shell.dockBar is CallCapsuleView }
         window.perform(.showCallWindow)
@@ -312,7 +285,7 @@ struct CallShellCompositionTests {
         #expect(motion.move == (reduced ? nil : MotionToken.standard.seconds))
         #expect(goesOn)
         #expect(back)
-        #expect(microphone == .muted)
+        #expect(!barControls.contains(CallControl.microphone.rawValue), "\(barControls)")
         #expect(afterEnd == nil)
     }
 
@@ -467,7 +440,7 @@ struct CallShellCompositionTests {
 
     /// Where the room's power levels refuse the user `m.call.answer`, the shown conversation's header does not offer Join
     /// for Alice's ringing call, as the ring mirror draws Decline alone: the ready button with both segments disabled,
-    /// or no button where the levels refuse the invite too; the toolbar shows no in-call item.
+    /// or no button where the levels refuse the invite too; the toolbar holds its band alone.
     @Test(arguments: [AnswerRefusingRoom.answerOnly, .answerAndInvite])
     func headerJoinFollowsTheAnsweringFact(_ refusing: AnswerRefusingRoom) async throws {
         // Arrange
@@ -482,14 +455,14 @@ struct CallShellCompositionTests {
         await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil && open.window.header.content?.call != .menu(.enabled) }
         let header = open.window.header.content?.call
         let rules = open.window.menuRules.callItem
-        let item = open.window.toolbar.currentIdentifiers.contains(MainToolbar.inCall)
+        let toolbar = open.window.toolbar.currentIdentifiers
         await calls.registry.hangUp(in: room)
         await open.close()
 
         // Assert
         #expect(header == refusing.button)
         #expect(rules == refusing.button)
-        #expect(!item)
+        #expect(toolbar == [MainToolbar.bandItem])
     }
 
     /// Alice's version 1 voice call in the first room reaches the account's registry, the account answers it without a
@@ -510,43 +483,6 @@ struct CallShellCompositionTests {
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
         await calls.registry.deliver(.connection(.connected), from: session)
-    }
-
-    /// The value VoiceOver reads for the element labelled `label` in `window`, found by walking the window's
-    /// accessibility tree from the window down, as an assistive app walks it; nil when no element has the label.
-    static func spokenValue(labelled label: String, in window: NSWindow?) -> String? {
-        func walk(_ element: Any) -> String?? {
-            let view = element as? NSView
-            let other = element as? NSAccessibilityElement
-            if (view?.accessibilityLabel() ?? other?.accessibilityLabel()) == label {
-                return .some((view?.accessibilityValue() ?? other?.accessibilityValue()) as? String)
-            }
-            let children = view?.accessibilityChildren() ?? other?.accessibilityChildren() ?? []
-            for child in children {
-                if let found = walk(child) {
-                    return found
-                }
-            }
-            return nil
-        }
-        guard let window else {
-            return nil
-        }
-        for child in window.accessibilityChildren() ?? [] {
-            if let found = walk(child) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    /// Presses `item` as a click on it does: its action to its target.
-    static func press(_ item: NSToolbarItem) {
-        guard let action = item.action else {
-            Issue.record("the toolbar item has no action")
-            return
-        }
-        NSApplication.shared.sendAction(action, to: item.target, from: item)
     }
 
     /// Alice's version 1 voice invite of call `call` for the account, describing her one `m.usermedia` stream, so every

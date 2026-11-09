@@ -16,7 +16,7 @@ internal import os
 /// `appearance` (`light`, `dark`), `sidebar` (`shown`, `hidden`), `fullScreen` (`on`, `off`), `notKey` and `key` (a
 /// helper panel takes and gives back key), `settle` (`reduceTransparency=on`, `increaseContrast=off`, `glassTint=1`,
 /// `sidebarSize=small`, comma-separated: what the system must report before the facts are taken), `resize` (a width),
-/// `inCall` (`on`, `off`: the toolbar's in-call item), `awaitFrame` (the window's screen frame before a gesture: waits
+/// `awaitFrame` (the window's screen frame before a gesture: waits
 /// until the frame differs or the window is miniaturized), `restoreFrame` (a screen frame to put the window back to),
 /// `break` (a `ShellBreakage`: the deliberate breakage of one probe's subject for its broken run, kept until the shell
 /// quits) and `quit`.
@@ -115,7 +115,7 @@ final class GlassShell: NSObject {
     /// The full-screen observations.
     private var fullScreenObservations: [any NSObjectProtocol] = []
 
-    /// The production window's toolbar: the band, and the in-call item during a call.
+    /// The production window's toolbar: the band.
     let toolbar = MainToolbar()
     /// The resize observation, which gives the band the window's width as the shell does.
     private var resizeObservation: (any NSObjectProtocol)?
@@ -332,9 +332,6 @@ final class GlassShell: NSObject {
             frame.size.width = width
             window.setFrame(frame, display: true)
             condition = { [window] in abs(window.frame.width - width) < 0.5 }
-        case .inCall(let on):
-            toolbar.apply(.shown(call: on ? Self.inCallItem : .none))
-            condition = { [toolbar] in toolbar.currentIdentifiers.contains(MainToolbar.inCall) == on }
         case .awaitFrame(let before):
             condition = { [window] in window.isMiniaturized || Self.screenFrame(of: window).distance(to: before) > 1 }
         case .restoreFrame(let frame):
@@ -416,14 +413,6 @@ final class GlassShell: NSObject {
         }
     }
 
-    /// The in-call item while `inCall` is on: a voice call with Ava, 12 minutes in.
-    static var inCallItem: InCallItem {
-        guard let room = try? RoomId("!design-review:example.org") else {
-            return .none
-        }
-        return .shown(InCallItemContent(room: room, label: .duration(.seconds(754)), picture: .audioOnly, peer: UserText("Ava Chen")))
-    }
-
     /// `window`'s frame in screen points from the main display's top left corner, as the driver posts gestures.
     static func screenFrame(of window: NSWindow) -> ScreenFrame {
         let top = NSScreen.screens.first?.frame.maxY ?? window.frame.maxY
@@ -484,7 +473,6 @@ final class GlassShell: NSObject {
         values["bandRules"] = [ToolbarBandView.sidebarLeading, ToolbarBandView.forwardBeforeSearch, ToolbarBandView.arrowPitch].map { String(Double($0)) }
             .joined(separator: ",")
         values["searchExpected"] = "\(Double(leading)),\(Double(ToolbarBandView.searchWidth(leading: leading, windowWidth: window.frame.width)))"
-        values["inCall"] = toolbar.currentIdentifiers.contains(MainToolbar.inCall) ? toolbar.inCallView.map(frameText) : nil
         values["screenFrame"] = Self.screenFrame(of: window).text
         values["zoomed"] = window.isZoomed ? "yes" : "no"
         values["miniaturized"] = window.isMiniaturized ? "yes" : "no"
@@ -638,8 +626,6 @@ enum ShellCommand {
     case settle([SettleExpectation])
     /// A new window width.
     case resize(width: CGFloat)
-    /// The toolbar's in-call item shown or not.
-    case inCall(on: Bool)
     /// Wait until the window's screen frame differs from this one, or the window is miniaturized.
     case awaitFrame(ScreenFrame)
     /// Put the window back to this screen frame, out of the Dock and unzoomed.
@@ -661,7 +647,6 @@ enum ShellCommand {
         case "key": self = .key
         case "settle": self = .settle((argument ?? "").split(separator: ",").compactMap { SettleExpectation(String($0)) })
         case "resize": self = Double(argument ?? "").map { .resize(width: CGFloat($0)) } ?? .unknown
-        case "inCall": self = .inCall(on: argument == "on")
         case "awaitFrame": self = ScreenFrame(argument ?? "").map(ShellCommand.awaitFrame) ?? .unknown
         case "restoreFrame": self = ScreenFrame(argument ?? "").map(ShellCommand.restoreFrame) ?? .unknown
         case "break": self = ShellBreakage(rawValue: argument ?? "").map(ShellCommand.breakage) ?? .unknown

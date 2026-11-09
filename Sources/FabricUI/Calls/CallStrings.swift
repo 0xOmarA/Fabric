@@ -29,6 +29,12 @@ nonisolated enum CallStrings {
     static var you: String { L10n.callYou() }
     /// "Choose Camera", the camera chevron's label.
     static var chooseCamera: String { L10n.callChooseCamera() }
+    /// "Choose Microphone", the microphone chevron's label.
+    static var chooseMicrophone: String { L10n.callChooseMicrophone() }
+    /// The heading of the microphone menu.
+    static var microphoneSection: String { L10n.callMicrophoneSection() }
+    /// The microphone menu's entry: calls use the Mac's default microphone.
+    static var defaultMicrophone: String { L10n.callDefaultMicrophone() }
     /// "Ava Chen is inviting you to a video call".
     static func ringInvitingVideo(_ person: UserText) -> String { L10n.ringInvitingVideo(person: person) }
     /// "Ava Chen is inviting you to a voice call".

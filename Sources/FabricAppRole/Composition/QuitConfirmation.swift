@@ -60,10 +60,10 @@ nonisolated package enum QuitConfirmation: Sendable, Equatable {
     case stay
 }
 
-/// The quit alert on the main window (DESIGN.md 3.30.4): a sheet on the main window, or app-modal with no window
-/// shown.
+/// The quit dialog on the main window (DESIGN.md 3.30.4): Slack's confirm dialog as a sheet on the main window, or
+/// app-modal with no window shown.
 extension MainWindowController {
-    /// Shows `model`'s alert and returns the user's decision.
+    /// Shows `model`'s dialog and returns the user's decision.
     func askToQuit(_ model: QuitSheetModel) async -> QuitDecision {
         statistics.quitSheets += 1
         quitSheet = model
@@ -72,17 +72,15 @@ extension MainWindowController {
         switch parts.presentation {
         case .onScreen:
             if let window, window.isVisible {
-                quit.alert.beginSheetModal(for: window) { response in
-                    quit.answer(response)
-                }
+                window.beginSheet(quit.window, completionHandler: nil)
             } else {
-                quit.answer(quit.alert.runModal())
+                NSApp.runModal(for: quit.window)
             }
         case .offscreen:
-            quit.alert.layout()
+            quit.loadViewIfNeeded()
         }
         let decision = await QuitDecisionWait.decision(of: model)
-        if let attached = window?.attachedSheet, attached === quit.alert.window {
+        if let attached = window?.attachedSheet, attached === quit.window {
             window?.endSheet(attached)
         }
         quitSheet = nil

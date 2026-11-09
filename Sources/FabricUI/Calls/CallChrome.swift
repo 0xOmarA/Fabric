@@ -65,45 +65,68 @@ final class CallBandView: NSView {
     }
 }
 
-/// One [Call control] in Slack's huddle toolbar (DESIGN.md 3.25.4): a filled shape with an 18 pt glyph, the 47 pt
-/// rounded square (radius 8) of the large window or the 48 pt circle of the small window. On (the microphone live, the
-/// camera on, a share running) the fill is `callControlOn` under the dark `callControlOnGlyph`; off it is
-/// `callControlOff` under the white slashed glyph. The camera is Slack's 77 pt split: its main segment 42 pt, then a
-/// hairline divider and the chevron segment, which opens the device menu. Disabled, an on fill is dimmed halfway to `callStage` and an
-/// off glyph is `disabledGlyph`, so the row shows what a resume restores. The transparent button over the shape takes the
-/// click, the focus and VoiceOver.
+/// One [Call control] in Slack's huddle toolbar (DESIGN.md 3.25.4): a filled rounded square (radius 8) with its glyph,
+/// the large window's 47 pt square with an 18 pt glyph (`huddles/013`) or the small window's 40 pt one with a 16 pt glyph
+/// (`huddles/031`, Slack's current mini window). On (the microphone live, the camera on, a share running) the fill is
+/// `callControlOn` under the dark `callControlOnGlyph`; off it is `callControlOff` under the white slashed glyph. The
+/// microphone and the camera are Slack's splits, 77 pt in the large window (its main segment 42 pt) and 64 pt in the
+/// small one (35 pt): the main segment, a hairline divider and the chevron segment, which opens the device menu. The
+/// screen share draws Slack's hollow monitor (`CallGlyph.screen`). Disabled, an on fill is dimmed halfway to `callStage`
+/// and an off glyph is `disabledGlyph`, so the row shows what a resume restores. The transparent button over the shape
+/// takes the click, the focus and VoiceOver.
 ///
 /// ```swift
-/// let circle = CallControlCircle(state: state, shape: .roundedSquare, chevron: true) { control in … }
+/// let circle = CallControlCircle(state: state, shape: .large, chevron: true) { control in … }
 /// circle.apply(next)
 /// ```
 package final class CallControlCircle: NSView {
-    /// The control's outline.
+    /// The control's size: both are rounded squares of radius 8.
     package enum Shape: Equatable {
-        /// The large window's 47 pt rounded square, radius 8.
-        case roundedSquare
-        /// The small window's 48 pt circle.
-        case circle
+        /// The large window's 47 pt square.
+        case large
+        /// The small window's 40 pt square.
+        case small
 
         /// The side of the shape.
         package var side: CGFloat {
             switch self {
-            case .roundedSquare: CallWindowLayout.control
-            case .circle: CallWindowLayout.smallControl
+            case .large: CallWindowLayout.control
+            case .small: CallWindowLayout.smallControl
             }
         }
 
-        /// The corner radius of a shape of `side`.
-        func radius(side: CGFloat) -> CGFloat {
+        /// The width of a split control.
+        package var splitWidth: CGFloat {
             switch self {
-            case .roundedSquare: CallWindowLayout.controlRadius
-            case .circle: side / 2
+            case .large: CallWindowLayout.splitControl
+            case .small: CallWindowLayout.smallSplitControl
+            }
+        }
+
+        /// The main segment of a split control, before its divider.
+        package var splitMain: CGFloat {
+            switch self {
+            case .large: CallWindowLayout.splitMain
+            case .small: CallWindowLayout.smallSplitMain
+            }
+        }
+
+        /// The glyph's point size.
+        package var glyphSize: CGFloat {
+            switch self {
+            case .large: 18
+            case .small: 16
+            }
+        }
+
+        /// The screen share monitor's width: Slack's 20 pt in the large window, 18 pt in the small one.
+        var screenWidth: CGFloat {
+            switch self {
+            case .large: 20
+            case .small: 18
             }
         }
     }
-
-    /// The glyph's point size.
-    static let glyphSize: CGFloat = 18
 
     /// The button over the shape's main segment.
     package let button: CallControlButton
@@ -119,30 +142,27 @@ package final class CallControlCircle: NSView {
     private let divider = NSView()
     /// What the control shows.
     package private(set) var state: CallControlState
-    /// The outline.
+    /// The size.
     package var shape: Shape {
         didSet {
+            guard shape != oldValue else {
+                return
+            }
+            showGlyph()
             needsLayout = true
             paint()
         }
     }
     /// What the chevron asks for.
     var onChevron: () -> Void = {}
-    /// Whether the chevron segment shows: the large window's split control; Slack's mini window draws plain circles.
-    var showsChevron = true {
-        didSet {
-            [divider, chevronGlyph].forEach { $0.isHidden = !showsChevron }
-            chevron?.isHidden = !showsChevron
-            needsLayout = true
-        }
-    }
 
-    /// A control of `shape` showing `state`, with a chevron segment when `chevron` holds; presses go to `onPress`.
-    init(state: CallControlState, shape: Shape, chevron hasChevron: Bool = false, onPress: @escaping (CallControl) -> Void) {
+    /// A control of `shape` showing `state`, with a chevron segment labelled `chevronLabel` when it is given; presses go
+    /// to `onPress`.
+    init(state: CallControlState, shape: Shape, chevron chevronLabel: String? = nil, onPress: @escaping (CallControl) -> Void) {
         self.state = state
         self.shape = shape
         button = CallControlButton(state: state, onPress: onPress)
-        chevron = hasChevron ? NSButton(title: "", target: nil, action: nil) : nil
+        chevron = chevronLabel == nil ? nil : NSButton(title: "", target: nil, action: nil)
         super.init(frame: CGRect(x: 0, y: 0, width: shape.side, height: shape.side))
         wantsLayer = true
         disc.wantsLayer = true
@@ -167,8 +187,8 @@ package final class CallControlCircle: NSView {
             chevron.target = self
             chevron.action = #selector(chevronPressed)
             chevron.identifier = NSUserInterfaceItemIdentifier(state.control.rawValue + ".devices")
-            chevron.setAccessibilityLabel(CallStrings.chooseCamera)
-            chevron.toolTip = CallStrings.chooseCamera
+            chevron.setAccessibilityLabel(chevronLabel)
+            chevron.toolTip = chevronLabel
             addSubview(divider)
             addSubview(chevronGlyph)
             addSubview(chevron)
@@ -181,14 +201,14 @@ package final class CallControlCircle: NSView {
         nil
     }
 
-    /// Whether the control draws Slack's split: a chevron segment that shows.
+    /// Whether the control draws Slack's split: the microphone and the camera, with their chevron segments.
     private var isSplit: Bool {
-        chevron != nil && showsChevron
+        chevron != nil
     }
 
-    /// The control's width: the shape's side, or Slack's 77 pt split while the chevron segment shows.
+    /// The control's width: the shape's side, or Slack's split (77 pt large, 64 pt small).
     package var width: CGFloat {
-        isSplit ? CallWindowLayout.splitControl : shape.side
+        isSplit ? shape.splitWidth : shape.side
     }
 
     /// Shows `state`: the fill and the glyph of the state in their colours, and the button's label and enablement.
@@ -196,11 +216,20 @@ package final class CallControlCircle: NSView {
         self.state = state
         button.apply(state)
         chevron?.isEnabled = state.isEnabled
-        let image = FabricSymbol.image(SymbolUse(state.control.symbol(reading: state.reading), Self.glyphSize, .medium))
-        // Slack's more control is the ellipsis standing upright.
-        glyph.image = state.control == .more ? image.map(Self.upright) : image
+        showGlyph()
         paint()
         needsLayout = true
+    }
+
+    /// The state's glyph at the shape's size: Slack's hollow monitor for the screen share, the upright ellipsis for more
+    /// (Slack's more control), SF Symbols' glyph otherwise.
+    private func showGlyph() {
+        if state.control == .screenShare {
+            glyph.image = CallGlyph.screen(width: shape.screenWidth, label: state.label)
+            return
+        }
+        let image = FabricSymbol.image(SymbolUse(state.control.symbol(reading: state.reading), shape.glyphSize, .medium))
+        glyph.image = state.control == .more ? image.map(Self.upright) : image
     }
 
     /// Lays the segments out.
@@ -208,15 +237,16 @@ package final class CallControlCircle: NSView {
         super.layout()
         let side = shape.side
         disc.frame = bounds
-        disc.layer?.cornerRadius = shape.radius(side: side)
-        let mainWidth = isSplit ? CallWindowLayout.splitMain : side
+        disc.layer?.cornerRadius = CallWindowLayout.controlRadius
+        let mainWidth = isSplit ? shape.splitMain : side
         let main = CGRect(x: 0, y: 0, width: mainWidth, height: bounds.height)
         glyph.frame = main
         button.frame = main
         guard let chevron else {
             return
         }
-        divider.frame = CGRect(x: mainWidth, y: 12, width: 1, height: max(0, bounds.height - 24))
+        let dividerInset: CGFloat = shape == .large ? 12 : 10
+        divider.frame = CGRect(x: mainWidth, y: dividerInset, width: 1, height: max(0, bounds.height - 2 * dividerInset))
         let segment = CGRect(x: mainWidth + 1, y: 0, width: max(0, bounds.width - mainWidth - 1), height: bounds.height)
         chevronGlyph.frame = segment
         chevron.frame = segment
@@ -308,6 +338,9 @@ package final class CallFlatButton: CallControlButton {
         /// window's Close.
         package static let translucent = Look(fill: .callControlOff, ink: .onPrimary, radius: 6, size: 14, weight: .bold)
 
+        /// The ring mirror's Decline on the blue card: Slack's Not Now, a lighter blue with white words (`huddles/049`).
+        package static let ringDecline = Look(fill: .ringDecline, ink: .onPrimary, radius: 6, size: 14, weight: .bold)
+
         /// The white button with Slack's blue words: the ring mirror's Accept, Slack's Join.
         package static let ringJoin = Look(fill: .onPrimary, ink: .ringAcceptInk, radius: 6, size: 14, weight: .bold)
 
@@ -380,7 +413,10 @@ package final class CallFlatButton: CallControlButton {
         let ink = FabricColor.color(look.ink)
         let font = FabricFont.font(size: look.size, weight: look.weight, design: .standard)
         self.font = font
-        image = glyphName.flatMap { FabricSymbol.image(SymbolUse($0, look.size, .semibold)) }
+        image = glyphName.flatMap { name in
+            // Slack's buttons draw its outlined headphones (the ring mirror's Join), never SF's filled cups.
+            name == .headphones ? CallGlyph.headphones(width: look.size + 1) : FabricSymbol.image(SymbolUse(name, look.size, .semibold))
+        }
         imagePosition = image == nil ? .noImage : .imageLeading
         contentTintColor = ink
         let prefix = image == nil ? "" : " "
@@ -393,8 +429,9 @@ package final class CallFlatButton: CallControlButton {
     }
 }
 
-/// The call window's title: Slack's centred headphones glyph and "Huddle with …" line (`huddles/013`, `huddles/037`),
-/// here "Call with Ava Chen" in Bold white. It is a button that opens the call's conversation; a remote share and the
+/// The call window's title: Slack's centred outlined headphones and "Huddle with …" line (`huddles/013`, `huddles/031`),
+/// here "Call with Ava Chen" in Bold white, the headphones 13 pt wide before 15 pt words in the large window and 11 pt
+/// before 13 pt words in the small one. It is a button that opens the call's conversation; a remote share and the
 /// failure texts take its words (3.25.4, 3.25.5).
 package final class CallTitleView: NSView {
     /// The button: the glyph and the words.
@@ -436,11 +473,17 @@ package final class CallTitleView: NSView {
         self.text = text
         let ink = FabricColor.color(.onPrimary)
         let font = FabricFont.font(size: size, weight: .bold, design: .standard)
-        button.image = FabricSymbol.image(SymbolUse(.headphones, size, .semibold))
+        button.image = CallGlyph.headphones(width: Self.glyphWidth(forWords: size))
         button.contentTintColor = ink
         button.attributedTitle = NSAttributedString(string: " " + text, attributes: [.font: font, .foregroundColor: ink])
         button.setAccessibilityLabel(text)
         needsLayout = true
+    }
+
+    /// The headphones' width before words of `size`: Slack's 13 pt before 15 pt words (`huddles/013`) and 11 pt before
+    /// 13 pt words (`huddles/037`).
+    package static func glyphWidth(forWords size: CGFloat) -> CGFloat {
+        size - 2
     }
 
     /// The title's width: the glyph and the words.
@@ -485,8 +528,8 @@ package final class CallParticipantTile: NSView {
     /// The pill's muted microphone glyph.
     private let pillGlyph = NSImageView()
     /// The invited badge: Slack's lilac square flush in the tile's top leading corner, only its bottom trailing corner
-    /// rounded (`huddles/037`).
-    package let badge = NSView()
+    /// rounded (`huddles/037`); the tile's own corner rounds its top leading one.
+    package let badge = CallCornerBadge()
     /// The badge's paper plane.
     package let badgeGlyph = NSImageView()
     /// The grey veil over an invited peer's picture or avatar, under the badge, as Slack dims the tile of a person the
@@ -521,9 +564,7 @@ package final class CallParticipantTile: NSView {
         pillWords.lineBreakMode = .byTruncatingTail
         pillGlyph.imageScaling = .scaleNone
         pillGlyph.image = FabricSymbol.image(SymbolUse(.micSlashFill, 12, .medium))
-        badge.wantsLayer = true
-        badge.layer?.cornerRadius = Self.badgeRadius
-        badge.layer?.maskedCorners = [.layerMaxXMinYCorner]
+        badge.radius = Self.badgeRadius
         badge.isHidden = true
         badgeGlyph.imageScaling = .scaleNone
         badgeGlyph.imageAlignment = .alignCenter
@@ -603,7 +644,8 @@ package final class CallParticipantTile: NSView {
     override package func layout() {
         super.layout()
         let side = min(bounds.width, bounds.height)
-        layer?.cornerRadius = side >= CallWindowLayout.pillTile ? CallWindowLayout.tileRadius : CallWindowLayout.smallTileRadius
+        // A small tile takes its avatar's radius, so no band of the tile's fill shows round the avatar's corners.
+        layer?.cornerRadius = side >= CallWindowLayout.pillTile ? CallWindowLayout.tileRadius : FabricMetric.avatarRadius(side: side)
         if let face, avatar?.side != side, side > 0 {
             avatar?.removeFromSuperview()
             let made = AvatarView(side: side, surface: .card)
@@ -645,12 +687,49 @@ package final class CallParticipantTile: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = FabricColor.color(.callBandLight).cgColor
             pill.layer?.backgroundColor = FabricColor.color(.callPill).cgColor
-            badge.layer?.backgroundColor = FabricColor.color(.callControlOn).cgColor
             invitedDim.layer?.backgroundColor = FabricColor.color(.callInvitedDim).cgColor
         }
         pillWords.textColor = FabricColor.color(.onPrimary)
         pillGlyph.contentTintColor = FabricColor.color(.onPrimary)
         badgeGlyph.contentTintColor = FabricColor.color(.callStage)
+        badge.fill = FabricColor.color(.callControlOn)
+    }
+}
+
+/// The invited badge's square: filled, only its bottom trailing corner rounded, drawn as a path, so the shape holds
+/// in every renderer (a layer's masked corners are not drawn by every one).
+package final class CallCornerBadge: NSView {
+    /// The fill.
+    var fill: NSColor = .clear {
+        didSet { needsDisplay = true }
+    }
+    /// The bottom trailing corner's radius.
+    var radius: CGFloat = 4 {
+        didSet { needsDisplay = true }
+    }
+
+    /// The square, its bottom trailing corner rounded.
+    package var shape: CGPath {
+        let rect = bounds
+        let corner = min(radius, rect.width / 2, rect.height / 2)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.minY))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY), radius: corner)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+
+    /// Draws the square.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        context.addPath(shape)
+        context.setFillColor(fill.cgColor)
+        context.fillPath()
     }
 }
 

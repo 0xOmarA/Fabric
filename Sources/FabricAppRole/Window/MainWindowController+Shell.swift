@@ -64,9 +64,9 @@ extension MainWindowController: MenuBarFacts {
         return elsewhere ? .elsewhere : .none
     }
 
-    /// The in-call item and the call capsule for the account's calls now (3.25.2), and the header's call button when its
-    /// state changed: the coordinator calls this after every change of its surfaces, each second of a connected call's
-    /// duration included, so the rest of the shell is not redrawn every second.
+    /// The docked call bar for the account's calls now (3.25.2), and the header's call button when its state changed: the
+    /// coordinator calls this after every change of its surfaces, each second of a connected call's duration included, so
+    /// the rest of the shell is not redrawn every second, and the toolbar, which draws nothing for a call, is not touched.
     func refreshCallSurfaces() {
         applyCallSurfaces()
         if let shown = shownCallItem, shown != menuRules.callItem {
@@ -74,16 +74,12 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Shows the in-call item and the call capsule for the account's calls now.
+    /// Shows the docked call bar for the account's calls now, and tells the timeline which rooms have a call under way,
+    /// so the shown room's call row draws as live.
     private func applyCallSurfaces() {
-        let calls = session?.calls
-        let offline = session?.health.isOffline == true
-        let item: InCallItem = calls?.coordinator.inCallItem.map { InCallItem.shown($0.offline(offline)) } ?? .none
-        if case .hidden = toolbar.state {
-        } else {
-            toolbar.apply(.shown(call: item))
-        }
-        let coordinator = calls?.coordinator
+        let live = session?.calls.live.filter { $0.value.phase.activity != .finished }.map(\.key) ?? []
+        timeline.roomsWithLiveCalls = Set(live)
+        let coordinator = session?.calls.coordinator
         showCallBar(coordinator?.capsule) { [weak coordinator] control in
             coordinator?.capsulePressed(control)
         }
@@ -102,11 +98,10 @@ extension MainWindowController: MenuBarFacts {
         }
         if let shown {
             shown.onPress = onPress
-            shown.show(name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration)
+            shown.show(name: content.name, face: content.face, duration: content.duration)
             return
         }
-        let bar = CallCapsuleView(
-            name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration, onPress: onPress)
+        let bar = CallCapsuleView(name: content.name, face: content.face, duration: content.duration, onPress: onPress)
         moveDockBar(bar, leaving: nil)
     }
 

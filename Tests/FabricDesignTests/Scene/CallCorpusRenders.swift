@@ -11,16 +11,18 @@ import Testing
 /// Row 23 of the design corpus (DESIGN.md 5.2) rendered as [S25] draws it: Alice's call in progress and Ben's call
 /// ringing, in light and dark. Alice's production call window renders first, from the window's own call coordinator;
 /// then it is closed, as the user closes it, so the main window shows Alice's conversation with the production docked
-/// call bar along the window's foot, the header's green in-call button and the in-call item in the toolbar (3.25.2),
-/// and Ben's ring mirror where the window's own ring anchor placed its panel, at the foot of the list pane (3.25.3).
+/// call bar along the window's foot, the header's green in-call button and Alice's live call row in the transcript, with
+/// nothing in the toolbar, as Slack's title bar carries nothing for a huddle (3.25.2), and Ben's ring mirror where the
+/// window's own ring anchor placed its panel, at the foot of the list pane (3.25.3).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CallCorpusRenders {
-    /// Alice's call window, then the main window with the capsule, the in-call item and the mirror, in light and dark: the
+    /// Alice's call window, then the main window with the docked bar, the live call row and the mirror, in light and dark: the
     /// call window reads Alice's name and her call's controls in `call-controls` or `call-audio-controls`, the docked bar
     /// spans the window's foot in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`. The
     /// main window renders are written beside Slack's main window while a huddle's window is hidden, with its docked bar
-    /// and green header button (`huddles/038`, light; `huddles/032`, dark).
+    /// and green header button (`huddles/038`, light; `huddles/032`, dark). Then Ben's conversation while his call rings,
+    /// light and dark, with the header's Join pill, Slack's mint ringing state, written beside `huddles/039`.
     @Test func rowTwentyThreeRendersTheCallSurfacesOverAlicesCall() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls")
@@ -37,6 +39,7 @@ struct CallCorpusRenders {
             window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: size.width, height: size.height)), display: false)
             window.contentView?.layoutSubtreeIfNeeded()
             var outputs: [RenderOutput] = []
+            var ringing: [RenderOutput] = []
             let callWindow = try #require(session.calls.coordinator.window(for: alice)?.window)
             for appearance in RenderSet.a.appearances {
                 let callSize = DesignSize(width: Int(callWindow.frame.width), height: Int(callWindow.frame.height))
@@ -62,19 +65,35 @@ struct CallCorpusRenders {
                     output,
                     reference: light ? "huddles/038-docked-bar-main-window-joined-header-active-light.png" : "huddles/032-mini-window-floating-with-docked-bar-dark.png")
             }
-            return (outputs, placed)
+            await scene.show(ben, in: session)
+            try await scene.settle("Ben's header offers Join") {
+                scene.composition.window?.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled))
+            }
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s25", state: "row23-ben-ringing", appearance: appearance)
+                let output = try await scene.render(RenderRequest(key: key), into: folder)
+                if appearance == .light {
+                    try CallReplica.sideBySide(output, reference: "huddles/039-channel-timeline-huddle-live-join-button-not-joined-light.png")
+                }
+                ringing.append(output)
+            }
+            return (outputs + ringing, placed)
         }
 
         // Assert
         let (outputs, placed) = run.value
-        #expect(outputs.count == 4)
+        #expect(outputs.count == 6)
         for output in outputs.prefix(2) {
             let regions = Set(output.sidecar.views.compactMap(\.region))
             #expect(!regions.isDisjoint(with: [.callControls, .callAudioControls]), "\(output.sidecar.render) draws \(regions)")
         }
-        for output in outputs.suffix(2) {
+        for output in outputs.dropFirst(2).prefix(2) {
             let regions = Set(output.sidecar.views.compactMap(\.region))
             #expect(regions.isSuperset(of: [.callCapsule, .ringMirror, .card, .listPane]), "\(output.sidecar.render) draws \(regions)")
+        }
+        for output in outputs.suffix(2) {
+            #expect(output.sidecar.views.contains { $0.region == .conversationHeader }, "\(output.sidecar.render)")
         }
         #expect(placed.count == 2)
         #expect(placed.first?.minX == 0 && placed.first?.width == CGFloat(DesignSize.standard.width) && placed.first?.height == 56)
@@ -90,11 +109,31 @@ struct CallCorpusRenders {
         let content = try #require(window.contentView)
         let frame = window.convertFromScreen(panel.panel.frame)
         let row = panel.row
+        // The panel lets go of the card first, so the card belongs to the main window alone while it is lent.
+        panel.panel.contentView = NSView(frame: CGRect(origin: .zero, size: RingMirrorView.size))
         row.removeFromSuperview()
-        row.frame = content.convert(frame, from: nil)
+        // On screen the mirror is a panel above the list pane. Offscreen the critic pass draws the list pane's glass
+        // content again over its emulated platter, so the card goes into that content to be drawn with it, on top.
+        let host = Self.glass(in: content, holding: frame)?.contentView ?? content
+        row.frame = host.convert(frame, from: nil)
         row.appearance = panel.panel.appearance
-        content.addSubview(row)
+        host.addSubview(row)
         return LentMirror(panel: panel, frame: frame)
+    }
+
+    /// The smallest glass view under `view` whose frame in the window holds `frame` and that has content.
+    static func glass(in view: NSView, holding frame: CGRect) -> NSGlassEffectView? {
+        var found: NSGlassEffectView?
+        func walk(_ view: NSView) {
+            if let glass = view as? NSGlassEffectView, glass.contentView != nil, glass.convert(glass.bounds, to: nil).contains(frame) {
+                if found.map({ glass.bounds.width * glass.bounds.height < $0.bounds.width * $0.bounds.height }) ?? true {
+                    found = glass
+                }
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(view)
+        return found
     }
 }
 

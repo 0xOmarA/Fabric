@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "550096f0d1bfd5427302046537589d7cc8312aeed6f73c6e438f4e99c2211099"
+    package static let baseDigest = "7d3d639c4a84278f2ee6c80d3f3fa5de65954725e90f3cf979096898a0052a7e"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -175,6 +175,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The device menu entry shown when no camera is connected.
     case callNoCameras
+
+    /// The heading of the microphone menu, which the microphone control's chevron opens.
+    case callMicrophoneSection
+
+    /// The microphone menu's one entry: calls use the Mac's default microphone.
+    case callDefaultMicrophone
+
+    /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
+    case callChooseMicrophone
 
     /// The title of a call window whose room has no name.
     case callWindowTitle
@@ -1568,6 +1577,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of a call declined by the sender.
     case timelineCallDeclined
 
+    /// The badge after a call row's sentence while that call is under way, as Slack marks a live huddle.
+    case timelineCallLive
+
     /// Timeline row of a room name change: who changed it and the new name.
     case stateRoomNamed
 
@@ -2907,6 +2919,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callNoCameras:
             L10nTemplate(segments: [
                 .literal("No cameras found"),
+            ])
+        case .callMicrophoneSection:
+            L10nTemplate(segments: [
+                .literal("Microphone"),
+            ])
+        case .callDefaultMicrophone:
+            L10nTemplate(segments: [
+                .literal("System default microphone"),
+            ])
+        case .callChooseMicrophone:
+            L10nTemplate(segments: [
+                .literal("Choose Microphone"),
             ])
         case .callWindowTitle:
             L10nTemplate(segments: [
@@ -4888,6 +4912,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" declined the call"),
+            ])
+        case .timelineCallLive:
+            L10nTemplate(segments: [
+                .literal("LIVE"),
             ])
         case .stateRoomNamed:
             L10nTemplate(segments: [
@@ -6977,6 +7005,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callNoCameras(resolver: L10nResolver = .main) -> String {
         resolver.render(.callNoCameras, arguments: [])
+    }
+
+    /// The heading of the microphone menu, which the microphone control's chevron opens.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callMicrophoneSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callMicrophoneSection, arguments: [])
+    }
+
+    /// The microphone menu's one entry: calls use the Mac's default microphone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDefaultMicrophone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDefaultMicrophone, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callChooseMicrophone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callChooseMicrophone, arguments: [])
     }
 
     /// The title of a call window whose room has no name.
@@ -10784,6 +10836,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineCallDeclined(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineCallDeclined, arguments: [.user(sender)])
+    }
+
+    /// The badge after a call row's sentence while that call is under way, as Slack marks a live huddle.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallLive(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallLive, arguments: [])
     }
 
     /// Timeline row of a room name change: who changed it and the new name.

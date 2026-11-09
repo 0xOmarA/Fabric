@@ -37,8 +37,8 @@ struct WindowShellTests {
     }
 
     /// The toolbar holds the band (Show Sidebar, Back, Forward and the search field, as Slack's title bar) and nothing
-    /// else with no call, the in-call item after it with one; nothing is centred, it cannot be customised and shows
-    /// icons only, and nothing in the band is glass.
+    /// else, with a call or without (Slack's title bar carries nothing for a huddle); nothing is centred, it cannot be
+    /// customised and shows icons only, and nothing in the band is glass.
     @Test func toolbarItemsAreInOrder() throws {
         // Arrange
         let scene = try AppScene()
@@ -57,8 +57,7 @@ struct WindowShellTests {
         #expect(band.subviews.allSatisfy { !($0 is NSGlassEffectView) })
         #expect(toolbar.allowsUserCustomization == false)
         #expect(toolbar.displayMode == .iconOnly)
-        let live = InCallItemContent(room: try RoomId("!call:fabric.test"), label: .duration(.seconds(12)), picture: .audioOnly, peer: UserText("Alice"))
-        #expect(MainToolbar.identifiers(for: .shown(call: .shown(live))).last == MainToolbar.inCall)
+        #expect(MainToolbar.identifiers(for: .shown) == [MainToolbar.bandItem])
         #expect(MainToolbar.identifiers(for: .hidden).isEmpty)
     }
 

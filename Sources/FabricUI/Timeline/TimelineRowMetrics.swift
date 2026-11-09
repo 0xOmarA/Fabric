@@ -107,6 +107,14 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
+    /// Whether `call` starts a call, which draws Slack's call row (`huddles/038`) rather than a quiet line.
+    package static func isCallStart(_ call: CallItem) -> Bool {
+        switch call.event {
+        case .invited, .ignored: true
+        case .answered, .ended, .rejected: false
+        }
+    }
+
     /// A file or audio card (DESIGN C42, `fileCard`): 360 x 60 pt.
     package static let fileCardWidth: CGFloat = 360
     /// The file card's height.
@@ -185,6 +193,10 @@ nonisolated package enum TimelineRowMetrics {
         case .file:
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
         case .compact:
+            if case .call(let call) = item.content, isCallStart(call) {
+                // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
+                return avatarTop + avatarSide + runBottom
+            }
             guard case .redacted = item.content else {
                 return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
             }

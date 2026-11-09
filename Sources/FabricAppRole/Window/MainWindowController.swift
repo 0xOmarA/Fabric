@@ -307,9 +307,6 @@ package final class MainWindowController: NSWindowController {
             placeCards()
             self?.search?.presenter.followLayout()
         }
-        toolbar.onCall = { [weak self] in
-            self?.session?.calls.coordinator.inCallItemPressed()
-        }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
@@ -430,7 +427,7 @@ package final class MainWindowController: NSWindowController {
         dismissStorePage()
         dismissSignInPage()
         if case .hidden = toolbar.state {
-            toolbar.apply(.shown(call: .none))
+            toolbar.apply(.shown)
         }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
