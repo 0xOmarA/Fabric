@@ -43,6 +43,20 @@ Fourth pass (after the third review):
   document maps a requirement to its tests; REQ-LOG-4 takes lint L4's tests.
 - A budget the design measures only in its report ("*Report only*", "never gated") lists its report tests without the
   report-only gap.
+
+Fifth pass (after the fourth review):
+- A suite is a location, not the row's test, also in brackets that place tests the text names (ES-S6's "against
+  tuwunel (`AgentBundleGuiTests`)") and written `Suite`' `scenario` (AA-P16). A suite narrowed to report scenarios
+  (AA 14's `AgentAccessReportTests` (`access.connect`, ...)) gives the tests that record them, and a scenario none
+  records is a W15.3 gap. A suite with rows of the row's kind in the bracket after it is theirs (PN-S4's
+  `LedgerCrashPointTests` (PN-S59)). A suite named whole gives the row's share: the tests whose doc comment cites the
+  row when some do (BB-A19's `ServerFactsInteropTests`, PN-S12's `ReadElsewhereSystemTests`), else those that cite no
+  other row of its kind.
+- A test cell that names a row's variant ("PN-S18 variant") gives a W15.3 gap for the variant, never that row's tests.
+- Every hand-mapped row carries the W15.3 hand gap: BB 0.1's design rules (DESIGN_RULE_MAP) and the graph rules whose
+  BB-A20 this trace chose (GRAPH_RULE_ROWS), as REQ_MAP's requirements do.
+- A root without one of the documents gives no rows from it, so a fixture root holds only what its case needs
+  (FabricToolingTests' TraceGeneratorTests run this script on such roots).
 """
 import json, os, re, sys, collections
 
@@ -99,9 +113,16 @@ for t in TESTS:
 FILES = {}
 
 
+def read_text(rel):
+    """A file of the root, or '' when the root lacks it: a fixture root holds only the documents its case needs, as L43
+    reads no requirement from a document that is missing."""
+    path = os.path.join(ROOT, rel)
+    return open(path, encoding='utf-8', errors='replace').read() if os.path.exists(path) else ''
+
+
 def file_lines(rel):
     if rel not in FILES:
-        FILES[rel] = open(os.path.join(ROOT, rel), encoding='utf-8', errors='replace').read().split('\n')
+        FILES[rel] = read_text(rel).split('\n')
     return FILES[rel]
 
 
@@ -170,7 +191,7 @@ for top in ('Sources', 'Tests', 'scripts'):
 # rule's, and the lint engine's (the rules' fixtures run through lintRejectsEachRuleOnItsFixture and
 # lintAcceptsEachRuleOnItsConformingFixture, which stay).
 HARNESS_PATHS = []
-for line in open(os.path.join(ROOT, 'scripts/support-self-tests.txt'), encoding='utf-8'):
+for line in read_text('scripts/support-self-tests.txt').split('\n'):
     line = line.split('#', 1)[0].strip()
     if '->' not in line:
         continue
@@ -192,7 +213,7 @@ def harness(t):
 # ---------------------------------------------------------------------------------------------------------------
 # Citations: a doc comment's id, with DESIGN.md's C-numbers told apart from PLAN 3's.
 DESIGN_NAMES = {}
-for m in re.finditer(r'\[C(\d+) ([^\]]+)\]', open(os.path.join(ROOT, 'docs/design/DESIGN.md'), encoding='utf-8').read()):
+for m in re.finditer(r'\[C(\d+) ([^\]]+)\]', read_text('docs/design/DESIGN.md')):
     DESIGN_NAMES.setdefault(int(m.group(1)), m.group(2))
 UI_TARGETS = {'FabricUITests', 'FabricDesignTests', 'FabricPresentationTests', 'FabricAppRoleTests',
               'FabricTextLayoutTests', 'FabricRichTextTests'}
@@ -201,7 +222,7 @@ DESIGN_FIRST, DESIGN_LAST = 28, 70
 
 STOP = {'and', 'the', 'for', 'its', 'with', 'not', 'are', 'from', 'one', 'all'}
 PLAN_TITLES = {}
-for line in open(os.path.join(ROOT, 'docs/ARCHITECTURE.md'), encoding='utf-8').read().split('\n'):
+for line in read_text('docs/ARCHITECTURE.md').split('\n'):
     m = re.match(r'^\| C(\d+) ([^|]+)\|', line)
     if m:
         PLAN_TITLES[int(m.group(1))] = m.group(2).strip()
@@ -240,11 +261,12 @@ def design_citation(doc, match, target):
 
 ID_RE = re.compile(r'\b(BB-A\d+[a-z]?|PN-[TSPMD]\d+[a-z]?|PN-(?:N|U|MP|V)\d+|PN-DESKTOP-\d+|AA-(?:T|I|G|S|P|B|D|L)\d+[a-z]?|ES-[BS]\d+[a-z]?|C\d+)\b')
 cited = collections.defaultdict(list)
+CITES = collections.defaultdict(set)
 DESIGN_CITED = collections.Counter()
 for t in TESTS:
-    # The test runner's own tests cite product ids only to name the tests they select, and the trace rule's own tests
-    # only as the ids of their fixture documents.
-    if not t['ref'] or harness(t) or re.match(r'^Tests/FabricToolingTests/(?:Runner\w*Tests|Mutation/TraceTableRuleTests)\.swift$', t['file']):
+    # The test runner's own tests cite product ids only to name the tests they select, and the trace rule's and this
+    # generator's own tests only as the ids of their fixture documents.
+    if not t['ref'] or harness(t) or re.match(r'^Tests/FabricToolingTests/(?:Runner\w*Tests|Mutation/Trace(?:TableRule|Generator)Tests)\.swift$', t['file']):
         continue
     doc = doc_of(t)
     seen = set()
@@ -257,6 +279,7 @@ for t in TESTS:
             continue
         seen.add(rid)
         cited[rid].append(t)
+        CITES[t['ref']].add(rid)
 
 # ---------------------------------------------------------------------------------------------------------------
 # Rows of the architecture documents by first-cell id, for the tests they name. PLAN.md is left out: its section 3
@@ -328,10 +351,49 @@ def resolve(suite, name):
 
 SUITE_RE = re.compile(r'`([A-Z][A-Za-z0-9]*Tests)`')
 
+# A report scenario the documents name (`access.idle`, `call.setup`, `system.wakeToLiveLargeAccount.*`): lowerCamel
+# words joined by dots, a trailing `.*` for every figure under it.
+SCENARIO_RE = re.compile(r'`([a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+)(?:\.\*)?`')
+
 
 def suite_tests(name):
-    """Every test of a suite the documents name whole."""
+    """Every test of a suite the documents name."""
     return sorted([t for t in TESTS if t['ref'] and name in t['types'] and not harness(t)], key=lambda t: t['name'])
+
+
+def kind_of(rid):
+    """The kind of a row id, the part before its number: `PN-S` for PN-S12, `C` for C77, `AA-B` for AA-B11."""
+    return re.match(r'^(\D*)', rid).group(1)
+
+
+def bracket_after(text, at):
+    """The span (open, close) of the bracket that opens at `at` or after blanks only, or None."""
+    after = re.match(r'\s*([(\[])', text[at:])
+    if not after:
+        return None
+    open_at = at + after.start(1)
+    close = {'(': ')', '[': ']'}[after.group(1)]
+    depth, k = 0, open_at
+    while k < len(text):
+        if text[k] == after.group(1):
+            depth += 1
+        elif text[k] == close:
+            depth -= 1
+            if depth == 0:
+                break
+        k += 1
+    return (open_at, k)
+
+
+def in_brackets(text, at):
+    """Whether position `at` of `text` lies inside round brackets."""
+    depth = 0
+    for ch in text[:at]:
+        if ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth = max(0, depth - 1)
+    return depth > 0
 
 
 def locating_spans(text):
@@ -339,35 +401,97 @@ def locating_spans(text):
     (`name` (`SuiteTests`, `HostRig`), `name` [unit, `SuiteTests`: ...]) and the backticked word after `name` in."""
     spans = []
     for m in NAME_RE.finditer(text):
-        rest = m.end()
-        after = re.match(r'\s*([(\[])', text[rest:])
-        if after:
-            open_at = rest + after.start(1)
-            close = {'(': ')', '[': ']'}[after.group(1)]
-            depth, k = 0, open_at
-            while k < len(text):
-                if text[k] == after.group(1):
-                    depth += 1
-                elif text[k] == close:
-                    depth -= 1
-                    if depth == 0:
-                        break
-                k += 1
-            spans.append((open_at, k))
+        span = bracket_after(text, m.end())
+        if span:
+            spans.append(span)
             continue
-        inside = re.match(r'\s+in\s+(`[^`]+`)', text[rest:])
+        inside = re.match(r'\s+in\s+(`[^`]+`)', text[m.end():])
         if inside:
-            spans.append((rest + inside.start(1), rest + inside.end(1)))
+            spans.append((m.end() + inside.start(1), m.end() + inside.end(1)))
     return spans
 
 
-def named_tests(text, test_cell=False):
-    """The tests a text names (`name`, `Suite/name`, and a whole `SuiteTests` suite that stands on its own), and the
-    names that resolve to no test. A suite in the brackets after a named test, or after "`name` in", says where that
-    test lives and adds nothing. In a cell that holds tests (`test_cell`), every unresolved lowerCamel name is missing;
-    elsewhere only a long one that no file of the repository mentions, so a type or function named in prose is not
-    taken for a test."""
-    found, missing = [], []
+def scenarios_of(text, m):
+    """The report scenarios that narrow the suite at match `m` of `text` to the tests that record them: those in the
+    bracket right after it (`AgentAccessReportTests` (`access.connect`, the footprint of 16 connections)) and the one
+    written before it (`call.setup` in `CallSetupReportTests`)."""
+    span = bracket_after(text, m.end())
+    if span:
+        inside = SCENARIO_RE.findall(text[span[0]:span[1]])
+        if inside:
+            return inside
+    before = re.search(SCENARIO_RE.pattern + r'\s+in\s+$', text[:m.start()])
+    return [before.group(1)] if before else []
+
+
+def possessive_scenario(text, m):
+    """Whether the suite at match `m` is written with a possessive and a scenario of it (`AgentAccessReportTests`'
+    `access.idle`): the text points at that suite's scenario in passing (AA-P16: "the footprint A/B is AA-B1's report
+    (`AgentAccessReportTests`' `access.idle`), never this check's")."""
+    return re.match(r"'\s*" + SCENARIO_RE.pattern, text[m.end():]) is not None
+
+
+def writes_scenario(text, scenario):
+    """Whether Swift text writes the scenario or a figure under it as a string literal (`"access.idle.cpu"`)."""
+    return ('"%s"' % scenario) in text or ('"%s.' % scenario) in text
+
+
+def scenario_tests(suite, scenario):
+    """The tests of a report suite that record the scenario: those whose body writes it or whose doc comment names it
+    (`access.idle`), or the suite's one test when a helper of its file writes it (WakeToLiveReportTests)."""
+    tests = suite_tests(suite)
+    hits = [t for t in tests if writes_scenario(body_of(t), scenario)
+            or re.search(r'`%s(?:\.[^`]*)?`' % re.escape(scenario), doc_of(t))]
+    if not hits and len(tests) == 1 and writes_scenario('\n'.join(file_lines(tests[0]['file'])), scenario):
+        hits = tests
+    return hits
+
+
+def owners_of(text, m, rid):
+    """The rows of `rid`'s kind in the bracket right after the suite at match `m`, which give the suite to those rows:
+    `LedgerCrashPointTests` (PN-S59) in PN-S4's row is PN-S59's suite. A row of another document there
+    (`LargeCatchUpReportTests` (BB-A22) in PN 1.15) only says whose the suite is too."""
+    span = bracket_after(text, m.end())
+    if not span or not rid:
+        return set()
+    return set(x for x in ID_RE.findall(text[span[0]:span[1]]) if kind_of(x) == kind_of(rid))
+
+
+def suite_share(suite, rid):
+    """The tests of a suite the documents name whole that are the row's: when the doc comments of some of them cite
+    the row, those; otherwise every test but those whose doc comment cites another row of the row's kind (PN-S10's
+    tests where PN-S12's row names their suite)."""
+    tests = suite_tests(suite)
+    if not rid:
+        return tests
+    citing = [t for t in tests if rid in CITES[t['ref']]]
+    if citing:
+        return citing
+    kind = kind_of(rid)
+    return [t for t in tests if not any(kind_of(x) == kind for x in CITES[t['ref']])]
+
+
+class Named:
+    """What a text names: `tests`, the test `missing` names no file declares, and the (suite, scenario) pairs whose
+    scenario no test of the suite records (`unrecorded`)."""
+
+    def __init__(self):
+        self.tests, self.missing, self.unrecorded = [], [], []
+
+
+def named_tests(text, test_cell=False, rid=None):
+    """The tests a text names for the row `rid`: `name`, `Suite/name`, and the share of a suite it names (Named).
+
+    A backticked suite is a location, and adds nothing, when it stands in the brackets right after a named test, after
+    "`name` in", in brackets that place tests the text names (against tuwunel (`AgentBundleGuiTests`), where the text
+    names tests of that suite), or with a possessive and a scenario (`Suite`' `access.idle`). A suite narrowed to report
+    scenarios (`Suite` (`access.connect`, ...), `call.setup` in `Suite`) gives the tests that record them, and a
+    scenario none records is `unrecorded`. A suite with other rows of the row's kind in the bracket after
+    it (`LedgerCrashPointTests` (PN-S59) in PN-S4's row) is theirs. Any other suite is named whole and gives the row's share of it
+    (suite_share). In a cell that holds tests (`test_cell`), every unresolved lowerCamel name is missing; elsewhere only
+    a long one that no file of the repository mentions, so a type or function named in prose is not taken for a
+    test."""
+    named = Named()
     seen = set()
     spans = locating_spans(text)
     for m in NAME_RE.finditer(text):
@@ -377,16 +501,31 @@ def named_tests(text, test_cell=False):
         seen.add(name)
         c = resolve(suite, name)
         if c:
-            found.extend(c)
+            named.tests.extend(c)
         elif test_cell and sum(1 for ch in name if ch.isupper()) >= 2:
-            missing.append(name)
+            named.missing.append(name)
         elif sum(1 for ch in name if ch.isupper()) >= 3 and len(name) >= 20 and name not in KNOWN_WORDS:
-            missing.append(name)
+            named.missing.append(name)
+    placed = set(s for t in named.tests for s in t['types'])
     for m in SUITE_RE.finditer(text):
+        suite = m.group(1)
         if any(start <= m.start() <= end for start, end in spans):
             continue
-        found.extend(suite_tests(m.group(1)))
-    return found, missing
+        if (suite in placed and in_brackets(text, m.start())) or possessive_scenario(text, m):
+            continue
+        scenarios = scenarios_of(text, m)
+        if scenarios:
+            for scenario in scenarios:
+                hits = scenario_tests(suite, scenario)
+                named.tests.extend(hits)
+                if not hits:
+                    named.unrecorded.append((suite, scenario))
+            continue
+        owners = owners_of(text, m, rid)
+        if owners and rid not in owners:
+            continue
+        named.tests.extend(suite_share(suite, rid))
+    return named
 
 
 def test_cells(rid):
@@ -428,6 +567,10 @@ class Found:
         self.tests = []
         self.prov = {}
         self.missing = []
+        # (suite, scenario) pairs the row names whose scenario no test of the suite records, and the rows whose
+        # variant the row's test cell names ("PN-S18 variant"), which no test is.
+        self.unrecorded = []
+        self.variants = []
 
     def add(self, tests, prov):
         for t in tests:
@@ -474,31 +617,42 @@ def direct_tests(rid):
     found = Found()
     missing = []
     for text in row_texts.get(rid, []) + [own_text(rid)]:
-        f, m = named_tests(text)
-        found.add(f, 'named')
-        missing += m
+        named = named_tests(text, rid=rid)
+        found.add(named.tests, 'named')
+        missing += named.missing
+        found.unrecorded += [x for x in named.unrecorded if x not in found.unrecorded]
     for text in own_test_texts(rid):
-        missing += named_tests(text, test_cell=True)[1]
+        missing += named_tests(text, test_cell=True, rid=rid).missing
     found.add(cited.get(rid, []), 'cited')
     found.missing = sorted(set(missing) - {t['name'] for t in found.tests})
     direct_cache[rid] = found
     return found
 
 
+def variant_ids(text):
+    """The row ids a text writes as "<id> variant" (PN 2.3's V6: "PN-S18 variant"): a variant of that row's test,
+    which is not that row's test."""
+    return set(m.group(1) for m in re.finditer(ID_RE.pattern + r'\s+variants?\b', expand_ranges(text)))
+
+
 def row_tests(rid, depth=0):
     direct = direct_tests(rid)
     found = Found().merge(direct)
     found.missing = list(direct.missing)
+    found.unrecorded = list(direct.unrecorded)
     if len(found.tests) < 2 and depth == 0:
         # A row the test cell names gives its tests as named; one the prose mentions only suggests them. A test cell
-        # that reads "as above" (PN 2.3's MP1 to MP9, MP11) names the rows of the row's mechanism cell.
+        # that reads "as above" (PN 2.3's MP1 to MP9, MP11) names the rows of the row's mechanism cell. A row written
+        # as "<id> variant" gives none of its tests: the variant is a test of its own, which the Gap names.
         test_text = ' '.join(own_test_texts(rid))
         in_test_cell = set(referenced_ids(test_text))
         if test_cells(rid).strip() == 'as above':
             in_test_cell |= set(referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]))
         texts = row_texts.get(rid, []) + [own_text(rid)]
+        variants = variant_ids(' '.join(texts))
+        found.variants = sorted(variants - {rid})
         for ref_id in referenced_ids(' '.join(texts)):
-            if ref_id != rid:
+            if ref_id != rid and ref_id not in variants:
                 found.merge(row_tests(ref_id, 1), 3, None if ref_id in in_test_cell else 'ref')
     return found
 
@@ -578,9 +732,10 @@ GENERIC_OPS = ['FabricAPITests/everySpecExampleRequestAndResponseRoundTrips',
                'FabricAPITests/builtRequestBodiesValidateAgainstTheOpenAPISchemas']
 
 # ---------------------------------------------------------------------------------------------------------------
-# Hand mappings (as in the first pass). No document maps a requirement of REQUIREMENTS.md to its tests, so a row whose
-# tests come from rows chosen here ('rows') or from tests named here ('generic') carries a W15.3 gap (HAND_GAP), as one
-# whose tests a name search found ('kw') carries the search gap.
+# Hand mappings (as in the first pass). No document maps a requirement of REQUIREMENTS.md, or a design rule of BB 0.1, to
+# its tests, so a row whose tests come from rows chosen here ('rows', DESIGN_RULE_MAP, GRAPH_RULE_ROWS' BB-A20) or from
+# tests named here ('generic') carries a W15.3 gap (HAND_GAP), as one whose tests a name search found ('kw') carries the
+# search gap.
 REQ_MAP = {
     'REQ-OWN-1': ('na', 'the language of every target; SwiftPM builds nothing else (BB 1.1)'),
     'REQ-OWN-2': ('rows', ['BB-G8', 'PN-P1']),
@@ -663,7 +818,8 @@ DESIGN_RULE_MAP = {
     'BB-B7': ['LAW-12'],
 }
 
-# The graph rules' `precondition`s in Package.swift (F11) are what BB-A20 edits.
+# The graph rules' `precondition`s in Package.swift (F11) are what BB-A20 edits; BB-A20 is mapped by hand (HAND_GAP), the
+# rows the rule's Enforced-by cell names (G3's and G8's BB-A28, G8's BB-A32) are the design's.
 GRAPH_RULE_ROWS = {'BB-G1': ['BB-A20'], 'BB-G3': ['BB-A20', 'BB-A28'], 'BB-G4': ['BB-A20'], 'BB-G8': ['BB-A20', 'BB-A28', 'BB-A32']}
 
 MODULE_KEYWORDS = {
@@ -780,7 +936,7 @@ def summary(rid):
 
 
 c_titles = {}
-for line in open(os.path.join(ROOT, 'docs/ARCHITECTURE.md'), encoding='utf-8').read().split('\n'):
+for line in read_text('docs/ARCHITECTURE.md').split('\n'):
     m = re.match(r'^\| (C\d+) ([^|]+)\|', line)
     if m:
         c_titles[m.group(1)] = m.group(2).strip()
@@ -794,16 +950,25 @@ for rid, texts in row_texts.items():
 
 CITED_GAP = 'tests found by a doc comment that cites the id; confirm each fails when it breaks'
 HAND_GAP = 'no document names this requirement\'s tests; this trace took %s by hand; confirm each fails when it breaks'
+GRAPH_HAND_GAP = ('BB 1.2 does not name %s for the rule; this trace took its tests by hand, since the rule\'s `precondition`s '
+                  'are what BB-A20 edits; confirm each fails when it breaks')
+VARIANT_GAP = 'the design\'s test is a %s variant that no test declares; that row\'s own tests are not this mode\'s'
 REF_GAP = 'tests of a row its text mentions; confirm each fails when it breaks'
 SEARCH_GAP = 'tests found by name or symbol search; confirm each fails when it breaks'
 
 
-def gap_text(missing, extras):
+def gap_text(missing, extras, unrecorded=()):
     bits = []
     if missing:
         names = ', '.join(f'`{n}`' for n in missing[:3])
         more = f' and {len(missing) - 3} more' if len(missing) > 3 else ''
         bits.append(f'the design names {names}{more}, which no test declares')
+    by_suite = collections.OrderedDict()
+    for suite, scenario in unrecorded:
+        by_suite.setdefault(suite, []).append(f'`{scenario}`')
+    for suite, scenarios in by_suite.items():
+        bits.append('the design names the report scenario%s %s of `%s`, which none of its tests records'
+                    % ('s' if len(scenarios) > 1 else '', ' and '.join(scenarios), suite))
     for extra in extras:
         if extra and extra not in bits:
             bits.append(extra)
@@ -900,9 +1065,9 @@ def make_row(rid):
     elif rid.startswith('LAW-'):
         cells = REQ_BY_ID[rid]['cells']
         text = cells[-1] if cells else ''
-        f, missing = named_tests(text)
-        found.add(f, 'named')
-        found.missing = missing
+        named = named_tests(text, rid=rid)
+        found.add(named.tests, 'named')
+        found.missing, found.unrecorded = named.missing, named.unrecorded
         for x in referenced_ids(text):
             found.merge(row_tests(x), 3)
         if not found.tests:
@@ -915,11 +1080,16 @@ def make_row(rid):
     elif rid.startswith('BB-G') or rid.startswith('EI-E'):
         r = REQ_BY_ID[rid]
         text = r['cells'][-1] if r['cells'] else ''
-        f, missing = named_tests(r['text'])
-        found.add(f, 'named')
-        found.missing = missing
-        for x in GRAPH_RULE_ROWS.get(rid, []):
+        named = named_tests(r['text'], rid=rid)
+        found.add(named.tests, 'named')
+        found.missing, found.unrecorded = named.missing, named.unrecorded
+        rows = GRAPH_RULE_ROWS.get(rid, [])
+        for x in rows:
             found.merge(row_tests(x), 3)
+        # A row the Enforced-by cell names (G3's BB-A28) is the design's; BB-A20 is this trace's choice.
+        by_hand = [x for x in rows if x not in referenced_ids(text)]
+        if by_hand:
+            extras.append(GRAPH_HAND_GAP % ', '.join(by_hand))
         for n in re.findall(r'\bL(\d+)\b', text):
             found.merge(lint_rule_tests(int(n)), 3)
         found.merge(row_tests(rid))
@@ -930,8 +1100,11 @@ def make_row(rid):
         elif found.flags() <= {'rule'} and re.search(r'\btests?\b', re.sub(r'`[^`]*`', '', text)):
             extras.append('only the lint rule is traced; the design also names "%s"' % clean(re.sub(r'`', '', text), 90))
     elif rid.startswith('BB-B'):
+        # BB 0.1 has no test column and no document maps a design rule to tests.
         for x in DESIGN_RULE_MAP[rid]:
             found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L')) else row_tests(x), 3)
+        extras.append(HAND_GAP % ('those of ' + ', '.join(DESIGN_RULE_MAP[rid])) if found.tests
+                      else 'no test found for the rows it rests on')
     elif rid.startswith('OP-'):
         op = rid[3:]
         identity = op.startswith('identity-')
@@ -969,10 +1142,12 @@ def make_row(rid):
             refs, prov, why = HAND_TESTS[rid]
             found = Found().merge(direct_tests(rid))
             found.missing = list(direct_tests(rid).missing)
+            found.unrecorded = list(direct_tests(rid).unrecorded)
             found.add([by_ref(r) for r in refs], prov)
             extras.append(why)
         else:
             found = row_tests(rid)
+        extras += [VARIANT_GAP % x for x in found.variants]
         if not found.tests and rid.startswith(('PN-D', 'AA-D')):
             found.add(symbol_search(REQ_BY_ID[rid]['text']), 'search')
         if PN_MODE.match(rid):
@@ -1022,7 +1197,7 @@ def render(rid, title=None):
         cell = cell_of(tests)
     else:
         cell = 'none'
-    gap = gap_text(missing, extras)
+    gap = gap_text(missing, extras, found.unrecorded)
     if cell == 'none' and not gap:
         gap = 'W15.3: no test found'
     if cell == 'none':
@@ -1045,8 +1220,12 @@ def render(rid, title=None):
         GAPS['only report tests'] += 1
     if 'names no test for the row; these were found by the setting' in gap:
         GAPS['found by the setting'] += 1
-    if 'no document names this requirement\'s tests' in gap:
+    if ' by hand' in gap:
         GAPS['mapped by hand'] += 1
+    if 'which none of its tests records' in gap:
+        GAPS['report scenario no test records'] += 1
+    if 'variant that no test declares' in gap:
+        GAPS['variant no test declares'] += 1
     if 'which names no test' in gap:
         GAPS['test cell names no test'] += 1
     if cell.startswith('n/a'):
