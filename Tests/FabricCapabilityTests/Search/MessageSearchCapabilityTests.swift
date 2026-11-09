@@ -2,6 +2,7 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricSearch
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -20,10 +21,10 @@ struct MessageSearchCapabilityTests {
     static let fillers = 24
 
     /// Bob sends an old message with "ferry", enough messages to push it out of the app's first sync, then a new one with
-    /// "ferry". Alice types "ferry" in the toolbar's search field and presses Return: the card lists the new message
-    /// from the app's own index; the server row offers older messages, and pressing it lists the old one as found on
-    /// the server. The two listed messages are exactly the ones tuwunel's search finds for Alice, under the events nio
-    /// sent.
+    /// "ferry". Alice never opens the room (an open room reads back to fill the window). She types "ferry" in the
+    /// toolbar's search field and presses Return: the card lists the new message from the app's own index; the server
+    /// row offers older messages, and pressing it lists the old one as found on the server. The two listed messages are
+    /// exactly the ones tuwunel's search finds for Alice, under the events nio sent.
     @Test func messageSearchFindsLocalAndServerHitsTuwunelFinds() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -36,8 +37,8 @@ struct MessageSearchCapabilityTests {
             }
             let new = try await bob.sendText("Correction: the ferry leaves at ten", to: room)
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
-            try await app.open(room)
+            let session = try await app.signIn(alice)
+            try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
 
             // Act
             try await app.searchMessages(for: "ferry")
