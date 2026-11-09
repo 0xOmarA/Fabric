@@ -605,6 +605,8 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let jump = timeline.searchJump
+        // A change of appearance never scrolls the conversation: it opens again where the user was reading.
+        timeline.keepReadingPlace(of: model)
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
         timeline.restoreSearchJump(jump)

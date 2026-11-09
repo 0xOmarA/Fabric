@@ -2,13 +2,14 @@ import AppKit
 import FabricCore
 import FabricPresentation
 import FabricSync
+import FabricTestScratchTesting
 import FabricUI
 import Testing
 
 /// The message menu as Slack's own card (DESIGN.md C65, `message-actions/015`, `018`, `026`): drawn in the window, not a
 /// system menu; Slack's geometry and keys; the row keeps its hover look and the bar its pressed ⋮ while it shows.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct MessageMenuCardTests {
     /// The hover bar's More opens the message menu as a card in the window, beside the ⋮ as Slack's opens, its trailing
     /// edge at the ⋮'s leading edge and over the rest of the bar: 300 pt wide, 28 pt rows, Slack's words. While it shows, the pointer leaving the row keeps the row's

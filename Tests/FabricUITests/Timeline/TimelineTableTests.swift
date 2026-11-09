@@ -105,6 +105,40 @@ struct TimelineTableTests {
         await store.release()
     }
 
+    /// A change of appearance shows the timeline again from nothing; it opens where the user was reading, not at its
+    /// anchor again, so the light and the dark window of one conversation show the same rows in the same places.
+    @Test func restyledTimelineOpensWhereTheUserWasReading() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        try await store.sync(Self.messages(40))
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        let timeline = window.timeline
+        timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: 12).minY + 7))
+        timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
+        window.layout()
+        func reading() -> (row: TimelineRowID?, offset: CGFloat) {
+            let visible = timeline.scrollView.contentView.documentVisibleRect
+            let first = timeline.table.rows(in: visible).location
+            return (timeline.displayed.indices.contains(first) ? timeline.displayed[first].id : nil, timeline.table.rect(ofRow: first).minY - visible.minY)
+        }
+        let before = reading()
+
+        // Act
+        timeline.keepReadingPlace(of: model)
+        timeline.hide()
+        timeline.show(model, history: window.pagination)
+        await window.run { !timeline.displayed.isEmpty }
+        let after = reading()
+
+        // Assert
+        #expect(before.row != nil && after.row == before.row)
+        #expect(abs(after.offset - before.offset) < 0.5)
+        window.close()
+        await store.release()
+    }
+
     /// Slack's sticky date pill floats over its day's rows while they scroll under it, and at rest it never covers words
     /// (owner decision, round 3): scrolled so a long message's line lies under the pill, the pill does not show at rest,
     /// shows for as long as a live scroll runs, and goes again once the scroll ends.
@@ -124,8 +158,9 @@ struct TimelineTableTests {
         let target = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$long5"))) })
         timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY))
         timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
-        window.layout()
+        await window.run { (timeline.table.rowView(atRow: target, makeIfNecessary: false) as? TimelineRowView)?.textView.text != nil }
         let view = try #require(timeline.table.rowView(atRow: target, makeIfNecessary: false) as? TimelineRowView)
+        view.layoutSubtreeIfNeeded()
         let line = try #require(view.textFrames.max { $0.width < $1.width })
         let pillMiddle = TimelineRowMetrics.dayRuleTop + 0.5
         func shown(_ post: Notification.Name? = nil) -> String? {
