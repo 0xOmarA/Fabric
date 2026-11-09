@@ -21,8 +21,8 @@ struct CallRowLookTests {
     /// answer stays a quiet line, with the headphones in place of the phone.
     @Test func callStartIsSlacksCallRowLiveWhileTheCallIsUnderWay() throws {
         // Arrange
-        let start = try Self.item(.invited(.voice), id: "$start:example.org")
-        let answer = try Self.item(.answered, id: "$answer:example.org")
+        let start = try Self.item(.invited(.voice), id: "$start:example.org", call: "now")
+        let answer = try Self.item(.answered, id: "$answer:example.org", call: "now")
         let live = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), liveCall: start.id)
         let quiet = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"))
         let width: CGFloat = 800
@@ -50,32 +50,36 @@ struct CallRowLookTests {
         #expect(answered.lines.first?.style == .summary)
     }
 
-    /// The row that draws as live is the conversation's latest call start while its room has a call under way, and none
-    /// otherwise: an answer is never it, nor an older start.
-    @Test func liveCallIsTheLatestStartWhileTheRoomHasACall() throws {
+    /// The row that draws as live is the start of the call under way in the room, matched by its call ID, and none
+    /// otherwise: an answer of that call is never it, nor an older call's start, even the latest start loaded while
+    /// the live call's own start is not loaded yet (its invite lies in history not yet fetched).
+    @Test func liveCallIsTheStartOfTheCallUnderWay() throws {
         // Arrange
-        let old = try Self.item(.invited(.video), id: "$old:example.org")
-        let newer = try Self.item(.invited(.voice), id: "$new:example.org")
-        let answer = try Self.item(.answered, id: "$answer:example.org")
+        let old = try Self.item(.invited(.video), id: "$old:example.org", call: "earlier")
+        let newer = try Self.item(.invited(.voice), id: "$new:example.org", call: "now")
+        let answer = try Self.item(.answered, id: "$answer:example.org", call: "now")
         let room = try RoomId("!ava:example.org")
         let key = TimelineKey(account: try AccountKey(String(repeating: "a", count: 32)), room: room, thread: .main)
+        let underWay = try CallID("now")
 
         // Act
-        let live = TimelineViewController.liveCall(among: [old, newer, answer], key: key, live: [room])
-        let none = TimelineViewController.liveCall(among: [old, newer, answer], key: key, live: [])
+        let live = TimelineViewController.liveCall(among: [old, newer, answer], key: key, live: [room: underWay])
+        let startNotLoaded = TimelineViewController.liveCall(among: [old, answer], key: key, live: [room: underWay])
+        let none = TimelineViewController.liveCall(among: [old, newer, answer], key: key, live: [:])
 
         // Assert
         #expect(live == newer.id)
+        #expect(startNotLoaded == nil, "an older call's start drew as live")
         #expect(none == nil)
     }
 
-    /// A call row from Alice with `kind`, identified by `id`.
-    static func item(_ kind: CallEventKind, id: String) throws -> TimelineItem {
+    /// A call row from Alice with `kind` of the call `call`, identified by `id`.
+    static func item(_ kind: CallEventKind, id: String, call: String) throws -> TimelineItem {
         let event = try EventId(id)
         let header = EventHeader(
             event: event, sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")), authorship: .others,
             timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [], thread: .none,
             authenticity: .notEncrypted)
-        return TimelineItem(id: .item(.event(event)), content: .call(CallItem(header: header, event: kind)))
+        return TimelineItem(id: .item(.event(event)), content: .call(CallItem(header: header, call: try CallID(call), event: kind)))
     }
 }

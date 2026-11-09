@@ -1,26 +1,16 @@
 package import AppKit
 
 /// The call surfaces' glyphs that SF Symbols draws differently from Slack, drawn as vectors to Slack's huddle captures:
-/// the outlined headphones with hollow cups (Slack's huddle glyph, `SlackGlyph.headphones` at the surface's size), the
-/// size button's rounded rectangle with two filled wedges, the screen share's hollow monitor on a thin stem, and the
-/// docked bar's pop-out with its hatched back square. Each is a template image exactly its ink's size, so a view that
-/// centres it centres the ink and its tint colours it.
+/// the size button's rounded rectangle with two filled wedges, the screen share's hollow monitor on a thin stem, and the
+/// docked bar's pop-out with its hatched back square. Slack's outlined headphones are `SlackGlyph.headphones`, drawn at
+/// each surface's width by `SlackGlyph.image(width:label:)`. Each is a template image exactly its ink's size, so a view
+/// that centres it centres the ink and its tint colours it.
 ///
 /// ```swift
-/// button.image = CallGlyph.headphones(width: 13, label: "")
+/// button.image = CallGlyph.size(.collapse, label: "Show Small Window")
 /// ```
 @MainActor
 package enum CallGlyph {
-    /// Slack's headphones `width` wide, the band and the hollow cups outlined, `SlackGlyph.headphones` scaled to the
-    /// width: 13 x 13.4 pt in the large window's title, 11 x 11.3 in the small window's, 20 x 20.6 on the docked bar.
-    package static func headphones(width: CGFloat, label: String = "") -> NSImage {
-        let glyph = SlackGlyph.headphones
-        let size = CGSize(width: width, height: (glyph.size.height * width / glyph.size.width).rounded(toHalf: ()))
-        return template(size: size, label: label) { context, rect in
-            glyph.draw(in: context, rect: rect)
-        }
-    }
-
     /// Which way the size button's wedges point.
     nonisolated package enum SizeWedges: Sendable, Equatable {
         /// Out to the corners: the small window's Show Large Window (`huddles/037`), 17 x 15 pt.
@@ -164,13 +154,5 @@ package enum CallGlyph {
         image.isTemplate = true
         image.accessibilityDescription = label
         return image
-    }
-}
-
-/// Half-point rounding for the glyphs' sizes.
-extension CGFloat {
-    /// The value rounded to the nearest half point.
-    fileprivate func rounded(toHalf: Void) -> CGFloat {
-        (self * 2).rounded() / 2
     }
 }
