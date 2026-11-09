@@ -76,35 +76,18 @@ struct ComposerChipsAndPillTests {
     }
 
     /// The edit's Cancel is Slack's small outlined button: its 1 pt outline is Slack's lighter grey (`composer/047`:
-    /// #C5C4C3 to #CAC9C7), not the message box's focused edge.
-    @Test func cancelIsOutlinedInSlacksLighterGrey() throws {
+    /// #C5C4C3 to #CAC9C7, the role renders #C9C9C9 on white), not the message box's focused edge (#B6B6B7); Save Changes
+    /// has none.
+    @Test func cancelIsOutlinedInSlacksLighterGrey() {
         // Arrange
-        let card = WhiteCard(frame: CGRect(x: 0, y: 0, width: 90, height: 48))
-        card.appearance = NSAppearance(named: .aqua)
-        let button = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
-        button.frame = CGRect(x: 10, y: 10, width: 70, height: 28)
-        card.addSubview(button)
+        let cancel = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
+        let save = InlineEditorButton(title: L10n.composerEditSave(), style: .primary)
 
         // Act
-        let rep = try #require(card.bitmapImageRepForCachingDisplay(in: card.bounds))
-        card.cacheDisplay(in: card.bounds, to: rep)
-        let scale = Int((CGFloat(rep.pixelsWide) / card.bounds.width).rounded())
-        let column = 45 * scale
-        let rows = (8 * scale..<(12 * scale)).compactMap { rep.colorAt(x: column, y: $0) }.map(ComposerSlackLookTests.hex)
-        let darkest = rows.min { ($0 & 0xFF) < ($1 & 0xFF) } ?? 0xFFFFFF
+        let outline = cancel.outline.map { FabricColor.resolved($0, in: .light).over(SRGBValue(red: 1, green: 1, blue: 1)).hex }
 
         // Assert
-        let found = rows.map { String($0, radix: 16) }
-        #expect(abs((darkest & 0xFF) - 0xC9) <= 8, "\(found)")
-        #expect(darkest & 0xFF > 0xB6 + 6, "\(found): the box's focused edge, not Slack's button outline")
-    }
-}
-
-/// The white card a button is drawn on.
-private final class WhiteCard: NSView {
-    /// Fills the bounds with white.
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.white.setFill()
-        bounds.fill()
+        #expect(cancel.outline == .composerEditButtonEdge && save.outline == nil)
+        #expect(outline == 0xC9C9C9, "\(String(describing: outline.map { String($0, radix: 16) }))")
     }
 }

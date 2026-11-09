@@ -81,7 +81,7 @@ package final class ComposerUploadPill: ComposerFillView {
         }
         label.lineBreakMode = .byTruncatingMiddle
         percentage.alignment = .right
-        percentage.font = NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .bold)
+        percentage.font = FabricFont.font(size: 15, weight: .bold, design: .monospacedDigits)
         identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-upload")
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)

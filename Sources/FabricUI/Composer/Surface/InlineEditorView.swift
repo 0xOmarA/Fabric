@@ -340,6 +340,10 @@ package final class InlineEditorButton: NSButton {
 
     /// The look.
     package let style: Style
+    /// The outline's colour role: Slack's lighter grey round Cancel (`composer/047`), none round Save Changes.
+    package var outline: ColourRole? {
+        style == .outlined ? .composerEditButtonEdge : nil
+    }
     /// The title's font.
     private static let font = FabricFont.font(size: 13, weight: .bold, design: .standard)
     /// The title's inset from each side.
@@ -377,7 +381,7 @@ package final class InlineEditorButton: NSButton {
         case .outlined:
             FabricColor.color(.cardBackground).setFill()
             shape.fill()
-            FabricColor.color(.composerEditButtonEdge).setStroke()
+            FabricColor.color(outline ?? .composerEditButtonEdge).setStroke()
             shape.lineWidth = 1
             shape.stroke()
             ink = FabricColor.color(.composerText)
