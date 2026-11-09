@@ -609,9 +609,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         let text = L10n.searchScopedPlaceholder(conversation: UserText(scopeName.text))
         if scopeName.isPrivate {
-            // A private room's padlock leads its name, as in the composer's placeholder, in the words' own ink.
+            // A private room's padlock leads its name, as in the composer's placeholder, in the words' own ink: the band
+            // field's placeholder ink, light on the aubergine band.
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: ink(.placeholder),
+                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: ink(.theme(.railLabel)),
             ]
             field.placeholderAttributedString = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
         } else {
@@ -621,24 +622,25 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// `role` resolved in the field's appearance: one fixed colour for the words and the padlock among them, so the
     /// toolbar's vibrant drawing of a system colour, which the padlock's picture does not get, never sets them apart.
-    private func ink(_ role: ColourRole) -> NSColor {
+    private func ink(_ role: PaintRole) -> NSColor {
         FabricColor.resolved(role, in: DesignAppearance(field.effectiveAppearance)).color
     }
 
     /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
-    /// one conversation.
+    /// one conversation, in the band field's placeholder ink (`railLabel`), Slack's light words on its aubergine field in
+    /// both appearances: the field takes the window's appearance, whose light secondary ink is dark on the band.
     private func applyScopeLabel() {
         let text = field.stringValue
         scopeLabel.isHidden = text.isEmpty
         guard !text.isEmpty else {
             return
         }
-        scopeLabel.textColor = ink(.glassSecondary)
+        scopeLabel.textColor = ink(.theme(.railLabel))
         if let scopeName {
             let text = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
             if scopeName.isPrivate {
                 let attributes: [NSAttributedString.Key: Any] = [
-                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: ink(.glassSecondary),
+                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: ink(.theme(.railLabel)),
                 ]
                 scopeLabel.attributedStringValue = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
             } else {

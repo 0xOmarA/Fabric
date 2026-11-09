@@ -257,7 +257,7 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
     case editedRowEditor = "edited-row-editor"
     /// The list pane's host of the "Unread mentions" capsule (host).
     case listCapsuleHost = "list-capsule-host"
-    /// The call capsule over the conversation card (host).
+    /// The docked call bar along the main window's foot (content: solid, as Slack's, 3.25.2).
     case callCapsule = "call-capsule"
     /// The call window's controls (host).
     case callControls = "call-controls"
@@ -265,7 +265,7 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
     case callAudioControls = "call-audio-controls"
     /// The ended call window's actions (host, 2.9.2).
     case callEndedActions = "call-ended-actions"
-    /// The ring mirror (host, 2.9.2).
+    /// The ring mirror (content: Slack's solid invitation card, 3.25.3).
     case ringMirror = "ring-mirror"
     /// The photo grid's controls (host).
     case photoGridControls = "photo-grid-controls"
@@ -317,10 +317,12 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
     /// Which of 5.5's three kinds the region is.
     package var kind: DesignRegionKind {
         switch self {
-        case .toolbar, .headerCapsules, .sideCardHeader, .floatingControls, .bottomAccessory, .editedRowEditor, .listCapsuleHost, .callCapsule,
-            .callControls, .callAudioControls, .callEndedActions, .ringMirror, .photoGridControls:
+        case .toolbar, .headerCapsules, .sideCardHeader, .floatingControls, .bottomAccessory, .editedRowEditor, .listCapsuleHost, .callControls,
+            .callAudioControls, .callEndedActions, .photoGridControls:
             .host
-        case .field, .rail, .listPane, .card, .cardDocument, .tableRow, .conversationHeader, .sheetContent, .settingsWindow, .settingsExample: .content
+        case .field, .rail, .listPane, .card, .cardDocument, .tableRow, .conversationHeader, .sheetContent, .settingsWindow, .settingsExample,
+            .callCapsule, .ringMirror:
+            .content
         case .composerContainer, .editFieldGroup, .floatingButtonHost, .detailsTopBar, .detailsTabs, .photosBottomBar, .tapbackPickerPanel,
             .inviteBar, .newMessageCapsule, .transcriptDocument:
             .retired

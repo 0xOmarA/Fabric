@@ -37,10 +37,9 @@ package final class WindowDetails {
     package internal(set) var card: ProfileCardController?
     /// The popover holding the card on screen.
     var cardPopover: NSPopover?
-    /// The card's registration with its account's scope, which closes it when the account leaves.
+    /// The card's registration with its account's scope, whose one close path runs when the card's popover closes itself
+    /// or the account leaves.
     var cardPresentation: AccountPresentation?
-    /// Hears the card's transient popover close itself (a click outside, Escape), which releases the card.
-    var cardClosing: NotificationObservation?
     /// The card's photo subscription, with the source to release it to.
     var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
     /// The conversation the open details belong to.
@@ -75,6 +74,8 @@ package final class WindowDetails {
     var presenceWatch: EphemeralWatch?
     /// Follows the account's presence reports while the profile panel is open, so its presence line and status follow.
     var panelPresence: EphemeralWatch?
+    /// The time zones the people of the open panel or person page share, as read once each opened (3.13.13).
+    var timeZones: [UserId: SharedTimeZone] = [:]
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The photos asked for.
@@ -305,8 +306,14 @@ extension MainWindowController {
                 sheet.show(self.sheetContent(of: room, facts: facts, members: rows, settings: sheet.settings != nil, in: session))
             }
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+            sheet.members.onFind = { [weak feed] text in feed?.find(text) }
             feed.presence = Self.memberPresence(in: session)
-            details.presenceWatch = EphemeralWatch(session: session) { [weak feed] in feed?.presenceChanged() }
+            details.presenceWatch = EphemeralWatch(session: session) { [weak self, weak feed, weak session] in
+                feed?.presenceChanged()
+                if let self, let session, self.session === session {
+                    self.refreshPersonPage(in: session)
+                }
+            }
             details.feed = feed
         }
         requestRoomPhoto(facts, in: session)
@@ -376,6 +383,7 @@ extension MainWindowController {
         sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)
         followPanelPresence(of: peer, in: session)
+        readTimeZone(of: peer, in: session)
         if let photo = facts.peer?.avatar {
             requestProfilePhoto(photo, in: session)
         }
@@ -392,7 +400,7 @@ extension MainWindowController {
         return DetailsPlan.profile(
             of: peer, name: facts.peer?.name ?? peer.rawValue, conversation: detailsName(of: room, facts: facts, in: session), facts: facts,
             account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session),
-            call: profileCall(of: room, in: session), presence: presence.line, status: presence.status)
+            call: profileCall(of: room, in: session), presence: presence.line, status: presence.status, localTime: localTime(of: peer))
     }
 
     /// The panel's call split button state: the header's, whose call facts are the shown conversation's; none for
@@ -533,6 +541,7 @@ extension MainWindowController {
     private func endDetails() {
         details.presenceWatch = nil
         details.panelPresence = nil
+        details.timeZones = [:]
         details.room = nil
         details.account = nil
         details.panelPerson = nil
@@ -595,7 +604,7 @@ extension MainWindowController {
                     peer = try Self.peer(other, of: room, facts: facts, in: snapshot)
                 }
                 let avatar = try Self.text("m.room.avatar", member: "url", of: room, facts: facts, in: snapshot)
-                let topic = try Self.text("m.room.topic", member: "topic", of: room, facts: facts, in: snapshot)
+                let topic = try Self.topic(of: room, facts: facts, in: snapshot)
                 let alias = try Self.text("m.room.canonical_alias", member: "alias", of: room, facts: facts, in: snapshot)
                 let encryption: DetailsEncryption
                 switch try facts.encryption(of: room, in: snapshot) {
@@ -621,7 +630,7 @@ extension MainWindowController {
                     directness = nil
                 }
                 return DetailsRoomFacts(
-                    topic: topic, alias: alias.isEmpty ? nil : alias, encryption: encryption, capabilities: try facts.capabilities(of: room, in: snapshot),
+                    topic: topic.text, topicEmphasis: topic.emphasis, alias: alias.isEmpty ? nil : alias, encryption: encryption, capabilities: try facts.capabilities(of: room, in: snapshot),
                     isSpace: type == "m.space", membership: membership, joinedCount: try ConversationMenuReads.joinedCount(of: room, in: snapshot),
                     favourite: try ConversationMenuReads.tags(of: room, in: snapshot).contains(.favourite),
                     notifications: try NotificationRulesReading.room(room, of: user, in: snapshot), avatar: try? MxcUri(avatar), peer: peer, name: name,
@@ -647,6 +656,19 @@ extension MainWindowController {
         return DetailsPeer(user: user, avatar: try? MxcUri(url), name: name)
     }
 
+    /// The room's topic as the About tab shows it, with its HTML rendering's bold and italic runs; empty when absent.
+    nonisolated private static func topic(
+        of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> (text: String, emphasis: [DetailsEmphasis]) {
+        guard case .content(let view) = try facts.state("m.room.topic", of: room, in: snapshot) else {
+            return ("", [])
+        }
+        guard let content = try? RoomTopicContent(json: view) else {
+            return ((try? view.decode(String.self, at: JSONKey("topic"))) ?? "", [])
+        }
+        return DetailsTopicText.text(of: content)
+    }
+
     /// The string `member` of the room's state `type`, empty when absent.
     nonisolated private static func text(
         _ type: String, member: String, of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction
@@ -660,8 +682,10 @@ extension MainWindowController {
 
 /// What the details read of a conversation (3.13.2).
 nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
-    /// The topic, empty without one.
+    /// The topic, empty without one: its HTML rendering's words where it has one.
     package let topic: String
+    /// The topic's bold and italic runs, from its HTML rendering.
+    package let topicEmphasis: [DetailsEmphasis]
     /// The canonical alias, if any.
     package let alias: String?
     /// The conversation's encryption.
@@ -696,12 +720,14 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
 
     /// Facts as read.
     package init(
-        topic: String, alias: String?, encryption: DetailsEncryption, capabilities: RoomCapabilities, isSpace: Bool, membership: DetailsMembership,
+        topic: String, topicEmphasis: [DetailsEmphasis] = [], alias: String?, encryption: DetailsEncryption, capabilities: RoomCapabilities,
+        isSpace: Bool, membership: DetailsMembership,
         joinedCount: Int, favourite: Bool = false, notifications: RoomNotificationState? = nil, avatar: MxcUri? = nil, peer: DetailsPeer? = nil,
         name: RoomDisplayName? = nil, directness: Directness? = nil, accountSendsReceipts: Bool = true, keySharing: DetailsKeySharingState = .standard,
         ignored: Set<UserId> = []
     ) {
         self.topic = topic
+        self.topicEmphasis = topicEmphasis
         self.alias = alias
         self.encryption = encryption
         self.capabilities = capabilities
@@ -1072,7 +1098,7 @@ package enum DetailsPlan {
                 .label(
                     DetailsLabelRow(
                         label: L10n.detailsTopic(), value: facts.topic, link: editTopic ? DetailsLink(title: L10n.detailsEdit(), command: .editTopic) : nil,
-                        linksActive: true)))
+                        linksActive: true, emphasis: facts.topicEmphasis)))
         } else if editTopic {
             rows.append(
                 .label(
@@ -1122,7 +1148,8 @@ package enum DetailsPlan {
     /// is the header's, in the header's state `call` (3.7.2's call facts): absent where the header has none.
     package static func profile(
         of peer: UserId, name: String, conversation: String? = nil, facts: DetailsRoomFacts, account: AccountCapabilities, photo: CGImage? = nil,
-        switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden, presence: DetailsPresence? = nil, status: String? = nil
+        switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden, presence: DetailsPresence? = nil, status: String? = nil,
+        localTime: String? = nil
     ) -> ProfileContent {
         let joined = facts.membership == .joined
         var conversationRows: [DetailsRow] = []
@@ -1153,7 +1180,7 @@ package enum DetailsPlan {
         buttons.append(.overflow)
         return ProfileContent(
             context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer.rawValue), name: name,
-            userID: peer.rawValue, isVerified: false, presence: presence, status: status, localTime: nil, buttons: buttons, cards: cards)
+            userID: peer.rawValue, isVerified: false, presence: presence, status: status, localTime: localTime, buttons: buttons, cards: cards)
     }
 
     /// The person rows every profile of another person holds: Verify and Shared Conversations.
@@ -1173,12 +1200,12 @@ package enum DetailsPlan {
     /// `offersMessage`; the user's own page holds the identity alone.
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
-        presence: DetailsPresence? = nil, status: String? = nil
+        presence: DetailsPresence? = nil, status: String? = nil, localTime: String? = nil
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user.rawValue), name: name, userID: user.rawValue,
-            isVerified: false, presence: presence, status: status, localTime: nil, buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
+            isVerified: false, presence: presence, status: status, localTime: localTime, buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account))
     }
 

@@ -62,7 +62,7 @@ nonisolated package struct MediaSends: Sendable {
     }
 
     /// Sends `attachment` as one media message of `room` placed as `placement` says, with `caption`, under `transaction`
-    /// (a new one unless the caller names it, as Send as File does).
+    /// (a new one unless the caller names it: Send as File, or a composer send that knows its upload by it).
     package func send(
         _ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption, transaction: TransactionId = .generate()
     ) async -> MediaSendOutcome {
@@ -206,6 +206,21 @@ nonisolated package enum FileToSend: Sendable, Equatable {
     case file(URL)
     /// Bytes from the pasteboard, sent under this name.
     case bytes(Data, name: String)
+}
+
+/// A file the composer sends and the transaction its send takes, chosen before the send so the card that sent it can know
+/// its upload (DESIGN.md 3.11.8).
+nonisolated package struct PlannedFileSend: Sendable, Equatable {
+    /// The file.
+    package let file: FileToSend
+    /// Its send's transaction.
+    package let transaction: TransactionId
+
+    /// A planned send from its parts.
+    package init(file: FileToSend, transaction: TransactionId) {
+        self.file = file
+        self.transaction = transaction
+    }
 }
 
 /// How sending one file ended.

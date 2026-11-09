@@ -82,6 +82,12 @@ struct AgentAccessConnectionCountTests {
     /// four connected approved clients demands alice's account, so the agent owns it, which shows the clients are
     /// approved and demand reaches the agent; once the call's window and the linger after it have passed, two simulated
     /// hours with the four clients still connected and idle make the agent own no account and send no request.
+    ///
+    /// The census reads the same (AA 14). A first demand, released and idle for two simulated hours, leaves the census
+    /// of an agent that owns no account (no lease tracked) with the four clients connected, once the statement caches
+    /// the first call warms hold their texts. The second demand's ownership shows in it as one lease tracked, and once
+    /// that demand is released and two more hours have passed the census is the no-account census again: an ownership
+    /// leaves nothing of the account in the agent, not even a residue that sends no request.
     @Test func connectedClientsOwnNoAccountWithDeliveryOff() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
             // Arrange
@@ -94,13 +100,20 @@ struct AgentAccessConnectionCountTests {
             }
             _ = try await clients[0].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
             try await kit.settle()
+            try await kit.rig.advance(by: .seconds(300))
+            _ = try await kit.idleStretch()
+            let ownsNone = try await kit.residueCensus()
+            _ = try await clients[1].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
+            try await kit.settle()
             let whileCalled = try await kit.servingPlan()
+            let whileOwning = try await kit.residueCensus()
             try await kit.rig.advance(by: .seconds(300))
             try await kit.settle()
 
             // Act
             let stretch = try await kit.idleStretch()
             let afterwards = try await kit.servingPlan()
+            let released = try await kit.residueCensus()
             for client in clients {
                 try await client.disconnect()
                 await client.stop()
@@ -110,6 +123,9 @@ struct AgentAccessConnectionCountTests {
             #expect(whileCalled == "own")
             #expect(afterwards != "own")
             #expect(stretch.requests == [:])
+            #expect(ownsNone["live(leases.tracked)", default: 0] == 0)
+            #expect(IdleAgentReading.changes(from: ownsNone, to: whileOwning)["live(leases.tracked)"] == 1)
+            #expect(IdleAgentReading.changes(from: ownsNone, to: released) == [:])
         }
     }
 }
@@ -139,6 +155,17 @@ extension MCPScenario {
         for member in try await agent.command("census", [:]).member("counts").members() {
             counts[member.key.rawValue] = try member.value.decode(Int.self)
         }
+        return counts
+    }
+
+    /// The census as a residue check compares it (`MemberResidue.census(of:)`'s reading over the `census` line): the
+    /// statements outside every cache in place of the open and the cached statements, since which reader of a pool first
+    /// prepares a text depends on how one instant's reads interleave (CR-W13-133).
+    func residueCensus() async throws -> [String: Int] {
+        var counts = try await census()
+        let statements = counts.removeValue(forKey: "live(sqlite.statements)") ?? 0
+        let cached = counts.removeValue(forKey: "live(sqlite.statements.cached)") ?? 0
+        counts["live(sqlite.statements) uncached"] = statements - cached
         return counts
     }
 

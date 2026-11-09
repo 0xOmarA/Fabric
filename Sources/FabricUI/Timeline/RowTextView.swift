@@ -133,6 +133,8 @@ nonisolated package enum RowLineStyle: Equatable {
     case tombstone
     /// The highlight badge's "@", at the time's size in the body's colour on the yellow pill, as `@room`'s (`messages/024`).
     case highlightBadge
+    /// A live call row's LIVE badge: 11 pt Bold white on `callLiveBadge` (`huddles/038`).
+    case liveBadge
 
     /// The font.
     package var font: NSFont {
@@ -157,6 +159,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .fileTitle: FabricFont.font(.fileCardTitle)
         case .tombstone: FabricFont.font(.messageBody)
         case .highlightBadge: FabricFont.font(.messageTime)
+        case .liveBadge: FabricFont.font(size: 11, weight: .bold, design: .standard)
         }
     }
 
@@ -174,6 +177,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .reaction: FabricColor.color(.reactionCountOther)
         case .ownReaction: FabricColor.color(.reactionCountOwn)
         case .failure: FabricColor.color(.failure)
+        case .liveBadge: FabricColor.color(.onPrimary)
         case .introTitle, .fileTitle: FabricColor.color(.nameText)
         }
     }
@@ -206,6 +210,8 @@ nonisolated package struct RowMark: Equatable {
         case rounded(radius: CGFloat, fill: ColourRole?, edge: ColourRole?)
         /// A symbol drawn as a template in `colour`, centred in the frame.
         case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
+        /// One of Slack's glyphs `width` wide in `colour`, centred in the frame: a call row's outlined headphones.
+        case slackGlyph(SlackGlyph, width: CGFloat, colour: ColourRole)
         /// A rounded rectangle like `rounded`, over a soft shadow 1 pt below it (Slack's date pill: 0 1 3 at 8 percent; the
         /// card shadow's tight layer draws it).
         case raised(radius: CGFloat, fill: ColourRole, edge: ColourRole?)
@@ -265,6 +271,17 @@ nonisolated package struct RowMark: Equatable {
                 path.lineWidth = 1
                 path.stroke()
             }
+        case .slackGlyph(let glyph, let width, let colour):
+            guard let context = NSGraphicsContext.current?.cgContext else {
+                return
+            }
+            let height = glyph.size(width: width).height
+            let target = CGRect(x: (frame.midX - width / 2).rounded(), y: (frame.midY - height / 2).rounded(), width: width, height: height)
+            context.saveGState()
+            FabricColor.color(colour).setStroke()
+            FabricColor.color(colour).setFill()
+            glyph.draw(in: context, rect: target)
+            context.restoreGState()
         case .ring(let width, let colour):
             FabricColor.color(colour).setStroke()
             let ring = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))

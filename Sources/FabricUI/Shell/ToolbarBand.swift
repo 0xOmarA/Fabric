@@ -242,6 +242,9 @@ package final class BandSearchField: NSSearchField {
     package static let glyphInset: CGFloat = 7.5
     /// The magnifier.
     package static let glyph = SymbolUse(.magnifyingglass, 13.5)
+    /// The clear button's cross: Slack's plain thin X (search/022, the gallery's search), about 10 pt of ink, not the
+    /// system's dark filled circle.
+    package static let clearGlyph = SymbolUse(.xmark, 12)
 
     /// `image` drawn in `colour` wherever it has ink: a template image, symbol or not, in one colour.
     package static func tinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
@@ -301,12 +304,23 @@ package final class BandSearchField: NSSearchField {
         applyColours()
     }
 
-    /// The query and placeholder colours in the field's appearance.
+    /// The clear button's ink: the query's `railGlyph`, fixed for the field's appearance, so the cross is light on the
+    /// aubergine field in both appearances as Slack's is (the system's cross follows the window's light appearance and
+    /// drew dark on the band).
+    package private(set) var clearInk: NSColor = .clear
+
+    /// The query and placeholder colours in the field's appearance, and the clear button's cross in the query's ink.
     private func applyColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             textColor = FabricColor.color(.railGlyph)
             placeholderAttributedString = NSAttributedString(
                 string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.railLabel)])
+        }
+        clearInk = FabricColor.resolved(.railGlyph, in: DesignAppearance(effectiveAppearance)).color
+        if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = FabricSymbol.image(Self.clearGlyph) {
+            clear.image = Self.tinted(symbol, clearInk)
+            clear.alternateImage = Self.tinted(symbol, clearInk.withAlphaComponent(0.7))
+            clear.imageScaling = .scaleNone
         }
         needsDisplay = true
     }

@@ -94,6 +94,7 @@ extension TimelineViewController {
         }
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let dayChanged = context.today != rowContext.today
+        let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
         rowContext = context
         if introChanged {
@@ -106,6 +107,10 @@ extension TimelineViewController {
             reconfigureIntro()
             if dayChanged {
                 reconfigureDayDividers()
+            }
+            if !liveChanged.isEmpty {
+                // The call row that starts or stops being live redraws its tint and badge; its height stays.
+                reconfigure(rows: IndexSet(displayed.indices.filter { liveChanged.contains(displayed[$0].id) }))
             }
         }
     }

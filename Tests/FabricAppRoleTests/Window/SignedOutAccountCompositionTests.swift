@@ -539,7 +539,7 @@ struct SignedOutAccountCompositionTests {
         let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { open.window.quitSheet != nil }
         let content: QuitSheetContent? = if case .asking(let content) = open.window.quitSheet?.state { content } else { nil }
-        let informative = open.window.quitAlert?.alert.informativeText
+        let informative = open.window.quitAlert?.informativeText
         open.window.quitSheet?.cancel()
         let decision = await open.scene.result(of: asking)
         try UnreadableRegistry.restore(under: open.scene.paths)

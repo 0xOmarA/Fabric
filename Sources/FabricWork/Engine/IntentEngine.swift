@@ -69,6 +69,9 @@ package actor IntentEngine {
     var pendingChanges = DirtySet()
     /// Intents with an observation check in flight.
     var checking: Set<IntentID> = []
+    /// Intents owed one more observation check: a commit they watch arrived while a check of theirs was in flight, and
+    /// that check's snapshot may predate the commit, so the next reconcile after it ends checks again (DC 5.4).
+    var recheckOwed: Set<IntentID> = []
     /// Intents a control operation is writing; their handles are resolved by that operation.
     var controlled: Set<IntentID> = []
     /// Registered waits for intents to settle (`watch(_:)`, handles).
@@ -365,6 +368,7 @@ package actor IntentEngine {
     /// Resolves the handles of a settled intent and forgets it; a parked intent stays tracked, and whatever
     /// request its step issued before the park counts as possibly delivered when the user reopens it.
     func settle(_ id: IntentID, _ outcome: IntentOutcome) {
+        recheckOwed.remove(id)
         switch outcome {
         case .succeeded, .failed, .cancelled, .removed, .engineStopped:
             tracking[id] = nil

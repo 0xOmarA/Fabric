@@ -168,11 +168,11 @@ struct HealthRenders {
         }
     }
 
-    /// The quit alert [S30] with one reason (its sentence, its fix leading, Cancel, Quit Anyway and "Don't ask again")
-    /// and with two (a row per reason), each the system alert's own window rendered light and dark at the size the
-    /// alert lays itself out at, on the appearance's window background (the alert's glass frame draws nothing
-    /// offscreen, which left the dark alert's white text on white): the margin under the buttons is opaque, dark in dark
-    /// and light in light.
+    /// The quit dialog [S30] in Slack's confirm anatomy (`states/046`) with one reason (its sentence, Slack's "Don't ask
+    /// again" checkbox, its fix, Cancel and Quit Anyway) and with two (a row per reason), each the dialog's own window
+    /// rendered light and dark at the size it lays itself out at: no system alert view or app icon, the title in 22 pt
+    /// Bold, the dialog's fill `cardBackground` (white in light, dark in dark), and Quit Anyway in Slack's red as the
+    /// default. One reason's render is written beside Slack's confirm dialog (`states/046`).
     @Test func quitAlertRendersOneAndSeveralReasons() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "health")
@@ -187,22 +187,29 @@ struct HealthRenders {
         for (state, concerns) in cases {
             let model = try #require(await QuitSheetModel.prepare(concerns: concerns, suppression: NothingSilenced()))
             let quit = QuitAlert(model: model)
-            buttons.append(quit.alert.buttons.map(\.title))
+            let window = quit.window
+            buttons.append(quit.buttons.map(\.title))
             for appearance in RenderSet.a.appearances {
-                let window = quit.alert.window
                 window.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
-                quit.alert.layout()
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.setContentSize(quit.preferredContentSize)
+                window.contentView?.layoutSubtreeIfNeeded()
                 let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
                 let key = try RenderKey(surface: "s30", state: state, appearance: appearance, size: size)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                outputs.append(output)
+                if state == "quit-one-reason", appearance == .light {
+                    _ = try CallReplica.sideBySide(output, reference: "states/046-confirm-delete-message-light.png")
+                }
             }
         }
 
         // Assert
-        #expect(buttons == [["Quit Anyway", "Cancel", "Open Login Items…"], ["Quit Anyway", "Cancel"]])
+        #expect(buttons == [["Open Login Items…", "Cancel", "Quit Anyway"], ["Cancel", "Quit Anyway"]])
         #expect(outputs.count == 4)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
+            #expect(!output.sidecar.views.contains { $0.className.contains("NSAlert") }, "\(output.png.lastPathComponent) draws a system alert")
             let pixels = output.criticPixels
             let margin = pixels.colour(x: pixels.width / 2, y: pixels.height - 8 * pixels.scale)
             #expect(margin?.alpha == 1, "\(output.png.lastPathComponent): the margin under the buttons is not opaque")

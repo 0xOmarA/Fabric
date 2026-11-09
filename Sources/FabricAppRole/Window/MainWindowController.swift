@@ -112,6 +112,11 @@ package final class MainWindowController: NSWindowController {
     private var menuObservations: [NotificationObservation] = []
     /// The menus open now that name an account, each with its registrations.
     var openMenus: [OpenMenu] = []
+    /// The window a menu that begins tracking opened in: the window of the event that opened it (a click, a key), else
+    /// the key window. Tests stand in for the event, which an offscreen window never gets.
+    package var menuWindow: @MainActor (NSMenu) -> NSWindow? = { _ in
+        NSApplication.shared.currentEvent?.window ?? NSApplication.shared.keyWindow
+    }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
@@ -280,13 +285,16 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
-        pane = RoomPaneController(timeline: timeline)
+        // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
+        // kept in the window preferences so it comes back after a relaunch.
+        let formatting = parts.formatting
+        pane = RoomPaneController(timeline: timeline, formatting: formatting)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
         let pictures = inlineImages
         // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
         // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
-        threadCard = ThreadCardController { threadActions, threadTyping in
+        threadCard = ThreadCardController(formatting: formatting) { threadActions, threadTyping in
             TimelineViewController(
                 environment: TimelineEnvironment(
                     scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
@@ -341,9 +349,6 @@ package final class MainWindowController: NSWindowController {
             placeCards()
             self?.search?.presenter.followLayout()
         }
-        toolbar.onCall = { [weak self] in
-            self?.session?.calls.coordinator.inCallItemPressed()
-        }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
@@ -370,6 +375,10 @@ package final class MainWindowController: NSWindowController {
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
         }
+        pane.showPerson = { [weak self] user, timeline in
+            self?.statistics.navigations += 1
+            self?.showProfile(user, of: timeline.account, in: timeline.room)
+        }
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
         }
@@ -395,8 +404,18 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files, placement in
-            self?.sendFiles(files, placement: placement)
+        pane.sendFiles = { [weak self] files, placement, unrecorded in
+            guard let self else {
+                files.forEach { unrecorded($0.transaction) }
+                return
+            }
+            self.sendFiles(files, placement: placement, unrecorded: unrecorded)
+        }
+        pane.threadCardTimeline = { [weak self] composer in
+            guard let self, composer === self.threadCard.composer else {
+                return nil
+            }
+            return self.threadCard.timeline.model
         }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
@@ -493,7 +512,7 @@ package final class MainWindowController: NSWindowController {
         dismissStorePage()
         dismissSignInPage()
         if case .hidden = toolbar.state {
-            toolbar.apply(.shown(call: .none))
+            toolbar.apply(.shown)
         }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
@@ -784,8 +803,9 @@ extension MainWindowController: DestinationNavigating {
     /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
     /// anything it would still show is refused, and the session's own followers stop (`AccountSession.stopFollowing()`). Its Back and Forward history goes, so no Go › Back reaches its
     /// conversations. When the window shows it, its search goes with it (`dropSearch()`, as `showStatus(_:)` drops it):
-    /// the results card closes and the toolbar's field forgets its query, recents and photos. Another account's windows,
-    /// sheets and prompts stay.
+    /// the results card closes and the toolbar's field forgets its query, recents and photos. Its edits in place kept
+    /// while their room or thread was not shown go too, with their session's sender, so none comes back if the account
+    /// signs in again. Another account's windows, sheets, prompts and kept edits stay.
     package func forget(_ session: AccountSession) {
         let account = session.surface.key
         session.stopFollowing()
@@ -794,11 +814,13 @@ extension MainWindowController: DestinationNavigating {
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }
         histories[account] = nil
-        guard self.session === session else {
-            return
+        if self.session === session {
+            showStatus(AppCopy.loadingRooms)
+            departedShownAccount = account
         }
-        showStatus(AppCopy.loadingRooms)
-        departedShownAccount = account
+        // After the status took the room and the thread away, which keeps an edit with typed changes.
+        pane.parkedEdits.drop(account: account)
+        threadCard.parkedEdits.drop(account: account)
     }
 
     /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it

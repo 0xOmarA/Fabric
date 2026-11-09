@@ -1,22 +1,29 @@
 package import AppKit
 internal import FabricStrings
 
-/// What an attachment chip shows (DESIGN.md 3.11.8): a file's tile, name and "PDF · 2.4 MB", or an image's or a video's
-/// thumbnail.
+/// What an attachment chip shows (DESIGN.md 3.11.8, Slack's `composer/009`, `020` and `059`): a file's coloured
+/// file-type tile, its name and its type ("PDF", "File"), or an image's or a video's thumbnail, a video's with its
+/// length.
 nonisolated package struct ComposerChipContent: Sendable, Equatable {
     /// The file's name, or "Pasted image".
     package let name: String
-    /// The kind and size: "PDF · 2.4 MB".
+    /// The type line under the name, Slack's: "PDF", "Zip", "Plain Text" or "File".
     package let detail: String
+    /// The file's size as the system writes it ("2.4 MB"), for VoiceOver; empty when unknown.
+    package let byteCount: String
+    /// The file's kind, which colours its tile.
+    package let kind: ComposerFileKind
     /// Whether the chip is an image or video thumbnail (60 x 60) rather than a file tile (232 x 60).
     package let isVisual: Bool
-    /// Whether the thumbnail is a video's, which carries a play badge.
+    /// Whether the thumbnail is a video's, which carries its length.
     package let isVideo: Bool
 
     /// A chip from its parts.
-    package init(name: String, detail: String, isVisual: Bool, isVideo: Bool = false) {
+    package init(name: String, detail: String, byteCount: String = "", kind: ComposerFileKind = .generic, isVisual: Bool, isVideo: Bool = false) {
         self.name = name
         self.detail = detail
+        self.byteCount = byteCount
+        self.kind = kind
         self.isVisual = isVisual || isVideo
         self.isVideo = isVideo
     }
@@ -25,13 +32,14 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     package init(attachment: ComposerAttachment, size: (URL) -> Int64?) {
         switch attachment {
         case .file(let url):
-            let kind = url.pathExtension.uppercased()
-            let bytes = size(url).map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+            let kind = ComposerFileKind(url: url)
+            let bytes = size(url).map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? ""
             self.init(
-                name: url.lastPathComponent, detail: [kind, bytes].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
-                isVisual: Self.isVisual(url), isVideo: Self.isVideo(url))
+                name: url.lastPathComponent, detail: kind.typeLine, byteCount: bytes, kind: kind, isVisual: Self.isVisual(url),
+                isVideo: Self.isVideo(url))
         case .image(let data, _):
-            self.init(name: L10n.composerPastedImage(), detail: ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file), isVisual: true)
+            self.init(
+                name: L10n.composerPastedImage(), detail: "", byteCount: ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file), isVisual: true)
         }
     }
 
@@ -56,6 +64,11 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
         isVisual ? CGSize(width: ComposerLayout.chipHeight, height: ComposerLayout.chipHeight) : CGSize(width: 232, height: ComposerLayout.chipHeight)
     }
 
+    /// What VoiceOver reads for the chip: "spec.pdf, PDF, 2.4 MB".
+    package var spoken: String {
+        [name, detail, byteCount].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// The rows `chips` wrap into in a band `width` wide, 8 pt apart.
     package static func rows(of chips: [ComposerChipContent], width: CGFloat) -> Int {
         var rows = 0
@@ -71,29 +84,74 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     }
 }
 
-/// One attachment chip (DESIGN.md 3.11.8): `card` fill with a 1 pt `hairline` edge at radius 10; a file shows its tile,
-/// its name in 13 pt Semibold `body` cut in the middle and its kind and size in 12 pt `metaText`; an image or a video
-/// shows its thumbnail aspect-filled, and until a thumbnail is read (or when none can be) the photo or video glyph on
-/// `tileFill`, so a chip is never blank; a video's thumbnail carries a play badge. The remove button shows on hover.
+/// A file's kind as Slack's chip tells it: the tile's colour and the type line under the name.
+nonisolated package enum ComposerFileKind: Sendable, Equatable {
+    /// A PDF: Slack's red tile.
+    case pdf
+    /// An archive: "Zip".
+    case archive
+    /// Plain text: "Plain Text".
+    case text
+    /// Anything else: "File", or an image's or video's own chip.
+    case generic
+
+    /// The kind of the file at `url`, by its extension.
+    package init(url: URL) {
+        switch url.pathExtension.lowercased() {
+        case "pdf": self = .pdf
+        case "zip", "gz", "tgz", "tar", "7z", "rar", "bz2", "xz": self = .archive
+        case "txt", "text", "md", "log": self = .text
+        default: self = .generic
+        }
+    }
+
+    /// The type line Slack writes under the name.
+    var typeLine: String {
+        switch self {
+        case .pdf: L10n.composerFileKindPdf()
+        case .archive: L10n.composerFileKindZip()
+        case .text: L10n.composerFileKindText()
+        case .generic: L10n.composerFileKindFile()
+        }
+    }
+
+    /// The tile's colour role: Slack's red for a PDF, its blue for every other file.
+    package var tile: ColourRole {
+        self == .pdf ? .fileTilePDF : .fileTileGeneric
+    }
+}
+
+/// One attachment chip (DESIGN.md 3.11.8, Slack's `composer/020`): `card` fill with a 1 pt `hairline` edge at radius
+/// 10; a file shows Slack's 36 pt file-type tile (`fileTilePDF` or `fileTileGeneric`, radius 6) with its white document
+/// glyph, its name in 15 pt bold `body` cut in the middle and its type in 13 pt `metaText`; an image or a video shows its
+/// thumbnail aspect-filled, and until a thumbnail is read (or when none can be) the photo or video glyph on `tileFill`,
+/// so a chip is never blank; a video's frame carries its length bottom leading, a play glyph and "1:32" in white on
+/// `mediaDim`, as Slack's clip chip does (`composer/059`). The remove button shows on hover.
 package final class ComposerChipView: ComposerFillView {
+    /// The file tile's side, Slack's.
+    package static let tileSide: CGFloat = 36
+    /// The file tile's leading inset, Slack's.
+    package static let tileLeading: CGFloat = 13
     /// What the chip shows.
     package let content: ComposerChipContent
     /// The attachment it stands for, which keeps the chip (and its thumbnail) while other chips come and go.
     package let attachment: ComposerAttachment
-    /// The file tile or thumbnail.
+    /// The file tile's glyph or the thumbnail.
     private let picture = NSImageView()
     /// The photo or video glyph shown while a visual chip has no thumbnail.
     private let glyph = NSImageView()
-    /// A video's play badge over its thumbnail: `play.fill` in `onPrimary` on a `mediaDim` disc.
-    private let playBadge = ComposerFillView(fill: .mediaDim, radius: 10)
+    /// A video's length over its frame: a play glyph and "1:32" in `onPrimary` on a `mediaDim` capsule.
+    package let lengthBadge = ComposerFillView(fill: .mediaDim, radius: 8)
     /// The play glyph on the badge.
     private let playGlyph = NSImageView()
-    /// The tile's disc behind a file's symbol.
-    private let tile = ComposerFillView(fill: .tileFill, radius: 8)
+    /// The length on the badge.
+    package let length = NSTextField(labelWithString: "")
+    /// The tile behind a file's glyph, or the grey behind a visual chip's glyph.
+    package let tile: ComposerFillView
     /// The name.
-    private let name = NSTextField(labelWithString: "")
-    /// The kind and size.
-    private let detail = NSTextField(labelWithString: "")
+    package let name = NSTextField(labelWithString: "")
+    /// The type line.
+    package let detail = NSTextField(labelWithString: "")
     /// The remove button.
     package let remove = ComposerSymbolButton(symbol: SymbolUse(.xmarkCircleFill, 20), tint: .glassSecondary, label: L10n.composerRemoveAttachment())
     /// The pointer's tracking.
@@ -103,10 +161,10 @@ package final class ComposerChipView: ComposerFillView {
     package init(content: ComposerChipContent, attachment: ComposerAttachment, image: NSImage?) {
         self.content = content
         self.attachment = attachment
+        tile = ComposerFillView(fill: content.isVisual ? .tileFill : content.kind.tile, radius: content.isVisual ? 10 : 6)
         super.init(fill: .cardBackground, radius: 10, edge: .hairline)
         layer?.masksToBounds = false
         if content.isVisual {
-            tile.radius = 10
             addSubview(tile)
             glyph.image = FabricSymbol.image(SymbolUse(content.isVideo ? .videoFill : .photoFill, 20))
             glyph.contentTintColor = FabricColor.color(.metaText)
@@ -118,23 +176,27 @@ package final class ComposerChipView: ComposerFillView {
             picture.layer?.contentsGravity = .resizeAspectFill
             addSubview(picture)
             if content.isVideo {
-                playGlyph.image = FabricSymbol.image(SymbolUse(.playFill, 9))
+                playGlyph.image = FabricSymbol.image(SymbolUse(.playFill, 7))
                 playGlyph.contentTintColor = FabricColor.color(.onPrimary)
-                playBadge.addSubview(playGlyph)
-                addSubview(playBadge)
+                length.font = FabricFont.font(size: 10, weight: .bold, design: .standard)
+                length.textColor = FabricColor.color(.onPrimary)
+                lengthBadge.addSubview(playGlyph)
+                lengthBadge.addSubview(length)
+                addSubview(lengthBadge)
             }
             showImage(image)
         } else {
             picture.image = FabricSymbol.image(SymbolUse(.doc, 17))
-            picture.contentTintColor = FabricColor.color(.metaText)
+            picture.contentTintColor = FabricColor.color(.onPrimary)
+            picture.imageScaling = .scaleNone
             addSubview(tile)
             addSubview(picture)
             name.stringValue = content.name
-            name.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
+            name.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
             name.textColor = FabricColor.color(.bodyText)
             name.lineBreakMode = .byTruncatingMiddle
             detail.stringValue = content.detail
-            detail.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
+            detail.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
             detail.textColor = FabricColor.color(.metaText)
             detail.lineBreakMode = .byTruncatingTail
             addSubview(name)
@@ -144,7 +206,7 @@ package final class ComposerChipView: ComposerFillView {
         addSubview(remove)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel([content.name, content.detail].filter { !$0.isEmpty }.joined(separator: ", "))
+        setAccessibilityLabel(content.spoken)
     }
 
     /// Views are built in code only.
@@ -154,7 +216,7 @@ package final class ComposerChipView: ComposerFillView {
 
     /// The thumbnail shown, once read.
     package var thumbnail: NSImage? {
-        picture.image
+        content.isVisual ? picture.image : nil
     }
 
     /// Whether the photo or video glyph stands in for a thumbnail not read.
@@ -162,9 +224,9 @@ package final class ComposerChipView: ComposerFillView {
         content.isVisual && !glyph.isHidden
     }
 
-    /// Whether the play badge shows (a video's chip with its thumbnail).
-    package var showsPlayBadge: Bool {
-        content.isVideo && !playBadge.isHidden
+    /// Whether the video's length shows over its frame.
+    package var showsLength: Bool {
+        content.isVideo && !lengthBadge.isHidden
     }
 
     /// Shows `image` as a visual chip's thumbnail; `nil` keeps the glyph.
@@ -176,25 +238,57 @@ package final class ComposerChipView: ComposerFillView {
         picture.isHidden = image == nil
         glyph.isHidden = image != nil
         tile.isHidden = image != nil
-        playBadge.isHidden = image == nil
+        refreshBadge()
     }
 
-    /// The tile 12 pt in with the name and detail after it, or the thumbnail (or its glyph) filling the chip with a
-    /// video's play badge at its centre; the remove button over the top trailing corner.
+    /// Shows a video's length, `seconds` long, over its frame as Slack writes it ("1:32"); `nil` shows none.
+    package func showLength(_ seconds: Double?) {
+        guard content.isVideo else {
+            return
+        }
+        length.stringValue = seconds.map(Self.lengthText) ?? ""
+        refreshBadge()
+        needsLayout = true
+    }
+
+    /// The badge shows over a frame whose length is known.
+    private func refreshBadge() {
+        lengthBadge.isHidden = picture.isHidden || length.stringValue.isEmpty
+    }
+
+    /// "1:32", or "1:02:05" past an hour.
+    nonisolated package static func lengthText(_ seconds: Double) -> String {
+        let whole = Int(max(seconds, 0).rounded())
+        let hours = whole / 3600
+        let minutes = (whole % 3600) / 60
+        let rest = whole % 60
+        let seconds = rest < 10 ? "0\(rest)" : "\(rest)"
+        guard hours > 0 else {
+            return "\(minutes):\(seconds)"
+        }
+        return "\(hours):\(minutes < 10 ? "0\(minutes)" : "\(minutes)"):\(seconds)"
+    }
+
+    /// The tile 13 pt in with the name and type after it, or the thumbnail (or its glyph) filling the chip with a
+    /// video's length at its bottom leading corner; the remove button over the top trailing corner.
     override package func layout() {
         super.layout()
         if content.isVisual {
             picture.frame = bounds
             tile.frame = bounds
             glyph.frame = CGRect(x: (bounds.width - 24) / 2, y: (bounds.height - 24) / 2, width: 24, height: 24)
-            playBadge.frame = CGRect(x: (bounds.width - 20) / 2, y: (bounds.height - 20) / 2, width: 20, height: 20)
-            playGlyph.frame = CGRect(x: 5.5, y: 5, width: 10, height: 10)
+            let text = (length.stringValue as NSString).size(withAttributes: [.font: length.font as Any]).width.rounded(.up)
+            let badge = CGSize(width: 4 + 7 + 3 + text + 6, height: 16)
+            lengthBadge.frame = CGRect(x: 4, y: bounds.height - 4 - badge.height, width: badge.width, height: badge.height)
+            playGlyph.frame = CGRect(x: 4, y: 4, width: 7, height: 8)
+            length.frame = CGRect(x: 4 + 7 + 3 - 2, y: 1, width: text + 4, height: 14)
         } else {
-            tile.frame = CGRect(x: 12, y: (bounds.height - 32) / 2, width: 32, height: 32)
-            picture.frame = tile.frame.insetBy(dx: 6, dy: 6)
-            let leading = tile.frame.maxX + 10
-            name.frame = CGRect(x: leading, y: 12, width: max(bounds.width - leading - 12, 0), height: 18)
-            detail.frame = CGRect(x: leading, y: 31, width: max(bounds.width - leading - 12, 0), height: 16)
+            let side = Self.tileSide
+            tile.frame = CGRect(x: Self.tileLeading, y: (bounds.height - side) / 2, width: side, height: side)
+            picture.frame = tile.frame
+            let leading = tile.frame.maxX + 12
+            name.frame = CGRect(x: leading - 2, y: 10, width: max(bounds.width - leading - 10, 0), height: 20)
+            detail.frame = CGRect(x: leading - 2, y: 32, width: max(bounds.width - leading - 10, 0), height: 17)
         }
         remove.frame = CGRect(x: bounds.width - 14, y: -6, width: 20, height: 20)
     }

@@ -2,18 +2,19 @@ package import AppKit
 package import FabricCore
 internal import FabricVoIP
 
-/// The ring mirror: Slack's incoming call invitation card at the foot of the list pane (`huddles/049`), its card in
-/// Liquid Glass where Slack's is blue (DESIGN.md 3.25.3).
+/// The ring mirror: Slack's incoming call invitation card at the foot of the list pane (`huddles/049`, `huddles/050`), a
+/// solid card in Slack's invitation blue (`ringCard`) in both appearances (DESIGN.md 3.25.3); it is not one of the glass
+/// surfaces.
 ///
 /// 244 x 124 pt, radius 8, as Slack's card. One sentence, as Slack's "<name> is inviting you to a huddle": the caller's
 /// 20 pt avatar inline at its start, the name in Bold, "is inviting you to a video call" (a voice call, to see their
-/// screen) in 15 pt, wrapping under the first line's text, past the avatar. Decline and Accept sit right-aligned along the card's bottom, 16 pt in, 8 pt apart:
-/// 34 pt rectangles of radius 6, Decline translucent white with white words (Slack's Not Now), Accept white with Slack's
-/// blue words after the headphones glyph (Slack's Join). Accept is the default button. Where the room refuses the user
-/// `m.call.answer` Decline is drawn alone in Accept's place at the trailing end.
+/// screen) in 15 pt white, wrapping under the first line's text, past the avatar. Decline and Accept sit right-aligned
+/// along the card's bottom, 16 pt in, 8 pt apart: 34 pt rectangles of radius 6, Decline a lighter blue with white words
+/// (`ringDecline`, Slack's Not Now), Accept white with Slack's blue words after the outlined headphones (Slack's Join).
+/// Accept is the default button. Where the room refuses the user `m.call.answer` Decline is drawn alone in Accept's place
+/// at the trailing end.
 ///
-/// The mirror is silent: the system notification is the only ringing sound (PN 1.9). It never sets an appearance, so
-/// its glass takes the look of what lies under it.
+/// The mirror is silent: the system notification is the only ringing sound (PN 1.9).
 package final class RingMirrorView: NSView {
     /// The mirror's size.
     package static let size = CGSize(width: 244, height: 124)
@@ -32,10 +33,8 @@ package final class RingMirrorView: NSView {
     /// The card's corner radius: Slack's invitation card's 8 pt.
     package static let cornerRadius: CGFloat = 8
 
-    /// The glass container, the mirror's design region.
-    package let container = NSGlassEffectContainerView()
-    /// The card.
-    package let card = NSGlassEffectView()
+    /// The card: Slack's blue, the mirror's design region.
+    package let card = NSView()
     /// The caller's avatar, inline at the sentence's start.
     package let avatar = AvatarView(side: RingMirrorView.avatarSide, surface: .card)
     /// The sentence.
@@ -49,28 +48,27 @@ package final class RingMirrorView: NSView {
     package init(content: RingMirrorContent, name: UserText, face: AvatarContent, onPress: @escaping (CallControl) -> Void) {
         self.content = content
         super.init(frame: CGRect(origin: .zero, size: Self.size))
-        card.style = .regular
-        card.cornerRadius = Self.cornerRadius
-        let cardContent = NSView(frame: bounds)
+        wantsLayer = true
+        card.wantsLayer = true
+        card.layer?.cornerRadius = Self.cornerRadius
+        card.layer?.cornerCurve = .continuous
         sentence.maximumNumberOfLines = 2
         sentence.lineBreakMode = .byTruncatingTail
         sentence.setAccessibilityElement(false)
         let decline = CallFlatButton(
-            state: CallControlState(control: .decline, availability: .available, reading: .notAToggle), look: .translucent, onPress: onPress)
+            state: CallControlState(control: .decline, availability: .available, reading: .notAToggle), look: .ringDecline, onPress: onPress)
         let accept = CallFlatButton(
             state: CallControlState(control: .answer, availability: .available, reading: .notAToggle), look: .ringJoin, glyph: .headphones,
             onPress: onPress)
         accept.keyEquivalent = "\r"
         buttons[.decline] = decline
         buttons[.answer] = accept
-        [avatar, sentence, decline, accept].forEach(cardContent.addSubview)
-        card.contentView = cardContent
-        let holder = NSView(frame: bounds)
-        holder.addSubview(card)
-        container.spacing = 0
-        container.contentView = holder
-        container.identifier = CallRegion.ringMirror
-        addSubview(container)
+        [avatar, sentence, decline, accept].forEach(card.addSubview)
+        card.identifier = CallRegion.ringMirror
+        // The card fills the mirror from the start, so it draws before the mirror's first layout pass.
+        card.frame = bounds
+        card.autoresizingMask = [.width, .height]
+        addSubview(card)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         show(self.content, name: name, face: face)
@@ -104,6 +102,7 @@ package final class RingMirrorView: NSView {
         buttons[.answer]?.isHidden = !answerable
         buttons[.answer]?.show(glyph: content.kind.acceptSymbol)
         setAccessibilityLabel(content.kind.announcement(name))
+        paint()
         needsLayout = true
     }
 
@@ -120,7 +119,7 @@ package final class RingMirrorView: NSView {
         paragraph.firstLineHeadIndent = avatarSide + avatarGap
         paragraph.headIndent = avatarSide + avatarGap
         paragraph.lineBreakMode = .byWordWrapping
-        let ink = FabricColor.color(.glassLabel)
+        let ink = FabricColor.color(.onPrimary)
         let text = NSMutableAttributedString(string: words, attributes: [.font: CallType.mirrorSentence, .foregroundColor: ink, .paragraphStyle: paragraph])
         if let range = words.range(of: shown) {
             text.addAttribute(.font, value: CallType.mirrorName, range: NSRange(range, in: words))
@@ -128,13 +127,23 @@ package final class RingMirrorView: NSView {
         return text
     }
 
+    /// Resolves the card's colour in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
+    }
+
+    /// The card's blue.
+    private func paint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            card.layer?.backgroundColor = FabricColor.color(.ringCard).cgColor
+        }
+    }
+
     /// Lays the card, the sentence and the buttons out.
     override package func layout() {
         super.layout()
-        container.frame = bounds
-        container.contentView?.frame = bounds
         card.frame = bounds
-        card.contentView?.frame = card.bounds
         let width = bounds.width - 2 * Self.padding
         let height = ceil(sentence.attributedStringValue.boundingRect(with: CGSize(width: width, height: 200), options: [.usesLineFragmentOrigin]).height)
         let top = bounds.height - Self.padding

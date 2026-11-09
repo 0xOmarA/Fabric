@@ -21,6 +21,9 @@ import Testing
 /// recorded decisions on its served rules and custom ones).
 @Suite(.scratchDirectory)
 struct PushRuleSystemTests {
+    // PN-S15 reads `LogTap`, which exists in debug builds only (backbone 7.6); the release build of the report suites
+    // compiles this file without it.
+    #if DEBUG
     /// PN-S15: one batch holds three good messages and, between the first and the second, an event whose content is a
     /// string (as a hostile server serves one): the three are posted once each, and the owner logs exactly one
     /// error-level record of the batch, counting the event kept inert (DC 6.4 "Item isolation").
@@ -52,6 +55,7 @@ struct PushRuleSystemTests {
             }
         }
     }
+    #endif
 
     /// PN-S24: in a DM, where every message notifies with a sound (`.m.rule.room_one_to_one`), a mention and three plain
     /// messages arrive in one batch: only the mention's notification sounds, the three others are added silently, and
@@ -333,6 +337,7 @@ extension RigRequests {
     }
 }
 
+#if DEBUG
 /// Readings of what the rig's members logged.
 enum RigLog {
     /// The texts of the error-level records of `records` that `rig`'s members emitted (their tasks run in the rig
@@ -345,3 +350,4 @@ enum RigLog {
         return found
     }
 }
+#endif

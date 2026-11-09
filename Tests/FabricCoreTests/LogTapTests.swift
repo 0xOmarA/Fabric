@@ -1,3 +1,6 @@
+// `LogTap` exists in debug builds only (backbone 7.6), so its tests do too: the release build of the report suites
+// (`scripts/test.sh report`) compiles every test target without it.
+#if DEBUG
 @testable import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -122,3 +125,4 @@ struct LogTapTests {
             ])
     }
 }
+#endif
