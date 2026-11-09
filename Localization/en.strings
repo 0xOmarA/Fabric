@@ -2203,10 +2203,10 @@
 "listSectionRooms" = "Rooms";
 
 /* Room list section of direct conversations. */
-"listSectionDirectMessages" = "Direct Messages";
+"listSectionDirectMessages" = "Direct messages";
 
 /* Room list section of conversations moved to Low Priority. */
-"listSectionLowPriority" = "Low Priority";
+"listSectionLowPriority" = "Low priority";
 
 /* Grey suffix after the name of a conversation the user was removed from. */
 "listRowRemoved" = "removed";

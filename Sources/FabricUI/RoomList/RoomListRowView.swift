@@ -248,7 +248,8 @@ package final class RoomListRowView: NSTableRowView {
             // A direct conversation shows its person's avatar, the same as in their messages: their photo, or their
             // default avatar until it arrives or when they have none; the room ID only while the person is not known.
             let person = item.directPeer?.rawValue ?? item.id.rawValue
-            avatar.show(item.directness == .direct ? .defaultAvatar(userID: person) : .roomMonogram(roomID: item.id.rawValue, name: title))
+            // A group with its own photo shows the room's monogram until the photo arrives (C28 rules 3 and 4).
+            avatar.show(item.directness == .direct && leading != .groupPhoto ? .defaultAvatar(userID: person) : .roomMonogram(roomID: item.id.rawValue, name: title))
             countTile?.avatar.show(.defaultAvatar(userID: item.groupLead?.rawValue ?? item.id.rawValue))
             if let photo = photo(of: item) {
                 let target = photo.inGroupGlyph ? countTile?.avatar : avatar
@@ -267,8 +268,9 @@ package final class RoomListRowView: NSTableRowView {
     }
 
     /// The photo the row shows, and whether it goes in the group glyph: a one-to-one direct conversation's person's
-    /// photo (the room's own photo when the person has none), a group's first member's in its glyph, the server notices
-    /// room's, a space invitation's, and on standard rows a room's; nil for a compact room row, which keeps its glyph.
+    /// photo (the room's own photo when the person has none), a group's own photo (C28 rule 3) or else its first
+    /// member's in its glyph, the server notices room's, a space invitation's, and on standard rows a room's; nil for a
+    /// compact room row, which keeps its glyph.
     private func photo(of item: RoomListItem) -> (uri: MxcUri, inGroupGlyph: Bool)? {
         let room: MxcUri? =
             if case .media(let uri) = item.avatar {
@@ -279,7 +281,7 @@ package final class RoomListRowView: NSTableRowView {
         switch RowLeading(item) {
         case .person: return (item.personAvatar ?? room).map { ($0, false) }
         case .countTile: return item.personAvatar.map { ($0, true) }
-        case .serverNotices, .space: return room.map { ($0, false) }
+        case .groupPhoto, .serverNotices, .space: return room.map { ($0, false) }
         case .glyph: return density == .standard ? room.map { ($0, false) } : nil
         }
     }
@@ -297,7 +299,7 @@ package final class RoomListRowView: NSTableRowView {
     /// photo, and a direct conversation with two or more others shows its group glyph instead (3.4.4, C34).
     private func showsAvatar(of item: RoomListItem) -> Bool {
         switch RowLeading(item) {
-        case .person, .serverNotices, .space: true
+        case .person, .groupPhoto, .serverNotices, .space: true
         case .glyph: density == .standard
         case .countTile: false
         }
@@ -422,12 +424,8 @@ package final class RoomListRowView: NSTableRowView {
         let tileShown = countTile.map { !$0.isHidden } ?? false
         glyph.isHidden = avatarShown || tileShown
         avatar.isHidden = !avatarShown
-        avatar.surface =
-            switch row {
-            case .unselected: .listPane
-            case .selected: .listSelected
-            case .selectedInactive: .listSelectedInactive
-            }
+        avatar.surface = GroupGlyphView.surface(on: row)
+        countTile?.row = row
         trailing = TrailingMark.marks(of: item)
         trailingViews.forEach { $0.removeFromSuperview() }
         trailingViews = trailing.map { mark in
@@ -437,7 +435,8 @@ package final class RoomListRowView: NSTableRowView {
             addSubview(view)
             return view
         }
-        let mark = Self.countMark(of: item)
+        // The open conversation shows no count, as Slack's selected row never does: it is the one being read.
+        let mark = row == .unselected ? Self.countMark(of: item) : .none
         if pill?.style != .list(row) || pill?.listSize != listSize {
             pill?.removeFromSuperview()
             let made = CountPillView(style: .list(row), count: 0, listSize: listSize)
@@ -752,26 +751,23 @@ package final class RoomListRowView: NSTableRowView {
     }
 }
 
-/// The weight a row's name draws in (3.4.4): Regular when read, Bold when unread with alerts on, Semibold when
-/// selected (Bold while also unread). A row with alerts hidden or a held row never turns Bold.
+/// The weight a row's name draws in (3.4.4): Regular when read, Black when unread with alerts on, and Regular on the
+/// selected pill whatever its counts, as Slack's open conversation always is (owner-01, owner-02, the gallery thread
+/// capture). A row with alerts hidden or a held row never turns Black.
 nonisolated package enum RowNameWeight: Sendable, Equatable {
     /// Regular, `listText`.
     case read
-    /// Bold, `listTextUnread`.
+    /// Black, `listTextUnread`.
     case unread
-    /// Semibold, the selected text role.
+    /// Regular, the selected text role.
     case selected
-    /// Bold on the selected pill.
-    case selectedUnread
 
     /// The weight of `item`'s name.
     init(item: RoomListItem?, selected: Bool) {
-        let bold = item.map(Self.isBold) ?? false
-        switch (selected, bold) {
-        case (true, true): self = .selectedUnread
-        case (true, false): self = .selected
-        case (false, true): self = .unread
-        case (false, false): self = .read
+        if selected {
+            self = .selected
+        } else {
+            self = item.map(Self.isBold) ?? false ? .unread : .read
         }
     }
 
@@ -795,7 +791,7 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
     var role: TextRole {
         switch self {
         case .read: .listRow
-        case .unread, .selectedUnread: .listRowUnread
+        case .unread: .listRowUnread
         case .selected: .listRowSelected
         }
     }
@@ -885,8 +881,8 @@ final class RowLabel: NSTextField {
 
 /// What a compact row's leading slot shows (C34): the join rule's glyph for a room; the person's avatar for a
 /// one-to-one direct conversation; the count tile for an unnamed direct conversation with two or more others (its
-/// title lists them, `otherMembers`); the server notices room's monogram with the seal badge; a space invitation's
-/// avatar.
+/// title lists them, `otherMembers`), or its own photo when it has an `m.room.avatar` (C28 rules 2 and 3); the server
+/// notices room's monogram with the seal badge; a space invitation's avatar.
 nonisolated package enum RowLeading: Sendable, Equatable {
     /// `number` or `lock`.
     case glyph(RoomAccessGlyph)
@@ -894,6 +890,8 @@ nonisolated package enum RowLeading: Sendable, Equatable {
     case person
     /// The count tile with the number of other members.
     case countTile(Int)
+    /// A direct conversation with two or more others that has its own `m.room.avatar`: that photo (C28 rule 3).
+    case groupPhoto
     /// The monogram with the `checkmark.seal.fill` badge.
     case serverNotices
     /// The space's avatar or monogram.
@@ -909,7 +907,11 @@ extension RowLeading {
             self = .space
         } else if item.directness == .direct {
             if let others = item.otherMembers, others >= 2 {
-                self = .countTile(others)
+                if case .media = item.avatar {
+                    self = .groupPhoto
+                } else {
+                    self = .countTile(others)
+                }
             } else {
                 self = .person
             }
@@ -922,6 +924,32 @@ extension RowLeading {
 /// The standard row's two preview lines (C34): the first breaks by word to fit the width left of the trailing slot,
 /// and the second takes the rest, on one line that runs to the trailing edge and truncates at its tail.
 nonisolated enum PreviewLines {
+    /// How close to the width a preview's one-line width must be for its lines to be typeset at that width rather than
+    /// read from the width: the line break's own rounding stays well inside it.
+    static let boundary: CGFloat = 1
+
+    /// The width `text` takes on one line in `font`, as `split` flattens it, trailing white space aside.
+    static func extent(_ text: String, font: NSFont) -> CGFloat {
+        let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        guard !flat.isEmpty else {
+            return 0
+        }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: flat, attributes: [.font: font]) as CFAttributedString)
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
+    }
+
+    /// The lines a preview `extent` wide on one line takes at `width`: none for no text, one when it fits with room to
+    /// spare, two when it is wider; nil within `boundary` of the width, where only the line break itself can say.
+    static func lines(extent: CGFloat, isEmpty: Bool, width: CGFloat) -> Int? {
+        if isEmpty {
+            return 0
+        }
+        if extent <= width - boundary {
+            return 1
+        }
+        return extent >= width + boundary ? 2 : nil
+    }
+
     /// `text` split at the word break that fits `firstWidth` in `font`: the first line, and the rest when any is left.
     static func split(_ text: String, font: NSFont, firstWidth: CGFloat) -> (first: String, second: String?) {
         let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")

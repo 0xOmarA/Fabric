@@ -6,15 +6,15 @@ internal import FabricStrings
 internal import FabricSync
 
 /// The rail's space region (DESIGN.md 3.3.4, C31, ES 1.8.2): the account's joined top-level spaces as Slack's workspace
-/// switcher tiles, 32 pt on a 52 pt pitch, each centred in its pitch, in a scroll view with no scroller that always
+/// switcher tiles, 36 pt on a 52 pt pitch, each centred in its pitch, in a scroll view with no scroller that always
 /// rests on whole pitches, so no tile is ever cut at rest: a mouse wheel moves a pitch a notch, a trackpad or scroller
 /// scroll settles on the nearest pitch when it ends, and every other scroll (keyboard focus, a chosen tile scrolled into
 /// view) lands on a pitch. Updated once per frame through the live query. A tile shows the space's photo, or its
 /// monogram until the photo arrives, and its mark (3.5.3). Clicking a tile chooses that space as the list's scope;
 /// clicking the chosen tile again shows every conversation (3.5.1); a chosen tile is scrolled into view.
 ///
-/// The rail (`RailView`) hosts the region's view between its hairline and the + circle; Home, DMs and Mentions are the
-/// rail's tabs, not rows of this region.
+/// The rail's space column (`SpaceColumnView`, left of the rail, Slack's workspace switcher) hosts the region's view;
+/// Home, DMs and Mentions are the rail's tabs, not rows of this region.
 ///
 /// ```swift
 /// let spaces = SpacesRailViewController(scheduler: scheduler, reader: pool, feed: feed, locale: locale, avatars: avatars) { list.setFilter($0) }
@@ -139,7 +139,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         scrollView
     }
 
-    /// Lays the tiles out on the pitch, centred on x 36.
+    /// Lays the tiles out on the pitch, centred in the column.
     package override func viewDidLayout() {
         super.viewDidLayout()
         layoutTiles()
@@ -289,9 +289,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
 }
 
-/// The space region's geometry (DESIGN.md 3.3.4, C31): Slack's workspace switcher's 32 pt tiles on a 52 pt pitch, each
-/// centred in its pitch, in a region of whole pitches that starts so the first tile sits `railSpaceTop` under the
-/// hairline and ends at least `railSpaceFade` above the +.
+/// The space region's geometry (DESIGN.md 3.3.4, C31): Slack's workspace switcher's 36 pt tiles on a 52 pt pitch, each
+/// centred in its pitch, in a region of whole pitches that starts so the first tile sits `railSpaceTop` under the space
+/// column's top, level with the account tile, and ends at least `railSpaceFade` above the column's foot.
 nonisolated package enum RailSpaceLayout {
     /// The gap between two tiles.
     package static var gap: CGFloat {
@@ -303,11 +303,13 @@ nonisolated package enum RailSpaceLayout {
         CGFloat(index) * FabricMetric[.railSpacePitch] + gap / 2
     }
 
-    /// The region's top and bottom in the rail, from the hairline's top and the +'s top: whole pitches, never a cut tile.
-    package static func region(hairlineTop: CGFloat, createTop: CGFloat) -> ClosedRange<CGFloat> {
+    /// The region's top and bottom in a space column `columnHeight` tall: from half a gap above the first tile, which
+    /// sits `railSpaceTop` under the column's top (level with the account tile), down in whole pitches to at most
+    /// `railSpaceFade` above the column's foot, never a cut tile.
+    package static func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> {
         let pitch = FabricMetric[.railSpacePitch]
-        let top = hairlineTop + FabricMetric[.railSpaceTop] - gap / 2
-        let room = max(createTop - FabricMetric[.railSpaceFade] - top, 0)
+        let top = max(FabricMetric[.railSpaceTop] - gap / 2, 0)
+        let room = max(columnHeight - FabricMetric[.railSpaceFade] - top, 0)
         return top...(top + (room / pitch).rounded(.down) * pitch)
     }
 

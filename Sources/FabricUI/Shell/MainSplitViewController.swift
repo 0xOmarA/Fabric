@@ -27,7 +27,13 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
 /// The main window's three split items (DESIGN.md 3.3.3, ES 1.8.2 as CR-W14-1 revises it): the list pane, the
 /// conversation card and the right card, which holds a thread or a profile and is content, not an inspector.
 ///
-/// The list pane is 260 pt by default and 200 to 420 pt by dragging; a drag ending below 200 pt snaps to the 56 pt
+/// Every item is a plain split item, the list pane included: Slack's list pane is its own panel, so it is never the
+/// system's sidebar item, which AppKit wraps in Liquid Glass with a titlebar separator (2.9.3: no glass on the list
+/// pane). Show Sidebar collapses it as the system's would.
+///
+/// The list pane is 260 pt by default in the Home list and 380 pt in the DMs view, as Slack's DMs list is about half as
+/// wide again as its Home sidebar (sidebar/008 and 009); each view keeps the width it was last dragged to. Either is
+/// 200 to 420 pt by dragging; a drag ending below 200 pt snaps to the 56 pt
 /// icon-only list, and a drag of the icon-only list ending above 128 pt snaps to 200 pt. NSSplitViewController has no
 /// implementation of `splitView(_:constrainSplitPosition:ofSubviewAt:)` or `splitView(_:effectiveRect:forDrawnRect:
 /// ofDividerAt:)` at run time (P6, 4.2), so the overrides never call `super`. Below 1100 pt of window width, opening
@@ -58,9 +64,15 @@ package final class MainSplitViewController: NSSplitViewController {
     package var windowWidth: CGFloat = 0
     /// The observation of the split view's item resizes.
     private var resizes: NotificationObservation?
+    /// The view of the list the pane shows, which picks its width.
+    package private(set) var listView = ListPaneWidthKind.home
+    /// The width each view of the list was last given, by dragging or by default.
+    private var listWidths: [ListPaneWidthKind: CGFloat] = [.home: MainSplitViewController.listWidth, .directMessages: MainSplitViewController.directMessagesListWidth]
 
     /// The list pane's default width.
     package static let listWidth = MetricToken.listWidth.numbers[0]
+    /// The list pane's default width in the DMs view.
+    package static let directMessagesListWidth = MetricToken.listWidth.numbers[4]
     /// The narrowest a drag leaves the list pane before it snaps to the icon-only list.
     package static let listMinimum = MetricToken.listWidth.numbers[1]
     /// The widest the list pane can be dragged.
@@ -82,7 +94,7 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// Items over `list`, `conversation` and `right`.
     package init(list: NSViewController, conversation: NSViewController, right: NSViewController) {
-        listItem = NSSplitViewItem(sidebarWithViewController: list)
+        listItem = NSSplitViewItem(viewController: list)
         conversationItem = NSSplitViewItem(viewController: conversation)
         rightCardItem = NSSplitViewItem(viewController: right)
         super.init(nibName: nil, bundle: nil)
@@ -91,8 +103,9 @@ package final class MainSplitViewController: NSSplitViewController {
         listItem.minimumThickness = Self.iconOnlyWidth
         listItem.maximumThickness = Self.listMaximum
         listItem.preferredThicknessFraction = NSSplitViewItem.unspecifiedDimension
+        listItem.canCollapse = true
         listItem.canCollapseFromWindowResize = true
-        listItem.allowsFullHeightLayout = false
+        listItem.holdingPriority = NSLayoutConstraint.Priority(rawValue: 260)
         listItem.titlebarSeparatorStyle = .none
         conversationItem.automaticallyAdjustsSafeAreaInsets = false
         conversationItem.minimumThickness = Self.contentMinimum
@@ -130,9 +143,8 @@ package final class MainSplitViewController: NSSplitViewController {
         layoutChanged()
     }
 
-    /// The system wraps the sidebar item in its glass, which draws a 1 pt edge just outside the item: a seam between
-    /// the list pane and the gutter. The list pane's wash covers the glass whole (2.9.5), so the item's view clips to
-    /// its bounds and nothing of the glass shows.
+    /// The list pane's item clips to its bounds, so nothing a row draws (the selected pill's fill) reaches past the
+    /// pane into the gutter.
     private func clipListPane() {
         guard let index = splitViewItems.firstIndex(where: { $0 === listItem }), splitView.arrangedSubviews.indices.contains(index) else {
             return
@@ -197,6 +209,27 @@ package final class MainSplitViewController: NSSplitViewController {
         splitView.setPosition(splitView.bounds.width - Self.rightCardWidth, ofDividerAt: index)
     }
 
+    /// Shows the list pane at the width of `view` (the Home list's or the DMs view's), keeping the width the view it
+    /// leaves had, so each view returns at the width it was last dragged to; a collapsed pane only takes note.
+    package func showListView(_ view: ListPaneWidthKind) {
+        guard view != listView else {
+            return
+        }
+        if !listItem.isCollapsed {
+            let current = listItem.viewController.view.frame.width
+            if current > Self.iconOnlyWidth {
+                listWidths[listView] = current
+            }
+        }
+        listView = view
+        guard !listItem.isCollapsed, listItem.viewController.view.frame.width > Self.iconOnlyWidth, let width = listWidths[view] else {
+            return
+        }
+        splitView.layoutSubtreeIfNeeded()
+        splitView.setPosition(min(max(width, Self.listMinimum), Self.listMaximum), ofDividerAt: 0)
+        layoutChanged()
+    }
+
     /// Whether the right card is open.
     package var isRightCardShown: Bool {
         !rightCardItem.isCollapsed
@@ -213,4 +246,12 @@ package final class MainSplitViewController: NSSplitViewController {
     override package func toggleSidebar(_ sender: Any?) {
         toggleListPane()
     }
+}
+
+/// The view of the list the pane shows, which decides its width (DESIGN.md 3.3.3, 3.5.5).
+nonisolated package enum ListPaneWidthKind: Sendable, Hashable {
+    /// The Home list, of the whole account or a space: 260 pt.
+    case home
+    /// The DMs view, Slack's wider list with previews: 380 pt.
+    case directMessages
 }

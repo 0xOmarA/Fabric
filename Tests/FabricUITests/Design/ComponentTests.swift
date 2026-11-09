@@ -72,8 +72,9 @@ struct ComponentTests {
         #expect(arabic == [nil, "١", "٩", "١٠", "٩٩", "٩٩+", "٩٩+"])
     }
 
-    /// C29's geometry: a list pill 18 pt high and at least as wide (one, two and three characters and "99+"), a rail
-    /// badge 17 pt, each dot its size, and the presence dot's centre 0.3 of its diameter inside the corner.
+    /// C29's geometry: a list pill 18 pt high and, even for one digit, Slack's 25 pt capsule rather than a circle (one,
+    /// two and three characters and "99+"), at small and large sizes the same 1.4 to 1; a rail badge 17 pt, each dot its
+    /// size, and the presence dot's centre 0.3 of its diameter inside the corner.
     @Test func markGeometryMatchesSpec() {
         // Arrange
         let pills = [1, 12, 140].map { CountPillView(style: .list(.unselected), count: $0) }
@@ -81,6 +82,7 @@ struct ComponentTests {
         // Act
         let heights = pills.map(\.frame.height)
         let widths = pills.map(\.frame.width)
+        let sized = [ListSize.small, .large].map { CountPillView(style: .list(.unselected), count: 1, listSize: $0).frame.size }
         let rail = CountPillView(style: .rail, count: 7)
         let dots = DotKind.allCases.map { UnreadDotView(kind: $0).frame.size.width }
         let avatar = AvatarView(side: 36, surface: .card)
@@ -88,7 +90,8 @@ struct ComponentTests {
 
         // Assert
         #expect(heights == [18, 18, 18])
-        #expect(widths[0] == 18 && widths[1] > 18 && widths[2] > widths[1], "\(widths)")
+        #expect(widths[0] == 25 && widths[1] > 25 && widths[2] > widths[1], "\(widths)")
+        #expect(sized == [NSSize(width: 22, height: 16), NSSize(width: 28, height: 20)], "\(sized)")
         #expect(rail.frame.height == 17 && rail.frame.width >= 17)
         #expect(dots == [6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 10, 6])
         #expect(abs(presence.midX - (36 - 0.3 * 12)) < 0.01 && abs(presence.midY - 0.3 * 12) < 0.01 && presence.width == 12)

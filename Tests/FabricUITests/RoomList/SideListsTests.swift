@@ -100,52 +100,62 @@ struct SideListsTests {
         designTile.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(rail.tiles.map(\.frame.size) == [CGSize(width: 32, height: 32), CGSize(width: 32, height: 32)])
-        #expect(rail.tiles.map(\.frame.minY) == [10, 62])
+        #expect(rail.tiles.map(\.frame.size) == [CGSize(width: 36, height: 36), CGSize(width: 36, height: 36)])
+        #expect(rail.tiles.map(\.frame.minY) == [8, 60])
         #expect(rail.tiles.allSatisfy { $0.layer?.cornerRadius == 8 })
-        #expect(designTile.spaceFace == .monogram(.initials("FD"), hue: MonogramPalette.hue(for: design.rawValue).name))
-        #expect(beforePhoto == .monogram(.initials("R"), hue: MonogramPalette.hue(for: photo.rawValue).name))
+        #expect(designTile.spaceFace == .initials(.initials("FD")))
+        var tileFill: CGColor?
+        designTile.effectiveAppearance.performAsCurrentDrawingAppearance { tileFill = FabricColor.color(.accountTile).cgColor }
+        #expect(designTile.faceFill == tileFill)
+        var initialsColour: NSColor?
+        designTile.effectiveAppearance.performAsCurrentDrawingAppearance { initialsColour = FabricColor.color(.accountTileText) }
+        #expect(designTile.drawnInitials?.text == "FD" && designTile.drawnInitials?.colour == initialsColour)
+        #expect(photoTile.faceFill == nil && photoTile.drawnInitials == nil)
+        #expect(beforePhoto == .initials(.initials("R")))
         #expect(avatars.asked.count == 1 && photoTile.spaceFace == .photo)
         #expect(designTile.ringBounds == designTile.bounds.insetBy(dx: -4, dy: -4) && photoTile.ringBounds == nil)
         window.close()
         await store.release()
     }
 
-    /// The space region holds whole pitches only, so no tile is ever cut at rest: from 2 pt above the first tile's
-    /// pitch (the first tile 12 pt under the hairline) down to at most 12 pt above the +; a scroll that ends mid-tile
-    /// settles on the nearest whole pitch, or on the end of the document when that is nearer; the fades reach the half
-    /// gap between tiles, so at rest they lie over no tile.
+    /// The space region fills the space column in whole pitches only, so no tile is ever cut at rest: from the column's
+    /// top, its first tile 8 pt down, level with the account tile, to at most 12 pt above the column's foot; a scroll
+    /// that ends mid-tile settles on the nearest whole pitch, or on the end of the document when that is nearer; the
+    /// fades reach the half gap between tiles, so at rest they lie over no tile.
     @Test func spaceRegionHoldsWholeTilesAndSettlesOnThem() {
         // Arrange
-        let hairlineTop: CGFloat = 242
-        let createTop: CGFloat = 760
+        let columnHeight: CGFloat = 860
 
         // Act
-        let region = RailSpaceLayout.region(hairlineTop: hairlineTop, createTop: createTop)
+        let region = RailSpaceLayout.region(columnHeight: columnHeight)
         let settled = [CGFloat(20), 30, 52, 70, 500].map { RailSpaceLayout.settled(offset: $0, maximum: 480) }
 
         // Assert
-        #expect(region.lowerBound == hairlineTop + 12 - 10)
+        #expect(region.lowerBound == 0)
         #expect((region.upperBound - region.lowerBound).truncatingRemainder(dividingBy: 52) == 0)
-        #expect(region.upperBound <= createTop - 12 && region.upperBound + 52 > createTop - 12)
-        #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == hairlineTop + 12)
+        #expect(region.upperBound <= columnHeight - 12 && region.upperBound + 52 > columnHeight - 12)
+        #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == FabricMetric[.railAccountTop])
         #expect(settled == [0, 52, 52, 52, 480])
-        #expect(RailSpaceLayout.fadeReach == 10)
+        #expect(RailSpaceLayout.fadeReach == 8)
     }
 
     /// Slack's workspace initials name a space tile: the first letter or digit of the name's first two words, uppercased;
-    /// a single word gives one letter; an emoji the name starts with stands alone; a name with neither falls back to C28's
-    /// room rule.
+    /// a word that is a number gives its digits whole, up to two, so neighbouring "Space 10", "Space 11" and "Space 12"
+    /// never read alike; a single word gives one letter; an emoji the name starts with stands alone; a name with neither
+    /// falls back to C28's room rule.
     @Test func spaceTileInitialsFollowSlacksWorkspaceInitials() {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
-        let names = ["Fabric Design", "research", "Space 4", "🚀 Launch", "Big Fabric Team", "!!"]
+        let names = ["Fabric Design", "research", "Space 4", "🚀 Launch", "Big Fabric Team", "!!", "Space 10", "Space 11", "Space 123"]
 
         // Act
         let faces = names.map { SpaceTileInitials.face(name: $0, roomID: "!xyz:example.org", locale: locale) }
 
         // Assert
-        #expect(faces == [.initials("FD"), .initials("R"), .initials("S4"), .emoji("🚀"), .initials("BF"), .initials("X")])
+        #expect(faces == [
+            .initials("FD"), .initials("R"), .initials("S4"), .emoji("🚀"), .initials("BF"), .initials("X"), .initials("S10"), .initials("S11"),
+            .initials("S12"),
+        ])
     }
 
     /// A space tile marks its rooms as Slack's workspace switcher marks a workspace (DESIGN.md 3.5.3, shell/020): the
@@ -197,12 +207,56 @@ struct SideListsTests {
         // Assert
         #expect(marks == [.mentions(2), .dot, SpaceTileMark.none, SpaceTileMark.none])
         #expect(count == 2)
-        #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 32 + 1.25) } == true)
-        #expect(dot.map { abs(abs($0.midY - (tileOf(dots)?.isFlipped == true ? 0 : 32)) - 1.75) < 0.01 } == true)
+        #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 36 + 1.25) } == true)
+        #expect(dot.map { abs(abs($0.midY - (tileOf(dots)?.isFlipped == true ? 0 : 36)) - 1.75) < 0.01 } == true)
         #expect(bare.0 == nil && bare.1 == nil)
         #expect(!rebuilt && tileOf(quiet)?.markDotFrame != nil)
         window.close()
         await store.release()
+    }
+
+    /// One read of the rail runs one query for the spaces, one for the unread rooms inside every space and one for the
+    /// push rules, however many spaces are unread: an unread change anywhere costs the same three statements, never a
+    /// query and a push-rule read per space; the marks are each space's own.
+    @Test func railReadsEveryMarkWithOneQueryAndThePushRulesOnce() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let id = { (name: String) throws in try RoomId("!\(name):example.org") }
+        let spaces = try (0..<4).map { try id("space\($0)") }
+        let rooms = try (0..<4).map { try id("room\($0)") }
+        try await store.joinAll(
+            rooms.map { ListsRoom(room: $0, name: $0.rawValue, members: [ListsStore.alice]) }
+                + zip(spaces, rooms).map { ListsRoom(room: $0, name: $0.rawValue, kind: .space, children: [$1]) })
+        try await store.syncGlobalAccountData(
+            type: "m.push_rules", content: #"{"global":{"room":[{"rule_id":"!room3:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
+        let mention = #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#
+        try await store.sync(
+            rooms.enumerated().map { index, room in
+                index == 1
+                    ? ListsMessage("$r\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000)
+                    : ListsMessage("$r\(index)", in: room, body: "plain")
+            })
+        let census = ResourceCensus.standalone()
+        let readers = try ReaderPool(store: store.store, connections: ReaderCount(1), profile: .host, sealing: ListsKeys(), census: census)
+        let runs = census.tally(CensusName("sqlite.runs"))
+        let definition = SpacesRailDefinition(account: ListsStore.me)
+        let parameters = SpacesRailParameters(locale: Locale(identifier: "en_US_POSIX"))
+
+        // Act
+        runs.start()
+        let entries = try await readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
+        let counted = runs.stop()
+        let marks = spaces.map { space in entries.first { $0.space == space }?.mark }
+        let unreadRuns = counted.filter { $0.key.contains("FROM room_unread AS u") }.map(\.value.runs)
+        let ruleRuns = counted.filter { $0.key.contains("FROM account_data") }.map(\.value.runs)
+        let spaceRuns = counted.filter { $0.key.contains("WHERE s.kind = 2") }.map(\.value.runs)
+        await store.release()
+
+        // Assert
+        #expect(marks == [.dot, .mentions(1), .dot, SpaceTileMark.none])
+        #expect(unreadRuns == [1], "\(counted.keys.sorted())")
+        #expect(ruleRuns.reduce(0, +) == 1, "\(counted.keys.sorted())")
+        #expect(spaceRuns == [1])
     }
 
     /// The space region rests on whole tiles after every kind of scroll, so no tile is ever cut at rest: a trackpad's

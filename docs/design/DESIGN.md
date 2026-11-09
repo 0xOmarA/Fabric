@@ -1223,7 +1223,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `listSwitchLabel` ("Unreads") | 12 bold, one line | no | `listText` | [C32] |
 | `listRow` | 15 regular, one line (14 small, 17 large) | list | `listText` | [C34]; [SM15] |
 | `listRowUnread` | 15 black, one line (14 small, 17 large) | list | `listTextUnread` | [C34] |
-| `listRowSelected` | 15 regular, one line, black while also unread (14 small, 17 large) | list | `listSelectedText` | [C34] |
+| `listRowSelected` | 15 regular, one line, unread or not (14 small, 17 large): Slack's open conversation is Regular with no count (owner-01, owner-02) | list | `listSelectedText` | [C34] |
 | `listRowSuffix` ("left", "removed", "banned", "Leaving…", "request sent") | 13 regular, one line | list | `listMeta` | [C34] |
 | `listMoreRow` ("4 more conversations to join") | 15 regular, one line (14 small, 17 large) | list | `listMeta` | [C34] |
 | `listSection` | 15 bold, one line (14 small, 17 large) | list | `listMeta` | [C33]; [SM16] |
@@ -1348,8 +1348,8 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `railAccountTop` | 8 | no | the band's bottom edge to the account tile (y 48) | [C31]; owner/02 |
 | `railTabTop` | 22 | no | the account tile's bottom to Home's tile (y 106) | [C31]; owner/02 |
 | `railLabelGap` | 3 | no | a tab's tile to its label | [C31] |
-| `railSpaceTop` | 12 | no | the hairline's top (y 307) to the first space tile (y 319) | [C31] |
-| `railSpaceFade` | 12 | no | the fade over the scrolling space region's clipped edges, and the gap between the region and the + | [C31] |
+| `railSpaceTop` | 8 | no | the space column's top (the band's foot, y 40) to the first space tile (y 48), level with the account tile | [C31] |
+| `railSpaceFade` | 12 | no | the fade over the scrolling space region's clipped edges, and the gap between the region and the window's bottom | [C31] |
 | `railCreateFromBottom` / `railAvatarFromBottom` | 108 / 60 | no | the window's bottom edge to the top of the + circle and of the own avatar | [C31] |
 | `listHeaderLeading` / `listHeaderTrailing` | 20 / 12 | no | the scope name from the leading edge; the last header button from the trailing edge; buttons 4 apart | [C32] |
 | `listTitleBaseline` | 31 | no | the header's top to the scope name's baseline; the topic's baseline 20 below it (Slack: the name's caps centred 24 to 25 under the pane's top, the first row 50 under it) | [C32] |
@@ -1560,22 +1560,22 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `searchFieldWidth` | 200 to 680 | the band's search field, from the conversation's leading edge (later only when the list pane is too narrow for the arrows): three fifths of the room to the window's trailing edge, within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `bandSearchFill` | 3.3.2; [SM4]; owner/02, shell/002 |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
 | `railTile` | 36 | the account tile, tab tiles, the + circle and the own avatar | [C31]; [SM6] |
-| `railSpaceTile` | 32 | a space tile, as Slack's workspace switcher draws a workspace (shell/020 at 2x: tiles x 32 to 95 px, y 212 to 275 px) | [C31] |
+| `railSpaceTile` | 36 | a space tile, as Slack's workspace switcher draws a workspace (shell/020 and sidebar/001: 36 pt rounded squares about 52 pt apart, radius about 8) | [C31] |
+| `railSwitcherWidth` | 64 | the space column left of the rail, Slack's workspace switcher (shell/020: about 64 pt), shown while the account has spaces; the rail and the list pane move right by it | [C31] |
 | `railTabPitch` | 68 | tab tiles at y 106, 174 and 242; tile 36, gap 3, an 11 pt label line, then the next tile | [C31]; [SM8]; owner/02, shell/002 |
-| `railHairline` | 24 × 1 at y 307 | absent when the account has no spaces | [C31] |
-| `railSpacePitch` | 52 | space tiles centred half a pitch into a region of whole pitches from y 309 (the first tile at y 319), so no tile is cut at rest; scrolling with no scroller (Slack's workspace switcher, shell/020 at 2x: tile tops 104 px apart) | [C31] |
+| `railSpacePitch` | 52 | space tiles centred half a pitch into a region of whole pitches from the space column's top (the first tile at y 48, level with the account tile), so no tile is cut at rest; scrolling with no scroller (Slack's workspace switcher, shell/020 at 2x: tile tops 104 px apart) | [C31] |
 | `railBadge` | 17 high, at least 17 wide, 5 pt padding | its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out | [C29]; [SM10] |
 | `railDot` | 10 | at the same place as the badge | [C29] |
 | `railRing` | 2 | the chosen space's ring, its inner edge 2 outside the tile | [C31] |
-| `listWidth` | 260 default, 200 to 420; 56 icon-only | a drag ending below 200 snaps to 56; from 56, a drag ending above 128 snaps to 200 (3.3.3's `listPaneSnapsToIconOnlyBelow200`) | 3.3.3; [SM11] |
+| `listWidth` | 260 default, 200 to 420; 56 icon-only; 380 in the DMs view | a drag ending below 200 snaps to 56; from 56, a drag ending above 128 snaps to 200 (3.3.3's `listPaneSnapsToIconOnlyBelow200`); the DMs view is Slack's wider list with previews (sidebar/009 against 008: 289 px against 198 px in one window), and each view keeps the width it was last dragged to (`listPaneTakesEachViewsWidth`) | 3.3.3; [SM11] |
 | `listHeader` | 66 with a topic line, 50 without | | [C32] |
-| `listHeaderButton` | 26 × 24 | Filter and New Message, 15 pt symbols | [C32] |
+| `listHeaderButton` | 26 × 24 | Filter (a 15 pt symbol) and New Message (18.5 pt) | [C32] |
 | `listRowPitch` | 28 (24 small, 32 large) | compact rows, section headers, the "N more" row | [C33], [C34]; [SM12] |
 | `listPill` | the pitch (28 at 28), the pane's width minus 16 | the hover, selection and drop pill, the row's full height, as Slack's adjacent selected and hovered rows | [C34]; [SM13] |
 | `listRowAvatar` | 20 (18 small, 24 large) | DMs and people rows, the count tile | [C28], [C34]; [SM19] |
 | `listRoomGlyph` | 14.5 (13 small, 16.5 large) | `number` and `lock` in the glyph column | [C34] |
 | `listTrailingGlyph` | 14 (12 small, 16 large) | the trailing slot's glyphs | [C34] |
-| `listCountPill` | 18 high, at least 18 wide, 7 pt padding (16 small, 20 large) | the count and mention pills (Slack's badge, sidebar/041: 18 high, 22 wide for one digit) | [C29], [C34]; [SM18] |
+| `listCountPill` | 18 high, at least 25 wide, 7 pt padding (16 small, 20 large) | the count and mention pills, a capsule 1.4 times its height even for one digit (Slack's badge, sidebar/041 and the gallery capture: 25 x 18 pt for one digit); the minimum scales with the list size | [C29], [C34]; [SM18] |
 | `unreadDot` / `invitationDot` | 6 / 8 | the unread dot under Differentiate Without Color and the hollow dot; the invitation dot | [C29] |
 | `standardRow` | 64, avatar 36 (56 and 32 small, 72 and 40 large) | standard density and the DMs view; text from x 62 | [C34]; [SM65] |
 | `mentionsRow` | 76, avatar 28 | the Mentions view | [C34] |
@@ -1742,7 +1742,7 @@ Everything here sits on the field. No rail mark is red (C31 `railMarksNeverUseRe
 | `railTileHover` [T] | white 14% | white 12% | white 20% | white 18% | the field | glyph L 9.37, D 10.13 | C31 hover, the pressed space tile, the account tile's ring |
 | `railCreateFill` [T] | white 22% | white 20% | white 28% | white 26% | the field | glyph 3:1 or more over the field (Slack's lighter + circle, owner/02) | C31 + circle |
 | `railHairline` [T] | white 26% | white 16% | white 50% | white 40% | the field | decorative | C31 |
-| `railBadge` [T], `railBadgeText` [T] | #EABEFB, digits #3B0537 | #CC9ED6, digits #300338 | same | same | the field, cut out by 2 pt (C28) | digits L 10.50, D 7.89 m; badge on the field L 8.84, D 6.63, L IC 9.83 | C29 rail badge (counts), C31 |
+| `railBadge` [T], `railBadgeText` [T] | #F9EDFF, digits #3B0537 | #CC9ED6, digits #300338 | same | same | the field, cut out by 2 pt (C28) | digits L 14.72, D 7.89 m; badge on the field L 12.39, D 6.63, L IC 13.79 | C29 rail badge (counts), C31 |
 | `railDot` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FBEFFF | the field, cut out by 2 pt (C28) | mark 3:1. L 14.00 at the rail's top, 14.27 by the own avatar (#481449); D 14.22 | C29 rail dot: unread on another account on the account tile (3.19), the space and tab dots of 3.5.3; C31 (new role, 2.6.15) |
 | `railRing` [T] | #FFFFFF | #EDE3F0 | same | same | the field, 2 pt outside a 2 pt gap | L 14.00, D 12.68 | C31 chosen space |
 | `accountTile` [T], `accountTileText` [T] | #ABACAE, letter #1D1C1D | #ABACAE, letter #1D1C1D | #D1D2D3, #000000 | #D1D2D3, #000000 | the field | letter L 7.47, D 7.47 | C31; 2.2 `accountTileInitial`; 3.19; Slack's grey workspace tile (owner/02, gallery 2026) |
@@ -1787,14 +1787,14 @@ pane. Every role here is a theme role, because it sits on the theme's pane.
 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
-| `listWash` [T] | #502452 84% at 0, #4E2250 86% at 50%, #4C1F4E 88% at 100% | #1E1122 86% at 0, #1C0F20 87% at 50%, #180D1C 89% at 100% | opaque #552557 | the dark stops at 92% | the field, mixed at the same window point | | 2.9.5 wash view; `listPane` in C28, C29, C32 |
+| `listWash` [T] | #5A315D 84% at 0, #542457 86% at 50%, #4C164D 88% at 100% (over the field: #572C59 at the top to #4B154C at the foot, Slack's pane in owner-01; round 1 of the Slack match, 2026-11-09) | #1E1122 86% at 0, #1C0F20 87% at 50%, #180D1C 89% at 100% | opaque #552557 | the dark stops at 92% | the field, mixed at the same window point | | 2.9.5 wash view; `listPane` in C28, C29, C32 |
 | `listWashOpaque` [T] | #552557 | #201024 | same | same | nothing; it replaces the wash under Reduce Transparency | | 2.9.5, 2.9.9 |
 | `listTextUnread` [T] | #FFFFFF | #FEF6FF | #FFFFFF | #FFFFFF | pane, `listHover` | 7:1. L 12.55, hover 10.58; D 16.80 m, hover 14.11; L IC 9.07 on hover | C29 unread dot, C32 title, C34, C36, C38; 2.2 `listRowUnread`, `listScopeName`, `mentionsRowName`, `listEmptyTitle` |
 | `listText` [T] | #F7E0F9 | #BFAFC4 | #FAEBFB | #D3C6D8 | pane, `listHover`, `listTile` | 7:1. L 10.15, hover 8.56; D 8.26, hover 7.21; L IC 7.92 on the opaque pane's hover; D IC 8.35 | C28 count tile digits, C32 buttons, C34, C36; 2.2 `listRow`, `standardRowPreview`, `mentionsRowMessage`, `healthLine` |
 | `listMeta` [T] | #E6C0EB | #B8A8BC | #F4DAF6 | #CFC2D4 | pane, `listHover` | 4.5:1 text, 3:1 glyphs. L 7.83, hover 6.60; D 7.62 m, hover 6.66; L IC 7.00 on hover, D IC 8.02 | C29 hollow dot, typing dots; C32, C33, C34, C36, C38; 2.2 `listSection`, `listScopeTopic`, `listRowSuffix`, `standardRowTime` |
 | `listMuted` [T] | the row at 72% opacity | same | the row at 80% | same | pane | de-emphasis, never under 3:1 [D24]. L 6.04, D 4.90; under IC 4.5:1: L 7.16, D 7.14 | C34 muted and held rows |
 | `listHover` [T] | white 6% | white 5% | white 9% | white 8% | pane; renders L #592F5B, D #322136 | | C29, C32, C33, C34 hover pills |
-| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #FFFFFF | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 7.55, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
+| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #FCD3FF | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.72, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
 | `listSelectedInactive` [T], `listSelectedInactiveText` [T] | white 16%, renders #6B456D; text #FFFFFF | #3A2D3E, text #E8DDEB | white 16%, #FFFFFF | #3A2D3E, #FFFFFF | pane | L 7.79, D 9.83 m, L IC 7.35, D IC 12.92 | C29, C34 window not key |
 | `listSelectedEdge` [T] | none | none | #2A0F2D, 1 pt inside the pill | white 90%, 1 pt inside the pill | `listSelected` | against the pill L IC 17.43, D IC 6.45; against the dark pane 15.20 | C34 |
 | `listFocusRing` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | pane, `listHover`; on `listSelected` the ring takes `listSelectedText` | ring 3:1. L 12.55, hover 10.58; D 15.38, hover 13.43; L IC 9.07 on the opaque pane's hover, D IC 13.66 on hover; on the pill, in `listSelectedText`: L 15.46, D 7.55, L IC 17.43, D IC 7.55 m | C34 keyboard focus on list rows, 2 pt, inset 2 pt, radius 6 (3.32.5; new role, 2.6.15) |
@@ -2147,7 +2147,7 @@ the rejected values into the roles named and asserts that each fails.
 |------|------------|-------------------------------------------|---------------------------|--------|
 | `railBadge` | #CC9ED6; same | rail badge #CC9ED6 | 0.760, 0.093, 320 | ΔE00 0 |
 | `listCountPill` | #CDA1DB; #DDB8E8 | unread count badge #CDA1DB | 0.769, 0.094, 318 | ΔE00 0; D IC chroma 0.077 |
-| `listSelectedText` | #FFFFFF; same | selected row text #FCD3FF | 0.915, 0.073, 324 | chroma 0, a near-white |
+| `listSelectedText` | #FCD3FF; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 0; D IC chroma 0 |
 | `railGlyph` | #FBEFFF; #FFFFFF | rail label text #FFEAFF | 0.960, 0.036, 326 | chroma 0.025, a near-white; ΔE00 3.66 |
 | `railDot` | #FBEFFF; same | rail label text #FFEAFF; no capture shows a dot in dark | 0.960, 0.036, 326 | as `railGlyph` |
 | `railRing` | #EDE3F0; same | rail label text #FFEAFF; no capture shows the ring in dark | 0.960, 0.036, 326 | L 0.927, chroma 0.020 |
@@ -2155,7 +2155,7 @@ the rejected values into the roles named and asserts that each fails.
 | First renders' count pill #E6B1F8, as `listCountPill` or `railBadge` | | #CDA1DB, #CC9ED6 | | rejected: ΔE00 5.74 and 6.58; L 0.832 and chroma 0.112, both above |
 | First renders' space tile #D571CC, as `railBadge`, `listCountPill` or `railRing` | | #CC9ED6, #CDA1DB, #FFEAFF | | rejected: chroma 0.168; ΔE00 11.5 and 12.2 |
 | First renders' rail badge #F1D5F8, as `railBadge` | | #CC9ED6 | | rejected: ΔE00 13.7; L 0.907 above, chroma 0.056 over 0.03 |
-| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0; Fabric draws white all the same (2.6.12) |
+| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0, and drawn: the owner-02 capture's selected row never reaches white (brightest #F8D8F9) |
 
 #### 2.6.14 The retired option: variant A, the lilac frost
 
@@ -2219,9 +2219,9 @@ What changed when B became the shipped light values:
 
 | Change | Was ([Pal]) | Now | Why |
 |--------|-------------|-----|-----|
-| Light list pane and frame | variant A: the lilac frost with dark text over a field with five orchid, rose, violet and periwinkle lifts | variant B [D43]: a near-flat #4A154B → #3A0C3B field with no lifts, a dark aubergine pane (`listWash` #502452 to #4C1F4E), white text and the #FAEDFF pill with #2A0F2D text; A is kept as data (2.6.14) | the owner: Slack's light sidebar is dark aubergine with white text and a white pill; `measured-existing-light.md` has the measured values of both; the owner chose B on 2026-10-28. A's lift B sat behind the search field (2.6.2) |
+| Light list pane and frame | variant A: the lilac frost with dark text over a field with five orchid, rose, violet and periwinkle lifts | variant B [D43]: a near-flat #4A154B → #3A0C3B field with no lifts, a dark aubergine pane (`listWash` #502452 to #4C1F4E, since round 1 #5A315D to #4C164D), white text and the #FAEDFF pill with #2A0F2D text; A is kept as data (2.6.14) | the owner: Slack's light sidebar is dark aubergine with white text and a white pill; `measured-existing-light.md` has the measured values of both; the owner chose B on 2026-10-28. A's lift B sat behind the search field (2.6.2) |
 | Light `listText` | #2B1031 78%, 6.14:1 m (variant A) | #F7E0F9, 10.15:1, hover 8.56 | list text needs 7:1 [D24]; Slack's #EDC5F1 gives 6.98:1 on the white 6% hover |
-| Light `railBadge`, `listCountPill` | #FFFFFF with #4A154B digits; #6E2079 with white digits | #EABEFB with #3B0537; #E9BCFA with #3B0D48 | Slack's measured light lilac badges (`measured-existing-light.md` table A) |
+| Light `railBadge`, `listCountPill` | #FFFFFF with #4A154B digits; #6E2079 with white digits | `railBadge` #F9EDFF with #3B0537 (round 1 of the Slack match, 2026-11-09, was #EABEFB); `listCountPill` #E9BCFA with #3B0D48 | the list pill is Slack's measured light lilac badge (`measured-existing-light.md` table A); Slack's light rail badges are near-white with a purple numeral (shell/011 #F9EDFF, sidebar/008 white), unlike the sidebar's lilac pills |
 | Light toolbar stand-in | white 10%, saturation 135% | white 24%, saturation 110%, as dark; renders about #704A71 | over B's field; Slack's light search field is #734575 |
 | Light drift limits | one band for field, pane and pill: hue 288° to 336°, chroma up to 0.16, no lightness ceiling | per region, hue 312° or 318° to 334°, chroma 0.09 to 0.12, lightness 0.33 and 0.40 (2.6.13) | the wide band existed only for A's glows |
 | Monogram pink | prose only | asserted by `monogramHuesAreDistinctAndClearOfStatus` (2.6.11) | `ThemeDriftCheck` excludes avatars and rail tiles |
@@ -2239,7 +2239,7 @@ What changed when B became the shipped light values:
 | Dark IC values | only the a11y render's | every role | four values per role; derived here and computed above |
 | Ring gap | `#5C2066`, `#340C38` | dropped | C28 cuts marks out, so the gap shows the field itself |
 | Scope control, menu highlight | painted in the mockups | system | an `NSSegmentedControl` and `NSMenu` draw their own |
-| Dark `listSelectedText` | #FCD3FF, 5.72:1 m, Slack's value | #FFFFFF, 7.55:1 | [Pal] itself calls #FCD3FF pale pink, and [D42] allows no pink in dark. The fill stays Slack's #7D3886 (2.6.12) |
+| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #FCD3FF, 5.72:1 m, Slack's value; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
 | `presenceOnline`, `presenceAway`, `inputError`, `inputErrorEdge`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, `callBandLight`, `callBandDark`, `callControlOff`, `callPill`, `callLeave`, `callDockLeave`, `ringAcceptInk` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
@@ -2385,7 +2385,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Empty account | `bubble.left.and.bubble.right` | the list's empty state | [C38]'s size | [C38] |
 | Rail Mentions | `at` | rail tab (17; semibold when selected); the "@" in count pills (10 bold) and icon-only marks (9 bold); the Mention tool (15) | template | [C29], [C31], [C55] |
 | Create | `plus` | the rail's + (16 regular; turns 45 degrees while its menu is open); the composer's + (14 medium); "N more" rows (14.5) | template | [C31], [C34], [C55] |
-| Filter, New Message | `line.3.horizontal.decrease`, `line.3.horizontal.decrease.circle.fill` (a filter is on), `square.and.pencil` | list header | 15 regular; the filter-on symbol in `listTextUnread` | [C32] |
+| Filter, New Message | `line.3.horizontal.decrease`, `line.3.horizontal.decrease.circle.fill` (a filter is on), `square.and.pencil` | list header | Filter 15 regular, New Message 18.5 regular (18 pt across, Slack's compose glyph in owner-02 and sidebar/046); the filter-on symbol in `listTextUnread` | [C32] |
 | Chevrons | `chevron.down`, `chevron.right`, `chevron.left` | a sheet's back button (13 semibold), the scope button (11 semibold), section headers (9.5 semibold, turning 90 degrees), the header title (10.5 bold, `metaText`), date pills and file names (9), the call split cell (9 semibold), "View thread" (12) | template | [C32], [C33], [C35], [C42], [C45], [C53] |
 | Favourites | `star`, `star.fill` | the Favourites section header (13); the header's favourite button (16; `star.fill` in `favouriteStar` while the conversation carries `m.favourite`) | template | [C33], [C35] |
 | Room anyone can join | `number` | list rows (14.5), the header kind (16 semibold), search tiles and context lines (12), the room intro, search and directory rows | regular; semibold on unread and selected rows | [C34], [C35]; join rule below |
@@ -3162,7 +3162,7 @@ A revision 2 number such as [C1] or [C19], where a citation still uses it, resol
 | `railGlyph`, `railLabel` | tab and + symbols; tab labels | against the field's lightest and darkest pixel under the rail: labels 4.5:1, glyphs 3:1 |
 | `railTileSelected`, `railTileHover` | the selected and hovered tab tile | `railGlyph` on each, 3:1 |
 | `railCreateFill` | the + circle | `railGlyph` on it, 3:1 |
-| `railHairline` | the hairline under the tabs | |
+| `railHairline` | kept in the theme; nothing draws it since the spaces moved to their own column (round 1, 2026-11-09) | |
 | `railBadge`, `railBadgeText` | rail count pills and dots | digits on the badge 4.5:1; the badge on the field 3:1 |
 | `railRing` | the chosen space's ring | on the field 3:1 |
 | `accountTile`, `accountTileText` | the account tile and its letter | letter on tile 4.5:1 |
@@ -3316,7 +3316,7 @@ label colours only (2.9.7 rule 7).
 
 | Mark | Shape and size | Roles | Where | Means |
 |------|----------------|-------|-------|-------|
-| List count pill | capsule 18 pt high, at least 18 wide, 7 pt side padding, 11.5 pt Bold tabular digits | `listCountPill`, `listCountText` | a row's count slot [C34] | the room's highlight count, otherwise its notification count, always plain digits: Slack's sidebar badges never show "@" (owner-01, owner-02, sidebar/008, 009, 041, 042) |
+| List count pill | capsule 18 pt high, at least 25 wide, 7 pt side padding, 11.5 pt Bold tabular digits | `listCountPill`, `listCountText` | a row's count slot [C34] | the room's highlight count, otherwise its notification count, always plain digits: Slack's sidebar badges never show "@" (owner-01, owner-02, sidebar/008, 009, 041, 042) |
 | Mention pill | the list count pill holding `at` 10 pt Bold, 1.5 pt, then the count | same | never on a list row (the list count pill shows the highlight count) | a highlight count where a surface outside the list asks for "@ 2" |
 | Rail badge | capsule 17 pt high, at least 17 wide, 5 pt padding, 11 pt Bold tabular digits | `railBadge`, `railBadgeText` | a rail tile's top trailing corner [C31] | 3.5.3's counts |
 | Rail dot | 10 pt circle | `railBadge` | same place | 3.5.3's dots; unread on another account [S19] |
@@ -3337,7 +3337,8 @@ label colours only (2.9.7 rule 7).
 - Placement in a row: the count slot is the trailing end of the trailing slot, 16 pt from the pane's trailing edge,
   centred on the name's line. Placement on a rail tile: the mark's centre 2 pt inside the tile's top trailing corner
   on each axis (3.3.4), with the tile cut out 2 pt around the mark ([C28]'s cut-out rule).
-- On the selected row every mark drawn in a list colour takes the selected pair: a count pill fills with
+- On the selected row every mark drawn in a list colour takes the selected pair (a compact or standard row draws no
+  count pill there at all, C34, as Slack's open conversation; the icon-only mark and the inverted pill remain): a count pill fills with
   `listSelectedText` and its digits take `listSelected`; dots and glyphs take `listSelectedText`, the not-delivered glyph included (2.6.5). Inverted, the pill stays legible on the selected pill, near-white in light [D43] and plum in dark.
 - Presence:
   - Source: the runtime's presence for the person (W9.1, W6.1). `online` draws the filled circle and `unavailable`
@@ -3435,9 +3436,14 @@ with a 2 pt cut-out. Five kinds:
   uppercased, in 20 pt Heavy `accountTileText`. With another signed-in account on the same server, the user's 14 pt
   avatar [C28] as a corner badge. Unread elsewhere: the rail dot [C29]. Hover, and while its menu is open: a 2 pt
   `railTileHover` ring 2 pt outside the tile. Tooltip: the user ID. It stays enabled while the account is locked.
-- Space tile ([Space tile], 3.5.2). The space's avatar at 36 pt, or its monogram ([C28]: the room ID's hue, the
-  name's first letter in 20 pt Heavy `monogramText`), radius 10. Chosen: a 2 pt `railRing` ring with its inner edge
-  2 pt outside the tile, radius 14, concentric with the tile; the 2 pt gap is empty, so the field shows in it. Marks:
+- Space tile ([Space tile], 3.5.2), in the space column left of the rail, Slack's workspace switcher (shell/020,
+  sidebar/001; round 1 of the Slack match, 2026-11-09): the column is `railSwitcherWidth` (64 pt) on the field from
+  the band down, shown while the account has spaces, and the rail and the list pane move right by it. A tile is a flat
+  36 pt rounded square at `railSpaceTileRadius` (8): the space's photo, or with none Slack's workspace initials
+  (`SpaceTileInitials`: the first letters of the name's first two words, a number word whole up to two digits, so
+  "Space 10" reads "S10") in Heavy `accountTileText` on the flat `accountTile` grey, as the account tile draws its
+  letter (20 pt for one letter, 15 for two, 12 for three). Chosen: a 2 pt `railRing` ring with its inner edge 2 pt
+  outside the tile, concentric with the tile; the 2 pt gap is empty, so the field shows in it. Marks:
   a count, or a dot, per 3.5.3: the count's centre 2 pt inside the tile's top trailing corner; the dot Slack's
   switcher dot (shell/020), 7 pt in `railDot`, its centre 1.25 pt outside the trailing edge and 1.75 pt above the
   top, clear of the rounded corner (`spaceTileMarksFollowTheRoomFormulas`). The region rests on whole tiles after
@@ -3454,9 +3460,9 @@ with a 2 pt cut-out. Five kinds:
 - Own avatar. [C28] at 36 pt with the tile's radius 10 and [C29]'s presence mark (12 pt). Hover: the account tile's
   ring. Label "Noor Haddad, online, menu button".
 
-- Hairline: 24 x 1 pt in `railHairline`, centred, at y 282; absent when the account has no spaces.
-- Space region: an `NSScrollView` with no scroller (`hasVerticalScroller = false`) holding the space tiles on a 48 pt
-  pitch; its clipped top and bottom fade over 12 pt through a gradient mask layer. A space chosen by key or through
+- Space region: an `NSScrollView` with no scroller (`hasVerticalScroller = false`) filling the space column in whole
+  pitches, the tiles on its 52 pt pitch, the first level with the account tile; its clipped top and bottom fade over the
+  half gap between tiles. The rail draws no hairline: its tabs and the space column are side by side. A space chosen by key or through
   Go to Space… scrolls its tile into view with `standard` (at once under Reduce Motion).
 - Menus open from the tile that owns them, as `NSMenu`s (3.3.4, 3.5.2, 3.19): the account menu under the account
   tile with leading edges aligned; the create menu beside the + circle, top edges aligned; the profile menu beside
@@ -3595,12 +3601,17 @@ Metrics by the system's sidebar size (3.0):
   - A direct conversation with two or more others: Slack's group mark (shell/020), its first other member's 14 pt
     default avatar at the slot's top leading corner and a 13 pt chip with the number of other members over its bottom
     trailing corner: in light a white (`listTextUnread`) chip with dark (`listCountText`) digits; in dark a chip of the
-    pane's own colour (`listWashOpaque`) with white (`listTextUnread`) digits, as Slack's (sidebar/036, 056). Check:
-    `groupGlyphChipTakesSlacksColoursInEachMode`.
+    pane's own colour (`listWashOpaque`) with white (`listTextUnread`) digits, as Slack's (sidebar/036, 056). On the
+    selected pill the chip follows the row: in light a chip of `listSelectedText` under digits of `listSelected`, in
+    dark a chip of the pill's own colour under `listSelectedText` digits (the receded pair while the window is not
+    key), and the 14 pt avatar takes the pill as its surface. A group with its own `m.room.avatar` shows that photo
+    at the row's avatar size instead of the mark (C28 rule 3). Checks: `groupGlyphChipTakesSlacksColoursInEachMode`,
+    `groupGlyphFollowsTheSelectedPill`, `groupWithItsOwnPhotoShowsIt`.
   - The server notices room: its 20 pt monogram with the seal badge [C28].
   - A space invitation: the space's 20 pt avatar or monogram, radius 5 (3.15.1).
 - Name, its text from x 48 (Slack's, sidebar/039 at 1x): 15 pt. Read: Regular `listText`. Unread, marked unread or an invitation: Bold `listTextUnread`.
-  Selected: Semibold `listSelectedText`, Bold while also unread. One line, tail-truncated.
+  Selected: Regular `listSelectedText`, unread or not, and no count pill: Slack's open conversation is always Regular
+  with no badge (owner-01, owner-02, the gallery thread capture). One line, tail-truncated.
 - Suffix, 6 pt after the name, 13 pt `listMeta`, never truncated: "left", "removed", "banned", "Leaving…"; "request
   sent" for a room the account has asked to join (own membership `knock`, which DC lists, 20-data-core
   "Membership in the list"); and, for a direct conversation whose person's display name another direct conversation
@@ -3631,7 +3642,7 @@ States of a compact row (3.4.4 gives when each applies):
 | Leaving… | the suffix "Leaving…" |
 | Held (left, removed, banned) | everything at `listMuted`; the suffix; no mark, no draft; the reason in the tooltip |
 | Hover | the `listHover` pill |
-| Selected | the `listSelected` pill, `listSelectedText`, Semibold; marks take the selected pair [C29]; a muted or held row draws at full opacity while selected |
+| Selected | the `listSelected` pill, `listSelectedText`, Regular, no count pill (Slack's open conversation); other marks take the selected pair [C29]; a muted or held row draws at full opacity while selected |
 | Selected, window not key | `listSelectedInactive` and `listSelectedInactiveText` |
 | Selected, Increase Contrast | a 1 pt `listSelectedEdge` inside the pill |
 | Keyboard focus | 2.4's focus ring, inset 2 pt, radius 6 |
@@ -7617,7 +7628,7 @@ Every item is centred on x 36.
 |------|----------|--------------------|
 | Account tile [C31 Rail tiles] | 36 pt, top at y 50 | The window's account [S19]. |
 | Home, DMs, Mentions [C31 Rail tiles] | 36 pt tiles on a 60 pt pitch, tops at y 102, 162 and 222; label 3 pt under the tile | 17 x 17 pt glyph (Slack's house and bubbles as vectors, outlined and filled; `at`) in `railGlyph`, 11 pt Semibold label in `railLabel` ("Home", "DMs", "Mentions"). Selected: `railTileSelected` and the filled symbol. Hover: `railTileHover`. They choose the list's view [S5]. |
-| Hairline | 24 pt wide, 1 pt, at y 282 | `railHairline`. Absent when the account has no spaces. |
+| Space column | 64 pt wide, left of the rail, from the band down | Slack's workspace switcher; shown while the account has spaces (C31). |
 | Space tiles [C31 Rail tiles] | 36 pt, tops on a 48 pt pitch from y 294 | The account's top-level spaces [S5]. The region from y 288 to 12 pt above the + circle scrolls when the tiles overflow, with no scroller, and fades its clipped edge over 12 pt. |
 | + | 36 pt circle, top at the window bottom minus 108 (y 792) | `railCreateFill` with `plus` in `railGlyph`; hover `railTileHover`. Opens the create menu. |
 | Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
@@ -7859,8 +7870,20 @@ Sections in this order, each shown only when it holds a row:
   another client also gave it `m.lowpriority` (favourites take precedence,
   W3.4). A room in Favourites, a user tag section or Low Priority is not
   repeated in Rooms or Direct Messages.
-- Rooms and Direct Messages follow the room list order (ES 1.8.4); the list
-  never re-sorts what W3.4's keys give a tag section.
+- Rooms, Direct messages and a space's subspace sections list their rooms by
+  name, as Slack's sidebar sorts channels and direct messages by default
+  (owner-01, the 2026 gallery capture): names as the rows show them, compared
+  in the user's locale ignoring case, numbers by value, equal names by room ID,
+  so activity never moves a row there; the unread server notices room still
+  leads Direct messages. Product decision of the round 1 Slack match
+  (2026-11-09), replacing the room list order (ES 1.8.4) in those sections. The
+  sort is over the rows the list has read: the room list still reads one page
+  at launch and more as the list nears its end (DC 2.7), so in an account of
+  more than a page later rows join in name order as they arrive; a name-ordered
+  page from DC itself is the follow-up. The DMs view keeps the room list order,
+  as Slack's DMs list is by recent activity (sidebar/009). The list never
+  re-sorts what W3.4's keys give a tag section, Favourites, Low Priority or
+  Invitations.
 - In a space scope every section holds only rooms the space lists, directly
   or through its subspaces.
 - Section header [C33 Section header], Slack's (sidebar/039, sidebar/046 and
@@ -7872,7 +7895,16 @@ Sections in this order, each shown only when it holds a row:
   section holding an unread row reads 15 pt Bold `listTextUnread`. No section
   carries a symbol.
   A click anywhere on the header collapses or expands the section; Left and
-  Right do the same when it has focus. A collapsed section still lists its
+  Right do the same when it has focus. Up and Down put the keyboard cursor
+  on a header, and VoiceOver is told the header took focus, so it reads the
+  section's name and state before Left or Right act on it
+  (`headerReachedByTheArrowsTakesVoiceOverFocus`); a room selected from
+  outside the list (Go › Next Room, ⌘K) takes the cursor off the header
+  (`selectionFromOutsideTakesTheCursorOffAHeader`); a step scrolls the row it
+  reached into view where that row is after the step's own relayout
+  (`downScrollsTheRowItReachedIntoViewWhenTheRowAboveLeaves`). The DMs view's
+  Unread switch takes keyboard focus from Tab with a ring on its capsule, and
+  Space flips it (`unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt`). A collapsed section still lists its
   selected row and its unread rows (Bold), as Slack's do (`sidebar/046`).
   The collapsed state is kept per account and scope in `ui.sqlite`. Section
   headers have no menu: Slack's section menus hold Slack features (create,

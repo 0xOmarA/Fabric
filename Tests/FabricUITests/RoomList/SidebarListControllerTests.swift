@@ -559,6 +559,150 @@ struct SidebarListControllerTests {
         #expect(!expanded.0 && Set(expanded.1) == [alpha, beta, zed])
     }
 
+    /// The arrow keys of the list, as the keyboard sends them.
+    static func arrow(_ code: Int, _ keyCode: UInt16) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: 0, context: nil,
+            characters: String(UnicodeScalar(code)!), charactersIgnoringModifiers: String(UnicodeScalar(code)!), isARepeat: false, keyCode: keyCode)!
+    }
+
+    /// A room selected from outside the list (Go › Next Room) takes the keyboard cursor off the section header it was
+    /// left on: Down then goes on from the selected row, and Left collapses the selected row's section, not the header's.
+    @Test func selectionFromOutsideTakesTheCursorOffAHeader() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta"), gamma = Self.id("gamma"), fav = Self.id("fav")
+        try await store.joinAll([alpha, beta, gamma, fav].map { ListsRoom(room: $0, name: Self.name(of: $0)) })
+        try await store.syncRoomAccountData(fav, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 4 && list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        let favRow = try #require(Self.index(of: fav, in: .favourites, list))
+        list.table.selectRowIndexes(IndexSet(integer: favRow), byExtendingSelection: false)
+        let up = Self.arrow(NSUpArrowFunctionKey, 126), down = Self.arrow(NSDownArrowFunctionKey, 125), left = Self.arrow(NSLeftArrowFunctionKey, 123)
+
+        // Act
+        list.table.keyDown(with: up)
+        let onHeader = list.focusedHeader
+        list.select(beta)
+        let afterSelect = list.focusedHeader
+        list.table.keyDown(with: down)
+        let afterDown = Self.selectedRow(list)
+        list.table.keyDown(with: left)
+        let collapsed = list.collapsed
+        window.close()
+        await store.release()
+
+        // Assert
+        let rooms = [alpha, beta, gamma].sorted { $0.rawValue < $1.rawValue }
+        #expect(onHeader == .favourites)
+        #expect(afterSelect == nil)
+        #expect(afterDown == .room(rooms[rooms.firstIndex(of: beta)! + 1], .rooms), "\(String(describing: afterDown))")
+        #expect(collapsed.contains(.rooms) && !collapsed.contains(.favourites))
+    }
+
+    /// When Up or Down puts the keyboard cursor on a section header, the list tells VoiceOver the header took focus, so
+    /// it reads the section's name and state before Left or Right acts on it; the header reports itself focused.
+    @Test func headerReachedByTheArrowsTakesVoiceOverFocus() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), fav = Self.id("fav")
+        try await store.joinAll([alpha, fav].map { ListsRoom(room: $0, name: Self.name(of: $0)) })
+        try await store.syncRoomAccountData(fav, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        _ = window.window.makeFirstResponder(list.table)
+        let row = try #require(Self.index(of: alpha, in: .rooms, list))
+        list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let before = window.poster.posts.count
+
+        // Act
+        list.table.keyDown(with: Self.arrow(NSUpArrowFunctionKey, 126))
+        let posted = window.poster.posts.dropFirst(before).filter { $0.notification == .focusedUIElementChanged }
+        let headers = posted.compactMap { ($0.element as? SidebarSectionHeaderView)?.header?.section }
+        let header = posted.compactMap { $0.element as? SidebarSectionHeaderView }.first
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(list.focusedHeader == .rooms)
+        #expect(headers == [.rooms], "\(headers)")
+        #expect(header?.isAccessibilityFocused() == true)
+    }
+
+    /// Down from a row that the Unread filter lists only while it is selected scrolls the newly selected row into view,
+    /// though selecting it drops the row above it: the scroll goes to the row's index after that change.
+    @Test func downScrollsTheRowItReachedIntoViewWhenTheRowAboveLeaves() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let read = Self.id("aardvark")
+        let unread = (0..<20).map { Self.id("room\($0 < 10 ? "0" : "")\($0)") }
+        try await store.joinAll(([read] + unread).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
+        try await store.sync(
+            unread.enumerated().map { ListsMessage("$u\($0)", in: $1, body: "hi", at: 1_700_000_100_000 + Int64($0) * 1_000) }
+                + [ListsMessage("$own", in: read, from: ListsStore.me, body: "mine", at: 1_700_000_900_000)])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 21 && list.displayed.filter { $0.badge != .none }.count == 20 && window.scheduler.state == .paused }
+        let readRow = try #require(Self.index(of: read, in: .rooms, list))
+        list.table.selectRowIndexes(IndexSet(integer: readRow), byExtendingSelection: false)
+        list.setFilter(SidebarFilter(unread: true))
+        window.window.layoutIfNeeded()
+        let clip = try #require(list.table.enclosingScrollView?.contentView)
+        clip.scroll(to: NSPoint(x: 0, y: list.table.bounds.height - clip.bounds.height))
+        window.window.layoutIfNeeded()
+        let readListed = Self.index(of: read, in: .rooms, list) != nil
+
+        // Act
+        list.table.keyDown(with: Self.arrow(NSDownArrowFunctionKey, 125))
+        window.window.layoutIfNeeded()
+        let selected = list.table.selectedRow
+        let selectedRoom = list.room(atRow: selected)
+        let shown = list.table.visibleRect.contains(list.table.rect(ofRow: selected))
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(readListed)
+        #expect(selectedRoom != nil && selectedRoom != read)
+        #expect(Self.index(of: read, in: .rooms, list) == nil)
+        #expect(shown)
+    }
+
+    /// The DMs view's Unread switch takes keyboard focus from Tab, draws the focus ring on its capsule, and Space flips
+    /// it, turning the Unread filter on.
+    @Test func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let ava = Self.id("ava")
+        try await store.joinAll([ListsRoom(room: ava, name: "Ava", members: [ListsStore.alice])])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!ava:example.org"]}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && list.header.unreadSwitchShown && window.scheduler.state == .paused }
+        let toggle = list.header.unreadSwitch
+        let space = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+            isARepeat: false, keyCode: 49)!
+
+        // Act
+        let accepts = toggle.acceptsFirstResponder
+        let focused = window.window.makeFirstResponder(toggle)
+        let ring = toggle.focusRingMaskBounds
+        toggle.keyDown(with: space)
+        let filter = list.filter
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(accepts && focused && window.window.firstResponder === toggle)
+        #expect(ring == toggle.bounds && toggle.focusRingType != .none)
+        #expect(filter.unread && toggle.state == .on)
+    }
+
     /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
     /// the account, Alice and Bob; a named room counts none.
     @Test func unnamedRoomCountsTheOtherMembersItsTitleLists() async throws {
@@ -605,6 +749,44 @@ struct SidebarListControllerTests {
         #expect(lookups >= list.rows.count * 2)
         #expect(computed == 2)
         #expect(heights == (28, 68))
+    }
+
+    /// A standard row is as tall as its preview through the table itself (C34): one line 73 pt; a new message that
+    /// wraps makes the row 94 pt at once, though only its preview changed; a wider list that fits it on one line
+    /// brings the row back to 73 pt, and its neighbour, which never wrapped, stays 73 pt throughout. The resize typesets
+    /// no preview: the lines come from the one-line widths measured before.
+    @Test func rowHeightsFollowTheirPreviewsLinesThroughTheTable() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta")
+        try await store.joinAll([alpha, beta].map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
+        try await store.sync([
+            ListsMessage("$a1", in: alpha, body: "hi", at: 1_700_000_200_000), ListsMessage("$b1", in: beta, body: "ok", at: 1_700_000_100_000),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && list.displayed.allSatisfy { $0.preview != .none } && window.scheduler.state == .paused }
+        let height = { (room: RoomId) in Self.index(of: room, in: .rooms, list).map { list.table.rect(ofRow: $0).height } }
+        let short = (height(alpha), height(beta))
+        let long = "The quick brown fox jumps over the lazy dog near the riverbank"
+
+        // Act
+        try await store.sync([ListsMessage("$a2", in: alpha, body: long, at: 1_700_000_300_000)])
+        await window.run { list.displayed.first { $0.id == alpha }.map { RoomListText.preview($0.preview).contains("riverbank") } == true && window.scheduler.state == .paused }
+        let wrapped = (height(alpha), height(beta))
+        let typesetBefore = list.statistics.previewsTypeset
+        window.window.setContentSize(NSSize(width: 760, height: RoomListWindow.size.height))
+        window.window.layoutIfNeeded()
+        let widened = (height(alpha), height(beta))
+        let typesetByTheResize = list.statistics.previewsTypeset - typesetBefore
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(short.0 == 73 && short.1 == 73)
+        #expect(wrapped.0 == 94 && wrapped.1 == 73)
+        #expect(widened.0 == 73 && widened.1 == 73)
+        #expect(typesetByTheResize == 0)
     }
 
     /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows; clicking it

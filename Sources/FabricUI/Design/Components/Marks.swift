@@ -57,7 +57,7 @@ nonisolated package enum CountMark: Sendable, Hashable {
     }
 }
 
-/// A count or mention pill (C29): a capsule at least as wide as it is tall, the count in tabular Bold digits, a mention
+/// A count or mention pill (C29): a capsule at least `minimumWidth` wide, the count in tabular Bold digits, a mention
 /// pill leading with `at` 1.5 pt before the count. Not an accessibility element: the row's or tile's label reads the
 /// exact number.
 package final class CountPillView: NSView {
@@ -162,13 +162,25 @@ package final class CountPillView: NSView {
         needsLayout = true
     }
 
-    /// The pill's natural size: at least as wide as it is tall, a circle for one digit alone, otherwise the side
-    /// padding, the `at` glyph's ink, the 1.5 pt gap and the digits' ink, then the side padding again.
+    /// The pill's natural size: the side padding, the `at` glyph's ink, the 1.5 pt gap and the digits' ink, then the
+    /// side padding again, and never narrower than `minimumWidth`; an icon-only mark is a circle.
     override package var fittingSize: NSSize {
-        if style.isIconOnly || (!isMention && label.stringValue.count <= 1) {
+        if style.isIconOnly {
             return NSSize(width: height, height: height)
         }
-        return NSSize(width: max(height, (contentWidth + 2 * padding).rounded(.up)), height: height)
+        return NSSize(width: max(minimumWidth, (contentWidth + 2 * padding).rounded(.up)), height: height)
+    }
+
+    /// The narrowest the pill draws: a list pill is Slack's capsule, `listCountPill`'s 25 pt for its 18 pt height
+    /// (sidebar/041: 25 x 18 pt for one digit), scaled with the list size; a rail badge is a circle for one digit.
+    package var minimumWidth: CGFloat {
+        switch style {
+        case .list:
+            let numbers = MetricToken.listCountPill.numbers
+            return (height * numbers[1] / numbers[0]).rounded()
+        case .rail, .iconOnly:
+            return height
+        }
     }
 
     /// The `at` glyph's ink rectangle in its image (points, y up), or nothing without a mention.

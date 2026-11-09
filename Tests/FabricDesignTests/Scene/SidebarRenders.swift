@@ -106,7 +106,7 @@ struct SidebarRenders {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(!RenderedTranscript.listRows(in: output.sidecar).isEmpty, "\(output.sidecar.render)")
         }
-        #expect(run.value.headers.suffix(2) == ["Fabric Design", "Direct Messages"])
+        #expect(run.value.headers.suffix(2) == ["Fabric Design", "Direct messages"])
         #expect(run.value.headers.first == "example.org")
         #expect(run.value.ringed["space"] == true && run.value.ringed["home"] == false)
         #expect(run.value.sections.last == [])

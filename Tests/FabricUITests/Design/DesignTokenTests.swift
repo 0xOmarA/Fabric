@@ -71,7 +71,7 @@ struct DesignTokenTests {
             "#431249 330.0,-40.0 800.0x760.0 [\"1.0@0.0\", \"0.7@0.4\", \"0.33@0.7\", \"0.0@0.95\"]",
         ])
         #expect(theme.field.veil == ThemeVeil(brightness: 0.9, saturation: 0.85))
-        #expect(washes.light == ["#502452 84%@0.0", "#4E2250 86%@0.5", "#4C1F4E 88%@1.0"])
+        #expect(washes.light == ["#5A315D 84%@0.0", "#542457 86%@0.5", "#4C164D 88%@1.0"])
         #expect(washes.dark == ["#1E1122 86%@0.0", "#1C0F20 87%@0.5", "#180D1C 89%@1.0"])
         #expect(washes.lightIncreasedContrast == ["opaque #552557"])
         #expect(washes.darkIncreasedContrast == ["#1E1122 92%@0.0", "#1C0F20 92%@0.5", "#180D1C 92%@1.0"])

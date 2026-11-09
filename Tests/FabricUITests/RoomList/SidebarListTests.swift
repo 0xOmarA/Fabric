@@ -70,8 +70,8 @@ struct SidebarListTests {
         // Assert
         #expect(
             Self.outline(rows) == [
-                "[Invitations]", "Invite", "[Favourites]", "Both", "Fav Low", "[work]", "Both", "Ava", "[Rooms]", "Plain", "Held", "[Direct Messages]", "Bob",
-                "[Low Priority]", "Quiet",
+                "[Invitations]", "Invite", "[Favourites]", "Both", "Fav Low", "[work]", "Both", "Ava", "[Rooms]", "Held", "Plain", "[Direct messages]", "Bob",
+                "[Low priority]", "Quiet",
             ])
     }
 
@@ -90,9 +90,9 @@ struct SidebarListTests {
         let expanded = SidebarLayout.rows(of: items, collapsed: [], selected: selected.id, filter: SidebarFilter())
 
         // Assert
-        #expect(Self.outline(collapsed) == ["[Rooms]", "Selected", "Unread", "Marked"])
+        #expect(Self.outline(collapsed) == ["[Rooms]", "Marked", "Selected", "Unread"])
         #expect(collapsed.first == .header(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 5, unread: true)))
-        #expect(Self.outline(expanded) == ["[Rooms]", "Read", "Selected", "Unread", "Muted", "Marked"])
+        #expect(Self.outline(expanded) == ["[Rooms]", "Marked", "Muted", "Read", "Selected", "Unread"])
     }
 
     /// The Unread filter keeps every unread state (a muted room's quiet unread and a marked room included), the
@@ -109,7 +109,7 @@ struct SidebarListTests {
         let rows = SidebarLayout.rows(of: items, collapsed: [], selected: selected.id, filter: SidebarFilter(unread: true))
 
         // Assert
-        #expect(Self.outline(rows) == ["[Invitations]", "Invite", "[Rooms]", "Selected", "Muted", "Marked"])
+        #expect(Self.outline(rows) == ["[Invitations]", "Invite", "[Rooms]", "Marked", "Muted", "Selected"])
     }
 
     /// Rooms tagged `u.work` with orders 0.7, 0 and 0.2 and unordered ones, in the room list's order (DC's sections
@@ -150,7 +150,7 @@ struct SidebarListTests {
 
         // Assert
         #expect(Self.outline(filtered) == ["[work]", "Held Work", "Work"])
-        #expect(Self.outline(home) == ["[work]", "Work", "[Rooms]", "Held Work", "Held Other"])
+        #expect(Self.outline(home) == ["[work]", "Work", "[Rooms]", "Held Other", "Held Work"])
     }
 
     /// The server notices room leads Direct Messages while it has unread messages and keeps its place once read.
@@ -164,12 +164,13 @@ struct SidebarListTests {
         let onceRead = SidebarLayout.rows(of: read, collapsed: [], selected: nil, filter: SidebarFilter())
 
         // Assert
-        #expect(Self.outline(whileUnread) == ["[Direct Messages]", "Notices", "Ava"])
-        #expect(Self.outline(onceRead) == ["[Direct Messages]", "Ava", "Notices"])
+        #expect(Self.outline(whileUnread) == ["[Direct messages]", "Notices", "Ava"])
+        #expect(Self.outline(onceRead) == ["[Direct messages]", "Ava", "Notices"])
     }
 
     /// A row with alerts hidden never turns Bold, whatever its counts; an unread row with alerts on does; a held row
-    /// never does; the selected unread row is Bold on the pill.
+    /// never does; the selected row is Regular on the pill even while unread, and shows no count, as Slack's open
+    /// conversation.
     @Test func mutedRowsNeverTurnBold() throws {
         // Arrange
         let cases: [(RoomListItem, Bool, RowNameWeight)] = [
@@ -177,20 +178,27 @@ struct SidebarListTests {
             (try Self.item("Muted marked", badge: .markedUnread, alerts: .hidden), false, .read),
             (try Self.item("Muted selected", badge: .notify(.exact(4)), alerts: .hidden), true, .selected),
             (try Self.item("Unread", badge: .notify(.exact(4))), false, .unread),
-            (try Self.item("Unread selected", badge: .notify(.exact(4))), true, .selectedUnread),
+            (try Self.item("Unread selected", badge: .notify(.exact(4))), true, .selected),
+            (try Self.item("Mention selected", badge: .highlight(.exact(2))), true, .selected),
             (try Self.item("Held", badge: .notify(.exact(4)), standing: .held(.banned)), false, .read),
         ]
 
         // Act
-        let weights = cases.map { item, selected, _ in
+        let rows = cases.map { item, selected, _ in
             let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
             row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
             row.isSelected = selected
-            return row.nameWeight
+            row.layoutSubtreeIfNeeded()
+            return row
         }
+        let weights = rows.map(\.nameWeight)
+        let fonts = rows.map { $0.nameFont.map { NSFontManager.shared.weight(of: $0) } }
+        let counts = rows.map { $0.shownCount?.digits }
 
         // Assert
         #expect(weights == cases.map(\.2))
+        #expect(fonts[4] == fonts[0] && fonts[5] == fonts[0] && fonts[3] != fonts[0], "\(fonts)")
+        #expect(counts == ["2", nil, nil, "4", nil, nil, nil], "\(counts)")
     }
 
     /// A room the account asked to join (own membership `knock`) sits in Invitations after the invitations, whatever
@@ -238,7 +246,7 @@ struct SidebarListTests {
         // Assert
         #expect(row.nameWeight == .read)
         #expect(Self.outline(collapsed) == ["[Rooms]", "Counted"])
-        #expect(Self.outline(unread) == ["[Rooms]", "Quiet", "Counted"])
+        #expect(Self.outline(unread) == ["[Rooms]", "Counted", "Quiet"])
     }
 
     /// A section header is a disclosure VoiceOver can press: the press collapses or expands its section, as a click
@@ -279,14 +287,15 @@ struct SidebarListTests {
 
     /// C34: a muted or held row draws everything but its count pill at `listMuted`, and at full opacity while selected;
     /// the row view itself never fades, so the selection pill keeps its colour. A muted mention's "@ 2" pill stays
-    /// opaque; a row with alerts on draws at full opacity.
+    /// opaque, and goes while the row is selected, as every selected row's count does; a row with alerts on draws at
+    /// full opacity.
     @Test func mutedRowsDimEverythingButThePillUnlessSelected() throws {
         // Arrange
         let muted = CGFloat(FabricTheme.current.listMuted.value(in: .light))
         let cases: [(RoomListItem, Bool, CGFloat, CGFloat?)] = [
             (try Self.item("Muted mention", badge: .highlight(.exact(2)), alerts: .hidden), false, muted, 1),
             (try Self.item("Muted read", alerts: .hidden), false, muted, nil),
-            (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, 1),
+            (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, nil),
             (try Self.item("Held", standing: .held(.removed)), false, muted, nil),
             (try Self.item("Held selected", standing: .held(.removed)), true, 1, nil),
             (try Self.item("Plain", badge: .notify(.exact(3))), false, 1, 1),
@@ -614,6 +623,88 @@ struct SidebarListTests {
         #expect(abs(row.timeFrame.midY - 34) <= 1)
     }
 
+    /// A width change typesets no preview (a live drag of the divider asks for one each frame): the lines at each new
+    /// width come from the one-line widths measured once, and agree with the line break the row itself draws; only a
+    /// changed text is typeset again, and compact rows keep what was measured for the standard rows.
+    @Test func widthChangesTypesetNoPreview() throws {
+        // Arrange
+        let font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+        let texts = ["Hi", "Sounds good, talk soon", "Sounds good, talk soon, and bring the extra rope for the second pitch", "", "On my way"]
+        let items = try texts.enumerated().map { index, text in
+            try Self.item("Room \(index)", preview: text.isEmpty ? .none : .text(UserText(text)))
+        }
+        let rows = items.map { SidebarRow.room($0, in: .rooms) }
+        let widths: [CGFloat] = [244, 150, 330, 90, 500]
+
+        // Act
+        var counts = PreviewLineCounts(measuring: rows, density: .standard, width: widths[0])
+        let first = counts.typeset
+        var typesetAfter: [Int] = []
+        var agree: [Bool] = []
+        for width in widths.dropFirst() {
+            counts = PreviewLineCounts(measuring: rows, density: .standard, width: width, earlier: counts)
+            typesetAfter.append(counts.typeset)
+            agree.append(zip(items, texts).allSatisfy { item, text in counts.lines(of: item.id) == StandardRowGeometry.previewLines(text, font: font, width: width) })
+        }
+        let compact = PreviewLineCounts(measuring: rows, density: .compact, width: 200, earlier: counts)
+        let back = PreviewLineCounts(measuring: rows, density: .standard, width: 244, earlier: compact)
+
+        // Assert
+        #expect(first == texts.count)
+        #expect(typesetAfter == [0, 0, 0, 0], "\(typesetAfter)")
+        #expect(agree.allSatisfy { $0 }, "\(agree)")
+        #expect(compact.lines(of: items[2].id) == nil && back.typeset == 0 && back.lines(of: items[2].id) == 2)
+    }
+
+    /// The list redraws its rows' presence only when a presence state changed: the relay also wakes for typing, for
+    /// receipts and for a new status message, which change no mark; a person's state reads from the one snapshot taken.
+    @Test func presenceRedrawsOnlyWhenAStateTheRowsDrawChanged() throws {
+        // Arrange
+        let ava = try UserId("@ava:example.org"), ben = try UserId("@ben:example.org")
+        let now = ContinuousClock.now
+        let report = { (state: String?, status: String?) in
+            PresenceReport(state: state, currentlyActive: nil, lastActive: .notReported, statusMessage: status, displayName: nil, avatarURL: nil, received: now)
+        }
+        var maps = EphemeralMaps()
+        maps.presence = [ava: report("online", nil)]
+        var presence = ListPresence()
+
+        // Act
+        let first = presence.take(maps)
+        maps.typing = [try RoomId("!room:example.org"): [ben]]
+        maps.revision += 1
+        let typing = presence.take(maps)
+        maps.presence[ava] = report("online", "lunch")
+        let status = presence.take(maps)
+        maps.presence[ava] = report("unavailable", "lunch")
+        let away = presence.take(maps)
+        maps.presence[ben] = report("online", nil)
+        let arrived = presence.take(maps)
+
+        // Assert
+        #expect([first, typing, status, away, arrived] == [true, false, false, true, true])
+        #expect(presence.state(of: ava) == .unavailable && presence.state(of: ben) == .online)
+        #expect(presence.state(of: try UserId("@cleo:example.org")) == nil)
+    }
+
+    /// The list header's New Message glyph is Slack's compose glyph, 18 pt across (owner-02 at 1:1, sidebar/046), and
+    /// Filter keeps Slack's 14 x 10 pt filter glyph's size; both stay in their 26 x 24 pt buttons.
+    @Test func newMessageGlyphIsSlacksComposeSize() throws {
+        // Arrange
+        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
+        header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
+        header.layoutSubtreeIfNeeded()
+
+        // Act
+        let compose = try #require(header.newMessage.symbolInk)
+        let filter = try #require(header.filter.symbolInk)
+
+        // Assert
+        #expect(abs(compose.width - 18) <= 0.75 && abs(compose.height - 18) <= 1, "\(compose)")
+        #expect(abs(filter.width - 14) <= 1.5 && filter.height <= 11, "\(filter)")
+        #expect(header.newMessage.frame.size == NSSize(width: 26, height: 24))
+    }
+
     /// A standard row's time reads as Slack's list writes it (sidebar/009): the time today, "Yesterday", the weekday
     /// within six days, then the month and day, with the year only before this year; never a numeric date. Now is
     /// Tuesday, May 5, 2026, 13:00 UTC.
@@ -754,6 +845,75 @@ struct SidebarListTests {
         }
     }
 
+    /// On the selected pill the group glyph follows the row (C34): in light its chip takes the selected text's plum
+    /// under digits of the pill's colour, never the white chip that vanishes on the near-white pill; in dark the chip
+    /// takes the pill's own colour, never the pane's near-black square; the 14 pt avatar takes the pill as its surface;
+    /// back on the pane it takes Slack's pane colours again.
+    @Test func groupGlyphFollowsTheSelectedPill() throws {
+        // Arrange
+        let group = RoomListItem(
+            id: try RoomId("!group:example.org"), section: .rooms, title: .plain(UserText("Ava, Ben and Cleo")), avatar: .none, preview: .none, badge: .none,
+            directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 2, groupLead: try UserId("@ava:example.org"))
+        let modes: [(NSAppearance.Name, DesignAppearance)] = [(.aqua, .light), (.darkAqua, .dark)]
+
+        // Act
+        let drawn = modes.map { name, _ in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            row.appearance = NSAppearance(named: name)
+            row.configure(group, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+            row.isSelected = true
+            row.layoutSubtreeIfNeeded()
+            let selected = (row.groupGlyph?.chipColour, row.groupGlyph?.digitsColour, row.groupGlyph?.avatar.surface)
+            row.isSelected = false
+            row.layoutSubtreeIfNeeded()
+            return (selected, (row.groupGlyph?.chipColour, row.groupGlyph?.avatar.surface))
+        }
+
+        // Assert
+        let light = drawn[0], dark = drawn[1]
+        #expect(light.0.0 == FabricColor.resolved(.listSelectedText, in: .light).color.cgColor)
+        #expect(light.0.1 == FabricColor.resolved(.listSelected, in: .light).color)
+        #expect(dark.0.0 == FabricColor.resolved(.listSelected, in: .dark).color.cgColor)
+        #expect(dark.0.1 == FabricColor.resolved(.listSelectedText, in: .dark).color)
+        #expect(light.0.2 == .listSelected && dark.0.2 == .listSelected)
+        #expect(light.1.0 == FabricColor.resolved(.listTextUnread, in: .light).color.cgColor && light.1.1 == .listPane)
+        #expect(dark.1.0 == FabricColor.resolved(.listWashOpaque, in: .dark).color.cgColor && dark.1.1 == .listPane)
+    }
+
+    /// A group direct conversation with its own `m.room.avatar` shows that photo (C28 rule 3), at the row's avatar size
+    /// in place of the group mark, its monogram until the photo arrives; a group without one keeps the mark with its
+    /// first member's photo.
+    @Test func groupWithItsOwnPhotoShowsIt() throws {
+        // Arrange
+        let roomPhoto = try MxcUri("mxc://example.org/team-photo")
+        let lead = try MxcUri("mxc://example.org/ben")
+        let make = { (avatar: RoomAvatar) in
+            RoomListItem(
+                id: try RoomId("!group:example.org"), section: .rooms, title: .plain(UserText("Ben, Cleo and Dan")), avatar: avatar, preview: .none,
+                badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3,
+                groupLead: try UserId("@ben:example.org"), personAvatar: lead)
+        }
+        let withPhoto = try make(.media(roomPhoto)), without = try make(.none)
+        let avatars = RecordingRoomAvatars()
+
+        // Act
+        let rows = [withPhoto, without].map { item in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars)
+            row.layoutSubtreeIfNeeded()
+            return row
+        }
+        let beforeDelivery = rows[0].avatarContent
+        avatars.deliverToAll(try RoomListAvatarTests.image())
+
+        // Assert
+        #expect(avatars.asked == [roomPhoto, lead])
+        #expect(rows[0].leadingSlot == .groupPhoto && rows[0].groupGlyph == nil && rows[0].showsAvatarImage)
+        #expect(rows[0].partFrames.avatar?.size == NSSize(width: 20, height: 20))
+        #expect(beforeDelivery == .roomMonogram(roomID: "!group:example.org", name: "Ben, Cleo and Dan"))
+        #expect(rows[1].leadingSlot == .countTile(3) && rows[1].groupGlyph != nil && !rows[1].showsAvatarImage)
+    }
+
     /// A space scope lists its own children in Rooms and each direct subspace in a section after it, in the space's
     /// order, holding the subspace's rooms and those of its descendants; a room two subspaces list shows in both; a
     /// tagged room stays in its tag's section only; the account's scope has no subspace section.
@@ -780,7 +940,7 @@ struct SidebarListTests {
             Self.outline(scoped) == [
                 "[work]", "Tagged", "[Rooms]", "Own", "[Research]", "Interviews", "Prototypes", "Shared", "[Studio]", "Shared",
             ])
-        #expect(Self.outline(account) == ["[work]", "Tagged", "[Rooms]", "Own", "Interviews", "Prototypes", "Shared"])
+        #expect(Self.outline(account) == ["[work]", "Tagged", "[Rooms]", "Interviews", "Own", "Prototypes", "Shared"])
     }
 
     /// The header names the scope as Slack names its workspace (C32; owner-01, owner-02, sidebar/046): the whole account
@@ -816,7 +976,7 @@ struct SidebarListTests {
         let hit = header.hitTest(pane.convert(NSPoint(x: header.titleFrame.midX, y: header.titleFrame.midY), from: header)) === header.scopeButton
         header.show(ListHeaderContent(title: "Book Club", topic: nil, filter: nil, kind: .space))
         let bare = read()
-        header.show(ListHeaderContent(title: "Direct Messages", topic: nil, filter: nil, kind: .directMessages))
+        header.show(ListHeaderContent(title: "Direct messages", topic: nil, filter: nil, kind: .directMessages))
         let dms = read()
         let switchFrame = header.unreadSwitch.frame
         let newMessage = header.newMessage.frame
@@ -833,7 +993,7 @@ struct SidebarListTests {
         #expect(chevronGap == 7)
         #expect(!homePressed && !pressed && opened == 2 && hit)
         #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 50 && bare.chevron)
-        #expect(dms.title == "Direct Messages" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
+        #expect(dms.title == "Direct messages" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
         #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
         #expect(narrow == (true, true) && wide == (false, true))
         #expect(narrowTitle.maxX <= switchFrame.minX - 7)

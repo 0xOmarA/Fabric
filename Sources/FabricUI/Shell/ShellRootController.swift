@@ -1,8 +1,9 @@
 package import AppKit
 
 /// The main window's content view controller (DESIGN.md 3.3.1, 3.3.3, C30): its view is the field, the window's root,
-/// holding exactly two children: the rail from x 0 to 72 below the band, and the split view from x 72 to the trailing
-/// edge. The list pane and the cards sit in the split view; the field shows in the band, the rail, the gutters and the
+/// holding the rail from x 0 to 72 below the band and the split view from x 72 to the trailing edge; while the account
+/// has spaces, Slack's workspace switcher too, the 64 pt space column from x 0, with the rail and the split view moved
+/// right by it. The list pane and the cards sit in the split view; the field shows in the band, the rail, the gutters and the
 /// corners outside the rounded list pane.
 ///
 /// Above the narrow width the list pane and the cards are one container, as Slack's sidebar, conversation and thread
@@ -34,6 +35,8 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
+    /// Whether the space column is in the field.
+    private var columnPlacement = SpaceColumnPlacement.absent
     /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
     /// layout changes, so the toolbar's search field starts there and takes its share, as Slack's does.
     package var contentLeadingChanged: (_ leading: CGFloat, _ windowWidth: CGFloat) -> Void = { _, _ in }
@@ -77,6 +80,9 @@ package final class ShellRootController: NSViewController {
         split.layoutChanged = { [weak self] in
             self?.placeCards()
         }
+        rail.onSpaceColumnChange = { [weak self] in
+            self?.viewIfLoaded?.needsLayout = true
+        }
     }
 
     /// Controllers are built in code only.
@@ -103,10 +109,37 @@ package final class ShellRootController: NSViewController {
         split.windowWidth = bounds.width
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
         let bar = dockBar == nil ? 0 : Self.dockBarHeight
-        rail.frame = CGRect(x: 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
-        split.view.frame = CGRect(x: railWidth, y: band, width: max(bounds.width - railWidth, 0), height: max(bounds.height - band - gutter - bar, 0))
+        let column = placeSpaceColumn(height: max(bounds.height - band - bar, 0))
+        rail.frame = CGRect(x: column, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
+        let leading = column + railWidth
+        split.view.frame = CGRect(x: leading, y: band, width: max(bounds.width - leading, 0), height: max(bounds.height - band - gutter - bar, 0))
         dockBar?.frame = CGRect(x: 0, y: bounds.height - bar, width: bounds.width, height: bar)
         placeCards()
+    }
+
+    /// The space column's width: `railSwitcherWidth` while the rail shows it, in the field just after the rail and
+    /// framed from the band down; 0, out of the field, otherwise.
+    private func placeSpaceColumn(height: CGFloat) -> CGFloat {
+        let column = rail.spaceColumn
+        guard rail.showsSpaceColumn else {
+            if case .placed = columnPlacement {
+                column.removeFromSuperview()
+                columnPlacement = .absent
+            }
+            return 0
+        }
+        if case .absent = columnPlacement {
+            field.addSubview(column, positioned: .above, relativeTo: rail)
+            columnPlacement = .placed
+        }
+        let width = FabricMetric[.railSwitcherWidth]
+        column.frame = CGRect(x: 0, y: FabricMetric[.toolbarBand], width: width, height: height)
+        return width
+    }
+
+    /// The leading edge of the rail: after the space column while it shows.
+    package var railLeading: CGFloat {
+        rail.showsSpaceColumn ? FabricMetric[.railSwitcherWidth] : 0
     }
 
     /// The layout at a window `width`: full screen keeps the gutters with fixed corners; otherwise 2.9.12's rule.
@@ -138,7 +171,7 @@ package final class ShellRootController: NSViewController {
     /// is collapsed.
     package var conversationLeading: CGFloat {
         let list = split.listItem.isCollapsed ? 0 : listPane.view.frame.width
-        return FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
+        return railLeading + FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
     }
 }
 
@@ -305,4 +338,12 @@ package final class FlippedClearView: NSView {
     override package var isFlipped: Bool {
         true
     }
+}
+
+/// Whether the space column is in the field.
+nonisolated private enum SpaceColumnPlacement {
+    /// Out of it: the account has no spaces, or the rail shows only the account.
+    case absent
+    /// In it, left of the rail.
+    case placed
 }

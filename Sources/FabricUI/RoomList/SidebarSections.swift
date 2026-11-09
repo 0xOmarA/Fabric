@@ -211,11 +211,17 @@ nonisolated package struct SidebarFilter: Sendable, Equatable {
 /// let rows = SidebarLayout.rows(of: items, collapsed: [.lowPriority], selected: shown, filter: SidebarFilter())
 /// ```
 nonisolated package enum SidebarLayout {
-    /// The sections of `items` in list order, each with its rooms: the room list order inside each section (DC's
-    /// order already keeps favourites and Low Priority in their tags' order); a tag section in its tag's `order`, rooms
-    /// without one after those with one, then by recent activity (3.5.7, `tags.md`), whatever DC section each room is
-    /// in. Under a tag filter (`tagFilter`), a held row that carries the tag is listed in the tag's section (3.4.6).
-    package static func sections(of items: [RoomListItem], tagFilter: String? = nil, space: SidebarSpace = .none) -> [(SidebarSectionID, [RoomListItem])] {
+    /// The sections of `items` in list order, each with its rooms: Rooms, Direct messages and a space's subspace
+    /// sections by name, as Slack's sidebar sorts its channels and direct messages by default (owner-01, the gallery
+    /// capture; names compared in `locale`, ignoring case, numbers by value), the unread server notices room still
+    /// leading Direct messages; Favourites, Low Priority and Invitations in the room list order (DC's order keeps
+    /// favourites and Low Priority in their tags' order, invitations newest first); a tag section in its tag's
+    /// `order`, rooms without one after those with one, then by recent activity (3.5.7, `tags.md`), whatever DC section
+    /// each room is in. Under a tag filter (`tagFilter`), a held row that carries the tag is listed in the tag's section
+    /// (3.4.6).
+    package static func sections(
+        of items: [RoomListItem], tagFilter: String? = nil, space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent
+    ) -> [(SidebarSectionID, [RoomListItem])] {
         var sections: [SidebarSectionID: [RoomListItem]] = [:]
         var tagOrders: [SidebarSectionID: [RoomId: Double]] = [:]
         for item in items {
@@ -228,6 +234,10 @@ nonisolated package enum SidebarLayout {
         }
         return sections.keys.sorted().map { section in
             var rooms = sections[section] ?? []
+            switch section {
+            case .rooms, .directMessages, .subspace: rooms = byName(rooms, locale: locale)
+            case .invitations, .favourites, .userTag, .lowPriority: break
+            }
             if section == .directMessages {
                 let leading = rooms.filter { $0.section == .serverNotices && isUnread($0) }
                 rooms = leading + rooms.filter { room in !leading.contains { $0.id == room.id } }
@@ -240,6 +250,19 @@ nonisolated package enum SidebarLayout {
             }
             return (section, rooms)
         }
+    }
+
+    /// `rooms` by their names as the list shows them, compared in `locale` ignoring case and with numbers by value
+    /// ("Room 2" before "Room 10"); equal names by room ID, so the order never depends on activity.
+    static func byName(_ rooms: [RoomListItem], locale: Locale) -> [RoomListItem] {
+        let keyed = rooms.map { (RoomListText.title($0.title, locale: locale), $0) }
+        return keyed.sorted { lhs, rhs in
+            switch lhs.0.compare(rhs.0, options: [.caseInsensitive, .numeric], range: nil, locale: locale) {
+            case .orderedAscending: true
+            case .orderedDescending: false
+            case .orderedSame: lhs.1.id.rawValue < rhs.1.id.rawValue
+            }
+        }.map(\.1)
     }
 
     /// `rooms` in a tag's order: rooms with an `order` first, lowest first; then the rest, the most recently active
@@ -304,10 +327,10 @@ nonisolated package enum SidebarLayout {
     /// them), or every copy of it while the section is not known.
     package static func rows(
         of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter,
-        space: SidebarSpace = .none
+        space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent
     ) -> [SidebarRow] {
         var rows: [SidebarRow] = []
-        for (section, rooms) in sections(of: items, tagFilter: filter.tag, space: space) {
+        for (section, rooms) in sections(of: items, tagFilter: filter.tag, space: space, locale: locale) {
             if let tag = filter.tag, section != .userTag(tag) {
                 continue
             }

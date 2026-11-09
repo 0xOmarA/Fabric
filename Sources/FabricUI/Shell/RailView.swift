@@ -69,8 +69,9 @@ nonisolated package struct RailAccount: Sendable, Hashable {
 
 /// One rail tile (DESIGN.md C31): a borderless, layer-drawn button 36 pt square with `railTileRadius` continuous corners,
 /// whose fill and glyph follow its kind and state. Colours resolve from roles at draw time. A space tile is Slack's
-/// workspace switcher tile: 32 pt at `railSpaceTileRadius`, the space's photo or its monogram (Slack's workspace
-/// initials on the hue its room ID picks), and while chosen a 2 pt ring 2 pt outside it.
+/// workspace switcher tile (shell/020, sidebar/001): 36 pt at `railSpaceTileRadius`, flat, the space's photo or, with
+/// none, Slack's workspace initials in dark `accountTileText` on the flat grey `accountTile`, as the account tile draws
+/// its letter; while chosen a 2 pt ring 2 pt outside it.
 package final class RailTileButton: NSButton {
     /// What the tile is.
     package let kind: RailTileKind
@@ -85,11 +86,11 @@ package final class RailTileButton: NSButton {
     }
     /// The own avatar.
     private let avatar: AvatarView?
-    /// A space tile's face: its photo, or its monogram until a photo arrives.
+    /// A space tile's face: its photo, or the flat grey under its initials until a photo arrives.
     private let face = CALayer()
     /// What a space tile shows (tests read it back).
     package private(set) var spaceFace = SpaceTileFace.none
-    /// The account tile's letter.
+    /// The account tile's letter, or a space tile's initials.
     private let letter = NSTextField(labelWithString: "")
     /// The chosen space's ring, its inner edge 2 pt outside the tile.
     private let ring = CAShapeLayer()
@@ -137,11 +138,15 @@ package final class RailTileButton: NSButton {
             face.contentsGravity = .resizeAspectFill
             layer?.addSublayer(face)
         }
-        if case .account = kind {
+        switch kind {
+        case .account, .space:
             letter.font = FabricFont.font(.accountTileInitial)
             letter.alignment = .center
             letter.textColor = FabricColor.color(.accountTileText)
+            letter.setAccessibilityElement(false)
             addSubview(letter)
+        case .tab, .create, .profile:
+            break
         }
         ring.fillColor = nil
         ring.lineWidth = 2
@@ -177,7 +182,8 @@ package final class RailTileButton: NSButton {
         needsLayout = true
     }
 
-    /// The side of a tile of `kind`: 32 pt for a space (Slack's workspace switcher), 36 for every other tile.
+    /// The side of a tile of `kind`: `railSpaceTile` for a space (Slack's workspace switcher's 36 pt), `railTile` (36)
+    /// for every other tile.
     package static func side(of kind: RailTileKind) -> CGFloat {
         if case .space = kind {
             return FabricMetric[.railSpaceTile]
@@ -214,21 +220,51 @@ package final class RailTileButton: NSButton {
         return nil
     }
 
-    /// Shows a space's monogram (Slack's workspace initials of `name` on the hue of `space`), named `label`.
+    /// Shows a space's initials (Slack's workspace initials of `name`) on the flat grey tile, named `label`.
     package func show(space: RoomId, name: String, label: String, locale: Locale) {
         let initials = SpaceTileInitials.face(name: name, roomID: space.rawValue, locale: locale)
-        let hue = MonogramPalette.hue(for: space.rawValue)
-        spaceFace = .monogram(initials, hue: hue.name)
-        face.contents = MonogramRenderer.image(initials, hue: hue, side: bounds.width)
+        spaceFace = .initials(initials)
+        face.contents = nil
+        letter.stringValue = initials.text
+        letter.font = Self.initialsFont(initials)
+        letter.isHidden = false
         toolTip = label
         spaceName = label
         applyMark()
+        refresh()
+        needsLayout = true
     }
 
-    /// Shows a space's photo in place of its monogram.
+    /// A space tile's flat fill as drawn: `accountTile` under its initials, nil under a photo (tests read it back).
+    package var faceFill: CGColor? {
+        face.backgroundColor
+    }
+
+    /// The initials a space tile or the account tile draws, and their colour; nil while a photo shows (tests read it
+    /// back).
+    package var drawnInitials: (text: String, colour: NSColor?)? {
+        switch kind {
+        case .account, .space: letter.isHidden ? nil : (letter.stringValue, letter.textColor)
+        case .tab, .create, .profile: nil
+        }
+    }
+
+    /// Shows a space's photo in place of its initials.
     package func show(photo: CGImage) {
         spaceFace = .photo
         face.contents = photo
+        letter.isHidden = true
+        refresh()
+    }
+
+    /// The initials' type on a space tile: the account tile's 20 pt Heavy for one letter or an emoji, 15 pt for two,
+    /// 12 pt for three, so a space's initials always sit inside the 36 pt tile as Slack's workspace initials do.
+    static func initialsFont(_ face: MonogramFace) -> NSFont {
+        switch face.text.count {
+        case ...1: FabricFont.font(.accountTileInitial)
+        case 2: FabricFont.font(size: 15, weight: .heavy, design: .standard)
+        default: FabricFont.font(size: 12, weight: .heavy, design: .standard)
+        }
     }
 
     /// The unread dot's diameter on a space tile: Slack's switcher dot (shell/020, 14 px at 2x).
@@ -295,7 +331,7 @@ package final class RailTileButton: NSButton {
             markPill.frame = CGRect(x: bounds.maxX - 2 - size.width / 2, y: top, width: size.width, height: size.height).integral
         }
         letter.sizeToFit()
-        letter.frame = CGRect(x: 0, y: (bounds.height - letter.frame.height) / 2, width: bounds.width, height: letter.frame.height)
+        letter.frame = CGRect(x: 0, y: ((bounds.height - letter.frame.height) / 2).rounded(), width: bounds.width, height: letter.frame.height)
         face.frame = bounds
         let width = FabricMetric[.railRing]
         let outset = 2 + width / 2
@@ -334,6 +370,8 @@ package final class RailTileButton: NSButton {
             case .space:
                 image = nil
                 layer?.backgroundColor = nil
+                face.backgroundColor = spaceFace == .photo ? nil : FabricColor.color(.accountTile).cgColor
+                letter.textColor = FabricColor.color(.accountTileText)
                 ring.strokeColor = isChosen ? FabricColor.color(.railRing).cgColor : nil
                 markDot.fillColor = FabricColor.color(.railDot).cgColor
                 markDot.isHidden = markDotFrame == nil
@@ -355,15 +393,16 @@ package final class RailTileButton: NSButton {
 package enum SpaceTileFace: Equatable {
     /// Nothing yet.
     case none
-    /// The monogram with this face on the hue of this name.
-    case monogram(MonogramFace, hue: String)
+    /// These initials in `accountTileText` on the flat `accountTile` grey.
+    case initials(MonogramFace)
     /// The space's photo.
     case photo
 }
 
 /// Slack's workspace initials for a space tile: the first letter of the name's first two words ("Fabric Design" reads
-/// "FD", "Space 4" "S4", "Research" "R"), uppercased in the locale; an emoji the name starts with alone; a name with no
-/// letter or digit takes C28's room rule.
+/// "FD", "Research" "R"), uppercased in the locale; a word that is a number gives all its digits, up to two, so
+/// "Space 4", "Space 10" and "Space 11" read "S4", "S10" and "S11" and neighbouring tiles never read alike; an emoji the
+/// name starts with alone; a name with no letter or digit takes C28's room rule.
 nonisolated package enum SpaceTileInitials {
     /// The face of the space `name`, whose room ID is `roomID`.
     package static func face(name: String, roomID: String, locale: Locale) -> MonogramFace {
@@ -371,19 +410,23 @@ nonisolated package enum SpaceTileInitials {
         if let first = trimmed.first, MonogramInitials.isEmoji(first) {
             return .emoji(String(first))
         }
-        let initials = trimmed.split(whereSeparator: \.isWhitespace).compactMap { word in
-            word.first(where: { $0.isLetter || $0.isNumber })
+        let initials = trimmed.split(whereSeparator: \.isWhitespace).compactMap { word -> String? in
+            if word.allSatisfy(\.isNumber) {
+                return String(word.prefix(2))
+            }
+            return word.first(where: { $0.isLetter || $0.isNumber }).map(String.init)
         }
         guard !initials.isEmpty else {
             return MonogramInitials.room(name: name, roomID: roomID, locale: locale)
         }
-        return .initials(String(initials.prefix(2)).uppercased(with: locale))
+        return .initials(initials.prefix(2).joined().uppercased(with: locale))
     }
 }
 
 /// The rail (DESIGN.md 3.3.4, C31): the 72 pt column on the field from the band to the window's bottom, with no
-/// background of its own: the account tile, the Home, DMs and Mentions tabs with their labels, the hairline, the
-/// space region, the + circle and the own avatar, every tile centred on x 36.
+/// background of its own: the account tile, the Home, DMs and Mentions tabs with their labels, the + circle and the own
+/// avatar, every tile centred on x 36. The account's spaces are not in it: they are Slack's workspace switcher, its own
+/// `spaceColumn` left of the rail, which the shell places while the account has spaces.
 ///
 /// ```swift
 /// let rail = RailView()
@@ -398,26 +441,36 @@ package final class RailView: NSView {
     package let tabTiles: [RailTileButton] = RailTab.allCases.map { RailTileButton(kind: .tab($0)) }
     /// The tab labels, in the tiles' order.
     private let tabLabels: [NSTextField] = RailTab.allCases.map { NSTextField(labelWithString: $0.label) }
-    /// The hairline under the tabs.
-    private let hairline = NSView()
+    /// The space column left of the rail: Slack's workspace switcher, holding the space region.
+    package let spaceColumn = SpaceColumnView()
     /// The + circle.
     package let createTile = RailTileButton(kind: .create)
     /// The own avatar.
     package let profileTile = RailTileButton(kind: .profile)
-    /// The space region, once a session shows its spaces.
-    private var spaceRegion: NSView?
     /// The field drawn over the space region's top edge while tiles are scrolled past it.
-    package let topFade = RailEdgeFade(edge: .top)
+    package var topFade: RailEdgeFade {
+        spaceColumn.topFade
+    }
     /// The field drawn over the space region's bottom edge while tiles overflow it.
-    package let bottomFade = RailEdgeFade(edge: .bottom)
-    /// The observation of the space region's scrolling.
-    private var scrolls: NotificationObservation?
-    /// Whether the account has spaces, which decides the hairline.
+    package var bottomFade: RailEdgeFade {
+        spaceColumn.bottomFade
+    }
+    /// Whether the account has spaces, which decides whether the space column shows.
     package var hasSpaces = false {
         didSet {
-            needsLayout = true
+            guard hasSpaces != oldValue else {
+                return
+            }
+            spaceColumnChanged()
         }
     }
+    /// Whether the space column shows left of the rail: while the account has spaces and the rail shows more than the
+    /// account tile.
+    package var showsSpaceColumn: Bool {
+        hasSpaces && !showsOnlyTheAccount && spaceColumn.region != nil
+    }
+    /// Told when the space column comes or goes, so the shell places the rail and the split view again.
+    package var onSpaceColumnChange: () -> Void = {}
     /// The chosen tab: the list's view, or none while a space is the list's scope.
     package private(set) var chosenTab: RailTab? = .home
     /// Called when a tab is clicked; the window chooses the list's view and marks the tab that shows it.
@@ -453,8 +506,6 @@ package final class RailView: NSView {
             addSubview(tile)
             addSubview(label)
         }
-        hairline.wantsLayer = true
-        addSubview(hairline)
         createTile.target = self
         createTile.action = #selector(createClicked(_:))
         createTile.toolTip = L10n.railCreate()
@@ -463,18 +514,12 @@ package final class RailView: NSView {
         profileTile.target = self
         profileTile.action = #selector(profileClicked(_:))
         addSubview(profileTile)
-        for fade in [topFade, bottomFade] {
-            fade.isHidden = true
-            addSubview(fade)
-        }
         choose(.home)
     }
 
-    /// Draws the region's fades from `field`'s painter, redrawn when `options` change.
+    /// Draws the space column's fades from `field`'s painter, redrawn when `options` change.
     package func attach(field: FieldView, options: DisplayOptionsSource) {
-        for fade in [topFade, bottomFade] {
-            fade.attach(field: field, options: options)
-        }
+        spaceColumn.attach(field: field, options: options)
     }
 
     /// Rails are built in code only.
@@ -499,40 +544,25 @@ package final class RailView: NSView {
         profileTile.show(presence: mark)
     }
 
-    /// Hosts `region`, the session's space tiles, between the hairline and the + circle, sized to whole tile pitches so
-    /// no tile is cut at rest. A scrolling region fades its clipped edges over the half gap between tiles (3.3.4).
+    /// Hosts `region`, the session's space tiles, in the space column, sized to whole tile pitches so no tile is cut at
+    /// rest. A scrolling region fades its clipped edges over the half gap between tiles (3.3.4).
     package func showSpaces(_ region: NSView?) {
-        scrolls = nil
-        spaceRegion?.removeFromSuperview()
-        spaceRegion = region
-        if let region {
-            addSubview(region, positioned: .below, relativeTo: topFade)
+        let had = showsSpaceColumn
+        spaceColumn.show(region)
+        if showsSpaceColumn != had {
+            onSpaceColumnChange()
         }
-        if let scroll = region as? NSScrollView {
-            scroll.contentView.postsBoundsChangedNotifications = true
-            scrolls = NotificationObservation(
-                center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
-            ) { [weak self] in
-                self?.placeFades()
-            }
-        }
-        needsLayout = true
     }
 
-    /// Shows a fade over each edge of the space region that clips tiles: the top once the tiles are scrolled, the
-    /// bottom while tiles lie below the visible part.
+    /// Shows a fade over each edge of the space region that clips tiles.
     package func placeFades() {
-        guard let region = spaceRegion, let scroll = region as? NSScrollView, let document = scroll.documentView, !region.isHidden else {
-            topFade.isHidden = true
-            bottomFade.isHidden = true
-            return
-        }
-        let reach = RailSpaceLayout.fadeReach
-        let visible = scroll.contentView.bounds
-        topFade.frame = CGRect(x: region.frame.minX, y: region.frame.minY, width: region.frame.width, height: reach)
-        bottomFade.frame = CGRect(x: region.frame.minX, y: region.frame.maxY - reach, width: region.frame.width, height: reach)
-        topFade.isHidden = visible.minY <= 0.5
-        bottomFade.isHidden = visible.maxY >= document.frame.height - 0.5
+        spaceColumn.placeFades()
+    }
+
+    /// The space column came or went: the shell places it again.
+    private func spaceColumnChanged() {
+        spaceColumn.needsLayout = true
+        onSpaceColumnChange()
     }
 
 
@@ -559,18 +589,10 @@ package final class RailView: NSView {
             label.sizeToFit()
             label.frame = CGRect(x: 0, y: top + tile + FabricMetric[.railLabelGap], width: bounds.width, height: label.frame.height)
         }
-        let hairlineNumbers = MetricToken.railHairline.numbers
-        let hairlineTop = hairlineNumbers[2] - FabricMetric[.toolbarBand]
-        hairline.frame = CGRect(x: (bounds.width - hairlineNumbers[0]) / 2, y: hairlineTop, width: hairlineNumbers[0], height: hairlineNumbers[1])
-        hairline.isHidden = !hasSpaces || showsOnlyTheAccount
         let createTop = bounds.height - FabricMetric[.railCreateFromBottom]
         createTile.frame = CGRect(x: x, y: createTop, width: tile, height: tile)
         let avatarTop = bounds.height - FabricMetric[.railAvatarFromBottom]
         profileTile.frame = CGRect(x: x, y: avatarTop, width: tile, height: tile)
-        let region = RailSpaceLayout.region(hairlineTop: hairlineTop, createTop: createTop)
-        spaceRegion?.frame = CGRect(x: 0, y: region.lowerBound, width: bounds.width, height: region.upperBound - region.lowerBound)
-        spaceRegion?.layoutSubtreeIfNeeded()
-        placeFades()
         refreshColours()
     }
 
@@ -580,10 +602,9 @@ package final class RailView: NSView {
         refreshColours()
     }
 
-    /// The hairline's and the labels' colours in the rail's appearance.
+    /// The labels' colours in the rail's appearance.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            hairline.layer?.backgroundColor = FabricColor.color(.railHairline).cgColor
             for label in tabLabels {
                 label.textColor = FabricColor.color(.railLabel)
             }
@@ -594,18 +615,20 @@ package final class RailView: NSView {
     /// account can be chosen ([S31], DESIGN.md 3.3.5).
     package var showsOnlyTheAccount = false {
         didSet {
+            guard showsOnlyTheAccount != oldValue else {
+                return
+            }
             applyAccountOnly()
         }
     }
 
-    /// Hides every tile but the account's, with the labels, the hairline, the fades and the space region, while the rail
-    /// shows only the account.
+    /// Hides every tile but the account's, with the labels and the space column, while the rail shows only the account.
     private func applyAccountOnly() {
-        for part in tabTiles + tabLabels + [createTile, profileTile, hairline, topFade, bottomFade] as [NSView] {
+        for part in tabTiles + tabLabels + [createTile, profileTile] as [NSView] {
             part.isHidden = showsOnlyTheAccount
         }
-        spaceRegion?.isHidden = showsOnlyTheAccount
         needsLayout = true
+        spaceColumnChanged()
     }
 
     /// While the account is locked the tabs and + take no clicks and are drawn disabled; the account tile still switches
@@ -648,6 +671,95 @@ package final class RailView: NSView {
     /// Opens the profile menu beside the own avatar, bottom edges aligned.
     @objc private func profileClicked(_ sender: RailTileButton) {
         profileMenu()?.popUp(positioning: nil, at: CGPoint(x: sender.bounds.maxX + 4, y: sender.bounds.maxY), in: sender)
+    }
+}
+
+/// Slack's workspace switcher column for the account's spaces (DESIGN.md 3.3.4, C31; shell/020, sidebar/001): a column
+/// `railSwitcherWidth` (64 pt) wide on the field left of the rail, from the band to the window's bottom, with no
+/// background of its own, holding the space region: 36 pt tiles centred in it on a 52 pt pitch, the first level with the
+/// account tile, in whole pitches down to `railSpaceFade` above the window's bottom, its clipped edges faded while it
+/// scrolls.
+package final class SpaceColumnView: NSView {
+    /// The space region, once a session shows its spaces.
+    package private(set) var region: NSView?
+    /// The field drawn over the region's top edge while tiles are scrolled past it.
+    package let topFade = RailEdgeFade(edge: .top)
+    /// The field drawn over the region's bottom edge while tiles overflow it.
+    package let bottomFade = RailEdgeFade(edge: .bottom)
+    /// The observation of the region's scrolling.
+    private var scrolls: NotificationObservation?
+
+    /// An empty column.
+    package init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: FabricMetric[.railSwitcherWidth], height: 600))
+        identifier = ShellIdentifier.spaceColumn
+        wantsLayer = true
+        setAccessibilityElement(false)
+        for fade in [topFade, bottomFade] {
+            fade.isHidden = true
+            addSubview(fade)
+        }
+    }
+
+    /// Columns are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates, as the rail's.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Draws the fades from `field`'s painter, redrawn when `options` change.
+    func attach(field: FieldView, options: DisplayOptionsSource) {
+        for fade in [topFade, bottomFade] {
+            fade.attach(field: field, options: options)
+        }
+    }
+
+    /// Hosts `region` below the fades.
+    func show(_ region: NSView?) {
+        scrolls = nil
+        self.region?.removeFromSuperview()
+        self.region = region
+        if let region {
+            addSubview(region, positioned: .below, relativeTo: topFade)
+        }
+        if let scroll = region as? NSScrollView {
+            scroll.contentView.postsBoundsChangedNotifications = true
+            scrolls = NotificationObservation(
+                center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+            ) { [weak self] in
+                self?.placeFades()
+            }
+        }
+        needsLayout = true
+    }
+
+    /// Frames the region in whole pitches and places the fades.
+    override package func layout() {
+        super.layout()
+        let span = RailSpaceLayout.region(columnHeight: bounds.height)
+        region?.frame = CGRect(x: 0, y: span.lowerBound, width: bounds.width, height: span.upperBound - span.lowerBound)
+        region?.layoutSubtreeIfNeeded()
+        placeFades()
+    }
+
+    /// Shows a fade over each edge of the region that clips tiles: the top once the tiles are scrolled, the bottom while
+    /// tiles lie below the visible part.
+    func placeFades() {
+        guard let region, let scroll = region as? NSScrollView, let document = scroll.documentView, !region.isHidden else {
+            topFade.isHidden = true
+            bottomFade.isHidden = true
+            return
+        }
+        let reach = RailSpaceLayout.fadeReach
+        let visible = scroll.contentView.bounds
+        topFade.frame = CGRect(x: region.frame.minX, y: region.frame.minY, width: region.frame.width, height: reach)
+        bottomFade.frame = CGRect(x: region.frame.minX, y: region.frame.maxY - reach, width: region.frame.width, height: reach)
+        topFade.isHidden = visible.minY <= 0.5
+        bottomFade.isHidden = visible.maxY >= document.frame.height - 0.5
     }
 }
 

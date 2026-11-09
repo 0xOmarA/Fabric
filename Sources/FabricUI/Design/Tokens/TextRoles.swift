@@ -136,7 +136,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case listRow
     /// listRowUnread: 15 black, one line (14 small, 17 large) ([C34]).
     case listRowUnread
-    /// listRowSelected: 15 regular, one line, black while also unread (14 small, 17 large) ([C34]).
+    /// listRowSelected: 15 regular, one line, unread or not (14 small, 17 large) ([C34]).
     case listRowSelected
     /// listRowSuffix ("left", "removed", "banned", "Leaving…", "request sent"): 13 regular, one line ([C34]).
     case listRowSuffix

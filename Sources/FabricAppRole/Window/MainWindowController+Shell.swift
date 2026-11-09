@@ -818,6 +818,7 @@ extension MainWindowController: MenuBarFacts {
     func followListScope() {
         guard let session else {
             shell.rail.choose(.home)
+            split.showListView(.home)
             return
         }
         switch (session.listView.tab, session.listModel.filter) {
@@ -825,6 +826,11 @@ extension MainWindowController: MenuBarFacts {
         case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
         case (.home, .all): shell.rail.choose(.home)
         case (.home, .unread), (.home, .section), (.home, .space): shell.rail.choose(nil)
+        }
+        // The DMs view is Slack's wider list with previews; every other view takes the Home list's width (3.3.3).
+        switch (session.listView.tab, session.listModel.filter) {
+        case (.directMessages, _), (.home, .people): split.showListView(.directMessages)
+        default: split.showListView(.home)
         }
     }
 

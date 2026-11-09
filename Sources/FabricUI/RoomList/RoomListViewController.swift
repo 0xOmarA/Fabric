@@ -251,7 +251,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
             view.needsLayout = true
             if viewChanged {
                 rows = []
-                previewLines = PreviewLineCounts()
                 table.reloadData()
                 reloadRows()
             }
@@ -353,14 +352,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// selected, and stays the selection when it appears. A room listed in two sections takes the copy in `section`
     /// when one is named (the row a step of Go › Next Room reached); otherwise it keeps the copy the user chose, and
     /// chosen from outside the list it takes its first. The rows are laid out again, so a collapsed section or a filter
-    /// lists the new selection and lets the old one go.
+    /// lists the new selection and lets the old one go. A new selection takes the keyboard cursor off a section header,
+    /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
+        let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
         if room != nil, let section {
             selectedSection = section
         } else if room != selectedRoom {
             selectedSection = nil
         }
         selectedRoom = room
+        if moved {
+            focus(nil)
+        }
         reloadRows()
     }
 
@@ -406,14 +410,28 @@ package final class RoomListViewController: NSViewController, FrameClient {
         switch rows[target] {
         case .header(let header):
             focus(header.section)
+            table.scrollRowToVisible(target)
+            announceHeaderFocus(at: target)
         case .room:
             focus(nil)
+            let reached = rows[target].id
             if table.selectedRow != target {
                 table.selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
             }
+            // Selecting lays the rows out again, which may drop rows above the one reached (the row selected before,
+            // listed only while selected): scroll to where the reached row is now.
+            table.scrollRowToVisible(rows.firstIndex { $0.id == reached } ?? target)
         }
-        table.scrollRowToVisible(target)
         return true
+    }
+
+    /// Tells VoiceOver the keyboard cursor reached the section header at table row `index`, so it reads the header's
+    /// name and state before Left or Right collapse or expand that section.
+    private func announceHeaderFocus(at index: Int) {
+        guard let view = table.rowView(atRow: index, makeIfNecessary: true) as? SidebarSectionHeaderView else {
+            return
+        }
+        environment.poster.post(.focusedUIElementChanged, for: view)
     }
 
     /// The row the keyboard cursor is on: the focused header, otherwise the selected row (-1 for none).
@@ -545,6 +563,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
         let linesBefore = previewLines
         previewLines = PreviewLineCounts(measuring: next, density: rowDensity, width: previewWidth, earlier: linesBefore)
+        statistics.previewsTypeset += previewLines.typeset
         rows = next
         if let focusedHeader, !rows.contains(where: { $0.id == .header(focusedHeader) }) {
             self.focusedHeader = nil
@@ -596,7 +615,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self.scope == .directMessages
                 ? SidebarLayout.directMessageRows(of: self.displayed, selected: self.selectedRoom, filter: self.filter)
                 : SidebarLayout.rows(
-                    of: self.displayed, collapsed: self.collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space)
+                    of: self.displayed, collapsed: self.collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
+                    locale: self.environment.locale)
         }
         var next = layout(selectedSection)
         guard let room = selectedRoom else {
@@ -639,7 +659,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.density = density
-        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth)
+        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth, earlier: previewLines)
         noteHeights(of: IndexSet(integersIn: 0..<rows.count))
         table.reloadData()
         restoreSelection()
@@ -651,14 +671,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         StandardRowGeometry.previewWidth(rowWidth: scrollView.contentSize.width, trailingInset: FabricMetric[.listTrailingInset])
     }
 
-    /// Measures the standard rows' previews again when the list's width changed, and tells the table which rows changed
-    /// height.
+    /// Reads the standard rows' preview lines again when the list's width changed, from the one-line widths already
+    /// measured (`PreviewLineCounts`), and tells the table which rows changed height.
     private func remeasurePreviews() {
         guard rowDensity == .standard, previewLines.width != previewWidth else {
             return
         }
         let before = previewLines
-        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth)
+        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth, earlier: before)
+        statistics.previewsTypeset += previewLines.typeset
         let resized = IndexSet(rows.indices.filter { index in
             guard let id = rows[index].item?.id else {
                 return false
@@ -1070,12 +1091,20 @@ nonisolated package struct RowHeightCache: Sendable {
 }
 
 /// The lines each standard row's preview lays out on at one width (`StandardRowGeometry.previewLines`), by room; empty
-/// for compact rows, which have no preview. A preview measured before at the same width is not measured again.
+/// for compact rows, which have no preview.
+///
+/// Each preview is typeset once for its text: its one-line width is kept, and the lines at any width are read from it
+/// (one line when it fits, two when it does not), so a width change, a live drag of the divider included, typesets
+/// nothing. Only a preview within a point of the width is typeset again at that width, so the count always agrees with
+/// the row's own line break (`PreviewLines`). A list update typesets only the previews whose text changed.
 nonisolated package struct PreviewLineCounts: Sendable, Equatable {
     /// The width the first line was measured at.
     package let width: CGFloat
-    /// The lines by room, with the preview text they were measured for.
+    /// The lines by room, with the preview text they were measured for; kept through compact rows, which show no
+    /// preview, so the DMs view's standard rows find them again.
     private let counts: [RoomId: MeasuredPreview]
+    /// Whether the rows are standard: compact rows have no preview lines.
+    private let standard: Bool
     /// How many previews this build typeset rather than took from the earlier one (tests read it back).
     package let typeset: Int
 
@@ -1083,15 +1112,17 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
     package init() {
         width = -1
         counts = [:]
+        standard = false
         typeset = 0
     }
 
-    /// The conversation rows of `rows` measured at `width` when `density` is standard, reusing `earlier`'s lines for a
-    /// preview it measured at this width; nothing at compact density.
+    /// The conversation rows of `rows` measured at `width` when `density` is standard, reusing `earlier`'s one-line
+    /// width for a preview whose text it measured, at any width; nothing at compact density.
     package init(measuring rows: [SidebarRow], density: RoomListDensity, width: CGFloat, earlier: PreviewLineCounts = PreviewLineCounts()) {
         self.width = width
-        guard density == .standard else {
-            counts = [:]
+        standard = density == .standard
+        guard standard else {
+            counts = earlier.counts
             typeset = 0
             return
         }
@@ -1103,26 +1134,44 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
                 continue
             }
             let text = RoomListText.preview(item.preview)
-            if earlier.width == width, let known = earlier.counts[item.id], known.text == text {
+            let known = earlier.counts[item.id].flatMap { $0.text == text ? $0 : nil }
+            if let known, known.width == width {
                 counts[item.id] = known
+                continue
+            }
+            let extent: CGFloat
+            if let known {
+                extent = known.extent
             } else {
-                counts[item.id] = MeasuredPreview(text: text, lines: StandardRowGeometry.previewLines(text, font: font, width: width))
+                extent = PreviewLines.extent(text, font: font)
                 typeset += 1
             }
+            let lines: Int
+            if let decided = PreviewLines.lines(extent: extent, isEmpty: text.isEmpty, width: width) {
+                lines = decided
+            } else {
+                lines = StandardRowGeometry.previewLines(text, font: font, width: width)
+                typeset += 1
+            }
+            counts[item.id] = MeasuredPreview(text: text, extent: extent, width: width, lines: lines)
         }
         self.counts = counts
         self.typeset = typeset
     }
 
-    /// The lines `room`'s preview takes, nil when the room was not measured.
+    /// The lines `room`'s preview takes, nil when the room was not measured or the rows are compact.
     package func lines(of room: RoomId) -> Int? {
-        counts[room]?.lines
+        standard ? counts[room]?.lines : nil
     }
 
-    /// A preview and the lines it takes.
+    /// A preview, its one-line width and the lines it takes at the width it was last read at.
     private struct MeasuredPreview: Sendable, Equatable {
         /// The preview's text.
         let text: String
+        /// Its width on one line, trailing white space aside.
+        let extent: CGFloat
+        /// The width `lines` holds for.
+        let width: CGFloat
         /// Its lines.
         let lines: Int
     }
@@ -1189,6 +1238,8 @@ nonisolated package struct RoomListViewStatistics: Sendable, Equatable {
     package var heightLookups = 0
     /// Rows whose height the list told the table changed after an update.
     package var heightNotes = 0
+    /// Previews the list typeset to count their lines, over its life.
+    package var previewsTypeset = 0
 }
 
 /// Moves that wait to apply.

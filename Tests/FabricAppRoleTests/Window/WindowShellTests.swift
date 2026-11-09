@@ -63,8 +63,10 @@ struct WindowShellTests {
     }
 
     /// The window's root is the field holding exactly the rail and the split view; the split's items are the list pane
-    /// (a sidebar item, 260 pt by default, 56 to 420), the conversation card (at least 400 pt) and the right card
-    /// (320 to 520 pt, collapsed), every one without a titlebar separator, and the divider takes no width.
+    /// (a plain item, never the system's sidebar, 260 pt by default, 56 to 420), the conversation card (at least 400 pt)
+    /// and the right card (320 to 520 pt, collapsed), every one without a titlebar separator, and the divider takes no
+    /// width. Nothing of the system's sidebar glass is in the window: no Liquid Glass holds the list pane, as Slack's list
+    /// pane is its own panel (2.9.3).
     @Test func splitItemsAreListConversationRightCard() throws {
         // Arrange
         let scene = try AppScene()
@@ -81,7 +83,11 @@ struct WindowShellTests {
         #expect(field.subviews.count == 2)
         #expect(field.subviews.first === controller.shell.rail)
         #expect(field.subviews.last === split.view)
-        #expect(split.splitViewItems.map(\.behavior) == [.sidebar, .default, .default])
+        #expect(split.splitViewItems.map(\.behavior) == [.default, .default, .default])
+        #expect(split.listItem.canCollapse && split.listItem.canCollapseFromWindowResize)
+        let listPane = split.listItem.viewController.view
+        let glassAround = Self.views(in: split.splitView).contains { $0 is NSGlassEffectView && listPane.isDescendant(of: $0) }
+        #expect(!glassAround)
         #expect(split.listItem.minimumThickness == 56)
         #expect(split.listItem.maximumThickness == 420)
         #expect(split.conversationItem.minimumThickness == 400)
@@ -192,6 +198,47 @@ struct WindowShellTests {
         #expect(splitView.dividerThickness == 0)
         #expect(first == inside, "\(first) against \(inside)")
         #expect(first.alphaComponent == 1)
+    }
+
+    /// Every view in `root`'s tree, `root` first.
+    static func views(in root: NSView) -> [NSView] {
+        [root] + root.subviews.flatMap(views(in:))
+    }
+
+    /// The list pane takes each view's width (3.3.3): 260 pt for the Home list, 380 pt for the DMs view, Slack's wider
+    /// list with previews; a width dragged in the DMs view comes back with it, and Home keeps its own.
+    @Test func listPaneTakesEachViewsWidth() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        window.layoutIfNeeded()
+        let split = controller.split
+        let width = { split.listItem.viewController.view.frame.width }
+
+        // Act
+        let home = width()
+        split.showListView(.directMessages)
+        window.layoutIfNeeded()
+        let directMessages = width()
+        split.splitView.setPosition(330, ofDividerAt: 0)
+        window.layoutIfNeeded()
+        split.showListView(.home)
+        window.layoutIfNeeded()
+        let homeAgain = width()
+        split.showListView(.directMessages)
+        window.layoutIfNeeded()
+        let dragged = width()
+        let leading = controller.shell.conversationLeading
+
+        // Assert
+        #expect(abs(home - 260) < 1)
+        #expect(abs(directMessages - 380) < 1)
+        #expect(abs(homeAgain - 260) < 1)
+        #expect(abs(dragged - 330) < 1)
+        #expect(abs(leading - (72 + 330)) < 1)
     }
 
     /// A drag of the list pane's divider ending below 200 pt snaps to the 56 pt icon-only list; from the icon-only list
