@@ -24,9 +24,12 @@ enum SetupText {
     static let buttonFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
     /// The leading button of a sign-in page (Back, Cancel): 15 pt Bold.
     static let quietButtonFont = FabricFont.font(size: 15, weight: .bold, design: .standard)
-    /// The leading button of an onboarding step (Skip for Now, Later, Not Now): Slack's "Skip this step" in 18 pt Bold
-    /// (gallery `02-desktop-onboarding/05` at its 1.39 px per pt: 108 pt of ink, 18 pt from its ascenders to its
-    /// descenders), in `metaText` as Slack's #616061.
+    /// The leading button of an onboarding step (Skip for Now, Later, Not Now): Slack's "Skip this step" in 18 pt Bold, in
+    /// `metaText` (#616061; Slack's core is #606060). Measured like for like in gallery `02-desktop-onboarding/05` at its 1.406 px
+    /// per pt (1800 px for Slack's 1280 pt window): "Skip this step" is 150.5 px of ink, 107.0 pt, where Lato Bold 18
+    /// sets the same words 105.6 pt; the step's other 18 pt Bold title runs past Fabric's by the same share ("Copy Invite
+    /// Link" 182.7 px, 129.9 pt, against 128.3), which is the browser's rasteriser, not the size or the weight. "Skip for
+    /// Now" is 103.5 pt only because its words are shorter.
     static let stepSkipFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
     /// The device grant's code: 28 pt Semibold monospaced digits (`deviceGrantCode`).
     static let grantCodeFont = FabricFont.font(size: 28, weight: .semibold, design: .monospacedDigits)
@@ -282,14 +285,14 @@ enum SetupNoticeRow {
 
     /// The outline triangle, then the sentence wrapping under its own first character, both in `colour`: Slack's field
     /// error line (`states/030` at 2x, measured from the box's edges): the triangle's ink 1.5 pt in from the box's leading
-    /// edge and 12 pt wide, sitting on the text's baseline; the sentence in 13 pt on 18 with its ink 17 pt in. Its links
-    /// follow under it as 13 pt Lato link buttons in `link`, Try Again among them, as Slack's inline "Try again?"
-    /// (`states/026`) and every other link of the page are: never a system push button.
+    /// edge and 12 × 10 pt (`SetupRefusalTriangle`), sitting on the text's baseline; the sentence in 13 pt on 18 with its
+    /// ink 17 pt in. Its links follow under it as 13 pt Lato link buttons in `link`, Try Again among them, as Slack's
+    /// inline "Try again?" (`states/026`) and every other link of the page are: never a system push button.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let font = SetupText.fieldLineFont
         let glyph = NSImageView()
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, glyphSize))
+        glyph.image = SetupRefusalTriangle.image()
         glyph.contentTintColor = FabricColor.color(colour)
         glyph.imageScaling = .scaleNone
         let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: SetupText.fieldLineHeight))
@@ -311,10 +314,8 @@ enum SetupNoticeRow {
         let height = textHeight + (buttons.isEmpty ? 0 : 8 + origins.height)
         let baseline = baseline(of: font, lineHeight: SetupText.fieldLineHeight)
         return SetupRow(kind: .fieldLine, height: height, views: [glyph, label] + buttons) { frame in
-            let size = glyph.image?.size ?? CGSize(width: 12, height: 11)
-            glyph.frame = CGRect(
-                x: frame.minX + glyphInk - glyphPadding.leading, y: (frame.minY + baseline - size.height + glyphPadding.bottom).rounded(), width: size.width,
-                height: size.height)
+            let size = SetupRefusalTriangle.size
+            glyph.frame = CGRect(x: frame.minX + glyphInk, y: (frame.minY + baseline - size.height).rounded(), width: size.width, height: size.height)
             label.frame = CGRect(x: frame.minX + labelX, y: frame.minY, width: textWidth, height: textHeight)
             for (button, origin) in zip(buttons, origins.points) {
                 button.frame.origin = CGPoint(x: frame.minX + origin.x, y: frame.minY + textHeight + 8 + origin.y)
@@ -322,14 +323,8 @@ enum SetupNoticeRow {
         }
     }
 
-    /// The triangle's point size, at which its ink is Slack's 12 pt wide (`states/030` at 2x: 24 px; the symbol's ink
-    /// is 11.5 pt wide at 11 pt and 12 pt at 11.5 pt, with 1 pt of clear space before and under it at both).
-    static let glyphSize: CGFloat = 11.5
     /// Where the triangle's ink starts, in from the box's leading edge.
     static let glyphInk: CGFloat = 1.5
-    /// The clear space SF Symbols keeps beside the triangle's ink in its image, before it and under it (measured on the
-    /// renders at 2x), so the ink starts 1.5 pt in and stands on the baseline as Slack's.
-    static let glyphPadding = (leading: CGFloat(1), bottom: CGFloat(1))
     /// Where the sentence's ink starts, in from the box's leading edge.
     static let textInk: CGFloat = 17
 
@@ -337,6 +332,59 @@ enum SetupNoticeRow {
     /// height above the font's ascender.
     static func baseline(of font: NSFont, lineHeight: CGFloat) -> CGFloat {
         lineHeight + font.descender
+    }
+}
+
+/// The outline warning triangle before a refusal of input, drawn as a vector to Slack's measurements: SF Symbols'
+/// `exclamationmark.triangle` is taller for its width, so at Slack's 12 pt of width its ink stands 11 pt tall where
+/// Slack's stands 10 (`states/030` at 2x: 24 × 20 px). The ink is 12 × 10 pt with no padding, so the image's frame is its
+/// ink. The shape is the one that fits Slack's 2x pixels best by least squares: a 1.05 pt outline whose outer corners
+/// are rounded at 1.55 pt, the mark's 1 pt stem from 3 to 6 pt down and its 1.3 pt dot centred 7.4 pt down, both on the
+/// centre line. A template image, so it takes its colour from the view's tint.
+nonisolated enum SetupRefusalTriangle {
+    /// The ink's size, which is the image's.
+    static let size = CGSize(width: 12, height: 10)
+    /// The outline's width.
+    static let stroke: CGFloat = 1.05
+    /// The outline's centre line: the corners of the triangle it rounds (the outer edge's sharp triangle taken in by
+    /// half the stroke), and the radius it rounds them at (the outer edge's 1.55 pt less half the stroke).
+    static let centreLine = (
+        apex: CGPoint(x: 6, y: -0.341), leading: CGPoint(x: -0.331, y: 9.475), trailing: CGPoint(x: 12.331, y: 9.475), radius: CGFloat(1.025)
+    )
+
+    /// The triangle as a template image with no accessibility description: the sentence beside it says what it means.
+    @MainActor
+    static func image() -> NSImage {
+        let image = NSImage(size: size, flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else {
+                return false
+            }
+            draw(in: context)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// Draws the triangle into `context`, whose y grows down, at its own size from the origin, in the context's fill and
+    /// stroke colour.
+    static func draw(in context: CGContext) {
+        let line = centreLine
+        let outline = CGMutablePath()
+        outline.move(to: CGPoint(x: size.width / 2, y: line.leading.y))
+        outline.addArc(tangent1End: line.trailing, tangent2End: line.apex, radius: line.radius)
+        outline.addArc(tangent1End: line.apex, tangent2End: line.leading, radius: line.radius)
+        outline.addArc(tangent1End: line.leading, tangent2End: line.trailing, radius: line.radius)
+        outline.closeSubpath()
+        context.setLineWidth(stroke)
+        context.addPath(outline)
+        context.strokePath()
+        context.setLineWidth(1)
+        context.setLineCap(.round)
+        context.move(to: CGPoint(x: size.width / 2, y: 3.5))
+        context.addLine(to: CGPoint(x: size.width / 2, y: 5.5))
+        context.strokePath()
+        context.fillEllipse(in: CGRect(x: size.width / 2 - 0.65, y: 7.4 - 0.65, width: 1.3, height: 1.3))
     }
 }
 

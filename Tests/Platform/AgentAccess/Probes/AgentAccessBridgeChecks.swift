@@ -73,30 +73,38 @@ extension PlatformChecks {
         }
 
         /// The parent watch (3.2 step 4): a bridge whose launcher exits while the client's stdin stays open exits too.
+        ///
+        /// Every wait is an event, never a deadline polled: the launcher (`wait` mode, so it stays until it is ended)
+        /// names its child on stderr and the bridge answers on stdout, each awaited on its file's writes
+        /// (`SignalWait`); the test then ends the launcher with `SIGKILL`, observes that exit, and awaits the bridge's
+        /// own exit as a kernel event (`ProcessExit`), so the check passes when that wait ends. A bridge that ignores
+        /// its parent's exit never ends, which is the hang the runner's watchdog names.
         @Test func bridgeExitsOnceItsParentHasExited() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-B9-parent")
             let launcher = try AccessProbePrograms.launcher()
-            let run = try WatchedRun.start(launcher, arguments: ["leave:1500", bundle.helper.path()])
+            let run = try WatchedRun.start(launcher, arguments: ["wait", bundle.helper.path()])
             defer { run.stop() }
-            try run.input.fileHandleForWriting.write(contentsOf: Data((Self.line(id: 1) + "\n").utf8))
-            let answered = await run.awaitLine(startingWith: [#"{"jsonrpc""#], timeout: .seconds(20))
-            guard let child = run.launchedChild else {
+            let parent = run.process.processIdentifier
+            guard let child = try await SignalWait.until(run.error, orExitOf: parent, { run.launchedChild }) else {
                 Issue.record("the launcher named no child: \(run.standardError)")
                 return
             }
+            try run.input.fileHandleForWriting.write(contentsOf: Data((Self.line(id: 1) + "\n").utf8))
+            let answered = try await run.line(startingWith: [#"{"jsonrpc""#], whileRuns: child)
 
             // Act
-            let exited = await Processes.awaitExit(of: child, within: .seconds(10))
+            kill(parent, SIGKILL)
+            await ProcessExit.of(parent)
+            await ProcessExit.of(child)
             try facts.note("answered", answered ?? "none")
-            try facts.note("exitedAfterParent", exited)
+            try facts.note("exitedAfterParent", true)
             try facts.finish()
 
             // Assert
             #expect(answered != nil)
-            #expect(exited)
         }
 
         /// Sends `request` and answers the next line, which is its answer (requests go one at a time).

@@ -32,9 +32,12 @@ struct BundledAgentScenario: Sendable {
     /// Runs `body` with the bundled agent owning one account; `environment` goes to the agent's job (the test-suite
     /// settings of `AgentLaunchOptions`, such as `FABRIC_DATA_JOB=footprint`), `keepAlive` sets the job's `KeepAlive`
     /// as the real job has it, and `signing` says how the bundle is signed (`.debuggable` where a tool must read the
-    /// agent's memory).
+    /// agent's memory). With `agentAccess` the Settings preference is written as it says and the job declares the
+    /// bundle's agent-access Mach service (`<bundle id>.mcp`) as the bundle's own plist does, so the bundled bridge
+    /// reaches the agent (agent access 3.2, 3.4); without it the job declares none, as the agent jobs of these suites
+    /// did before agent access.
     static func with<Result: Sendable>(
-        environment: [String: String] = [:], keepAlive: Bool = false, signing: GuiBundleSigning = .production,
+        environment: [String: String] = [:], keepAlive: Bool = false, signing: GuiBundleSigning = .production, agentAccess: AgentAccessPreference? = nil,
         _ body: @Sendable (BundledAgentScenario) async throws -> Result
     ) async throws -> Result {
         let bundle = try GuiAgentBundle.assemble(signing)
@@ -46,7 +49,15 @@ struct BundledAgentScenario: Sendable {
             try await app.quit()
             let root = try await AgentRoot.prepare(scenario.root, for: bundle)
             defer { root.cleanUp() }
-            let job = try AgentJob(bundle: bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, keepAlive: keepAlive, environment: environment)
+            var services: [String] = []
+            if let agentAccess {
+                let preferences = try await DevicePreferences.open(FabricPaths(root: scenario.root), profile: .host, signals: LocalOnlySignals())
+                try await preferences.setAgentAccess(agentAccess)
+                services = [try bundle.identifier + ".mcp"]
+            }
+            let job = try AgentJob(
+                bundle: bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, keepAlive: keepAlive, environment: environment,
+                machServices: services)
             try job.start()
             defer { job.stop() }
             let context = BundledAgentScenario(scenario: scenario, bundle: bundle, account: account, root: root, job: job)
@@ -62,6 +73,15 @@ struct BundledAgentScenario: Sendable {
         try await agentPoll("the bundled agent owns the account", timeout: timeout, interval: .milliseconds(250)) {
             let outcome = try ToolRun.run("/usr/bin/sqlite3", ["-readonly", database, "SELECT ownership FROM agent_account"])
             return outcome.standardOutput.split(separator: "\n").contains { $0 == "\(OwnershipCode.owning.rawValue)" }
+        }
+    }
+
+    /// Waits until `agent.sqlite` shows the account no longer owned by the agent: it yielded it to the app.
+    func waitUntilYielded(timeout: Duration = .seconds(120)) async throws {
+        let database = root.root.appending(path: "agent.sqlite").path(percentEncoded: false)
+        try await agentPoll("the bundled agent yields the account", timeout: timeout, interval: .milliseconds(250)) {
+            let outcome = try ToolRun.run("/usr/bin/sqlite3", ["-readonly", database, "SELECT ownership FROM agent_account"])
+            return !outcome.standardOutput.split(separator: "\n").contains { $0 == "\(OwnershipCode.owning.rawValue)" }
         }
     }
 
