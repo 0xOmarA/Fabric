@@ -10,10 +10,11 @@ import Testing
 /// One body file's generic tests over one scenario file's cases, in both eras (agent access 17.5):
 /// `ArgumentsGeneric` over `FixtureTallyToolTests.toolCases`.
 /// Each body arranges, acts and asserts, and builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant,
-/// so the suite runs side by side with every other generated suite. `.serialized` runs its own cases one at a time:
-/// the tenants share the farm's one tuwunel, and with every generated case free to start at once the `system` run
-/// failed tests of other suites (agent access 17.5, CR-W12-113).
-@Suite(.scratchDirectory, .serialized)
+/// so the suite runs side by side with every other generated suite, without `.serialized`. Each case holds one of
+/// the generic cases' slots while it runs (`.genericCaseSlot`): the tenants share the farm's one tuwunel, and with
+/// every generated case free to start at once the `system` run failed tests of other suites (agent access 17.5,
+/// CR-W12-113).
+@Suite(.scratchDirectory, .genericCaseSlot)
 struct FixtureTallyToolTestsArgumentsGenericTests {
     /// `ArgumentsGeneric.malformedArgumentsAreRefusedWithoutEffect` over each case and era.
     @Test(arguments: FixtureTallyToolTests.toolCases, [MCPClientEra.modern, .legacy])

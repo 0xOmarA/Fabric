@@ -9,10 +9,11 @@ import Testing
 /// The generic kit itself (agent access 17.4, 17.5): the generated index holds every scenario file's cases, every served
 /// tool has one, a case's oracle fails when its effect probe reads the wrong thing, and a member no case registers and no
 /// rule can synthesise stops the case instead of being guessed. So a broken kit piece fails here, not silently in the
-/// generic tests. The generated suites run exactly the index's cases once per body function and era. The tests that run
-/// a case each build their own `ProcessRig`, scratch scope and `ServerFarm` tenant (`MCPScenario.with`), so the suite
-/// runs without `.serialized`.
-@Suite(.scratchDirectory)
+/// generic tests. The generated suites run exactly the index's cases once per body function and era, and a generic case
+/// runs holding one of the process's generic case slots. The tests that run a case each build their own `ProcessRig`,
+/// scratch scope and `ServerFarm` tenant (`MCPScenario.with`), so the suite runs without `.serialized`; each holds a
+/// generic case slot while it runs (`.genericCaseSlot`, its reason at `GenericCaseSlots`).
+@Suite(.scratchDirectory, .genericCaseSlot)
 struct GenericKitTests {
     /// Every provider of the generated index contributes its cases, its `toolCase` first and `fixture_moderate` one per
     /// moderation value, each provider one tool, so the generic tests run each registered case.
@@ -61,6 +62,84 @@ struct GenericKitTests {
         #expect(bodies.allSatisfy { !$0.functions.isEmpty && !$0.declaresTests })
         #expect(generated.filter { providers[$0.provider] == nil }.map(\.provider) == [])
         #expect(covered.sorted() == expected.sorted())
+    }
+
+    /// A case of a suite that carries `.genericCaseSlot` runs holding a slot, so a generic body it calls runs; outside
+    /// one, the body refuses at once with `notHeld`, before it builds a rig.
+    @Test func aCaseOfTheSuiteRunsHoldingAGenericCaseSlot() async throws {
+        // Arrange
+        let outside = Task.detached { () -> GenericCaseSlotFailure? in
+            do throws(GenericCaseSlotFailure) {
+                try GenericCaseSlots.required()
+                return nil
+            } catch {
+                return error
+            }
+        }
+
+        // Act
+        let refusedOutside = await outside.value
+
+        // Assert
+        #expect(GenericCaseSlots.holdsSlot)
+        #expect(throws: Never.self) { try GenericCaseSlots.required() }
+        #expect(refusedOutside == .notHeld)
+    }
+
+    /// On a pool of one slot, a second run waits until the first gives its slot back: the pool counts it waiting before
+    /// its body starts, and it runs holding the slot once the first ends, after which no slot is held.
+    @Test func aRunWaitsWhileEverySlotIsHeld() async throws {
+        // Arrange
+        let pool = HarnessPool(capacity: 1, environment: .current)
+        let (secondRan, ran) = AsyncStream<Void>.makeStream()
+
+        // Act
+        let (winner, second) = try await GenericCaseSlots.run(in: pool) { () async -> (SlotRaceWinner?, Task<Bool, any Error>) in
+            let second = Task {
+                try await GenericCaseSlots.run(in: pool) { () async -> Bool in
+                    ran.yield()
+                    return GenericCaseSlots.holdsSlot
+                }
+            }
+            return (await Self.firstOf(pool: pool, secondRan: secondRan), second)
+        }
+        let secondHeld = try await second.value
+        let heldAfter = await pool.heldSlots
+
+        // Assert
+        #expect(winner == .secondWaits)
+        #expect(secondHeld)
+        #expect(heldAfter == 0)
+    }
+
+    /// Which side of `firstOf(pool:secondRan:)` came first.
+    private enum SlotRaceWinner: Sendable, Equatable {
+        /// The pool counted the second run as waiting.
+        case secondWaits
+        /// The second run's body started.
+        case secondRan
+    }
+
+    /// Whichever comes first: `pool` counting one waiting caller, or `secondRan` delivering the second run's start; the
+    /// other side is cancelled, so the race ends either way. `nil` only when both sides end empty.
+    private static func firstOf(pool: HarnessPool, secondRan: AsyncStream<Void>) async -> SlotRaceWinner? {
+        await withTaskGroup(of: SlotRaceWinner?.self) { group in
+            group.addTask {
+                switch await pool.untilWaiting(atLeast: 1) {
+                case .reached: .secondWaits
+                case .cancelled: nil
+                }
+            }
+            group.addTask {
+                for await _ in secondRan {
+                    return .secondRan
+                }
+                return nil
+            }
+            let winner = await group.next() ?? nil
+            group.cancelAll()
+            return winner
+        }
     }
 
     /// Every tool the fixture host serves, production's and the fixtures', has a registered case, and every case names a

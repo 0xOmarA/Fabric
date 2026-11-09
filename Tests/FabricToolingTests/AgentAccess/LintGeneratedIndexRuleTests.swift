@@ -116,18 +116,18 @@ struct LintGeneratedIndexRuleTests {
         #expect(result.standardOutput == Self.suiteFinding(Self.suite))
     }
 
-    /// A generated suite edited by hand (its `.serialized` dropped) is a finding of that suite alone.
+    /// A generated suite edited by hand (its `.genericCaseSlot` dropped) is a finding of that suite alone.
     @Test func aHandEditedGeneratedSuiteIsAFindingOfItsFile() async throws {
         // Arrange
         let root = try await Self.freshRoot(body: true)
         let text = try String(contentsOf: root.url.appending(path: Self.suite), encoding: .utf8)
-        try root.write(Self.suite, text.replacingOccurrences(of: "@Suite(.scratchDirectory, .serialized)\n", with: "@Suite(.scratchDirectory)\n"))
+        try root.write(Self.suite, text.replacingOccurrences(of: "@Suite(.scratchDirectory, .genericCaseSlot)\n", with: "@Suite(.scratchDirectory)\n"))
 
         // Act
         let result = try await root.lint(["--rules", "L38"])
 
         // Assert
-        #expect(text.contains("@Suite(.scratchDirectory, .serialized)\n"))
+        #expect(text.contains("@Suite(.scratchDirectory, .genericCaseSlot)\n"))
         #expect(result.status == 1)
         #expect(result.standardOutput == Self.suiteFinding(Self.suite))
     }

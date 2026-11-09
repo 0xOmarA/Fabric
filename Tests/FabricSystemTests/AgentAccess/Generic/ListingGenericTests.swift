@@ -25,8 +25,9 @@ import Testing
 ///
 /// One suite over era and scope, not generated per scenario file: the listing is one answer over the whole catalog. Each
 /// case builds its own `ProcessRig`, scratch scope (`.scratchDirectory`) and `ServerFarm` tenant (`MCPScenario.with`),
-/// so the cases run side by side, without `.serialized`.
-@Suite(.scratchDirectory)
+/// so the cases run side by side, without `.serialized`; each holds one of the generic cases' slots while it runs
+/// (`.genericCaseSlot`, its reason at `GenericCaseSlots`).
+@Suite(.scratchDirectory, .genericCaseSlot)
 struct ListingGenericTests {
     /// The listing of each era and scope equals the catalog's tools of that scope, in catalog order, with each tool's
     /// derived annotations and a valid name, and a second connection reads the same bytes.
@@ -34,6 +35,7 @@ struct ListingGenericTests {
     func listingMatchesTheCatalog(era: MCPClientEra, scope: GrantScope) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
+            try GenericCaseSlots.required()
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let admitted = catalog.descriptors.filter { $0.baseScope <= scope.accessScope }
             let client = try await kit.client(scope, era: era)

@@ -11,12 +11,14 @@ import Testing
 /// The function takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and `file`
 /// default to the generated test's, which names its tenant and its rig report. Each call builds its own `ProcessRig`,
 /// scratch scope (the generated suite's `.scratchDirectory`) and `ServerFarm` tenant, so the generated suites run side
-/// by side; each runs its own cases one at a time (`.serialized`, its reason in scripts/generate-tool-case-index.sh).
+/// by side without `.serialized`; each case holds one of the generic cases' slots while it runs (the generated suite's
+/// `.genericCaseSlot`, its reason at `GenericCaseSlots`).
 enum AnnotationsGeneric {
     /// The case's call does what its listed hints say.
     static func annotationsTellTheTruth(
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
+        try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixtures, test: test, file: file) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, era: era)

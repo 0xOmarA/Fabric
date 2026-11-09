@@ -13,8 +13,8 @@ import Testing
 /// Every function here takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and
 /// `file` default to the generated test's, which names its tenant and its rig report. Each call builds its own
 /// `ProcessRig`, scratch scope (the generated suite's `.scratchDirectory`) and `ServerFarm` tenant, so the generated
-/// suites run side by side; each runs its own cases one at a time (`.serialized`, its reason in
-/// scripts/generate-tool-case-index.sh).
+/// suites run side by side without `.serialized`; each case holds one of the generic cases' slots while it runs (the
+/// generated suite's `.genericCaseSlot`, its reason at `GenericCaseSlots`).
 enum ArgumentsGeneric {
     /// Each required member missing, each bound member of a wrong type, an unknown member, each bounded string one
     /// character too long, each enum member a value it does not list and each patterned identifier malformed: every one
@@ -24,6 +24,7 @@ enum ArgumentsGeneric {
     static func malformedArgumentsAreRefusedWithoutEffect(
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
+        try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixtures, test: test, file: file) { kit in
             // Arrange
             let lister = try await kit.client(.readAndSend, era: era)
@@ -60,6 +61,7 @@ enum ArgumentsGeneric {
     static func scopeIsEnforcedInEveryLayer(
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
+        try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixtures, test: test, file: file) { kit in
             // Arrange
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)

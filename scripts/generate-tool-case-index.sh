@@ -9,16 +9,17 @@
 #   file adds its cases with no other edit.
 # - Tests/FabricSystemTests/AgentAccess/Generic/Generated/<Body>/<Provider><Body>Tests.swift: for every body file
 #   Generic/<Body>.swift (a file of Generic/ not named *Tests.swift) and every provider of the index, one
-#   `@Suite(.scratchDirectory)` holding one `@Test(arguments: <Provider>.toolCases, [MCPClientEra.modern, .legacy])`
+#   `@Suite(.scratchDirectory, .genericCaseSlot)` holding one `@Test(arguments: <Provider>.toolCases, [MCPClientEra.modern, .legacy])`
 #   per body function (a `static func <name>(toolCase: ToolCase, era: MCPClientEra` of the body file), which calls
 #   `<Body>.<name>(toolCase:era:)`. Swift Testing 6.4's `--filter` matches test IDs without their arguments, so a
 #   provider's cases can be admitted alone (scripts/affected.py --admit, scripts/admit-edges.txt) only as functions
 #   of their own. The file names `<Provider>.toolCases` symbolically, so it does not change when a provider gains a
 #   case, and there is one file per body and provider (never one per provider), so a later body file adds files and
 #   re-admits no old case. Each body call builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant, so the
-#   suites run side by side. Each suite carries `.serialized` with its reason and runs its own cases one at a time:
-#   the tenants share the farm's one tuwunel, and the first full `system` run with all 174 cases free to start at once
-#   failed two tests of other suites that pass in every other recent run and hung a third (CR-W12-113).
+#   suites run side by side without `.serialized`. Each case holds one of the generic cases' slots while it runs
+#   (`.genericCaseSlot`, Support/GenericCaseSlots.swift): the tenants share the farm's one tuwunel, and the first full
+#   `system` run with all 174 cases free to start at once failed two tests of other suites that pass in every other
+#   recent run and hung a third, while `.serialized` inside each suite still let 52 cases run at once (CR-W12-113).
 #
 # Nobody edits the generated files by hand; `scripts/test.sh` runs this script before building the system tests, and
 # lint L38 (AA-L8) fails on each generated file that differs from what it writes, that is missing, or that no body and
@@ -131,10 +132,11 @@ import Testing
 /// One body file's generic tests over one scenario file's cases, in both eras (agent access 17.5):
 /// \`$body\` over \`$provider.toolCases\`.
 /// Each body arranges, acts and asserts, and builds its own \`ProcessRig\`, scratch scope and \`ServerFarm\` tenant,
-/// so the suite runs side by side with every other generated suite. \`.serialized\` runs its own cases one at a time:
-/// the tenants share the farm's one tuwunel, and with every generated case free to start at once the \`system\` run
-/// failed tests of other suites (agent access 17.5, CR-W12-113).
-@Suite(.scratchDirectory, .serialized)
+/// so the suite runs side by side with every other generated suite, without \`.serialized\`. Each case holds one of
+/// the generic cases' slots while it runs (\`.genericCaseSlot\`): the tenants share the farm's one tuwunel, and with
+/// every generated case free to start at once the \`system\` run failed tests of other suites (agent access 17.5,
+/// CR-W12-113).
+@Suite(.scratchDirectory, .genericCaseSlot)
 struct $provider${body}Tests {
 SUITE
     while IFS= read -r function; do
