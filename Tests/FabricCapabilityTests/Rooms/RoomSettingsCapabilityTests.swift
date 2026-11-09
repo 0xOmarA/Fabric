@@ -13,8 +13,9 @@ import Testing
 /// the room or changing its topic, shows in Alice's room list and in her open Settings tab.
 ///
 /// Breakages (recorded 2026-11-09), one per test: the name written as `m.room.topic`, Since They Joined written as
-/// `invited`, the summary keeping a room's first name, and the Settings tab's watch unwired from the details sheet (the
-/// state before the fix that test found): each comes to rest before its effect or reads the wrong state at tuwunel.
+/// `invited`, the summary keeping a room's first name, the Settings tab's watch unwired from the details sheet (the
+/// state before the fix that test found), and an edit sheet saving the whole settings it read when it opened (the state
+/// before the fix the last test found): each comes to rest before its effect or reads the wrong state at tuwunel.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomSettingsCapabilityTests {
@@ -151,6 +152,55 @@ struct RoomSettingsCapabilityTests {
             }
             #expect(shown.name == "Plans 2026")
             #expect(shown.topic == "Quarterly planning")
+        }
+    }
+
+    /// Alice has Edit Topic open with a new topic typed when Bob, an admin too, closes the room to invited people only and
+    /// renames it from nio; she then presses Save Changes. Her save is the topic alone: tuwunel keeps Bob's rule and
+    /// name, holds her topic, and nio reads no rule or name from her after Bob's.
+    @Test func roomSettingsEditSheetSavesOnlyItsSectionOverAnotherMembersChanges() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await scenario.server.createRoom(
+                as: alice, CapabilityRoomSetup(name: "Plans", topic: "Weekly", joinRule: .knock, members: [bob.account], membersAreAdmins: true))
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let tab = try await app.openSettings()
+            let sheet = try await app.startEdit(.topic, typing: "Quarterly planning", in: tab)
+
+            // Act
+            try await bob.setJoinRule(.invite, of: room)
+            try await bob.rename(room, to: "Plans 2026")
+            try await app.settle("Bob's rule and name in the Settings tab") {
+                tab.model.settingsShown.joinRule == .invite && tab.model.settingsShown.name == "Plans 2026"
+            }
+            try await app.saveEdit(sheet, of: .topic, in: tab)
+            let saved = tab.model.state
+
+            // Assert
+            let state = try await scenario.server.state(of: room, as: bob.account)
+            let history = try await bob.stateHistory(in: room)
+            let rule = state.latest("m.room.join_rules")
+            let name = state.latest("m.room.name")
+            let topic = state.latest("m.room.topic")
+            #expect(rule?.string("join_rule") == "invite")
+            #expect(rule?.sender == bob.account.userID)
+            #expect(name?.string("name") == "Plans 2026")
+            #expect(name?.sender == bob.account.userID)
+            #expect(topic?.string("topic") == "Quarterly planning")
+            #expect(topic?.sender == alice.userID)
+            #expect(history.all("m.room.join_rules").last?.sender == bob.account.userID)
+            #expect(history.all("m.room.name").values("name") == ["Plans", "Plans 2026"])
+            #expect(history.all("m.room.topic").values("topic") == ["Weekly", "Quarterly planning"])
+            guard case .saved(let results) = saved else {
+                Issue.record("the save ended \(saved)")
+                return
+            }
+            #expect(results.map(\.change) == [.topic("Quarterly planning")])
+            #expect(results.map(\.outcome) == [.applied])
         }
     }
 }

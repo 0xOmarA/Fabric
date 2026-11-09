@@ -97,6 +97,13 @@ extension CapabilityApp {
     /// Edits the Settings tab's `field` (the name or the topic) to `text` in its sheet and saves; returns once the save
     /// has a result for every change.
     func edit(_ field: SettingsField, to text: String, in tab: RoomSettingsTabController) async throws {
+        let sheet = try await startEdit(field, typing: text, in: tab)
+        try await saveEdit(sheet, of: field, in: tab)
+    }
+
+    /// Presses Edit on the Settings tab's `field` (the name or the topic) and types `text` into its sheet's field,
+    /// leaving the sheet open and unsaved; the sheet.
+    func startEdit(_ field: SettingsField, typing text: String, in tab: RoomSettingsTabController) async throws -> FormSheetController {
         await act {
             switch field {
             case .name: tab.editName()
@@ -106,13 +113,19 @@ extension CapabilityApp {
         guard let sheet = tab.editSheet else {
             throw CapabilityFailure.noForm("the \(field) sheet")
         }
-        guard let box = sheet.view.descendants(of: FormTextBox.self).first, let save = sheet.sheet?.buttons.last else {
-            throw CapabilityFailure.noForm("the \(field) sheet's field and Save Changes")
+        guard let box = sheet.view.descendants(of: FormTextBox.self).first else {
+            throw CapabilityFailure.noForm("the \(field) sheet's field")
         }
-        await act {
-            Self.type(text, into: box)
-            Self.press(save)
+        await act { Self.type(text, into: box) }
+        return sheet
+    }
+
+    /// Presses Save Changes on the Settings tab's open `field` sheet; returns once the save has a result for every change.
+    func saveEdit(_ sheet: FormSheetController, of field: SettingsField, in tab: RoomSettingsTabController) async throws {
+        guard let save = sheet.sheet?.buttons.last else {
+            throw CapabilityFailure.noForm("the \(field) sheet's Save Changes")
         }
+        await act { Self.press(save) }
         try await settle("the \(field) saved") {
             if case .saved = tab.model.state { true } else { false }
         }

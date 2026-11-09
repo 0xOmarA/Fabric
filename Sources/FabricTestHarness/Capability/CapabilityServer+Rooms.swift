@@ -412,6 +412,17 @@ extension CapabilityCounterpart {
         try await setState("m.room.topic", content: ["topic": .string(topic)], in: room)
     }
 
+    /// Sets `room`'s join rule to `rule` through nio (`m.room.join_rules`).
+    package func setJoinRule(_ rule: CapabilityJoinRule, of room: RoomId) async throws(HarnessFailure) {
+        let text =
+            switch rule {
+            case .publicRoom: "public"
+            case .invite: "invite"
+            case .knock: "knock"
+            }
+        try await setState("m.room.join_rules", content: ["join_rule": .string(text)], in: room)
+    }
+
     /// Leaves `room` through nio.
     package func leave(_ room: RoomId) async throws(HarnessFailure) {
         try await nio.leave(room)
