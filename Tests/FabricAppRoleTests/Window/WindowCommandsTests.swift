@@ -8,6 +8,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSearch
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
@@ -359,13 +360,13 @@ struct WindowCommandsTests {
         #expect(shownAfterConfirm == nil)
     }
 
-    /// Room › Mark as Read is offered only while a room is shown, and records exactly one mark of the shown room as read
-    /// (`sync.markRoomRead`, which the owner imports as the marker it publishes).
+    /// Conversation › Mark as Read is offered only while a joined conversation is shown, and over an unread one records
+    /// exactly one mark of it as read (`sync.markRoomRead`, which the owner imports as the marker it publishes).
     @Test func markAsReadIsOfferedOnlyWithARoomShownAndRecordsOneMarkOfThatRoom() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1)
         let enabledWithoutRoom = bench.window.canPerform(.markAsRead)
-        bench.session.open(bench.open.rooms[0], origin: .keyboard)
+        try await bench.open.show(bench.open.rooms[0])
         let enabledWithRoom = bench.window.canPerform(.markAsRead)
         let before = try await bench.commandKinds()
 
@@ -384,19 +385,24 @@ struct WindowCommandsTests {
         #expect(marks.map(\.room) == [bench.open.rooms[0]])
     }
 
-    /// Room › React is offered only with a message selected; the quick reactions are offered, and the one chosen is
-    /// recorded as exactly one `m.reaction` annotation of the selected message with that key.
-    @Test func reactIsOfferedOnlyWithAMessageSelectedAndRecordsOneAnnotationOfIt() async throws {
+    /// Conversation › Add Reaction acts on the selected message, or on the last one while none is selected (DESIGN.md
+    /// 3.29.4): with no conversation shown it is disabled; with one shown and nothing selected it is enabled and reacts
+    /// to the last message; with the first message selected it reacts to that one. The quick reactions are offered each
+    /// time, and each choice is recorded as exactly one `m.reaction` annotation with that key.
+    @Test func reactActsOnTheSelectedMessageOrTheLastOneAndRecordsOneAnnotationEach() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 2)
+        let enabledWithoutRoom = bench.window.canPerform(.react)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let enabledWithoutSelection = bench.window.canPerform(.react)
-        bench.open.selectFirstMessage()
-        let enabledWithSelection = bench.window.canPerform(.react)
         bench.scene.prompts.reaction = .chosen("🎉")
         let before = try await bench.commandKinds()
 
         // Act
+        bench.window.perform(.react)
+        _ = await bench.scene.rest()
+        bench.open.selectFirstMessage()
+        let enabledWithSelection = bench.window.canPerform(.react)
         bench.window.perform(.react)
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds()
@@ -404,18 +410,20 @@ struct WindowCommandsTests {
         await bench.close()
 
         // Assert
-        #expect(enabledWithoutSelection == false)
+        #expect(enabledWithoutRoom == false)
+        #expect(enabledWithoutSelection)
         #expect(enabledWithSelection)
-        #expect(bench.scene.prompts.reactionChoices == [MainWindowController.quickReactions])
+        #expect(bench.scene.prompts.reactionChoices == [MainWindowController.quickReactions, MainWindowController.quickReactions])
         #expect(rest == .resting)
-        #expect(kinds == before + [SendRoomEventCommand.kind.rawValue])
-        let reaction = try #require(sends.first)
-        #expect(sends.count == 1)
-        #expect(reaction.room == bench.open.rooms[0])
-        #expect(reaction.eventType.rawValue == "m.reaction")
+        #expect(kinds == before + [SendRoomEventCommand.kind.rawValue, SendRoomEventCommand.kind.rawValue])
+        #expect(sends.map(\.room) == [bench.open.rooms[0], bench.open.rooms[0]])
+        #expect(sends.map(\.eventType.rawValue) == ["m.reaction", "m.reaction"])
+        let key = JSONValue.string(ReactionKey.outgoing("🎉"))
         #expect(
-            reaction.content["m.relates_to"]
-                == ["rel_type": "m.annotation", "event_id": "$m0-0:fabric.test", "key": .string(ReactionKey.outgoing("🎉"))])
+            sends.map { $0.content["m.relates_to"] } == [
+                ["rel_type": "m.annotation", "event_id": "$m0-1:fabric.test", "key": key],
+                ["rel_type": "m.annotation", "event_id": "$m0-0:fabric.test", "key": key],
+            ])
     }
 
     /// File › New Room shows the create-room form once; submitting it moves the form to creating and records exactly one
@@ -693,6 +701,44 @@ struct WindowCommandsTests {
         #expect(reopened.forwarded == 2)
         #expect(reopened.pane == false)
         #expect(reopened.by == .shown)
+    }
+
+    /// View › Show Sidebar and Show Details keep one item each and take their titles from the window as the View menu
+    /// opens (DESIGN.md 3.29.2): Hide Sidebar while the list pane shows and Show Sidebar once the person collapsed it;
+    /// Show Details while nothing is open and Hide Details while the shown room's details sheet is.
+    @Test func viewMenuTitlesFollowTheListPaneAndTheDetails() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let view = try #require(window.menuBar.menu(.view))
+        let sidebar = try #require(view.items.first { $0.action == FabricMenuAction.toggleListPane.selector })
+        let details = try #require(view.items.first { $0.action == FabricMenuAction.toggleDetails.selector })
+        let titles = { () -> [String] in
+            view.delegate?.menuNeedsUpdate?(view)
+            return [sidebar.title, details.title]
+        }
+        try await open.show(open.rooms[0])
+        await open.scene.settle { window.headerFacts != nil }
+
+        // Act
+        let initial = titles()
+        window.perform(.toggleSidebar)
+        let collapsed = titles()
+        window.perform(.toggleSidebar)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let form = window.details.form
+        let detailsOpen = titles()
+        window.perform(.toggleInspector)
+        let closed = titles()
+        await open.close()
+
+        // Assert
+        #expect(initial == [L10n.menuHideSidebar(), L10n.menuShowDetails()])
+        #expect(collapsed == [L10n.menuShowSidebar(), L10n.menuShowDetails()])
+        #expect(form == .sheet)
+        #expect(detailsOpen == [L10n.menuHideSidebar(), L10n.menuHideDetails()])
+        #expect(closed == [L10n.menuHideSidebar(), L10n.menuShowDetails()])
     }
 
     /// Without an account (the sign-in shows) the commands that act on an account are disabled.

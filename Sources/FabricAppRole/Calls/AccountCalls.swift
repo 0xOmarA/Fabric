@@ -95,6 +95,10 @@ package final class AccountCalls {
     /// Whether the account left (`closeSurfaces()`): from then on no call is placed, so nothing is captured or sent with
     /// no call window to show or end it.
     package private(set) var isClosed = false
+    /// Runs once a call's reads of its room ended (the members and power levels a placed call reads, the invite a
+    /// notification's action reads) and before the call is placed, received or answered; nothing in the app. Tests
+    /// remove the account here.
+    package var roomRead: @MainActor (RoomId) async -> Void = { _ in }
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
@@ -219,6 +223,7 @@ package final class AccountCalls {
             case .voice: CapturePlan(audio: .microphone, video: .none)
             case .video: CapturePlan(audio: .microphone, video: .camera(devices.camera))
             }
+        await roomRead(room)
         guard !isClosed else {
             return .accountLeft
         }
@@ -257,6 +262,7 @@ package final class AccountCalls {
             return .belowInviteLevel
         }
         let peer = await peer(in: room)
+        await roomRead(room)
         guard !isClosed else {
             return .accountLeft
         }
@@ -372,8 +378,9 @@ package final class AccountCalls {
     /// process has not presented yet (it arrived before the app started) is read from the store first, while its call is
     /// still only invited. While the account is not offered calls (ES 1.4.7) no invite is read and Answer and Decline
     /// send nothing: the room is shown (the window navigated to it), with no call window; Open still brings forward a
-    /// window that is already open. Once the account left nothing is answered, declined or opened, also when it left
-    /// while the invite was read.
+    /// window that is already open. Once the account left nothing is received, answered, declined or opened, also when
+    /// it left while the invite was read: its calls were hung up as it left, so an invite received after that would ring
+    /// on in the departed account's registry with nothing to end it.
     package func handle(_ action: CallAction, call: CallID, in room: RoomId) async {
         guard !isClosed else {
             return
@@ -386,6 +393,10 @@ package final class AccountCalls {
             return
         }
         if live[room] == nil, case .signal(let invite, let age, let joinRule) = await intake.invite(of: CallKey(room: room, call: call)) {
+            await roomRead(room)
+            guard !isClosed else {
+                return
+            }
             await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
         }
         guard !isClosed else {
@@ -757,8 +768,9 @@ package protocol CallMediaMaking: AnyObject {
     func media() -> CallMediaParts
 }
 
-/// The running app's engine: WebRTC with capture access requested when a call first needs it; its factory is created
-/// when the first call is prepared, never at launch (C83).
+/// The running app's engine: WebRTC over `configuration`, the Mac's devices with capture access requested when a call
+/// first needs it in the shipping app (`CallMediaConfiguration.app`), silent ones in a suite bundle; its factory is
+/// created when the first call is prepared, never at launch (C83).
 package final class WebRTCMedia: CallMediaMaking {
     /// The engine, once made.
     private var made: WebRTCCallEngine?
@@ -766,15 +778,18 @@ package final class WebRTCMedia: CallMediaMaking {
     private var picker: SystemScreenPicker?
     /// The clocks the engine's statistics samples and synthetic frames tick on.
     private let time: TimeSource
+    /// The devices and capture policy of the engine.
+    private let configuration: CallMediaConfiguration
 
-    /// No engine yet; it will tick on `time`.
-    package init(time: TimeSource) {
+    /// No engine yet; it will run under `configuration` and tick on `time`.
+    package init(time: TimeSource, configuration: CallMediaConfiguration) {
         self.time = time
+        self.configuration = configuration
     }
 
     /// The engine and its pictures.
     package func media() -> CallMediaParts {
-        let engine = made ?? WebRTCCallEngine(configuration: .app, time: time)
+        let engine = made ?? WebRTCCallEngine(configuration: configuration, time: time)
         made = engine
         let picker = picker ?? SystemScreenPicker(engine: engine)
         self.picker = picker

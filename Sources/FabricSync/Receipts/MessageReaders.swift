@@ -5,7 +5,9 @@ package import FabricStore
 /// users whose `m.read` receipt in the message's timeline resolves at or after it.
 ///
 /// Other users' receipts are stored by `ReceiptIngest` (one row per user, type and thread, `resolved_key` never falling),
-/// resolved against the room's live sequence. A receipt counts for the main timeline when it is unthreaded or `main`,
+/// resolved against the room's live sequence. A thread reply the live sequence does not hold (one the thread's own
+/// pagination loaded, DC 8.5) is placed by the thread's order instead: a receipt counts when its event holds a slot of
+/// that thread at or after the reply's. A receipt counts for the main timeline when it is unthreaded or `main`,
 /// and for thread R when it is unthreaded or of R: a `main` receipt never marks a thread reply read, and on a server
 /// without threaded receipts every receipt is unthreaded, so a thread's replies count the main ones there with no switch.
 /// `m.read.private` is never shared by the server, so only the account's own is stored and none counts; the own user and
@@ -15,26 +17,35 @@ package import FabricStore
 /// if case .readers(let readers) = try MessageReaders.read(event: nid, room: room, scope: .main, account: me, in: snapshot) { list(readers) }
 /// ```
 package enum MessageReaders {
-    /// The readers of `event` in `scope` of `room`, newest receipt first; `.notPlaced` when the room's live sequence does
-    /// not hold the event, so no receipt can be compared with it.
+    /// The readers of `event` in `scope` of `room`, newest receipt first; `.notPlaced` when neither the room's live
+    /// sequence nor, in a thread's scope, that thread's order holds the event, so no receipt can be compared with it.
     package static func read(event: EventNid, room: RoomNid, scope: TimelineScope, account: UserId, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> MessageReadersRead
     {
-        guard let main = try snapshot.query(MainSequenceQuery.ofRoom, room).first?.sequence,
-            let key = try snapshot.query(EventMainKeyQuery.inSequence, Parameters(event, main)).first
-        else {
-            return .notPlaced
-        }
-        guard case .interned(let own) = try snapshot.lookup(account) else {
-            return .readers([])
-        }
         let thread: ReceiptScope =
             switch scope {
             case .main: .main
             case .thread(let root): .thread(root: root)
             }
+        if let main = try snapshot.query(MainSequenceQuery.ofRoom, room).first?.sequence,
+            let key = try snapshot.query(EventMainKeyQuery.inSequence, Parameters(event, main)).first
+        {
+            guard case .interned(let own) = try snapshot.lookup(account) else {
+                return .readers([])
+            }
+            let readers = try snapshot.query(
+                OthersReadReceiptsQuery.atOrAfter, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, thread.rootValue)
+            ).map(\.reader)
+            return .readers(readers)
+        }
+        guard case .thread(let root) = scope, let key = try snapshot.query(ThreadReplyKeyQuery.inThread, Parameters(event, root)).first else {
+            return .notPlaced
+        }
+        guard case .interned(let own) = try snapshot.lookup(account) else {
+            return .readers([])
+        }
         let readers = try snapshot.query(
-            OthersReadReceiptsQuery.atOrAfter, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, thread.rootValue)
+            OthersThreadReadReceiptsQuery.atOrAfter, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, root.value)
         ).map(\.reader)
         return .readers(readers)
     }
@@ -75,6 +86,52 @@ enum EventMainKeyQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         "SELECT order_key FROM timeline_item WHERE event_nid = ?1 AND sequence_id = ?2"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A reply's slot in its thread's order (`thread_item`), which a reply the room's live sequence does not hold is
+/// compared by.
+enum ThreadReplyKeyQuery: StoreQuery {
+    /// By event and root.
+    case inThread
+
+    /// The event and the thread's root.
+    typealias Bindings = Parameters<EventNid, EventNid>
+    /// The key.
+    typealias Row = OrderKey
+
+    /// The SQL; the unique event index answers it.
+    var sql: StaticString {
+        "SELECT order_key FROM thread_item WHERE event_nid = ?1 AND root_nid = ?2"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Other users' `m.read` receipts, unthreaded or of one thread, whose event holds a slot of that thread's order at or
+/// after a key, one per user (the user's greatest slot), newest receipt first, without the account's user or ignored
+/// users.
+enum OthersThreadReadReceiptsQuery: StoreQuery {
+    /// At or after the key.
+    case atOrAfter
+
+    /// Room, the account's user, the key, the unthreaded code, then the thread's code and root.
+    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64>
+    /// One reader.
+    typealias Row = MessageReaderRow
+
+    /// The SQL; `receipt_ts` is the column of the row with the greatest slot (SQLite's bare column with `MAX`).
+    var sql: StaticString {
+        """
+        SELECT u.user_id, r.receipt_ts, MAX(t.order_key) FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
+          JOIN thread_item AS t ON t.event_nid = r.event_nid AND t.root_nid = ?6
+        WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2 AND t.order_key >= ?3
+          AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6))
+          AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
+        GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
+        """
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }

@@ -3,8 +3,9 @@ internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
 
-/// The details sheet's Members tab (DESIGN.md 3.13.5): one view-based `NSTableView`, so thousands of members scroll,
-/// with Add People first, the partial-list line, and the groups under their 28 pt headers. Member rows are 60 pt with
+/// The details sheet's Members tab (DESIGN.md 3.13.5): Slack's Find members field over one view-based `NSTableView`, so
+/// thousands of members scroll, with Add People first, the partial-list line, and the groups under their 28 pt headers.
+/// Typing in the field asks `onFind` for the members it finds. Member rows are 60 pt with
 /// 28 pt side insets: the 36 pt avatar, the name in 15 pt Bold with "(you)", the seal and the presence dot after it as
 /// Slack's member list sets them on one line (the status message is the row's tooltip and VoiceOver reads it), the role
 /// trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
@@ -21,6 +22,10 @@ internal import FabricStrings
 package final class DetailsMembersView: NSView {
     /// How close to the last loaded row a row must appear for the next page to be asked for.
     package static let pagingMargin = 20
+    /// Slack's Find members field (`channel-header/041`), above the list.
+    package let findField = DetailsFindField()
+    /// Asks for the members the find field's text finds; empty text lists every member.
+    package var onFind: (@MainActor (String) -> Void)?
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The member table.
@@ -77,6 +82,10 @@ package final class DetailsMembersView: NSView {
         scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
         scrollView.contentView.postsBoundsChangedNotifications = true
         addSubview(scrollView)
+        findField.delegate = self
+        findField.placeholderString = L10n.detailsFindMembers()
+        findField.setVoiceOverLabel(L10n.detailsFindMembers())
+        addSubview(findField)
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
         ) { [weak self] in
@@ -213,10 +222,17 @@ package final class DetailsMembersView: NSView {
         }
     }
 
-    /// The table fills the view.
+    /// The find field at the top, as Slack's: 17 pt under the tabs' edge, 36 pt tall, 28 pt from either side; the table
+    /// fills the rest from 8 pt under it.
     override package func layout() {
         super.layout()
-        scrollView.frame = bounds
+        let top = DetailsFindField.top
+        let inset = DetailsMetrics.sideInset
+        let field = CGRect(x: inset, y: top, width: max(bounds.width - 2 * inset, 0), height: DetailsFindField.height)
+        findField.frame = isFlipped ? field : CGRect(x: field.minX, y: bounds.height - field.maxY, width: field.width, height: field.height)
+        let listTop = top + DetailsFindField.height + DetailsFindField.gap
+        let list = CGRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
+        scrollView.frame = isFlipped ? list : CGRect(x: 0, y: 0, width: list.width, height: list.height)
         table.tableColumns.first?.width = bounds.width
     }
 
@@ -244,6 +260,17 @@ package final class DetailsMembersView: NSView {
         case .member(let member): command(.member(member.id))
         case .header, .loadingAll: break
         }
+    }
+}
+
+/// The find field's typing.
+extension DetailsMembersView: NSSearchFieldDelegate {
+    /// Each change of the text asks for the members it finds.
+    package func controlTextDidChange(_ notification: Notification) {
+        guard notification.object as? NSSearchField === findField else {
+            return
+        }
+        onFind?(findField.stringValue)
     }
 }
 
@@ -406,7 +433,7 @@ final class DetailsAddPeopleCell: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(L10n.detailsAddPeople())
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
     }
 
     /// Rows are built in code only.
@@ -451,7 +478,7 @@ final class DetailsLineCell: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(text)
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
     }
 
     /// Lines are built in code only.
@@ -530,7 +557,7 @@ final class DetailsMemberCell: NSView {
     private func describe() {
         toolTip = member.detail
         role.stringValue = member.role ?? ""
-        more.setAccessibilityLabel(L10n.detailsMemberMore(name: UserText(member.name)))
+        more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         setAccessibilityLabel(
             ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
@@ -636,5 +663,144 @@ final class DetailsMemberCell: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsLayout = true
+    }
+}
+
+/// Slack's Find members field (`channel-header/041`, measured at 1.2x): 36 pt tall with 8 pt corners and a 1 pt
+/// `controlEdge` on `cardBackground`; the magnifier's 12.5 pt of ink 12.5 pt in, the 15 pt words 37.5 pt in, their cap
+/// height centred on the field, the placeholder in `bodyText` at 85 percent (Slack's measures #3B3B3B at its darkest,
+/// darker than `metaText`) and the typed text in `bodyText`.
+package final class DetailsFindField: NSSearchField {
+    /// The field's top under the tabs' edge.
+    package static let top: CGFloat = 17
+    /// The field's height.
+    package static let height: CGFloat = 36
+    /// The space between the field and the list's first row.
+    package static let gap: CGFloat = 8
+    /// The corner radius.
+    static let radius: CGFloat = 8
+    /// The words' inset from the leading edge.
+    static let textInset: CGFloat = 37.5
+    /// The magnifier's inset from the leading edge.
+    static let glyphInset: CGFloat = 11.5
+    /// The magnifier, 12.5 pt of ink as Slack's.
+    static let glyph = SymbolUse(.magnifyingglass, 13.5)
+    /// How far the words sit under the line's centre, so their cap height centres on the field as Slack's does.
+    static let textDrop: CGFloat = 1.5
+    /// The placeholder's share of `bodyText`.
+    static let placeholderAlpha: CGFloat = 0.85
+    /// The placeholder, kept to draw in the field's colours.
+    private var placeholder = ""
+
+    /// An empty field.
+    package init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 520, height: Self.height))
+        cell = DetailsFindFieldCell(textCell: "")
+        isBezeled = false
+        isBordered = false
+        drawsBackground = false
+        isEditable = true
+        isSelectable = true
+        focusRingType = .exterior
+        font = DetailsType.row
+        usesSingleLineMode = true
+        cell?.wraps = false
+        cell?.isScrollable = true
+        identifier = NSUserInterfaceItemIdentifier("fabric.details.findMembers")
+        applyColours()
+    }
+
+    /// Fields are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The placeholder string, drawn in `bodyText` at `placeholderAlpha`.
+    override package var placeholderString: String? {
+        get { placeholder }
+        set {
+            placeholder = newValue ?? ""
+            applyColours()
+        }
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColours()
+    }
+
+    /// The typed text's and the placeholder's colours in the field's appearance.
+    private func applyColours() {
+        let appearance = DesignAppearance(effectiveAppearance)
+        textColor = FabricColor.resolved(.bodyText, in: appearance).color
+        placeholderAttributedString = NSAttributedString(
+            string: placeholder,
+            attributes: [.font: DetailsType.row, .foregroundColor: FabricColor.resolved(.bodyText, in: appearance).withAlpha(Self.placeholderAlpha).color])
+        needsDisplay = true
+    }
+
+    /// The fill, the edge and the magnifier, then the text over them.
+    override package func draw(_ dirtyRect: NSRect) {
+        let appearance = DesignAppearance(effectiveAppearance)
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
+        FabricColor.resolved(.cardBackground, in: appearance).color.setFill()
+        shape.fill()
+        FabricColor.resolved(.controlEdge, in: appearance).color.setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+        if let symbol = FabricSymbol.image(Self.glyph) {
+            let glyph = BandSearchField.tinted(symbol, FabricColor.resolved(.bodyText, in: appearance).color)
+            let size = glyph.size
+            let rect = CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+            glyph.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        super.draw(dirtyRect)
+    }
+
+    /// The focus ring hugs the rounded field.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
+
+    /// The ring's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
+    }
+}
+
+/// The find field's cell: the text after the magnifier, one line high and centred, and no search button.
+final class DetailsFindFieldCell: NSSearchFieldCell {
+    /// The text between the glyph and the cancel button.
+    override func searchTextRect(forBounds rect: NSRect) -> NSRect {
+        let font = font ?? DetailsType.row
+        let line = (font.ascender - font.descender + font.leading).rounded(.up)
+        let cancel = cancelButtonRect(forBounds: rect)
+        let inset = DetailsFindField.textInset - 2.5
+        let trailing = cancel.isEmpty ? rect.maxX - 10 : cancel.minX - 4
+        return NSRect(
+            x: rect.minX + inset, y: rect.minY + ((rect.height - line) / 2).rounded() + DetailsFindField.textDrop, width: max(trailing - rect.minX - inset, 0),
+            height: line)
+    }
+
+    /// The editor of a click sits where the placeholder is drawn.
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: searchTextRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+
+    /// The editor of focus moved into the field sits where the placeholder is drawn.
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        super.select(
+            withFrame: searchTextRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
+
+    /// No search button: the field draws the glyph.
+    override func searchButtonRect(forBounds rect: NSRect) -> NSRect {
+        .zero
+    }
+
+    /// The cancel button, 16 pt, 10 pt from the trailing edge.
+    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
+        NSRect(x: rect.maxX - 26, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
     }
 }

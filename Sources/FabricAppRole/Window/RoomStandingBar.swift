@@ -86,7 +86,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package func show(_ content: StandingBarContent) {
         shown = content
         line.stringValue = content.line
-        line.setAccessibilityLabel(content.line)
+        line.setVoiceOverLabel(content.line)
         setAccessibilityLabel(content.line)
         acceptButton.isHidden = !content.buttons.contains(.accept)
         declineButton.isHidden = !content.buttons.contains(.decline)

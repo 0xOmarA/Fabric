@@ -51,7 +51,7 @@ struct CallWindowTests {
                 ControlReading(identifier: "camera", label: "Turn Off Camera", role: .button, enabled: true, tooltip: "Turn Off Camera"),
                 ControlReading(identifier: "screenShare", label: "Share My Screen", role: .button, enabled: true, tooltip: "Share My Screen"),
                 ControlReading(identifier: "more", label: "More", role: .button, enabled: true, tooltip: "More"),
-                ControlReading(identifier: "hangUp", label: "Leave Call", role: .button, enabled: true, tooltip: "Leave Call"),
+                ControlReading(identifier: "hangUp", label: "Leave", role: .button, enabled: true, tooltip: "Leave Call"),
             ])
         #expect(
             requests == [

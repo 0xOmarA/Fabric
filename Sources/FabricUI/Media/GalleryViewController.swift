@@ -84,7 +84,7 @@ package final class GalleryViewController: NSViewController {
         filterBar.selectedSegment = GalleryFilter.allCases.firstIndex(of: model.filter) ?? 0
         filterBar.target = self
         filterBar.action = #selector(filterChanged)
-        filterBar.setAccessibilityLabel(MediaStrings.galleryTitle)
+        filterBar.setVoiceOverLabel(MediaStrings.galleryTitle)
         let layout = NSCollectionViewFlowLayout()
         layout.itemSize = NSSize(width: 140, height: 140)
         layout.minimumInteritemSpacing = 8

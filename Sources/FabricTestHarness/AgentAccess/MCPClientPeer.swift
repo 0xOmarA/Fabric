@@ -31,9 +31,12 @@ package struct MCPClientPeer: Sendable {
 
     /// Connects through `server` in `era`; `pausing` is a process the peer stops before connecting and continues the
     /// moment the SDK writes its fallback `initialize` (a paused host, as an agent behind launchd's throttle is).
+    ///
+    /// `declaring` is what the client declares beyond the era (agent access 17.3's client profiles): its
+    /// `clientInfo` and its elicitation; nothing beyond the SDK's defaults when `nil`.
     @discardableResult
     package func connect(
-        _ server: MCPServerCommand, era: MCPClientEra, pausing: Int32? = nil
+        _ server: MCPServerCommand, era: MCPClientEra, pausing: Int32? = nil, declaring: MCPClientDeclaration? = nil
     ) async throws(HarnessFailure) -> String {
         var arguments: JSONObject = [
             "command": .string(server.executable.path(percentEncoded: false)), "args": .array(server.arguments.map { .string($0) }),
@@ -41,6 +44,10 @@ package struct MCPClientPeer: Sendable {
         ]
         if let pausing {
             arguments["pause_pid"] = .string(String(pausing))
+        }
+        if let declaring {
+            arguments["client_info"] = ["name": .string(declaring.name), "version": .string(declaring.version)]
+            arguments["elicitation"] = .string(declaring.elicitation.rawValue)
         }
         let result = try await peer.send("connect", .object(arguments))
         return (try? result.decode(String.self, at: "protocol_version")) ?? ""
@@ -131,6 +138,34 @@ package struct MCPSchemaOracle: Sendable, Hashable {
     package let violations: [String]
 }
 
+/// What a client declares when it connects, beyond its era (agent access 0.2, 17.3): its `clientInfo` and its
+/// elicitation.
+package struct MCPClientDeclaration: Sendable, Hashable {
+    /// `clientInfo.name`.
+    package let name: String
+    /// `clientInfo.version`.
+    package let version: String
+    /// The elicitation it declares and how it answers.
+    package let elicitation: MCPElicitation
+
+    /// A declaration.
+    package init(name: String, version: String, elicitation: MCPElicitation) {
+        self.name = name
+        self.version = version
+        self.elicitation = elicitation
+    }
+}
+
+/// The elicitation a client declares (the SDK declares form and URL together) and how it answers a request.
+package enum MCPElicitation: String, Sendable, Hashable {
+    /// No elicitation capability.
+    case none
+    /// Declared; every request declined at once.
+    case declined
+    /// Declared; no request ever answered, until the session closes.
+    case silent
+}
+
 /// The era a peer connects in.
 package enum MCPClientEra: String, Sendable, CaseIterable {
     /// `auto`: the SDK probes `server/discover` and falls back to `initialize`.
@@ -156,5 +191,12 @@ package struct MCPServerCommand: Sendable {
     package static func relay(host: URL, port: UInt16, identity: String) -> MCPServerCommand {
         MCPServerCommand(
             executable: host, arguments: ["--mcp-relay", "--port", String(port), "--client-identity", identity], label: identity)
+    }
+
+    /// The bundled bridge `Contents/Helpers/fabric-mcp` of an assembled `Fabric.app`, with no argument, as a client
+    /// app's MCP configuration starts it (agent access 3.2): it reaches the shipped agent's Mach service, the `gui`
+    /// suite's AA-GUI1.
+    package static func bundledBridge(_ helper: URL, label: String) -> MCPServerCommand {
+        MCPServerCommand(executable: helper, arguments: [], label: label)
     }
 }

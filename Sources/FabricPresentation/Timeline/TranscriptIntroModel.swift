@@ -21,6 +21,10 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     package var person: UserId?
     /// The person's picture in the room, which the intro's avatar shows as their rows' avatars do (C28).
     package var personAvatar: MxcUri?
+    /// The person's name in the room, as their rows name them: the line under the intro's title, where Slack's DM intro
+    /// shows the person's display name (`owner/02`, "The colleague" under "The colleague"); nil while they have none, and
+    /// the title, then their user ID, stands alone.
+    package var personName: UserText?
     /// Whether a direct conversation has more than one other member joined or invited: a group, whose intro names the
     /// conversation as a room's does, never one person.
     package var group = false
@@ -31,13 +35,17 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     }
 
     /// An intro from its parts.
-    package init(room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption, person: UserId? = nil, personAvatar: MxcUri? = nil) {
+    package init(
+        room: RoomId, title: RoomTitle, direct: Bool, encryption: IntroEncryption, person: UserId? = nil, personAvatar: MxcUri? = nil,
+        personName: UserText? = nil
+    ) {
         self.room = room
         self.title = title
         self.direct = direct
         self.encryption = encryption
         self.person = person
         self.personAvatar = personAvatar
+        self.personName = personName
     }
 }
 
@@ -175,17 +183,22 @@ nonisolated private struct IntroRead: Sendable {
                     person = others.count == 1 ? others.first?.user : nil
                     group = others.count > 1
                 }
+                var personName: UserText?
                 if let person {
                     // A one-to-one conversation is titled by its person, as their rows name them, whatever name the room
                     // carries (a bridged DM's `m.room.name`).
                     switch try RoomSummaryRead.memberName(of: person, in: room, snapshot: snapshot) {
-                    case .named(let name): title = .plain(name)
-                    case .notNamed: title = .plain(UserText(person.rawValue))
+                    case .named(let name):
+                        title = .plain(name)
+                        personName = name
+                    case .notNamed:
+                        title = .plain(UserText(person.rawValue))
                     }
                 }
                 let personAvatar = try person.flatMap { user throws(StoreFailure) in try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
                 var intro = TranscriptIntro(
-                    room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar)
+                    room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar,
+                    personName: personName)
                 intro.group = group
                 return .known(intro)
             }.value

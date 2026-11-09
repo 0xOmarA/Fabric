@@ -37,12 +37,13 @@ final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate, S
         completionHandler()
     }
 
-    /// Shows probe notifications even while a probe process is frontmost, so `FabricTestDriver` can click them.
+    /// Shows probe notifications even while a probe process is frontmost, so `FabricTestDriver` can click them; silently,
+    /// because a test makes no sound.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .list, .sound])
+        completionHandler([.banner, .list])
     }
 }
 

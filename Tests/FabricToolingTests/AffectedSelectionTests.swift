@@ -147,6 +147,40 @@ struct AffectedSelectionTests {
         #expect(result.suites["interop"]?.contains("AgentAttachmentInteropTests") == true)
     }
 
+    /// GlassScreenCheck captures the probe shell's window on the real screen, the tests' one approved screen capture
+    /// (docs/TESTING.md section 2 "Devices", product owner 2026-11-09), so it runs only in `platform --opt-in`: no call
+    /// of a default suite (`all`, `cost` and the suites they run, `design`) selects it, and a change to the check, its
+    /// shell or the driver's capture makes `affected` (the merge train's run) select no suite or pattern that would,
+    /// reporting the platform checks as not run. The platform suite's own filter selects the sample, so the sample is
+    /// shaped like the real check's ID.
+    @Test func noDefaultOrAffectedRunSelectsTheGlassScreenCheck() async throws {
+        // Arrange
+        let glass = SampleTests.glassScreenCheck
+        let suites = ["unit", "integration", "interop", "calls", "system", "ui", "locale", "design", "all", "cost"]
+        let paths = [
+            "Tests/Platform/Glass/GlassShellChecks.swift", "Tests/Platform/Glass/GlassItems.swift",
+            "Sources/FabricPlatformProbe/Roles/GlassShellRole.swift", "Sources/FabricTestDriver/Capture/WindowCapture.swift",
+        ]
+
+        // Act
+        var selecting: [String] = []
+        for suite in suites {
+            for call in try await RunnerCalls.printed(suite) where try SwiftTestingSelection(words: call.arguments).selects(glass) {
+                selecting.append("\(suite): \(call.label)")
+            }
+        }
+        let affected = try await AffectedRepository.map(paths, perPath: true)
+        let narrowing = try affected.suites.filter { try SwiftTestingSelection(words: ["--filter", $0.value]).selects(glass) }
+
+        // Assert
+        #expect(try SwiftTestingSelection(words: ["--filter", "FabricPlatformChecks"]).selects(glass))
+        #expect(selecting == [])
+        #expect(affected.selection.filter { $0.hasPrefix("FabricPlatformChecks") } == [])
+        #expect(affected.targets.filter { $0.target == "FabricPlatformChecks" }.map(\.suite) == [])
+        #expect(narrowing.isEmpty, "\(narrowing)")
+        #expect(paths.filter { affected.paths?[$0]?.notRun.contains("FabricPlatformChecks") != true } == [])
+    }
+
     /// A diff of documents only runs lint and no suite.
     @Test func docsOnlyChangeRunsLintOnly() async throws {
         // Arrange

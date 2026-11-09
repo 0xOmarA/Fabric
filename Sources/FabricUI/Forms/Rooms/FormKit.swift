@@ -183,7 +183,8 @@ package enum FormKit {
 /// A content button of [C67] for autolayout forms: the look of `ContentButton` (the style's fill, 1 pt `controlEdge`,
 /// radius and Semibold title, `rowHover` while hovered), applied when the appearance, the hover or the size changes and
 /// never from a frame change alone, so a layout pass that sets its frame does not start another. A disabled green
-/// button is Slack's disabled primary, `primaryDisabledFill` under a `primaryDisabledText` title; others dim.
+/// button is Slack's disabled primary, `primaryDisabledFill` under a `primaryDisabledText` title; others dim. A dialog's
+/// primary button can draw Slack's focus ring round it (`drawsFocusRing`).
 package class FormButton: NSButton {
     /// The style.
     package let style: ContentButtonStyle
@@ -197,6 +198,28 @@ package class FormButton: NSButton {
     }
     /// The 1 pt edge.
     private let edgeLayer = InsideEdgeLayer()
+    /// Whether the button draws Slack's focus ring round it, as Slack's confirm dialogs open with their primary button
+    /// focused (`states/046`, `states/048`, `states/051`): `SlackFocus`'s 1 pt `link` line just outside the button and
+    /// its 4 pt halo outside that. The ring lies outside the button's alignment rectangle, so layout places the button
+    /// where it stands without one.
+    package var drawsFocusRing = false {
+        didSet {
+            guard drawsFocusRing != oldValue else {
+                return
+            }
+            invalidateIntrinsicContentSize()
+            applyLook()
+        }
+    }
+    /// The fill while the ring shows, drawn inside the ring's room.
+    private let fillLayer = CAShapeLayer()
+    /// The ring's 1 pt line.
+    private let ringLayer = CAShapeLayer()
+    /// The ring's halo.
+    private let haloLayer = FocusHaloLayer()
+
+    /// How far the focus ring reaches past the button: its line and its halo.
+    package static let focusRingOutset = SlackFocus.edge + SlackFocus.halo
 
     /// A text button of `style`, its title in `font` (the style's when nil).
     package init(title: String, style: ContentButtonStyle, font: NSFont? = nil) {
@@ -217,7 +240,7 @@ package class FormButton: NSButton {
         title = ""
         image = FabricSymbol.image(symbol)
         imagePosition = .imageOnly
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
         toolTip = label
         configure()
     }
@@ -232,6 +255,17 @@ package class FormButton: NSButton {
         isBordered = false
         bezelStyle = .regularSquare
         wantsLayer = true
+        for ring in [fillLayer, ringLayer] {
+            ring.isHidden = true
+            ring.actions = ["path": NSNull(), "fillColor": NSNull(), "strokeColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        }
+        ringLayer.fillColor = nil
+        ringLayer.lineWidth = SlackFocus.edge
+        // In list order under the title: captures draw sublayers in list order, whatever their `zPosition`.
+        layer?.insertSublayer(haloLayer, at: 0)
+        layer?.insertSublayer(fillLayer, at: 1)
+        layer?.insertSublayer(ringLayer, at: 2)
+        layer?.masksToBounds = false
         layer?.addSublayer(edgeLayer)
         font = titleFont
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
@@ -244,6 +278,21 @@ package class FormButton: NSButton {
             return NSSize(width: style.height, height: style.height)
         }
         return NSSize(width: (NSAttributedString(string: title, attributes: [.font: titleFont]).size().width + 2 * style.padding).rounded(.up), height: style.height)
+    }
+
+    /// The room the focus ring takes on each side: its outset while it shows, else none.
+    private var ringRoom: CGFloat {
+        drawsFocusRing ? Self.focusRingOutset : 0
+    }
+
+    /// The button inside the focus ring's room while it shows.
+    override package var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: ringRoom, left: ringRoom, bottom: ringRoom, right: ringRoom)
+    }
+
+    /// The button's own shape: its bounds, less the focus ring's room while it shows.
+    package var surface: CGRect {
+        bounds.insetBy(dx: ringRoom, dy: ringRoom)
     }
 
     /// Places the edge along the new bounds.
@@ -278,20 +327,43 @@ package class FormButton: NSButton {
         DesignAppearance(effectiveAppearance)
     }
 
-    /// The edge in the current appearance.
+    /// The edge and, while it shows, the focus ring and the fill inside it, in the current appearance.
     private func placeEdge() {
+        let appearance = designAppearance
+        let shape = surface
         edgeLayer.place(
-            in: bounds, radius: style.radius, width: style.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: designAppearance).color.cgColor)
+            in: shape, radius: style.radius, width: style.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        fillLayer.isHidden = !drawsFocusRing
+        ringLayer.isHidden = !drawsFocusRing
+        guard drawsFocusRing else {
+            haloLayer.place(around: shape, radius: style.radius, link: nil, shown: false)
+            return
+        }
+        let link = FabricColor.resolved(.link, in: appearance).color.cgColor
+        fillLayer.frame = bounds
+        fillLayer.path = Shapes.continuousRoundedRect(shape, radius: style.radius)
+        fillLayer.fillColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
+        ringLayer.frame = bounds
+        let line = SlackFocus.edge
+        ringLayer.path = Shapes.continuousRoundedRect(shape.insetBy(dx: -line / 2, dy: -line / 2), radius: style.radius + line / 2)
+        ringLayer.strokeColor = link
+        haloLayer.place(around: shape.insetBy(dx: -line, dy: -line), radius: style.radius + line, link: link, shown: true)
+    }
+
+    /// The fill role now: Slack's disabled primary, `rowHover` while hovered, else the style's.
+    package var fill: ColourRole? {
+        let disabledPrimary = !isEnabled && style == .green
+        return disabledPrimary ? .primaryDisabledFill : isHovered && (style.hasEdge || style == .plain) ? .rowHover : style.fill
     }
 
     /// Applies the fill, edge, radius and title colour.
     private func applyLook() {
         let appearance = designAppearance
-        layer?.cornerRadius = style.radius
+        layer?.cornerRadius = drawsFocusRing ? 0 : style.radius
         layer?.cornerCurve = .continuous
         let disabledPrimary = !isEnabled && style == .green
-        let fill: ColourRole? = disabledPrimary ? .primaryDisabledFill : isHovered && (style.hasEdge || style == .plain) ? .rowHover : style.fill
-        layer?.backgroundColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
+        // While the ring shows, the fill is drawn inside its room by `fillLayer`.
+        layer?.backgroundColor = drawsFocusRing ? nil : fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
         alphaValue = isEnabled || disabledPrimary ? 1 : 0.45
         placeEdge()
         let colour = FabricColor.resolved(disabledPrimary ? .primaryDisabledText : ink, in: appearance).color
@@ -473,7 +545,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         field.textColor = FabricColor.color(.bodyText)
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder, attributes: [.font: font, .foregroundColor: FabricColor.color(.placeholder)])
-        field.setAccessibilityLabel(placeholder)
+        field.setVoiceOverLabel(placeholder)
         field.delegate = self
         field.translatesAutoresizingMaskIntoConstraints = false
         if lines > 1 {
@@ -490,6 +562,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         var inset: CGFloat = 12
         if let glyph {
             let image = FormKit.symbol(glyph, size: font.pointSize - 2, weight: .regular, ink: .metaText)
+            image.hideFromVoiceOver()
             addSubview(image)
             NSLayoutConstraint.activate([
                 image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
@@ -582,7 +655,7 @@ package final class FormChoiceRow: NSView {
         radio.image = PrefsChoiceMark.image(.radio, on: false, contrast: .standard)
         radio.alternateImage = PrefsChoiceMark.image(.radio, on: true, contrast: .standard)
         radio.state = selected ? .on : .off
-        radio.setAccessibilityLabel(line.map { "\(title), \($0)" } ?? title)
+        radio.setVoiceOverLabel(line.map { "\(title), \($0)" } ?? title)
         label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
         self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: .metaText, lines: 2) }
         super.init(frame: .zero)
@@ -630,7 +703,7 @@ package final class FormSwitchRow: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         toggle.state = isOn ? .on : .off
         toggle.translatesAutoresizingMaskIntoConstraints = false
-        toggle.setAccessibilityLabel(title)
+        toggle.setVoiceOverLabel(title)
         let titleLabel = FormKit.label(title, font: FormKit.fieldLabelFont, ink: .bodyText)
         let text = FormKit.column([titleLabel] + [line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
         addSubview(text)
@@ -681,8 +754,9 @@ package final class FormToggle: NSButton {
         imagePosition = .imageOnly
         isBordered = false
         focusRingType = .none
-        setAccessibilityRole(.checkBox)
+        setVoiceOverRole(.checkBox)
         setAccessibilitySubrole(.switch)
+        cell?.setAccessibilitySubrole(.switch)
     }
 
     /// Not used.

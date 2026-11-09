@@ -40,7 +40,7 @@ package final class ExportLogsSheet: NSViewController {
         closeButton.target = self
         closeButton.action = #selector(closeSheet(_:))
         closeButton.keyEquivalent = "\u{1b}"
-        closeButton.setAccessibilityLabel("Close")
+        closeButton.setVoiceOverLabel("Close")
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 260))
         form.view.frame = NSRect(x: 0, y: 48, width: 480, height: 212)
         form.view.autoresizingMask = [.width, .height]

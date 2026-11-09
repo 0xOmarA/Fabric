@@ -810,8 +810,11 @@
 /* Format menu item that adds a link to the selected text of the composer. */
 "menuAddLink" = "Add Link…";
 
-/* View menu item that shows or hides the sidebar. */
+/* View menu item that shows the sidebar while it is hidden. */
 "menuShowSidebar" = "Show Sidebar";
+
+/* View menu item that hides the sidebar while it shows. */
+"menuHideSidebar" = "Hide Sidebar";
 
 /* View menu item that opens the details panel of the shown conversation. */
 "menuShowDetails" = "Show Details";
@@ -961,6 +964,9 @@
 /* Accessibility label of the rail, the column of tiles on the window's leading edge. */
 "railNavigation" = "Navigation";
 
+/* Accessibility label of the tab group that holds the rail's Home, DMs and Mentions tabs (DESIGN.md 3.32.2). */
+"a11yRailViews" = "Views";
+
 /* Accessibility label and tooltip of the rail's + circle, which opens the create menu. */
 "railCreate" = "Create";
 
@@ -978,6 +984,9 @@
 
 /* Accessibility label of the conversation header. */
 "headerLabel" = "Conversation header";
+
+/* Accessibility label of the tab group that holds the conversation header's Messages, Threads, Pins and Files tabs (DESIGN.md 3.32.2). */
+"a11yHeaderTabs" = "Conversation Views";
 
 /* Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot). */
 "sideCardThreads" = "Threads";
@@ -1317,11 +1326,26 @@
 /* The detail line of an image attachment chip pasted without a file name. */
 "composerPastedImage" = "Pasted image";
 
-/* The composer's upload row while one own file uploads; the argument is the file's name. */
+/* The type line of a PDF attachment chip, under its name, as Slack writes it. */
+"composerFileKindPdf" = "PDF";
+
+/* The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it. */
+"composerFileKindZip" = "Zip";
+
+/* The type line of a plain text attachment chip, under its name, as Slack writes it. */
+"composerFileKindText" = "Plain Text";
+
+/* The type line of any other file's attachment chip, under its name, as Slack writes it. */
+"composerFileKindFile" = "File";
+
+/* Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit. */
+"composerMoreTools" = "More";
+
+/* The composer's upload pill while one own file uploads; the argument is the file's name. */
 /* @args name:text */
 "composerUploadingOne" = "Uploading %1$@";
 
-/* The composer's upload row while several own files upload; the argument is how many. */
+/* The composer's upload pill while several own files upload; the argument is how many. */
 /* @args count:int */
 "composerUploadingMany" = "Uploading %1$d files";
 
@@ -2528,6 +2552,9 @@
 /* Accessibility label of the results card's scope control. */
 "searchScopeLabel" = "Search scope";
 
+/* Accessibility label of the tab group that holds the search results' All, Messages, Conversations and Files tabs. */
+"a11ySearchTabs" = "Result Types";
+
 /* Body of a search result that is a conversation's name change. */
 /* @args sender:user, name:user */
 "searchRoomNamed" = "%1$@ named the conversation “%2$@”";
@@ -2612,6 +2639,9 @@
 
 /* VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2). */
 "detailsSheetLabel" = "Conversation Details";
+
+/* Accessibility label of the tab group that holds the details sheet's tabs (About, Members, Settings). */
+"a11yDetailsTabs" = "Details Sections";
 
 /* VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2). */
 "detailsSpaceSheetLabel" = "Space Details";
@@ -2745,6 +2775,9 @@
 
 /* The Members tab's first row, which opens Invite People. */
 "detailsAddPeople" = "Add People";
+
+/* The Members tab's search field placeholder, which narrows the member list to the people it finds. */
+"detailsFindMembers" = "Find members";
 
 /* The Members tab's line while the member list is partial. */
 "detailsLoadingAllMembers" = "Loading all members…";

@@ -2913,6 +2913,18 @@ non-owner never refreshes a token; on a rejected token it waits for the owner's 
 deadline (8 s; 20 s for searches) bounds that wait and the error is the retryable `waiting_for_owner`. In
 `serving(.onDemand)` the call itself demands the account (2.4), so the agent acquires it and refreshes.
 
+As built (W12.7q): `QueryContext.directory()` hands a body the resolved account's `DirectoryReads`, which take the
+sender from `ProcessAccess.requestSender(for:)` at the start of each read, never once per call, so a read after an
+episode switch uses the new episode's sender. `requestSender(for:)` first makes the account's credentials readable in
+that episode's own `CredentialStore` (`attachForReads` with the `.nonOwner` route, an owner's attachment kept), since
+every agent episode has its own store. Each read runs under its own deadline on the process's injected clock
+(`DirectoryReads.lookupDeadline`, 8 s, for profiles, aliases and room summaries; `searchDeadline`, 20 s, for people
+search and the public room directory). When it passes, the read answers `waiting_for_owner` while it waits for an owner,
+which is when no episode runs or the episode's credential store holds a rejected token whose refresh has not been read
+(`CredentialStore.awaitsOwnerRefresh(of:)`, kept from the last rejection answered `.waitForOwner` until a read finds a
+newer generation). Otherwise it answers `server_unreachable` naming the server. Step 13's deadline of a
+`homeserverRead` tool answers the same way.
+
 ### 6.3 Commands, operations and status
 
 `CommandGateway` (framework) carries out a plan:
@@ -3540,8 +3552,10 @@ framework's directory path is proven in every ownership state before a real tool
 a fresh display name in its `setup` (17.4) and its probe checks that name comes back, which proves the scenario-owned
 setup hook in the generic suite. Tests run
 `StandardWorld(.twoAccounts)` on two tuwunel servers behind two proxies, with one server's facts rewritten so a gated
-tool is offered for one account and refused for the other. As built (W12.7f): `fixture_whoami` answers the resolved
-account; `from_server` through `DirectoryReads` and its setup are W12.7q's, `StandardWorld(.twoAccounts)` is W12.7h's,
+tool is offered for one account and refused for the other. As built (W12.7f, W12.7q): `fixture_whoami` answers the
+resolved account, and with `from_server` its display name read through `DirectoryReads` (a homeserver read under the
+8-second lookup bound); its `ToolCase` sets `from_server`, its setup gives alice a tenant-unique display name at the
+server, and its `.answer(member:equals:)` probe requires the answer to name it. `StandardWorld(.twoAccounts)` is W12.7h's (built),
 these tests are W12.7k's, and the pending-wait leg of an account removed while connected is W12.8's, with
 `wait_for_events` (CR-W12-113).
 
@@ -3569,7 +3583,8 @@ witness. As built (W12.7f, CR-W12-110 (10)): `AccountGate` has the one case `.ac
 `send_state` and the four power cases; `send_state` waits for a Fabric-side step, since `app.fabric.fixture` acts in
 `moderation`, and its outcome is `{result}`, one case per outcome kind (`FixtureRoomGatedResult`): `{gate}` for a gate that
 held, `{gate: "send_state", event_id}` for the state `send_state` set, so no outcome holds an event where the call set none
-(CR-W12-113); and `fixture_whoami` answers the resolved account without `from_server`. The remaining `AccountGate`
+(CR-W12-113); and `fixture_whoami` answers the resolved account, with `from_server` its display name from the server
+(7.8, W12.7q). The remaining `AccountGate`
 cases and `RoomGate.roomVersion`, with these fixtures' declarations of them and their witnesses, are W12.7k's
 (CR-W12-113). The power cases run in
 `StandardWorld`'s separated room (bob the creator, alice 50, invite 0, kick 50, ban and redact 75), where `power_invite`
@@ -4240,6 +4255,16 @@ timer), at most 64 entries (a full client's buckets are dropped when the table i
 `access_quota` (`agent.sqlite`), so a restart does not reset them: per client and account, on the day of the account's
 homeserver clock, charged with the resolved account when a command is submitted or its step stored (the tool's class
 and every extra charge), since step 5 knows no account yet (CR-W12-108).
+
+The homeserver clock of an account (the quotas' day, a step's expiry in 4.7, an activity row's time in 11) is the
+process's estimate of it (`HomeserverClockBook`, fed by the `Date` of every response the account's own sender gets while
+the process owns it, backbone 3.7). A process that does not own the account, the agent while the app runs, sees none
+of those responses, so while its estimate has seen no `Date` a reading asks the account's homeserver for one: one
+unauthenticated `GET /_matrix/client/versions` through the running episode's sender, failing at once offline, whose
+`Date` feeds the estimate, which then runs on the continuous clock (`ProcessAccess.serverTime(of:)`, one request per
+account at a time). While no episode runs or the request fails, the clock stays unknown; after a failed request the
+readings of the next second answer unknown without asking (the quotas' one-second retry), and the first reading after
+it asks again (CR-W12-114).
 
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
@@ -5058,7 +5083,27 @@ they claim.
 | AA-G22 | `accountWideReadsNeverShowHiddenRooms` (every `AgentReadable` type the seam vends, through its leak probe): with encrypted conversations excluded, in a world whose hidden encrypted rooms hold unread messages, mentions, members and names, no output names a hidden room, its name or a member only it has, and every count equals the count over visible rooms | the leak probes the generated index collects, SDK |
 | AA-G23 | `operationStatusMatchesTheIntent` (× `MCPOwner`, every registered kind a catalog tool or fixture prepares, and every value of it that a `ToolCase` reaches, which for `sync.membership` is all of them through `fixture_moderate` and `fixture_membership`): at each change of the intent, `OperationStatusReader` read from the non-owning process gives the state, result and failure reason that the intent committed | host `probe agentOperations`, the owner's intent rows |
 
-As built (CR-W12-112): AA-G1, AA-G3, AA-G4 and AA-G5 run over the registered cases (`Generic/`). AA-G3 derives each
+As built (CR-W12-112, CR-W12-113): AA-G1, AA-G3, AA-G4 and AA-G5 run over the registered cases (`Generic/`). AA-G1's
+`ListingGenericTests` is one suite over era and scope, since the listing is one answer over the whole catalog. The
+bodies of AA-G3 and AA-G5 are static functions of `Generic/ArgumentsGeneric.swift`, and AA-G4's of
+`Generic/AnnotationsGeneric.swift`, files with no `@Test` of their own: `scripts/generate-tool-case-index.sh` also
+writes `Generic/Generated/<Body>/<Provider><Body>Tests.swift`, one `@Suite(.scratchDirectory, .genericCaseSlot)` per
+body file and provider holding one `@Test(arguments: <Provider>.toolCases, [MCPClientEra.modern, .legacy])` per body function. It
+names `<Provider>.toolCases` symbolically, so the file does not change when a provider gains a case, and writes one file
+per body and provider, so a later body file re-admits no old case. Swift Testing 6.4's `--filter` matches test IDs
+without their arguments, so separate generated functions are the only way to admit one provider's cases alone.
+Admission's declared edges (`scripts/admit-edges.txt`, `docs/TESTING.md` section 5) select every generated suite of a
+changed body file and the generated suites of a changed scenario file. Each case builds its own `ProcessRig`, scratch
+scope and `ServerFarm` tenant (`MCPScenario.with`), so the generated suites, `ListingGenericTests` and `GenericKitTests`
+run side by side without `.serialized`. The tenants share the farm's one tuwunel, though: the first full `system` run
+with all 174 generated cases free to start at once failed two tests of other suites that pass in every other recent run
+and hung a third, and `.serialized` inside each generated suite still let 52 cases run at once. So every case of those
+suites holds one of four slots of the test process's pool while it runs (`.genericCaseSlot`,
+`Support/GenericCaseSlots.swift`), the most generic scenarios the four `.serialized` suites before the split ran at once,
+and each body refuses to run without one. `GenericKitTests` reads the generated suites as source and checks that together
+they run `GenericCases.all` once per body function and era, and lint L38 (AA-L8) fails on a generated suite that is
+stale, missing or edited by hand. The MCP peer's `server/discover` probe waits for its answer without the SDK's 10 s
+real-time budget, which under load switched a modern-era case to the legacy handshake (`docs/TESTING.md` rule 2). AA-G3 derives each
 malformation from the listed schema and the case's bound arguments; since the rate bucket of a tool's class is taken
 before decoding (5.9 steps 5 and 6), its calls go out from a fresh approved client every four calls, under the smallest
 burst. AA-G5 checks the Read Only listing, `scope_insufficient` for a send tool and `client_not_approved` for an
@@ -5107,6 +5152,30 @@ arrive with the right `encrypted` flag and as sent from one of the account's own
 `verification_requested` kind needs) and `fixture_account_data` (the app host's `writeAccountData` line writes global
 and room account data `app.fabric.fixture.marker` through the engine's production account-data writer).
 AA-S10 runs every trigger × era × client profile.
+
+As built (W12.7h, CR-W12-113): bob and carol are nio peers on their registration devices, straight at tuwunel, started
+on first use; nio's peer sends to-device messages to a given device of a given user in plaintext or Olm-encrypted
+(`send_to_device`) and reports each one it receives with its type, `encrypted` flag and the sending device an Olm
+payload names. The base world (alice, bob, carol, the plain, separated and scratch rooms) is built for every scenario;
+every other part of 17.3 (`WorldPart`: the nio peers, the encrypted room, the encrypted direct chat, the 30 seeded
+messages, the pending invitation, the public room with its alias, the knock-only, left and muted rooms, the directory
+entries) is built when `MCPScenario.with(world:)` asks for it, before the owner first syncs, or when a case first names
+it, after which the rig settles; the device pool logs alice in afresh for each `.ownDevice(.fresh)`, and the scratch
+pool grows when cases take more rooms than it holds. A scenario's start is one `ScenarioStart`; its default stays
+`.agentSignedInThenApp` until W12.7o's clock lets it be `.appSignedIn`. `ArgumentSynthesis` has a rule for every
+identifier leaf, text and file input; `.media` and `.toDevice` read through nio's bob. `GateWitness` covers every room
+gate case, `.membership` carrying the gate's allowed set and moving alice to a membership in it or outside it (bob's
+invite and kick, her joining and leaving), and `AccountActionWitnesses.swift` classifies every `AccountAction`; the
+kit's witness test runs both sides of each declared room gate case through a tool declaring it. The `.action` false
+side, which needs the guest account or a server rewrite, the `.unknown` side of every witness and the
+`messages_missing` trigger are not built yet (CR-W12-113). `StandardWorld(.twoAccounts)` (`MCPScenario.with(accounts:)`)
+signs alice2 in on a second tuwunel server (`second.fabric.test`): `ProcessRig.addServer` gives every host launched
+after it a listener of its own in front of that server (`ProcessRigHost.otherListeners`, settled and moved with the
+main one as a `ListenerGroup`), and `FabricHost --homeserver-of name=URL` sends each account to the listener of its
+user's server. Serial medians per case of the generic suites (a report, not a gate; develop a8fa98e3d before, this
+branch after, two `cost` runs on a busy Mac): annotations 1.8 s to 2.4 s, malformed arguments 3.6 s to 4.1 s, scope
+3.1 s to 3.2 s, listing 1.9 s both; the largest rises are `fixture_moderate`'s invite and kick cases and
+`fixture_misclassed` (about 5 s to 17 to 23 s each), where W12.7i and W12.7s to W12.7y should look first.
 
 ### 17.7 Changes to the test infrastructure
 
@@ -5366,8 +5435,9 @@ package enum LeaveConversation: CommandTool {
 No catalog line: the generated index picks the file up (5.8). The scenario file:
 
 ```swift
-/// `leave_conversation` (agent access 19.2): the leave reaches nio once, whichever process owns the account.
-@Suite(.scratchDirectory, .serialized)
+/// `leave_conversation` (agent access 19.2): the leave reaches nio once, whichever process owns the account. Each
+/// case builds its own rig, scratch scope and tenant (`MCPScenario.with`), so the suite runs without `.serialized`.
+@Suite(.scratchDirectory)
 struct LeaveConversationToolTests: ToolCaseProvider {
     /// The generic tests leave a scratch room; the default oracle (the proxy's write log) sees one leave.
     static let toolCase = ToolCase("leave_conversation", arguments: ["conversation": .room(.scratch)])
@@ -5408,6 +5478,10 @@ struct LeaveConversationToolTests: ToolCaseProvider {
     }
 }
 ```
+
+`scripts/generate-tool-case-index.sh` adds `LeaveConversationToolTests` to the index and writes its generated suites,
+`Generic/Generated/<Body>/LeaveConversationToolTests<Body>Tests.swift` for each body file, each running its own cases
+one at a time and side by side with every other suite (17.5); admission selects them as the new test files of the change.
 
 What it gets for free: AA-G1 to AA-G23 run for `leave_conversation`: listing, schemas, malformed arguments, the
 annotation claims, scope with a read-only client, the `leave` account gate (classified universal in

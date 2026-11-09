@@ -26,6 +26,8 @@ enum NodeKind {
     case executable(TargetIsolation, linker: [LinkerSetting], implicitImports: [String])
     /// A prebuilt XCFramework at a path inside the package.
     case binary(path: String)
+    /// A C-family target that only declares an Objective-C interface for Swift, with no Swift sources and no tests.
+    case headers
 }
 
 /// Default actor isolation of a target's declarations.
@@ -63,6 +65,7 @@ let nodes: [Node] = [
     Node(name: "WebRTC", level: 0, kind: .binary(path: ".tools/vendor/WebRTC.xcframework"), deps: []),
     Node(name: "FabricTestScratch", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestScratchTesting", level: 1, kind: .testSupport, deps: ["FabricTestScratch"]),
+    Node(name: "FabricWebRTCAudio", level: 1, kind: .headers, deps: ["WebRTC"]),
     Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"]),
     Node(name: "FabricMCPRelay", level: 1, kind: .library, deps: []),
     Node(name: "FabricProtocol", level: 2, kind: .library, deps: []),
@@ -88,7 +91,7 @@ let nodes: [Node] = [
     Node(name: "FabricTestServer", level: 4, kind: .testSupport, deps: ["FabricAPI", "FabricCrypto", "FabricProtocol", "FabricTestTime"]),
     Node(name: "FabricSync", level: 5, kind: .library, deps: ["FabricE2EE", "FabricCrypto", "FabricWork", "FabricStore", "FabricAPI", "FabricProtocol", "FabricPush", "FabricRichText"]),
     Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricE2EE", "FabricStore", "FabricWork", "FabricRichText", "FabricProtocol"]),
-    Node(name: "FabricCallMedia", level: 5, kind: .library, deps: ["FabricVoIP", "FabricProtocol", "WebRTC"]),
+    Node(name: "FabricCallMedia", level: 5, kind: .library, deps: ["FabricVoIP", "FabricProtocol", "WebRTC", "FabricWebRTCAudio"]),
     Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStrings", "FabricWork", "FabricStore", "FabricProtocol"]),
     Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricStore", "FabricAPI", "FabricPush", "FabricProtocol", "FabricRichText"]),
     Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore", "FabricNet", "FabricAccount", "FabricMCP", "FabricMCPRelay"]),
@@ -110,9 +113,12 @@ let nodes: [Node] = [
 /// Dependencies every target at level 2 or above gets without listing them (G1).
 let implicitDeps = ["FabricCore", "FabricJSON"]
 
-/// Direct dependencies of a node, implicit ones included.
+/// Direct dependencies of a node, implicit ones included; a headers target has none but its own.
 func directDeps(_ node: Node) -> [String] {
-    node.level >= 2 ? node.deps + implicitDeps : node.deps
+    switch node.kind {
+    case .headers: node.deps
+    case .library, .mainActorLibrary, .testSupport, .executable, .binary: node.level >= 2 ? node.deps + implicitDeps : node.deps
+    }
 }
 
 /// Lookup by name.
@@ -136,7 +142,7 @@ for node in nodes {
     }
 }
 let agentForbidden: Set<String> = [
-    "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC",
+    "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC", "FabricWebRTCAudio",
     "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting",
     "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
@@ -179,7 +185,7 @@ func settings(of node: Node) -> [SwiftSetting] {
         strict + symbolGraphSettings + [.defaultIsolation(MainActor.self)] + implicitImportSettings(implicitImports)
     case .executable(.none, _, let implicitImports):
         strict + symbolGraphSettings + implicitImportSettings(implicitImports)
-    case .library, .testSupport, .binary:
+    case .library, .testSupport, .binary, .headers:
         strict + symbolGraphSettings
     }
 }
@@ -206,6 +212,8 @@ func target(of node: Node) -> Target {
             name: node.name, dependencies: dependencies, swiftSettings: settings(of: node), linkerSettings: linker)
     case .binary(let path):
         .binaryTarget(name: node.name, path: path)
+    case .headers:
+        .target(name: node.name, dependencies: dependencies)
     }
 }
 
@@ -213,7 +221,7 @@ func target(of node: Node) -> Target {
 func hasUnitTests(_ node: Node) -> Bool {
     switch node.kind {
     case .library, .mainActorLibrary: true
-    case .testSupport, .executable, .binary: false
+    case .testSupport, .executable, .binary, .headers: false
     }
 }
 
@@ -257,6 +265,13 @@ let suiteTests: [Target] = [
     testTarget("FabricHostTests", depending: ["FabricHostKit"]),
     testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricTestStore", "FabricMedia", "FabricPresentation", "FabricUI", "FabricAppRole"]),
     testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricRichText", "FabricTestHarness", "FabricTestDoubles"]),
+    testTarget(
+        "FabricCapabilityTests",
+        depending: [
+            "FabricAppRole", "FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricNet", "FabricAPI",
+            "FabricStore", "FabricSync", "FabricNotify", "FabricCallMedia", "FabricVoIP", "FabricRichText", "FabricProtocol", "FabricTestHarness",
+            "FabricTestDoubles", "FabricTestStore",
+        ]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation", "FabricHostKit"]),
     testTarget(
         "FabricDesignTests",

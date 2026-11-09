@@ -49,14 +49,14 @@ package final class ThreadCardHeader: NSView {
         room.maximumNumberOfLines = 1
         padlock.image = SlackGlyph.padlock.image(label: "")
         padlock.imageScaling = .scaleProportionallyUpOrDown
-        padlock.setAccessibilityElement(false)
+        padlock.hideFromVoiceOver()
         padlock.isHidden = true
         for (button, label) in [(more, L10n.threadCardMore()), (close, L10n.threadCardClose())] {
             button.isBordered = false
             button.imagePosition = .imageOnly
             button.title = ""
             button.toolTip = label
-            button.setAccessibilityLabel(label)
+            button.setVoiceOverLabel(label)
             button.target = self
         }
         more.image = ConversationHeaderView.verticalEllipsis()

@@ -21,7 +21,8 @@ struct ComposerRenders {
     /// Design-review's composer through its states, light and dark, each reading the picture: the composer's glass is
     /// shown at the card's foot with the height its layout gives; the empty placeholder names the conversation; typed
     /// text tints Send and shows the Return hint; wrapped text, the formatting row, the reply row, the notice row and
-    /// the chips take two rows.
+    /// the chips take two rows. The video chip's frame and length are given as the readers give them for a real clip,
+    /// since the scratch file holds no movie.
     @Test func composerRendersDesignReviewsStates() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "composer")
@@ -29,9 +30,9 @@ struct ComposerRenders {
         let files = try Self.attachmentFiles()
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.designReview(.files)])
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let window = try #require(scene.composition.window)
             var outputs: [ComposerRender] = []
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
@@ -78,6 +79,18 @@ struct ComposerRenders {
             try await scene.settle("the notice row") { window.pane.composer?.notice != nil }
             outputs += try await Self.renderBoth("notice", in: scene, window: window, into: folder)
             await Self.clear(in: scene, window: window)
+            await scene.operate("scene.videoFrame") {
+                let surface = window.pane.composerSurface
+                let read = surface.thumbnail
+                let frame = Self.videoFrame()
+                surface.thumbnail = { attachment in
+                    if case .file(let url) = attachment, ComposerChipContent.isVideo(url) {
+                        return frame
+                    }
+                    return await read(attachment)
+                }
+                surface.videoLength = { _ in 92 }
+            }
             await scene.operate("scene.attach") { window.pane.composer?.attach(files.map { .file($0) }) }
             await window.pane.composerSurface.thumbnailsSettled()
             outputs += try await Self.renderBoth("chips", in: scene, window: window, into: folder)
@@ -116,9 +129,9 @@ struct ComposerRenders {
         // Act
         var renders: [ComposerRender] = []
         for (row, room, state) in cases {
-            let run = try await DesignScene.run { scene in
-                let session = try await scene.signIn()
-                let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.row(row)])
+            let run = try await DesignScene.run(seeding: [.row(row)]) { scene, corpus in
+                let session = corpus.session
+                let manifest = corpus.manifest
                 let window = try #require(scene.composition.window)
                 await scene.show(try #require(manifest.rooms[room]), in: session)
                 if state == "invite-bar" {
@@ -141,17 +154,15 @@ struct ComposerRenders {
         }
     }
 
-    /// Row 17's paced upload held at 40 percent (DESIGN.md 5.2): the composer's upload row reads "Uploading" with the
-    /// file's name and the percentage the transfer board counts, in light and dark.
+    /// Row 17's paced upload held at 40 percent (DESIGN.md 5.2): Slack's upload pill reads "Uploading" with the file's
+    /// name and the percentage the transfer board counts, centred above the box with its bottom 14 pt above the box's top,
+    /// in light and dark; the box keeps its height.
     @Test func composerRendersTheUploadRow() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "composer")
 
         // Act
-        let run = try await DesignScene.run(storage: .needed(by: [.row(.delays)])) { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            _ = try await corpus.seed(parts: [.row(.delays)], entering: false)
+        let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             let entry = try await corpus.enter(.pacedUpload)
             let window = try #require(scene.composition.window)
             try await scene.settle("the upload row") { (window.pane.composerSurface.uploads?.fraction ?? 0) > 0 }
@@ -174,8 +185,15 @@ struct ComposerRenders {
         #expect(uploads.map { $0.label.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }.hasPrefix("Uploading ") } == true)
         #expect(renders.count == 2)
         for render in renders {
-            let glass = render.output.sidecar.views.filter { $0.part == .composer && $0.visibility == .shown }
-            #expect(glass.first.map { $0.frame.height >= 84 } == true, "\(render.output.sidecar.render)")
+            let shown = render.output.sidecar.views.filter { $0.visibility == .shown }
+            let glass = try #require(shown.first { $0.part == .composer }, "\(render.output.sidecar.render)")
+            let pill = try #require(shown.first { $0.identifier == "fabric.part.composer-upload" }, "\(render.output.sidecar.render)")
+            let pillBottom: Double = pill.frame.y + pill.frame.height
+            let pillCentre: Double = pill.frame.x + pill.frame.width / 2
+            let glassCentre: Double = glass.frame.x + glass.frame.width / 2
+            #expect(glass.frame.height == 118, "\(render.output.sidecar.render)")
+            #expect(pill.frame.height == 28 && abs(pillBottom - (glass.frame.y - 14)) < 0.5, "\(pill.frame) over \(glass.frame)")
+            #expect(abs(pillCentre - glassCentre) <= 1, "\(pill.frame) over \(glass.frame)")
             let drawn = RenderedTranscript.drawn(in: render.output.sidecar)
             #expect(drawn.contains { $0.contains("40%") }, "\(drawn)")
         }
@@ -195,9 +213,9 @@ struct ComposerRenders {
                 isARepeat: false, keyCode: 48))
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.designReview(.relations)])
+        let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let designReview = try #require(manifest.rooms[.designReview])
             let root = try #require(ActionsRenders.threadRoot(in: manifest))
             let window = try #require(scene.composition.window)
@@ -378,8 +396,8 @@ struct ComposerRenders {
         return problems
     }
 
-    /// A 2.4 MB PDF, a photo and a video whose frame can't be read (its chip shows the video glyph) for the chips, in the
-    /// test's scratch folder.
+    /// A 2.4 MB PDF, a photo and a video for the chips, in the test's scratch folder; the video holds no movie, so the
+    /// scene gives its frame and length (`videoFrame`).
     static func attachmentFiles() throws -> [URL] {
         let folder = try TestScratch.newFolder(named: "composer-chips")
         let pdf = folder.appendingPathComponent("spec-review.pdf")
@@ -397,6 +415,22 @@ struct ComposerRenders {
         let video = folder.appendingPathComponent("walkthrough.mov")
         try Data(count: 4_096).write(to: video)
         return [pdf, photo, video]
+    }
+}
+
+extension ComposerRenders {
+    /// A clip's first frame: a dark stage with a lighter window on it, as a screen recording's frame reads.
+    static func videoFrame() -> CGImage? {
+        let image = NSImage(size: CGSize(width: 120, height: 120), flipped: false) { rect in
+            NSColor(srgbRed: 0.16, green: 0.20, blue: 0.27, alpha: 1).setFill()
+            rect.fill()
+            NSColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1).setFill()
+            CGRect(x: 18, y: 30, width: 84, height: 60).fill()
+            NSColor(srgbRed: 0.29, green: 0.60, blue: 0.80, alpha: 1).setFill()
+            CGRect(x: 26, y: 70, width: 40, height: 10).fill()
+            return true
+        }
+        return image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.cgImage
     }
 }
 

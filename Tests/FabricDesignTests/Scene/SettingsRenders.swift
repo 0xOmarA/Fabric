@@ -29,8 +29,8 @@ struct SettingsRenders {
         let folder = try DesignRenders.folder(named: "settings")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
+            let session = corpus.session
             let key = session.surface.key
             await Self.answerAccountReads(of: session, in: scene)
             let panes: [(String, SettingsPane)] =
@@ -92,9 +92,8 @@ struct SettingsRenders {
         let folder = try DesignRenders.folder(named: "settings")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            try await DesignCorpus.publishNoorsIdentity(in: scene)
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .unverifiedMac) { scene, corpus in
+            let session = corpus.session
             await Self.answerAccountReads(of: session, in: scene)
             let window = try await Self.open(.privacyAndSecurity, in: scene)
             let model = try #require(scene.composition.window?.settings?.model)
@@ -119,8 +118,8 @@ struct SettingsRenders {
         let folder = try DesignRenders.folder(named: "settings")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
+            let session = corpus.session
             let key = session.surface.key
             await Self.answerAccountReads(of: session, in: scene)
             let pane = SettingsPane.account(key, tab: .accountInformation)

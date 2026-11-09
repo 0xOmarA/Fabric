@@ -450,6 +450,11 @@ enum SampleTests {
     /// The design samples.
     static let design = [designRender, designCritic]
 
+    /// GlassScreenCheck's light half on the probe shell, which only `platform --opt-in` runs: it captures the screen.
+    static let glassScreenCheck = TestID(
+        module: "FabricPlatformChecks", suites: ["PlatformChecks", "GlassShell"],
+        function: "glassItemsInLightAtBothGlassEnds()", file: "GlassShellChecks.swift")
+
     /// Library tests whose names mention `Long`, which belong to `unit`.
     static let library = [
         TestID(

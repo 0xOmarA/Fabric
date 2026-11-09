@@ -129,13 +129,14 @@ nonisolated struct EventClassifier {
                         mentionsOfYou: mentionsOfYou(event, document: nil))))
         case .callInvite(let invite):
             let media: CallMedia = invite.offer.sdp.contains("m=video") ? .video : .voice
-            return .visible(.call(CallItem(header: header, event: Self.inviteKind(media, invitee: invite.invitee, ignored: event.ignoredRing))))
-        case .callAnswer:
-            return .visible(.call(CallItem(header: header, event: .answered)))
-        case .callHangup:
-            return .visible(.call(CallItem(header: header, event: .ended)))
-        case .callReject:
-            return .visible(.call(CallItem(header: header, event: .rejected)))
+            return .visible(
+                .call(CallItem(header: header, call: invite.identity.callId, event: Self.inviteKind(media, invitee: invite.invitee, ignored: event.ignoredRing))))
+        case .callAnswer(let answer):
+            return .visible(.call(CallItem(header: header, call: answer.identity.callId, event: .answered)))
+        case .callHangup(let hangup):
+            return .visible(.call(CallItem(header: header, call: hangup.identity.callId, event: .ended)))
+        case .callReject(let reject):
+            return .visible(.call(CallItem(header: header, call: reject.identity.callId, event: .rejected)))
         case .pollStart(let poll):
             return .visible(
                 .poll(PollItem(header: header, question: UserText(poll.poll.question.plainText ?? ""), reply: reply(of: event))))
@@ -255,9 +256,11 @@ nonisolated struct EventClassifier {
         }
         let document = RichContent.document(for: shown)
         let caption = MessageCaption(document: document, mentions: Self.mentions(of: shown, document: document))
+        // The row draws the file name over the media, never the caption, so no pill of the caption shows: its mentions
+        // are read from no drawn text, and a highlighted picture whose caption names the user or `@room` keeps the badge.
         return MediaItem(
             header: header, kind: kind, media: media, body: UserText(shown.body), caption: caption, reply: reply,
-            mentionsOfYou: mentionsOfYou(event, document: document, marks: .nothing))
+            mentionsOfYou: mentionsOfYou(event, document: nil))
     }
 
     /// How the message mentions the account's user (A123): the pills of `document` that name the user, on a message

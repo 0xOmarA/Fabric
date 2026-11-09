@@ -392,6 +392,11 @@ struct NoStoreReads: AccountReadSource {
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
         .notFound
     }
+
+    /// Every account has its owner.
+    func awaitsOwner(under grant: AccessGrant) async -> Bool {
+        false
+    }
 }
 
 /// The demanded sets published, in order.

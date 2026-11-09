@@ -23,8 +23,9 @@ package import Foundation
 /// results.search("glass", scope: .everywhere)
 /// ```
 package final class SearchResultsViewController: NSViewController, FrameClient {
-    /// The header's height: the 44 pt title row and the 34 pt tab row, its foot level with the conversation card's.
-    package static let headerHeight: CGFloat = 78
+    /// The header's height: the 44 pt title row, the scope chips' row under it (Slack's filter row), and the 34 pt tab
+    /// row with its hard edge.
+    package static let headerHeight: CGFloat = 112
 
     /// The account searched.
     private let account: AccountKey
@@ -60,6 +61,11 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     private var pictures: [EventId: CGImage] = [:]
     /// The thumbnails asked for.
     private var picturesAsked: Set<EventId> = []
+    /// Where the result count is announced (DESIGN.md 3.32.6): once per query, when its results are listed; nothing
+    /// is announced until the window gives one.
+    package var poster: (any AccessibilityPosting)?
+    /// The query whose result count was announced, until the results are cleared.
+    private var countAnnounced: String?
     /// The header.
     package let header = SearchResultsHeaderView()
     /// The scroll view of the list.
@@ -476,6 +482,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         }
         guard let phase else {
             content = nil
+            countAnnounced = nil
             show([])
             return
         }
@@ -493,6 +500,10 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         let content = SearchResultsContent(input)
         self.content = content
         header.show(counts: content.counts)
+        if case .listed = phase, countAnnounced != query {
+            countAnnounced = query
+            poster?.announce(SearchWords.count(content.counts[.all] ?? 0), from: table)
+        }
         if let row = content.server.row {
             serverRow.show(row)
         } else {
@@ -962,5 +973,16 @@ final class SearchResultsTableView: NSTableView {
             return
         }
         super.keyDown(with: event)
+    }
+
+    /// The loaded row views are the table's accessibility children, one element per result, header and note, each
+    /// labelled (DESIGN.md 3.32.2, "Search Results"): the rows are row views with no cell views, and AppKit's own row
+    /// proxies expose only cell views, so VoiceOver found the list empty.
+    override func accessibilityChildren() -> [Any]? {
+        var views: [Int: NSTableRowView] = [:]
+        enumerateAvailableRowViews { view, row in
+            views[row] = view
+        }
+        return views.keys.sorted().compactMap { views[$0] }
     }
 }

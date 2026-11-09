@@ -31,6 +31,15 @@ final class MemoryKeychain: KeychainBackend {
         items.withLock { $0[item] = bytes }
     }
 
+    /// A keychain holding the items this one holds now: the Keychain of a scene cloned from a template's data root
+    /// (`DesignCorpusTemplate`). Nothing written to one later shows in the other.
+    func duplicate() -> MemoryKeychain {
+        let held = items.withLock { $0 }
+        let copy = MemoryKeychain()
+        copy.items.withLock { $0 = held }
+        return copy
+    }
+
     /// Reads.
     func read(_ item: KeychainItemName) -> KeychainRead {
         items.withLock { items in items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }

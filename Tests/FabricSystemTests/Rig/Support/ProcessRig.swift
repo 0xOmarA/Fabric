@@ -63,6 +63,8 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
     let timeline: Timeline
     /// The hosts launched so far, in launch order.
     private let hosts = Mutex<[ProcessRigHost]>([])
+    /// The servers beside `server` each host launched from now on also reaches, by server name (`addServer`).
+    private let others = Mutex<[(name: String, server: any ProcessRigServer)]>([])
 
     /// Runs `body` on `rig` and tears the rig down whether `body` returned or threw; `test` and `file` name the report.
     static func run<Result: Sendable>(
@@ -101,6 +103,19 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
             throw ProcessRigFailure.tooManyHosts(Self.maximumHosts)
         }
         let listener = try await server.hostListener()
+        var otherListeners: [FaultProxy] = []
+        for other in others.withLock({ $0 }) {
+            do {
+                otherListeners.append(try await other.server.hostListener())
+            } catch {
+                await listener.stop()
+                for opened in otherListeners {
+                    await opened.stop()
+                }
+                throw error
+            }
+        }
+        let servers = zip(others.withLock { $0.map(\.name) }, otherListeners).map { "\($0)=\($1.url.absoluteString)" }
         let epoch = Self.epoch + (await timeline.now)
         let hostRoot = mac?.root ?? root
         let watch = Stopwatch.start()
@@ -112,17 +127,28 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
                 arguments: [
                     "--clock", "manual", "--clock-epoch", String(Self.nanoseconds(of: epoch)), "--signals", "relay", "--homeserver",
                     listener.url.absoluteString,
-                ] + arguments, binary: binary)
+                ] + (servers.isEmpty ? [] : ["--homeserver-of", servers.joined(separator: ",")]) + arguments, binary: binary)
         } catch {
             await listener.stop()
+            for opened in otherListeners {
+                await opened.stop()
+            }
             throw error
         }
         let spawnToReady = watch.elapsed()
         let channel = ManualHostChannel(name: system.name, peer: system.channel, signalScope: hostRoot.standardizedFileURL.path(percentEncoded: false))
-        let member = await timeline.join(channel, through: listener)
-        let host = ProcessRigHost(system: system, listener: listener, member: member, spawnToReady: spawnToReady)
+        let member = await timeline.join(channel, through: otherListeners.isEmpty ? listener as any TimelineListener : ListenerGroup([listener] + otherListeners))
+        let host = ProcessRigHost(system: system, listener: listener, otherListeners: otherListeners, member: member, spawnToReady: spawnToReady)
         hosts.withLock { $0.append(host) }
         return host
+    }
+
+    /// Adds `server`, whose name is `name`, beside the rig's: every host launched from now on reaches it through a
+    /// listener of its own in front of it (`ProcessRigHost.otherListeners`), which the timeline settles and moves with
+    /// the host's main one, and sends there the requests of each account whose user ID names `name` (agent access 7.8's
+    /// two servers). A host launched before keeps reaching only the rig's server.
+    func addServer(named name: String, _ server: any ProcessRigServer) {
+        others.withLock { $0.append((name, server)) }
     }
 
     /// Another Mac: a data root of its own (registry, stores, keychain file, notification center) on the same server,
@@ -182,6 +208,9 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
         await JSONLinePeer.stop(together: hosts.map(\.system.channel))
         for host in hosts {
             await host.listener.stop()
+            for other in host.otherListeners {
+                await other.stop()
+            }
         }
         await ProcessRigReport.write(test: test, tenant: server.reportName, hosts: hosts, statistics: await timeline.statistics)
     }

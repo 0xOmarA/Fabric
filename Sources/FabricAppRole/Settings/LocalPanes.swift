@@ -275,6 +275,7 @@ package final class SettingsAccountModels {
         let account = self.account
         let name = SettingsCopy.name(of: account)
         let editable: Bool = if case .editable = settings.profile.editability.displayName { true } else { false }
+        let photo = Self.photoOffer(settings.profile.editability.avatar, profile: settings.profile.profile, guest: guest)
         let online: Bool? =
             switch settings.presence.showOnline {
             case .shown: true
@@ -307,7 +308,27 @@ package final class SettingsAccountModels {
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
-            asksCurrentPassword: session.signIn != .withoutPassword)
+            asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
+            hasPhoto: photo.removable)
+    }
+
+    /// What the profile photo offers (3.24.1, 3.24.2): Choose Photo… for a full account whose server lets the photo be
+    /// changed (`m.profile_fields`, or `m.set_avatar_url` below v1.16); Remove Photo besides, only while the account has
+    /// a photo and the server removes profile fields (v1.16 or later); the managed line only once the server's facts say
+    /// it manages the photo, never while they are unread. A guest's form has no photo.
+    static func photoOffer(_ editability: FieldEditability, profile: OwnProfileState, guest: Bool) -> PhotoOffer {
+        guard !guest else {
+            return PhotoOffer(editable: false, managed: false, removable: false)
+        }
+        switch editability {
+        case .editable(let removal):
+            let hasPhoto: Bool = if case .loaded(let own) = profile { own.avatar != nil } else { false }
+            return PhotoOffer(editable: true, managed: false, removable: removal == .offered && hasPhoto)
+        case .managedByServer:
+            return PhotoOffer(editable: false, managed: true, removable: false)
+        case .unknown:
+            return PhotoOffer(editable: false, managed: false, removable: false)
+        }
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -349,16 +370,29 @@ package final class SettingsAccountModels {
 
     /// The failure line of a profile write's `outcome` on `row`, or none when it was applied.
     static func failure(of outcome: ProfileEditOutcome, row: AccountFormRow, retry: AccountFormAction, server: String, attempt: Int) -> AccountFormFailure? {
-        let sentence = row == .name ? AccountFormCopy.nameFailed : AccountFormCopy.timeZoneFailed
+        let sentence =
+            switch row {
+            case .name: AccountFormCopy.nameFailed
+            case .photo: AccountFormCopy.photoFailed
+            case .timeZone, .showOnline, .status: AccountFormCopy.timeZoneFailed
+            }
         switch outcome {
         case .done:
             return nil
         case .notPermittedByServer:
-            return AccountFormFailure(row: row, sentence: row == .name ? AccountFormCopy.nameManaged(server) : sentence, retry: nil, attempt: attempt)
+            let managed =
+                switch row {
+                case .name: AccountFormCopy.nameManaged(server)
+                case .photo: AccountFormCopy.photoManaged(server)
+                case .timeZone, .showOnline, .status: sentence
+                }
+            return AccountFormFailure(row: row, sentence: managed, retry: nil, attempt: attempt)
         case .needsFullAccount:
             return AccountFormFailure(row: row, sentence: AccountFormCopy.needsFullAccount, retry: nil, attempt: attempt)
-        case .tooLarge, .unreadableImage:
-            return AccountFormFailure(row: row, sentence: sentence, retry: nil, attempt: attempt)
+        case .tooLarge:
+            return AccountFormFailure(row: row, sentence: row == .photo ? AccountFormCopy.photoTooLarge(server) : sentence, retry: nil, attempt: attempt)
+        case .unreadableImage:
+            return AccountFormFailure(row: row, sentence: row == .photo ? AccountFormCopy.photoUnreadable : sentence, retry: nil, attempt: attempt)
         case .failed(let notice):
             return AccountFormFailure(row: row, sentence: sentence + " " + AuthCopy.connection(notice), retry: retry, attempt: attempt)
         }
@@ -406,6 +440,16 @@ package final class SettingsAccountModels {
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.setDisplayName(name)
                 self?.ended { Self.failure(of: outcome, row: .name, retry: action, server: server, attempt: $0) }
+            }
+        case .choosePhoto(let file):
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.setPhoto(file)
+                self?.ended { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
+            }
+        case .removePhoto:
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.removePhoto()
+                self?.ended { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
             }
         case .setStatus(let text):
             tasks.spawn { [weak self] in
@@ -670,6 +714,17 @@ nonisolated package enum BlockedRead: Sendable, Equatable {
     case read([String])
     /// The first read failed.
     case failed
+}
+
+/// What Account Information's profile photo offers (3.24.2): its menu's Choose Photo… and Remove Photo, and the line that
+/// says the server manages it.
+nonisolated struct PhotoOffer: Sendable, Equatable {
+    /// Choose Photo….
+    let editable: Bool
+    /// The line "example.org manages your photo.".
+    let managed: Bool
+    /// Remove Photo.
+    let removable: Bool
 }
 
 /// The Blocked people card's bookkeeping (3.24.6): the ignore list as last read, the reads in flight, and the blocks

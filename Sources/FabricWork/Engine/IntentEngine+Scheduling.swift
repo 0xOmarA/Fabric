@@ -59,7 +59,8 @@ extension IntentEngine {
     /// Records a snapshot's live set and resolves handles of intents that settled. It keeps the identifiers of the
     /// live rows, the headers of the waited-for ones only (`WaitedHeaders`, counted with the snapshot's rows), and
     /// forgets the tracking of rows no longer live in place: a dictionary of every live header and a rebuilt tracking
-    /// table were blocks of hundreds of kilobytes on every reconcile of a large catch-up (backbone 9.1).
+    /// table were blocks of hundreds of kilobytes on every reconcile of a large catch-up (backbone 9.1). Checks owed to
+    /// rows no longer live are dropped here, however the row went, so the owed set never holds more than the live rows.
     func absorbSnapshot(_ snapshot: EngineSnapshot) {
         var live = Set<IntentID>(minimumCapacity: snapshot.headers.count)
         var waitedLive = WaitedHeaders(census: census)
@@ -70,6 +71,7 @@ extension IntentEngine {
             }
         }
         seen.formUnion(live)
+        recheckOwed.formIntersection(live)
         statistics.visited(trackingEntries: tracking.count)
         let busy = checking.union(controlled).union(
             tracking.compactMap { id, entry in
@@ -130,8 +132,9 @@ extension IntentEngine {
     }
 
     /// Starts watching an awaiting intent, checks it after matching changes (`touched`: the intents whose
-    /// watches the latest commits can satisfy), and reads back at its deadline, claiming a remote slot in
-    /// `slots` for the read-back.
+    /// watches the latest commits can satisfy), once more after a check that was in flight when such a change came
+    /// and after the local backoff of a check that hit storage trouble (`recheckOwed`), and reads back at its
+    /// deadline, claiming a remote slot in `slots` for the read-back.
     func observe(
         _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, touched: Set<IntentID>,
         slots: inout SlotUsage, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
@@ -165,24 +168,60 @@ extension IntentEngine {
                 }
             }
             check(header, registered, mailbox: mailbox, group: &group)
-        case .observing where touched.contains(header.id):
+        case .observing where touched.contains(header.id) || recheckOwed.contains(header.id):
             check(header, registered, mailbox: mailbox, group: &group)
         default:
             return
         }
     }
 
-    /// Spawns one observation check unless one is in flight.
+    /// Spawns one observation check unless one is in flight. A check asked for while one is in flight is owed
+    /// instead: the snapshot of the one in flight may predate the commit that asked, and nothing else would check
+    /// again, so an effect committed during a check would wait for the deadline's read-back, or forever on a clock
+    /// that never reaches it.
     func check(
         _ header: IntentHeader, _ registered: RegisteredKind, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
         guard checking.insert(header.id).inserted else {
+            if recheckOwed.insert(header.id).inserted {
+                statistics.owedCheck()
+            }
             return
         }
-        let plan = StepPlan(header: header, kind: registered, action: .checkObservation, localAttempt: .first)
+        recheckOwed.remove(header.id)
+        tracking[header.id]?.checkRetry = nil
+        let plan = StepPlan(
+            header: header, kind: registered, action: .checkObservation,
+            localAttempt: tracking[header.id]?.localAttempt ?? .first)
         let runner = runner
         group.addTask("work.intent.check") {
             mailbox.post(.observationChecked(plan.header.id, await runner.perform(plan)))
+        }
+    }
+
+    /// Owes an observing intent a check once the local backoff of a check that hit storage trouble ends (backbone 5.2,
+    /// DC 5.4), one local attempt further on: dropping the failed check would leave the intent unchecked until its
+    /// deadline's read-back, or for good on a clock that never reaches it. The deadline keeps running from when the
+    /// engine started watching, and a check a matching commit starts in the meantime replaces this one (`check`).
+    func retryCheck(
+        _ id: IntentID, after delay: Duration, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
+    ) {
+        guard case .observing = tracking[id]?.activity else {
+            return
+        }
+        let next = (tracking[id]?.localAttempt ?? .first).next
+        tracking[id]?.localAttempt = next
+        lastToken += 1
+        let token = lastToken
+        tracking[id]?.checkRetry = token
+        let clock = clock
+        group.addTask("work.intent.checkRetryTimer") {
+            do {
+                try await clock.sleep(for: delay)
+            } catch {
+                return
+            }
+            mailbox.post(.timerFired(id, token: token))
         }
     }
 

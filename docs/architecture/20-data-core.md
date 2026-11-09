@@ -1208,11 +1208,16 @@ handover they are recomputed from the new process's clock with attempts reset
 An intent entering `awaitingObservation` writes its `intent_watch` rows. On
 each `CommitRecord`, the engine looks up watches by scope and calls
 `isObserved` for each matching intent on a reader snapshot at or after that
-commit; `observed` is recorded in a write transaction that re-checks with
-`isObserved` on the writer's own view (monotonic effects make the re-check
-idempotent). The deadline (`Verification.observation(deadline:)`) runs on
-`ContinuousClock` from the moment the engine started watching in this
-process; at the deadline the kind's `verify` read-back decides.
+commit (a check already in flight when the commit arrives may hold an older
+snapshot, so the intent is checked once more after that check ends; a check
+that hits storage trouble is checked again after its local backoff, backbone
+5.2). `isObserved` runs only on that reader snapshot: `observed` is recorded
+in a write transaction that checks the row is still awaiting observation at
+the same step, in a payload version this build reads, and does not call
+`isObserved` again (monotonic effects keep the snapshot's answer true). The
+deadline (`Verification.observation(deadline:)`) runs on `ContinuousClock`
+from the moment the engine started watching in this process; at the deadline
+the kind's `verify` read-back decides.
 
 ### 5.5 Deferred jobs
 

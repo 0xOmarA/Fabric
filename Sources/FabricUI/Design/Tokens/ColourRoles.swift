@@ -178,7 +178,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case signInNoteFill
     /// 2.6.10; used by red titles: C38, C65 destructive menu items
     case destructive
-    /// 2.6.10; used by C67 destructive button (new role, 2.6.15)
+    /// 2.6.10; used by C67 destructive button: Slack's raspberry (`states/046` light, `states/059` dark; new role, 2.6.15)
     case destructiveFill
     /// 2.6.10; used by C40, C48; 2.2 `failureLine`; C28 and C31 audit against it
     case failure
@@ -214,7 +214,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case disabledGlyph
     /// 2.6.10; used by C55 + circle, C56 fill rows
     case glassFill
-    /// 2.6.10; used by C55: the message box's 1 pt edge while its field doesn't have the keyboard focus (Slack's)
+    /// 2.6.10; used by C55: the message box's 1 pt edge while its field doesn't have the keyboard focus (Slack's); opaque,
+    /// so the glass's rim never shows through it and all four sides read Slack's #E2E2E2 in light and #4A4C50 in dark
     case composerEdge
     /// 2.6.10; used by C55: the formatting bar's band and the fill rows' band at the top of the message box (Slack's)
     case composerBand
@@ -226,7 +227,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerGlyphIdle
     /// 2.6.10; used by C55: the message box's placeholder (Slack's)
     case composerPlaceholder
-    /// 2.6.10; used by C55: the message box's 1 pt edge while its field has the keyboard focus (Slack's)
+    /// 2.6.10; used by C55: the message box's 1 pt edge while its field has the keyboard focus (Slack's); opaque, as
+    /// `composerEdge` is, so all four sides read one colour
     case composerEdgeFocused
     /// 2.6.10; used by C55: the text typed in the message box, Slack's message text
     case composerText
@@ -246,6 +248,17 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerEditRow
     /// 2.6.10; used by C61: the pressed fill of a cell in the edit box's band, Aa while the formatting cells show (`composer/047`)
     case composerCellPressed
+    /// 2.6.10; used by C61: the 1 pt outline of the edit's Cancel, Slack's small outlined button (`composer/047`)
+    case composerEditButtonEdge
+    /// 2.6.10; used by C55: the plain body inside the message box's glass, which in dark keeps the box at Slack's graphite
+    /// (the owner's `02-dm-composer-dark`); none in light, where the glass over the white card is Slack's white
+    case composerBody
+    /// 2.6.10; used by C56: Slack's upload toast above the message box (`composer/020`)
+    case uploadPill
+    /// 2.6.10; used by C56: an attachment chip's tile for a PDF, Slack's red (`composer/009`)
+    case fileTilePDF
+    /// 2.6.10; used by C56: an attachment chip's tile for any other file, Slack's blue (`composer/020`)
+    case fileTileGeneric
     /// 2.6.10; used by 3.25 the call window's root, its stage and the margins of a shared screen: Slack's huddle window
     /// aubergine (`huddles/037`), the same in light and dark as Slack's huddle window is
     case callStage
@@ -285,6 +298,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case callRingPill
     /// 2.6.10; used by 3.25 the Join pill's 1 pt edge and its divider (`huddles/039`)
     case callRingPillEdge
+    /// 2.6.10; used by 3.25 the Join pill's headphones, count and chevron: Slack's dark green ink (`huddles/039`)
+    case callRingPillInk
     /// 2.6.10; used by 3.25 the transcript's call row while its call is under way: Slack's live huddle mint (`huddles/038`)
     case callRowLive
     /// 2.6.10; used by 3.25 the call row's headphones tile while its call is under way (`huddles/038`)
@@ -380,7 +395,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .signInSecondaryText: ColourDefinition(.hex(0x454245), .hex(0xD1D2D3), .hex(0x2C2A2C), .hex(0xE3E4E5))
         case .signInNoteFill: ColourDefinition(.hex(0xFAEBBE), .hex(0xF2B634, alpha: 0.12), .hex(0xF7E1A1), .hex(0xF2B634, alpha: 0.16))
         case .destructive: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
-        case .destructiveFill: ColourDefinition(.hex(0xBE1E2B), .hex(0xC4363B), .hex(0xA3121F), .hex(0xB0141F))
+        case .destructiveFill: ColourDefinition(.hex(0xCE365C), .hex(0xE01E5A), .hex(0x9E1240), .hex(0xA8134A))
         case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
         case .inputError: ColourDefinition(.hex(0xB02B46), .hex(0xF07A93), .hex(0x8E1F38), .hex(0xFF9EB3))
         case .inputErrorEdge: ColourDefinition(.hex(0xCE365C), .hex(0xE0607E), .hex(0xA8203F), .hex(0xF07A96))
@@ -398,13 +413,13 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .placeholder: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
         case .disabledGlyph: ColourDefinition(.system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel))
         case .glassFill: ColourDefinition(.system(.quaternarySystemFill), .system(.quaternarySystemFill), .system(.tertiarySystemFill), .system(.tertiarySystemFill))
-        case .composerEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.2), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
+        case .composerEdge: ColourDefinition(.hex(0xE2E2E2), .hex(0x4A4C50), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
         case .composerBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0), .hex(0x1D1C1D, alpha: 0.06), .white(0))
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0x9A9B9E), .hex(0x3F3F3F), .hex(0xC4C5C7))
         case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x545558), .hex(0x8A898B), .hex(0x8A8B8E))
         case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x8C8D90), .hex(0x454447), .hex(0xABABAD))
-        case .composerEdgeFocused: ColourDefinition(.hex(0x1D1C1D, alpha: 0.32), .hex(0xE8E8E8, alpha: 0.38), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
+        case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x6F7174), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
         case .composerText: ColourDefinition(.hex(0x1D1C1D), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
         case .composerFocusRing: ColourDefinition(.hex(0x46CFE7), .hex(0x46CFE7), .hex(0x1D9BD1), .hex(0x6FDDF0))
         case .composerFocusHalo:
@@ -414,6 +429,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerEditEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.15), .hex(0xE8E8E8, alpha: 0.2), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
         case .composerEditRow: ColourDefinition(.hex(0x1D1C1D, alpha: 0.025), .white(0.035), .hex(0x1D1C1D, alpha: 0.05), .white(0.06))
         case .composerCellPressed: ColourDefinition(.hex(0x1D1C1D, alpha: 0.1), .white(0.1), .hex(0x1D1C1D, alpha: 0.18), .white(0.18))
+        case .composerEditButtonEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.24), .hex(0xE8E8E8, alpha: 0.3), .hex(0x1D1C1D, alpha: 0.5), .hex(0xE8E8E8, alpha: 0.55))
+        case .composerBody: ColourDefinition(.white(0), .hex(0x1A1D21, alpha: 0.6), .white(0), .hex(0x1A1D21, alpha: 0.6))
+        case .uploadPill: ColourDefinition(.hex(0x2E639E), .hex(0x2E639E), .hex(0x1E4D80), .hex(0x1E4D80))
+        case .fileTilePDF: ColourDefinition(.hex(0xE12861), .hex(0xE12861), .hex(0xB8134A), .hex(0xB8134A))
+        case .fileTileGeneric: ColourDefinition(.hex(0x4A99CC), .hex(0x4A99CC), .hex(0x2B76A8), .hex(0x2B76A8))
         case .callStage: ColourDefinition(.hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B))
         case .callBandLight: ColourDefinition(.hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B))
         case .callBandDark: ColourDefinition(.hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B))
@@ -433,7 +453,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .ringDecline: ColourDefinition(.white(0.13), .white(0.13), .white(0.2), .white(0.2))
         case .callDockBar: ColourDefinition(.hex(0x512052), .hex(0x211225), .hex(0x3F0E40), .hex(0x19091B))
         case .callRingPill: ColourDefinition(.hex(0xC4F6DF), .hex(0x1B3D30), .hex(0xB0EED2), .hex(0x14382A))
-        case .callRingPillEdge: ColourDefinition(.hex(0x9AD4C3), .hex(0x2E7D5E), .hex(0x3E9C7A), .hex(0x4FA585))
+        case .callRingPillEdge: ColourDefinition(.hex(0x9ED5C3), .hex(0x2E7D5E), .hex(0x3E9C7A), .hex(0x4FA585))
+        case .callRingPillInk: ColourDefinition(.hex(0x002F1D), .hex(0xC4F6DF), .hex(0x00261A), .hex(0xE4FDF3))
         case .callRowLive: ColourDefinition(.hex(0xE4FDF3), .hex(0x06241B), .hex(0xD6FBEA), .hex(0x08301F))
         case .callRowTile: ColourDefinition(.hex(0x198D63), .hex(0x3DA97E), .hex(0x127050), .hex(0x2E9C6E))
         case .callLiveBadge: ColourDefinition(.hex(0x0F513D), .hex(0x1C7F55), .hex(0x0A3D2E), .hex(0x137A54))

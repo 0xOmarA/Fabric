@@ -40,7 +40,6 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuBrowsePublicRooms, .browsePublicRooms, MenuKeyEquivalent("j", [.command]), trace: .feature("Directory and aliases"))),
             .separator,
             .item(.standard(.menuCloseWindow, "performClose:", key: MenuKeyEquivalent("w", [.command]))),
-            .item(.standard(.menuPrint, "print:", key: MenuKeyEquivalent("p", [.command]))),
         ])
 
     /// Edit.

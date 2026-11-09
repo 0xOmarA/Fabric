@@ -13,13 +13,14 @@ import Testing
 /// media and places a call.
 ///
 /// The `gui` suite runs it (`scripts/test.sh gui --opt-in`, the owner at the Mac: the bundle is signed with the owner's
-/// identity, the call's window comes on screen and the owner grants the microphone once); everywhere else it is skipped.
+/// identity and the call's window comes on screen; the suite bundle's call plays and records through the silent audio
+/// device, so it makes no sound and asks for no access); everywhere else it is skipped.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn))
 struct AppHardeningGuiTests {
     /// `bundledAppIsHardenedAndCallsStillWork` (ES-S8): the bundle's executable carries the `runtime` flag and exactly the
     /// entitlements file's three entitlements; `--self-test webrtc` (the WebRTC loopback of ES-S2: a peer connection and
     /// an offer through the call engine) passes with `DYLD_INSERT_LIBRARIES` set and the library never loads (AA-P5 on
-    /// the release bundle); `--self-test media` decodes the bundled ring sound and plays it in a player; and a voice call
+    /// the release bundle); `--self-test media` decodes the bundled ring sound and plays it through the offline render path; and a voice call
     /// from the bundle to the aiortc peer over tuwunel, as ES-S5 places it, connects and the peer hears Fabric's audio.
     /// Every wait is on an event (`HardeningProbe.placeCall`); none has a deadline.
     @Test @MainActor func bundledAppIsHardenedAndCallsStillWork() async throws {

@@ -2,9 +2,9 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// One fixture root of the boundary rules L24 to L27 with the exact findings it must produce.
+/// One fixture root of the boundary rules L24 to L27 and L41 with the exact findings it must produce.
 struct BoundaryFixture: Sendable, CustomTestStringConvertible {
-    /// The rule, `L24` to `L27`.
+    /// The rule, `L24` to `L27` or `L41`.
     let rule: String
     /// The fixture folder name, for example `bad-system-host-kill`.
     let name: String
@@ -20,7 +20,7 @@ struct BoundaryFixture: Sendable, CustomTestStringConvertible {
     }
 
     /// The boundary rules.
-    static let rules = ["L24", "L25", "L26", "L27"]
+    static let rules = ["L24", "L25", "L26", "L27", "L41"]
 
     /// Every fixture root of the boundary rules, by rule and then name; an unreadable folder yields none, which the
     /// completeness test catches.
@@ -33,9 +33,9 @@ struct BoundaryFixture: Sendable, CustomTestStringConvertible {
     }
 }
 
-/// Lint L24 to L27 (BB 1.7; docs/TESTING.md sections 2 and 3): spawns and servers, crash arming and process kills,
-/// window-server calls and test-only APIs in production, each pattern on its own fixture with its exact findings,
-/// the tags their allowlist entries carry and L25's count of one real kill per store kind.
+/// Lint L24 to L27 and L41 (BB 1.7; docs/TESTING.md sections 2 and 3): spawns and servers, crash arming and process
+/// kills, window-server calls, test-only APIs in production and real devices in tests, each pattern on its own fixture
+/// with its exact findings, the tags their allowlist entries carry and L25's count of one real kill per store kind.
 @Suite(.scratchDirectory)
 struct LintBoundaryRuleTests {
     /// Each fixture prints exactly its expected findings and fails only when it expects some.
@@ -54,7 +54,7 @@ struct LintBoundaryRuleTests {
         #expect(result.status == (expected.isEmpty ? 0 : 1))
     }
 
-    /// The fixture set covers every pattern and list check of the four rules; a folder that went missing would
+    /// The fixture set covers every pattern and list check of the five rules; a folder that went missing would
     /// silently drop a case.
     @Test func everyBoundaryPatternHasItsFixture() {
         // Arrange
@@ -73,6 +73,7 @@ struct LintBoundaryRuleTests {
             "L26/bad-defer-false", "L26/bad-screens", "L26/bad-untagged-entry", "L26/good",
             "L27/bad-test-vfs", "L27/bad-store-templates", "L27/bad-crash-scope-actions",
             "L27/bad-test-support-import", "L27/bad-new-target", "L27/bad-untagged-entry", "L27/good",
+            "L41/bad-real-engine", "L41/bad-sounds", "L41/bad-capture", "L41/bad-untagged-entry", "L41/bad-approval", "L41/good",
         ].filter { !names.contains($0) }
 
         // Assert

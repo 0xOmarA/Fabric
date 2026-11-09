@@ -170,7 +170,7 @@ package final class CallControlCircle: NSView {
         disc.setAccessibilityElement(false)
         glyph.imageScaling = .scaleNone
         glyph.imageAlignment = .alignCenter
-        glyph.setAccessibilityElement(false)
+        glyph.hideFromVoiceOver()
         button.isBordered = false
         button.isTransparent = true
         addSubview(disc)
@@ -180,14 +180,14 @@ package final class CallControlCircle: NSView {
             divider.wantsLayer = true
             divider.setAccessibilityElement(false)
             chevronGlyph.imageScaling = .scaleNone
-            chevronGlyph.setAccessibilityElement(false)
+            chevronGlyph.hideFromVoiceOver()
             chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronUp, 11, .semibold))
             chevron.isBordered = false
             chevron.isTransparent = true
             chevron.target = self
             chevron.action = #selector(chevronPressed)
             chevron.identifier = NSUserInterfaceItemIdentifier(state.control.rawValue + ".devices")
-            chevron.setAccessibilityLabel(chevronLabel)
+            chevron.setVoiceOverLabel(chevronLabel)
             chevron.toolTip = chevronLabel
             addSubview(divider)
             addSubview(chevronGlyph)
@@ -350,8 +350,8 @@ package final class CallFlatButton: CallControlButton {
 
     /// The look.
     package let look: Look
-    /// The glyph, if any.
-    private var glyphName: SymbolName?
+    /// The glyph, if any: Slack's outlined headphones for `.headphones`, else the SF Symbol.
+    package private(set) var glyphName: SymbolName?
     /// The words, nil for the control's label.
     private let fixedWords: String?
     /// The space between the glyph and the words.
@@ -382,9 +382,13 @@ package final class CallFlatButton: CallControlButton {
         attributedTitle.string.trimmingCharacters(in: .whitespaces)
     }
 
-    /// Shows `state`: the words, the glyph, their colour, and the button's label and enablement.
+    /// Shows `state`: the words, the glyph, their colour, and the button's label and enablement. A button with words
+    /// of its own reads them, its visible title (DESIGN.md 3.32.3), and keeps the control's label as its tooltip.
     override func apply(_ state: CallControlState) {
         super.apply(state)
+        if let fixedWords {
+            setVoiceOverLabel(fixedWords)
+        }
         paint(state)
     }
 
@@ -415,7 +419,7 @@ package final class CallFlatButton: CallControlButton {
         self.font = font
         image = glyphName.flatMap { name in
             // Slack's buttons draw its outlined headphones (the ring mirror's Join), never SF's filled cups.
-            name == .headphones ? CallGlyph.headphones(width: look.size + 1) : FabricSymbol.image(SymbolUse(name, look.size, .semibold))
+            name == .headphones ? SlackGlyph.headphones.image(width: look.size + 1, label: "") : FabricSymbol.image(SymbolUse(name, look.size, .semibold))
         }
         imagePosition = image == nil ? .noImage : .imageLeading
         contentTintColor = ink
@@ -473,10 +477,10 @@ package final class CallTitleView: NSView {
         self.text = text
         let ink = FabricColor.color(.onPrimary)
         let font = FabricFont.font(size: size, weight: .bold, design: .standard)
-        button.image = CallGlyph.headphones(width: Self.glyphWidth(forWords: size))
+        button.image = SlackGlyph.headphones.image(width: Self.glyphWidth(forWords: size), label: "")
         button.contentTintColor = ink
         button.attributedTitle = NSAttributedString(string: " " + text, attributes: [.font: font, .foregroundColor: ink])
-        button.setAccessibilityLabel(text)
+        button.setVoiceOverLabel(text)
         needsLayout = true
     }
 
@@ -575,7 +579,7 @@ package final class CallParticipantTile: NSView {
         [invitedDim, pill, badge].forEach(addSubview)
         pill.addSubview(pillGlyph)
         pill.addSubview(pillWords)
-        [pillWords, pillGlyph, badge, badgeGlyph, invitedDim].forEach { $0.setAccessibilityElement(false) }
+        [pillWords, pillGlyph, badge, badgeGlyph, invitedDim].forEach { $0.hideFromVoiceOver() }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         paint()
@@ -747,7 +751,7 @@ package final class CallStatusPill: NSView {
         wantsLayer = true
         words.font = CallType.status
         words.lineBreakMode = .byTruncatingTail
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
         addSubview(words)
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)

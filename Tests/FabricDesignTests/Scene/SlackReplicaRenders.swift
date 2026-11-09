@@ -9,6 +9,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import FabricUI
 import Foundation
 import ImageIO
@@ -47,9 +48,8 @@ struct SlackReplicaRenders {
         let capture = ReplicaCapture.ownerDirectMessages
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "Zoe Maxwell")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("Zoe Maxwell")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "Zoe Maxwell")
             try await world.at(CorpusTime.monday(hour: 9, minute: 30))
             let arcadio = try await world.person("arcadio", "Arcadio Buendia")
             let matt = try await world.person("matt", "Matt Brewer")
@@ -88,7 +88,8 @@ struct SlackReplicaRenders {
         #expect(render.introPerson == arcadio)
     }
 
-    /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
+    /// The owner's dark capture of a direct conversation with its message box at rest, as the capture shows it (its
+    /// formatting glyphs dim and its placeholder showing: the field doesn't have the focus); the list row and the intro show
     /// the person's default avatar though they have sent nothing, and the row and the header ring them, as Slack rings
     /// someone who is not active (the server reports them away). Slack drew The colleague's default avatar in its
     /// purple pair (ava_0019); the user ID `colleague8` picks the same pair.
@@ -98,9 +99,8 @@ struct SlackReplicaRenders {
         let capture = ReplicaCapture.ownerComposer
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "The admin")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("The admin")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "The admin")
             try await world.at(CorpusTime.monday(hour: 10, minute: 59))
             let colleague = try await world.person("colleague8", "The colleague")
             world.present([(colleague, "unavailable")])
@@ -111,14 +111,14 @@ struct SlackReplicaRenders {
             _ = try await world.ownSays("hey, i'm testing the trello app for slack", in: direct)
             try await world.at(CorpusTime.wednesday(hour: 10, minute: 0) + .seconds(86_400))
             try await world.settle()
-            return (try await world.render(capture, showing: direct, appearance: .dark, focusing: true, into: folder), colleague.account.userId)
+            return (try await world.render(capture, showing: direct, appearance: .dark, focusing: false, into: folder), colleague.account.userId)
         }
 
         // Assert
         let (render, colleague) = run.value
         let problems = render.problems(expecting: capture.words)
         #expect(problems.isEmpty, "\(problems)")
-        #expect(render.composerFocused, "the first responder is \(render.firstResponder), not the message box")
+        #expect(!render.composerFocused, "the first responder is \(render.firstResponder), the message box, which the capture shows at rest")
         #expect(render.directRowAvatar == .defaultAvatar(userID: colleague.rawValue), "the list row shows \(String(describing: render.directRowAvatar))")
         #expect(render.introPerson == colleague)
     }
@@ -130,9 +130,8 @@ struct SlackReplicaRenders {
         let capture = ReplicaCapture.galleryChannelThread
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let world = ReplicaWorld(scene: scene, ownName: "Research")
-            try await world.signIn()
+        let run = try await DesignScene.run(cloning: .replica("Research")) { scene, corpus in
+            let world = ReplicaWorld(cloned: corpus, ownName: "Research")
             try await world.at(CorpusTime.monday(hour: 20, minute: 10))
             _ = try await world.ownRoom("all-screenrove-research")
             _ = try await world.ownRoom("new-channel")
@@ -218,6 +217,19 @@ final class ReplicaWorld {
         self.ownName = ownName
     }
 
+    /// The world of a scene cloned from the replica template of `ownName` (`DesignTemplateRecipe.replica`): signed in,
+    /// acting through `corpus`, the clone's corpus.
+    init(cloned corpus: DesignCorpus, ownName: String) {
+        scene = corpus.scene
+        self.ownName = ownName
+        self.corpus = corpus
+    }
+
+    /// The corpus's state once signed in, for the replica template.
+    func corpusSnapshot() throws -> CorpusSnapshot {
+        try signedIn().snapshot()
+    }
+
     /// Fabric's user.
     var own: UserId {
         get throws { try UserId(DesignScene.noor.userID) }
@@ -241,10 +253,18 @@ final class ReplicaWorld {
         return corpus
     }
 
-    /// Moves the clock to `instant`.
+    /// Moves the clock to `instant`. A clone's launch settles its app for a few tenths of a second past where its
+    /// template's sign-in left the clock, so an instant the clock passed by less than `launchSlack` is taken as reached.
     func at(_ instant: Duration) async throws {
+        let now = scene.time.continuous.now.offset
+        if instant < now, now - instant < Self.launchSlack {
+            return
+        }
         try await signedIn().at(instant)
     }
+
+    /// The most a clone's launch moves the clock past its template's.
+    static let launchSlack = Duration.seconds(1)
 
     /// Every `/sync` of the world from now on reports each person's presence (`online`, `unavailable`), as Slack's
     /// capture shows them: the header's avatar and the list's rows draw the mark Fabric gives that presence.
@@ -416,8 +436,6 @@ final class ReplicaWorld {
         }
         await scene.operate("scene.formatting") { window.pane.composerSurface.setFormattingShown(formatting) }
         let output = try await scene.render(RenderRequest(key: key, set: .r), into: folder)
-        // The formatting bar is one choice for the whole process; the next scene starts with Slack's default.
-        await scene.operate("scene.formattingDefault") { window.pane.composerSurface.setFormattingShown(true) }
         _ = try DesignAudits.write([output], surface: "replica-\(capture.state)", context: .other, into: folder)
         let reference = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(capture.reference)")
         let sideBySide = output.png.deletingLastPathComponent().appending(path: "\(capture.state).side-by-side.png")

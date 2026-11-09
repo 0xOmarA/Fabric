@@ -26,7 +26,9 @@ internal import os
 ///
 /// UserNotifications needs the process to run from an application bundle; outside one (`swift run`, tests, the test
 /// host) `UNUserNotificationCenter.current()` raises an Objective-C exception, so creating the presenter there throws
-/// instead, and those processes use `RecordingPresenter`.
+/// instead, and those processes use `RecordingPresenter`. In a bundle assembled for a test suite the presenter posts
+/// every notification without sound and asks for alerts alone (`NotificationSounds.silent`, read from the bundle), so
+/// a suite's agent or app never plays a notification sound or the ring through the Mac's speakers.
 ///
 /// ```swift
 /// let presenter = try UserNotificationPresenter()
@@ -36,13 +38,17 @@ internal import os
 package actor UserNotificationPresenter: NotificationPresenter {
     /// The bundle's notification center.
     private let center: UNUserNotificationCenter
+    /// Whether the bundle's notifications carry sound: not in a suite bundle.
+    package let sounds: NotificationSounds
 
-    /// The presenter of the running application bundle (or of `bundle`, which must be the running one).
+    /// The presenter of the running application bundle (or of `bundle`, which must be the running one), its sounds
+    /// read from that bundle.
     package init(bundle: Bundle = .main) throws(PresenterSetupError) {
         guard bundle.bundleURL.pathExtension == "app", bundle.bundleIdentifier != nil else {
             throw .notInAnApplicationBundle
         }
         center = UNUserNotificationCenter.current()
+        sounds = NotificationSounds(of: bundle)
     }
 
     /// Registers Fabric's categories, titled with `vocabulary`.
@@ -70,11 +76,13 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
     }
 
-    /// Asks for alerts and sounds; shows the system prompt while the permission is `notDetermined` (F-PN20).
+    /// Asks for alerts and sounds (alerts alone in a suite bundle); shows the system prompt while the permission is
+    /// `notDetermined` (F-PN20).
     package func requestAuthorization() async -> AuthorizationRequestOutcome {
         let center = center
+        let options = sounds.authorizationOptions
         return await ExternalWait.wait(on: "notify.center.request") { (resumer: TrackedResumer<AuthorizationRequestOutcome, Never>) in
-            center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+            center.requestAuthorization(options: options) { granted, error in
                 guard let error else {
                     resumer.resume(returning: granted ? .granted : .notGranted)
                     return
@@ -108,17 +116,19 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
     }
 
-    /// The center's request for `request`, built inside an autorelease pool, so nothing the content mapping autoreleases
-    /// outlives the call; the center holds the request only until its add completes.
-    package static func notificationRequest(for request: PresenterRequest) -> UNNotificationRequest {
+    /// The center's request for `request` in a bundle whose notifications carry sound as `sounds` says, built inside an
+    /// autorelease pool, so nothing the content mapping autoreleases outlives the call; the center holds the request only
+    /// until its add completes.
+    package static func notificationRequest(for request: PresenterRequest, sounds: NotificationSounds) -> UNNotificationRequest {
         autoreleasepool {
-            UNNotificationRequest(identifier: request.identifier.rawValue, content: NotificationContentMapping.content(of: request), trigger: nil)
+            UNNotificationRequest(
+                identifier: request.identifier.rawValue, content: NotificationContentMapping.content(of: request, sounds: sounds), trigger: nil)
         }
     }
 
     /// Adds `request`, replacing a delivered notification with the same identifier.
     package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
-        let notification = Self.notificationRequest(for: request)
+        let notification = Self.notificationRequest(for: request, sounds: sounds)
         let center = center
         try await ExternalWait.wait(on: "notify.center.add") { (resumer: TrackedResumer<Void, PresenterFailure>) in
             center.add(notification) { error in

@@ -2,7 +2,7 @@ import FabricCore
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
-import FabricWork
+@testable import FabricWork
 import Testing
 
 /// Observation, its deadline and handles (backbone 4.3 `Verification.observation`, 4.4; DC 5.4; C50 engine
@@ -109,6 +109,130 @@ import Testing
         #expect(beforeEffect == nil)
         #expect(atTheCommit == .succeeded)
         #expect(row == .noRow)
+        #expect(await server.requests.map(\.operation) == [.join])
+    }
+
+    /// A commit that shows the awaited effect while an observation check is in flight, the check's snapshot taken
+    /// before the commit, is checked once more after that check ends (DC 5.4): the engine reads the commit while the
+    /// first check holds its snapshot, that check answers `notYet`, and a second check sees the effect, so the join
+    /// succeeds with no clock moved. An engine that drops the commit's check because one was running leaves the join
+    /// awaiting observation until its 30 s read-back, which on a clock nobody moves never comes (an invite whose
+    /// history share failed hung there, `InviteHistoryShareRuntimeTests`). The gate commits the effect and ends the
+    /// hold itself (`ObservationGate`), so the test only runs the engine.
+    @Test func effectCommittedDuringACheckIsCheckedAgain() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        let time = ManualTimeSource()
+        let room = try TestRooms.r()
+        let owner = try await fixture.owner(readers: ObservationGate.readers)
+        let gate = ObservationGate(committing: TestEffects.joined(room), room: room, owner: owner)
+        defer { gate.release() }
+        var kinds = try TestRegistry.kinds(server: server)
+        try kinds.register(HookedCheckJoinKind(join: JoinKind(server: server), hook: gate))
+        let harness = EngineHarness(owner: owner, kinds: kinds, conditions: TestConditions(), time: time.timeSource)
+        let join = newIntent(HookedCheckJoinKind.self, RoomPayload(room: room))
+        _ = try await harness.insert(join)
+        let engine = harness.engine()
+
+        // Act
+        _ = try await engine.runUntilQuiescent()
+        let row = try await harness.owner.header(join.id)
+        let hold = gate.holdEnd
+        let checks = gate.checks
+        let owed = await engine.statistics.checksOwed
+        await engine.stop()
+
+        // Assert
+        #expect(hold == .snapshot(showingChange: true))
+        #expect(owed == 1)
+        #expect(row == .noRow)
+        #expect(checks == 2)
+        #expect(await server.requests.map(\.operation) == [.join])
+    }
+
+    /// A check owed to an intent that the check in flight then settles goes with the intent (DC 5.4, backbone 9.1): the
+    /// effect is in the store before the join, a membership change of the room commits while the first check holds its
+    /// snapshot, so the engine owes a second check, and the first check observes the effect and settles the join. The
+    /// owed check never runs, and the engine keeps nothing of it; an engine that kept it would hold one intent ID per
+    /// such join for the rest of its life on a long-running owner.
+    @Test func checkOwedToASettledIntentIsDropped() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        let time = ManualTimeSource()
+        let room = try TestRooms.r()
+        let owner = try await fixture.owner(readers: ObservationGate.readers)
+        try await owner.write { txn throws(StoreFailure) in
+            try TestEffects.record(TestEffects.joined(room), room: room, in: &txn)
+        }
+        let gate = ObservationGate(committing: "membershipChanged:\(room.rawValue)", room: room, owner: owner)
+        defer { gate.release() }
+        var kinds = try TestRegistry.kinds(server: server)
+        try kinds.register(HookedCheckJoinKind(join: JoinKind(server: server), hook: gate))
+        let harness = EngineHarness(owner: owner, kinds: kinds, conditions: TestConditions(), time: time.timeSource)
+        let join = newIntent(HookedCheckJoinKind.self, RoomPayload(room: room))
+        _ = try await harness.insert(join)
+        let engine = harness.engine()
+
+        // Act
+        _ = try await engine.runUntilQuiescent()
+        let row = try await harness.owner.header(join.id)
+        let hold = gate.holdEnd
+        let checks = gate.checks
+        let owed = await engine.statistics.checksOwed
+        let stillOwed = await engine.recheckOwed
+        await engine.stop()
+
+        // Assert
+        #expect(hold == .snapshot(showingChange: true))
+        #expect(owed == 1)
+        #expect(checks == 1)
+        #expect(row == .noRow)
+        #expect(stillOwed.isEmpty)
+    }
+
+    /// An observation check that hits storage trouble is checked again once its local backoff ends (backbone 5.2,
+    /// DC 5.4): the effect is in the store, the first check fails with `busy`, the engine sleeps the user-visible
+    /// profile's first local backoff (2 s) beside the 30 s deadline, and the check after it observes the effect, so the
+    /// join succeeds at 2 s with no read-back. An engine that drops the failed check like a `notYet` leaves the join
+    /// awaiting observation until the deadline's read-back, or for good on a clock that never reaches it.
+    @Test func checkThatHitsStorageTroubleIsCheckedAgainAfterItsBackoff() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        let time = ManualTimeSource()
+        let room = try TestRooms.r()
+        let faults = StoreFaults([.busy])
+        var kinds = try TestRegistry.kinds(server: server)
+        try kinds.register(HookedCheckJoinKind(join: JoinKind(server: server), hook: faults))
+        let harness = EngineHarness(
+            owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: time.timeSource)
+        try await harness.owner.write { txn throws(StoreFailure) in
+            try TestEffects.record(TestEffects.joined(room), room: room, in: &txn)
+        }
+        let join = newIntent(HookedCheckJoinKind.self, RoomPayload(room: room))
+        _ = try await harness.insert(join)
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
+        let stateAfterTrouble = try await harness.owner.header(join.id).state
+        let faultsLeft = faults.remaining
+        let sleepers = time.sleepers.map(\.label)
+        let nextDeadline = time.nextDeadline?.after
+
+        // Act
+        await time.advance(by: .seconds(2))
+        let row = try await harness.owner.header(join.id)
+        let owed = await engine.statistics.checksOwed
+        await engine.stop()
+
+        // Assert
+        #expect(stateAfterTrouble == .awaitingObservation)
+        #expect(faultsLeft.isEmpty)
+        #expect(sleepers == ["work.intent.checkRetryTimer", "work.intent.observationDeadline"])
+        #expect(nextDeadline == .seconds(2))
+        #expect(row == .noRow)
+        #expect(owed == 1)
         #expect(await server.requests.map(\.operation) == [.join])
     }
 

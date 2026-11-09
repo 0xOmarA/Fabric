@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "18910afd9f2e4466b76ca32271fe4e7db85ff36e939e00ec21eb0627ae410e38"
+    package static let baseDigest = "2146ab83e8c114985699041d3de6e9d4509f699a38bc8dce60197d7fe7c7839e"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -767,8 +767,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Format menu item that adds a link to the selected text of the composer.
     case menuAddLink
 
-    /// View menu item that shows or hides the sidebar.
+    /// View menu item that shows the sidebar while it is hidden.
     case menuShowSidebar
+
+    /// View menu item that hides the sidebar while it shows.
+    case menuHideSidebar
 
     /// View menu item that opens the details panel of the shown conversation.
     case menuShowDetails
@@ -917,6 +920,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the rail, the column of tiles on the window's leading edge.
     case railNavigation
 
+    /// Accessibility label of the tab group that holds the rail's Home, DMs and Mentions tabs (DESIGN.md 3.32.2).
+    case a11yRailViews
+
     /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
     case railCreate
 
@@ -934,6 +940,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the conversation header.
     case headerLabel
+
+    /// Accessibility label of the tab group that holds the conversation header's Messages, Threads, Pins and Files tabs (DESIGN.md 3.32.2).
+    case a11yHeaderTabs
 
     /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
     case sideCardThreads
@@ -1247,10 +1256,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The detail line of an image attachment chip pasted without a file name.
     case composerPastedImage
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    case composerFileKindPdf
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    case composerFileKindZip
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    case composerFileKindText
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    case composerFileKindFile
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    case composerMoreTools
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     case composerUploadingOne
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     case composerUploadingMany
 
     /// The formatting row's Bold cell.
@@ -2306,6 +2330,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the results card's scope control.
     case searchScopeLabel
 
+    /// Accessibility label of the tab group that holds the search results' All, Messages, Conversations and Files tabs.
+    case a11ySearchTabs
+
     /// Body of a search result that is a conversation's name change.
     case searchRoomNamed
 
@@ -2383,6 +2410,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2).
     case detailsSheetLabel
+
+    /// Accessibility label of the tab group that holds the details sheet's tabs (About, Members, Settings).
+    case a11yDetailsTabs
 
     /// VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2).
     case detailsSpaceSheetLabel
@@ -2515,6 +2545,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Members tab's first row, which opens Invite People.
     case detailsAddPeople
+
+    /// The Members tab's search field placeholder, which narrows the member list to the people it finds.
+    case detailsFindMembers
 
     /// The Members tab's line while the member list is partial.
     case detailsLoadingAllMembers
@@ -3738,6 +3771,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Show Sidebar"),
             ])
+        case .menuHideSidebar:
+            L10nTemplate(segments: [
+                .literal("Hide Sidebar"),
+            ])
         case .menuShowDetails:
             L10nTemplate(segments: [
                 .literal("Show Details"),
@@ -3935,6 +3972,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Navigation"),
             ])
+        case .a11yRailViews:
+            L10nTemplate(segments: [
+                .literal("Views"),
+            ])
         case .railCreate:
             L10nTemplate(segments: [
                 .literal("Create"),
@@ -3958,6 +3999,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerLabel:
             L10nTemplate(segments: [
                 .literal("Conversation header"),
+            ])
+        case .a11yHeaderTabs:
+            L10nTemplate(segments: [
+                .literal("Conversation Views"),
             ])
         case .sideCardThreads:
             L10nTemplate(segments: [
@@ -4408,6 +4453,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerPastedImage:
             L10nTemplate(segments: [
                 .literal("Pasted image"),
+            ])
+        case .composerFileKindPdf:
+            L10nTemplate(segments: [
+                .literal("PDF"),
+            ])
+        case .composerFileKindZip:
+            L10nTemplate(segments: [
+                .literal("Zip"),
+            ])
+        case .composerFileKindText:
+            L10nTemplate(segments: [
+                .literal("Plain Text"),
+            ])
+        case .composerFileKindFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .composerMoreTools:
+            L10nTemplate(segments: [
+                .literal("More"),
             ])
         case .composerUploadingOne:
             L10nTemplate(segments: [
@@ -6042,6 +6107,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Search scope"),
             ])
+        case .a11ySearchTabs:
+            L10nTemplate(segments: [
+                .literal("Result Types"),
+            ])
         case .searchRoomNamed:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -6160,6 +6229,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsSheetLabel:
             L10nTemplate(segments: [
                 .literal("Conversation Details"),
+            ])
+        case .a11yDetailsTabs:
+            L10nTemplate(segments: [
+                .literal("Details Sections"),
             ])
         case .detailsSpaceSheetLabel:
             L10nTemplate(segments: [
@@ -6340,6 +6413,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsAddPeople:
             L10nTemplate(segments: [
                 .literal("Add People"),
+            ])
+        case .detailsFindMembers:
+            L10nTemplate(segments: [
+                .literal("Find members"),
             ])
         case .detailsLoadingAllMembers:
             L10nTemplate(segments: [
@@ -8633,12 +8710,20 @@ package enum L10n {
         resolver.render(.menuAddLink, arguments: [])
     }
 
-    /// View menu item that shows or hides the sidebar.
+    /// View menu item that shows the sidebar while it is hidden.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuShowSidebar(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuShowSidebar, arguments: [])
+    }
+
+    /// View menu item that hides the sidebar while it shows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHideSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHideSidebar, arguments: [])
     }
 
     /// View menu item that opens the details panel of the shown conversation.
@@ -9034,6 +9119,14 @@ package enum L10n {
         resolver.render(.railNavigation, arguments: [])
     }
 
+    /// Accessibility label of the tab group that holds the rail's Home, DMs and Mentions tabs (DESIGN.md 3.32.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRailViews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRailViews, arguments: [])
+    }
+
     /// Accessibility label and tooltip of the rail's + circle, which opens the create menu.
     ///
     /// - Parameters:
@@ -9080,6 +9173,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerLabel, arguments: [])
+    }
+
+    /// Accessibility label of the tab group that holds the conversation header's Messages, Threads, Pins and Files tabs (DESIGN.md 3.32.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yHeaderTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yHeaderTabs, arguments: [])
     }
 
     /// Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot).
@@ -9941,7 +10042,47 @@ package enum L10n {
         resolver.render(.composerPastedImage, arguments: [])
     }
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindPdf(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindPdf, arguments: [])
+    }
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindZip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindZip, arguments: [])
+    }
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindText, arguments: [])
+    }
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindFile, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMoreTools(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMoreTools, arguments: [])
+    }
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     ///
     /// - Parameters:
     ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
@@ -9950,7 +10091,7 @@ package enum L10n {
         resolver.render(.composerUploadingOne, arguments: [.plain(name)])
     }
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
@@ -12947,6 +13088,14 @@ package enum L10n {
         resolver.render(.searchScopeLabel, arguments: [])
     }
 
+    /// Accessibility label of the tab group that holds the search results' All, Messages, Conversations and Files tabs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11ySearchTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11ySearchTabs, arguments: [])
+    }
+
     /// Body of a search result that is a conversation's name change.
     ///
     /// - Parameters:
@@ -13164,6 +13313,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsSheetLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsSheetLabel, arguments: [])
+    }
+
+    /// Accessibility label of the tab group that holds the details sheet's tabs (About, Members, Settings).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yDetailsTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yDetailsTabs, arguments: [])
     }
 
     /// VoiceOver name of the details sheet of a space (DESIGN.md 3.13.2).
@@ -13518,6 +13675,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsAddPeople(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsAddPeople, arguments: [])
+    }
+
+    /// The Members tab's search field placeholder, which narrows the member list to the people it finds.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsFindMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsFindMembers, arguments: [])
     }
 
     /// The Members tab's line while the member list is partial.

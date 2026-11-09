@@ -318,15 +318,16 @@ package final class ListHeaderView: NSView {
         scopeButton.isHidden = true
         chevron.isHidden = true
         name.passesClicks = true
-        chevron.setAccessibilityElement(false)
-        unreadSwitch.setAccessibilityLabel(L10n.a11yUnreadOnly())
+        chevron.hideFromVoiceOver()
+        unreadSwitch.setVoiceOverLabel(L10n.a11yUnreadOnly())
         unreadSwitch.toolTip = L10n.menuUnreadFilter()
         switchLabel.stringValue = L10n.menuUnreadFilter()
-        name.setAccessibilityElement(true)
+        name.setVoiceOverElement(true)
         name.setAccessibilityRole(.staticText)
+        topic.setVoiceOverElement(true)
         newMessage.symbol = .squareAndPencil
         newMessage.toolTip = L10n.menuNewMessage()
-        newMessage.setAccessibilityLabel(L10n.menuNewMessage())
+        newMessage.setVoiceOverLabel(L10n.menuNewMessage())
         restyle()
     }
 
@@ -392,7 +393,7 @@ package final class ListHeaderView: NSView {
         name.stringValue = content.title
         scopeButton.isHidden = content.kind == .directMessages
         chevron.isHidden = scopeButton.isHidden
-        name.setAccessibilityElement(scopeButton.isHidden)
+        name.setVoiceOverElement(scopeButton.isHidden)
         scopeButton.setAccessibilityLabel(content.kind == .space ? L10n.a11ySpaceMenu(space: content.title) : content.title)
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
@@ -404,7 +405,7 @@ package final class ListHeaderView: NSView {
         filter.emphasised = content.filter != nil
         let label = content.filter.map { L10n.listFilterOn(filter: $0) } ?? L10n.listFilter()
         filter.toolTip = label
-        filter.setAccessibilityLabel(label)
+        filter.setVoiceOverLabel(label)
         restyle()
     }
 
@@ -491,7 +492,7 @@ package final class ListHeaderView: NSView {
 
 /// What the list header shows.
 package struct ListHeaderContent: Equatable {
-    /// The scope's or view's name (the account's server, a space's name, "Direct Messages").
+    /// The scope's or view's name (the account's server, a space's name, "Direct messages").
     package let title: String
     /// The first line of a space's topic.
     package let topic: String?

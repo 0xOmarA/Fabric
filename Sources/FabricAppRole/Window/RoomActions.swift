@@ -154,7 +154,7 @@ nonisolated package struct RoomActions: Sendable {
     package func forget(_ room: RoomId) async throws(CommandSubmitFailure) -> CommandEnd {
         let receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .forget), lane: .serial(.room(room))))
         let intent = IntentID(receipt.id)
-        let end = await follower.end(of: intent, shownBy: IntentStateOnly())
+        let end = await follower.end(of: intent, shownBy: RoomForgotten(room: room, user: user, intent: intent))
         if case .failed = end {
             await dismissal.dismiss(intent)
         }

@@ -98,8 +98,8 @@ extension HostProbes {
         }
     }
 
-    /// `agentRequests`: each request row, verified with its client, name, code and the accounts its MAC verifies on,
-    /// or damaged with its client only (4.3).
+    /// `agentRequests`: each request row, verified with its client, name, code, the accounts its MAC verifies on and
+    /// the name its client declared ("Calls itself", `null` when it declared none), or damaged with its client only (4.3).
     static func agentRequests(_ listing: [AccessRequestListing]) -> JSONValue {
         [
             "requests": .array(
@@ -109,6 +109,7 @@ extension HostProbes {
                         [
                             "client": .string(request.identity.key.hex), "name": .string(request.identity.displayName), "code": .string(request.code.text),
                             "accounts": .array(request.verifiedAccounts.map(\.rawValue).sorted().map { .string($0) }), "damaged": false,
+                            "declaredName": request.declaredName.map { .string($0) } ?? .null,
                         ]
                     case .damaged(let client):
                         ["client": .string(client.hex), "damaged": true]

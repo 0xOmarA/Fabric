@@ -315,7 +315,7 @@ package final class SearchBesideCloseView: NSView {
         button.imagePosition = .imageOnly
         button.title = ""
         button.toolTip = L10n.searchCloseConversation()
-        button.setAccessibilityLabel(L10n.searchCloseConversation())
+        button.setVoiceOverLabel(L10n.searchCloseConversation())
         button.target = self
         button.action = #selector(closeClicked(_:))
         glass.cornerRadius = Self.side / 2

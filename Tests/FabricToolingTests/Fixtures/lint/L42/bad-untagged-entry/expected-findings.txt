@@ -1,0 +1,1 @@
+L42 scripts/allow/L42.txt:2: allowlist entry Tests/FabricCapabilityTests/:AppRoot carries no tag of L42; start its reason with one of boundary:, root:, value: (docs/TESTING.md section 3)

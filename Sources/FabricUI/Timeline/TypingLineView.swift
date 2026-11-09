@@ -25,6 +25,15 @@ nonisolated package enum TypingLine {
         case .notNamed: UserText(member.user.rawValue)
         }
     }
+
+    /// The line as the conversation composer's strip draws it ([C59], `ComposerSurfaceView.showTyping`): the words of
+    /// `text(of:)` in the `typingLine` role's 12 pt and `metaText`, or nil when nobody types.
+    @MainActor
+    package static func attributedText(of members: [TypingMember]) -> NSAttributedString? {
+        text(of: members).map { words in
+            NSAttributedString(string: words, attributes: [.font: FabricFont.font(.typingLine), .foregroundColor: FabricColor.color(.metaText)])
+        }
+    }
 }
 
 /// The typing line in the strip under the conversation card's composer (DESIGN C59): 12 pt `metaText` at the strip's

@@ -422,3 +422,34 @@ struct DetailsPlanTests {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 }
+
+/// A topic's words as the About tab shows them (3.13.2): its HTML rendering's bold and italic runs, as Slack's topic card
+/// sets "on track" in bold (`channel-header/039`); the plain topic where it has none.
+struct DetailsTopicTextTests {
+    /// "Launch Oct 14 <strong>on track</strong> <em>runbook</em>" shows its words with "on track" bold and "runbook"
+    /// italic; a topic with no HTML rendering shows its plain text with no runs.
+    @Test func topicKeepsItsHTMLRenderingsBoldAndItalicRuns() throws {
+        // Arrange
+        let rich = RoomTopicContent(
+            topic: "Launch Oct 14 on track runbook",
+            richTopic: TopicBlock(text: [
+                TextContentBlock(mimeType: "text/html", body: "Launch Oct 14 <strong>on track</strong> <em>runbook</em>"),
+                TextContentBlock(body: "Launch Oct 14 on track runbook"),
+            ]))
+        let plain = RoomTopicContent(topic: "Launch Oct 14 on track runbook")
+
+        // Act
+        let shown = DetailsTopicText.text(of: rich)
+        let bare = DetailsTopicText.text(of: plain)
+
+        // Assert
+        let words = shown.text as NSString
+        #expect(shown.text == "Launch Oct 14 on track runbook")
+        #expect(shown.emphasis == [
+            DetailsEmphasis(location: words.range(of: "on track").location, length: 8, bold: true, italic: false),
+            DetailsEmphasis(location: words.range(of: "runbook").location, length: 7, bold: false, italic: true),
+        ])
+        #expect(bare.text == "Launch Oct 14 on track runbook")
+        #expect(bare.emphasis.isEmpty)
+    }
+}

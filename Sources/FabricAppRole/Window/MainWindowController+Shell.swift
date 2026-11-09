@@ -15,7 +15,8 @@ internal import FabricVoIP
 internal import os
 
 /// The window shell's state (DESIGN.md 3.3, 3.29, CR-W14-24): the title, the conversation header and the toolbar follow
-/// the shown conversation, and the Conversation and Help menus ask the window, as they open, which gated items to draw.
+/// the shown conversation, and the View, Conversation and Help menus ask the window, as they open, which gated items to
+/// draw and how the items that flip are titled.
 ///
 /// The shown conversation's facts (its name, the account's membership, the room's tags, the placing fact, the
 /// notification setting, the header's facts) are read from the store in one snapshot when a conversation is shown and
@@ -41,7 +42,10 @@ extension MainWindowController: MenuBarFacts {
             capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity,
             connection: session?.health.isOffline == true ? .offline : .online,
             registered: { action in router.isRegistered(action) },
-            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false)
+            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
+            panes: MenuPanes(listPaneShown: !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil),
+            read: shownReadState, person: verifiablePerson.map { $0.name ?? $0.user.rawValue },
+            spaces: session.map { session in session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:)) } ?? [])
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
@@ -74,11 +78,11 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Shows the docked call bar for the account's calls now, and tells the timeline which rooms have a call under way,
-    /// so the shown room's call row draws as live.
+    /// Shows the docked call bar for the account's calls now, and tells the timeline which call is under way in each
+    /// room, so the shown room's row of that call's start draws as live.
     private func applyCallSurfaces() {
-        let live = session?.calls.live.filter { $0.value.phase.activity != .finished }.map(\.key) ?? []
-        timeline.roomsWithLiveCalls = Set(live)
+        let live = session?.calls.live.filter { $0.value.phase.activity != .finished } ?? [:]
+        timeline.liveCalls = live.mapValues(\.call.call)
         let coordinator = session?.calls.coordinator
         showCallBar(coordinator?.capsule) { [weak coordinator] control in
             coordinator?.capsulePressed(control)
@@ -144,7 +148,9 @@ extension MainWindowController: MenuBarFacts {
 
     /// Where the ring mirror sits (3.25.3): a child panel of this window at the foot of the list pane, 8 pt after the rail
     /// and 8 pt above the list pane's bottom edge (also while the list pane is collapsed), while the window is open, not
-    /// minimised and on the active Space; otherwise the screen's bottom trailing corner.
+    /// minimised and on the active Space; otherwise the screen's bottom trailing corner. "After the rail" follows the
+    /// shell's direction: in a right-to-left language the rail is at the window's right edge and the mirror sits to its
+    /// left.
     func ringAnchor() -> RingMirrorAnchor {
         guard let window else {
             return .screen
@@ -168,7 +174,8 @@ extension MainWindowController: MenuBarFacts {
         let footer = windowHealth.footer
         let shown = !footer.lines.isEmpty && !footer.isHiddenOrHasHiddenAncestor && footer.isDescendant(of: shell.view)
         let footerTop = shown ? footer.convert(footer.bounds, to: nil).maxY : split.minY
-        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: footerTop))
+        let direction = shell.field.userInterfaceLayoutDirection
+        return .window(window, origin: RingMirrorAnchor.listPaneFoot(rail: rail, footerTop: footerTop, direction: direction))
     }
 
     /// The header's facts of the shown conversation, once read.
@@ -338,10 +345,13 @@ extension MainWindowController: MenuBarFacts {
             members = nil
         }
         let peer = joinedMembers.first { $0 != me }
+        // The face of the member a call here rings from: the person of a one-to-one conversation, else the room's other
+        // joined member (a call can ring in any room of two joined members).
+        let peerFace = direct.map(face) ?? peer.flatMap { peer in stored.map { face($0.profile(of: peer)) } }
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
-            call: call, callPeer: direct != nil ? name : peer?.rawValue, kindPresence: kindPresence)
+            call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence)
     }
 
     /// The facepile's members: the first three joined, the user left out while three others are joined.
@@ -880,10 +890,7 @@ extension MainWindowController: MenuBarFacts {
             case .mentions: .showMentions
             }
         guard router.perform(action, sender: nil) == .delivered else {
-            statistics.beeps += 1
-            if case .onScreen = parts.presentation {
-                NSSound.beep()
-            }
+            parts.sounds.play(.beep)
             return
         }
         followListScope()
@@ -911,10 +918,7 @@ extension MainWindowController: MenuBarFacts {
             session?.ui.inform(L10n.guestAlertsExplanation(), on: window)
             return .handled
         }
-        statistics.beeps += 1
-        if case .onScreen = parts.presentation {
-            NSSound.beep()
-        }
+        parts.sounds.play(.beep)
         return .handled
     }
 

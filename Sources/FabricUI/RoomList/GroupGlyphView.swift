@@ -39,7 +39,7 @@ package final class GroupGlyphView: NSView {
         chip.cornerCurve = .continuous
         layer?.addSublayer(chip)
         digits.alignment = .center
-        digits.setAccessibilityElement(false)
+        digits.hideFromVoiceOver()
         addSubview(digits)
         setAccessibilityElement(false)
         update(count: count)

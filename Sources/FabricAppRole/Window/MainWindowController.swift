@@ -112,6 +112,11 @@ package final class MainWindowController: NSWindowController {
     private var menuObservations: [NotificationObservation] = []
     /// The menus open now that name an account, each with its registrations.
     var openMenus: [OpenMenu] = []
+    /// The window a menu that begins tracking opened in: the window of the event that opened it (a click, a key), else
+    /// the key window. Tests stand in for the event, which an offscreen window never gets.
+    package var menuWindow: @MainActor (NSMenu) -> NSWindow? = { _ in
+        NSApplication.shared.currentEvent?.window ?? NSApplication.shared.keyWindow
+    }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
@@ -125,14 +130,18 @@ package final class MainWindowController: NSWindowController {
     package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
+    /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
+    /// page that contrast's colours.
+    private var storePageOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
     /// The sign-in, while no account is shown: Slack's sign-in page over the window's whole content (3.22).
     package private(set) var signInPage: NSViewController?
-    /// The shell's views the sign-in page covers (the rail, the split view and a docked call bar), hidden while it is
-    /// up so neither VoiceOver nor the key-view loop reaches what the page hides; shown again when it goes.
-    private var coveredBySignIn: [NSView] = []
+    /// Keeps the shell's views under the sign-in page while it is up (the rail, the split view, and a docked call bar
+    /// or search's suggestions added meanwhile) in a hidden holder, so nothing draws over the page and neither VoiceOver
+    /// nor the key-view loop reaches what it hides; when it goes, each view is back as its owner left it.
+    private lazy var signInCover = FieldCover(field: shell.field)
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -280,13 +289,16 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
-        pane = RoomPaneController(timeline: timeline)
+        // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
+        // kept in the window preferences so it comes back after a relaunch.
+        let formatting = parts.formatting
+        pane = RoomPaneController(timeline: timeline, formatting: formatting)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
         let pictures = inlineImages
         // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
         // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
-        threadCard = ThreadCardController { threadActions, threadTyping in
+        threadCard = ThreadCardController(formatting: formatting) { threadActions, threadTyping in
             TimelineViewController(
                 environment: TimelineEnvironment(
                     scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
@@ -344,6 +356,9 @@ package final class MainWindowController: NSWindowController {
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
+        window.regionKeys = { [weak self] direction in
+            self?.cycleRegions(direction) ?? .notHandled
+        }
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
@@ -366,6 +381,10 @@ package final class MainWindowController: NSWindowController {
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
+        }
+        pane.showPerson = { [weak self] user, timeline in
+            self?.statistics.navigations += 1
+            self?.showProfile(user, of: timeline.account, in: timeline.room)
         }
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
@@ -392,8 +411,18 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files, placement in
-            self?.sendFiles(files, placement: placement)
+        pane.sendFiles = { [weak self] files, placement, unrecorded in
+            guard let self else {
+                files.forEach { unrecorded($0.transaction) }
+                return
+            }
+            self.sendFiles(files, placement: placement, unrecorded: unrecorded)
+        }
+        pane.threadCardTimeline = { [weak self] composer in
+            guard let self, composer === self.threadCard.composer else {
+                return nil
+            }
+            return self.threadCard.timeline.model
         }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
@@ -615,6 +644,10 @@ package final class MainWindowController: NSWindowController {
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)
         storePage = page
+        storePageOptions?.cancel()
+        storePageOptions = shell.options.observe { [weak page] options in
+            page?.contrast = options.contrast
+        }
     }
 
     /// Takes down the store page, if it is up.
@@ -624,6 +657,8 @@ package final class MainWindowController: NSWindowController {
         }
         page.removeFromSuperview()
         storePage = nil
+        storePageOptions?.cancel()
+        storePageOptions = nil
         storePageAccount = nil
         shell.rail.showsOnlyTheAccount = false
         if storePageCollapsedTheList {
@@ -634,8 +669,9 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `controller` (the sign-in) in place of an account, as Slack shows its sign-in page: over the window's whole
     /// content, under the transparent title bar, with the toolbar hidden, so nothing of an account's window shows
-    /// around it; nothing of the account shown before stays in the inspector. The shell's views under the page are hidden
-    /// while it is up, so they leave the accessibility tree and the key-view loop with it. Showing an account takes it down.
+    /// around it; nothing of the account shown before stays in the inspector. The shell's views under the page, and any
+    /// added to the shell while it is up, wait hidden under it (`FieldCover`), so they leave the accessibility tree and the
+    /// key-view loop with it and never draw over it. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
@@ -650,15 +686,14 @@ package final class MainWindowController: NSWindowController {
         let page = controller.view
         page.frame = shell.view.bounds
         page.autoresizingMask = [.width, .height]
-        coveredBySignIn = shell.view.subviews.filter { !$0.isHidden }
-        coveredBySignIn.forEach { $0.isHidden = true }
+        signInCover.cover(with: page)
         shell.addChild(controller)
         shell.view.addSubview(page)
         signInPage = controller
         followShownConversation()
     }
 
-    /// Takes the sign-in page down, if it is up, and shows the shell's views it covered.
+    /// Takes the sign-in page down, if it is up; the shell's views it covered are back, each as its owner left it.
     private func dismissSignInPage() {
         guard let page = signInPage else {
             return
@@ -666,8 +701,7 @@ package final class MainWindowController: NSWindowController {
         page.view.removeFromSuperview()
         page.removeFromParent()
         signInPage = nil
-        coveredBySignIn.forEach { $0.isHidden = false }
-        coveredBySignIn = []
+        signInCover.uncover()
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).
@@ -781,8 +815,9 @@ extension MainWindowController: DestinationNavigating {
     /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
     /// anything it would still show is refused, and the session's own followers stop (`AccountSession.stopFollowing()`). Its Back and Forward history goes, so no Go › Back reaches its
     /// conversations. When the window shows it, its search goes with it (`dropSearch()`, as `showStatus(_:)` drops it):
-    /// the results card closes and the toolbar's field forgets its query, recents and photos. Another account's windows,
-    /// sheets and prompts stay.
+    /// the results card closes and the toolbar's field forgets its query, recents and photos. Its edits in place kept
+    /// while their room or thread was not shown go too, with their session's sender, so none comes back if the account
+    /// signs in again. Another account's windows, sheets, prompts and kept edits stay.
     package func forget(_ session: AccountSession) {
         let account = session.surface.key
         session.stopFollowing()
@@ -791,11 +826,13 @@ extension MainWindowController: DestinationNavigating {
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }
         histories[account] = nil
-        guard self.session === session else {
-            return
+        if self.session === session {
+            showStatus(AppCopy.loadingRooms)
+            departedShownAccount = account
         }
-        showStatus(AppCopy.loadingRooms)
-        departedShownAccount = account
+        // After the status took the room and the thread away, which keeps an edit with typed changes.
+        pane.parkedEdits.drop(account: account)
+        threadCard.parkedEdits.drop(account: account)
     }
 
     /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it
@@ -919,7 +956,7 @@ package final class SidebarController: NSViewController {
     package func showStatus(_ text: String) {
         remove()
         status.stringValue = text
-        status.setAccessibilityLabel(text)
+        status.setVoiceOverLabel(text)
         status.isHidden = false
         view.needsLayout = true
     }
@@ -1051,12 +1088,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// Conversation links Copy Link to Conversation put on the pasteboard.
+    package var conversationLinksCopied = 0
     /// Readings of the shown conversation's menu facts that changed what the menu shows.
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
-    /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
-    package var beeps = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

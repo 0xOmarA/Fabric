@@ -3,7 +3,8 @@ import FabricStore
 import Foundation
 import Synchronization
 
-/// A reader pool wrapped to count its hops and, when armed, to hold a hop back until the test releases it.
+/// A reader pool wrapped to count its hops and, when armed, to hold a hop back until the test releases it, or to fail
+/// every hop while its failing switch is on.
 ///
 /// Counting proves "one reader transaction per update" (PERF-07) with the real pool doing the reads; holding a
 /// hop lets a test finish a newer read first and then deliver the older one, which the model must discard (Law 19).
@@ -34,6 +35,11 @@ final class CountingReader: SnapshotReading {
     /// Whether the calling thread is the main thread (read in a synchronous function, where Foundation allows it).
     nonisolated static func isOnMainThread() -> Bool {
         Thread.isMainThread
+    }
+
+    /// Makes every hop from now on fail as a busy store does, or read again.
+    func failing(_ failing: Bool) {
+        state.withLock { $0.failing = failing }
     }
 
     /// Holds the next hop before it reads, until `releaseHeld()`.
@@ -79,14 +85,17 @@ final class CountingReader: SnapshotReading {
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
     ) async throws(StoreFailure) -> Versioned<Value> {
         let onMain = Self.isOnMainThread()
-        let (hold, holdResult) = state.withLock { state -> (Bool, Bool) in
+        let (hold, holdResult, failing) = state.withLock { state -> (Bool, Bool, Bool) in
             state.reads += 1
             state.readsOnMainThread += onMain ? 1 : 0
             defer {
                 state.armed = false
                 state.armedAfterReading = false
             }
-            return (state.armed, state.armedAfterReading)
+            return (state.armed, state.armedAfterReading, state.failing)
+        }
+        if failing {
+            throw .busy
         }
         if hold {
             await waitForRelease()
@@ -123,6 +132,8 @@ private struct CountingState {
     var armed = false
     /// Whether the next hop's result is held once it has read.
     var armedAfterReading = false
+    /// Whether every hop fails.
+    var failing = false
     /// Held hops.
     var held: [CheckedContinuation<Void, Never>] = []
     /// Tests waiting for a held hop.

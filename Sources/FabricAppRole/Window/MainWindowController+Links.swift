@@ -233,9 +233,16 @@ extension MainWindowController {
         showProfile(user, of: account, click: clickPoint(of: NSApp.currentEvent))
     }
 
-    /// Shows `user`'s profile: the profile card at `click`, a point of the window's content, when a click asked; the
+    /// Shows `user`'s profile from a row of `room` (a user pill, a sender), as `showProfile(_:of:)` does: the card names
+    /// them by `room`'s member event, where they were clicked.
+    func showProfile(_ user: UserId, of account: AccountKey, in room: RoomId) {
+        showProfile(user, of: account, click: clickPoint(of: NSApp.currentEvent), in: room)
+    }
+
+    /// Shows `user`'s profile: the profile card at `click`, a point of the window's content, when a click asked, naming
+    /// them by the member event of `room`, the conversation they were clicked in (the shown one when none is given); the
     /// person page in the profile panel when none did.
-    package func showProfile(_ user: UserId, of account: AccountKey, click: CGPoint?) {
+    package func showProfile(_ user: UserId, of account: AccountKey, click: CGPoint?, in room: RoomId? = nil) {
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account), session.ui.isLive else {
                 Log.ui.notice("a user link named an account whose store cannot be read")
@@ -246,7 +253,7 @@ extension MainWindowController {
             }
             self.parts.recording.record(.navigated(.profile(account, user)))
             if let click {
-                self.showProfileCard(of: user, in: session, at: click)
+                self.showProfileCard(of: user, in: session, at: click, clickedIn: room)
             } else {
                 self.openPersonPanel(of: user, in: session)
             }

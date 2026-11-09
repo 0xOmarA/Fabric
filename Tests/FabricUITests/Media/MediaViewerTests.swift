@@ -1,6 +1,7 @@
 import AppKit
 import AVKit
 import FabricAPI
+import FabricCallMedia
 import FabricMedia
 import FabricPresentation
 import FabricTestScratch
@@ -32,6 +33,48 @@ struct MediaViewerTests {
 
         // Assert
         #expect(viewers == [.player, .player, .quickLook, .quickLook, .quickLook])
+    }
+
+    /// A media viewer's player plays through the Mac's speakers only on screen in the shipping app: on screen in a test
+    /// process or a suite bundle it is refused (and stays paused), and off screen it stays paused everywhere. This test
+    /// process's own standing is the refused one, so a viewer any test shows on screen plays nothing.
+    @Test func viewerPlaysOnlyOnScreenInTheShippingApp() {
+        // Arrange
+        let offscreen = SurfacePresentation.offscreen(SurfaceRecorder())
+        let process = SystemDeviceGate.standing(of: .main)
+
+        // Act
+        let shipping = AVMediaViewers.playback(of: .onScreen, devices: .allowed)
+        let refused = AVMediaViewers.playback(of: .onScreen, devices: .refused)
+        let here = AVMediaViewers.playback(of: .onScreen, devices: process)
+        let hidden = [SystemDeviceGate.allowed, .refused].map { AVMediaViewers.playback(of: offscreen, devices: $0) }
+
+        // Assert
+        #expect(shipping == .plays)
+        #expect(refused == .refused)
+        #expect(here == .refused)
+        #expect(hidden == [.paused, .paused])
+    }
+
+    /// An audio file shown by viewers off screen opens its player window, which never reaches the screen, and its
+    /// player stays paused and is never counted as refused.
+    @Test func offscreenViewerKeepsItsPlayerPaused() throws {
+        // Arrange
+        let surfaces = SurfaceRecorder()
+        let viewers = AVMediaViewers(presentation: .offscreen(surfaces))
+        let file = OpenedFile(kind: .audio, title: "voice.m4a", plaintext: .temporary(try temporaryFile(Data("voice".utf8))))
+
+        // Act
+        let viewer = viewers.show(file)
+        let rate = viewer?.player.rate
+        let visible = viewer?.window?.isVisible
+        viewers.closeAll()
+
+        // Assert
+        #expect(viewer != nil)
+        #expect(rate == 0)
+        #expect(visible == false)
+        #expect(viewers.refusedPlays == 0)
     }
 
     /// A Quick Look window previews the local file it was given, and closing it deletes the decrypted temporary

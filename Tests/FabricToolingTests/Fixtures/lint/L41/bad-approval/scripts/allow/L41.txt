@@ -1,0 +1,4 @@
+# Allowlist of the fixture: opt-in code is no tag, an approval names its decision, and none lifts a default test.
+Sources/FabricTestDriver/Capture/WindowCapture.swift:capture  # opt-in: the GUI test driver captures Fabric's own windows
+Sources/FabricTestDriver/Capture/ScreenRecordingCheck.swift:requestListing  # approved: the owner's one-time grant
+Tests/FabricCallMediaTests/ScreenTests.swift:screen  # approved: product owner 2026-11-09, a default test captures the screen

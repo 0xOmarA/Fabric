@@ -16,8 +16,8 @@ package final class DetailsSheetHeaderView: NSView {
 
     /// What the header shows now.
     package private(set) var mode: Mode
-    /// The room's glyph.
-    private let glyph = NSImageView()
+    /// The room's glyph, drawn and not read: the title names the room.
+    private let glyph = DecorativeImageView()
     /// A group's or space's avatar.
     private let avatar = AvatarView(side: DetailsMetrics.titleAvatar, surface: .card)
     /// The name, or the page's title.
@@ -34,6 +34,8 @@ package final class DetailsSheetHeaderView: NSView {
     package let notifications = DetailsPillButton(symbol: .bell, title: "", chevron: true)
     /// The tabs, in the content's order.
     package private(set) var tabButtons: [DetailsTabButton] = []
+    /// The tab group VoiceOver reads the tabs in, named "Details Sections"; the tabs are made again with the content.
+    private var tabGroup: VoiceOverGroup?
     /// The selected tab's underline.
     private let underline = CALayer()
     /// The hairline under the header.
@@ -50,6 +52,7 @@ package final class DetailsSheetHeaderView: NSView {
         self.chose = chose
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.headerHeight(pills: true, tabs: true)))
         wantsLayer = true
+        tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yDetailsTabs(), host: self) { [weak self] in self?.tabButtons ?? [] }
         for button in [close, back] {
             button.isBordered = false
             button.imagePosition = .imageOnly
@@ -58,12 +61,12 @@ package final class DetailsSheetHeaderView: NSView {
         }
         close.image = FabricSymbol.image(SymbolUse(.xmark, 15, .regular))
         close.toolTip = L10n.detailsClose()
-        close.setAccessibilityLabel(L10n.detailsClose())
+        close.setVoiceOverLabel(L10n.detailsClose())
         close.action = #selector(closeClicked(_:))
         close.keyEquivalent = "\u{1b}"
         back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13, .semibold))
         back.toolTip = L10n.detailsBack()
-        back.setAccessibilityLabel(L10n.detailsBack())
+        back.setVoiceOverLabel(L10n.detailsBack())
         back.action = #selector(backClicked(_:))
         favourite.target = self
         favourite.action = #selector(favouriteClicked(_:))
@@ -113,12 +116,12 @@ package final class DetailsSheetHeaderView: NSView {
             }
             favourite.symbol = content.star == .on ? .starFill : .star
             favourite.toolTip = content.star == .on ? L10n.detailsFavouriteRemove() : L10n.detailsFavouriteAdd()
-            favourite.setAccessibilityLabel(favourite.toolTip)
+            favourite.setVoiceOverLabel(favourite.toolTip)
             if let level = content.notifications {
                 notifications.symbol = level.symbol
                 notifications.drawnGlyph = level.ringsBell ? DetailsGlyphs.ringingBell() : nil
                 notifications.label = level.title
-                notifications.setAccessibilityLabel(level.title)
+                notifications.setVoiceOverLabel(level.title)
             }
             for tab in content.tabs {
                 let button = DetailsTabButton(tab: tab, content: content)
@@ -133,6 +136,11 @@ package final class DetailsSheetHeaderView: NSView {
             titleLabel.toolTip = title
         }
         needsLayout = true
+    }
+
+    /// The header's elements, with the tabs inside their tab group.
+    override package func accessibilityChildren() -> [Any]? {
+        tabGroup?.gather(super.accessibilityChildren()) ?? super.accessibilityChildren()
     }
 
     /// Places every part by 3.13.2's geometry.
@@ -483,13 +491,13 @@ package final class DetailsTabButton: NSButton {
         imagePosition = .noImage
         wantsLayer = true
         layer?.addSublayer(dot)
-        setAccessibilityRole(.radioButton)
+        setVoiceOverRole(.radioButton)
         if let count {
-            setAccessibilityLabel(requests > 0 ? L10n.detailsTabMembersRequests(count: count, requests: requests) : "\(tab.title), \(count)")
+            setVoiceOverLabel(requests > 0 ? L10n.detailsTabMembersRequests(count: count, requests: requests) : "\(tab.title), \(count)")
         } else if upgrade {
-            setAccessibilityLabel("\(tab.title), \(L10n.detailsUpgradeRecommended())")
+            setVoiceOverLabel("\(tab.title), \(L10n.detailsUpgradeRecommended())")
         } else {
-            setAccessibilityLabel(tab.title)
+            setVoiceOverLabel(tab.title)
         }
         if upgrade {
             toolTip = L10n.detailsUpgradeRecommended()
@@ -532,7 +540,7 @@ package final class DetailsTabButton: NSButton {
         let appearance = DesignAppearance(effectiveAppearance)
         attributedTitle = titleString(in: appearance)
         state = isSelected ? .on : .off
-        setAccessibilityValue(isSelected)
+        setVoiceOverValue(isSelected)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         dot.isHidden = requests == 0

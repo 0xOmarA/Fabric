@@ -12,8 +12,13 @@ package enum IncomingLine: Sendable {
     /// A line that cannot be served, with the id when one could be read.
     case refused(LineRefusal)
 
-    /// Classifies one line of at most the inbound bound.
+    /// Classifies one line of at most the inbound bound. A line that is not UTF-8 is unparsable (agent access 3.7:
+    /// frames are UTF-8 JSON-RPC, and RFC 8259 8.1 makes JSON text UTF-8), so it is refused before FabricJSON, which
+    /// repairs ill-formed strings rather than fail a parse (backbone 8.1), could serve it.
     package static func classify(_ bytes: [UInt8], limits: MCPLimits) -> IncomingLine {
+        if let offset = firstIllFormedByte(in: bytes) {
+            return .refused(LineRefusal(id: nil, reason: .unparsable(.notUTF8(offset: offset))))
+        }
         let document: JSONDocument
         do {
             document = try JSONDocument.parse(bytes)
@@ -62,6 +67,24 @@ package enum IncomingLine: Sendable {
             return .response(IncomingResponse(id: id, outcome: .error))
         }
         return .refused(LineRefusal(id: id, reason: .invalid))
+    }
+
+    /// The offset of the first byte of `bytes` that does not begin a well-formed UTF-8 sequence, `nil` when every
+    /// sequence is well formed; an all-ASCII line is answered without decoding.
+    private static func firstIllFormedByte(in bytes: [UInt8]) -> Int? {
+        guard !bytes.allSatisfy({ $0 < 0x80 }) else {
+            return nil
+        }
+        var codec = Unicode.UTF8()
+        var iterator = bytes.makeIterator()
+        var offset = 0
+        while true {
+            switch codec.decode(&iterator) {
+            case .scalarValue(let scalar): offset += Unicode.UTF8.width(scalar)
+            case .emptyInput: return nil
+            case .error: return offset
+            }
+        }
     }
 
     /// The nesting depth of a value, counted up to `limit + 1` so a deep document costs no more than the bound.
@@ -173,6 +196,8 @@ package enum ParseFailureCase: Sendable, Equatable {
     case trailingContent(offset: Int)
     /// Too large to parse.
     case tooLarge
+    /// A byte sequence that is not well-formed UTF-8 starts here.
+    case notUTF8(offset: Int)
 
     /// The case of a FabricJSON failure.
     package init(_ error: JSONParseError) {

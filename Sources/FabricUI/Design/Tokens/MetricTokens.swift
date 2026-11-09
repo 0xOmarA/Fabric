@@ -97,8 +97,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case repliesAbove
     /// 2.3: above the reaction row
     case reactionsAbove
-    /// 2.3: above the status line
-    case statusAbove
     /// 2.3: between reaction pills, across and between wrapped rows
     case reactionGap
     /// 2.3: inside a reaction pill, each side; emoji to count 4
@@ -107,8 +105,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case repliersGap
     /// 2.3: between the replies bar's avatars; avatars to count and count to the last-reply text
     case repliesGap
-    /// 2.3: between the status line's reader avatars
-    case readersGap
     /// 2.3: inside a code block; its copy button 4 inside the top trailing corner
     case codePadding
     /// 2.3: inside polls; link previews and file cards inset their content 10
@@ -335,8 +331,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case reactionPill
     /// 2.5: the thread summary; its hover fill reaches the text column's end or 520
     case repliesBar
-    /// 2.5: the status line, 18 pt tall with avatars
-    case readerAvatar
     /// 2.5: the not-delivered glyph in the avatar gutter
     case failureGlyph
     /// 2.5: the inline pill on a centred hairline; the sticky pill is glass while scrolling
@@ -367,9 +361,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case localNoticeTile
     /// 2.5: tier-3 banners under the header
     case banner
-    /// 2.5: the toolbar's one prominent item, during a call
-    case inCallItem
-    /// 2.5: over the conversation card's bottom trailing corner while the call window is hidden
+    /// 2.5: the docked call bar, solid, the window's full width along its foot under the rail, the list pane and the cards, while the call window is hidden
     case callCapsule
     /// 2.5: the call window
     case callControl
@@ -462,12 +454,10 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .blockAbove: [6]
         case .repliesAbove: [6]
         case .reactionsAbove: [5]
-        case .statusAbove: [4]
         case .reactionGap: [4]
         case .reactionPadding: [8]
         case .repliersGap: [4]
         case .repliesGap: [8]
-        case .readersGap: [2]
         case .codePadding: [8, 10]
         case .cardPadding: [12]
         case .systemRowGap: [4, 4, 24]
@@ -581,7 +571,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .codeCopyButton: [24]
         case .reactionPill: [24, 24, 34]
         case .repliesBar: [24, 24]
-        case .readerAvatar: [16]
         case .failureGlyph: [16]
         case .dateDivider: [41, 30, 30]
         case .newLine: [1]
@@ -597,8 +586,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .typingStrip: [16]
         case .localNoticeTile: [36]
         case .banner: [16, 20]
-        case .inCallItem: [28]
-        case .callCapsule: [36]
+        case .callCapsule: [56]
         case .callControl: [44]
         case .callSelfView: [200, 125]
         case .popoverList: [300, 420, 36, 28, 20]
@@ -627,7 +615,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     /// the numbers and are otherwise fixed.
     package var scaling: MetricScaling {
         switch self {
-        case .runTop, .runBottom, .continuationTop, .continuationBottom, .nameToTime, .timeToContext, .contextToBadge, .quoteBarGap, .fileNameAbove, .mediaAbove, .blockAbove, .repliesAbove, .reactionsAbove, .statusAbove, .reactionGap, .reactionPadding, .repliersGap, .repliesGap, .readersGap, .codePadding, .cardPadding, .systemRowGap: .transcript
+        case .runTop, .runBottom, .continuationTop, .continuationBottom, .nameToTime, .timeToContext, .contextToBadge, .quoteBarGap, .fileNameAbove, .mediaAbove, .blockAbove, .repliesAbove, .reactionsAbove, .reactionGap, .reactionPadding, .repliersGap, .repliesGap, .codePadding, .cardPadding, .systemRowGap: .transcript
         case .listSectionGap: .list
         default: .fixed
         }
