@@ -46,4 +46,39 @@ struct WindowScreenRequestTests {
         #expect(forwarded.isEmpty)
         #expect(arguments.isEmpty)
     }
+
+    /// A process started without the request takes on the stored one, trimmed; one started with a request keeps its
+    /// own; an empty or missing file gives nothing.
+    @Test func storedRequestIsAdoptedOnlyWithoutOne() {
+        // Arrange
+        let bare = ["HOME": "/Users/someone"]
+        let requested = ["FABRIC_WINDOW_SCREEN": "main"]
+
+        // Act
+        let adopted = WindowScreenRequest.adoption(of: "builtin\n", in: bare)
+        let kept = WindowScreenRequest.adoption(of: "builtin", in: requested)
+        let empty = WindowScreenRequest.adoption(of: " \n", in: bare)
+        let missing = WindowScreenRequest.adoption(of: nil, in: bare)
+
+        // Assert
+        #expect(adopted == "builtin")
+        #expect(kept == nil)
+        #expect(empty == nil)
+        #expect(missing == nil)
+    }
+
+    /// Taking on a stored request adds the variable to the environment and keeps the rest; with nothing stored the
+    /// environment is unchanged.
+    @Test func adoptingAddsTheStoredRequestToTheEnvironment() {
+        // Arrange
+        let bare = ["HOME": "/Users/someone"]
+
+        // Act
+        let adopted = WindowScreenRequest.adopting("builtin", into: bare)
+        let unchanged = WindowScreenRequest.adopting(nil, into: bare)
+
+        // Assert
+        #expect(adopted == ["HOME": "/Users/someone", "FABRIC_WINDOW_SCREEN": "builtin"])
+        #expect(unchanged == bare)
+    }
 }

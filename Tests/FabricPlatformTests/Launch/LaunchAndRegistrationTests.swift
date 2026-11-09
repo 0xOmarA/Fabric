@@ -57,6 +57,32 @@ struct LaunchAndRegistrationTests {
         #expect(open.arguments == ["--activation", "12"])
     }
 
+    /// A cold launch from a process with the window-screen request sets it, and only it, in the launched UI role,
+    /// which LaunchServices would otherwise start without it.
+    @Test func coldLaunchPassesTheWindowScreenRequestOn() {
+        // Arrange
+        let environment = ["FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone"]
+        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 3)), environment: environment)
+
+        // Act
+        let open = configuration.openConfiguration()
+
+        // Assert
+        #expect(open.environment == ["FABRIC_WINDOW_SCREEN": "builtin"])
+    }
+
+    /// Without the request a cold launch sets no variable.
+    @Test func coldLaunchWithoutTheRequestSetsNoVariable() {
+        // Arrange
+        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 3)), environment: ["HOME": "/Users/someone"])
+
+        // Act
+        let open = configuration.openConfiguration()
+
+        // Assert
+        #expect(open.environment.isEmpty)
+    }
+
     /// Each ServiceManagement status maps to the registrar's, and the item is the channel's agent plist.
     @Test func registrationStatusesMapAndNameTheAgentPlist() {
         // Arrange
