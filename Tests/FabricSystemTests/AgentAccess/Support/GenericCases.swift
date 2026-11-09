@@ -171,7 +171,8 @@ extension MCPScenario {
     }
 
     /// What `probe` reads now (agent access 17.4): for `.stateEvent` and `.message`, how many such events the room's
-    /// newest 100 hold at the server as alice reads them; `nil` for the default probe, whose oracle is the requests log.
+    /// newest 100 hold at the server as alice reads them; `nil` for the default probe, whose oracle is the requests log,
+    /// and for `.answer`, whose oracle reads the call's answer.
     func reading(of probe: EffectProbe, rooms: BoundRooms) async throws -> Int? {
         switch probe {
         case .proxyLog:
@@ -184,6 +185,15 @@ extension MCPScenario {
             throw CaseRunFailure.probeNotBuilt("media")
         case .toDevice:
             throw CaseRunFailure.probeNotBuilt("toDevice")
+        case .answer:
+            return nil
+        }
+    }
+
+    /// The scenario's value of `value`, as a case's setup gives it and its probe reads it back.
+    func value(of value: SetupValue) -> String {
+        switch value {
+        case .tenantName(let base): rig.tenant.name(base)
         }
     }
 

@@ -2918,6 +2918,18 @@ non-owner never refreshes a token; on a rejected token it waits for the owner's 
 deadline (8 s; 20 s for searches) bounds that wait and the error is the retryable `waiting_for_owner`. In
 `serving(.onDemand)` the call itself demands the account (2.4), so the agent acquires it and refreshes.
 
+As built (W12.7q): `QueryContext.directory()` hands a body the resolved account's `DirectoryReads`, which take the
+sender from `ProcessAccess.requestSender(for:)` at the start of each read, never once per call, so a read after an
+episode switch uses the new episode's sender. `requestSender(for:)` first makes the account's credentials readable in
+that episode's own `CredentialStore` (`attachForReads` with the `.nonOwner` route, an owner's attachment kept), since
+every agent episode has its own store. Each read runs under its own deadline on the process's injected clock
+(`DirectoryReads.lookupDeadline`, 8 s, for profiles, aliases and room summaries; `searchDeadline`, 20 s, for people
+search and the public room directory). When it passes, the read answers `waiting_for_owner` while it waits for an owner,
+which is when no episode runs or the episode's credential store holds a rejected token whose refresh has not been read
+(`CredentialStore.awaitsOwnerRefresh(of:)`, kept from the last rejection answered `.waitForOwner` until a read finds a
+newer generation). Otherwise it answers `server_unreachable` naming the server. Step 13's deadline of a
+`homeserverRead` tool answers the same way.
+
 ### 6.3 Commands, operations and status
 
 `CommandGateway` (framework) carries out a plan:
@@ -3545,8 +3557,10 @@ framework's directory path is proven in every ownership state before a real tool
 a fresh display name in its `setup` (17.4) and its probe checks that name comes back, which proves the scenario-owned
 setup hook in the generic suite. Tests run
 `StandardWorld(.twoAccounts)` on two tuwunel servers behind two proxies, with one server's facts rewritten so a gated
-tool is offered for one account and refused for the other. As built (W12.7f): `fixture_whoami` answers the resolved
-account; `from_server` through `DirectoryReads` and its setup are W12.7q's, `StandardWorld(.twoAccounts)` is W12.7h's,
+tool is offered for one account and refused for the other. As built (W12.7f, W12.7q): `fixture_whoami` answers the
+resolved account, and with `from_server` its display name read through `DirectoryReads` (a homeserver read under the
+8-second lookup bound); its `ToolCase` sets `from_server`, its setup gives alice a tenant-unique display name at the
+server, and its `.answer(member:equals:)` probe requires the answer to name it. `StandardWorld(.twoAccounts)` is W12.7h's,
 these tests are W12.7k's, and the pending-wait leg of an account removed while connected is W12.8's, with
 `wait_for_events` (CR-W12-113).
 
@@ -3574,7 +3588,8 @@ witness. As built (W12.7f, CR-W12-110 (10)): `AccountGate` has the one case `.ac
 `send_state` and the four power cases; `send_state` waits for a Fabric-side step, since `app.fabric.fixture` acts in
 `moderation`, and its outcome is `{result}`, one case per outcome kind (`FixtureRoomGatedResult`): `{gate}` for a gate that
 held, `{gate: "send_state", event_id}` for the state `send_state` set, so no outcome holds an event where the call set none
-(CR-W12-113); and `fixture_whoami` answers the resolved account without `from_server`. The remaining `AccountGate`
+(CR-W12-113); and `fixture_whoami` answers the resolved account, with `from_server` its display name from the server
+(7.8, W12.7q). The remaining `AccountGate`
 cases and `RoomGate.roomVersion`, with these fixtures' declarations of them and their witnesses, are W12.7k's
 (CR-W12-113). The power cases run in
 `StandardWorld`'s separated room (bob the creator, alice 50, invite 0, kick 50, ban and redact 75), where `power_invite`

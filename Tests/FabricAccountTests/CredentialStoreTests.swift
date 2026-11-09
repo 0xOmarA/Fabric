@@ -108,6 +108,46 @@ struct CredentialStoreTests {
         #expect(requests.calls == 0)
     }
 
+    /// A non-owner's rejected token waits for the owner's refresh (agent access 6.2), which a directory read whose
+    /// deadline passes reads to answer `waiting_for_owner`: nothing waits before a rejection, nor after one the owner's
+    /// own refresher answered; after the non-owner's rejection of its current generation it waits, and a re-read that
+    /// finds the same generation keeps it waiting, until the owner stores a newer generation.
+    @Test func aNonOwnersRejectionAwaitsTheOwnersRefreshUntilANewerGenerationIsStored() async throws {
+        // Arrange
+        let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_first", generation: 1))
+        let fixture = open.fixture
+        let writer = open.writer
+        guard case .usable = await fixture.custody.check(fixture.account, deadline: .launch) else {
+            Issue.record("the fixture store is not usable")
+            return
+        }
+        let registry = try await fixture.activeRegistry(as: .agent)
+        let owner = CredentialStore(registry: registry)
+        let reader = CredentialStore(registry: registry)
+        await owner.attach(fixture.account, readers: try fixture.readers(), route: .owner(CountingRefresher()))
+        await reader.attachForReads(fixture.account, readers: try fixture.readers(), route: .nonOwner(CountingRequests()))
+        let first = TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard)
+
+        // Act
+        let beforeTheRejection = await reader.awaitsOwnerRefresh(of: fixture.account)
+        _ = await owner.tokenRejected(first)
+        let afterTheOwnersRefresh = await owner.awaitsOwnerRefresh(of: fixture.account)
+        let recovery = await reader.tokenRejected(first)
+        let afterTheRejection = await reader.awaitsOwnerRefresh(of: fixture.account)
+        let afterAReread = await reader.awaitsOwnerRefresh(of: fixture.account)
+        try await CustodyFixture.storeCredentials(writer, token: "syt_second", generation: 2)
+        let afterTheNewerGeneration = await reader.awaitsOwnerRefresh(of: fixture.account)
+        await writer.release()
+
+        // Assert
+        #expect(!beforeTheRejection)
+        #expect(!afterTheOwnersRefresh)
+        #expect(recovery == .waitForOwner)
+        #expect(afterTheRejection)
+        #expect(afterAReread)
+        #expect(!afterTheNewerGeneration)
+    }
+
     /// A locked keychain makes the token unreadable without changing its generation: re-reads while locked
     /// announce nothing, and when the custody check publishes the key again the unchanged generation is
     /// announced exactly once (the next element is the following commit's generation), so a request waiting
