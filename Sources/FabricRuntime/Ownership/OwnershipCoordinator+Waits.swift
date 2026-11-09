@@ -47,14 +47,22 @@ extension OwnershipCoordinator {
             census: environment.resources)
     }
 
-    /// Waits until no UI role holds `app.lock`, or the loop is woken or cancelled.
+    /// Waits until no UI role holds `app.lock`, the process quits (`yieldAll`) or the loop is cancelled: the agent's
+    /// standby (backbone 3.3). The `flock` wait on its dedicated thread runs as abandonable work, as a blocking lease
+    /// acquisition does (`acquireUntilReleased`), so a quit returns at once while the app still runs; a group child that
+    /// only the app's quit ends would hold the loop, and so the agent's quit, until the app quit (CR-W12-114). The
+    /// abandoned thread lets go of the lock as soon as it gets it. A change of what the loop waits on does not end the
+    /// standby: the attempt after the app's quit re-reads everything, and the app's every commit (`storeCommitted`)
+    /// would otherwise run a pass and leave a thread waiting.
     func waitForApp(slot: AccountSlot) async {
         let paths = environment.paths
-        let changed = slot.changed
-        let generation = changed.generation
+        let quit = slot.quit
+        let census = environment.resources
         await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
-            group.addTask("ownership.appQuit") { await RoleLock.waitForAppToQuit(paths) }
-            group.addTask("ownership.appQuit.change") { await changed.wait(since: generation) }
+            group.addTask("ownership.appQuit") {
+                _ = await AbandonableWork.run("ownership.appQuit.lock", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }, census: census)
+            }
+            group.addTask("ownership.appQuit.quit") { await quit.wait(since: 0) }
             await group.next()
             group.cancelAll()
         }
