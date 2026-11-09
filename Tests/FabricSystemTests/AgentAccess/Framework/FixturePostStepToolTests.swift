@@ -1,3 +1,4 @@
+import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricNotify
@@ -12,8 +13,9 @@ import Testing
 /// `fixture.access.compare` that needs the user after it was submitted. It runs one step on the clock, then waits for
 /// the user as `needsUser(fixture_compare)`: the agent posts its attention notice, a call reports it as a complete
 /// waiting report with its handle and `needs_you_in_fabric` (never `input_required`, though the call declared form
-/// elicitation), the park sheet's "Requested by" model names the tool and the reason, and once the app host answers
-/// through `answerParkedIntent` the run succeeds.
+/// elicitation), the park sheet's "Requested by" model names the tool, the reason, the client that started it with its
+/// name and icon, the compare kind's preview and the grant that covers it, and once the app host answers through
+/// `answerParkedIntent` the run succeeds.
 @Suite(.scratchDirectory)
 struct FixturePostStepToolTests {
     /// The run reads `running`, then, a step later, waits for the user; a retry of the call from a connection that
@@ -59,6 +61,7 @@ struct FixturePostStepToolTests {
             #expect(try FixturePostStepRun.waiting(report) == "waiting fixture_compare needs_you_in_fabric")
             #expect(notices == 1)
             #expect(try parked.map { "\(try $0.decode(String.self, at: "tool")) \(try $0.decode(String.self, at: "wait"))" } == ["fixture_post_step fixture_compare"])
+            #expect(try parked.map(FixturePostStepRun.requestedBy) == [FixturePostStepRun.requestedBy(client: kit.lastApprovedIdentity)])
             #expect(try finished.decode(String.self, at: "state") == "succeeded")
             #expect(try finished.member("outcome").decode(Bool.self, at: "compared"))
         }
@@ -106,6 +109,27 @@ enum FixturePostStepRun {
             }
             return command.bytes.map { byte in String(byte >> 4, radix: 16) + String(byte & 0x0f, radix: 16) }.joined() == hex
         }.count
+    }
+
+    /// The "Requested by" block of a parked operation as the `parkedAgentWork` probe reads it: the client, its name and
+    /// icon, the command's preview and whether the client's grant still covers the operation.
+    static func requestedBy(_ operation: JSONView) throws -> JSONValue {
+        [
+            "client": try operation.member("client").value(), "clientName": try operation.member("clientName").value(),
+            "icon": try operation.member("icon").value(), "preview": try operation.member("preview").value(),
+            "coverage": try operation.member("coverage").value(),
+        ]
+    }
+
+    /// The block for a run `client` started: the test listener measures it as signed by `TESTTEAM01` with the client's
+    /// name as its signing identifier and no bundle (so the generic icon), its grant covers alice's account, and
+    /// `fixture.access.compare`'s preview is its one fixed row.
+    static func requestedBy(client: String) -> JSONValue {
+        let key = ClientCode.signed(team: TeamIdentifier("TESTTEAM01"), identifier: SigningIdentifier(client)).key
+        return [
+            "client": .string(key.hex), "clientName": .string(client), "icon": "generic",
+            "preview": ["rows": [["label": "Change", "value": "Compare the fixture's values"]], "stepLine": nil], "coverage": "covered",
+        ]
     }
 
     /// The park sheet's Retry through the app host's `answerParkedIntent`, then a settle.

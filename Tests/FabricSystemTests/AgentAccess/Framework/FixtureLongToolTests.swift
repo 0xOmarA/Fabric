@@ -41,8 +41,10 @@ struct FixtureLongToolTests {
     }
 
     /// A call of six steps is cancelled after its second step; moving the clock past four more steps writes no more
-    /// progress for it, which a later call on the same connection, whose answer comes after anything written before it,
-    /// shows.
+    /// progress for it. Two later calls on the same connection order the test against the server: the connection
+    /// handles its lines in order and a cancel as it reads it, so the first call's answer shows the cancel was handled
+    /// before the clock moves (the relay forwards the cancel on its own schedule), and the second's answer comes after
+    /// anything the server wrote before it.
     @Test func cancelledCallStopsWithinOneStep() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -58,6 +60,7 @@ struct FixtureLongToolTests {
 
             // Act
             try await call.cancel()
+            let handled = ToolCallAnswer(try await client.callTool("fixture_long", arguments: ["steps": 1, "step_ms": 0]))
             try await kit.settle()
             for _ in 1...4 {
                 try await kit.rig.advance(by: .milliseconds(900))
@@ -70,6 +73,7 @@ struct FixtureLongToolTests {
 
             // Assert
             #expect(before == [0, 1, 2])
+            #expect(handled == ToolCallAnswer(isError: false, leadingCode: ""))
             #expect(later == ToolCallAnswer(isError: false, leadingCode: ""))
             #expect(after == [0, 1, 2])
         }

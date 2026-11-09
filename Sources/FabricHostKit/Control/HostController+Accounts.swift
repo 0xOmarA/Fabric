@@ -76,7 +76,8 @@ extension HostController {
 
     /// Reads the account's store; answers the probe's JSON (`HostProbes`). `servingPlan` reads the agent host's standing
     /// and needs no account, as `agentRequests`, `agentActivity` and `accessDemand` do; `parkedAgentWork` reads the
-    /// account through `ParkedAgentWork` (agent access 17.3).
+    /// account through `ParkedAgentWork`, naming each client and checking its grant through the verified grant set, as
+    /// the app's sheets do (agent access 17.3, 4.7).
     func probe(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let probe = try HostProbe(arguments: arguments)
         if case .servingPlan = probe {
@@ -103,7 +104,8 @@ extension HostController {
             } catch {
                 throw .hostFailure("agent access's kind table is invalid: \(error)")
             }
-            let work = ParkedAgentWork(kinds: kinds, clients: NoAgentClients(), grants: NoAgentGrantCoverage())
+            let grants = try await grantReader()
+            let work = ParkedAgentWork(kinds: kinds, clients: grants, grants: grants)
             do throws(StoreFailure) {
                 return HostProbes.parkedAgentWork(try await work.operations(of: account, readers: readers))
             } catch {

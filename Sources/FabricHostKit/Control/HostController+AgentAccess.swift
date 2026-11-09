@@ -360,9 +360,7 @@ extension HostController {
 
     /// The client's verified grant bodies by account, as the sheets read them.
     func currentGrants(of client: ClientKey) async throws(ControlFailure) -> [AccountKey: GrantBody] {
-        let grants = AgentAccessGrants(
-            registry: try await accessRegistry(), anchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
-            sealing: CustodianSealing(custodian: environment.custodian), rooms: ProcessGrantRoomVisibility(access: access))
+        let grants = try await grantReader()
         guard case .verified(let set) = await grants.current() else {
             throw .hostFailure("the grants do not verify now")
         }
@@ -371,6 +369,14 @@ extension HostController {
             bodies[grant.account] = grant.body
         }
         return bodies
+    }
+
+    /// The verified grant set as the app's sheets read it: the registry's module checked against the grant anchor and
+    /// opened under each account's key, which also names each client from its verified row.
+    func grantReader() async throws(ControlFailure) -> AgentAccessGrants {
+        AgentAccessGrants(
+            registry: try await accessRegistry(), anchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
+            sealing: CustodianSealing(custodian: environment.custodian), rooms: ProcessGrantRoomVisibility(access: access))
     }
 
     /// Writes `grants` as `client`'s whole grant set.
