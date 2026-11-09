@@ -23,11 +23,7 @@ struct StorageCleanupCapabilityTests {
     /// details and confirms: tuwunel no longer lists the room among her left rooms, her list no longer shows it, and her
     /// store keeps none of its messages but still its state.
     @Test func storageCleanupForgettingARemovedConversationDeletesItsMessagesFromThisMac() async throws {
-        try await CapabilityScenario.run { scenario in try await Self.forgetRemovedConversation(in: scenario) }
-    }
-
-    /// The forget of `storageCleanupForgettingARemovedConversationDeletesItsMessagesFromThisMac()` in `scenario`.
-    private static func forgetRemovedConversation(in scenario: CapabilityScenario) async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -55,17 +51,13 @@ struct StorageCleanupCapabilityTests {
             let kept = try await app.storedEvents(of: room)
             let leftAfter = try await scenario.server.leftRooms(of: alice)
             let forgets = try await scenario.server.listener.finishedLog { $0.method == "POST" && $0.path.hasSuffix("/forget") }
-            let asked = app.prompts.confirmations.count
-            let storedMessages: Int64 = stored.messages
-            let storedState: Int64 = stored.state
-            let keptMessages: Int64 = kept.messages
-            let keptState: Int64 = kept.state
-            #expect(storedMessages == 2)
+            #expect(stored.messages == 2)
             #expect(leftBefore.contains(room.rawValue))
-            #expect(asked == 1)
+            #expect(app.prompts.confirmations.count == 1)
             #expect(forgets.map(\.status) == [200])
             #expect(!leftAfter.contains(room.rawValue))
-            #expect(keptMessages == 0)
-            #expect(keptState == storedState + 1)
+            #expect(kept.messages == 0)
+            #expect(kept.state == stored.state + 1)
+        }
     }
 }
