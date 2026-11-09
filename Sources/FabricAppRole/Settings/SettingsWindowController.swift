@@ -641,6 +641,61 @@ package final class SettingsPanes {
             readAgents()
         case .copySetup(let target):
             window.copyText(AgentsCopy.setup(target: target, helperPath: window.helperPath))
+        case .review(let code):
+            review(code)
+        case .allow(let code, let choice):
+            answer(code) { parts, accounts in await parts.allow(code, choice, accounts) }
+        case .deny(let code):
+            answer(code) { parts, accounts in await parts.deny(code, accounts) }
+        }
+    }
+
+    /// Review…: reads the request with `code` as its approval sheet draws it, for the signed-in accounts, and shows the
+    /// sheet; a request no longer waiting shows none and the apps are read again, and one waiting while the agent has
+    /// published no catalog shows none and says the agent hasn't started yet (AA 4.3).
+    private func review(_ code: String) {
+        let parts = window.agents
+        let accounts = window.accounts
+        tasks.spawn { [weak self] in
+            let listed = await accounts().accounts ?? []
+            let reading = await parts.approval(code, listed)
+            let approval: AgentApproval? =
+                switch reading {
+                case .sheet(let sheet): sheet
+                case .notWaiting, .agentNotStarted: nil
+                }
+            self?.showAgents {
+                $0.approval = approval
+                $0.approvalFailed = false
+                $0.agentNotStarted = reading == .agentNotStarted
+            }
+            if reading == .notWaiting {
+                self?.readAgents()
+            }
+        }
+    }
+
+    /// Writes the approval sheet's answer for `code` with `write`; a kept answer closes the sheet and reads the apps
+    /// again, one that could not be kept leaves the sheet open, saying so.
+    private func answer(_ code: String, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> Bool) {
+        let parts = window.agents
+        let accounts = window.accounts
+        tasks.spawn { [weak self] in
+            let listed = await accounts().accounts ?? []
+            let kept = await write(parts, listed.map(\.key))
+            guard let self else {
+                return
+            }
+            if kept {
+                showAgents {
+                    $0.approval = nil
+                    $0.approvalFailed = false
+                    $0.selectedRequest = nil
+                }
+                readAgents()
+            } else {
+                showAgents { $0.approvalFailed = $0.approval?.code == code }
+            }
         }
     }
 
