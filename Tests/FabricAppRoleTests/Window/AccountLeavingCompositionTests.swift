@@ -305,6 +305,46 @@ struct AccountLeavingCompositionTests {
         #expect(!after.3.contains(secondName))
     }
 
+    /// A read of the registry after a change has read it, and is held, when the second account signs in: the Dock's own
+    /// read lists the second account; the held read then applies rows without it, which drops it from the Dock, and the
+    /// read the sign-in's change asked for lists it again: the Dock lists it again, beside the first account.
+    @Test func theDockListsAgainAnAccountAnOlderReadLeftOut() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        let dock = try #require(open.composition.dock)
+        await open.scene.settle { dock.accounts.map(\.key) == [open.account.key] }
+        let older = HeldGate()
+        let newer = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let reads = ReadCount()
+        open.composition.accountsRead = {
+            reads.count += 1
+            await (reads.count == 1 ? older : newer).pass()
+        }
+        process.signals.post(.accountsChanged)
+        await open.scene.settle { older.waiting == 1 }
+        let second = try await open.scene.signInSecondAccount(registry: process.registry)
+        await open.scene.settle { dock.accounts.count == 2 }
+        let listed = dock.accounts.map(\.key)
+
+        // Act
+        older.release()
+        await open.scene.settle { newer.waiting == 1 }
+        let leftOut = dock.accounts.map(\.key)
+        newer.release()
+        await open.scene.settle { open.window.signedInAccounts.count == 2 }
+        _ = await open.scene.rest()
+        let after = dock.accounts.map(\.key)
+        open.composition.accountsRead = {}
+        await open.close()
+
+        // Assert
+        #expect(listed == [open.account.key, second.key])
+        #expect(leftOut == [open.account.key])
+        #expect(after == [open.account.key, second.key])
+    }
+
     /// The shown account's session follows its verification flows, health, server notices, receipt choice, presence,
     /// own name and server facts; the account is removed while the test still holds the session: every one of them
     /// stops.

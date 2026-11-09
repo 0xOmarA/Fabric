@@ -42,8 +42,10 @@ package final class DockController {
     package private(set) var accounts: [DockAccount] = []
     /// Each account's rooms the badge counts, as last read.
     private var badgeRooms: [AccountKey: [BadgeRoom]] = [:]
-    /// The accounts the composition saw leave (`accountsLeft(keeping:)`): never listed again, whatever a read that
-    /// started before their departure or a registry the Dock cannot read keeps (a new sign-in is a new account).
+    /// The accounts the composition's last applied read of the registry left out (`accountsLeft(keeping:)`): not listed
+    /// while it leaves them out, whatever a read of the Dock's own that started before their departure or a registry
+    /// the Dock cannot read keeps. A later applied read that lists one again (the read that left it out had read the
+    /// registry before it signed in) gives it back, and the Dock reads again to list it.
     private var departed: Set<AccountKey> = []
     /// The badge as last set.
     package private(set) var badge = BadgeValue.hidden
@@ -118,8 +120,8 @@ package final class DockController {
 
     /// Reads every signed-in account and applies the badge. A registry that cannot be read changes neither the accounts
     /// nor the badge: the menu lists the accounts read last and says the list can't be read, and the badge keeps its
-    /// value, never dropping to none as if no account were signed in. An account the composition saw leave is never
-    /// listed again.
+    /// value, never dropping to none as if no account were signed in. An account the composition's last applied read
+    /// left out is not listed.
     private func readAll() async {
         var read: [DockAccount] = []
         var rooms: [AccountKey: [BadgeRoom]] = [:]
@@ -139,14 +141,20 @@ package final class DockController {
     }
 
     /// The registry lists `remaining` as signed in (the composition read it): every other account leaves the menu and
-    /// the badge at once, and for good, even while the Dock's own read of the registry fails and would keep it.
+    /// the badge at once, and stays out even while the Dock's own read of the registry fails and would keep it. An
+    /// account an earlier applied read left out that `remaining` lists again (that read had read the registry before
+    /// the account signed in) is read again, so a stale read never hides a signed-in account for good.
     package func accountsLeft(keeping remaining: Set<AccountKey>) {
+        let returning = departed.intersection(remaining)
+        departed.subtract(returning)
         let leaving = Set(accounts.map(\.key)).union(badgeRooms.keys).subtracting(remaining)
-        guard !leaving.isEmpty else {
-            return
-        }
         departed.formUnion(leaving)
-        show(accounts.filter { !departed.contains($0.key) }, rooms: badgeRooms)
+        if !leaving.isEmpty {
+            show(accounts.filter { !departed.contains($0.key) }, rooms: badgeRooms)
+        }
+        if !returning.isEmpty {
+            refresh()
+        }
     }
 
     /// Lists `listed` in the menu, and sets the badge and each account's badge from `rooms` of those accounts.
