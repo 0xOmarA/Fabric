@@ -135,9 +135,10 @@ package final class MainWindowController: NSWindowController {
     package private(set) var departedShownAccount: AccountKey?
     /// The sign-in, while no account is shown: Slack's sign-in page over the window's whole content (3.22).
     package private(set) var signInPage: NSViewController?
-    /// The shell's views the sign-in page covers (the rail, the split view and a docked call bar), hidden while it is
-    /// up so neither VoiceOver nor the key-view loop reaches what the page hides; shown again when it goes.
-    private var coveredBySignIn: [NSView] = []
+    /// Keeps the shell's views under the sign-in page while it is up (the rail, the split view, and a docked call bar
+    /// or search's suggestions added meanwhile) in a hidden holder, so nothing draws over the page and neither VoiceOver
+    /// nor the key-view loop reaches what it hides; when it goes, each view is back as its owner left it.
+    private lazy var signInCover = FieldCover(field: shell.field)
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -656,8 +657,9 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `controller` (the sign-in) in place of an account, as Slack shows its sign-in page: over the window's whole
     /// content, under the transparent title bar, with the toolbar hidden, so nothing of an account's window shows
-    /// around it; nothing of the account shown before stays in the inspector. The shell's views under the page are hidden
-    /// while it is up, so they leave the accessibility tree and the key-view loop with it. Showing an account takes it down.
+    /// around it; nothing of the account shown before stays in the inspector. The shell's views under the page, and any
+    /// added to the shell while it is up, wait hidden under it (`FieldCover`), so they leave the accessibility tree and the
+    /// key-view loop with it and never draw over it. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
@@ -672,15 +674,14 @@ package final class MainWindowController: NSWindowController {
         let page = controller.view
         page.frame = shell.view.bounds
         page.autoresizingMask = [.width, .height]
-        coveredBySignIn = shell.view.subviews.filter { !$0.isHidden }
-        coveredBySignIn.forEach { $0.isHidden = true }
+        signInCover.cover(with: page)
         shell.addChild(controller)
         shell.view.addSubview(page)
         signInPage = controller
         followShownConversation()
     }
 
-    /// Takes the sign-in page down, if it is up, and shows the shell's views it covered.
+    /// Takes the sign-in page down, if it is up; the shell's views it covered are back, each as its owner left it.
     private func dismissSignInPage() {
         guard let page = signInPage else {
             return
@@ -688,8 +689,7 @@ package final class MainWindowController: NSWindowController {
         page.view.removeFromSuperview()
         page.removeFromParent()
         signInPage = nil
-        coveredBySignIn.forEach { $0.isHidden = false }
-        coveredBySignIn = []
+        signInCover.uncover()
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).

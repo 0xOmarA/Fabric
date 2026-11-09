@@ -157,4 +157,11 @@ package struct MCPServerCommand: Sendable {
         MCPServerCommand(
             executable: host, arguments: ["--mcp-relay", "--port", String(port), "--client-identity", identity], label: identity)
     }
+
+    /// The bundled bridge `Contents/Helpers/fabric-mcp` of an assembled `Fabric.app`, with no argument, as a client
+    /// app's MCP configuration starts it (agent access 3.2): it reaches the shipped agent's Mach service, the `gui`
+    /// suite's AA-GUI1.
+    package static func bundledBridge(_ helper: URL, label: String) -> MCPServerCommand {
+        MCPServerCommand(executable: helper, arguments: [], label: label)
+    }
 }
