@@ -51,9 +51,9 @@ struct WorkFixture {
         return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: feed)
     }
 
-    /// A reader pool on the store.
-    func readers() throws -> ReaderPool {
-        try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
+    /// A reader pool of `count` connections on the store (a host's two unless a test needs more).
+    func readers(_ count: Int = 2) throws -> ReaderPool {
+        try ReaderPool(store: store, connections: ReaderCount(count), profile: .host, sealing: keys)
     }
 
     /// The account's inbox.
@@ -61,10 +61,10 @@ struct WorkFixture {
         try await InboxWriter.open(store.paths, profile: ConnectionProfile(role), sealing: keys, modules: .inbox)
     }
 
-    /// One owner process's pieces: writer, readers and feed.
-    func owner(role: ProcessRole = .app) async throws -> Owner {
+    /// One owner process's pieces: writer, a pool of `readers` readers and feed.
+    func owner(role: ProcessRole = .app, readers count: Int = 2) async throws -> Owner {
         let feed = ChangeFeed()
-        return Owner(writer: try await writer(role: role, feed: feed), readers: try readers(), feed: feed)
+        return Owner(writer: try await writer(role: role, feed: feed), readers: try readers(count), feed: feed)
     }
 
     /// Moves the store to `initialized` as the app's first sync would, so the agent may own it (backbone 2.6:
