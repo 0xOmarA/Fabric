@@ -2,6 +2,7 @@ package import FabricCore
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricPush
+package import FabricRichText
 package import FabricStore
 
 /// Whether the account's push rules highlight each event of one room, for views that mark mentions of the user
@@ -66,10 +67,12 @@ package struct EventHighlights: Sendable {
 /// The words of a message that the account's keyword rules match (`push_rules.md`: a content rule's `pattern` matches
 /// `content.body` at word boundaries), which Slack marks pale yellow in the body of a message its keyword alerts
 /// highlighted (`messages/025`). Only enabled content rules with the `highlight` tweak count: the words of a rule that
-/// does not highlight are not why a message was highlighted.
+/// does not highlight are not why a message was highlighted. A row marks the words its drawn text holds
+/// (`marked(in:)`), never the raw `body`, whose rich-reply fallback the row does not draw.
 ///
 /// ```swift
 /// let words = highlights.keywords.matches(in: "the deploy is done") // ["deploy"]
+/// let shown = highlights.keywords.marked(in: RichContent.document(for: reply)) // [] when only the fallback says it
 /// ```
 package struct KeywordHighlights: Sendable, Equatable {
     /// The patterns, in rule order.
@@ -104,6 +107,19 @@ package struct KeywordHighlights: Sendable, Equatable {
         patterns.isEmpty
     }
 
+    /// The distinct matches of the text a timeline row draws for `document` (`MarkableText`), in the order they occur:
+    /// the words its body can mark. A keyword only the reply fallback, a pill or a spoiler holds is not among them.
+    package func marked(in document: RichDocument) -> [String] {
+        guard !patterns.isEmpty else {
+            return []
+        }
+        return MarkableText.pieces(of: document).flatMap(matches(in:)).reduce(into: [String]()) { found, span in
+            if !found.contains(span) {
+                found.append(span)
+            }
+        }
+    }
+
     /// The distinct spans of `body` that a pattern matches whole, each starting and ending at a word boundary (a
     /// character outside `[A-Za-z0-9_]` or the text's end), shortest first at each start, in the order they occur.
     package func matches(in body: String) -> [String] {
@@ -132,7 +148,7 @@ package struct KeywordHighlights: Sendable, Equatable {
         var ranges: [Range<Int>] = []
         var start: Int?
         for (index, character) in characters.enumerated() {
-            let word = character.isASCII && (character.isLetter || character.isNumber || character == "_")
+            let word = MarkableText.isWordCharacter(character)
             switch (word, start) {
             case (true, nil): start = index
             case (false, .some(let open)):

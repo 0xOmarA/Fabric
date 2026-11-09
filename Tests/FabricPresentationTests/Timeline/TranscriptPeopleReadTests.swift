@@ -70,6 +70,43 @@ struct TranscriptPeopleReadTests {
         await store.release()
     }
 
+    /// The marked words come from the text the row draws, not the raw `body`: a reply whose legacy fallback alone holds
+    /// the keyword (another client quoting a message about the deploy) is highlighted by the push rules over `body`, but
+    /// its drawn text has no such word, so it names none and draws the badge, starting a run so its name row holds it; a
+    /// reply that says the keyword itself marks it; a captioned picture, whose row draws no caption, draws the badge.
+    @Test func keywordOnlyInWhatTheRowDoesNotDrawKeepsTheBadge() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "People", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.syncPushRules(
+            #"{"global":{"content":[{"rule_id":"deploy","pattern":"deploy","enabled":true,"default":false,"actions":["notify",{"set_tweak":"highlight"}]}]}}"#)
+        try await store.sync([
+            TestMessage("$first", in: Self.room, from: PresentationStore.alice, body: "morning", at: Self.at),
+            TestMessage("$fallback", in: Self.room, from: PresentationStore.alice, content: Self.fallbackOnlyReply, at: Self.at + 10_000),
+            TestMessage("$own", in: Self.room, from: PresentationStore.alice, content: Self.replySayingIt, at: Self.at + 20_000),
+            TestMessage("$picture", in: Self.room, from: PresentationStore.alice, content: Self.captionedPicture, at: Self.at + 30_000),
+        ])
+
+        // Act
+        let rows = await TimelineProbe.open(store, room: Self.room).model.rows
+        let row = { (id: String) in rows.first { $0.id == .item(.event(try! EventId(id))) } }
+        let quoted = row("$fallback")
+        let own = row("$own")
+        let picture = row("$picture")
+
+        // Assert
+        let mentions = quoted?.content.messageItem?.mentionsOfYou
+        #expect(mentions?.highlight == .highlighted)
+        #expect(mentions?.keywords == [])
+        #expect(mentions?.badge == .shown)
+        #expect(quoted?.placement.run == .first)
+        #expect(own?.content.messageItem?.mentionsOfYou.keywords == ["deploy"])
+        #expect(own?.content.messageItem?.mentionsOfYou.badge == .hidden)
+        #expect(picture?.content.mediaItem?.mentionsOfYou.highlight == .highlighted)
+        #expect(picture?.content.mediaItem?.mentionsOfYou.badge == .shown)
+        await store.release()
+    }
+
     /// A one-to-one conversation whose room carries its own name (a bridged DM's `m.room.name`) titles its intro with the
     /// person's name, as their rows name them; one with two other members is a group, with no one person.
     @Test func directIntroIsTitledByItsPersonAndGroupsAreMarked() async throws {
@@ -97,6 +134,15 @@ struct TranscriptPeopleReadTests {
         #expect(many?.direct == true && many?.group == true && many?.person == nil && many?.isOneToOne == false)
         await store.release()
     }
+
+    /// A reply to `$first` whose legacy fallback alone holds the keyword "deploy".
+    static let fallbackOnlyReply =
+        #"{"msgtype":"m.text","body":"> <@bob:example.org> the deploy is done\n\nok","m.relates_to":{"m.in_reply_to":{"event_id":"$first"}}}"#
+    /// A reply to `$first` that says "deploy" itself, below a fallback.
+    static let replySayingIt =
+        #"{"msgtype":"m.text","body":"> <@bob:example.org> hi\n\nthe deploy is on","m.relates_to":{"m.in_reply_to":{"event_id":"$first"}}}"#
+    /// A picture whose caption says "deploy".
+    static let captionedPicture = #"{"msgtype":"m.image","body":"the deploy board","filename":"board.png","url":"mxc://example.org/board"}"#
 
     /// A joined member event of `user` named `name` with the picture `avatar`.
     static func member(_ user: String, name: String, avatar: String) -> String {

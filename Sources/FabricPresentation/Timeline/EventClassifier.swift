@@ -240,7 +240,7 @@ nonisolated struct EventClassifier {
         let document = RichContent.document(for: shown)
         return MessageItem(
             header: header, style: style, document: document, mentions: Self.mentions(of: shown, document: document), reply: reply,
-            mentionsOfYou: mentionsOfYou(event, document: document, body: shown.body))
+            mentionsOfYou: mentionsOfYou(event, document: document, marks: .drawnText))
     }
 
     /// The media item of the shown revision: its caption when `filename` is present, non-empty and differs from `body`
@@ -257,19 +257,26 @@ nonisolated struct EventClassifier {
         let caption = MessageCaption(document: document, mentions: Self.mentions(of: shown, document: document))
         return MediaItem(
             header: header, kind: kind, media: media, body: UserText(shown.body), caption: caption, reply: reply,
-            mentionsOfYou: mentionsOfYou(event, document: document, body: shown.body))
+            mentionsOfYou: mentionsOfYou(event, document: document, marks: .nothing))
     }
 
     /// How the message mentions the account's user (A123): the pills of `document` that name the user, on a message
     /// someone else sent, whether it shows an `@room` pill and, apart from them, whether the push rules highlighted it;
-    /// a highlighted message's `body` names the words its keyword rules match, which the body marks (`messages/025`).
-    private func mentionsOfYou(_ event: SourceEvent, document: RichDocument?, body: String? = nil) -> MentionsOfYou {
+    /// with `marks` of `.drawnText`, a highlighted message names the words its keyword rules match in the text its row
+    /// draws of `document` (`KeywordHighlights.marked(in:)`), which the body marks (`messages/025`). The raw `body` is
+    /// never read for them: a reply's fallback is not drawn, so a keyword only the fallback holds would mark nothing and
+    /// still hide the badge.
+    private func mentionsOfYou(_ event: SourceEvent, document: RichDocument?, marks: KeywordMarks = .nothing) -> MentionsOfYou {
         guard event.sender != account else {
             return .unmentioned
         }
         let shown = document.map(MentionExtractor.mentions(in:))
         let pills: OwnPills = if let shown, shown.users.contains(account) { .naming(account) } else { .none }
-        let keywords = event.highlight == .highlighted ? body.map(event.keywords.matches(in:)) ?? [] : []
+        let keywords: [String] =
+            switch (event.highlight, marks, document) {
+            case (.highlighted, .drawnText, let document?): event.keywords.marked(in: document)
+            case (.notHighlighted, _, _), (_, .nothing, _), (_, .drawnText, nil): []
+            }
         return MentionsOfYou(pills: pills, highlight: event.highlight, roomPill: shown?.room ?? .absent, keywords: keywords)
     }
 
@@ -427,6 +434,14 @@ nonisolated enum ClassifiedEvent {
     case membership(StateChangeItem)
     /// Not at all (folded into another event, thread-only, unknown state).
     case hidden
+}
+
+/// Which words of a highlighted message its row can mark (`MentionsOfYou.keywords`).
+nonisolated private enum KeywordMarks {
+    /// The keyword matches of the text the row draws of the message's document: a text, notice or emote.
+    case drawnText
+    /// None: the row draws no text of the event's document (a media row shows the file, not its caption).
+    case nothing
 }
 
 /// The `content` member of an envelope.

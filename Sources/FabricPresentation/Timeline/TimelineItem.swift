@@ -422,8 +422,10 @@ nonisolated package struct MentionsOfYou: Sendable, Equatable {
     package let highlight: PushHighlight
     /// Whether the body shows an `@room` pill, which takes the same yellow fill as a pill of the user (`messages/024`).
     package let roomPill: RoomMention
-    /// The words of the body the account's keyword rules match, on a message they highlighted: the body marks them pale
-    /// yellow, as Slack marks a keyword alert's words (`messages/025`); empty otherwise.
+    /// The words of the text the row draws that the account's keyword rules match, on a message they highlighted: the
+    /// body marks them pale yellow, as Slack marks a keyword alert's words (`messages/025`); empty otherwise, and empty
+    /// when only text the row does not draw holds a keyword (a reply's fallback, a pill, a spoiler, a media caption), so
+    /// the badge says it instead (`KeywordHighlights.marked(in:)`).
     package let keywords: [String]
 
     /// The facts from their parts.

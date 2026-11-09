@@ -4381,8 +4381,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     matched (an enabled content rule with the `highlight` tweak, at word
     boundaries, whatever the case) are marked on `mentionSelfFill` with 3 pt
     corners behind the text, as Slack marks a keyword alert (`messages/025`),
-    and the message stays in its run. When its body shows nothing yellow
-    (no pill of you or `@room`, no keyword), it draws the
+    and the message stays in its run. The words are matched in the text the
+    row draws, never the raw `body`: a reply's fallback, a pill, a spoiler, a
+    closed `details` body and a media caption are not drawn as text, so a
+    keyword only they hold marks nothing. When its body shows nothing yellow
+    (no pill of you or `@room`, no marked word), it draws the
     highlight badge [C40]: a yellow "@" pill as `@room`'s, `bodyText` on `mentionSelfFill`
     with 3 pt corners, at the time's 12 pt, 6 pt after the time (after a rich
     reply's "replied to" context, `contextToBadge` 6 pt after it) and before
