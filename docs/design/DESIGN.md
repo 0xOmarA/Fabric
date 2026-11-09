@@ -8581,7 +8581,11 @@ space; Home returns to the space's list); `scopeViewAndFiltersArePerAccount`;
   when there are none, a 10 pt dot when any room in the space is unread with
   alerts on, or nothing. A space's rooms are those its scope lists: its
   children and its subspaces' children, at every depth, joined. The chosen
-  tile shows its marks too.
+  tile shows its marks too. One read gives every tile its marks: it seeks the
+  closure of each top-level tile's space on `space_closure`'s primary key and
+  probes each room's unread row, so it reads the rooms of at most 200 spaces
+  and never scans the closures of their subspaces
+  (`railUnreadRoomsSeekEachTopLevelSpace`, `railReadsEveryMarkWithOneQueryAndThePushRulesOnce`).
 - Hover: the space's name in a tooltip after the system's delay; nothing
   else changes.
 - Context menu, and the list header's chevron in a space scope, the space
