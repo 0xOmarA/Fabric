@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -26,9 +27,11 @@ import Testing
 struct AgentAccessCapabilityTests {
     /// A client's first call is refused as not approved with its request's code, and nothing reaches the server; Settings
     /// › Agents lists the request as waiting, its approval sheet names the measured client, starts at Read Only with
-    /// Alice's account checked and keeps Allow off until "I understand"; after Allow at Read Only the client reads Bob's
+    /// Alice's account checked and keeps Allow off until "I understand"; after Allow at Read Only with encrypted
+    /// conversations left out, the client sees Alice's account read-only without encrypted conversations, reads Bob's
     /// message, its send is refused for its scope, and neither tuwunel nor nio ever holds a message of Alice's. The sheet's
-/// lines are the measured signer and the name the SDK declares for itself ("mcp"), shown as what the client calls itself.
+    /// lines are the measured signer and the name the SDK declares for itself ("mcp"), shown as what the client calls
+    /// itself, and its sentences are the ones the running agent's catalog generates for today's tools (agent access 4.5).
     @Test func grantsAndConsentInSettingsLetTheAgentReadAndRefuseItsSendAtReadOnly() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -53,8 +56,10 @@ struct AgentAccessCapabilityTests {
             var choice = sheet.initialChoice
             let allowedBeforeUnderstanding = choice.canAllow(sheet)
             choice.understood = true
+            choice.includeEncrypted = false
             await app.act { agents.perform(.allow(code, choice)) }
             try await app.settle("the approval written") { agents.facts.approval == nil && agents.facts.apps != waiting && agents.facts.pendingRequests == 0 }
+            let granted = try await client.call("list_accounts").content.member("accounts").elements()
             let read = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
             let send = try await client.call("send_message", ["conversation": .string(room.rawValue), "markdown": "Yes", "wait_seconds": 0])
             try await app.settle("the refused send at rest") { true }
@@ -70,7 +75,16 @@ struct AgentAccessCapabilityTests {
             #expect(sheet.accounts.map(\.name) == [alice.userID.rawValue])
             #expect(sheet.needsAcknowledgement)
             #expect(sheet.initialChoice.readAndSend == false)
+            #expect(sheet.readOnlySentence == "Can read your conversations and messages and wait for new ones.")
+            #expect(
+                sheet.readAndSendSentence
+                    == "Can read your conversations and messages and wait for new ones. Can also send messages and files and start conversations, "
+                    + "join and leave conversations and answer invitations, change your name and picture, and rename conversations and change their "
+                    + "topic and picture.")
             #expect(allowedBeforeUnderstanding == false)
+            #expect(try granted.map { try $0.decode(UserId.self, at: "id") } == [alice.userID])
+            #expect(try granted.map { try $0.decode(String.self, at: "access") } == ["read"])
+            #expect(try granted.map { try $0.decode(String.self, at: "encrypted_conversations") } == ["excluded"])
             #expect(try read.content.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [asked])
             #expect(send.errorCode == "scope_insufficient")
             #expect(atTuwunel.map(\.sender) == [bob.user])
@@ -113,8 +127,11 @@ struct AgentAccessCapabilityTests {
         }
     }
 
-    /// With a cursor taken before Bob writes, a wait after it returns Bob's message once as a `message` event of the room
-    /// under the event nio sent and tuwunel holds, and a wait after the new cursor returns nothing.
+    /// A wait started before Bob writes, with a cursor taken before it and a timeout of 30 s, parks in the agent; Bob's
+    /// message wakes it, and it returns that message once as a `message` event of the room under the event nio sent and
+    /// tuwunel holds, after the coalescing and gather windows, well before its timeout; a wait after the new cursor
+    /// returns nothing. The wait is read only once the agent has answered it, so nothing waits on time: its deadline and
+    /// windows are timers on the Mac's clock, which only the settles move.
     @Test func waitingForEventsReturnsTheMessageNioSentOnce() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -128,11 +145,17 @@ struct AgentAccessCapabilityTests {
             try await app.approve(client, readAndSend: false)
             let start = try await client.call("wait_for_events", ["timeout_seconds": 0]).content
             let cursor = try start.decode(String.self, at: "cursor")
+            let began = app.time.continuous.now
 
             // Act
+            let pending = try await client.start("wait_for_events", ["after": .string(cursor), "timeout_seconds": 30])
+            _ = try await client.call("list_accounts")
+            try await app.settle("the wait parked in the agent") { agent.callsRunning == 1 }
+            let parkedBeforeBob = agent.callsRunning
             let sent = try await bob.sendText("Wake up", to: room)
-            try await app.settle("Bob's message in Alice's timeline") { (try? app.shownMessages().contains { $0.event == sent }) == true }
-            let woken = try await client.call("wait_for_events", ["after": .string(cursor), "timeout_seconds": 0]).content
+            try await app.settle("the wait answered") { agent.callsRunning == 0 }
+            let waited = app.time.continuous.now.offset - began.offset
+            let woken = try await client.finish(pending).content
             let again = try await client.call(
                 "wait_for_events", ["after": .string(try woken.decode(String.self, at: "cursor")), "timeout_seconds": 0]
             ).content
@@ -147,7 +170,11 @@ struct AgentAccessCapabilityTests {
             #expect(try events.map { try $0.member("conversation").decode(RoomId.self, at: "id") } == [room])
             #expect(try events.map { try $0.member("message").decode(String.self, at: "text_preview") } == ["Wake up"])
             #expect(atTuwunel.map(\.event) == [sent])
-            #expect(try again.member("events").elements().isEmpty)
+            let shownAgain = String(decoding: try again.value().encoded(), as: UTF8.self)
+            let shownWoken = String(decoding: try woken.value().encoded(), as: UTF8.self)
+            #expect(try again.member("events").elements().isEmpty, "first: \(shownWoken) again: \(shownAgain)")
+            #expect(parkedBeforeBob == 1)
+            #expect(waited < .seconds(30), "the wait ended at its timeout, not at Bob's message: \(waited)")
         }
     }
 

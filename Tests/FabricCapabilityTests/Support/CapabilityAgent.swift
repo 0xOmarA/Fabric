@@ -111,6 +111,16 @@ final class CapabilityAgent: Sendable {
         wire.inFlight()
     }
 
+    /// The tool calls the agent is answering now: every call runs beside its deadline's timer on the Mac's clock
+    /// (agent access 5.3, 5.9 step 12), the tracked task `access.call.deadline`, which sleeps from the moment the call's
+    /// body starts until the body answers, so a call parked in a wait counts and an answered one does not.
+    var callsRunning: Int {
+        time.sleepers.count { $0.label == Self.callDeadline }
+    }
+
+    /// The label of a call's deadline timer in the tracked activity.
+    static let callDeadline = "access.call.deadline"
+
     /// Stops the role as AppKit's termination request does and waits for its run to end, moving the Mac's clock to each
     /// next deadline of the stop whenever it rests short of the end; fails when it rests with no deadline left.
     func stop() async throws {

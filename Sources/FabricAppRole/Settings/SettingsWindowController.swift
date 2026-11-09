@@ -624,18 +624,25 @@ package final class SettingsPanes {
     }
 
     /// Review…: reads the request with `code` as its approval sheet draws it, for the signed-in accounts, and shows the
-    /// sheet; a request no longer waiting shows none and the apps are read again.
+    /// sheet; a request no longer waiting shows none and the apps are read again, and one waiting while the agent has
+    /// published no catalog shows none and says the agent hasn't started yet (AA 4.3).
     private func review(_ code: String) {
         let parts = window.agents
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let listed = await accounts().accounts ?? []
-            let approval = await parts.approval(code, listed)
+            let reading = await parts.approval(code, listed)
+            let approval: AgentApproval? =
+                switch reading {
+                case .sheet(let sheet): sheet
+                case .notWaiting, .agentNotStarted: nil
+                }
             self?.showAgents {
                 $0.approval = approval
                 $0.approvalFailed = false
+                $0.agentNotStarted = reading == .agentNotStarted
             }
-            if approval == nil {
+            if reading == .notWaiting {
                 self?.readAgents()
             }
         }

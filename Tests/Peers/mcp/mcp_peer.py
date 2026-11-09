@@ -11,8 +11,13 @@ With --schema-dir, every message the server writes is validated against the offi
 revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violation event and is counted in
 schema_report, which tests read at teardown.
 
-Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
-status, schema_report, disconnect.
+Commands: connect, list_tools, list_tools_page, call_tool, start_call, finish_call, list_resources,
+list_resource_templates, read_resource, raw, status, schema_report, disconnect.
+
+`start_call` (`handle`, `name`, `arguments`) starts a tool call and answers once the SDK has written its request,
+leaving the call running, so a command sent after it (another call) reaches the server after it; `finish_call`
+(`handle`) answers that call's result, as `call_tool` answers, once the server answered it. Both are event-driven: the
+write is seen by the transport tap, never waited for on a clock.
 
 `raw` drives the server command without the SDK (17.2): `{"action": "start", "command", "args", "env"}` starts it,
 `{"action": "line", "text" | "base64" | "filler", "answers": n}` writes one line as given (bad JSON, batches, unknown
@@ -219,6 +224,7 @@ class Peer:
         self.client = None
         self.errlog = None
         self.raw = None
+        self.started = {}
 
     async def call(self, name, args):
         handler = getattr(self, "cmd_" + name, None)
@@ -296,13 +302,50 @@ class Peer:
         arguments = args.get("arguments", {})
         if "payload_bytes" in args:
             arguments = {"payload": "x" * int(args["payload_bytes"])}
-        result = await self.client.call_tool(args["name"], arguments)
+        return await self.tool_result(args["name"], arguments)
+
+    async def tool_result(self, name, arguments):
+        """Calls `name` with `arguments` and answers the result as the SDK read it."""
+        result = await self.client.call_tool(name, arguments)
         return {
             "is_error": bool(result.is_error),
             "structured": result.structured_content,
             "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
             "meta": result.meta,
         }
+
+    async def cmd_start_call(self, args):
+        """Starts calling `name` and answers once the SDK wrote the request (or the call ended before writing it)."""
+        handle = args["handle"]
+        if handle in self.started:
+            raise PeerError("started", f"a call is already started as {handle!r}")
+        name = args["name"]
+        written = asyncio.Event()
+
+        def note_written(message):
+            if message.get("method") == "tools/call" and (message.get("params") or {}).get("name") == name:
+                written.set()
+                if note_written in WRITE_HOOKS:
+                    WRITE_HOOKS.remove(note_written)
+
+        WRITE_HOOKS.append(note_written)
+        call = asyncio.ensure_future(self.tool_result(name, args.get("arguments", {})))
+        self.started[handle] = call
+        seen = asyncio.ensure_future(written.wait())
+        try:
+            await asyncio.wait({call, seen}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            seen.cancel()
+            if note_written in WRITE_HOOKS:
+                WRITE_HOOKS.remove(note_written)
+        return {"written": written.is_set()}
+
+    async def cmd_finish_call(self, args):
+        """Answers the result of the call started as `handle`, once the server answered it."""
+        call = self.started.pop(args["handle"], None)
+        if call is None:
+            raise PeerError("not_started", f"no call is started as {args['handle']!r}")
+        return await call
 
     async def cmd_list_resources(self, args):
         result = await self.client.list_resources()

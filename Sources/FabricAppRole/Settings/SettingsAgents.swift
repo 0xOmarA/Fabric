@@ -17,9 +17,8 @@ package struct SettingsAgentParts {
     package let keepAccess: (Bool) async -> Bool
     /// The apps for the signed-in accounts.
     package let apps: ([AccountKey]) async -> AgentAppsState
-    /// The approval sheet of a request by its code, for the signed-in accounts (AA 4.5); `nil` when it is no longer
-    /// waiting.
-    package let approval: (String, [RegisteredAccount]) async -> AgentApproval?
+    /// The approval sheet of a request by its code, for the signed-in accounts (AA 4.5), or why none is offered.
+    package let approval: (String, [RegisteredAccount]) async -> AgentApprovalReading
     /// Allow on a request's sheet; whether the grants were kept.
     package let allow: (String, AgentApprovalChoice, [AccountKey]) async -> Bool
     /// Don't Allow on a request's sheet; whether the refusal was kept.
@@ -28,7 +27,7 @@ package struct SettingsAgentParts {
     /// Parts of their closures.
     package init(
         access: @escaping () async -> AgentAccessState, keepAccess: @escaping (Bool) async -> Bool, apps: @escaping ([AccountKey]) async -> AgentAppsState,
-        approval: @escaping (String, [RegisteredAccount]) async -> AgentApproval? = { _, _ in nil },
+        approval: @escaping (String, [RegisteredAccount]) async -> AgentApprovalReading = { _, _ in .notWaiting },
         allow: @escaping (String, AgentApprovalChoice, [AccountKey]) async -> Bool = { _, _, _ in false },
         deny: @escaping (String, [AccountKey]) async -> Bool = { _, _ in false }
     ) {
@@ -68,10 +67,21 @@ package struct SettingsAgentParts {
                 }
             },
             apps: { accounts in await reader?.apps(for: accounts) ?? .unreadable },
-            approval: { code, accounts in await approvals?.approval(of: code, accounts: accounts) },
+            approval: { code, accounts in await approvals?.approval(of: code, accounts: accounts) ?? .notWaiting },
             allow: { code, choice, accounts in await approvals?.allow(code, choice, accounts: accounts) ?? false },
             deny: { code, accounts in await approvals?.deny(code, accounts: accounts) ?? false })
     }
+}
+
+/// What Review… finds for a request (agent access 4.3, 4.5): its sheet, or why none is offered.
+nonisolated package enum AgentApprovalReading: Sendable, Hashable {
+    /// The sheet, its sentences generated from the catalog the running agent published.
+    case sheet(AgentApproval)
+    /// No verified request has the code: it was answered, or it does not verify.
+    case notWaiting
+    /// The request waits, but no agent of this build has published its catalog, so Fabric cannot say what the app
+    /// would be allowed to do: no approval is offered, and the pane says "Fabric's agent hasn't started yet."
+    case agentNotStarted
 }
 
 /// The apps of Settings › Agents (3.24.13, agent access 4.3): the agent's request rows as the app lists them under the
@@ -195,11 +205,14 @@ nonisolated package struct CustodianAccessSealing: AccountSealingSource {
 /// at once. Only the app writes grants; the agent only reads them.
 ///
 /// A request is found by its code among the requests verified under the accounts' keys, so a request row written or
-/// changed outside Fabric is never offered or answered.
+/// changed outside Fabric is never offered or answered. What the sheet says and what a grant consents to come from the
+/// catalog summary the running agent published (`access_catalog`, 4.3): the sentence for each scope, and the classes
+/// the catalog offers there, so a class a later release adds is not consented to until the user reviews it (4.2 "No
+/// silent widening"). With no summary no approval is offered or written.
 ///
 /// ```swift
-/// let approval = await approvals.approval(of: "K7Q-42F", accounts: listed)
-/// let kept = await approvals.allow("K7Q-42F", choice)
+/// guard case .sheet(let approval) = await approvals.approval(of: "K7Q-42F", accounts: listed) else { return }
+/// let kept = await approvals.allow("K7Q-42F", choice, accounts: keys)
 /// ```
 nonisolated package struct AgentApprovals: Sendable {
     /// `agent.sqlite`, which holds the requests the agent recorded.
@@ -229,19 +242,25 @@ nonisolated package struct AgentApprovals: Sendable {
     }
 
     /// The sheet of the request with `code`, verified under the keys of `accounts` (the signed-in accounts, which name
-    /// its checkboxes); `nil` when no verified request has that code (it was answered, or it does not verify).
-    package func approval(of code: String, accounts: [RegisteredAccount]) async -> AgentApproval? {
+    /// its checkboxes), with the sentences of the catalog the running agent published; `notWaiting` when no verified
+    /// request has that code (it was answered, or it does not verify), `agentNotStarted` when no catalog is published.
+    package func approval(of code: String, accounts: [RegisteredAccount]) async -> AgentApprovalReading {
         guard let request = await request(code, accounts: accounts.map(\.key)) else {
-            return nil
+            return .notWaiting
+        }
+        guard let summary = await summary() else {
+            return .agentNotStarted
         }
         let named = accounts.filter { request.verifiedAccounts.contains($0.key) }
-        return Self.approval(of: request, accounts: named.map { AgentApprovalAccount(id: $0.key.rawValue, name: $0.userId.rawValue) })
+        return .sheet(
+            Self.approval(of: request, accounts: named.map { AgentApprovalAccount(id: $0.key.rawValue, name: $0.userId.rawValue) }, summary: summary))
     }
 
     /// Allow (4.4 step 5): grants the accounts `choice` checks of the request with `code`, at the scope it chose with its
-    /// options; the consented classes are the ones the scope admits, the sentence the sheet showed. Whether it was kept.
+    /// options; the consented classes are the ones the published catalog offers at that scope, which the sheet's
+    /// sentence named (4.2). Nothing is written without a published catalog. Whether it was kept.
     package func allow(_ code: String, _ choice: AgentApprovalChoice, accounts: [AccountKey]) async -> Bool {
-        guard let request = await request(code, accounts: accounts) else {
+        guard let request = await request(code, accounts: accounts), let summary = await summary() else {
             return false
         }
         let scope: AccessScope = choice.readAndSend ? .readAndSend : .read
@@ -249,7 +268,7 @@ nonisolated package struct AgentApprovals: Sendable {
         let options = GrantOptions(
             encrypted: choice.includeEncrypted ? .included : .excluded, newPeople: choice.readAndSend && choice.askNewPeople ? .ask : .dontAsk,
             joining: choice.readAndSend && choice.askJoining ? .ask : .dontAsk, files: defaults.files, sends: defaults.sends, pushes: defaults.pushes)
-        let consented = Set(ActionClass.allCases.filter { ScopeAdmission.admission(of: $0, at: scope) != .refused })
+        let consented = summary.offeredClasses(at: scope)
         var grants: [AccountKey: GrantBody] = [:]
         for account in request.verifiedAccounts where choice.accounts.contains(account.rawValue) {
             let now: ServerInstant? =
@@ -303,6 +322,22 @@ nonisolated package struct AgentApprovals: Sendable {
         return nil
     }
 
+    /// The catalog summary the running agent published at its start (4.3); `nil` when none is published or
+    /// `agent.sqlite` cannot be read, so no approval is offered or written then.
+    private func summary() async -> CatalogSummary? {
+        let published: PublishedCatalogSummary
+        do throws(StoreFailure) {
+            published = try await agentStore.catalogSummary()
+        } catch {
+            Log.ui.error("the agent's catalog summary could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        guard case .published(let summary) = published else {
+            return nil
+        }
+        return summary
+    }
+
     /// The grant writer over the registry's module.
     private func writer() async -> AccessGrantWriter? {
         do {
@@ -315,8 +350,9 @@ nonisolated package struct AgentApprovals: Sendable {
     }
 
     /// The sheet's lines for `request` (4.5): the title and signer chosen by the measured code only, the declared name
-    /// when it differs, the kind's warning, each value from outside Fabric escaped and capped (`SheetText`).
-    static func approval(of request: VerifiedAccessRequest, accounts: [AgentApprovalAccount]) -> AgentApproval {
+    /// when it differs, the kind's warning, each value from outside Fabric escaped and capped (`SheetText`), and the
+    /// sentence of each scope generated from the classes `summary` offers there (4.2).
+    static func approval(of request: VerifiedAccessRequest, accounts: [AgentApprovalAccount], summary: CatalogSummary) -> AgentApproval {
         let identity = request.identity
         let name = SheetText.name(identity.displayName)
         var lines: [String] = []
@@ -365,6 +401,6 @@ nonisolated package struct AgentApprovals: Sendable {
         }
         return AgentApproval(
             code: request.code.text, title: title, lines: lines, warning: warning, needsAcknowledgement: unsigned || identity.kind != .application,
-            accounts: accounts)
+            accounts: accounts, readOnlySentence: summary.sentence(for: .read), readAndSendSentence: summary.sentence(for: .readAndSend))
     }
 }

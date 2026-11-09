@@ -56,11 +56,9 @@ nonisolated package enum AgentsCopy {
     package static let access = "Access"
     /// The access pop-up's items, Read Only first.
     package static let scopes = ["Read Only", "Read and Send"]
-    /// What Read Only lets the app do (AA 4.5, the clauses of `ScopeAdmission` for the classes the catalog offers there).
-    package static let readOnlySentence = "Can read your conversations and messages and wait for new ones."
-    /// What Read and Send adds (AA 4.5, today's catalog: `converse`, `membership`, `profile` and `roomSettings`).
-    package static let readAndSendSentence =
-        "Can also send messages and files and start conversations, join and leave conversations and answer invitations, change your name and picture, and rename conversations and change their topic and picture."
+    /// The line under the card when a request waits but no agent of this build has published its catalog, so Fabric
+    /// cannot say what the app would be allowed to do and offers no approval (AA 4.3).
+    package static let agentNotStarted = "Fabric's agent hasn't started yet."
     /// The encrypted-conversations option, on by default (AA 4.2).
     package static let includeEncrypted = "Include encrypted conversations"
     /// The confirmation before a first message to someone new (AA 4.2), shown under Read and Send.
@@ -164,11 +162,14 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     package var approval: AgentApproval?
     /// Whether the last answer on the approval sheet could not be written (the sheet stays, saying so).
     package var approvalFailed: Bool
+    /// Whether the last Review… found the request waiting with no catalog published by the agent, so no approval is
+    /// offered (AA 4.3).
+    package var agentNotStarted: Bool
 
     /// Facts of their parts.
     package init(
         access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String,
-        approval: AgentApproval? = nil, approvalFailed: Bool = false
+        approval: AgentApproval? = nil, approvalFailed: Bool = false, agentNotStarted: Bool = false
     ) {
         self.access = access
         self.accessWriteFailed = accessWriteFailed
@@ -177,6 +178,7 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
         self.helperPath = helperPath
         self.approval = approval
         self.approvalFailed = approvalFailed
+        self.agentNotStarted = agentNotStarted
     }
 
     /// Whether the sections under the checkbox are live: only while access is known to be on.
@@ -225,15 +227,30 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
     package let needsAcknowledgement: Bool
     /// The accounts the request was verified on, one checkbox each.
     package let accounts: [AgentApprovalAccount]
+    /// What Read Only lets the app do: one clause per class the running agent's catalog offers there (AA 4.2, 4.5);
+    /// `nil` for a catalog that offers nothing at Read Only.
+    package let readOnlySentence: String?
+    /// What Read and Send lets the app do, generated the same way.
+    package let readAndSendSentence: String?
 
     /// An approval of its parts.
-    package init(code: String, title: String, lines: [String], warning: String?, needsAcknowledgement: Bool, accounts: [AgentApprovalAccount]) {
+    package init(
+        code: String, title: String, lines: [String], warning: String?, needsAcknowledgement: Bool, accounts: [AgentApprovalAccount],
+        readOnlySentence: String?, readAndSendSentence: String?
+    ) {
         self.code = code
         self.title = title
         self.lines = lines
         self.warning = warning
         self.needsAcknowledgement = needsAcknowledgement
         self.accounts = accounts
+        self.readOnlySentence = readOnlySentence
+        self.readAndSendSentence = readAndSendSentence
+    }
+
+    /// The sentence of the scope `choice` has chosen.
+    package func sentence(for choice: AgentApprovalChoice) -> String? {
+        choice.readAndSend ? readAndSendSentence : readOnlySentence
     }
 
     /// The sheet's starting choice (AA 4.5): Read Only, every account on, encrypted conversations included, both
@@ -395,6 +412,9 @@ struct AgentsPane: View {
             } else if let code = facts.selectedRequest {
                 Button(AgentsCopy.review) { model.perform(.review(code)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .accessibilityLabel(AgentsCopy.review).padding(.bottom, 10)
+                if facts.agentNotStarted {
+                    PrefsText(AgentsCopy.agentNotStarted, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+                }
             }
         }
     }
@@ -454,7 +474,9 @@ private struct AgentApprovalSheet: View {
                     })).fixedSize().accessibilityLabel(AgentsCopy.access)
                 }
                 .padding(.top, 6)
-                PrefsText(current.readAndSend ? AgentsCopy.readAndSendSentence : AgentsCopy.readOnlySentence, role: .prefsHelp, colour: .fixed(.metaText))
+                if let sentence = approval.sentence(for: current) {
+                    PrefsText(sentence, role: .prefsHelp, colour: .fixed(.metaText))
+                }
                 ForEach(approval.accounts, id: \.id) { account in
                     PrefsCheckboxRow(account.name, isOn: Binding(get: { current.accounts.contains(account.id) }, set: { on in
                         var next = current

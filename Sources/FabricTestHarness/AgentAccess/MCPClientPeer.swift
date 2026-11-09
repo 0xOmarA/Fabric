@@ -80,6 +80,18 @@ package struct MCPClientPeer: Sendable {
         try await peer.send("call_tool", ["name": .string(name), "arguments": .object(arguments)])
     }
 
+    /// Starts calling a tool with `arguments` under `handle` and returns once the SDK has written the request, leaving
+    /// the call to answer later: a request the peer writes afterwards reaches the server after this one, so a later
+    /// call's answer shows that the server read it. `finishCall(_:)` reads its answer.
+    package func startCall(_ name: String, arguments: JSONObject, handle: String) async throws(HarnessFailure) {
+        _ = try await peer.send("start_call", ["handle": .string(handle), "name": .string(name), "arguments": .object(arguments)])
+    }
+
+    /// The answer of the call `startCall` started under `handle`, as `callTool` answers it, once the server answered.
+    package func finishCall(_ handle: String) async throws(HarnessFailure) -> JSONView {
+        try await peer.send("finish_call", ["handle": .string(handle)])
+    }
+
     /// Reads a resource; blobs come back as their size and SHA-256.
     package func readResource(_ uri: String) async throws(HarnessFailure) -> JSONView {
         try await peer.send("read_resource", ["uri": .string(uri)])

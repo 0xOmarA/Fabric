@@ -39,11 +39,32 @@ final class CapabilityMCPClient: Sendable {
         ToolResult(try await peer.callTool(tool, arguments: arguments))
     }
 
+    /// Starts calling `tool` with `arguments` and returns once the client wrote the request, without its answer: a
+    /// call made afterwards reaches the agent after it, so once that call answered, the agent has read this one and
+    /// a settle brings it to its next wait. `finish(_:)` reads its answer once the agent gave it.
+    func start(_ tool: String, _ arguments: JSONObject = [:]) async throws -> StartedCall {
+        let call = StartedCall(handle: "\(tool)-\(UUID().uuidString)")
+        try await peer.startCall(tool, arguments: arguments, handle: call.handle)
+        return call
+    }
+
+    /// The answer of `call` as the SDK read it, once the agent gave it: a test reads it after settling until the agent
+    /// answered, so nothing waits on the clock.
+    func finish(_ call: StartedCall) async throws -> ToolResult {
+        ToolResult(try await peer.finishCall(call.handle))
+    }
+
     /// Disconnects and stops the SDK; a second stop does nothing.
     func stop() async {
         try? await peer.disconnect()
         await peer.stop()
     }
+}
+
+/// A tool call a client started and has not read the answer of (`CapabilityMCPClient.start(_:_:)`).
+struct StartedCall: Sendable {
+    /// The peer's name for the call.
+    let handle: String
 }
 
 /// One `tools/call` result as the SDK read it (agent access 10.1, 5.10).
