@@ -47,16 +47,16 @@ struct SkeletonTintAndRowTests {
     }
 
     /// 3.5.10 and 3.31.2: while the space hierarchy loads, the rail shows two skeleton space tiles, Slack's workspace
-    /// switcher tiles: 32 pt on the 52 pt space pitch at radius 8, drawn with continuous corners.
+    /// switcher tiles: 36 pt on the 52 pt space pitch at radius 8, drawn with continuous corners.
     @Test func railSkeletonIsTwoSpaceTilesAtTheTilesRadius() {
         // Arrange
         let shapes = SkeletonView.railTiles
 
         // Act
-        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 32, height: 84))
+        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 88))
 
         // Assert
-        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 32, height: 32), CGRect(x: 0, y: 52, width: 32, height: 32)])
+        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 36, height: 36), CGRect(x: 0, y: 52, width: 36, height: 36)])
         #expect(view.shapeLayers.map(\.cornerRadius) == [8, 8])
         #expect(view.shapeLayers.allSatisfy { $0.cornerCurve == .continuous })
     }
