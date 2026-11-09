@@ -59,6 +59,7 @@ struct DirectoryReadsTests {
         let answeredByTheEpisode = demanded.answer
         await world.episodes.episodeEnded()
         let unanswered = world.start { () async throws(ToolError) in try await reads.profile(of: EpisodeReadsWorld.alice) }
+        await world.time.settle()
         await world.time.advance(by: DirectoryReads.lookupDeadline - .milliseconds(1))
         let answeredJustBeforeTheDeadline = unanswered.answer
         await world.time.advance(by: .milliseconds(1))
@@ -89,11 +90,13 @@ struct DirectoryReadsTests {
 
         // Act
         let waiting = world.start { () async throws(ToolError) in try await read.run(on: reads) }
+        await world.time.settle()
         await world.time.advance(by: read.deadline - .milliseconds(1))
         let answeredJustBeforeTheDeadline = waiting.answer
         await world.time.advance(by: .milliseconds(1))
         await world.episodes.setAwaitingTheOwnersRefresh(false)
         let unreachable = world.start { () async throws(ToolError) in try await read.run(on: reads) }
+        await world.time.settle()
         await world.time.advance(by: read.deadline)
 
         // Assert
@@ -171,7 +174,8 @@ struct EpisodeReadsWorld {
         DirectoryReads(account: Self.account, user: Self.alice, device: try! DeviceId("ALICEDEV"), source: episodes, time: time.timeSource)
     }
 
-    /// Runs `read` as a tracked task of the world's activity and keeps its answer.
+    /// Runs `read` as a tracked task of the world's activity and keeps its answer; the test settles the clocks before it
+    /// moves them, so the read's deadline is registered from the instant the read started.
     func start<Value: Sendable & Equatable>(_ read: @escaping @Sendable () async throws(ToolError) -> Value) -> StartedEpisodeRead<Value> {
         let started = StartedEpisodeRead<Value>()
         time.activity.root("test.directoryRead") {

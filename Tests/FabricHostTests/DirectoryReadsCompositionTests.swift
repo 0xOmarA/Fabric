@@ -59,6 +59,7 @@ struct DirectoryReadsCompositionTests {
                 return .failure(error)
             }
         }
+        await manual.settle()
         await manual.advance(by: DirectoryReads.lookupDeadline - .milliseconds(1))
         let endedBeforeTheDeadline = ended.happened
         let profileRequests = host.server.count(matching: Self.profile)
