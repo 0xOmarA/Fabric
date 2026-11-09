@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "18910afd9f2e4466b76ca32271fe4e7db85ff36e939e00ec21eb0627ae410e38"
+    package static let baseDigest = "2c47496e2dbc5e0e093a65a9db73b3e080edf5bc4587a78eba71576b82dacb31"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -767,8 +767,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Format menu item that adds a link to the selected text of the composer.
     case menuAddLink
 
-    /// View menu item that shows or hides the sidebar.
+    /// View menu item that shows the sidebar while it is hidden.
     case menuShowSidebar
+
+    /// View menu item that hides the sidebar while it shows.
+    case menuHideSidebar
 
     /// View menu item that opens the details panel of the shown conversation.
     case menuShowDetails
@@ -3737,6 +3740,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuShowSidebar:
             L10nTemplate(segments: [
                 .literal("Show Sidebar"),
+            ])
+        case .menuHideSidebar:
+            L10nTemplate(segments: [
+                .literal("Hide Sidebar"),
             ])
         case .menuShowDetails:
             L10nTemplate(segments: [
@@ -8633,12 +8640,20 @@ package enum L10n {
         resolver.render(.menuAddLink, arguments: [])
     }
 
-    /// View menu item that shows or hides the sidebar.
+    /// View menu item that shows the sidebar while it is hidden.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuShowSidebar(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuShowSidebar, arguments: [])
+    }
+
+    /// View menu item that hides the sidebar while it shows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHideSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHideSidebar, arguments: [])
     }
 
     /// View menu item that opens the details panel of the shown conversation.

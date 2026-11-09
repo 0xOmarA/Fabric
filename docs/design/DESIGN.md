@@ -18031,7 +18031,8 @@ Changed from revision 2, each for the reason given:
   over a held conversation, over a preview and over an upgraded room).
 - Titles that flip keep one item and one selector: Mark as Read or Mark as Unread, Hide Alerts or Show Alerts, Add to
   Favourites or Remove from Favourites, Move to Low Priority or Remove from Low Priority, Show Sidebar or Hide Sidebar,
-  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`.
+  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`;
+  `viewMenuTitlesFollowTheListPaneAndTheDetails`.
 - Under a sheet. While a sheet or alert is up on the main window, the items that act on that window are disabled (a
   temporary state), because the sheet is the key window and Fabric routes no window command through the application
   delegate. The Fabric, Window and Help menus keep working. Check: `windowItemsDisableUnderASheet` (new: with the

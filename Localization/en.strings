@@ -810,8 +810,11 @@
 /* Format menu item that adds a link to the selected text of the composer. */
 "menuAddLink" = "Add Link…";
 
-/* View menu item that shows or hides the sidebar. */
+/* View menu item that shows the sidebar while it is hidden. */
 "menuShowSidebar" = "Show Sidebar";
+
+/* View menu item that hides the sidebar while it shows. */
+"menuHideSidebar" = "Hide Sidebar";
 
 /* View menu item that opens the details panel of the shown conversation. */
 "menuShowDetails" = "Show Details";
