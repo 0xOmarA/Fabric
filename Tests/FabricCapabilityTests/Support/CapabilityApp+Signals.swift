@@ -1,0 +1,138 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricNotify
+import FabricPresentation
+import FabricRuntime
+import FabricSync
+import FabricTestDoubles
+import FabricUI
+import Foundation
+
+/// Driving and reading the live signals of the composed app (PLAN W15.2: typing, presence, read receipts, notifications
+/// and the Dock badge, mentions), as a user drives them through the window and as the window and the Mac show them:
+/// keystrokes into the shown composer, the window brought forward, the profile menu, a message's More actions menu, the
+/// typing line, the conversation header, the notification center and the Dock tile.
+extension CapabilityApp {
+    // MARK: Driving
+
+    /// Types `text` into the shown room's composer one key at a time, as the keyboard's text input inserts each
+    /// character: every key is a committed change the composer hears of (its typing notifications, its autocomplete),
+    /// unlike `send(_:)`, which places a whole document at once.
+    func type(_ text: String) async throws {
+        guard let composer = try window.pane.composer else {
+            throw CapabilityFailure.noComposer
+        }
+        for character in text {
+            await act { composer.textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        }
+    }
+
+    /// Accepts the composer's first autocomplete suggestion once its panel shows one, as Return in the panel does.
+    func acceptSuggestion() async throws {
+        guard let composer = try window.pane.composer else {
+            throw CapabilityFailure.noComposer
+        }
+        try await settle("the composer's suggestions") { composer.popupVisibility == .visible }
+        await act { composer.composer(composer.textView, popupCommand: .accept) }
+    }
+
+    /// Presses Send in the shown room's composer, sending what was typed.
+    func pressSend() async throws {
+        guard let composer = try window.pane.composer else {
+            throw CapabilityFailure.noComposer
+        }
+        await act { composer.send() }
+    }
+
+    /// The user brings Fabric's window forward: the system reports it key and visible to the window's attention, as
+    /// AppKit's key and occlusion notifications do. A window the composition keeps off screen never becomes key by
+    /// itself, so the test says what AppKit would (the application is active and the user's input recent already,
+    /// `ActiveApplication`, `RecentInput`).
+    func attend() async throws {
+        let window = try window
+        await act { window.publisher.windowChanged(.keyAndVisible) }
+    }
+
+    /// Chooses Show When I'm Online in the own avatar's profile menu once the menu knows the choice, as a click on it
+    /// does; returns whether the item was checked when chosen.
+    @discardableResult
+    func chooseShowOnline() async throws -> Bool {
+        let window = try window
+        let action = NSSelectorFromString("toggleShowOnline:")
+        try await settle("the profile menu's Show When I'm Online") {
+            window.profileMenu().items.contains { $0.action == action && $0.isEnabled }
+        }
+        let menu = window.profileMenu()
+        guard let index = menu.items.firstIndex(where: { $0.action == action }) else {
+            throw CapabilityFailure.rested("the profile menu's Show When I'm Online", report: "no such item")
+        }
+        let checked = menu.items[index].state == .on
+        await act { menu.performActionForItem(at: index) }
+        return checked
+    }
+
+    /// The people the Seen by row of `event`'s More actions menu lists, read as the menu fills it once it opened: none
+    /// for "Not seen yet"; nil when the menu offers no Seen by row.
+    func seenBy(_ event: EventId) async throws -> [UserId]? {
+        let timeline = try window.timeline
+        var built: NSMenu?
+        await act { built = timeline.messageMenu(of: .item(.event(event))) }
+        guard let menu = built, let row = menu.items.last, !row.isSeparatorItem else {
+            return nil
+        }
+        let reading = row.title
+        let listed = { menu.items.contains { $0 === row } }
+        try await settle("the Seen by row filled") { !listed() || row.title != reading }
+        guard listed() else {
+            return nil
+        }
+        return (row.submenu?.items ?? []).compactMap { ($0.representedObject as? SeenByPerson)?.user }
+    }
+
+    // MARK: Reading
+
+    /// The account's typing and presence as the app's own sync received them (`AccountEphemeral`).
+    func ephemeral() throws -> EphemeralMaps {
+        try session.surface.ephemeral.snapshot()
+    }
+
+    /// The words of the shown conversation's typing line, under its composer; nil while it is empty.
+    func typingLine() throws -> String? {
+        let words = try window.pane.composerSurface.typingLine.stringValue
+        return words.isEmpty ? nil : words
+    }
+
+    /// The presence mark the conversation header draws on a one-to-one conversation's person; nil when it draws none.
+    func headerPresence() throws -> PresenceMark? {
+        try window.header.content?.kindPresence
+    }
+
+    /// The notifications on the Mac's notification center now, delivered and not removed, oldest first.
+    func deliveredNotifications() throws -> [PresenterRequest] {
+        guard let presenter = system.presenter as? RecordingPresenter else {
+            throw CapabilityFailure.rested("the notification center", report: "the composition's presenter records nothing")
+        }
+        return try presenter.center.state().delivered.map(\.request)
+    }
+
+    /// The Dock tile's badge as last set; nil before the Dock set one.
+    func dockBadge() -> String? {
+        (composition.dock?.tile as? RecordedDockTile)?.shown.last
+    }
+
+    /// The conversations the Dock menu lists under the account's Mentions.
+    func dockMentions() -> [RoomId] {
+        composition.dock?.accounts.flatMap(\.mentions).map(\.room) ?? []
+    }
+
+    /// The shown timeline's message item of `event`, nil while it shows none.
+    func shownMessage(_ event: EventId) throws -> MessageItem? {
+        try window.timeline.displayed.lazy.compactMap { item -> MessageItem? in
+            guard case .message(let message) = item.content, message.header.event == event else {
+                return nil
+            }
+            return message
+        }.first
+    }
+}
