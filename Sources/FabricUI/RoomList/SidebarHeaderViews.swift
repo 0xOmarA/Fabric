@@ -5,7 +5,8 @@ internal import FabricStrings
 /// above every section but the first; Slack's filled caret (pointing down, right when collapsed) centred on the rows'
 /// glyph column at x 30, then the name in 15 pt Regular `listText` at x 48, on the rows' names. A collapsed section that
 /// holds an unread row reads Bold in `listTextUnread`, as Slack's. A click anywhere on it collapses or expands the
-/// section; it has no menu.
+/// section; it has no menu. In a right-to-left language both are measured from the right edge and a collapsed
+/// section's caret points left, toward the name.
 package final class SidebarSectionHeaderView: NSTableRowView {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
@@ -25,6 +26,8 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     }
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
+    /// The caret and the name, mirrored in a right-to-left language.
+    private var mirrored = MirroredParts()
 
     /// The reuse identifier of section headers.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.section")
@@ -70,9 +73,9 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         label.frame
     }
 
-    /// Whether the caret points right, for a collapsed section (tests read it back).
-    package var caretPointsRight: Bool {
-        chevron.pointsRight
+    /// Whether the caret points toward the name, for a collapsed section (tests read it back).
+    package var caretPointsAhead: Bool {
+        chevron.pointsAhead
     }
 
     /// The name's font as drawn (tests read it back).
@@ -101,7 +104,7 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
         let bold = header.collapsed && header.unread
         let colour = FabricColor.resolved(bold ? .listTextUnread : .listText, in: appearance).color
-        chevron.pointsRight = header.collapsed
+        chevron.pointsAhead = header.collapsed
         chevron.colour = colour
         label.font = FabricFont.font(bold ? .listSection : .listRow, list: listSize)
         label.textColor = colour
@@ -114,12 +117,22 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         needsDisplay = true
     }
 
-    /// Frames the caret and the name in the bottom 28 pt.
+    /// The direction changed: the caret and the name take the mirrored places.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            chevron.userInterfaceLayoutDirection = userInterfaceLayoutDirection
+            needsLayout = true
+        }
+    }
+
+    /// Frames the caret and the name in the bottom 28 pt, from the leading edge.
     package override func layout() {
         super.layout()
         guard let header else {
             return
         }
+        mirrored.begin([chevron, label])
+        defer { mirrored.end([chevron, label], LayoutMirror(self)) }
         let gap = header.first ? 0 : FabricMetric[.listSectionGap]
         let pitch = bounds.height - gap
         let centreY = gap + pitch / 2
@@ -215,13 +228,18 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     private static let labelPadding: CGFloat = 2
 }
 
-/// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing right for a
-/// collapsed section, centred in a 10 pt square, in the section name's colour.
+/// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing toward the
+/// name for a collapsed section (right, or left in a right-to-left language), centred in a 10 pt square, in the section
+/// name's colour.
 final class SectionCaretView: NSView {
     /// The square the caret is centred in.
     static let side: CGFloat = 10
-    /// Whether the caret points right (a collapsed section).
-    var pointsRight = false {
+    /// Whether the caret points toward the name (a collapsed section).
+    var pointsAhead = false {
+        didSet { needsDisplay = true }
+    }
+    /// The direction changed: a collapsed caret points the other way.
+    override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
         didSet { needsDisplay = true }
     }
     /// The caret's colour, the section name's; nothing is drawn before the header gives it.
@@ -259,10 +277,11 @@ final class SectionCaretView: NSView {
         let half: CGFloat = 3.5
         let depth: CGFloat = 4.5
         let path = NSBezierPath()
-        if pointsRight {
-            path.move(to: NSPoint(x: mid.x - depth / 2, y: mid.y - half))
-            path.line(to: NSPoint(x: mid.x + depth / 2, y: mid.y))
-            path.line(to: NSPoint(x: mid.x - depth / 2, y: mid.y + half))
+        if pointsAhead {
+            let ahead: CGFloat = userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
+            path.move(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y - half))
+            path.line(to: NSPoint(x: mid.x + ahead * depth / 2, y: mid.y))
+            path.line(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y + half))
         } else {
             path.move(to: NSPoint(x: mid.x - half, y: mid.y - depth / 2))
             path.line(to: NSPoint(x: mid.x + half, y: mid.y - depth / 2))
@@ -303,6 +322,8 @@ package final class ListHeaderView: NSView {
     private let switchLabel = RowLabel()
     /// What the header shows.
     package private(set) var content = ListHeaderContent(title: "", topic: nil, filter: nil)
+    /// The parts mirrored in a right-to-left language.
+    private var mirrored = MirroredParts()
 
     /// Whether the DMs view's Unread switch shows (tests read it back).
     package var unreadSwitchShown: Bool {
@@ -438,9 +459,25 @@ package final class ListHeaderView: NSView {
     /// The gap between the Unread switch and the buttons after it (Slack's, sidebar/011).
     static let switchToButtons: CGFloat = 12
 
-    /// Frames the name, the topic and the buttons.
+    /// The parts the header places, each measured from its leading edge.
+    private var parts: [NSView] {
+        [scopeButton, chevron, name, topic, filter, newMessage, switchLabel, unreadSwitch]
+    }
+
+    /// The direction changed: the parts take the mirrored places.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            needsLayout = true
+        }
+    }
+
+    /// Frames the name, the topic and the buttons from the leading edge, which is the right edge in a right-to-left
+    /// language (DESIGN.md 3.0): there the name and its chevron start at the right and Filter and New Message end at the
+    /// left.
     package override func layout() {
         super.layout()
+        mirrored.begin(parts)
+        defer { mirrored.end(parts, LayoutMirror(self)) }
         let leading = FabricMetric[.listHeaderLeading]
         let button = MetricToken.listHeaderButton.numbers
         let baseline = FabricMetric[.listTitleBaseline]

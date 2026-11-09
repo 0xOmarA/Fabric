@@ -466,6 +466,81 @@ struct SidebarListTests {
         #expect(abs((standard.partFrames.pill?.maxX ?? 0) - 244) <= 0.5 && abs((standard.partFrames.pill?.midY ?? 0) - 34) <= 1)
     }
 
+    /// In a right-to-left language the list pane mirrors (DESIGN.md 3.0, 3.3.3): at 260 pt the compact row's glyph is
+    /// centred 30 pt from the right edge with the name's text ending 48 pt from it and the count pill starting 16 pt from
+    /// the left edge; the standard row's avatar ends 16 pt from the right edge; the section header's caret is centred 30 pt
+    /// from the right edge with its name ending 48 pt from it, a collapsed caret pointing left, toward the name; the list
+    /// header's name ends 20 pt from the right edge with its chevron after it to the left, and New Message starts 12 pt
+    /// from the left edge with Filter 4 pt after it.
+    @Test func sidebarMirrorsForRightToLeft() throws {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let room = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 68))
+        let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
+        for view in [room, standard, section, header] as [NSView] {
+            view.userInterfaceLayoutDirection = .rightToLeft
+        }
+
+        // Act
+        room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
+        standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+        section.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
+        header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
+        for view in [room, standard, section, header] as [NSView] {
+            view.layoutSubtreeIfNeeded()
+        }
+        let frames = room.partFrames
+        let glyph = try #require(frames.glyph)
+        let pill = try #require(frames.pill)
+        let avatar = try #require(standard.partFrames.avatar)
+        let caret = try Self.caretSides(of: section)
+
+        // Assert
+        #expect(abs(glyph.midX - (260 - 30)) <= 0.5, "\(glyph)")
+        #expect(abs(frames.name.maxX - 2 - (260 - 48)) <= 0.5, "\(frames.name)")
+        #expect(abs(pill.minX - 16) <= 0.5, "\(pill)")
+        #expect(frames.selection == NSRect(x: 8, y: 0, width: 244, height: 28))
+        #expect(avatar == NSRect(x: 260 - 16 - 36, y: 16, width: 36, height: 36))
+        #expect(abs(standard.partFrames.name.maxX - 2 - (260 - 60)) <= 0.5, "\(standard.partFrames.name)")
+        #expect(abs((standard.partFrames.pill?.minX ?? 0) - 16) <= 0.5)
+        #expect(abs(section.chevronFrame.midX - (260 - 30)) <= 0.5, "\(section.chevronFrame)")
+        #expect(abs(section.titleFrame.maxX - 2 - (260 - 48)) <= 0.5, "\(section.titleFrame)")
+        #expect(section.caretPointsAhead && caret == .pointsLeft, "\(caret)")
+        #expect(abs(header.titleFrame.maxX - 2 - (260 - 20)) <= 0.5, "\(header.titleFrame)")
+        #expect(header.chevronFrame.maxX < header.titleFrame.minX, "\(header.chevronFrame) \(header.titleFrame)")
+        #expect(header.newMessage.frame.minX == 12, "\(header.newMessage.frame)")
+        #expect(header.filter.frame.minX == header.newMessage.frame.maxX + 4, "\(header.filter.frame)")
+    }
+
+    /// Which way `section`'s caret points, from its ink drawn at 2x on the list pane: a triangle pointing left has its
+    /// tallest column, its base, in its right half.
+    static func caretSides(of section: SidebarSectionHeaderView) throws -> CaretPoint {
+        let background = SRGBValue(hex: 0x3F0E40)
+        let host = SurfaceHost(colour: background, size: section.bounds.size)
+        host.appearance = NSAppearance(named: .aqua)
+        host.addSubview(section)
+        defer { section.removeFromSuperview() }
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let caret = section.chevronFrame
+        let columns = Int(caret.minX * 2)..<Int(caret.maxX * 2)
+        let rows = Int(caret.minY * 2)..<Int(caret.maxY * 2)
+        let heights = columns.map { column in rows.filter { grid[x: column, y: $0].deltaE(to: background) > 20 }.count }
+        let tallest = try #require(heights.indices.max { heights[$0] < heights[$1] })
+        let firstInk = try #require(heights.firstIndex { $0 > 0 })
+        let lastInk = try #require(heights.lastIndex { $0 > 0 })
+        return tallest > (firstInk + lastInk) / 2 ? .pointsLeft : .pointsRight
+    }
+
+    /// Which way a collapsed section's caret points.
+    enum CaretPoint {
+        /// Left: its base on the right.
+        case pointsLeft
+        /// Right: its base on the left.
+        case pointsRight
+    }
+
     /// Slack's section headers (sidebar/039, sidebar/046, the owner's dark capture): an expanded section's caret points
     /// down and its name reads 15 pt Regular in `listText`, the read rows' colour; a collapsed section's caret points
     /// right, and while it holds an unread row its name reads Bold in `listTextUnread`; a collapsed section with no
@@ -496,7 +571,7 @@ struct SidebarListTests {
         let bold = FabricFont.font(.listSection, list: .medium)
 
         // Assert
-        #expect(views.map(\.caretPointsRight) == [false, true, true])
+        #expect(views.map(\.caretPointsAhead) == [false, true, true])
         #expect(views.map { $0.titleFont?.pointSize } == [15, 15, 15])
         #expect(views.map(\.titleFont) == [regular, bold, regular])
         #expect(views.map { $0.titleColor == bright } == [false, true, false])

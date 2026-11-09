@@ -591,16 +591,37 @@ package final class RoomListRowView: NSTableRowView {
         needsDisplay = true
     }
 
-    /// Frames the parts (3.4.4's geometry).
+    /// The parts the current layout pass framed, left to right until the pass ends.
+    private var placed: [NSView] = []
+
+    /// Frames `view` at `rect`, measured from the row's left edge until the pass mirrors it.
+    private func place(_ view: NSView, _ rect: NSRect) {
+        view.frame = rect
+        placed.append(view)
+    }
+
+    /// The direction changed: the parts take the mirrored places.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            needsLayout = true
+        }
+    }
+
+    /// Frames the parts (3.4.4's geometry) from the leading edge: computed left to right, then, in a right-to-left
+    /// language, mirrored across the row, so the glyph column and the name start at the right and the trailing slot ends
+    /// at the left (DESIGN.md 3.0). The selection and hover pills are symmetric and stay.
     package override func layout() {
         super.layout()
         guard item != nil else {
             return
         }
+        placed = []
         switch density {
         case .compact: layoutCompact()
         case .standard: layoutStandard()
         }
+        LayoutMirror(self).apply(to: placed)
+        placed = []
     }
 
     /// The compact row: the glyph column from x 16, 18 pt wide; the name 8 pt after it; the trailing slot ending 16 pt
@@ -610,14 +631,14 @@ package final class RoomListRowView: NSTableRowView {
         let column = MetricToken.listGlyphColumn.numbers
         let columnWidth = column[1] - column[0]
         let side = avatar.side
-        avatar.frame = NSRect(x: column[0] + (columnWidth - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side)
+        place(avatar, NSRect(x: column[0] + (columnWidth - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side))
         if let countTile {
             let tileSide = countTile.frame.width
-            countTile.frame = NSRect(x: column[0] + (columnWidth - tileSide) / 2, y: ((height - tileSide) / 2).rounded(), width: tileSide, height: tileSide)
+            place(countTile, NSRect(x: column[0] + (columnWidth - tileSide) / 2, y: ((height - tileSide) / 2).rounded(), width: tileSide, height: tileSide))
         }
         if let image = glyph.image {
             let size = image.size
-            glyph.frame = NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
+            place(glyph, NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height))
         }
         let nameX = Self.compactNameX
         let trailingEnd = layoutTrailing(centreY: height / 2)
@@ -627,10 +648,12 @@ package final class RoomListRowView: NSTableRowView {
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + Self.muteGap
         let available = max(trailingEnd - 8 - nameX - suffixWidth - muteWidth, 0)
-        name.frame = NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: min(name.frame.width, available), height: lineHeight)
-        suffix.frame = NSRect(
-            x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.minY + (lineHeight - suffix.frame.height) / 2 + 0.5, width: suffix.frame.width,
-            height: suffix.frame.height)
+        place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: min(name.frame.width, available), height: lineHeight))
+        place(
+            suffix,
+            NSRect(
+                x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.minY + (lineHeight - suffix.frame.height) / 2 + 0.5, width: suffix.frame.width,
+                height: suffix.frame.height))
         layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: height / 2)
     }
 
@@ -648,7 +671,7 @@ package final class RoomListRowView: NSTableRowView {
         guard !muteMark.isHidden, let image = muteMark.image else {
             return
         }
-        muteMark.frame = NSRect(x: (x + Self.muteGap).rounded(), y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
+        place(muteMark, NSRect(x: (x + Self.muteGap).rounded(), y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height))
     }
 
     /// The standard row, Slack's list with previews (`StandardRowGeometry`): the 36 pt avatar at (16, 16); the name's
@@ -658,8 +681,10 @@ package final class RoomListRowView: NSTableRowView {
     private func layoutStandard() {
         let side = avatar.side
         let leading = StandardRowGeometry.leading
-        avatar.frame = NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side)
-        countTile?.frame = NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side)
+        place(avatar, NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side))
+        if let countTile {
+            place(countTile, NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side))
+        }
         let textX = StandardRowGeometry.textX
         let labelX = textX - Self.labelPadding
         let trailingInset = FabricMetric[.listTrailingInset]
@@ -674,12 +699,12 @@ package final class RoomListRowView: NSTableRowView {
         let nameTop = (nameCentre - lineHeight / 2).rounded()
         let slotStart = layoutTrailing(centreY: nameCentre)
         let timeEnd = slotStart < edge ? slotStart - 2 : edge + Self.labelPadding
-        time.frame.origin = NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded())
+        place(time, NSRect(origin: NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded()), size: time.frame.size))
         let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + Self.muteGap
-        name.frame = NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight)
-        suffix.frame.origin = NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5)
+        place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
+        place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5), size: suffix.frame.size))
         layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: name.frame.midY)
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
@@ -687,8 +712,8 @@ package final class RoomListRowView: NSTableRowView {
         previewTail.isHidden = lines.second == nil
         let width = max(edge + Self.labelPadding - labelX, 0)
         let pitch = StandardRowGeometry.previewLineHeight
-        preview.frame = NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: width, height: pitch)
-        previewTail.frame = NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch)
+        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: width, height: pitch))
+        place(previewTail, NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch))
     }
 
     /// The padding a label's cell keeps on each side of its text.
@@ -700,11 +725,11 @@ package final class RoomListRowView: NSTableRowView {
         var x = bounds.width - FabricMetric[.listTrailingInset]
         if let pill, !pill.isHidden {
             let size = pill.fittingSize
-            pill.frame = NSRect(x: x - size.width, y: (centreY - size.height / 2).rounded(), width: size.width, height: size.height)
+            place(pill, NSRect(x: x - size.width, y: (centreY - size.height / 2).rounded(), width: size.width, height: size.height))
             x = pill.frame.minX - FabricMetric[.listTrailingGap]
         } else if let dot {
             let side = dot.kind.diameter
-            dot.frame = NSRect(x: x - side, y: (centreY - side / 2).rounded(), width: side, height: side)
+            place(dot, NSRect(x: x - side, y: (centreY - side / 2).rounded(), width: side, height: side))
             x = dot.frame.minX - FabricMetric[.listTrailingGap]
         }
         for view in trailingViews.reversed() {
@@ -713,7 +738,7 @@ package final class RoomListRowView: NSTableRowView {
                 continue
             }
             view.isHidden = false
-            view.frame = NSRect(x: x - image.size.width, y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
+            place(view, NSRect(x: x - image.size.width, y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height))
             x = view.frame.minX - FabricMetric[.listTrailingGap]
         }
         return x

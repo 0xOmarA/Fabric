@@ -186,7 +186,9 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// The star sends Add to Favourites' action and the bell Hide Alerts', and Find sends Find in Conversation's, each up
 /// the responder chain to the window's menu router, so each does what its menu item does under the item's gate. The
 /// title, the facepile and the call segments call the window's closures. Every shape is a whole number of points wide
-/// and placed on whole points, so the glass and its contents land on pixels.
+/// and placed on whole points, so the glass and its contents land on pixels. In a right-to-left language the header
+/// mirrors (DESIGN.md 3.0): the star, the kind and the title from the right edge, the tabs from the right with each
+/// tab's symbol to the right of its label, and the shapes and More at the left end in mirrored order.
 ///
 /// ```swift
 /// let header = ConversationHeaderView()
@@ -250,6 +252,8 @@ package final class ConversationHeaderView: NSView {
 
     /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
+    /// The title and tab rows' parts, mirrored in a right-to-left language.
+    private var mirrored = MirroredParts()
     /// The width kept free at the trailing end of the title row, before the buttons: the close circle of the card beside
     /// the search results (3.6.5) sits there.
     package var trailingReserve: CGFloat = 0 {
@@ -507,6 +511,19 @@ package final class ConversationHeaderView: NSView {
         true
     }
 
+    /// The direction changed: every part takes the mirrored place, each tab drawing its symbol at its leading end.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            tabs.forEach { $0.userInterfaceLayoutDirection = self.userInterfaceLayoutDirection }
+            needsLayout = true
+        }
+    }
+
+    /// The parts the header places on its title and tab rows, each measured from its leading edge.
+    private var parts: [NSView] {
+        [starContainer, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, topic, capsules, more, underline] + tabs
+    }
+
     /// A plain view holding `button` as a glass shape's content, so the shape sizes its holder and the header places the
     /// button in it (a button made the content itself is stretched by the glass).
     private static func holder(_ button: NSButton) -> NSView {
@@ -670,7 +687,8 @@ package final class ConversationHeaderView: NSView {
         return false
     }
 
-    /// Places every part by Slack's channel header geometry (C35).
+    /// Places every part by Slack's channel header geometry (C35), left to right, then mirrors the parts in a
+    /// right-to-left language.
     override package func layout() {
         super.layout()
         let width = bounds.width
@@ -678,6 +696,8 @@ package final class ConversationHeaderView: NSView {
         guard let content else {
             return
         }
+        mirrored.begin(parts)
+        defer { mirrored.end(parts, LayoutMirror(self)) }
         let side = Self.buttonSide
         var x = FabricMetric[.headerLeading]
         let isPerson: Bool
@@ -835,6 +855,7 @@ package final class ConversationHeaderView: NSView {
             facepile.frame = CGRect(x: 5, y: ((side - pile.height) / 2).rounded(), width: pile.width, height: pile.height)
             memberCount.frame = CGRect(x: 5 + pile.width + 6, y: ((side - memberCount.frame.height) / 2).rounded(), width: countWidth, height: memberCount.frame.height)
             facepileButton.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: side)
+            LayoutMirror(width: capsuleWidth, direction: userInterfaceLayoutDirection).apply(to: [facepile, memberCount, facepileButton])
             shapes.append((facepileCapsule, capsuleWidth, side))
         }
         callFill.isHidden = true
@@ -880,6 +901,8 @@ package final class ConversationHeaderView: NSView {
                 callFill.isHidden = false
                 callFill.frame = CGRect(x: 0, y: 0, width: buttonWidth, height: tall)
                 callFill.layer?.cornerRadius = Self.inCallRadius
+                let pill: [NSView] = join.purpose == .answer ? [callAvatar, joinGlyph, joinCount] : []
+                LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: pill + [callButton, callDivider, callChevron, callFill])
                 shapes.append((callCapsule, buttonWidth, tall))
             case .menu, .hidden:
                 let main: CGFloat = 30
@@ -889,7 +912,9 @@ package final class ConversationHeaderView: NSView {
                 callDivider.isHidden = false
                 callDivider.frame = CGRect(x: main, y: 6, width: 1, height: side - 12)
                 callChevron.frame = CGRect(x: main + 1, y: 0, width: 27, height: side)
-                shapes.append((callCapsule, callChevron.frame.maxX, side))
+                let buttonWidth = callChevron.frame.maxX
+                LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: [callButton, callDivider, callChevron])
+                shapes.append((callCapsule, buttonWidth, side))
             }
         }
         if !bellCapsule.isHidden {
@@ -910,6 +935,8 @@ package final class ConversationHeaderView: NSView {
             shape.frame = CGRect(x: x, y: ((side - shapeHeight) / 2).rounded(), width: shapeWidth, height: shapeHeight)
             x += shapeWidth + (index == shapes.count - 1 ? 0 : gap)
         }
+        // In a right-to-left language the shapes run from the right in the same order: the facepile at the right end.
+        LayoutMirror(width: x, direction: userInterfaceLayoutDirection).apply(to: showing)
         bell.frame = CGRect(x: 0, y: 0, width: side, height: side)
         find.frame = CGRect(x: 0, y: 0, width: side, height: side)
         let total = x
@@ -1168,12 +1195,13 @@ final class NotEncryptedBadge: NSView {
         return 6 + 12 + 3 + words.frame.width + 8
     }
 
-    /// Places the shield and the words.
+    /// Places the shield and the words from the leading edge (the right one in a right-to-left language).
     override func layout() {
         super.layout()
         words.sizeToFit()
         shield.frame = CGRect(x: 6, y: (bounds.height - 12) / 2, width: 12, height: 12)
         words.frame = CGRect(x: 21, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
+        LayoutMirror(self).apply(to: [shield, words])
     }
 
     /// Colours in the badge's appearance.
@@ -1225,7 +1253,16 @@ package final class HeaderTabButton: NSButton {
     init() {
         super.init(frame: .zero)
         cell = HeaderTabCell(textCell: "")
+        cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
         isBordered = false
+    }
+
+    /// The direction changed: the cell draws the symbol at the other end.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
+            needsDisplay = true
+        }
     }
 
     /// Buttons are built in code only.
@@ -1243,7 +1280,7 @@ struct InkSpan: Equatable {
 }
 
 /// The cell of a header tab: its size is the symbol's ink, the 6 pt gap and the label's ink; it draws the symbol with
-/// its ink at the leading edge and the title after the gap.
+/// its ink at the leading edge and the title after the gap, the symbol at the right in a right-to-left language.
 final class HeaderTabCell: NSButtonCell {
     /// The symbol's ink to the label's ink.
     static let gap = MetricToken.tabSymbolGap.numbers[0]
@@ -1252,8 +1289,15 @@ final class HeaderTabCell: NSButtonCell {
     var ink = InkSpan(start: 0, width: 0)
 
     /// The ink of `text` drawn on one line: where its first letter's ink starts after the text origin, and its width.
+    /// The text is measured aligned left whatever its paragraph style says: in a right-to-left language a natural
+    /// alignment is a right one, which would place the ink at the far end of the measuring box and every frame measured
+    /// from it off the header.
     static func ink(of text: NSAttributedString) -> InkSpan {
-        let bounds = text.boundingRect(with: CGSize(width: 10_000, height: 100), options: [.usesLineFragmentOrigin, .usesDeviceMetrics])
+        let measured = NSMutableAttributedString(attributedString: text)
+        let left = NSMutableParagraphStyle()
+        left.alignment = .left
+        measured.addAttribute(.paragraphStyle, value: left, range: NSRange(location: 0, length: measured.length))
+        let bounds = measured.boundingRect(with: CGSize(width: 10_000, height: 100), options: [.usesLineFragmentOrigin, .usesDeviceMetrics])
         return InkSpan(start: bounds.minX, width: bounds.width)
     }
 
@@ -1267,18 +1311,29 @@ final class HeaderTabCell: NSButtonCell {
         NSSize(width: ink.width + Self.gap + labelInk.width, height: max(image?.size.height ?? 0, attributedTitle.size().height).rounded(.up))
     }
 
+    /// The left edge of a box whose ink, starting `ink.start` into it and `ink.width` wide, sits `offset` from `rect`'s
+    /// leading edge: from its left edge, or from its right edge in a right-to-left language.
+    private func boxX(inkAt offset: CGFloat, _ ink: InkSpan, in rect: NSRect) -> CGFloat {
+        let mirror = LayoutMirror(minX: rect.minX, maxX: rect.maxX, direction: userInterfaceLayoutDirection)
+        return mirror.x(rect.minX + offset, width: ink.width) - ink.start
+    }
+
     /// The symbol, its ink at the leading edge, centred on the height.
     override func imageRect(forBounds rect: NSRect) -> NSRect {
         guard let image else {
             return .zero
         }
-        return NSRect(x: rect.minX - ink.start, y: rect.minY + ((rect.height - image.size.height) / 2).rounded(), width: image.size.width, height: image.size.height)
+        return NSRect(
+            x: boxX(inkAt: 0, ink, in: rect), y: rect.minY + ((rect.height - image.size.height) / 2).rounded(), width: image.size.width,
+            height: image.size.height)
     }
 
     /// The label, its ink the gap after the symbol's ink, centred on the height.
     override func titleRect(forBounds rect: NSRect) -> NSRect {
         let size = attributedTitle.size()
-        return NSRect(x: rect.minX + ink.width + Self.gap - labelInk.start, y: rect.minY + ((rect.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+        return NSRect(
+            x: boxX(inkAt: ink.width + Self.gap, labelInk, in: rect), y: rect.minY + ((rect.height - size.height) / 2).rounded(), width: size.width,
+            height: size.height)
     }
 
     /// The symbol in the button's tint and the title.
