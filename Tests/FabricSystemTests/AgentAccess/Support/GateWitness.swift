@@ -1,5 +1,4 @@
 import FabricAccount
-import FabricAgentAccess
 import FabricCore
 import FabricJSON
 import FabricTestHarness
@@ -8,7 +7,9 @@ import FabricTestHarness
 /// room, acting as a counterpart (nio's bob raising and lowering the power a room asks for, inviting alice, alice
 /// answering at the server), never through a Fabric host. A room witness acts in a room bob created, where he holds
 /// every power and alice holds `SeparatedPowers.alice`; `.action`'s sides are classified per `AccountAction`
-/// (`AccountActionWitness`), its false side needing the account or server its falsifier names.
+/// (`AccountActionWitness`), its false side needing the account or server its falsifier names. The kit names only the
+/// catalog's descriptors (lint L34), so a gate case read from a `RoomGateDescriptor` is mapped to its witness by the
+/// test that reads the catalog.
 enum GateWitness: Sendable, Hashable, CustomStringConvertible {
     /// `AccountGate.action`.
     case action(AccountAction)
@@ -20,27 +21,9 @@ enum GateWitness: Sendable, Hashable, CustomStringConvertible {
     case sendEvent(String)
     /// `RoomGate.sendState(type)`, as `sendEvent`.
     case sendState(String)
-    /// `RoomGate.power(action)`: the action's key (`invite`, `kick`, `ban`, `redact`) at alice's level holds; above
-    /// it fails.
-    case power(PowerAction)
-
-    /// The witness of a room gate case.
-    static func of(_ gate: RoomGate) -> GateWitness {
-        switch gate {
-        case .membership: .invitedMembership
-        case .pendingInvite: .pendingInvite
-        case .sendEvent(let type): .sendEvent(type.rawValue)
-        case .sendState(let type): .sendState(type.rawValue)
-        case .power(let action): .power(action)
-        }
-    }
-
-    /// The witness of an account gate case.
-    static func of(_ gate: AccountGate) -> GateWitness {
-        switch gate {
-        case .action(let action): .action(action)
-        }
-    }
+    /// `RoomGate.power(action)` by the power-levels key the action reads (`invite`, `kick`, `ban`, `redact`): the
+    /// key at alice's level holds; above it fails.
+    case power(String)
 
     /// The level above alice's that makes a power fact fail.
     static let above: Int64 = SeparatedPowers.ban
@@ -53,7 +36,7 @@ enum GateWitness: Sendable, Hashable, CustomStringConvertible {
         case .pendingInvite: "pendingInvite"
         case .sendEvent(let type): "sendEvent(\(type))"
         case .sendState(let type): "sendState(\(type))"
-        case .power(let action): "power(\(action))"
+        case .power(let key): "power(\(key))"
         }
     }
 }
@@ -97,9 +80,9 @@ extension MCPScenario {
                 events[JSONKey(type)] = .number(JSONNumber(holds ? SeparatedPowers.alice : GateWitness.above))
                 levels["events"] = .object(events)
             }
-        case .power(let action):
+        case .power(let key):
             try await setLevels(in: room) { levels in
-                levels[JSONKey(action.levelKey)] = .number(JSONNumber(holds ? SeparatedPowers.alice : GateWitness.above))
+                levels[JSONKey(key)] = .number(JSONNumber(holds ? SeparatedPowers.alice : GateWitness.above))
             }
         }
         try await settle()
@@ -124,18 +107,6 @@ extension MCPScenario {
     /// One request at tuwunel as `account`, required to succeed.
     private func atServer(as account: TestAccount, _ method: HTTPMethod, _ path: String, _ body: JSONObject) async throws {
         _ = try await rig.tenant.request(RawAdminRequest(method: method, path: path, body: .object(body)), as: account).requiring(status: 200..<300, path: path)
-    }
-}
-
-extension PowerAction {
-    /// The power-levels key the action reads.
-    var levelKey: String {
-        switch self {
-        case .invite: "invite"
-        case .kick: "kick"
-        case .ban: "ban"
-        case .redact: "redact"
-        }
     }
 }
 

@@ -293,8 +293,8 @@ struct GenericKitTests {
     /// invited holds the membership gate while alice joined refuses it.
     @Test func gateWitnessesFlipTheirFacts() async throws {
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
-        let declared = Set(catalog.descriptors.flatMap { $0.roomGates.map { GateWitness.of($0.gate) } + $0.accountGates.map(GateWitness.of) })
-        #expect(declared.isSuperset(of: [.power(.invite), .power(.kick), .power(.ban), .power(.redact), .invitedMembership]))
+        let declared = Set(catalog.descriptors.flatMap { Self.witnesses(of: $0) })
+        #expect(declared.isSuperset(of: [.power("invite"), .power("kick"), .power("ban"), .power("redact"), .invitedMembership]))
         #expect([AccountAction.sendText, .joinRoom, .browseDirectory, .markRead, .acceptInvite, .declineInvite, .leave].allSatisfy {
             AccountActionWitness.of($0) == .universal
         })
@@ -307,8 +307,8 @@ struct GenericKitTests {
             let room = try await kit.witnessRoom()
             let invitedRoom = try await kit.witnessRoom(joined: false)
             let levels: [(GateWitness, String, String)] = [
-                (.power(.invite), "power_invite", "power:invite"), (.power(.kick), "power_kick", "power:kick"), (.power(.ban), "power_ban", "power:ban"),
-                (.power(.redact), "power_redact", "power:redact"), (.sendEvent("m.room.message"), "send_event", "power:"),
+                (.power("invite"), "power_invite", "power:invite"), (.power("kick"), "power_kick", "power:kick"), (.power("ban"), "power_ban", "power:ban"),
+                (.power("redact"), "power_redact", "power:redact"), (.sendEvent("m.room.message"), "send_event", "power:"),
             ]
 
             // Act
@@ -420,6 +420,25 @@ struct GenericKitTests {
             // Assert
             #expect(Set(names).isSuperset(of: profiles.map(\.declaration.name)))
         }
+    }
+
+    /// The witness of every gate case `descriptor` declares (agent access 17.6), read from its descriptors only.
+    private static func witnesses(of descriptor: AccessToolDescriptor) -> [GateWitness] {
+        let rooms = descriptor.roomGates.map { room -> GateWitness in
+            switch room.gate {
+            case .membership: .invitedMembership
+            case .pendingInvite: .pendingInvite
+            case .sendEvent(let type): .sendEvent(type.rawValue)
+            case .sendState(let type): .sendState(type.rawValue)
+            case .power(let action): .power(action.rawValue)
+            }
+        }
+        let accounts = descriptor.accountGates.map { account -> GateWitness in
+            switch account {
+            case .action(let action): .action(action)
+            }
+        }
+        return rooms + accounts
     }
 
     /// The JSON view of `value`.
