@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricUI
 internal import AppKit
+internal import FabricStore
 
 /// The typing line of the conversation the window shows (DESIGN C59, `typing_notifications.md` 3 to 21): who else is
 /// typing in the shown room, as the room's `TypingModel` reads the account's `m.typing` list (`AccountEphemeral`),
