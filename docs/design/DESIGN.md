@@ -188,8 +188,8 @@ full.
    are never glass. One layer of Fabric glass at any point, never glass inside
    glass, and at the two resting scroll positions (the newest message, the top
    of history) no content lies under glass. Each area has at most one tinted
-   control: green Send in a composer, green Join, Accept or Rejoin on a bar,
-   the green in-call item in the toolbar. Checked by `GlassAudit`,
+   control: green Send in a composer, green Join, Accept or Rejoin on a bar.
+   Checked by `GlassAudit`,
    `GlassTintAudit`, 3.0's `glassOnlyOnListedSurfaces` and rubric G4.
 3. **System components first.** Every control is a system control: toolbar
    items, split view items, `NSSearchToolbarItem`, glass `NSButton`,
@@ -537,7 +537,7 @@ exclusions of 1.4, is a defect for the rubric.
 | Notices from bots (`m.notice`, ES 1.8.5) | An ordinary row whose body is in `metaText`, with no APP badge [C40 Message row]. | Matrix has no app products (1.4); `m.notice` is a message kind. |
 | Room details and people (`docs/design/surface-map.md` §13) | Room details are Slack's channel details sheet with About, Members and Settings, Room Settings merged into Settings [S13]. A person opens in the right card; a click on a name opens the profile card with Message and Call [D7], [S13]. | Fabric has more room settings than Slack (server ACL, policy server, image packs, versions), all in the Settings tab. |
 | Power levels and roles (`_index.md` Permissions, `rooms/v12.md`) | Role text (Creator, Admin, Moderator, "Custom (75)") as Slack's grey pill on member rows [S13]. | Matrix power is numeric and per room. |
-| Calls (`voip_events.md`, ES 1.6) | One-to-one only. The header's call split button exists only in a DM where a call can be placed. During a call the toolbar shows the green in-call item with the duration, and a glass call capsule floats over the card's bottom trailing corner while the call window is hidden. The call window takes the huddle window's layout [S25], [D26]. | Matrix VoIP calls are one-to-one; Fabric has no group calls and none of the huddle extras (1.4). |
+| Calls (`voip_events.md`, ES 1.6) | One-to-one only. The header's call split button exists only where a call can be placed. While a call rings for the user it is Slack's mint Join pill; while the call is under way it is Slack's green huddle button. The toolbar draws nothing for a call, as Slack's title bar draws nothing for a huddle. While the call window is hidden, Slack's docked call bar runs along the window's foot. The call window takes the huddle window's layout [S25], [D26]. | Matrix VoIP calls are one-to-one; Fabric has no group calls and none of the huddle extras (1.4). |
 | Server notices room (`server_notices.md`) | Drawn like Slack's system DM: a system tile with the server's monogram and a seal badge, kept at the top of Direct Messages while unread; leaving is refused [S4]. | Slackbot is an app; the server notices room is a room the server owns. |
 | Guest accounts (owner decision 13; `guest_access.md`) | A grey "guest" suffix after your own name in the profile and account menus. Actions that need a full account are absent; a fixed control a guest reaches for opens the "Needs a full account" sheet with Create Account… [S22], [S30]. | A Slack guest is a workspace member with fewer channels; a Matrix guest account has no password. |
 | Health (ES 1.8.11, PN) | Tiers 1 and 2 are 28 pt lines at the bottom of the list pane; tier 3 is a banner across the top of the conversation card, under the header [C36 Health line], [C37 Banner], [S20], [D27]. | Slack has one service. Fabric watches several servers, a local store and a background agent. |
@@ -740,7 +740,7 @@ here with their sources; where a section names a feature differently (3.24's
 | Verification: emoji or numbers, requests without a shared method, own-device requests, why a verification ended | `end_to_end_encryption.md` "Key verification framework", SAS and QR sections | [S14] (with the own-device request line W14.11 draws among the [S20] health lines at the bottom of the list pane), [S27], [C47 Local notice band] |
 | Identity change notices | EI 1.23, 1.24 | [S14] 3.14.6 ([C47 Local notice band]), [S20] for the own account |
 | Health tiers, quit sheet, export logs | ES 1.8.11, PN | [S20], [S30], [C36 Health line], [C37 Banner] |
-| Quit alert, Export Logs and its failure, Report a Problem | ES 1.8.8, 1.8.11, PN 1.14 | [S30], [C68 Alerts] |
+| Quit dialog, Export Logs and its failure, Report a Problem | ES 1.8.8, 1.8.11, PN 1.14 | [S30], [C67], [C68 Alerts] |
 | The catalogue of alerts and confirmation sheets | each row's surface; ES DestructiveConsent | [S30], [C67 Modal sheets], [C68 Alerts] |
 | Empty, loading and error states; a store that cannot open | ES 1.4.3, MAP §31 | [S31], [C38 Empty, loading and locked states] |
 | The accessibility shape: elements, labels, actions, rotors, headings, focus rings, announcements | ES 1.8.4, 1.8.7, 1.8.9 | [S32] |
@@ -962,7 +962,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D23 | People without a photo get Slack's default avatar, a person figure on a rounded square [D35]. An unnamed group gets a count tile in compact rows and its header, and a two-avatar stack in standard rows. A room without a photo shows `number` or `lock` in compact rows and a monogram on one of eight hues from its room ID elsewhere; a space without one gets the same monogram. | Slack's glyph rows; Matrix rooms may have avatars. | Revised 2026-11-08 by the product owner (Slack's default avatar replaces owner decision 21's person monograms); revised 2026-10-28 (owner decision 21; replaces owner decision 6; was: grey monograms and member composites). |
 | D24 | Every text role meets 4.5:1 against its worst resolved surface in all four appearances, body and list text 7:1, meaningful glyphs 3:1. Two exemptions: muted rows, a deliberate de-emphasis as in Slack, and the dark selected pill's fill against the pane (2.6.12); both rise past their minimum under Increase Contrast. | Revision 2 exempted Messages' and ChatKit's own colours; Fabric's colours are now its own. | Revised 2026-10-28. |
 | D25 | Retired: no Compose circle. New Message is the list header's compose button and an item of the rail's + menu (⌘N). | Slack's compose places. | Retired 2026-10-28. |
-| D26 | A DM where a call can be placed (3.29's call facts: exactly two joined members, the power to send `m.call.invite`, `placeCall`) shows a call split button as its own glass capsule in the header: the phone starts a voice call, the chevron offers Video Call, Voice Call and Share My Screen…. While the account's call rings, connects or is live, the toolbar's trailing side shows the green prominent in-call item with the duration, and while the call window is hidden a 36 pt glass call capsule (avatar, mute, End in red) floats over the conversation card's bottom trailing corner. The split button reads Join while the conversation's call rings for the user and shows the in-call state while it is under way (3.25.1). Answering follows 3.25. | Slack's huddle button, for Fabric's one-to-one calls only. | Revised 2026-10-28 (was: a `video` menu toolbar item that became a green Join). |
+| D26 | A conversation where a call can be placed (3.29's call facts: exactly two joined members, the power to send `m.call.invite`, `placeCall`) shows a call split button as its own glass capsule in the header: Slack's headphones start a voice call, the chevron offers Video Call, Voice Call and Share My Screen…. While the conversation's call rings for the user the button is Slack's mint Join pill (the caller's avatar, the headphones, the count, the chevron); while it rings for the peer, connects, is live or is held it is Slack's green huddle button, which shows the call window (3.25.1). The toolbar draws nothing for a call. While the call window is hidden, Slack's docked call bar runs the width of the window along its foot: the headphones and "Call with Ava Chen", Show Call Window and the red Leave, and no microphone (3.25.2). Answering follows 3.25. | Slack's huddle button and docked huddle bar, for Fabric's one-to-one calls only. | Revised 2026-11-09 (was: a green toolbar in-call item and a 36 pt glass call capsule with mute and End over the card; before 2026-10-28 a `video` menu toolbar item that became a green Join). |
 | D27 | Health problems use three tiers: tiers 1 and 2 as 28 pt lines at the bottom of the list pane, tier 2 with a small button; tier 3 as banners across the top of the conversation card, under the header. | Background state stays out of the content; Slack's banner and footer slots. | Stands; places revised 2026-10-28. |
 | D28 | Link previews are Fabric-drawn cards with Slack's unfurl anatomy, not `LPLinkView`, shown only in unencrypted conversations. | ES needs every row height measured off the main thread; the privacy rule of ES 1.5.8. | Stands. |
 | D29 | The details sheet, the right card and the profile card are AppKit; forms inside sheets may use SwiftUI `Form` (2.11's sheet forms). | ES 1.8.1: surfaces audited in process are AppKit. | Stands, amended 2026-10-28 (the sheet and right card replace the panel). |
@@ -1447,7 +1447,7 @@ Density rules:
 | `skeletonBarRadius` | 4 | skeleton bars (8 pt tall) | [C38] |
 | `focusRadius` | 6 | the 2 pt focus ring Fabric draws around a keyboard-selected row, inset 2 pt | [C34]; [Dir 9] |
 | `selfViewRadius` | 10 | the call window's self view | 3.25.4 |
-| Capsules | capsule | every 28 and 36 pt glass control (toolbar items, header capsules, jump pills, the sticky date pill, the "Unread mentions" capsule, the call capsule, Send), the inline date pill, reaction pills, count pills, rail badges and the "Not encrypted" badge | [G 6] |
+| Capsules | capsule | every 28 and 36 pt glass control (toolbar items, header capsules, jump pills, the sticky date pill, the "Unread mentions" capsule, Send), the inline date pill, reaction pills, count pills, rail badges and the "Not encrypted" badge | [G 6] |
 | Window, menus, popovers, sheets, alerts, tooltips, segmented controls | system | never set by Fabric | [Sys] |
 
 Concentric rule: a shape whose corner lies inside its container's corner region, meaning both of its insets from that
@@ -1459,7 +1459,6 @@ a capsule [G 6]. The concentric pairs:
 - the window (20) and the trailing card's bottom trailing corner at a zero gutter: 20; in full screen the window is
   square, so the concentric corners fall to their 12 pt minimum (3.3.1);
 - the composer (14) and its fill rows at the 6 pt inset: 8;
-- the call capsule (18) and its 28 pt buttons at the 4 pt inset: 14;
 - a header capsule (14) and its 28 pt cells at no inset: 14;
 - the space tile (10) and its ring outside it at 2 and 4 pt: 12 and 14 (concentric outward).
 
@@ -1553,7 +1552,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `narrowWidth` | 980 | below it the shell goes edge to edge (2.9.12) and search results replace the conversation | [Dir 4.4]; 3.3.1 |
 | `listCollapseWidth` | 1100 | below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`) | [Dir 4.4]; 3.3.3 |
 | `toolbarBand` | 40 | the window's `.unifiedCompact` toolbar; the field shows under its transparent band | [Dir 4.2]; [SM2] |
-| `toolbarItem` | 28 | every control in the band: Back, Forward, the search field, Help, the in-call item | [Dir 4.2]; [SM3]; shell/002 |
+| `toolbarItem` | 28 | every control in the band: Back, Forward, the search field, Help | [Dir 4.2]; [SM3]; shell/002 |
 | `bandArrowsFloor` | 84 | Back's leading edge at the least, from the window's leading edge, clear of the traffic lights (the zoom button ends at x 72) | 3.3.2 |
 | `bandHelpTrailing` | 21 | Help's centre before the window's trailing edge; Slack's band has no Show Sidebar | 3.3.2; owner/02 |
 | `backForward` | 28; centres 32 apart; Forward's centre 25 before the search field | plain arrows, no capsule, as Slack's title bar draws them | 3.3.2; owner/02 |
@@ -1620,8 +1619,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `typingStrip` | 16 | | [C55], [C59]; [SM48] |
 | `localNoticeTile` | 36 | in the band's avatar column | [C47] |
 | `banner` | the card's width minus 16; glyph 20 | tier-3 banners under the header | [C37] |
-| `inCallItem` | 28 | the toolbar's one prominent item, during a call | 3.3.2 |
-| `callCapsule` | 36 | over the conversation card's bottom trailing corner while the call window is hidden | [Dir 11.7] |
+| `callCapsule` | 56 | the docked call bar, solid, the window's full width along its foot under the rail, the list pane and the cards, while the call window is hidden | 3.25.2 |
 | `callControl` / `callSelfView` | 44 / 200 × 125 | the call window | revision 2; 3.25.4 |
 | `popoverList` | 300 wide, up to 420 tall; title row 36; rows 28; avatars 20 | readers, reactions | [C66] |
 | `sentencePopover` | 280 wide, 14 padding | "Why?" | [C66] |
@@ -1794,7 +1792,7 @@ pane. Every role here is a theme role, because it sits on the theme's pane.
 | `listMeta` [T] | #E6C0EB | #B8A8BC | #F4DAF6 | #CFC2D4 | pane, `listHover` | 4.5:1 text, 3:1 glyphs. L 7.83, hover 6.60; D 7.62 m, hover 6.66; L IC 7.00 on hover, D IC 8.02 | C29 hollow dot, typing dots; C32, C33, C34, C36, C38; 2.2 `listSection`, `listScopeTopic`, `listRowSuffix`, `standardRowTime` |
 | `listMuted` [T] | the row at 72% opacity | same | the row at 80% | same | pane | de-emphasis, never under 3:1 [D24]. L 6.04, D 4.90; under IC 4.5:1: L 7.16, D 7.14 | C34 muted and held rows |
 | `listHover` [T] | white 6% | white 5% | white 9% | white 8% | pane; renders L #592F5B, D #322136 | | C29, C32, C33, C34 hover pills |
-| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #FCD3FF | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.72, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
+| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #F5CFF9 | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.46, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
 | `listSelectedInactive` [T], `listSelectedInactiveText` [T] | white 16%, renders #6B456D; text #FFFFFF | #3A2D3E, text #E8DDEB | white 16%, #FFFFFF | #3A2D3E, #FFFFFF | pane | L 7.79, D 9.83 m, L IC 7.35, D IC 12.92 | C29, C34 window not key |
 | `listSelectedEdge` [T] | none | none | #2A0F2D, 1 pt inside the pill | white 90%, 1 pt inside the pill | `listSelected` | against the pill L IC 17.43, D IC 6.45; against the dark pane 15.20 | C34 |
 | `listFocusRing` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | pane, `listHover`; on `listSelected` the ring takes `listSelectedText` | ring 3:1. L 12.55, hover 10.58; D 15.38, hover 13.43; L IC 9.07 on the opaque pane's hover, D IC 13.66 on hover; on the pill, in `listSelectedText`: L 15.46, D 7.55, L IC 17.43, D IC 7.55 m | C34 keyboard focus on list rows, 2 pt, inset 2 pt, radius 6 (3.32.5; new role, 2.6.15) |
@@ -1840,7 +1838,7 @@ hue in any card background (principle 13, [D42]).
 | `rowHover` | #1D1C1D 3%, renders #F8F8F8 | white 3.5%, renders #222529 | #1D1C1D 6% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
 | `tileFill` | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9% | white 12% | card | `metaText` on it L 5.75, D 5.87 | C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip |
 | `controlEdge` | #1D1A20 30%, renders #BBBABC | white 28%, renders #5A5C5F | #6E6874 | white 55% | card | decorative; the title names the control. L IC 5.39, D IC 5.93 | C67 outlined buttons and sheet fields, C69 |
-| `onPrimary` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `primaryGreen`, `destructiveFill` | L 5.34 m on green, 6.16 on red; D 5.33 on red; IC 7.39 and 7.88 | C67 |
+| `onPrimary` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `primaryGreen`, `destructiveFill` | L 5.34 m on green, 4.88 on red; D 4.66 on red; IC 7.39 and 8.03 | C67 |
 | `skeleton` | #2D1437 6% | white 6% | #2D1437 10% | white 10% | card | | C38, C41, C42 |
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
 | `resultCard`, `resultCardEdge` | #FFFFFF, `hairline` | #2A2D31, 1 pt white 14% | #FFFFFF, 1 pt #6E6874 | #2A2D31, 1 pt white 42% | the results card | D body 9.14 m, meta 6.03 m | C64 message cards (new role, 2.6.15) |
@@ -1944,7 +1942,7 @@ exemption for code.
 | `signInSecondaryText` | #454245 | #D1D2D3 | #2C2A2C | #E3E4E5 | card, `signInPrimaryDisabled` | L 9.91, D 11.2, L IC 14.2 | 3.22 and 3.23: the pages' lead (`setupBody`) and the disabled primary's title, Slack's sign-in lead (`states/002`, `states/004`: #454245) |
 | `signInNoteFill` | #FAEBBE | #F2B634 12%, renders #342F23 | #F7E1A1 | #F2B634 16% | card | `bodyText` L 14.5, D 8.80; `link` L 5.24, D 4.68, L IC 6.59, D IC 5.85 | 3.22's callout, Slack's yellow note under its email field (gallery `02-desktop-onboarding/01`: #FAEBBE) |
 | `destructive` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, menu glass | 4.5:1. L 6.16; D 6.00, menu glass 4.61 m; menus L 5.75, L IC 7.21, D IC 6.47 | red titles: C38, C65 destructive menu items |
-| `destructiveFill` | #BE1E2B | #C4363B | #A3121F | #B0141F | card | `onPrimary` L 6.16, D 5.33, L IC 7.88, D IC 7.08 | C67 destructive button (new role, 2.6.15) |
+| `destructiveFill` | #CE365C | #E01E5A | #9E1240 | #A8134A | card | `onPrimary` L 4.88, D 4.66, L IC 8.03, D IC 7.35 | C67 destructive button: Slack's raspberry primary (`states/046`, `states/048`, `states/051` light; `states/059` dark) (new role, 2.6.15) |
 | `failure` | #BE1E2B | #FF6961 | #A3121F | #FF8A80 | card, `rowHover` | 4.5:1. L 6.16, hover 5.54; D 6.00, hover 5.46; L IC 6.76, D IC 6.24 on hover | C40, C48; 2.2 `failureLine`; C28 and C31 audit against it |
 | `inputError` | #B02B46 | #F07A93 | #8E1F38 | #FF9EB3 | card, `rowHover`, the sheet background (C67), the sign-in window | 4.5:1 text, 3:1 glyph. L 6.40, hover 5.76; D 6.37, hover 5.80; L IC 8.74, hover 7.49; D IC 8.69, hover 7.32 | refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; Slack's field error text and triangle (`states/030`: #B02B46); `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15) |
 | `inputErrorEdge` | #CE365C | #E0607E | #A8203F | #F07A96 | card, the sign-in window | 3:1 edge. L 4.88, D 4.95, L IC 7.13, D IC 6.39 | the edge of a field whose input was refused, and its 4 pt halo at 52 percent: Slack's field error edge and halo (`states/030`: #CE365C under #E598AB) (new role, 2.6.15) |
@@ -1960,13 +1958,13 @@ exemption for code.
 | `placeholder` (also `placeholderText`) [Sys] | `secondaryLabelColor` | same | same | same | composer glass | system; stand-in L ink 46%, D white 52%, 4.58:1 m | C55; 2.2 `composerText` placeholder |
 | `disabledGlyph` [Sys] | `tertiaryLabelColor` | same | same | same | glass | system | C55 Send without content, C56 |
 | `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
-| `composerEdge` | #1D1C1D 13%, renders #E2E2E2 | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus | C55 message box edge |
+| `composerEdge` | #E2E2E2 | #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus; opaque, so the glass's rim never shows through and all four sides read Slack's colour (`composer/039`, owner/02) | C55 message box edge |
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
 | `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
 | `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
-| `composerEdgeFocused` | #1D1C1D 32%, renders #B6B6B7 | #E8E8E8 38%, renders #63656A | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus | C55 message box edge with the focus |
+| `composerEdgeFocused` | #B6B6B7 | #6F7174 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
 | `composerFocusRing` | #46CFE7 | #46CFE7 | #1D9BD1 | #6FDDF0 | the card | decorative: the halo carries the state with it; Slack's own sky blue ring whatever the system accent (`composer/051`) | C55 keyboard focus ring line |
 | `composerFocusHalo` | #46CFE7 33%, renders #C0EFF7 | #46CFE7 33% | #1D9BD1 45% | #6FDDF0 45% | the card | decorative; Slack's 4 pt halo (`composer/051`) | C55 keyboard focus ring halo |
@@ -1975,10 +1973,15 @@ exemption for code.
 | `composerEditEdge` | #1D1C1D 15%, renders #DDDDDD | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the card | decorative; Slack keeps it light while the box has the focus (`composer/047`) | C61 edit box edge |
 | `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
 | `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
+| `composerEditButtonEdge` | #1D1C1D 24%, renders #C9C9C9 | #E8E8E8 30% | #1D1C1D 50% | #E8E8E8 55% | the card | decorative; Slack's small outlined button (`composer/047`: #C5C4C3 to #CAC9C7) | C61 Cancel's outline |
+| `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) | C55 message box body |
+| `uploadPill` | #2E639E | #2E639E | #1E4D80 | #1E4D80 | the list under it | `onPrimary` L 6.19, L IC 8.65 | C56 upload toast: Slack's blue pill above the box (`composer/020`) |
+| `fileTilePDF` | #E12861 | #E12861 | #B8134A | #B8134A | the chip's `card` | glyph 3:1. `onPrimary` on it 4.49 | C56 attachment chip tile of a PDF (`composer/009`) |
+| `fileTileGeneric` | #4A99CC | #4A99CC | #2B76A8 | #2B76A8 | the chip's `card` | glyph 3:1. `onPrimary` on it 3.12 | C56 attachment chip tile of any other file (`composer/020`) |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
-(`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
-and `systemGreen` as tints on glass, which the system draws (2.9.2).
+(`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call
+surfaces take Slack's huddle colours, the call roles below, rather than system tints.
 
 `inputError` and `inputErrorEdge` are Slack's field error (`states/030`: the edge #CE365C with a #E598AB halo, the line
 and its triangle #B02B46), their own roles so that `ColourAudit` can tell by role where each is drawn: 3.20 to 3.23 allow `failure` and `destructive` only on destructive buttons and `inputError` only in 3.22.13's
@@ -1996,7 +1999,9 @@ captures: `callStage` is the mini window's aubergine (`huddles/037`), the bands 
 `callBandDark` (`huddles/013`), controls that are on are the near-white `callControlOn` under the dark glyph and
 controls that are off are white 24% over the band, Leave is Slack's red. The docked call bar sits in the main window
 and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark): its Leave takes `callDockLeave`.
-`callActive` is Slack's huddle green, the filled header button and the in-call item (`huddles/038`, `huddles/032`).
+`callActive` is Slack's huddle green, the header's filled call button while the call is under way (`huddles/038`,
+`huddles/032`). While the call rings for the user the button is Slack's mint Join pill (`callRingPill`, its edge
+`callRingPillEdge`, its ink `callRingPillInk`, `huddles/039`).
 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
@@ -2017,8 +2022,9 @@ and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark):
 | `ringCard` | #1264A3 | #1264A3 | #0B4F84 | #0B4F84 | the list pane | white text 6.1 | 3.25 the ring mirror's card (`huddles/049`) |
 | `ringDecline` | white 13% | white 13% | white 20% | white 20% | `ringCard` | white text 4.6 | 3.25 the ring mirror's Decline (`huddles/049`'s Not Now) |
 | `callDockBar` | #512052 | #211225 | #3F0E40 | #19091B | the main window's foot | white text 11.6 L, 17.3 D | 3.25 the docked call bar (`huddles/038`, `huddles/032`) |
-| `callRingPill` | #C4F6DF | #1B3D30 | #B0EED2 | #14382A | the conversation header | `nameText` 15.0 L, 10.4 D | 3.25 the header's Join pill (`huddles/039`) |
-| `callRingPillEdge` | #9AD4C3 | #2E7D5E | #3E9C7A | #4FA585 | `callRingPill` | decorative | 3.25 the Join pill's edge and divider (`huddles/039`) |
+| `callRingPill` | #C4F6DF | #1B3D30 | #B0EED2 | #14382A | the conversation header | `callRingPillInk` 12.35 L, 10.02 D | 3.25 the header's Join pill (`huddles/039`) |
+| `callRingPillEdge` | #9ED5C3 | #2E7D5E | #3E9C7A | #4FA585 | `callRingPill` | decorative | 3.25 the Join pill's edge and divider (`huddles/039`) |
+| `callRingPillInk` | #002F1D | #C4F6DF | #00261A | #E4FDF3 | `callRingPill` | glyph and text 12.35 L, 10.02 D | 3.25 the Join pill's headphones, count and chevron: Slack's dark green (`huddles/039`) |
 | `callRowLive` | #E4FDF3 | #06241B | #D6FBEA | #08301F | the conversation card | `nameText` 16.3 L, 16.7 D | 3.25 the call row while its call is under way (`huddles/038`) |
 | `callRowTile` | #198D63 | #3DA97E | #127050 | #2E9C6E | `callRowLive` | white glyph 4.2 L, 2.8 D | 3.25 the call row's headphones tile (`huddles/038`) |
 | `callLiveBadge` | #0F513D | #1C7F55 | #0A3D2E | #137A54 | `callRowLive` | white text 9.6 L, 4.9 D | 3.25 the call row's LIVE badge (`huddles/038`) |
@@ -2070,15 +2076,17 @@ Checked by `textPairsMeetContrast` over `ContrastRules.pairs`, in the four appea
 - One non-text figure stays under 3:1 on purpose and is not a registered pair: the dark selected pill against the pane,
   #7D3886 on #231127, 2.36:1 m. It is Slack's exact value; reaching 3:1 would take about #9A4AA5, the hot magenta the
   owner rejected. The selection is also carried by the row turning Semibold, its text changing from #BFAFC4 to
-  #FFFFFF, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
+  #F5CFF9, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
   calls muted rows the one exemption; this is a second one, and 1.7 should name it (2.6.16).
 
 The dark selection #7D3886 is Slack's measured selected row (ten captures within two levels, `measured-new-dark.md`),
 kept on purpose. Where 3.0, 2.9.4, 3.4, D42 and rubric G18 call the dark selection "muted" or "no brighter than
 Slack's", they mean no lighter and no more saturated than #7D3886: OKLCH L at most 0.469 and chroma at most 0.145
 (`darkSelectionNoBrighterThanSlack`, 2.6.13). It reads muted because the list around it is near-black, not because it
-is greyer than Slack's; a greyer fill would be a selection Slack does not draw. The selected text is not Slack's: Slack
-paints a pale pink #FCD3FF (OKLCH chroma 0.073), and Fabric draws white, so nothing on the pill is pink.
+is greyer than Slack's; a greyer fill would be a selection Slack does not draw. The selected text is Slack's pale
+pink-white, never white: #F5CFF9 (OKLCH 0.899, chroma 0.070), between the owner's dark capture (owner-02, a flat #EDBBF7
+core) and the browser captures (sidebar/042, 046 and dark-extra/001, cores #FAD7FD to #FDD4FE), weighted towards the
+owner's; Increase Contrast keeps #FFFFFF.
 
 The stand-ins used only by the HTML renders, never shipped:
 
@@ -2161,7 +2169,7 @@ the rejected values into the roles named and asserts that each fails.
 |------|------------|-------------------------------------------|---------------------------|--------|
 | `railBadge` | #CC9ED6; same | rail badge #CC9ED6 | 0.760, 0.093, 320 | ΔE00 0 |
 | `listCountPill` | #CDA1DB; #DDB8E8 | unread count badge #CDA1DB | 0.769, 0.094, 318 | ΔE00 0; D IC chroma 0.077 |
-| `listSelectedText` | #FCD3FF; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 0; D IC chroma 0 |
+| `listSelectedText` | #F5CFF9; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 1.30; D IC chroma 0 |
 | `railGlyph` | #FBEFFF; #FFFFFF | rail label text #FFEAFF | 0.960, 0.036, 326 | chroma 0.025, a near-white; ΔE00 3.66 |
 | `railDot` | #FBEFFF; same | rail label text #FFEAFF; no capture shows a dot in dark | 0.960, 0.036, 326 | as `railGlyph` |
 | `railRing` | #EDE3F0; same | rail label text #FFEAFF; no capture shows the ring in dark | 0.960, 0.036, 326 | L 0.927, chroma 0.020 |
@@ -2169,7 +2177,7 @@ the rejected values into the roles named and asserts that each fails.
 | First renders' count pill #E6B1F8, as `listCountPill` or `railBadge` | | #CDA1DB, #CC9ED6 | | rejected: ΔE00 5.74 and 6.58; L 0.832 and chroma 0.112, both above |
 | First renders' space tile #D571CC, as `railBadge`, `listCountPill` or `railRing` | | #CC9ED6, #CDA1DB, #FFEAFF | | rejected: chroma 0.168; ΔE00 11.5 and 12.2 |
 | First renders' rail badge #F1D5F8, as `railBadge` | | #CC9ED6 | | rejected: ΔE00 13.7; L 0.907 above, chroma 0.056 over 0.03 |
-| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0, and drawn: the owner-02 capture's selected row never reaches white (brightest #F8D8F9) |
+| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0; drawn until round 2 of the Slack match, which moved it to #F5CFF9, towards the owner-02 capture's flat #EDBBF7 core (its selected row never reaches white, brightest #F8D8F9) |
 
 #### 2.6.14 The retired option: variant A, the lilac frost
 
@@ -2253,7 +2261,7 @@ What changed when B became the shipped light values:
 | Dark IC values | only the a11y render's | every role | four values per role; derived here and computed above |
 | Ring gap | `#5C2066`, `#340C38` | dropped | C28 cuts marks out, so the gap shows the field itself |
 | Menu highlight | painted in the mockups | system | `NSMenu` draws its own; the search scope control is Fabric's own chips (3.6.3) |
-| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #FCD3FF, 5.72:1 m, Slack's value; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. The fill stays Slack's #7D3886 (2.6.12) |
+| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #F5CFF9, 5.46:1 m; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. Round 1 drew #FCD3FF; round 2 measured the text cores again (owner-02 a flat #EDBBF7 over 68 of 82 core pixels; 042 #FAD7FD, 046 #FDD4FE, dark-extra/001 #FAD6FE) and drew #F5CFF9, nearer the owner's capture. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
 | `prefsChoiceFill`, `checkboxOn`; new `prefsChoiceMark` | `systemBlue` with a white check | Slack's own #0076FF (light) and its pale #A0C2F6 under a #0F1626 check (dark) | macOS 26's `systemBlue` draws #0088FF, a lighter blue than Slack's measured choices (`preferences/005`, `056`), and Slack's current dark choices are pale blue with a dark check (`search/055`) |
@@ -2420,7 +2428,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Close | `xmark` | the right card (16 regular), search preview (12.5 semibold), the composer's reply row (12), sheets (a 20 pt plain cell), dismissible health lines (10) | template | [C36], [C54], [C56], [C67] |
 | Header tabs | `message`, `bubble.left.and.text.bubble.right`, `pin`, `square.3.layers.3d`; selected `message.fill`, `bubble.left.and.text.bubble.right.fill`, `pin.fill` | Messages, Threads, Pins, Files | the bubbles 12.5 regular (Messages' ink Slack's 14 pt square), Pins and Files 14; the selected tab's filled form where one exists | [C35]; channel-header/001, channel-header/007 |
 | Call | none: Slack's headphones, a band and two outlined ear cups, a 17 x 17.5 pt vector (SlackGlyph.headphones), as SF's cups are filled | the call split button, as Slack's huddle button | in `headerGlyph`, template on glass | [C35]; 3.25; channel-header/008, channel-header/011 |
-| In call | `phone.fill` | the toolbar's in-call item | 12 semibold, white on the system green item | 3.3.2 |
+| Join in the details | `phone.fill` | the details sheet's and the profile's call button while a call rings or is under way (Join, Show Call Window); the header draws Slack's headphones instead | template | 3.13.3, 3.25.1 |
 | Reply context | `arrowshape.turn.up.left` | the name row's "replied to …" (11), the composer's reply row (13) | `metaText` | [C52], [C56] |
 | Hover bar and message actions | `arrowshape.turn.up.left` (Reply), `text.bubble` (Reply in Thread), `arrowshape.turn.up.right` (Forward), `ellipsis` (More) | the hover bar (15) and the message menu (13.5) | template | [C51], [C65] |
 | Add Reaction | `fabric.face.smiling.badge.plus` (custom) | the hover bar (15), the Add Reaction pill (14, `metaText`), the message menu (13.5) | template | [C49], [C51] |
@@ -2568,7 +2576,6 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Show Sidebar | show and hide the list pane | 28 pt circle, alone | `NSToolbarItem.Identifier.toggleSidebar` | none | REC §5.2 [Sys] |
 | Back, Forward | navigation history (3.29) | one 66 x 28 pt capsule; Forward at the disabled alpha when there is nothing forward | `NSToolbarItemGroup` of two `NSToolbarItem`s | none | REC §5.2 [Sys] |
 | Search field | Search All and Find in Conversation (3.6) | 28 pt capsule centred on the window, at the system's width (2.5's `searchFieldWidth`, 325 pt; R4) | `NSSearchToolbarItem` in `centeredItemIdentifiers`; no `preferredWidthForSearchField`, which has no effect on the centred item (R4) | none | REC §4.2 [Sys] |
-| In-call item | a one-to-one call in progress (3.25) | 28 pt capsule with the duration, trailing; present only during a call | `NSToolbarItem.style = .prominent`, `backgroundTintColor = .systemGreen` | the toolbar area's one tint (status) | GLASS §3 [g011] |
 | Header members facepile | the member list (3.13) | 28 pt capsule: three 20 pt avatars and the count as one button | `NSGlassEffectView` capsule, `effectIsInteractive = true`, a transparent full-size `NSButton` in its `contentView` | none | REC §5.2 |
 | Header actions: notification level, Find in Conversation, the room's ⋯ menu | 3.7, 3.29 | 28 pt capsule with 30 pt cells, 8 pt after the facepile; facepile and actions in one `NSGlassEffectContainerView` | `NSGlassEffectView` capsule with borderless `NSButton`s in its `contentView`; container `spacing = 0` | none | REC §5.2 |
 | Call split button | place a one-to-one call, only in a conversation that can place one (3.25, owner decision 15) | its own 28 pt capsule in the header container: a call cell and a chevron cell that opens an `NSMenu` | as the header actions | none | REC §11.7 |
@@ -2581,9 +2588,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Jump pills [C62]: "↑ 27 new messages", "↓ 3 new messages" or "↓ Jump to latest", "@ 2" | the New line above, the live end below, unseen highlights (3.8) | 28 pt capsules, 8 pt apart, centred 8 pt under the header's edge; one container, `spacing = 0` | `NSGlassEffectView` capsules, each with a transparent full-size button (W14.1's `NewMessagesCapsule` pattern) | none | REC §5.2, `messages/008` |
 | Sticky date pill [C45], floating | the date menu of Jump to Date (3.8.6), only where it is offered | 26 pt capsule. Glass only while it floats during a scroll and only where it opens the date menu. At rest, and wherever Jump to Date is not offered (a server without v1.6, a guest), it is [C45]'s content pill | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | "Unread mentions" capsule | highlights scrolled out of view in the list | 28 pt capsule at the bottom of the list pane, above the health lines; present only while such rows are out of view | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
-| Call capsule | a one-to-one call while its window is hidden (3.25) | 36 pt capsule over the conversation card's bottom trailing corner: avatar, mute, End | `NSGlassEffectContainerView` with one `NSGlassEffectView` capsule; End is an `NSButton` with `bezelStyle = .glass` | End: `systemRed`, `tintProminence = .secondary` | REC §11.7 |
 | Call window controls and the title capsule over video | 3.25 | one container of clear glass; `mediaDim` behind it while the video is bright; region `call-controls` | `NSGlassEffectView.style = .clear` | End: `systemRed`, `tintProminence = .primary` | GLASS §3 [g077, g078] |
-| Ring mirror | the in-app mirror of a ringing call (3.25.3) | 244 x 100 pt card, radius 16, regular glass, with Decline and Accept as two 28 pt glass capsules over its bottom row, merged with the card (container `spacing = 10`), region `ring-mirror`; a panel in the menu-style panels' window form (2.9.1 layer 4) over the list pane (or, with the list pane collapsed or the main window closed, where 3.25.3 places it), except that its content is glass (R12's opaque form is for a panel beside a menu, and no menu opens beside the mirror), its radius is 16 pt and it can become key for Full Keyboard Access | a borderless, non-activating `NSPanel` (a child of the main window while it is shown) whose content view is an `NSGlassEffectContainerView` holding the card's `NSGlassEffectView` and the two `NSButton`s (`bezelStyle = .glass`, `borderShape = .capsule`) | Accept: `primaryGreen`, `tintProminence = .primary`; the mirror is its own tint area | `huddles/049`, `huddles/050` |
 | Audio call window controls | a call with no negotiated video (3.25.4) | the call control 44 pt circles and the 84 x 44 pt End capsule, regular glass, one container, `spacing = 0`, region `call-audio-controls` | as the video window's controls with `NSGlassEffectView.style = .regular` | End: `systemRed`, `tintProminence = .primary` | `huddles/031`, `huddles/032` |
 | Ended call window actions | Close and Call Back after a call ends (3.25.4) | two 36 pt regular glass capsules, 12 pt apart, one container, `spacing = 0`, region `call-ended-actions`; Call Back only where the placing fact holds | `NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`, `controlSize = .large` | Call Back: `primaryGreen`, `tintProminence = .primary` | REC §11.7 |
 | Photo grid: Back, Reply, Save… | a photo group's grid ([C43]), where 2.11 keeps these controls | a 28 pt glass circle (Back) and two 28 pt glass capsules (Reply, Save…) in one container, region `photo-grid-controls`: the circle at the grid's top leading corner, the capsules at its top trailing corner | `NSGlassEffectContainerView` holding `NSButton`s with `bezelStyle = .glass`, `.circle` for Back and `.capsule` for Reply and Save… | none | DESIGN rev 2 C25 |
@@ -2737,7 +2742,7 @@ The list pane is the only frost surface.
    the merge, `GlassScreenCheck` item 5.
 2. Glass shapes that belong together share one `NSGlassEffectContainerView`:
    the header capsules, the composer and Send, each bar, the jump pills, the
-   call capsule, the call window's controls, the ring mirror, the audio window's controls, the ended window's actions, the photo grid's controls, an inline editor. Where shapes must read as
+   call window's controls, the audio window's controls, the ended window's actions, the photo grid's controls, an inline editor. Where shapes must read as
    separate at rest, the container's `spacing` is smaller than their gap (0
    for the header capsules and the jump pills); where they merge (the
    composer and Send), it is 10. Checked by `GlassAudit` (neighbours share a
@@ -2753,7 +2758,7 @@ The list pane is the only frost surface.
    `MaterialAudit` and `GlassTintAudit`.
 6. Tint only on the controls named in 2.9.2's tint column, at most one per
    area. The areas are the toolbar, each card's bottom accessory, an inline
-   editor, the call capsule, the ring mirror and the call window (its three control rows are one area). Tint comes from
+   editor and the call window (its three control rows are one area). Tint comes from
    `tintProminence` with `bezelColor` on a glass button, or from the toolbar's
    `.prominent` style; never from a solid fill that imitates tinted glass.
    Checked by `GlassTintAudit`.
@@ -2808,7 +2813,7 @@ scroll view (API §2.7), so every header and composer below is an
 | Composer or replacement bar, with the 18 pt typing strip under it | automatic | Text outside glass in the bottom accessory. |
 | List pane under its header | automatic | The system default. |
 | Toolbar band | none | Nothing scrolls under it: the list and the cards start below the band (`allowsFullHeightLayout = false`). |
-| Hover bar, jump pills, date pill, call capsule, "Unread mentions" capsule | none | Transient controls over content that keeps its place. |
+| Hover bar, jump pills, date pill, "Unread mentions" capsule | none | Transient controls over content that keeps its place. |
 
 - Headers in cards side by side have the same height, so their hard edges
   line up. Checked by the geometry check.
@@ -2832,7 +2837,7 @@ Checked by `displayOptionsAndKeyStateRedrawOnce`.
 
 | Condition | What the system does | What Fabric does | Check |
 |-----------|----------------------|------------------|-------|
-| Reduce Transparency | Glass turns frostier and hides more of what is behind it. | The field draws `fieldBase`'s increased-contrast flat form with no lifts (2.6.2). The list wash becomes `listWashOpaque`. The hover bar, the jump pills, the floating date pill, toasts, the "Unread mentions" capsule and the photo grid's controls (C43: the Back circle and the Reply and Save… capsules) become opaque shapes in `floatingPillOpaque` with a 1 pt `hairline` edge, same frame, same button: their labels sit over content that moves. `mediaDim` keeps its 2.6.10 values (35 percent, 50 percent under Increase Contrast) and stays behind clear glass whether or not the video is bright. All other glass is left to the system, the call capsule included (3.25): its End is a tinted glass button, which rule 6 forbids imitating with a solid fill, and its 44 pt inset keeps the resting rows clear of it. | `reduceTransparencyLeavesNoFabricTranslucency`; set D renders |
+| Reduce Transparency | Glass turns frostier and hides more of what is behind it. | The field draws `fieldBase`'s increased-contrast flat form with no lifts (2.6.2). The list wash becomes `listWashOpaque`. The hover bar, the jump pills, the floating date pill, toasts, the "Unread mentions" capsule and the photo grid's controls (C43: the Back circle and the Reply and Save… capsules) become opaque shapes in `floatingPillOpaque` with a 1 pt `hairline` edge, same frame, same button: their labels sit over content that moves. `mediaDim` keeps its 2.6.10 values (35 percent, 50 percent under Increase Contrast) and stays behind clear glass whether or not the video is bright. All other glass is left to the system. The docked call bar and the ring mirror are solid already (3.25). | `reduceTransparencyLeavesNoFabricTranslucency`; set D renders |
 | Increase Contrast | Glass draws mostly opaque with a contrasting border. | Every custom role takes its increased-contrast value (2.6). The field draws `fieldBase`'s increased-contrast flat form with no lifts (2.6.2). Cards gain `cardEdge`; reaction pills, the inline date pill, code blocks, quote bars and result cards gain their edges (2.6); runs in a conversation are separated by a hairline (3.8); the selected row gains a 1 pt `listSelectedEdge` inside its pill; read and muted list rows take their increased-contrast roles. Nothing is separated by a shadow alone. | `increaseContrastAddsEdges`; set C renders |
 | Both | Both. | Both columns at once. | the a11y renders of S1, S2 and S4 |
 | Window not key, or the app inactive | Glass recedes, flat and grey. The traffic lights turn grey. The caret hides. | `fieldInactiveVeil` covers the field; the wash mixes from the veiled field, so the list pane follows. The selected row takes `listSelectedInactive` with `listSelectedInactiveText`. The tab underline takes `tabUnderlineNotKey`. Send, Save and the bars' forward action drop to `tintProminence = .none`. Rail tiles, badges, counts, unread weight, presence, the mention, thread and flash tints and the New line stay as they are. | `inactiveWindowUsesNotKeyRoles`; inactive renders |
@@ -2856,7 +2861,7 @@ fixed radii and glass is not interactive.
 | Thread and profile card | a plain `NSSplitViewItem`, not an inspector; `canCollapse`, animated `isCollapsed` | |
 | Headers | top-aligned `NSSplitViewItemAccessoryViewController`, `preferredScrollEdgeEffectStyle = .hard` | `safeAreaBar(edge:)` and `scrollEdgeEffectStyle(_:for:)` only inside SwiftUI scroll views |
 | Composer and bars | bottom-aligned accessory, `.automatic`; `NSGlassEffectContainerView`, `NSGlassEffectView` (`cornerRadius`, `effectIsInteractive`), `NSButton` with `bezelStyle = .glass`, `borderShape`, `tintProminence`, `bezelColor`; growth by animating the glass view's frame | not used. A hosted `GlassEffectContainer` with `glassEffectID` would give the morph, and is allowed only if the probe below shows hosted SwiftUI glass renders offscreen as `NSGlassEffectView` does |
-| Header capsules, hover bar, pills, call capsule | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. R8 (4.2) showed hosted SwiftUI glass draws nothing offscreen, so the hover bar, pills and toasts fade their alpha over `quick` (2.10) and no SwiftUI glass is used |
+| Header capsules, hover bar, pills | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. R8 (4.2) showed hosted SwiftUI glass draws nothing offscreen, so the hover bar, pills and toasts fade their alpha over `quick` (2.10) and no SwiftUI glass is used |
 | Call window | `NSGlassEffectView.style = .clear`; a `mediaDim` layer behind the controls | |
 | Toolbar | `NSToolbar`, `.toggleSidebar`, `NSToolbarItemGroup`, `NSSearchToolbarItem` in `centeredItemIdentifiers` at the system's width (`preferredWidthForSearchField` has no effect on the centred item, R4, so no custom field), `NSToolbarItem.style = .prominent` with `backgroundTintColor` | |
 | Menu-style panels | `NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey` false, added with `addChildWindow(_:ordered: .above)`, content a layer-backed view in 2.9.9's opaque form: `floatingPillOpaque` with a 1 pt `hairline` edge at the 12 pt radius (R12, 4.2; CR-W14-57) | |
@@ -2885,7 +2890,7 @@ server composites appears in them (API §5).
 | Cards, rims, edges, rows, all content | exact; nothing Fabric draws is vibrant. Card layer shadows do not draw (R9): an artefact of every render, and the sidecar records the separation | the shadow |
 | Fabric's `NSGlassEffectView`s | the system's opaque fallback (near-white in light, near-black in dark, with a hairline). Shape, radius, frame and content are right; `OffscreenGlass` draws label roles at full opacity | translucency, refraction, the light and dark flip, merging, the interactive response, clear glass, the glass setting |
 | Glass `NSButton`s and toolbar items | the symbol only; renders paint the platters by 5.4's two-pass emulation | the real platters |
-| Tints (Send, the bars, the in-call item, End; push buttons tinted through `bezelColor`, such as the full page's `primaryGreen` button) | not visible on the control (an offscreen window is never key, so a tinted push button draws grey); the sidecar records `tintProminence` and the bezel colour's role, and the critic pass paints the tint (5.4, CR-W14-54) | the real tint and the contrast of glyphs and titles on it, `GlassScreenCheck` item 9 |
+| Tints (Send, the bars, End; push buttons tinted through `bezelColor`, such as the full page's `primaryGreen` button) | not visible on the control (an offscreen window is never key, so a tinted push button draws grey); the sidecar records `tintProminence` and the bezel colour's role, and the critic pass paints the tint (5.4, CR-W14-54) | the real tint and the contrast of glyphs and titles on it, `GlassScreenCheck` item 9 |
 | Soft and automatic scroll edges | blank the whole pane; renders force `.hard` and hide the `NSScrollPocket` decoration | the real edge |
 | The system sidebar material | hidden by the wash in both | the seam check, `GlassScreenCheck` item 2 |
 | Menus, popovers, menu-style panels | menus cannot render and are checked by reading the `NSMenu`; popover and panel content views render alone | the real presentation |
@@ -2985,7 +2990,7 @@ pt), and set B renders at 760 x 480.
 
 | Check | Asserts | Over |
 |-------|---------|------|
-| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call capsule, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the ring mirror's `ring-mirror`, the photo grid's `photo-grid-controls` region); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
+| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the photo grid's `photo-grid-controls` region); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none` and `.prominent` toolbar items appear only on 2.9.2's tint column, at most one per area; Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view in the list pane returns `allowsVibrancy = true`; no shadow, border or filter on glass; no translucent full-area layer except `mediaDim` | every render |
 | `ScrollEdgeAudit` | each accessory's live `preferredScrollEdgeEffectStyle` matches 2.9.8 | every render |
@@ -3508,7 +3513,7 @@ with a 2 pt cut-out. Five kinds:
   second line and 50 pt without (3.4.2). The list scrolls under it with the `.automatic` edge (2.9.8).
 - Title: 18 pt Heavy, -0.35 tracking, `listTextUnread`, from x 20, its baseline 31 pt below the header's top in both
   heights; one line, tail-truncated 8 pt before the buttons. What it says: "Home" in the whole-account Home view;
-  the space's name in a space scope; "Direct Messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
+  the space's name in a space scope; "Direct messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
 - In a space scope `chevron.down` at 11 pt Semibold follows the name 6 pt later, and name and chevron are one button
   (4 pt padding, `listHover` on hover, radius 6) that opens the space menu (3.5.2). Elsewhere the title is plain text.
 - Second line, space scope only: the first line of the space's topic in 12.5 pt `listMeta`, its baseline 20 pt
@@ -3804,8 +3809,9 @@ Title row, leading to trailing, vertically centred on y 22:
     style's `.compactName` notation). It opens the details sheet's Members tab (3.7.2).
   - Call split button (a one-to-one conversation where [S25]'s call facts hold): a capsule with a 30 pt cell holding
     `video` at 14.5 pt and a 16 pt cell holding `chevron.down` at 9 pt Semibold, a 14 pt vibrant separator between
-    them; the chevron opens an `NSMenu` (3.7.2). Its states are [S25]'s; it takes no tint, since the toolbar's
-    in-call item carries the call's green.
+    them; the chevron opens an `NSMenu` (3.7.2). Its states are [S25]'s: Slack's mint Join pill while a call rings
+    for the user and Slack's green huddle button while the call is under way, each filled inside the capsule
+    (3.25.1); it takes no glass tint.
   - Actions: a capsule with 3 pt end padding and 30 pt cells holding 14.5 pt symbols: `bell`, or `bell.slash` while
     alerts are hidden (absent for a guest and over a held conversation); `magnifyingglass` (Find in Conversation
     ⌥⌘F); `ellipsis` (the header menu, with leading symbols [D54]). A hovered cell shows a 24 pt circle of
@@ -5698,8 +5704,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   28 pt above the card's bottom; the 18 pt strip sits 6 pt above the card's
   bottom. At the two resting positions (the newest message, the top of
   history) the list ends 10 pt above the glass, so nothing rests under it.
-  Nothing floats over the composer: the hover bar, the jump pills and the
-  call capsule [S25] keep clear of it.
+  Nothing floats over the composer: the hover bar and the jump pills keep
+  clear of it, and the docked call bar [S25] lies under the cards, along the
+  window's foot.
 - One-row layout, 44 pt: + as a 28 pt circle in `glassFill` with `plus` at
   14 pt Medium in `glassSecondary`, 8 pt from the glass's leading edge; the
   text from 10 pt after the circle to 8 pt before the first tool, one 21 pt
@@ -5815,8 +5822,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 
 #### C56 Composer fill rows and chips (owner W14.7; replaces C13's previews and notice line and C27's reply use)
 
-- Top to bottom inside the composer's glass: the notice row, the upload row,
-  the reply row, the formatting row, the text, the chip band, the tool row.
+- Top to bottom inside the composer's glass: the notice row, the reply row,
+  the formatting row, the text, the chip band, the tool row. Uploads show in
+  the upload pill above the glass, not in a row of it.
   Each is present only in the state that needs it. Fill rows sit 6 pt from
   the glass's top and sides, 6 pt apart, radius 8 (14 minus the 6 pt inset,
   so concentric), in `glassFill`; text and symbols on them use `glassLabel`
@@ -5834,14 +5842,26 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   [C60]. It goes when its cause goes, when the user edits the text it refers
   to, or after the next send. Never red, never a banner outside the
   composer, never a toast.
-- Upload row: while any upload sent from this card is running
-  (`OutgoingPhase.uploading`, [S12]), 28 pt: "Uploading design.pdf" or
-  "Uploading 3 files" in 12.5 pt `glassLabel`, the combined percentage on the
-  trailing side in 12 pt `glassSecondary` tabular figures, and a 2 pt `accent`
-  progress bar along the row's bottom edge inside its radius. Clicking it
-  scrolls to the oldest uploading message and flashes it [C40]. It goes when
-  the last upload finishes or fails (a failure then shows in that message's
-  failure line, [C48]). It has no cancel: Fabric has none.
+- Upload pill (Slack's upload toast, `composer/020`; it replaces revision 3's
+  upload row, the band inside the glass): while any upload sent from this
+  card is running (`OutgoingPhase.uploading`, [S12]), a 28 pt `uploadPill`
+  capsule centred 14 pt above the box, over the list, reads "Uploading
+  design.pdf" or "Uploading 3 files" in white 15 pt bold with the combined
+  percentage at its trailing end in tabular figures. It is not part of the
+  box, so the box keeps its height while files upload. Each card has its own:
+  the conversation's shows every upload of the main timeline and the files
+  its box sends into a thread (Reply in Thread); the thread card's shows the
+  files its own box sends, never those the conversation's box sends into the
+  thread. A file Send as File sends [S12] is an upload of the card whose row
+  it was chosen on, so a message of a thread sends its file in the thread
+  card's pill. It goes when the last upload finishes or fails (a failure then
+  shows in that message's failure line, [C48]). It has no cancel: Fabric has
+  none. Slack also spins a small ring on a file chip while it uploads,
+  because Slack uploads a file as soon as it is attached; Fabric uploads on
+  send, when the chips leave the box, so there is no chip to carry one and
+  the pill and the message's own bar [C42] show the progress. Fabric does not
+  upload on attach: the Matrix client API has no way to delete an upload, so
+  a file removed before sending would stay on the server.
 - Reply row (rich replies, D10; replaces the reply overlay for Reply,
   `composer/036`): 44 pt. `arrowshape.turn.up.left` at 13 pt, 10 pt from the
   row's leading edge; 8 pt after it "Replying to Ava Chen" in 12.5 pt
@@ -6652,6 +6672,20 @@ Additions of CR-W14-22:
   The edit has a composer of its own (`ComposerController.makeEditor(for:)`, a draft
   store that keeps nothing): the conversation's box stays live and keeps its draft,
   as Slack's does. Nothing else dims.
+- How long an edit lives: it ends on Save once the save is recorded, on Cancel or
+  Escape, when another message is edited, when its message is removed (or a
+  removal of it is on its way), and when a bar takes the composer's place. Leaving
+  its conversation or thread (a room switch, another thread, the thread card closed)
+  ends an untouched edit and keeps one with typed changes (`ParkedInlineEdits`,
+  one per conversation or thread, in memory only): it comes back, beside the box
+  that conversation or thread has then, once its message's row shows again in the
+  same account's timeline. A kept edit whose message went away meanwhile, or whose
+  save was recorded while it was away, is dropped when its place shows again; one
+  whose save failed comes back with its text. Each card keeps at most 10 edits
+  (`ParkedInlineEdits.capacity`): keeping one more lets go of the one kept longest,
+  unsaved, but never one whose save is being recorded. An account that leaves
+  (signed out or removed, 3.19) takes its kept edits with it, in both cards, so none
+  keeps its session alive or comes back to a later sign-in of the same user.
 - Return or Save saves (`m.replace`); Escape or Cancel cancels. An unchanged
   text saves nothing. Focus starts in the editor and returns to the composer
   field after saving or cancelling.
@@ -6774,15 +6808,16 @@ Additions of CR-W14-22:
 
 ```
  ╭───────────────────────────────────────────╮
- │ Results for "glass"   [Everywhere|In #d…]  │  44 pt title row
+ │ Results for "glass"                         │  44 pt title row
+ │ [Everywhere] [In #d…]                       │  scope chips' row
  │ All 25  Messages 18  Conversations 3  Files │  34 pt tab row, hard edge
  │─────────────────────────────────────────────│
  │ ⛉ Encrypted conversations are searched on   │  coverage note
  │   this Mac.                                  │
  │ [#] glass-experiments                        │  conversation row, 46 pt
  │     Not encrypted · 48 members               │
- │ ╭ # glass-experiments      Today 10:02 AM ╮  │  message card, radius 10
- │ │ (BO) Ben Ortiz                          │  │
+ │ ╭ # glass-experiments                     ╮  │  message card, radius 10
+ │ │ (BO) Ben Ortiz  10:02 AM                │  │
  │ │      The composer is one [glass] shape… │  │
  │ ╰─────────────────────────────────────────╯  │
  │ [ ⌕ Search Older Messages on the Server ]    │  server row, 34 pt
@@ -6793,10 +6828,10 @@ Additions of CR-W14-22:
 - The results card sits in the content area as D52 and 3.6.3 place it
   (master-detail; below 980 pt it replaces the conversation and Back
   returns). Content layer; nothing in it is glass.
-- Header, 78 pt with the hard edge, so its foot lines up with the card
-  beside it: the title row (44 pt, 18 pt leading inset) with 'Results for
-  "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`) and, 14 pt from the
-  trailing edge, the scope, two of Slack's filter chips drawn by Fabric (28
+- Header, 112 pt with the hard edge: the title row (44 pt, 18 pt leading
+  inset) with 'Results for "glass"' in 16.5 pt Bold `labelColor`
+  (`searchTitle`); under it, from the same inset in a row of their own as
+  Slack's filter row, the scope, two of Slack's filter chips drawn by Fabric (28
   pt, not glass, the chosen one filled with `filterChipChosen`, 3.6.3)
   with "Everywhere" and "In #design-review" (the second only when
   a conversation was open or the search was scoped); the tab row (34 pt,
@@ -6987,9 +7022,13 @@ Additions of CR-W14-22:
     padding, for inline actions (Try Again, local notices [C47], list rows).
   - Green button (primary): the outlined shape filled `primaryGreen`, its
     title in `onPrimary`; the window's default button (Return).
-  - Destructive button: the same shape filled `destructiveFill`, its title
-    in `onPrimary`, named by its action; it is never the default button where
-    the action cannot be undone.
+  - Destructive button: the same shape filled `destructiveFill`, Slack's
+    raspberry (`states/046`), its title in `onPrimary`, named by its action;
+    it is never the default button where the action cannot be undone. A
+    dialog that opens with its primary button focused, as Slack's confirm
+    dialogs do (the quit dialog's Quit Anyway, 3.30.4), draws `SlackFocus`
+    round it: a 1 pt `link` line just outside the button and a 4 pt halo of
+    `link` at 30% outside that (`states/046`, `states/048`, `states/051`).
   - Plain button: a symbol with no bezel, a `rowHover` fill while hovered,
     radius 6, with a tooltip and an accessibility label.
   Glass buttons are only where 2.9's table puts glass: the composer [C55], the
@@ -7413,7 +7452,7 @@ only what is specific to it.
 | Aspect | Rule | Check |
 |--------|------|-------|
 | Layers | Every surface of the main window belongs to one of 2.9.1's four layers. Content: the field, the rail, the cards and everything in them, opaque; the rail is content drawn on the field. Navigation: the list pane, Fabric's drawn frost (2.9.5); nothing on it is vibrant. Controls: Liquid Glass, on the elements of 2.9.2 only. System: menus, popovers, sheets, alerts and tooltips, drawn by the system with nothing set by Fabric. | `GlassAudit`, `MaterialAudit` (2.9.13) over the production window |
-| Glass | Glass appears only on the elements of 2.9.2's table. In the shell these are Show Sidebar, Back and Forward, the search field [C63], the in-call item and the "Unread mentions" capsule [S4]; in the cards, the header capsules [S7], the composer [C55] and its replacement bars [C60], the hover bar [C51], the jump pills [C62], the date pill while it floats [C45], toasts [C70] and the call capsule [S25]. Never on rows, text, names, avatars, badges, the rail, the account tile, the list pane, the list header's buttons, the selected row, cards, banners, health lines, empty states or forms (2.9.3). Nothing glass sits on glass: buttons inside a glass shape are plain symbols. One tinted glass control per area: green Send, the green forward action of a bar, the green in-call item, the red End. Fabric sets no blur, tint colour or shadow on glass and adds nothing for the macOS 27 glass setting. | `GlassAudit`, `GlassTintAudit`, `MaterialAudit` (2.9.13); rubric item G4; `GlassScreenCheck` (2.9.11) for what renders cannot show |
+| Glass | Glass appears only on the elements of 2.9.2's table. In the shell these are Show Sidebar, Back and Forward, the search field [C63] and the "Unread mentions" capsule [S4]; in the cards, the header capsules [S7], the composer [C55] and its replacement bars [C60], the hover bar [C51], the jump pills [C62], the date pill while it floats [C45] and toasts [C70]. The docked call bar and the ring mirror [S25] are solid, as Slack's. Never on rows, text, names, avatars, badges, the rail, the account tile, the list pane, the list header's buttons, the selected row, cards, banners, health lines, empty states or forms (2.9.3). Nothing glass sits on glass: buttons inside a glass shape are plain symbols. One tinted glass control per area: green Send, the green forward action of a bar, the red End. Fabric sets no blur, tint colour or shadow on glass and adds nothing for the macOS 27 glass setting. | `GlassAudit`, `GlassTintAudit`, `MaterialAudit` (2.9.13); rubric item G4; `GlassScreenCheck` (2.9.11) for what renders cannot show |
 | Light and dark | Colours come only from the roles of 2.6, resolved at draw time. No colour is cached across an appearance change: `viewDidChangeEffectiveAppearance` re-resolves layer colours. The first window gets its appearance and the field before content appears (ES 1.8.10). Light and dark are designed separately after Slack's Aubergine theme (2.9.4). Light: a deep aubergine band and rail, the list pane of [D43] (dark aubergine with white text and a near-white selected pill with dark plum text), white cards. Dark: a deep dark aubergine band and rail, a near-black plum list pane darker than the band, neutral graphite cards with no theme hue and a muted selection. No surface in either mode drifts to pink, orchid or magenta (owner, 2026-10-28). The list's views take the pane's tone from its roles, never from a fixed appearance, so a later theme with another pane needs no layout change. | `rolesResolveAtDrawTime` (an appearance switch with the window open: every layer colour equals the new role value); `listPaneTextIsLightInBothModes` (in all four appearances the list text roles `listText`, `listTextUnread` and `listMeta` are light and meet 2.6.12 against `listWash`, and `listSelectedText` meets it against `listSelected`); `ThemeDriftCheck` and `darkCardIsNeutral` (2.9.4); rubric 3.0.b: dark reads as Slack's Aubergine dark (neutral graphite content, near-black plum list, deep aubergine band and rail, muted selection, nothing pink); rubric 3.0.c: light reads as Slack's Aubergine light in the band, rail and cards, and the light list matches Slack's aubergine sidebar [D43] (`sidebar/041`) |
 | Theme | One theme, Aubergine, in light and dark, and no theme picker (owner, 2026-10-28). A theme is data (2.9.4): `fieldBase`, `fieldGlow`, `fieldInactiveVeil`, `listWash`, `listWashOpaque`, the selection roles, the rail tile fills, the badges, the ring gap and the tab underline, each with four values (2.6). Adding a theme later needs no layout change. Focus rings, the caret, the Threads dot, poll marks, the selected result's edge and the verified seal use `accent`, which follows the system accent; links and the own reaction pill stay Fabric's blue (2.6.7). Glass never takes the theme colour. | `themeIsData` (a test theme with other values swapped in: offscreen renders differ from Aubergine's only in pixel colours; every view frame is equal); `settingsHasNoThemeChoice` (audit of every Settings pane) |
 | Increase Contrast | Fabric's colours switch to their increased-contrast values by themselves, and the field draws `fieldBase`'s increased-contrast values without glows. Cards gain a 1 pt `cardEdge`. Reaction pills, the inline date pill, code blocks, quote bars and result cards gain their edges, message runs are separated by a hairline, and the selected row gains a 1 pt `listSelectionEdge` inside its pill. Read and muted list rows take their increased-contrast roles. Nothing is separated by a shadow alone. System controls and glass draw their own edges. | `increaseContrastAddsEdges` (2.9.13, render with Fabric's high-contrast resolution injected). `NSAppearance(named:)` answers a high-contrast name with the standard appearance offscreen (5.4), so pairs made only of system colours are listed and not gated (weaker oracle) |
@@ -7540,7 +7579,8 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 #### 3.3.2 Toolbar
 
 > Revision of 2026-11-09 (owner/02, shell/002, shell/063; round 1's toolbar items 01, 02 and 07). The toolbar holds
-> one item, the band (`ToolbarBandView`), and the in-call item after it during a call. The band draws Slack's title
+> one item, the band (`ToolbarBandView`), and draws nothing for a call, as Slack's title bar draws nothing for a
+> huddle (`huddles/038`, `huddles/031`; `toolbarDrawsNothingWhileACallTicks`). The band draws Slack's title
 > bar, with nothing in it glass: no Show Sidebar, as Slack's band has none (View › Show Sidebar and ⌃⌘S remain);
 > plain `arrow.left` and `arrow.right` arrows, 14 pt of ink as Slack's (28 pt cells, centres 32 apart, Forward's 25
 > before the field, Back never starting before x 84, `bandArrowsFloor`, a disabled arrow at 42 percent); the search
@@ -7562,25 +7602,25 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 > this toolbar (`MainToolbar`) and `toolbarGeometryMatchesSpec` checks B1 the band item's real width and its
 > controls' places at 760, 1100, 1440 and 1680 pt, B2 that the borderless item gets no platter, B3 that a drag on
 > its empty part moves the window and B4 that a double click there does what the person's title bar setting says
-> (the driver posts both as a hand would), and B5 the in-call item's trailing margin (4 to 20 pt, after the band);
+> (the driver posts both as a hand would);
 > `toolbarBandChecksFailOnABrokenShell` breaks B1 to B4 on purpose. Run of 2026-11-08 (job 1108-233417-07d6): B1
 > held (the band spans x 85 to 4 pt before the trailing edge at all four widths, every control at its rule's place)
-> and B2 held (1,174 points along the band, none off the field's colour); the screen locked during B3, so B3 to B5
+> and B2 held (1,174 points along the band, none off the field's colour); the screen locked during B3, so B3 and B4
 > and the broken run are owed a run on an unlocked screen. Where the bullets below give the centred
 > `NSSearchToolbarItem`, the glass capsule or the glass Show Sidebar, this note wins.
 
 
 - `NSToolbar` (`allowsUserCustomization = false`, `displayMode = .iconOnly`),
   items in order: `toggleSidebar`, flexible space, Back and Forward, the
-  search item (`centeredItemIdentifiers`), flexible space, and the in-call
-  item only while a call runs. No `sidebarTrackingSeparator`, no history
+  search item (`centeredItemIdentifiers`) and flexible space; nothing for a
+  call. No `sidebarTrackingSeparator`, no history
   clock, no help button (Fabric has neither feature; Help is in the menu
   bar). The old Filter, Compose, title chip and Video Call items are gone:
   Filter and New Message move to the list header [S4], New Message also to
   the rail's + menu, the title to the conversation header [S7], and calls to
   the header's call split button [S7], [S25]. Check:
-  `toolbarItemsAreInOrder` (identifiers in order, the centred item, the
-  in-call item absent with no call).
+  `toolbarItemsAreInOrder` (identifiers in order, the centred item, nothing
+  for a call).
 - Geometry (`api.md` 2.4; probe in 3.3.8). Traffic lights centred 20 pt below
   the window top at x 19, 42 and 65 (macOS 27's places, CR-W14-56). Show Sidebar is a 28 pt glass circle
   whose leading edge is at x 84. Back and Forward share one 66 x 28 pt glass
@@ -7590,8 +7630,8 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   325 pt at window widths of 760, 1100, 1440 and 1680 pt. R4 (4.2) measured
   it on macOS 27's compact toolbar, where `preferredWidthForSearchField` has
   no effect on the centred item, so Fabric sets no width and draws no custom
-  field (2.12 SM4; 3.6.1 uses the same width). The trailing side is empty
-  except for the in-call item. Check: `toolbarGeometryMatchesSpec` (frames at
+  field (2.12 SM4; 3.6.1 uses the same width). The trailing side is empty.
+  Check: `toolbarGeometryMatchesSpec` (frames at
   760, 1100, 1440 and 1680 pt, read on screen, since toolbar items do not lay
   out offscreen; W14.3 confirms the 325 pt width on the production window,
   and a different width changes the token only through W14.15 with a new
@@ -7605,10 +7645,9 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   system's; what it searches is [S6]. Check: `GlassScreenCheck` item 1 (the
   dark look in both modes and at both ends of the glass setting, symbols at
   3:1 or more, the placeholder at 4.5:1 or more).
-- The in-call item: the toolbar's one prominent item (`style = .prominent`,
-  `backgroundTintColor = .systemGreen`), a 28 pt capsule with the call's
-  duration, shown only during a call; 3.25 gives its states and what it
-  opens. Check: [S25]'s `inCallItemFollowsTheCall`.
+- No call item: the toolbar draws nothing for a call, as Slack's title bar
+  draws nothing for a huddle; the header's call button and the docked call
+  bar show the call (3.25). Check: [S25]'s `toolbarDrawsNothingWhileACallTicks`.
 - Back and Forward walk the window's navigation history: conversations,
   threads opened in the right card, search results and the Mentions view.
   History is kept per account; switching accounts adds no entry [S19].
@@ -7762,7 +7801,7 @@ field [S6]; ⌥⌘I opens the details sheet [S13]; F6 and ⇧F6 cycle the region
 `shellKeysReachTheirTargets`.
 
 VoiceOver: toolbar items labelled "Show Sidebar", "Back", "Forward" and
-"Search"; the in-call item by its title. The rail is a group named
+"Search". The rail is a group named
 "Navigation": the account tile [S19]; Home, DMs and Mentions are tabs in a tab
 group named "Views", each with its count ("Direct Messages, 2 unread
 conversations"); the space tiles are a list named "Spaces" [S5]; + reads
@@ -7820,7 +7859,7 @@ Transparency, with Increase Contrast, with both, and with the window not key.
 | Search from the toolbar | ES 1.8.8 (Find, Find in Room); [S6] |
 | Create menu: New Message, New Group or Room…, Create Space…, Browse Public Rooms… | the File menu (3.29); `dm.md`, DC 9.5; `create_room.yaml`; `spaces.md`; `list_public_rooms.yaml` |
 | Profile menu: status, presence, own profile, sign out | `presence.md` (`set_presence`, `status_msg`); 3.24.1; 3.24's departure flow |
-| In-call item | `voip_events.md`; 3.25 (one-to-one calls only) |
+| Header call button and docked call bar | `voip_events.md`; 3.25 (one-to-one calls only) |
 | Locked account | client-server API account locking (`M_USER_LOCKED`); ES 1.4.2; [S20] |
 | Store cannot open | [S31] |
 
@@ -7881,7 +7920,7 @@ specified here; the DMs and Mentions views and the scope are [S5].
   chevron; the name and chevron are one button that opens the account menu
   (3.19), as Slack's opens its workspace menu. In a space scope the space's
   name with the same chevron opens the space menu [S5]. In the DMs and
-  Mentions views it reads "Direct Messages" or "Mentions" [S5], with no
+  Mentions views it reads "Direct messages" or "Mentions" [S5], with no
   chevron and no menu. Check: `scopeNameOpensTheScopesMenu`;
   `listHeadersScopeNameOpensTheAccountMenu` through the composition.
 - Topic row (space scope only): the first line of the space's topic in
@@ -7944,8 +7983,8 @@ Sections in this order, each shown only when it holds a row:
   sort is over the rows the list has read: the room list still reads one page
   at launch and more as the list nears its end (DC 2.7), so in an account of
   more than a page later rows join in name order as they arrive; a name-ordered
-  page from DC itself is the follow-up. The DMs view keeps the room list order,
-  as Slack's DMs list is by recent activity (sidebar/009). The list never
+  page from DC itself is the follow-up. The DMs view lists by recent activity,
+  as Slack's DMs list does (sidebar/009; 3.5.5). The list never
   re-sorts what W3.4's keys give a tag section, Favourites, Low Priority or
   Invitations.
 - In a space scope every section holds only rooms the space lists, directly
@@ -8581,7 +8620,11 @@ space; Home returns to the space's list); `scopeViewAndFiltersArePerAccount`;
   when there are none, a 10 pt dot when any room in the space is unread with
   alerts on, or nothing. A space's rooms are those its scope lists: its
   children and its subspaces' children, at every depth, joined. The chosen
-  tile shows its marks too.
+  tile shows its marks too. One read gives every tile its marks: it seeks the
+  closure of each top-level tile's space on `space_closure`'s primary key and
+  probes each room's unread row, so it reads the rooms of at most 200 spaces
+  and never scans the closures of their subspaces
+  (`railUnreadRoomsSeekEachTopLevelSpace`, `railReadsEveryMarkWithOneQueryAndThePushRulesOnce`).
 - Hover: the space's name in a tooltip after the system's delay; nothing
   else changes.
 - Context menu, and the list header's chevron in a space scope, the space
@@ -8661,7 +8704,7 @@ subspaces, one holding a third; a room in two subspaces);
 
 #### 3.5.5 DMs view
 
-- Header [C32 List header] "Direct Messages", 46 pt, with an "Unread" switch
+- Header [C32 List header] "Direct messages", 46 pt, with an "Unread" switch
   (Slack's own, `ListSwitch`, never the system's glass switch: a 27 x 17 pt
   capsule; off, a 1 pt `listText` outline with an 11 pt `listText` knob 3 pt
   in from the leading end; on, filled `listSelected` with the knob in
@@ -8675,13 +8718,21 @@ subspaces, one holding a third; a room in two subspaces);
   and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
-  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), in the room list
-  order; invitations to direct conversations first; the server notices room
-  at the top while unread; held direct rows as [S4] says.
+  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), by
+  their latest activity, the most recent first, as Slack's DMs list is
+  (sidebar/009: 5:41 PM, 4:45 PM, 11:12 AM, Yesterday, Tuesday, Apr 24),
+  whatever section the Home list puts them in, so a favourite or Low
+  Priority conversation sorts by its time like any other; equal times keep
+  the room list order; invitations to direct conversations first; the server
+  notices room at the top while unread; held direct rows as [S4] says. The
+  order is over the rows the list has read, as the Home list's name order
+  is (3.4.3): past the first page a favourite or Low Priority conversation
+  joins in its place as the list reads on.
 - Empty: "No Direct Messages" with an outlined New Message button; with
   Unread on and none unread, "No Unread Direct Messages".
 
-Check: `dmsViewListsEveryDirectConversation`; `unreadSwitchIsTheUnreadFilter`.
+Check: `dmsViewListsEveryDirectConversation`; `dmsViewListsTheMostRecentFirst`;
+`unreadSwitchIsTheUnreadFilter`.
 
 #### 3.5.6 Mentions view
 
@@ -8828,7 +8879,7 @@ across the menu bar).
 
 VoiceOver: space tiles read "Climbing Club, chosen, 2 mentions" or
 "Climbing Club, unread"; the scope is announced when it changes ("Climbing
-Club", "All conversations"), and so are the views ("Direct Messages",
+Club", "All conversations"), and so are the views ("Direct messages",
 "Mentions") and the filters ("Unread only", "Tagged Work"). The Mentions
 list is a list named "Mentions" whose rows read like search results:
 "Climbing Club, Sam, @Omar can you sign off on the plan, 9:12 AM". Check:
@@ -8967,7 +9018,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
 ```
  x 340                                       872 880                                                       1432
  ╭───────────────────────────────────────────╮ ╭──────────────────────────────────────────────────────────╮ y 40
- │ Results for “glass”  [Everywhere|In #d…]  │ │ ☆ # glass-experiments ⌄ [Not encrypted] (bell ⌕ ⋯) (×)   │ 44 pt
+ │ Results for “glass”                       │ │ ☆ # glass-experiments ⌄ [Not encrypted] (bell ⌕ ⋯) (×)   │ 44 pt
+ │ [Everywhere] [In #d…]                     │ │                                                          │
  │ All 25  Messages 18  Conversations 3  …   │ │ Messages  Threads •  Pins 2  Files                       │ 34 pt
  │ ───────────────────────────────────────── │ │ ──────────────────────────────────────────────────────── │ y 118, hard edges
  │ (shield) Encrypted conversations are…     │ │ # glass-experiments                                      │
@@ -8975,8 +9027,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
  │ [#] glass-experiments                     │ │                                                          │
  │     Not encrypted · 48 members            │ │ (BO) Ben Ortiz  9:52 AM                                  │
  │ Messages                                  │ │      The composer is one glass shape now…                │ <- jumpFlashTint, 1 s
- │ ╭ # glass-experiments    Today 10:02 AM╮  │ │                                                          │
- │ │ (BO) Ben Ortiz                       │  │ │                                                          │
+ │ ╭ # glass-experiments                  ╮  │ │                                                          │
+ │ │ (BO) Ben Ortiz  10:02 AM             │  │ │                                                          │
  │ │      The composer is one glass sha…  │  │ │ ╭ Message #glass-experiments (not encrypted)   ╮         │
  │ ╰──────────────────────────────────────╯  │ │ ╰──────────────────────────────────────────────╯         │
  │ [ Search Older Messages on the Server ]   │ │                                                          │
@@ -8996,15 +9048,16 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   thread card and the profile panel close while the results are open and come back as they were when search closes.
   Below a 980 pt window width the results card replaces the conversation card, a chosen result replaces the results,
   and Back returns to them (DIR §4.4). Check: `searchResultsAreMasterDetailAndNarrowWindowsStack`.
-- Header, 78 pt with the hard edge, so its foot lines up with the conversation card beside it:
+- Header, 112 pt with the hard edge: the title row, the scope chips' row and the tab row:
   - Title row (44 pt, 18 pt leading inset): 'Results for “glass”' in 16.5 pt Bold `bodyText`, one line, tail-truncated
-    before the scope control. Trailing, 14 pt from the edge: the scope control, two of Slack's filter chips drawn by
-    Fabric (Slack draws its own filters, `search/021`, `search/023`, `search/024`; no system control), "Everywhere" and
-    "In #design-review", 8 pt apart: each 28 pt tall, radius 6, 10 pt side padding, its words in 13 pt Semibold; the
-    unchosen chip on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover `rowHover`), the chosen one
-    filled with `filterChipChosen` and its words in `filterChipChosenText`, as Slack fills an active filter. Together
-    they are a radio group for VoiceOver. The second chip exists only when a conversation was open when search
-    started, or the search was scoped; its words are tail-truncated at 160 pt. Changing the scope runs the query
+    14 pt before the trailing edge. Under it, in their own row from the title's leading inset (top 48 pt, as Slack's
+    filter row sits under 'Results for:' in the 2026 gallery's search): the scope control, two of Slack's filter chips
+    drawn by Fabric (Slack draws its own filters, `search/021`, `search/023`, `search/024`; no system control),
+    "Everywhere" and "In #design-review", 8 pt apart: each 28 pt tall, radius 6, 10 pt side padding, its words in 13 pt
+    Semibold; the unchosen chip on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover `rowHover`),
+    the chosen one filled with `filterChipChosen` and its words in `filterChipChosenText`, as Slack fills an active
+    filter. Together they are a radio group for VoiceOver. The second chip exists only when a conversation was open when
+    search started, or the search was scoped; its words are tail-truncated at 160 pt. Changing the scope runs the query
     again.
   - Tab row (34 pt, 18 pt leading inset, tabs 20 pt apart): All, Messages, Conversations, Files, each a 13 pt Semibold
     label and its count in 13 pt Medium `metaText`; the selected tab in `bodyText` with the 2 pt `tabUnderline`
@@ -9034,12 +9087,13 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   9 pt top, 12 pt sides, 10 pt bottom:
   - Context line, 12 pt `metaText` with an 11 pt symbol: `number` or `lock` and the room's name; `text.bubble` and
     "Thread in #design-review"; `bubble.left` and the person for a direct conversation. A hit only the server found
-    adds the "On Server" chip after it (16 pt capsule on `tileFill`, `globe` 9 pt, 10.5 pt Semibold `metaText`). The
-    time trails in the same type, in [C45]'s `RelativeTimeStyle.resultTime`: the time today, "Yesterday", then the
-    date in words as Slack dates its results ("Oct 28th", and "Oct 28th, 2025" before this year; the locale's
-    abbreviated month and day outside English or the Gregorian calendar), never a numeric date. File results take the
-    same words.
-  - 6 pt below: the sender's 28 pt [C28 Avatar and monogram] avatar (radius 6), 10 pt, the name in 13.5 pt Bold, and the
+    adds the "On Server" chip after it (16 pt capsule on `tileFill`, `globe` 9 pt, 10.5 pt Semibold `metaText`).
+  - 6 pt below: the sender's 28 pt [C28 Avatar and monogram] avatar (radius 6), 10 pt, the name in 13.5 pt Bold with
+    the date right after it in 12 pt `metaText` on the name's baseline, 8 pt between their inks, as Slack's results
+    set "Lisa Zhang  Jan 5th" (`search/021`), in [C45]'s `RelativeTimeStyle.resultTime`: the time today,
+    "Yesterday", then the date in words ("Oct 28th", and "Oct 28th, 2025" before this year; the locale's abbreviated
+    month and day outside English or the Gregorian calendar), never a numeric date (file results take the same
+    words); and the
     body in 13.5 / 19 pt, at most four lines, tail-truncated. The body is drawn by the transcript's row renderer [C40]
     at the card's width (SEARCH-04), so a result shows the event's current text (its latest valid edit), mentions as
     pills, and the decryption placeholder of [S8.3] when it cannot be decrypted. Matched words sit on
@@ -10237,10 +10291,11 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   (`composerSwitchesToTwoRowsWhenNeeded`, `composerLayoutDoesNotOscillate`, `narrowCardComposerAlwaysTwoRows`).
   Heights: 80 pt with one line and no bar, 118 pt with the formatting bar, plus 22 pt per further line (15/22 text),
   plus the context bands; capped at 40 percent of the card as before.
-- Top to bottom: the context bands (notice 36 pt or 52 pt, upload 36 pt, reply 48 pt), each Slack's attached band
+- Top to bottom: the context bands (notice 36 pt or 52 pt, reply 48 pt), each Slack's attached band
   (`composerBand`, none in dark) with a 1 pt `composerEdge` rule under it; the formatting bar (39 pt from the box's top,
   Slack's 38 pt band, no rule under it); the text, 13 pt from the sides, 9 pt under the box's top or 8 pt under a band,
-  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt.
+  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt. Uploads show in Slack's upload pill
+  above the box (C56), not in a band.
 - Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
   4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
   Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
@@ -10248,7 +10303,10 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
   apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
-  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent.
+  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent. A box narrower than
+  520 pt (`ComposerLayout.toolOverflowWidth`: the thread card's, and the conversation's in a narrow window) folds the rule
+  and Commands into a "⋯" cell right after Mention, as Slack's narrow boxes draw `+ Aa ☺ @ ⋯`; the cell opens a menu
+  holding Commands, enabled as the Commands cell would be.
 - Send: Slack's send half, 32 x 28 pt, radius 4, 6 pt from the trailing edge, its paper plane pointing right;
   `primaryGreen` with a white glyph when Return would send, otherwise the glyph in `composerGlyphIdle` on no fill. Fabric
   schedules nothing, so Slack's chevron is not drawn.
@@ -10284,10 +10342,9 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   Check: `composerGeometryMatchesSpec` (replaces `composerGeometryMatchesReference`, M52; from the render sidecars,
   within 0.5 pt, for both cards at 1440 x 900, at the 760 x 480 minimum and at 979 pt wide).
 - Nothing floats over the composer. The hover bar of the last row stays inside that row's padding; the jump pills sit
-  under the header; the call capsule [S25] sits 8 pt above the glass's top edge, aligned with its trailing edge, and
-  the list's bottom inset grows by the capsule's height plus 8 pt while it shows. Check: `nothingOverlapsTheComposer`
-  (every glass frame in the card is disjoint from the composer's, with the hover bar on the last row, a jump pill and
-  the call capsule showing).
+  under the header; the docked call bar [S25] lies outside the card, along the window's foot, and the cards stop above
+  it while it shows (3.25.2). Check: `nothingOverlapsTheComposer` (every glass frame in the card is disjoint from the
+  composer's, with the hover bar on the last row and a jump pill showing).
 - The thread card is 320 to 520 pt wide, so its composer is 288 to 488 pt wide. A card narrower than 480 pt always
   uses the two-row layout (3.11.4).
 
@@ -10541,11 +10598,11 @@ Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNot
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
 goes, the notice row shows; ES rule 9's test unchanged); `noticeRowIsNeverRed` (`ColourAudit`).
 
-**Upload row.** While any own upload sent from this card is running (`OutgoingPhase.uploading`), a 28 pt row reads
-"Uploading design.pdf" or "Uploading 3 files" in 12.5 pt `glassLabel`, with the combined percentage on the trailing
-side (12 pt `glassSecondary`, tabular figures) and a 2 pt `accent` progress bar along the row's bottom edge inside its
-radius. Clicking it scrolls to the oldest uploading message and flashes it ([S8.6]). It goes when the last upload
-finishes or fails (a failure then shows in the message's failure line, 3.12). It has no cancel (Appendix C, C.6.1). Check:
+**Upload pill** (it replaces the upload row; C56 gives its look and which card's uploads it shows). While any own
+upload sent from this card is running (`OutgoingPhase.uploading`), Slack's blue pill above the box reads "Uploading
+design.pdf" or "Uploading 3 files" with the combined percentage at its trailing end in tabular figures. It goes when the
+last upload finishes or fails (a failure then shows in the message's failure line, 3.12). It has no cancel (Appendix C,
+C.6.1). Check:
 `uploadRowFollowsTransfers` (two files from the fault proxy's slowed upload: the label, a percentage that only rises,
 the row gone after both finish, and gone at once when one fails and the other has finished).
 
@@ -11326,7 +11383,13 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   button (radius 6) at the trailing edge that opens the member menu, the role moving before it
   (`channel-management/026`). Duplicate display names carry the server part as a `metaText` suffix [D22].
 - Order within Joined: recent speakers, then admins, then the rest, as revision 2's grid ordered them. Typing a name
-  while the table has focus selects the first match (AppKit type-select); no search field is drawn (Appendix C, C.3.3).
+  while the table has focus selects the first match (AppKit type-select).
+- Find members, Slack's field over the list (`channel-header/041`, measured at 1.2x): 17 pt under the tabs' edge, 36
+  pt tall, 28 pt from either side, radius 8, a 1 pt `controlEdge` on `cardBackground`, the magnifier's 12.5 pt of ink
+  12.5 pt in and "Find members" in 15 pt `bodyText` at 85 percent 37.5 pt in; the list starts 8 pt under it. Each
+  change of its text lists only the members it finds, as an `@` completion matches them (a word of the name or localpart, or the
+  user ID, starting with the text, ignoring case and diacritics), each group counted by its matches; clearing it
+  lists everyone. Check: `findMembersListsOnlyThePeopleItFinds`.
 - A click or Return on a member pushes the person page (3.13.3).
 - Asked to Join (CR-W14-19) lists the members whose membership is `knock`: the 36 pt avatar, the name, the request's
   reason in 12.5 pt `metaText` and the time in [C45]'s `RelativeTimeStyle.listTime`, with trailing outlined Decline
@@ -11577,7 +11640,10 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 - Online with `currently_active` true reads "Online" and never a last-active time (the spec: clients must consider the
   user currently active, irrespective of the last active time). Online without it reads "Online", or "Online, last
   active 12 minutes ago" once `last_active_ago` is 5 minutes or more. `unavailable` reads "Away". Offline with
-  `last_active_ago` reads "Last active 2 hours ago"; offline without it reads "Offline".
+  `last_active_ago` reads "Last active 2 hours ago"; offline without it reads "Offline". The profile panel and the
+  person page read "Away" for `offline` too, as Slack's profile reads Away for anyone who is not active
+  (`offlinePersonReadsAway`), and follow later reports while open, the person page pushed from the Members tab included
+  (`membersTabPersonPageFollowsPresence`).
 - The glyph before the long form follows Slack's presence marks (`people/039`, `people/041`, `people/042`): an 8 pt
   `presenceOnline` dot for every online state, a 1.6 pt ring in `metaText` for Away, nothing for offline. The words
   always come with it (Differentiate Without Color).
@@ -16690,7 +16756,8 @@ Every other check of revision 2's W14.9 row of 4.3 keeps its name and assertions
 ### 3.25 Calls
 
 Components drawn only here are named in brackets and have no 2.11 number: [Call control], [Name capsule], [Call
-tile], [Ring mirror], [In-call item] and [Call capsule]. Their glass is 2.9.2's. The call windows are not main windows
+tile], [Ring mirror] and [Call capsule] (Slack's docked call bar). Their glass is 2.9.2's; the ring mirror and the
+docked call bar are solid, as Slack's are. The call windows are not main windows
 and draw no field (2.9.4); they are dark in both appearances. The word is "call", never "huddle" (3.0's Words row,
 `localizedStringsUseFabricWords`). "Ava Chen" stands for the peer and "Noor Haddad" for the user, both fictional.
 
@@ -16699,10 +16766,11 @@ References: `huddles/001`, `huddles/003`, `huddles/013`, `huddles/016`, `huddles
 No capture of Fabric's own call UI; renders use still images in place of video (3.25.12).
 
 Fabric's calls are the Matrix VoIP module's one-to-one voice and video calls (ES 1.6.1). They take the look of
-Slack's huddles: a call button in the conversation header that turns green while the call is up, an invitation card
-at the foot of the list pane, a dark call window with a centred row of round controls and a red End at its trailing
-end, a small window for voice, and while the call window is hidden a green toolbar item and a small capsule over the
-conversation. Slack's huddle window is the model for look and placement. Slack has no hold and no voice to video
+Slack's huddles: a call button in the conversation header that becomes Slack's mint Join pill while a call rings for
+the user and Slack's green huddle button while the call is up, an invitation card at the foot of the list pane, a dark
+call window with a centred row of controls and a red Leave at its trailing end, a small window for voice, and while
+the call window is hidden Slack's docked call bar along the window's foot. The toolbar draws nothing for a call, as
+Slack's title bar draws nothing for a huddle. Slack's huddle window is the model for look and placement. Slack has no hold and no voice to video
 upgrade, so those keep following the iPhone's Phone and FaceTime apps, as in revision 2.
 
 Not drawn, because they are huddle features Fabric does not have (1.4, MAP §5): group calls and Add People or Invite
@@ -16722,23 +16790,40 @@ Start Video Call, Start Voice Call and Share My Screen… under the same facts a
   joined members, the user's power to send `m.call.invite` read for the type on the wire, and
   `AccountCapabilities.placeCall`. Where it fails the button is not drawn, never drawn disabled. Over a preview, an
   invite or a held conversation it is not drawn. Groups never show it.
-- Ready state: one 28 pt glass capsule in the header's container (2.9.2), two segments. The call segment, `phone`
-  14.5 pt in a 30 pt cell, starts a voice call, as Slack's huddle button starts with audio (`huddles/001`). Its
+- Ready state: one 28 pt glass capsule in the header's container (2.9.2), two segments, 58 pt in all. The call
+  segment, Slack's outlined headphones (`SlackGlyph.headphones`, 17 pt) in `headerGlyph` in a 30 pt cell, starts a
+  voice call, as Slack's huddle button starts with audio (`huddles/001`). Its
   tooltip is "Start Voice Call with Ava Chen", followed by its key equivalent if 3.29 gives Start Voice Call one. The
   `chevron.down` segment, 16 pt wide, opens an `NSMenu` (`huddles/003`): Video Call, Voice Call, a separator, Share
   My Screen…. The menu's items are the Conversation menu's, with the same facts and enabled states.
 - Which calls count. "The account's calls" below are the calls of the window's account that ring for the user or
   that the user placed. An invite Fabric did not ring for ([C46]'s "Silenced" and "to Bob" rows) is not one of them.
 
-Call states (replaces revision 2's [D26] table in 3.29):
+Call states (replaces revision 2's [D26] table in 3.29). The toolbar draws nothing in any of them; the header's call
+button and, while the call window is hidden, the docked call bar (3.25.2) show the call. "The account's call" below is
+the call the coordinator follows (`CallSurfaceCoordinator.inCallItem`): its label is "Join", "Calling…",
+"Connecting…", the duration or "On Hold", and the docked call bar reads it.
 
-| The account's calls | Call split button in the shown conversation | [In-call item] in the toolbar (3.25.2) | Placing items: the split button's menu, the Conversation menu, the profile panel |
-|---------------------|-----------------------------------------------|------------------------------------------|-------------------------------------------------------------------------------|
-| none ringing, connecting, live or held | ready; enabled, disabled only offline | absent | enabled; disabled only offline or with no joined conversation shown |
-| a call in this conversation rings for the user, and the answering fact holds (3.25.5, second row) | Join: one segment, `phone.fill` 14.5 pt in `callActive`, 6 pt, "Join" in 13 pt Semibold `labelColor`; it answers the call as the ring mirror's Accept does; disabled offline, since no answer can be sent then | "Join"; answers; disabled offline | disabled |
-| a call in this conversation rings for the user, and the answering fact fails | ready, both segments disabled | absent | disabled |
-| a call in this conversation rings for the peer, connects, is live or is held | in call: one 30 pt segment, `phone.fill` (audio window) or `video.fill` (video window) 14.5 pt in `callActive`, no chevron; it shows the call window, as Window › Call Window does; enabled also offline, since it sends nothing | the call's status; shows the call window; enabled also offline | disabled |
-| a call of the account in another conversation, in any phase | ready, both segments disabled | as the rows above for that call | disabled |
+| The account's calls | Call split button in the shown conversation | Placing items: the split button's menu, the Conversation menu, the profile panel |
+|---------------------|-----------------------------------------------|-------------------------------------------------------------------------------|
+| none ringing, connecting, live or held | ready; enabled, disabled only offline | enabled; disabled only offline or with no joined conversation shown |
+| a call in this conversation rings for the user, and the answering fact holds (3.25.5, second row) | Join: Slack's mint Join pill (`huddles/039`); it answers the call as the ring mirror's Accept does; disabled offline, since no answer can be sent then | disabled |
+| a call in this conversation rings for the user, and the answering fact fails | ready, both segments disabled | disabled |
+| a call in this conversation rings for the peer, connects, is live or is held | in call: Slack's green huddle button (`huddles/038`); it shows the call window, as Window › Call Window does; enabled also offline, since it sends nothing | disabled |
+| a call of the account in another conversation, in any phase | ready, both segments disabled | disabled |
+
+The Join pill, measured on `huddles/039` ink to ink: a 32 pt rounded rectangle of radius 8 in `callRingPill` with a
+1 pt `callRingPillEdge` edge, standing 2 pt past the 28 pt capsules on their centre line; 12 pt in, the caller's 24 pt
+[C28 Avatar and monogram] avatar (the conversation's other member, whatever the conversation's kind); 11 pt; Slack's
+headphones, 20 pt; 8 pt; the count of people in the call, "1" (the caller), in 15 pt; 11 pt; a 1 pt
+`callRingPillEdge` hairline; the 24 pt chevron segment. About 118 pt in all. The headphones, the count and the chevron
+are in `callRingPillInk`, Slack's dark green; the chevron is drawn at full ink but is disabled, since the call menu
+holds only the placing items, each disabled while a call rings. The call segment spans the pill up to its hairline,
+so a click on the avatar, the headphones or the count answers.
+
+The green huddle button: a 68 x 32 pt rounded rectangle of radius 8 in `callActive`, Slack's headphones (20 pt) in
+`onPrimary` in its 42 pt main segment, a hairline of the green 12% darker, and the chevron in `onPrimary` in the 25 pt
+after it, which opens the call menu.
 
 Rules:
 
@@ -16746,76 +16831,57 @@ Rules:
   joins during a live call, or a power change raises `m.call.invite`'s level above the user's), because answering
   or returning to a call places nothing. The placing items hide meanwhile. When the call ends, the button follows
   the facts again and is not drawn if one fails. A failed placing fact hides the ready button and the placing items,
-  never Join, the in-call state or the in-call item.
-- The header's Join and in-call segments and the in-call item call one action. While the call rings for the user it
-  is the ring mirror's answer action (3.25.3); otherwise it shows the call window, unminimising it or ordering it
-  front. So the menu bar needs no Join item: its counterparts are the ring mirror's Accept and Window › Call Window.
-- `callActive` is the in-call green, status colour on glass (2.9.7 rule 7). The header capsule is never tinted
-  (2.9.2): Slack fills its header button green (`huddles/038`), and Fabric gives that green to the glyph only,
-  because the toolbar's in-call item is the window's one green tint.
+  never Join or the in-call state.
+- The header's Join pill and green button, the docked call bar's Show Call Window and the ring mirror's Accept call
+  one action. While the call rings for the user it is the ring mirror's answer action (3.25.3); otherwise it shows
+  the call window, unminimising it or ordering it front. So the menu bar needs no Join item: its counterparts are the
+  ring mirror's Accept and Window › Call Window.
+- `callActive` is Slack's huddle green and `callRingPill` its ringing mint, both fills inside the header's glass
+  capsule as Slack fills its header button (`huddles/038`, `huddles/039`); the capsule's glass takes no tint.
 - The header and the menu bar never disagree: a placing item is enabled in one exactly when it is enabled in the
   other (3.29).
 
 Checks: `callButtonOnlyWhereACallCanBePlaced` (3.7.2's, kept); `callItemsAreOfferedOnlyWhereACallCanBePlaced`
-(3.29's, kept); `callStatesMatchTheTable` (new; production window, a fake peer, an injected clock: each row in
-turn, with the call in the shown conversation and in another, read back as the split button's segments, glyph,
-label and enabled state, the in-call item's presence, label and enabled state, and the placing items' enabled
-state in the header menu, the Conversation menu and the profile panel; each row again offline; a third member
-joining during a live call keeps the in-call segment and the in-call item and hides the placing items, and when the
-call ends the button is not drawn; red if the header and the Conversation menu disagree on any placing item);
-`headerJoinAndInCallItemShareOneAction` (new: Join from the header, from the toolbar and the ring mirror's Accept
-each send exactly one `m.call.answer` through the production registry; the in-call segment and the in-call item
-order the same window front); renders of the header in each state, light and dark.
+(3.29's, kept); `callStatesMatchTheTable` (production window, a fake peer, an injected clock: each row in turn, with
+the call in the shown conversation and in another, read back as the split button's state and enabled state, the
+coordinator's call and label, and the placing items' enabled state in the header menu, the Conversation menu and the
+profile panel; each row again offline; a third member joining during a live call keeps the in-call state and hides
+the placing items, and when the call ends the button is not drawn; red if the header and the Conversation menu
+disagree on any placing item); `headerJoinAndInCallItemShareOneAction` (Join from the header and the ring mirror's
+Accept each send exactly one `m.call.answer` through the production registry; the in-call button orders the call
+window front); `joinIsSlacksMintPillWithTheCallersAvatar`, `joinPillAvatarIsTheCallersInEveryKindOfConversation`,
+`inCallButtonIsSlacksGreenButtonWithTheCallsGlyph` and `headphonesAtOneWidthAreOneSizeEverywhere` (the pill's and the
+button's anatomy; one helper, `SlackGlyph.image(width:label:)`, scales Slack's headphones on every surface, the
+height to the half point); renders of the header in each state, light and dark, the Join pill beside `huddles/039`.
 
-#### 3.25.2 While a call is up: the in-call item and the call capsule
+#### 3.25.2 While a call is up: the docked call bar
 
-[In-call item] (`huddles/038`, `huddles/031`):
+The toolbar draws nothing for a call, as Slack's title bar draws nothing for a huddle (`huddles/038`, `huddles/031`).
+Check: `toolbarDrawsNothingWhileACallTicks` (while a call rings, connects and runs the toolbar holds its band alone,
+and the duration's ticks never rebuild it).
 
-- The toolbar's one prominent item, on its trailing side (3.3.2): an `NSToolbarItem` with `style = .prominent` and
-  `backgroundTintColor = .systemGreen` (2.9.2), a 28 pt capsule with 12 pt side padding holding a 14 pt glyph and,
-  6 pt after it, the label in 13 pt Semibold with tabular digits. The glyph is `video.fill` while the call has
-  negotiated video (the video window) and `phone.fill` otherwise.
-- Shown while a call of the window's account rings for the user (where the answering fact holds), rings for the
-  peer, connects, is live or is held. Absent with no call. It leaves with the toolbar's own animation the moment
-  the call ends, even though the ended window stays (3.25.4).
-- Labels: "Join" while the call rings for the user; "Calling…" while it rings for the peer; "Connecting…" from the
-  answer until ICE connects; then the time since the call connected, "0:42", "12:04", "1:02:09" (minutes and seconds
-  under an hour, then hours, minutes and seconds), updated each second on the injected clock; "On Hold" while either
-  side holds the call.
-- Action: Join answers (3.25.1); every other label shows the call window. Tooltip "Answer the Call from Ava Chen" or
-  "Show Call Window". VoiceOver: the label "Call with Ava Chen", the value "Join", "Calling", "Connecting", "12
-  minutes 4 seconds" or "On hold"; the per-second change is never announced.
-- Check: `inCallItemFollowsTheCall` (named by 3.3.2; injected clock: each phase's label and glyph; the duration at
-  59, 60, 3,599 and 3,600 seconds; Join answers through the production registry and every other label orders the
-  call window front, also offline; absent with no call and while a ring lacks the answering fact; gone the moment the
-  call ends while the ended window stays); render of each label in light and dark.
+[Call capsule], Slack's docked huddle bar (`huddles/038` light, `huddles/032` dark):
 
-[Call capsule] (Slack's docked huddle bar, `huddles/038`; DIR §11.7):
-
-- Shown while the in-call item shows any label but Join and the call window is hidden, that is minimised, or closed
-  with its close button or ⌘W. Closing the call window never ends the call: views never own a call session (ES
-  1.6.4, V4); End does.
-- Anatomy (2.9.2): in the conversation card's floating-controls view, one `NSGlassEffectContainerView` holding a 36
-  pt glass capsule and, 8 pt after it, End. The capsule holds the peer's 24 pt [C28 Avatar and monogram] avatar (radius 6) as a button
-  in a 36 pt cell, then a 31 pt mute cell (`mic.fill` while the microphone is live, `mic.slash.fill` while muted,
-  15 pt, `labelColor`). End is a 36 pt glass circle (`NSButton`, `bezelStyle = .glass`, `borderShape = .circle`) with
-  `phone.down.fill` 15 pt, `bezelColor = systemRed`, `tintProminence = .secondary`: the call capsule's one tint.
-- Position: 16 pt from the conversation card's trailing edge, its bottom 8 pt above the top of the card's bottom
-  accessory (the composer or a replacement bar), or 16 pt above the card's bottom edge when the card shows none (no
-  conversation selected, the Threads, Pins or Files tab). In search it sits on the card beside the results. While it
-  shows, the card's message list gains 44 pt of bottom inset (its 36 pt plus 8), so at the newest message no row lies
-  under it (2.9.7 rule 11); the inset animates with `standard`, instantly under Reduce Motion.
-- Actions: the avatar shows the call window (tooltip "Show Call Window"; label "Call with Ava Chen, 12:04"). Mute
-  toggles the microphone exactly as the window's microphone control does, with no gate, and is disabled with "The
-  call is on hold" while the call is held (tooltip "Mute" or "Unmute"). End ends the call as the window's End does
-  (tooltip and label "End Call").
-- Motion: it appears and leaves with `materialize` where 2.9.10's probe allows hosted glass, otherwise an alpha fade
-  over `quick`; under Reduce Motion a fade. Reduce Transparency is left to the system.
-- Check: `callCapsuleShowsWhileTheCallWindowIsHidden` (production window: minimising and closing the call window show
-  it and keep the call; the avatar, the in-call item and Window › Call Window bring the window back and remove it;
-  the 44 pt inset is applied and removed; mute sets the same microphone state the window shows; End ends the call;
-  absent while the call rings for the user and after it ends; frames at 1440 x 900 with the composer, with a join bar
-  and with the Files tab); render in light and dark.
+- Shown while the account's call reads any label but "Join" and the call window is hidden, that is minimised, or
+  closed with its close button or ⌘W. Closing the call window never ends the call: views never own a call session
+  (ES 1.6.4, V4); Leave does.
+- Anatomy: a solid 56 pt bar the width of the window along its foot, under the rail, the list pane and the cards,
+  which stop above it, in `callDockBar` (Slack's #512052 in light, #211225 in dark); it is not glass. At its leading
+  end, 16 pt in: Slack's headphones, 20 pt, and 8 pt after them "Call with Ava Chen" in 17 pt Bold `onPrimary`. At
+  its trailing end, 16 pt in and 8 pt apart: Show Call Window, a 36 pt square of radius 6 in `callControlOff` holding
+  Slack's pop-out (a square with an arrow in front of a hatched square behind it, 21 pt of ink), and Leave in
+  `callDockLeave` with its word in 15 pt Bold `onPrimary`, at least 72 pt wide. Like Slack's bar it has no microphone:
+  the call window holds the call's controls.
+- Actions: Show Call Window shows the call window and takes the bar away (tooltip "Show Call Window"; label "Call with
+  Ava Chen, 12:04"). Leave ends the call as the window's Leave does. The window hands the bar the shown account's
+  presses each time it draws it, so after an account switch the bar acts on the call it shows.
+- Motion: the bar fades in and out over `quick` while the split view makes room for it over `standard`, at once
+  under Reduce Motion.
+- Check: `callCapsuleShowsWhileTheCallWindowIsHidden` (production window: closing and minimising the call window show
+  the bar and keep the call; Show Call Window and Window › Call Window bring the window back and take it away; its
+  frame is the window's full width, 56 pt high, with the split view and the rail above it; no microphone; Leave ends
+  the call; absent while the call rings for the user and after it ends); `callCapsulePressesFollowTheShownAccount`;
+  `dockedBarDrawsSlacksPopOut`; renders beside `huddles/038` (light) and `huddles/032` (dark).
 
 #### 3.25.3 The ring mirror: Slack's invitation card
 
@@ -16826,10 +16892,10 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
 ```
  ┌ list pane ───────────────────┐
  │ …                            │
- │ ╭──────────────────────────╮ │   [Ring mirror], 244 x 100 pt, regular glass, radius 16
- │ │ [AC]  Ava Chen           │ │   36 pt avatar; name 14 pt Bold
- │ │       Video Call         │ │   kind 12.5 pt secondary
- │ │ (☎ Decline) (▶ Accept)   │ │   two 28 pt capsules, 106 pt each, 8 pt apart
+ │ ╭──────────────────────────╮ │   [Ring mirror], 244 x 124 pt, solid `ringCard` blue, radius 8
+ │ │ [AC] Ava Chen is inviting│ │   20 pt avatar inline; the name in Bold, 15 pt white
+ │ │ you to a video call      │ │   the sentence hangs past the avatar
+ │ │       [Decline] [🎧 Join]│ │   34 pt buttons of radius 6, right-aligned, 8 pt apart
  │ ╰──────────────────────────╯ │
  │ (footer lines [C36 Health line])         │
  └──────────────────────────────┘
@@ -16839,23 +16905,16 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   leaves with a `quick` fade when the ring ends for any reason (answered here or elsewhere, declined, the caller hung
   up, the lifetime ran out) and when Fabric stops being active; it returns if Fabric becomes active again while the
   call still rings. Rings that Fabric does not ring for ([C46]'s ignored invites) never show it.
-- Anatomy: 244 x 100 pt, 12 pt padding. Top row: the caller's 36 pt [C28 Avatar and monogram] avatar (radius 8), 10 pt, two lines: the
-  caller's display name in 14 pt Bold `labelColor`, one line, tail-truncated, and the kind in 12.5 pt
-  `secondaryLabelColor`: "Video Call", "Voice Call", or "Screen Sharing" for a call placed by sharing (3.25.7). With
-  two or more signed-in accounts the kind line ends with " · " and the called account's display name, as
-  notifications name the account (3.27.1). Bottom row, 12 pt under the top row: Decline then Accept, each a 28 pt
-  capsule 106 pt wide, 8 pt apart. Decline: `phone.down.fill` 13 pt in `systemRed`, 5 pt, "Decline" in 13 pt Semibold
-  `labelColor`, untinted. Accept: `video.fill` for a video call, `phone.fill` for a voice call and for a call placed
-  by sharing (accepting sends the user's voice and no camera), 5 pt, "Accept" in 13 pt Semibold in the tinted
-  button's own label colour. Accept is the default button. Slack's blue card fill is not used: the mirror is glass.
-- Glass: 2.9.2's "Ring mirror" row (Appendix C, C.4.3), a menu-style panel in region `ring-mirror`. One
-  `NSGlassEffectContainerView(spacing: 10)` holding the card's `NSGlassEffectView` (`cornerRadius = 16`) and the two
-  buttons as sibling glass buttons over its bottom row (`bezelStyle = .glass`, `borderShape = .capsule`,
-  `controlSize = .large`), the composer-and-Send recipe of 2.9.2, so they render as one surface, the merged shape
-  holds enabled controls (2.9.7 rule 10) and nothing glass sits inside glass. The mirror is its own tint area (2.9.7
-  rule 6): Accept carries `tintProminence = .primary` with `bezelColor = primaryGreen`, the mirror's one tint; Decline
-  is untinted and its red is a status glyph (2.9.7 rule 7). Fabric sets no appearance on the glass: it takes the
-  look of what lies under it, as the "Unread mentions" capsule does (2.9.2's note), so over the list pane it is dark in both modes [D43].
+- Anatomy: Slack's invitation card (`huddles/049`, `huddles/050`), solid, not glass: 244 x 124 pt, radius 8, in
+  `ringCard`, Slack's invitation blue, in both appearances. One sentence, as Slack's "<name> is inviting you to a
+  huddle": the caller's 20 pt [C28 Avatar and monogram] avatar inline at its start, the name in Bold, "is inviting you
+  to a video call" ("a voice call", "to see their screen" for a call placed by sharing, 3.25.7) in 15 pt `onPrimary`,
+  at most two lines, every line hanging past the avatar. With two or more signed-in accounts the sentence ends with
+  " · " and the called account's display name, as notifications name the account (3.27.1). Decline and Accept sit
+  right-aligned along the card's bottom, 16 pt in, 8 pt apart: 34 pt rectangles of radius 6, Decline in `ringDecline`
+  with its word in white (Slack's Not Now), Accept in white with "Accept" in `ringAcceptInk` after Slack's headphones
+  (Slack's Join), whatever the call's kind. Accept is the default button. Where the room refuses the user
+  `m.call.answer`, Decline is drawn alone in Accept's place at the trailing end.
 - Answering follows the answering fact (3.25.5, second row). Accept sends one `m.call.answer` and opens the call
   window in the layout the call needs. Where the room refuses the user `m.call.answer`, the mirror draws Decline
   alone, in its own place, and Accept is not drawn. Decline stops the ring on this Mac and sends `m.call.reject` only
@@ -16869,11 +16928,10 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   bottom, over the conversation card, for as long as the call rings. Otherwise it sits at the bottom trailing corner
   of the active screen's visible frame, 16 pt in, so it never lies under the system's ring banner at the top
   trailing corner.
-- Window: a borderless, non-activating `NSPanel` whose content is the container above, the window form of 2.9.1
-  layer 4's menu-style panels, with the differences 2.9.2's Ring mirror row records (its content is glass, not their
-  opaque form, since no menu opens beside it): its radius is 16 pt, and it can become key
-  (`canBecomeKey` true, `becomesKeyOnlyIfNeeded` true) so Full Keyboard Access reaches its buttons; it never makes
-  Fabric active. Answering from it changes neither the main window's account nor its selection.
+- Window: a borderless, non-activating `NSPanel` whose content is the blue card, the window form of 2.9.1 layer 4's
+  menu-style panels; it can become key (`canBecomeKey` true, `becomesKeyOnlyIfNeeded` true) so Full Keyboard Access
+  reaches its buttons; it never makes Fabric active. Answering from it changes neither the main window's account nor
+  its selection.
 - Keyboard and VoiceOver: Full Keyboard Access reaches Decline and Accept, and Return activates Accept while the
   mirror has focus. When the mirror appears VoiceOver announces once "Video call from Ava Chen" ("Voice call from",
   "Screen sharing from"); the mirror is a group labelled the same way.
@@ -16881,8 +16939,8 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
 
 Checks: `ringMirrorLayout` (kept, extended: frames at 1440 x 900 with the list pane shown, with footer lines, with
 the list pane collapsed, and with the main window closed; the three kind strings; the account suffix with two
-accounts; Decline alone; one tint; the child-window relation); `ringMirrorAcceptFollowsThePowerToAnswer` (kept, with
-the header's Join and the in-call item's Join in place of [D26]'s, 3.25.5); `ringMirrorShowsOnlyWhileFabricIsActive`
+accounts; Decline alone; the child-window relation); `ringMirrorIsSlacksSolidBlueCard`;
+`ringMirrorAcceptFollowsThePowerToAnswer` (kept, with the header's Join in place of [D26]'s, 3.25.5); `ringMirrorShowsOnlyWhileFabricIsActive`
 (new: injected activation changes; the mirror leaves on deactivation and returns while the call rings; never for an
 ignored invite); renders in light and dark, and of the fallback position.
 
@@ -17049,7 +17107,7 @@ controls is ever drawn for it. The gating facts belong to the call and the room:
 | Fact | Source | Gates |
 |------|--------|-------|
 | A call can be placed here: the conversation has exactly two joined members, counted from the room's member state; the room lets the user send `m.call.invite`, as `RoomCapabilities.send(_:)` answers (DC 9.7, the W2.6 repair, the composer's send rule of CR-W14-22): the type on the wire, which is `m.room.encrypted` in an encrypted room because Fabric encrypts call signalling there like any event (ES 1.6) and the server then checks only that level, so an admin's level for `m.call.invite` is not applied there; read by the room version's power rules (`RoomVersionRules`: the `events` entry, else `events_default`; a room version 12 creator, the `m.room.create` sender or one of its `additional_creators`, is above every level although `users` never lists it; a room without `m.room.power_levels` takes the version's defaults); and `AccountCapabilities` offers `placeCall` (a guest's only on a server that advertises v1.2 or later, since `guest_access.md` lets a guest send event types other than `m.room.message` only from v1.2; ES 1.4.7, CR-W12-74). Read again when the members, the room's encryption, `m.room.power_levels` or the account's server facts change | Fabric's rule (ES 1.6.1), taken from `voip_events.md` "Security considerations" ("Calls should only be placed to rooms with one other user in them"); `m.room.power_levels` and the room version's authorization rules; ES 1.6; ES 1.4.7 | every way to place a call: Start Video Call, Start Voice Call and Share My Screen… in the Conversation menu (3.29); the call split button and its menu in the conversation header (3.7.2) and in the profile panel (3.13.3), [D26]'s successors; Call Back in an ended call window (this section, W14.12 checks it); the Call Back of [C46]'s missed-call row (W14.5 draws and checks it); and the `missedCall` notification's Call Back action (PN 1.7.10, W14.14 checks it, 3.27). When the fact is false the menu items, the split button, the ended window's Call Back and [C46]'s Call Back are not drawn, never drawn disabled; [C46]'s line keeps its text. The notification is posted with its Call Back, because the fact can change before the user acts on it: activated while the fact is false, the action opens the conversation and places nothing, with no alert, and the conversation's absent call items say the rest. The placing items are disabled only while offline, with no joined conversation shown, or while a call of the account rings, connects or is live, and the split button then follows 3.25.1's call states (Join or the in-call segment for this conversation's call, the disabled ready button otherwise) |
-| A call can be answered here: the room lets the user send `m.call.answer`, as `RoomCapabilities.send(_:)` answers, read as the first row reads `m.call.invite`: the type on the wire, `m.room.encrypted` in an encrypted room, by the room version's power rules, a version 12 creator absent from `users` included. The spec sets no such gate, but the server enforces it. Read again while the call rings, when the room's encryption or `m.room.power_levels` changes | `m.room.power_levels` and the room version's authorization rules; ES 1.6 | every way to answer a call that rings for the user. All reach one answer action in the call UI (this section, W14.12), and that action sends no `m.call.answer` while the fact is false: the ring mirror's Accept (3.25.3); Join, drawn by the in-call item and by the header's call split button while this conversation's call rings for the user (3.25.1); and the Answer action of the `ring` and `callWaiting` notifications, which activates `Destination.call(account, room, call, .answer)` (PN 1.7.10, ES 1.6.7; W14.14 posts them, 3.27). When the fact is false the mirror draws Decline alone, the in-call item is absent, and the header shows the ready button with both segments disabled where the first row holds, and no button where it fails. The Conversation menu's placing items stay disabled, as while any call rings. The notification keeps its Answer, because the fact can change before the user acts on it: activated while the fact is false, Answer opens the conversation, where the mirror shows Decline alone, and sends nothing, with no alert. A change while the call rings adds or removes the mirror's Accept and both Joins at once, with no new ring. W14.12 checks all of them (`ringMirrorAcceptFollowsThePowerToAnswer`) |
+| A call can be answered here: the room lets the user send `m.call.answer`, as `RoomCapabilities.send(_:)` answers, read as the first row reads `m.call.invite`: the type on the wire, `m.room.encrypted` in an encrypted room, by the room version's power rules, a version 12 creator absent from `users` included. The spec sets no such gate, but the server enforces it. Read again while the call rings, when the room's encryption or `m.room.power_levels` changes | `m.room.power_levels` and the room version's authorization rules; ES 1.6 | every way to answer a call that rings for the user. All reach one answer action in the call UI (this section, W14.12), and that action sends no `m.call.answer` while the fact is false: the ring mirror's Accept (3.25.3); Join, drawn by the header's call split button as Slack's Join pill while this conversation's call rings for the user (3.25.1); and the Answer action of the `ring` and `callWaiting` notifications, which activates `Destination.call(account, room, call, .answer)` (PN 1.7.10, ES 1.6.7; W14.14 posts them, 3.27). When the fact is false the mirror draws Decline alone and the header shows the ready button with both segments disabled where the first row holds, and no button where it fails. The Conversation menu's placing items stay disabled, as while any call rings. The notification keeps its Answer, because the fact can change before the user acts on it: activated while the fact is false, Answer opens the conversation, where the mirror shows Decline alone, and sends nothing, with no alert. A change while the call rings adds or removes the mirror's Accept and the Join pill at once, with no new ring. W14.12 checks all of them (`ringMirrorAcceptFollowsThePowerToAnswer`) |
 | The call can renegotiate: neither the invite nor the selected answer has `version` 0. Only the number `0` is version 0; any other value (`"1"`, the number `1`, the string `"0"`, `"2"`, `"1.1"`) counts as `"1"`, so the version is never parsed as an integer | `voip_events.md` lines 15-17; `m.call.negotiate.yaml` ("both the invite event and the accepted answer event") | Hold Call and Resume Call; Turn On Camera; the screen share control of a call placed without sharing |
 | The peer describes its streams: the peer's invite (Fabric answering) or its selected answer (Fabric calling) carries `sdp_stream_metadata` | `voip_events.md` "Streams" (otherwise a client "shouldn't send more than one stream") | the screen share control of a call placed without sharing; Turn On Camera in a call placed by sharing |
 | Both sides may negotiate: the room lets the user send `m.call.negotiate`, as `RoomCapabilities.send(_:)` answers, and lets the peer send it, by the same rule read for the peer's user ID (`RoomPowerLevels.requiredLevel(toSend:as:)` against `effectivePower(of:creators:)`). As in the first row, the type checked is the one on the wire, `m.room.encrypted` in an encrypted room, read by the room version's power rules, a version 12 creator absent from `users` included. Every offer needs the other side's answering `m.call.negotiate`, so both sides count | `m.room.power_levels` and the room version's authorization rules; ES 1.6; `m.call.negotiate.yaml` ("the client must respond with another `m.call.negotiate` event") | Hold Call and Resume Call; Turn On Camera; the screen share control of a call placed without sharing |
@@ -17207,13 +17265,13 @@ also share before the call. The two kinds of call lay out their streams differen
 `m.screenshare` stream and no `m.usermedia` stream, as Fabric's own invite does (3.25.6) and as another client's
 may. An invite without metadata cannot be told apart and rings as the video call it looks like.
 
-- Ring mirror: the kind line reads "Screen Sharing" in place of "Video Call", the name of what the caller offers, as
-  Apple's Screen Sharing app names it. Accept carries `phone.fill`, because accepting sends the user's voice and no
-  camera; its accessibility label is "Accept", as for any call. The in-call item's Join and the header's Join read
-  "Join" as for any call.
+- Ring mirror: the sentence names what the caller offers, "Ava Chen is inviting you to see their screen" in place
+  of "a video call", and VoiceOver announces "Screen sharing from Ava Chen". Accept carries Slack's headphones, as
+  for any call, and accepting sends the user's voice and no camera; its accessibility label is "Accept", as for any
+  call. The header's Join pill reads "Join" as for any call.
 - The answer: Fabric's answer carries one stream, purpose `m.usermedia`, holding the microphone's audio track and no
-  video track. Accepting never starts the camera, and the in-call item's Join, the header's Join and the ring
-  notification's Answer answer the same way, under the answering fact.
+  video track. Accepting never starts the camera, and the header's Join and the ring notification's Answer answer
+  the same way, under the answering fact.
 - The window opens as the video window in the remote screen share state (3.25.10): the shared screen aspect fit, the
   name capsule reading "Ava Chen is sharing their screen", no peer camera tile, and no self-view tile, since this side
   has no video to preview.
@@ -17251,7 +17309,7 @@ The iPhone Phone app's in-call hold; Slack has none.
 
   What the window shows while this side holds:
   - Audio window: the status line reads "On hold" in place of the duration, in the sentence case of "Calling…" and
-    "Connecting…". The in-call item reads "On Hold".
+    "Connecting…". The account's call reads "On Hold".
   - Video window: the remote video becomes its last frame, held still and blurred (a Gaussian blur of the image, not
     a material) under `mediaDim`, with a centred "On hold" in 22 pt Bold `labelColor`. The tiles dim to 50 percent.
     The name capsule keeps the name.
@@ -17259,8 +17317,8 @@ The iPhone Phone app's in-call hold; Slack has none.
     video window), there is no frame to blur: the 96 pt avatar stays, unblurred, and the held label sits 12 pt below
     it.
   - The microphone, camera and screen share controls are disabled with the reason "The call is on hold" and keep the
-    look of their kept mute states, so the row shows what Resume Call restores. The call capsule's mute is disabled
-    the same way (3.25.2).
+    look of their kept mute states, so the row shows what Resume Call restores. The docked call bar has no microphone
+    (3.25.2).
 - The other side holds the call. Held means the peer's offer turns the audio m-lines already negotiated in the call
   (the microphone's, whichever stream carries it) send only or inactive. Video m-lines do not count, and an m-line
   new in that offer never counts: a peer that adds an `m.screenshare` stream offers it send only, and that is a
@@ -17345,7 +17403,7 @@ from the spec, not from the references.
 
 #### 3.25.11 Keyboard, VoiceOver and motion
 
-- Keyboard: every control of the call window, the ring mirror, the in-call item and the call capsule is in the
+- Keyboard: every control of the call window, the ring mirror, the header's call button and the docked call bar is in the
   key-view loop and works with Full Keyboard Access. Escape closes the more menu; in the ended window it closes the
   window. No call control takes a key a menu owns (ES 1.8.8). Check: `keyViewLoopReachesEveryControl` (3.0) over the
   call window, the mirror and the capsule.
@@ -17365,8 +17423,8 @@ from the spec, not from the references.
   connect, never also as "Ava Chen's camera is off". If the share ends with the camera still off, "Ava Chen stopped
   sharing" is announced, and the camera-off state then shows with its label but no second announcement.
 - Motion: controls appear and leave as 3.25.5 says; the hide and show of 3.25.4 use `standard` and `quick`; the
-  layout switch uses `standard` (a `quick` crossfade under Reduce Motion); the mirror slides 12 pt; the in-call item
-  uses the toolbar's own animation. Nothing in a call window bounces or pulses. Check: `MotionRecorder` (2.10).
+  layout switch uses `standard` (a `quick` crossfade under Reduce Motion); the mirror slides 12 pt; the docked call
+  bar fades over `quick` while the cards make room over `standard`. Nothing in a call window bounces or pulses. Check: `MotionRecorder` (2.10).
 - Increase Contrast: the system draws the glass mostly opaque with a border; the tiles' edge becomes 1 pt of
   `callTileEdge`'s increased-contrast value; `mediaDim` takes its increased-contrast value (2.6). Reduce
   Transparency: the system's glass; the scrims and `mediaDim` stay. Differentiate Without Color: on and off are the
@@ -17385,11 +17443,11 @@ call placed by sharing (`shareMyScreenPlacesACallWhoseVideoIsTheChosenScreen`, C
 microphone in that invite, the window that follows, the alerts before the call, the placing fact on the ended
 window's Call Back (with the menu items and the split button agreeing with it in an encrypted room), the answering
 fact on every way to answer, and the receiving side of a call placed by sharing. The header is built before W14.12,
-so W14.12's checks drive the split button and the in-call item in the production window. [C46]'s Call Back is
+so W14.12's checks drive the split button and the docked call bar in the production window. [C46]'s Call Back is
 W14.5's to check, and the notification's Call Back and the posting of the ring notification's Answer W14.14's.
 
 - Where calls start (3.25.1, 3.25.2, 3.25.3): `callsOnlyInTwoMemberConversations` (kept); `callStatesMatchTheTable`;
-  `headerJoinAndInCallItemShareOneAction`; `inCallItemFollowsTheCall`; `callCapsuleShowsWhileTheCallWindowIsHidden`;
+  `headerJoinAndInCallItemShareOneAction`; `toolbarDrawsNothingWhileACallTicks`; `callCapsuleShowsWhileTheCallWindowIsHidden`;
   `ringMirrorLayout`; `ringMirrorShowsOnlyWhileFabricIsActive`.
 - Placing and answering a call:
   - `callBackFollowsThePowerToInvite` (production composition, an ended call window in a two-member room: with
@@ -17407,14 +17465,14 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
     user in a two-member room. Where the levels refuse the user `m.call.answer`, in an unencrypted room through its
     `events` entry and through `events_default`, and in an encrypted room through `m.room.encrypted`'s entry whatever
     `m.call.answer`'s says: the mirror draws Decline alone, and Decline stops the ring and sends no refused event; the
-    in-call item is absent and the header shows the ready split button with both segments disabled, or no button
+    header shows the ready split button with both segments disabled, or no button
     where the room also refuses `m.call.invite`; opening `Destination.call(account, room, call, .answer)`, as the ring
     notification's Answer does, shows the conversation with the mirror's Decline alone, sends no `m.call.answer` and
     shows no alert. With the level within reach, including an encrypted room whose `m.call.answer` entry is above the
     user's level while `m.room.encrypted`'s is not, and a room version 12 creator absent from `users` with
-    `events_default` 100: Accept is drawn, the in-call item and the header read Join, and the mirror's Accept, each
-    Join and that destination each send one `m.call.answer`. An `m.room.power_levels` change while the call rings
-    adds or removes Accept and both Joins without a new ring. An answer the server refuses after Accept ends in the
+    `events_default` 100: Accept is drawn, the header reads Join, and the mirror's Accept, the Join pill and that
+    destination each send one `m.call.answer`. An `m.room.power_levels` change while the call rings adds or removes
+    Accept and the Join pill without a new ring. An answer the server refuses after Accept ends in the
     ended window with "Couldn't answer the call". A Join or an answer sent where the mirror draws Decline alone turns
     it red)
 - Before the answer and before connect:
@@ -17453,8 +17511,8 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
     selected, by one `m.call.sdp_stream_metadata_changed` with `video_muted` true, and none is sent when nothing
     changed since the invite)
   - `incomingCallPlacedBySharingRingsAsAShare` (the fake peer's invite lists one `m.screenshare` stream and no
-    `m.usermedia` stream: the ring mirror reads "Screen Sharing" with a `phone.fill` Accept; accepting, from the
-    mirror, from the in-call item's Join and from the header's Join, sends an answer whose metadata lists one
+    `m.usermedia` stream: the ring mirror invites the user to see the caller's screen, with the headphones on Accept;
+    accepting, from the mirror and from the header's Join, sends an answer whose metadata lists one
     `m.usermedia` stream, and the recording engine shows an audio track and no video track and the camera never
     started; the window opens in the remote screen share state with no self-view tile; with a version `"1"` invite
     and both sides able to negotiate, Turn On Camera is drawn; the peer's `video_muted` turning true shows the
@@ -17467,7 +17525,7 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
     in a video call with the camera on and a share running, the recording engine records no audio, camera or screen
     frame sent from the moment Hold Call is chosen until the resume's answer is applied, with the offer inactive and
     again with it send only, and with the fake peer delaying its answer; after Resume Call each track sends again at
-    its earlier mute state, so a microphone muted before the hold stays muted and sends nothing; the in-call item
+    its earlier mute state, so a microphone muted before the hold stays muted and sends nothing; the account's call
     reads "On Hold" meanwhile)
   - `holdPausesTheShareAndResumeContinuesIt`
   - `remoteHoldShowsHeldStateAndDisablesMediaControls` (the centred label states the hold and the capsule keeps the
@@ -17525,38 +17583,41 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
   `callControlRowKeepsOrderAndEndTrailing`; `nameCapsuleOpensTheConversation` (new: a click opens the call's
   conversation in the main window, switching the window's account first when it shows another, and moves no call
   state); `callWindowControlsAreLabelledAndActionable` (kept); `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`
-  (kept); `GlassAudit` over the call window (regions `call-controls`, `call-audio-controls` and
-  `call-ended-actions`), the mirror (`ring-mirror`) and the capsule (`call-capsule`), with no other glass in the
-  window or the mirror; `GlassTintAudit` (one tint in each of the call window, the mirror and the capsule); the
-  geometry check (the call window's circles and End at 44 pt, every other call glass at 28 or 36 pt).
+  (kept); `GlassAudit` over the call windows, whose glass sits only in the hosts `call-controls`,
+  `call-audio-controls` and `call-ended-actions`, and over the ring mirror (`ring-mirror`) and the docked call bar
+  (`call-capsule`), which are solid, as Slack's are: 5.5 lists both regions as content, so any glass in them is a
+  finding (`glassAuditFlagsGlassInContent` plants glass in each); `ringMirrorIsSlacksSolidBlueCard` and
+  `callChromeMatchesSlacksDetails` (the mirror's `ringCard` fill with no glass in it, the bar's `callDockBar` fill);
+  `GlassTintAudit` (one tint in the call window, whose three control rows are one area); the geometry check (the call
+  window's circles and End at 44 pt, every other glass of the call windows at 28 or 36 pt).
 - Renders of [S25], each with still images in place of the video views, in light and dark system appearance (the
   call window is dark in both): an outgoing video call before the answer; an outgoing call placed by sharing before
   the answer; a connected video call with controls shown and hidden; sharing in a video call with the camera tile
   above the share preview; a share started from a voice call; held by this side, held by the peer, and held over the
   camera-off state; upgraded; remote camera off; remote screen share with the camera tile; a failure text in the name
   capsule with the controls hidden; the audio window calling, connected and held; the ended window with and without
-  Call Back; the ring mirror for a video call, for a call placed by sharing ("Screen Sharing", `phone.fill` Accept),
+  Call Back; the ring mirror for a video call, for a call placed by sharing (the headphones on Accept),
   with Decline alone, with two accounts, over a collapsed list pane and in its fallback position; the window of an
-  answered call placed by sharing; the in-call item in each label; the call capsule over the composer; the header's
-  ready, Join and in-call states. Set C (Increase Contrast) and set D (Reduce Transparency) of the connected video
+  answered call placed by sharing; the docked call bar along the window's foot beside `huddles/038` and `huddles/032`;
+  the header's ready, Join and in-call states, the Join pill beside `huddles/039`. Set C (Increase Contrast) and set D (Reduce Transparency) of the connected video
   call and of the mirror.
 - Rubric:
   - 3.25.a: the call window reads as Slack's huddle window rebuilt in Liquid Glass: full-bleed video on a dark stage,
     the name centred at the top, a centred row of round controls with a light disc meaning on, and a red labelled End
     at the trailing end.
-  - 3.25.b: the ring mirror reads as Slack's invitation card at the foot of the list pane, and the call capsule and
-    in-call item as its docked bar and green header state.
+  - 3.25.b: the ring mirror reads as Slack's invitation card at the foot of the list pane, the docked call bar as
+    Slack's docked huddle bar, and the header's call button as Slack's mint Join pill and green huddle button.
   - 3.25.c: on the capture rig, clear glass over bright and dark video keeps every glyph at 3:1 or more with the
-    scrims, and the mirror's glass reads on the list pane in light and dark.
+    scrims, and the mirror's blue card reads on the list pane in light and dark.
   - 3.25.d: none of the huddle features listed at the top of 3.25 appears.
 
 #### 3.25.13 Changes from revision 2
 
 - Look and placement only; every fact, state, string and stream rule of CR-W14-17 stands.
 - [D26]'s toolbar Call item is gone. Placing moves to the header's call split button (3.7.2), whose call segment
-  starts a voice call; [D26]'s Join moves to the in-call item and the header's Join; [D26]'s Join for a call under way
-  becomes the header's in-call segment and the in-call item's status. The call states table moves here from 3.29.
-- New: the [In-call item] labels, the [Call capsule], and the ring mirror's place at the foot of the list pane with a
+  starts a voice call; [D26]'s Join moves to the header's Join pill; [D26]'s Join for a call under way becomes the
+  header's green huddle button. The call states table moves here from 3.29. The toolbar draws nothing for a call.
+- New: the [Call capsule] as Slack's docked call bar, and the ring mirror's place at the foot of the list pane with a
   fallback corner (revision 2 put it at the top trailing edge of the screen, where the system's ring banner also
   appears).
 - The call window takes Slack's huddle layout: the name capsule centred at the top and now a button to the
@@ -17569,9 +17630,11 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
 - The `mediaDim` scrims show with the controls whatever the video's brightness, instead of only "when the video is
   bright", so the rule is measurable and no frame is analysed.
 - The audio window is 360 x 300 pt (was 360 x 420), with the name in 17 pt Bold (was 22) and regular glass controls.
-- Every call glass shape is a 2.9.2 row with its own `GlassAudit` region: `ring-mirror`, `call-capsule`,
-  `call-controls`, `call-audio-controls` and `call-ended-actions`; the call window's controls are the only 44 pt
-  glass (2.9.7 rule 13 as amended, Appendix C, C.4.3).
+- Every call glass shape is a 2.9.2 row with its own `GlassAudit` host region: `call-controls`,
+  `call-audio-controls` and `call-ended-actions`; the call window's controls are the only 44 pt glass (2.9.7 rule 13
+  as amended, Appendix C, C.4.3). The ring mirror and the docked call bar are solid, as Slack's are, and their
+  regions `ring-mirror` and `call-capsule` are content regions of 5.5, where `GlassAudit` admits no glass (revision
+  2's mirror and capsule were glass).
 - `selfViewRadius` is 10 pt (was 12), Slack's tile radius.
 - Call windows are dark in both appearances.
 
@@ -18031,7 +18094,8 @@ Changed from revision 2, each for the reason given:
   over a held conversation, over a preview and over an upgraded room).
 - Titles that flip keep one item and one selector: Mark as Read or Mark as Unread, Hide Alerts or Show Alerts, Add to
   Favourites or Remove from Favourites, Move to Low Priority or Remove from Low Priority, Show Sidebar or Hide Sidebar,
-  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`.
+  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`;
+  `viewMenuTitlesFollowTheListPaneAndTheDetails`.
 - Under a sheet. While a sheet or alert is up on the main window, the items that act on that window are disabled (a
   temporary state), because the sheet is the key window and Fabric routes no window command through the application
   delegate. The Fabric, Window and Help menus keep working. Check: `windowItemsDisableUnderASheet` (new: with the
@@ -18212,15 +18276,16 @@ all (3.3.5). Over a preview, an invite or a held conversation it is hidden.
 
 While a call rings, connects or is live, the split button's states are 3.25.1's table, which replaces revision 2's
 [D26] table: the button reads Join while the conversation's call rings for the user and the answering fact holds,
-and shows the in-call state while the call is under way. Join, the in-call segment and the toolbar's in-call item
-call one action (3.25.1). The menu bar needs no Join item: its counterparts are the ring mirror's Accept and
+and shows the in-call state while the call is under way. Join, the in-call state and the docked call bar's Show Call
+Window call one action (3.25.1). The menu bar needs no Join item: its counterparts are the ring mirror's Accept and
 Window › Call Window. The placing items, in the split button's menu and in the Conversation menu, are enabled only
 while none of the account's calls rings, connects, is live or is held, and they are disabled offline.
 
 - The header and the menu bar never disagree: a placing item is enabled in one exactly when it is enabled in the
   other.
-- The in-call item follows the call, not the placing fact. When a third member joins during a live call, or a power
-  change raises `m.call.invite`'s level above the user's, the placing items hide, while the split button keeps its in-call state and the in-call item stays until the call ends (3.25.1).
+- The in-call state follows the call, not the placing fact. When a third member joins during a live call, or a power
+  change raises `m.call.invite`'s level above the user's, the placing items hide, while the split button keeps its
+  in-call state until the call ends (3.25.1).
 - The placing fact is stated once, here: the "Shown when" cell of 3.29.5's Start Video Call row (members, power read
   for the type on the wire by the room version's power rules, `placeCall`). The states that hide or disable the
   placing items and the split button (no conversation selected, a preview, an invite, a held conversation, offline,
@@ -18242,7 +18307,7 @@ while none of the account's calls rings, connects, is live or is held, and they 
 
 Check: `callSplitButtonAndMenuBarNeverDisagree` (new: every row of the table in the production window with the call
 registry scripted, offline and online, plus the third-member and power-change cases during a live call); [S7]'s
-`callButtonOnlyWhereACallCanBePlaced`; 3.25's `inCallItemFollowsTheCall`.
+`callButtonOnlyWhereACallCanBePlaced`; 3.25's `callStatesMatchTheTable`.
 
 #### 3.29.7 Help menu
 
@@ -18393,6 +18458,7 @@ the form that failed), `channel-management/021` (cards in a details sheet).
 | A refusal of an action the user just took that has no place of its own to show it | alert with OK only | "This message couldn't be removed.", Can't Leave "Server Notices" |
 | A link or a result that cannot be opened at its event | alert [S8.6] | "No Messages" |
 | A question that needs a card with several facts, a form, progress, an authentication stage or several outcomes | sheet [C67] (3.30.3) | the join-link sheets, Report Message, the departure consents, Contact Server Support, Jump to Date |
+| Quitting while it would stop an account's notifications | Slack's confirm dialog in [C67]'s anatomy, not an `NSAlert` (3.30.4) | the quit dialog |
 | Choosing a file | the system panel | Export Logs |
 | An action whose result is visible where it happened | nothing: the result shows in place (3.30.9) | Add to Favourites, Mark as Unread, Pin to Conversation, a reaction |
 | An action whose result has no visible place | toast [C70] (3.30.9) | Copy Link, Forward… |
@@ -18410,8 +18476,7 @@ Check: `errorsAreInlineNeverToasts` (3.0); [C70]'s `errorsNeverToast`; `alertsOn
   (presentation and stacking read back from the window).
 - The system draws it: macOS 27's glass, a bold title, the informative text and capsule buttons, as Slack's own native
   alert shows (`states/045`). Fabric sets nothing on the alert's window, material, tint or buttons beyond the API this
-  section names. Check: `alertsCarryOnlySystemStyling` (new: every alert window in the corpus has no Fabric-set
-  appearance, background, visual-effect view or button colour; `GlassAudit`).
+  section names. The quit dialog is not an alert: it is drawn as Slack's confirm dialog (3.30.4).
 - Title: the situation. A question for a confirmation ('Leave "Climbing Club"?'); a statement for a refusal ("This
   message couldn't be removed."). Informative text only when it adds the consequence or the reason, one or two
   sentences.
@@ -18420,13 +18485,13 @@ Check: `errorsAreInlineNeverToasts` (3.0); [C70]'s `errorsNeverToast`; `alertsOn
   `hasDestructiveAction = true`. Normally the action is the default. Cancel is the default (and so trails, with the
   destructive button before it) where the action cannot be taken back and ends more than the item in view: the two
   departure consents (3.30.5) and the invite bar's "Block Sam?" ([C60]: its decline cannot be undone). A refusal has
-  one OK. A third button, where an alert has one, leads (the quit alert's fix, 3.30.4). Check:
+  one OK. A third button, where a dialog has one, leads (the quit dialog's fix, 3.30.4). Check:
   `alertButtonsFollowTheHIGOrder`; [C68]'s `destructiveButtonsAreNamedAndMarked`.
 - Accessories. [C68]'s message preview card when the alert concerns one message (Undo Send…, Remove…), Slack's quoted
   card (`states/046`). A "Reason (Optional)" text field where the action sends a reason (Remove…, and [S13]'s Remove,
   Cancel Invitation and Ban), under the card when there is one, and the window's first responder. The suppression
-  checkbox "Don't ask again" (`showsSuppressionButton`) on the one-reason quit alert only. The quit alert's reason rows
-  (3.30.4). Check: [C68]'s `messageAlertsShowThePreviewCard` and `reasonFieldIsFirstResponder`.
+  checkbox "Don't ask again" on the one-reason quit dialog only, and the quit dialog's reason rows (3.30.4), are the
+  quit dialog's own views. Check: [C68]'s `messageAlertsShowThePreviewCard` and `reasonFieldIsFirstResponder`.
 - No alert stands in for an error that has a place (3.31.3), and no alert is added outside the catalogue (3.30.4).
   Check: `alertsOnlyForTheCatalogue`.
 
@@ -18537,7 +18602,7 @@ sheet, as 3.11 words them.
 Guest accounts (3.22, W14.11): the full-account sheet, one sentence naming what needs a full account ("Guest accounts
 can't change alerts.", "Guest accounts can't ask to join conversations."), Not Now and Create Account….
 
-The app (W14.13): the quit alert, Export Logs, Report a Problem…, Contact Server Support (3.30.6) and the departure
+The app (W14.13): the quit dialog, Export Logs, Report a Problem…, Contact Server Support (3.30.6) and the departure
 consents (3.30.5).
 
 Report Message (W14.10; `report_content.md`, `POST /rooms/{roomId}/report/{eventId}` through the production
@@ -18552,21 +18617,27 @@ full account. A [C67] sheet, 420 pt wide, on the window whose message menu raise
 - Sending: the progress row "Sending…" with Cancel (3.30.3). Sent: "Thanks. Your report was sent to example.org's
   administrators." with Done. A failure keeps the form and the typed reason with the weather line under the field.
 
-Quit alert (W14.13; PN's `QuitSheetModel`, ES 1.8.11). When quitting would stop notifications for an account,
-`applicationShouldTerminate` raises it as a sheet on the main window, or app-modal with no window open:
+Quit dialog (W14.13; PN's `QuitSheetModel`, ES 1.8.11; `QuitAlert`). When quitting would stop notifications for an
+account, `applicationShouldTerminate` raises it as a sheet on the main window, or app-modal with no window open. It is
+drawn as Slack draws its own confirm dialogs (`states/046`, [S30]), not as the system's alert: [C67]'s modal anatomy
+(`FormSheetView`), 480 pt wide, its fill `cardBackground`, no app icon.
 
-- Title: "Fabric can't notify you while it's closed".
-- One reason: the informative text is the reason's sentence (with several accounts it names the account by user ID).
-  Buttons: the reason's fix button leading (labelled as MAP §20 labels that fact's tier-2 line, for example Open Login
-  Items…), Cancel, then Quit Anyway, the default. The suppression checkbox "Don't ask again" silences this reason.
-- Several reasons: no informative text; the accessory view lists one row per reason, Slack's row-per-fix layout
-  (`states/021`) without numbers, because the reasons are not steps. A row holds the reason's 13 pt glyph as its
-  health line shows it [C36], the sentence in 13/18 `bodyText`, the fix as a small push button trailing, and a "Don't
-  ask again" checkbox under the sentence. Buttons: Cancel, Quit Anyway (default).
+- Title: "Fabric can't notify you while it's closed", in 22 pt Bold, with the close ×, which cancels as Cancel does.
+- One reason: the reason's sentence in 15 pt `bodyText` (with several accounts it names the account by user ID), and
+  under it Slack's checkbox "Don't ask again", which silences this reason. Footer: the reason's fix button leading
+  (outlined, labelled as MAP §20 labels that fact's tier-2 line, for example Open Login Items…), Cancel outlined,
+  then Quit Anyway, the default (Return), a destructive button in `destructiveFill`, Slack's raspberry, with Slack's
+  focus ring round it, as Slack's confirm dialog opens with its primary button focused ([C67]; `states/046`).
+- Several reasons: the body lists one row per reason, Slack's row-per-fix layout (`states/021`) without numbers,
+  because the reasons are not steps. A row holds the reason's 13 pt glyph as its health line shows it [C36], the
+  sentence in 15 pt `bodyText`, the fix as a small outlined button trailing, and a "Don't ask again" checkbox under
+  the sentence. Footer: Cancel, Quit Anyway (default, with the focus ring).
 - Fix carries out that reason's action and keeps Fabric running. Quit Anyway quits; the ticked reasons are silenced in
-  the app's user defaults (ES 1.8.11).
-- Check: `quitAlertListsEachReasonWithItsFix` (new: one reason, two reasons, two accounts; Fix keeps the app running;
-  a silenced reason does not ask again; with every reason silenced ⌘Q quits at once); renders.
+  the app's user defaults (ES 1.8.11). Cancel, the close × and Escape keep Fabric open and change nothing.
+- Check: `quitAlertListsEachReasonWithItsFix` (one reason, two reasons, two accounts; Fix keeps the app running;
+  a silenced reason does not ask again; with every reason silenced ⌘Q quits at once); `quitDialogIsSlacksConfirmDialog`
+  (no `NSAlert` view and no app icon; the confirm anatomy; Quit Anyway's fill and focus ring); renders, the one-reason
+  dialog beside `states/046`.
 
 Export Logs (W14.13; PN 1.14). An `NSSavePanel` as a sheet on the window it was chosen from (Help: the main window;
 Settings > Advanced: the Settings window), with no sheet before it. Its accessory view holds one sentence in 12.5/17
@@ -18859,19 +18930,19 @@ alert opened from the [C60] bar's Forget Conversation… (W14.4 renders the aler
 
 #### 3.30.11 Checks and rubric
 
-Kept: `alertButtonsFollowTheHIGOrder` over every alert the code builds (now including the quit alert, the export
-failure, both departure consents, W14.10's and W14.4's); `refusedLeaveKeepsTheConversationAndExplains`;
+Kept: `alertButtonsFollowTheHIGOrder` over every alert the code builds (now including the export failure, both
+departure consents, W14.10's and W14.4's; the quit dialog is not an alert); `refusedLeaveKeepsTheConversationAndExplains`;
 `serverNoticeInvitationWithKnownTagHasNoDecline`; `departureButtonsFollowTheServer`;
 `departureConsentNeverOpensOnAnOAuthServer`; [C68]'s `destructiveButtonsAreNamedAndMarked`,
 `messageAlertsShowThePreviewCard` and `reasonFieldIsFirstResponder`; [C67]'s `sheetAnatomyMatchesSpec` and
 `returnTriggersThePrimaryEscapeCancels`; [C70]'s toast checks.
 
-New: `alertsOnlyForTheCatalogue`, `alertsCarryOnlySystemStyling`, `sheetProgressReplacesTheButtons`,
-`failuresStayInTheSheet`, `quitAlertListsEachReasonWithItsFix`, `exportFailureShowsItsReason`,
+New: `alertsOnlyForTheCatalogue`, `sheetProgressReplacesTheButtons`, `failuresStayInTheSheet`,
+`quitAlertListsEachReasonWithItsFix`, `quitDialogIsSlacksConfirmDialog`, `exportFailureShowsItsReason`,
 `immediateActionsAskNothing`, `dialogsReturnFocusWhereTheyOpened`.
 
 Renders, light and dark, both Increase Contrast appearances: every row of the catalogue; the departure renders of
-3.30.5; the support sheet's states of 3.30.6; the quit alert with one and with three reasons; Report Message in its
+3.30.5; the support sheet's states of 3.30.6; the quit dialog with one and with two reasons; Report Message in its
 form, sending, sent and failed states.
 
 - Rubric 3.30.a: alerts read as the system's alerts carrying Slack's content: a plain question, one short consequence,
@@ -19051,7 +19122,7 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Region | Element and role | Label, for example | Specified in |
 |--------|------------------|--------------------|--------------|
 | Window | the window; its title | "design-review"; with several accounts "design-review – @noor:example.org" | 3.3.1 |
-| Toolbar | buttons and the search field | "Show Sidebar", "Back", "Forward", "Search"; the in-call item by its title | 3.3.6 |
+| Toolbar | buttons and the search field | "Show Sidebar", "Back", "Forward", "Search" | 3.3.6 |
 | Rail | a group named "Navigation" | | 3.3.6 |
 | Account tile | menu button | "Account, Noor Haddad, example.org", adding "unread in another account" when the dot shows | 3.19 |
 | Home, DMs, Mentions | a tab group named "Views", each tab a radio button | "Direct Messages, 2 unread conversations" | 3.3.6 |
@@ -19331,7 +19402,7 @@ read with these translations:
    (`spec-minimum`, a rewritten `/versions`) becomes one of the check's `ServerFace` cases.
 2. Durations are clock advances on the `ManualTimeSource`: "after 2 s", "at T+2 min" and "150 ms" never wait.
 3. Revision 2's look words name revision 3's surfaces: a bubble is a message row [C40]; the toolbar's Call menu [D26]
-   is the header's call split button and the toolbar's in-call item; the inspector or Details panel is the details
+   is the header's call split button; the inspector or Details panel is the details
    sheet or the profile panel [D7]; the pinned grid is the Favourites section; the reply or thread overlay is the
    composer's reply row [C56] or the thread card [C54]; palette rows are the hover bar's and the picker's reactions
    [C50], [C51]; the Filter menu's accounts section is the account tile's menu (3.19); Filter By > Unread is the Unread
@@ -19545,7 +19616,7 @@ shapes, no faces), half get monograms.
 | 20 | A large account: 3,000 rooms and 200 spaces | its own world, on the template (W14.17b) | the list and the rail at scale (set H), skeleton segments |
 | 21 | Sign-in: password; OAuth 2.0 (`oauth: .native`, the scripted browser); SSO with provider pictures; registration with a token; a guest | the world's login and registration routes | every sign-in and first-run state [S22], [S23] |
 | 22 | Held and previewed rooms: "Climbing Club", public and world-readable, not joined; "Old Office", Noor removed by Maya; "Spam Hub", Noor banned; a room Noor left | the peers; Fabric's leave | the preview pane with its dimmed peek [S15], held rows with their suffixes, Forget Conversation… |
-| 23 | Calls: a one-to-one call with Alice in progress; Ben calling | `ScriptedCallMedia`; the peers' `m.call.*` events | the call window (a still image where video goes), the call capsule and the in-call toolbar item [S25] (rendered by W14.12) |
+| 23 | Calls: a one-to-one call with Alice in progress; Ben calling | `ScriptedCallMedia`; the peers' `m.call.*` events | the call window (a still image where video goes), the docked call bar, the header's green call button and Ben's Join pill [S25] (rendered by W14.12) |
 | 24 | A guest account on `example.org` in a room that allows guests | guest registration | the guest gates of 3.15.10 and 3.22.11 |
 
 `designCorpusSeedsEveryListedState` fails if any row is missing from Fabric's store after sync, so a render can never
@@ -19652,7 +19723,7 @@ Four named states, the approved renders' (DIR §2), recur in sets B, D, I, J, K 
 | A, every state | every row of every state table in section 3, with the day-label variants of 5.2 | light, dark | 1440 x 900 | text step 4 (14 pt), medium list size, key window, standard display options |
 | B, window sizes | S1, S2, S4, no conversation selected, a person in the right card, the list pane collapsed | light, dark | 760 x 480; 979 x 720 and 980 x 720 (either side of the gutter threshold, 2.9.12); 1099 x 800 and 1100 x 800 (either side of the list collapse with the right card open, 3.3); 1440 x 900; 1680 x 1050 | |
 | C, Increase Contrast | every render of set A | light IC, dark IC | 1440 x 900 | `DisplayOptions.contrast = .increased` with the high-contrast appearance names (5.4) |
-| D, Reduce Transparency | S1, S2, S3, S4; the jump pills; the date pill while floating; the "Unread mentions" capsule; a toast; the composer at two rows, editing and as a join bar; the call capsule; the call window | light, dark | 1440 x 900 | `DisplayOptions.transparency = .reduced`, variant `rt` |
+| D, Reduce Transparency | S1, S2, S3, S4; the jump pills; the date pill while floating; the "Unread mentions" capsule; a toast; the composer at two rows, editing and as a join bar; the call window | light, dark | 1440 x 900 | `DisplayOptions.transparency = .reduced`, variant `rt` |
 | E, text size | the states of [S8], [S9], [S11] and the search preview in set A | light; dark at step 7 | 1440 x 900 | text steps 1, 6 and 7 (11, 21 and 28 pt), variants `t1`, `t6`, `t7` |
 | F, list sizes | the list states of [S4] and [S5] | light, dark | 1440 x 900 | `ListSize` small, medium and large; the list pane at 200 and at 199 pt (icon-only); standard density with previews; the DMs view |
 | G, locales (W13.2) | S1, S4, Settings on Messages & Media, the sign-in server step | light | 1440 x 900 | `ar` (right to left) and `de_DE` |
@@ -19751,7 +19822,7 @@ Known render artefacts. The critic is given this list and never fails a render f
   view hidden, then each platter, in the cards and in the toolbar, is painted from that backdrop (blurred inside its
   own rect only, then tinted, rimmed and shadowed) and its content drawn again on top. Toolbar platters are painted
   with the dark look in both modes and their glyphs recoloured to the dark look's label role. A tinted control (Send,
-  a bar's forward action, the in-call item, End) is painted with its bezel colour's role at the primary prominence
+  a bar's forward action, End) is painted with its bezel colour's role at the primary prominence
   from the sidecar. A push button tinted through `bezelColor` (the full page's `primaryGreen` button, [D44]) draws
   grey offscreen, since the window is never key; the critic pass paints its bezel (a capsule at its alignment
   rectangle) in the role's colour with the title in `onPrimary` (`OffscreenTints`, CR-W14-54). The emulation is for the critic only; the critic never judges translucency, refraction, tint
@@ -19856,8 +19927,8 @@ corner radius for the radii.
 
 | Kind | Regions |
 |------|---------|
-| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-capsule`, `call-controls`, `photo-grid-controls` |
-| Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window`, `settings-example` (each Appearance example of 3.24.9, the one place Settings may draw theme colours) |
+| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-controls` (the call window's controls and title capsule), `call-audio-controls`, `call-ended-actions`, `photo-grid-controls` |
+| Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window`, `settings-example` (each Appearance example of 3.24.9, the one place Settings may draw theme colours), `call-capsule` (the docked call bar) and `ring-mirror`, both solid as Slack's (3.25) |
 | Retired with the Messages look | `composer-container`, `edit-field-group`, `floating-button-host`, `details-top-bar`, `details-tabs`, `photos-bottom-bar`, `tapback-picker-panel`, `invite-bar`, `new-message-capsule`, `transcript-document` |
 
 Retired with the Messages look: revision 2's geometry assertions (bubble height 32, radius 16, tails, 20 and 55 pt
@@ -20139,7 +20210,7 @@ every set the surface's states belong to.
 | [S21] federation and server errors | W14.10, W14.5 | A | 3.21's list |
 | [S22], [S23] sign-in and first run | W14.11a | A, C, G | 3.22.14's and 3.23's lists |
 | [S24] settings | W14.9 | A, C, D, G, I, J, R | 3.24's window checks and 3.24.14's renders, `noThemeChoiceExists` |
-| [S25] calls | W14.12 | A, C, D | controls hiding, clear glass over `mediaDim`, the call capsule and the in-call item |
+| [S25] calls | W14.12 | A, C, D | controls hiding, clear glass over `mediaDim`, the docked call bar, the header's Join pill and green call button |
 | [S26] media | W14.12 | A, C, R | Quick Look's order, the Files tab |
 | [S27] notifications | W14.14 | none (system UI) | the content and action tables, the Q2 platform check |
 | [S28] Dock | W14.14 | none | the Dock menu test |
@@ -20435,12 +20506,13 @@ owns the section brings its text in line in its change record (4.5).
 
 ### C.4 Calls, media, notifications and the Dock (3.25 to 3.28)
 
-1. The split button's main segment is `phone` and starts a voice call (3.7.2, 3.25.1, [D26]).
+1. The split button's main segment is Slack's headphones and starts a voice call (3.7.2, 3.25.1, [D26]).
 2. 3.29.6 points to 3.25.1's call-state table; revision 2's [D26] table is gone. 3.29 keeps Start Video Call, Start
    Voice Call and Share My Screen… as the placing items.
-3. The call surfaces' glass is in 2.9.2 (the ring mirror, the audio window's controls, the ended window's actions),
-   2.9.7 rules 2, 6 and 13, and `GlassAudit`'s hosts in 2.9.13; 5.5's "Glass hosts" row adds `ring-mirror`,
-   `call-audio-controls` and `call-ended-actions` beside `call-capsule` and `call-controls`. The photo grid's
+3. The call surfaces' glass is in 2.9.2 (the call window's controls, the audio window's controls, the ended
+   window's actions), 2.9.7 rules 2, 6 and 13, and `GlassAudit`'s hosts in 2.9.13; 5.5's "Glass hosts" row holds
+   `call-controls`, `call-audio-controls` and `call-ended-actions`. The ring mirror and the docked call bar are
+   solid, as Slack's are, so 5.5 lists `ring-mirror` and `call-capsule` among the content regions. The photo grid's
    controls are glass only where C43 draws them as glass; C43 draws them as plain content, so the
    `photo-grid-controls` host stays unused until it changes.
 4. The call roles (`callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, the last

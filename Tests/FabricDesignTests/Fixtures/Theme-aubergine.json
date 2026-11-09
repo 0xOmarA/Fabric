@@ -258,7 +258,7 @@
     },
     "listSelectedText": {
       "light": "#2A0F2D",
-      "dark": "#FCD3FF",
+      "dark": "#F5CFF9",
       "lightIC": "#2A0F2D",
       "darkIC": "#FFFFFF"
     },
@@ -354,7 +354,7 @@
     },
     "listFailureOnSelected": {
       "light": "#BE1E2B",
-      "dark": "#FCD3FF",
+      "dark": "#F5CFF9",
       "lightIC": "#A3121F",
       "darkIC": "#FFFFFF"
     },

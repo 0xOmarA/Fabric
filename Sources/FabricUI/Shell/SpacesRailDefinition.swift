@@ -52,7 +52,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     /// unread with alerts on (a notification count, a highlight or marked unread); rooms with alerts hidden raise
     /// neither. The rooms of every space are read in one query and the push rules once, for all of them.
     private func marks(of spaces: Set<Int64>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [Int64: SpaceTileMark] {
-        let unread = try snapshot.query(SpaceUnreadRoomsQuery.rooms, NoBindings()).filter { spaces.contains($0.space) }
+        let unread = try snapshot.query(SpaceUnreadRoomsQuery.rooms, SpaceNidSet(spaces))
         guard !unread.isEmpty else {
             return [:]
         }
@@ -196,15 +196,18 @@ nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The listed rooms inside every space (each space's closure, subspaces' rooms included), each with its space, that
-/// are unread with alerts on before the push rules are applied: a notification count, a highlight or marked unread, as
-/// the Unread filter counts them. It starts from the unread rows, which are few, and one read serves every space.
+/// The listed rooms inside the rail's top-level spaces (each space's closure, subspaces' rooms included), each with its
+/// space, that are unread with alerts on before the push rules are applied: a notification count, a highlight or
+/// marked unread, as the Unread filter counts them. One read serves every tile: it seeks each top-level space's
+/// closure on its primary key (`space_nid` first) and probes each room's main unread row, so it reads the rooms of at
+/// most the rail's 200 spaces, never the closures of their subspaces nor a scan of `space_closure`, which has no
+/// index on `room_nid`. `CROSS JOIN` keeps the spaces as the outer loop.
 nonisolated enum SpaceUnreadRoomsQuery: StoreQuery {
     /// The rooms.
     case rooms
 
-    /// No bindings.
-    typealias Bindings = NoBindings
+    /// The top-level spaces' room integers.
+    typealias Bindings = SpaceNidSet
     /// One room in one space.
     typealias Row = SpaceUnreadRoomRow
 
@@ -212,11 +215,12 @@ nonisolated enum SpaceUnreadRoomsQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT c.space_nid, r.room_id, u.highlight
-        FROM room_unread AS u
-        JOIN room_list_entry AS e ON e.room_nid = u.room_nid
-        JOIN room_ref AS r ON r.room_nid = u.room_nid
-        JOIN space_closure AS c ON c.room_nid = u.room_nid
-        WHERE u.thread = 1 AND u.root_nid = -1 AND c.space_nid <> u.room_nid AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
+        FROM json_each(?1) AS n
+        CROSS JOIN space_closure AS c ON c.space_nid = n.value
+        JOIN room_unread AS u ON u.room_nid = c.room_nid AND u.thread = 1 AND u.root_nid = -1
+        JOIN room_list_entry AS e ON e.room_nid = c.room_nid
+        JOIN room_ref AS r ON r.room_nid = c.room_nid
+        WHERE c.room_nid <> c.space_nid AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
         """
     }
 
@@ -224,6 +228,22 @@ nonisolated enum SpaceUnreadRoomsQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
     /// The rail reads it at frames that concern it.
     var heat: StatementHeat { .hot }
+}
+
+/// A set of space room integers bound as one JSON array of numbers, which `json_each` reads back.
+nonisolated struct SpaceNidSet: SQLBindable {
+    /// The integers, in ascending order so the same set binds the same text.
+    let nids: [Int64]
+
+    /// The bindings of `nids`.
+    init(_ nids: Set<Int64>) {
+        self.nids = nids.sorted()
+    }
+
+    /// Binds the JSON text.
+    func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        try "[\(nids.map(String.init).joined(separator: ","))]".bind(to: &cursor)
+    }
 }
 
 /// The joined top-level spaces in list order: listed rooms whose summary kind is a space and that no other space's

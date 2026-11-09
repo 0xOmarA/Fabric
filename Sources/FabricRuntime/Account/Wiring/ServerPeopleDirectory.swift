@@ -49,8 +49,9 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
         await profileWithPhoto(of: user).lookup
     }
 
-    /// The profile of `user` with the photo the same answer names (`avatar_url`), so a person page names and pictures
-    /// the person from one profile: no photo when the lookup did not find the user or the profile has none.
+    /// The profile of `user` with the photo and the time zone the same answer names (`avatar_url`, `m.tz`), so a person
+    /// page names, pictures and dates the person from one profile: no photo and no zone when the lookup did not find the
+    /// user or the profile has none. Whether the zone may be shown (v1.16) is the caller's decision.
     package func profileWithPhoto(of user: UserId) async -> ServerProfile {
         let dependency: RemoteDependency = user.server == self.user.server ? .homeserverOnly : .remoteServer(user.server)
         let options = ReadOptions(
@@ -58,7 +59,9 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
             negativeCaching: .key(.profile(user)))
         do {
             let received = try await sender.read(GetUserProfile(userId: user), scope: .account(account), options: options)
-            return ServerProfile(lookup: .found(received.value.displayname.map(UserText.init)), photo: received.value.avatarUrl)
+            return ServerProfile(
+                lookup: .found(received.value.displayname.map(UserText.init)), photo: received.value.avatarUrl,
+                timeZone: SharedTimeZone(profileValue: received.value.mTz))
         } catch {
             return ServerProfile(lookup: Self.lookup(error), photo: nil)
         }
@@ -112,11 +115,19 @@ package struct ServerProfile: Sendable, Equatable {
     package let lookup: ProfileLookup
     /// The profile's `avatar_url`, when the lookup found one.
     package let photo: MxcUri?
+    /// The time zone the profile shares (`m.tz`); not shared when the lookup found none.
+    package let timeZone: SharedTimeZone
 
     /// A profile of these parts.
-    package init(lookup: ProfileLookup, photo: MxcUri?) {
+    package init(lookup: ProfileLookup, photo: MxcUri?, timeZone: SharedTimeZone = .notShared) {
         self.lookup = lookup
         self.photo = photo
+        self.timeZone = timeZone
+    }
+
+    /// This profile without its time zone: read from a server that defines no `m.tz` (before v1.16).
+    package var withoutTimeZone: ServerProfile {
+        ServerProfile(lookup: lookup, photo: photo)
     }
 }
 

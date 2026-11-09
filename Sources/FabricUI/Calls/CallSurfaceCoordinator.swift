@@ -319,22 +319,18 @@ package final class CallSurfaceCoordinator {
                 case .connected, .reconnecting: held ? .onHold : .duration(connectedFor(in: call.room) ?? .zero)
                 case .ended: .connecting
                 }
-            return InCallItemContent(
-                room: call.room, label: label, picture: CallWindowContent.layout(of: call) == .video ? .video : .audioOnly,
-                peer: labels.name(of: call.counterpart, in: call.room))
+            return InCallItemContent(room: call.room, label: label, peer: labels.name(of: call.counterpart, in: call.room))
         }
         let ringing = sorted.first { $0.isRinging && isReady($0.room) && roomFacts[$0.room]?.answering != false }
         return ringing.map { call in
-            InCallItemContent(
-                room: call.room, label: .join, picture: CallWindowContent.layout(of: call) == .video ? .video : .audioOnly,
-                peer: labels.name(of: call.counterpart, in: call.room))
+            InCallItemContent(room: call.room, label: .join, peer: labels.name(of: call.counterpart, in: call.room))
         }
     }
 
     /// What the call capsule shows now (3.25.2): the call the in-call item follows with any label but Join, while its
     /// window is minimised or closed; `nil` otherwise.
     package var capsule: CallCapsuleContent? {
-        guard let item = inCallItem, item.press == .showWindow, let call = facts[item.room], closed.contains(item.room) || minimised.contains(item.room)
+        guard let item = inCallItem, item.label != .join, let call = facts[item.room], closed.contains(item.room) || minimised.contains(item.room)
         else {
             return nil
         }

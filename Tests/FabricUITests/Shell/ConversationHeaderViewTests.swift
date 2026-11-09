@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricUI
 import Testing
 
@@ -204,7 +205,7 @@ struct ConversationHeaderViewTests {
         let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
         let ready = Self.header(showing: Self.room("!r", call: .menu(.enabled)))
         // Act
-        let glyphs = [video, voice, join].map { $0.callButton.image.map { (template: $0.isTemplate, width: $0.size.width) } }
+        let glyphs = [video.callButton.image, voice.callButton.image, join.joinGlyph.image].map { $0.map { (template: $0.isTemplate, width: $0.size.width) } }
         let fill = video.callFill.layer?.backgroundColor.map { FabricColor.components(of: NSColor(cgColor: $0) ?? .clear, in: .light) }
         let segments = (main: video.callButton.frame, divider: video.callDivider.frame, chevron: video.callChevron.frame)
         let centres = [video.callCapsule.frame.midY, ready.callCapsule.frame.midY, video.bellCapsule.frame.midY]
@@ -223,11 +224,12 @@ struct ConversationHeaderViewTests {
         #expect(ready.callFill.isHidden && readySize == CGSize(width: 58, height: ConversationHeaderView.buttonSide))
     }
 
-    /// While the call rings for the user the call button is Slack's Join pill (`huddles/039`): 32 pt tall, radius 8, in
-    /// `callRingPill` mint with a 1 pt `callRingPillEdge` edge, the caller's 24 pt avatar 12 pt in, Slack's outlined
-    /// headphones 10 pt after it with the count "1" (the caller, in the call), 9 pt to a green hairline and the 24 pt
-    /// chevron segment, about Slack's 118 pt in all; the headphones and the count take the name's ink. Pressing it, or its
-    /// avatar, calls the window's call action, which answers.
+    /// While the call rings for the user the call button is Slack's Join pill (`huddles/039`), measured ink to ink: 32 pt
+    /// tall, radius 8, in `callRingPill` mint with a 1 pt `callRingPillEdge` edge, the caller's 24 pt avatar 12 pt in,
+    /// 11 pt to Slack's outlined headphones (20 pt), 8 pt to the count "1" (the caller, in the call), 11 pt to a green
+    /// hairline and the 24 pt chevron segment, about Slack's 118 pt in all. The headphones, the count and the chevron
+    /// take the pill's dark green ink, the chevron at full ink although it is disabled. Pressing the call segment, which
+    /// spans the pill up to its hairline, or the avatar, calls the window's call action, which answers.
     @Test func joinIsSlacksMintPillWithTheCallersAvatar() throws {
         // Arrange
         let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
@@ -242,19 +244,76 @@ struct ConversationHeaderViewTests {
         let fill = try #require(join.callFill.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) })
         let edge = try #require(join.callFill.layer?.borderColor.flatMap { NSColor(cgColor: $0) })
         let appearance = DesignAppearance(join.effectiveAppearance)
+        let ink = ConversationHeaderView.countInk(of: join.joinCount)
+        let spacing = (
+            avatar: join.joinGlyph.frame.minX - join.callAvatar.frame.maxX, count: join.joinCount.frame.minX + ink.minX - join.joinGlyph.frame.maxX,
+            divider: join.callDivider.frame.minX - (join.joinCount.frame.minX + ink.maxX)
+        )
+        let inks = [join.joinGlyph.contentTintColor, join.joinCount.textColor, join.callChevron.contentTintColor].map { $0.map { FabricColor.components(of: $0, in: appearance) } }
         join.callButton.performClick(nil)
 
         // Assert
         #expect(FabricColor.components(of: fill, in: appearance) == FabricColor.resolved(.callRingPill, in: appearance))
         #expect(FabricColor.components(of: edge, in: appearance) == FabricColor.resolved(.callRingPillEdge, in: appearance))
         #expect(join.callFill.layer?.borderWidth == 1 && join.callFill.layer?.cornerRadius == 8 && !join.callFill.isHidden)
-        #expect(join.callCapsule.frame.height == 32 && abs(join.callCapsule.frame.width - 118) <= 6, "\(join.callCapsule.frame)")
+        #expect(join.callCapsule.frame.height == 32 && abs(join.callCapsule.frame.width - 118) <= 2, "\(join.callCapsule.frame)")
         #expect(!join.callAvatar.isHidden && join.callAvatar.frame == CGRect(x: 12, y: 4, width: 24, height: 24))
-        #expect(join.callButton.title == "1" && join.callButton.image?.size.width == ConversationHeaderView.inCallGlyph)
-        #expect(join.callButton.contentTintColor == FabricColor.color(.nameText))
+        #expect(join.joinCount.stringValue == "1" && !join.joinCount.isHidden && join.joinGlyph.frame.width == ConversationHeaderView.inCallGlyph)
+        #expect(spacing.avatar == 11 && abs(spacing.count - 8) <= 0.5 && abs(spacing.divider - 11) <= 0.5, "\(spacing)")
+        #expect(inks.allSatisfy { $0 == FabricColor.resolved(.callRingPillInk, in: appearance) }, "\(inks)")
+        #expect((join.callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled == false)
+        #expect(join.callButton.image == nil && join.callButton.frame == CGRect(x: 0, y: 0, width: join.callDivider.frame.minX, height: 32))
         #expect(!join.callDivider.isHidden && join.callDivider.frame.minX == join.callButton.frame.maxX)
         #expect(!join.callChevron.isHidden && join.callChevron.frame.width == 24 && join.callChevron.frame.maxX == join.callCapsule.frame.width)
         #expect(pressed == 1)
+    }
+
+    /// The Join pill draws the face of the person the call rings from, whatever the conversation's kind: after a
+    /// one-to-one conversation's pill, a room's pill (a call rings in any room of two joined members) draws the room's
+    /// other member, and a room's pill without that face a default avatar, never the face the previous pill drew.
+    @Test func joinPillAvatarIsTheCallersInEveryKindOfConversation() {
+        // Arrange
+        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let ben = AvatarContent.defaultAvatar(userID: "@ben:example.org")
+        let ringing = CallToolbarItem.join(JoinItem(purpose: .answer, enablement: .enabled))
+        let direct = ConversationHeaderContent(
+            name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!ava", call: ringing, callPeer: "Ava Chen")
+        let room = ConversationHeaderContent(
+            name: "pairing", kind: .privateRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!pair", call: ringing, callPeer: "@ben:example.org", callPeerFace: ben)
+        let faceless = ConversationHeaderContent(
+            name: "pairing", kind: .publicRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!open", call: ringing, callPeer: "@cy:example.org")
+        let header = Self.header(showing: direct)
+
+        // Act
+        let first = header.callAvatar.content
+        header.show(room)
+        let second = header.callAvatar.content
+        header.show(faceless)
+        let third = header.callAvatar.content
+
+        // Assert
+        #expect(first == ava)
+        #expect(second == ben)
+        #expect(third == .defaultAvatar(userID: "@cy:example.org"))
+    }
+
+    /// One helper scales Slack's headphones for every surface, its height rounded to the half point, so one width draws
+    /// one glyph everywhere: the header's 20 pt in-call and Join headphones are the docked bar's.
+    @Test func headphonesAtOneWidthAreOneSizeEverywhere() {
+        // Arrange
+        let inCall = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled))))
+        let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
+        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+
+        // Act
+        let sizes = [inCall.callButton.image?.size, join.joinGlyph.image?.size, bar.glyph.image?.size]
+
+        // Assert
+        #expect(SlackGlyph.headphones.size(width: 20) == CGSize(width: 20, height: 20.5))
+        #expect(sizes.allSatisfy { $0 == SlackGlyph.headphones.size(width: 20) }, "\(sizes)")
     }
 
     /// The Join pill's chevron is drawn but disabled while the call rings, with Join enabled and with Join disabled
