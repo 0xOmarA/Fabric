@@ -52,6 +52,45 @@ nonisolated package enum AgentsCopy {
     package static let cantCheck = "Can't check now"
     /// The line under the card when a notice's request is no longer waiting.
     package static let requestGone = "This request is no longer waiting."
+    /// The approval card's access pop-up (AA 4.5).
+    package static let access = "Access"
+    /// The access pop-up's items, Read Only first.
+    package static let scopes = ["Read Only", "Read and Send"]
+    /// What Read Only lets the app do (AA 4.5, the clauses of `ScopeAdmission` for the classes the catalog offers there).
+    package static let readOnlySentence = "Can read your conversations and messages and wait for new ones."
+    /// What Read and Send adds (AA 4.5, today's catalog: `converse`, `membership`, `profile` and `roomSettings`).
+    package static let readAndSendSentence =
+        "Can also send messages and files and start conversations, join and leave conversations and answer invitations, change your name and picture, and rename conversations and change their topic and picture."
+    /// The encrypted-conversations option, on by default (AA 4.2).
+    package static let includeEncrypted = "Include encrypted conversations"
+    /// The confirmation before a first message to someone new (AA 4.2), shown under Read and Send.
+    package static let askNewPeople = "Ask before messaging someone new"
+    /// The confirmation before a join (AA 4.2), shown under Read and Send.
+    package static let askJoining = "Ask before joining conversations"
+    /// The acknowledgement a host warning needs before Allow (AA 4.5).
+    package static let understand = "I understand"
+    /// The footnote every approval shows (AA 4.5).
+    package static let approvalFootnote =
+        "Messages this app reads, including encrypted ones, are sent to the app and the AI service it uses, and may be stored there. Anything people write in your conversations can try to steer it."
+    /// The default button, also Escape (AA 4.5).
+    package static let dontAllow = "Don't Allow"
+    /// Grants the access chosen.
+    package static let allow = "Allow"
+    /// The answer could not be written.
+    package static let approvalFailed = "Fabric couldn't save your answer. Try again."
+
+    /// Opens the selected request's approval sheet.
+    package static let review = "Review\u{2026}"
+
+    /// The approval's title (AA 4.5), naming the measured app.
+    package static func approvalTitle(_ name: String) -> String {
+        "Allow \u{201C}\(name)\u{201D} to use Fabric?"
+    }
+
+    /// The request's code, matching the client's message (AA 4.5).
+    package static func requestLine(_ code: String) -> String {
+        "Request \(code)"
+    }
 
     /// The help line naming the helper.
     package static func uses(_ path: String) -> String {
@@ -121,14 +160,23 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     package var selectedRequest: String?
     /// This bundle's helper path, which Copy Setup writes into the set-up.
     package var helperPath: String
+    /// The approval sheet shown now (AA 4.5), `nil` while none is.
+    package var approval: AgentApproval?
+    /// Whether the last answer on the approval sheet could not be written (the sheet stays, saying so).
+    package var approvalFailed: Bool
 
     /// Facts of their parts.
-    package init(access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String) {
+    package init(
+        access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String,
+        approval: AgentApproval? = nil, approvalFailed: Bool = false
+    ) {
         self.access = access
         self.accessWriteFailed = accessWriteFailed
         self.apps = apps
         self.selectedRequest = selectedRequest
         self.helperPath = helperPath
+        self.approval = approval
+        self.approvalFailed = approvalFailed
     }
 
     /// Whether the sections under the checkbox are live: only while access is known to be on.
@@ -153,6 +201,92 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     case reread
     /// Copies the set-up of the target at an index of `AgentsCopy.targets`.
     case copySetup(Int)
+    /// Review…: opens the approval sheet of the pending request with this code (AA 4.5).
+    case review(String)
+    /// Allow on the approval sheet of the request with this code, with what the person chose.
+    case allow(String, AgentApprovalChoice)
+    /// Don't Allow (also Escape) on the approval sheet of the request with this code.
+    case deny(String)
+}
+
+/// One pending request's approval sheet as Fabric draws it (AA 4.5; DESIGN.md 3.24.13): every line comes from the
+/// request Fabric measured and verified, never from what the client declares about itself.
+nonisolated package struct AgentApproval: Sendable, Hashable {
+    /// The request's code ("K7Q-42F"), which the client's message names too.
+    package let code: String
+    /// The title: "Allow “Claude Code” to use Fabric?", or Fabric's own for unsigned code.
+    package let title: String
+    /// The secondary lines under the title, in order: an unsigned program's path, the signer line, the declared name
+    /// when it differs.
+    package let lines: [String]
+    /// The warning for the client's kind, `nil` for an application started by macOS.
+    package let warning: String?
+    /// Whether Allow waits for "I understand" (every host kind but an application, and every unsigned program).
+    package let needsAcknowledgement: Bool
+    /// The accounts the request was verified on, one checkbox each.
+    package let accounts: [AgentApprovalAccount]
+
+    /// An approval of its parts.
+    package init(code: String, title: String, lines: [String], warning: String?, needsAcknowledgement: Bool, accounts: [AgentApprovalAccount]) {
+        self.code = code
+        self.title = title
+        self.lines = lines
+        self.warning = warning
+        self.needsAcknowledgement = needsAcknowledgement
+        self.accounts = accounts
+    }
+
+    /// The sheet's starting choice (AA 4.5): Read Only, every account on, encrypted conversations included, both
+    /// confirmations off and nothing acknowledged, so Allow alone never grants more than reading.
+    package var initialChoice: AgentApprovalChoice {
+        AgentApprovalChoice(
+            readAndSend: false, accounts: Set(accounts.map(\.id)), includeEncrypted: true, askNewPeople: false, askJoining: false, understood: false)
+    }
+}
+
+/// One account of an approval sheet.
+nonisolated package struct AgentApprovalAccount: Sendable, Hashable {
+    /// The account's key.
+    package let id: String
+    /// Its user ID, as its checkbox names it.
+    package let name: String
+
+    /// An account of its parts.
+    package init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// What the person chose on an approval sheet.
+nonisolated package struct AgentApprovalChoice: Sendable, Hashable {
+    /// The Access pop-up: Read and Send when on, Read Only when off.
+    package var readAndSend: Bool
+    /// The accounts checked, by key.
+    package var accounts: Set<String>
+    /// "Include encrypted conversations".
+    package var includeEncrypted: Bool
+    /// "Ask before messaging someone new" (only under Read and Send).
+    package var askNewPeople: Bool
+    /// "Ask before joining conversations" (only under Read and Send).
+    package var askJoining: Bool
+    /// "I understand".
+    package var understood: Bool
+
+    /// A choice of its parts.
+    package init(readAndSend: Bool, accounts: Set<String>, includeEncrypted: Bool, askNewPeople: Bool, askJoining: Bool, understood: Bool) {
+        self.readAndSend = readAndSend
+        self.accounts = accounts
+        self.includeEncrypted = includeEncrypted
+        self.askNewPeople = askNewPeople
+        self.askJoining = askJoining
+        self.understood = understood
+    }
+
+    /// Whether Allow is enabled for `approval`: an account is checked and, where the kind warns, "I understand" is on.
+    package func canAllow(_ approval: AgentApproval) -> Bool {
+        !accounts.isEmpty && (understood || !approval.needsAcknowledgement)
+    }
 }
 
 /// The Agents pane's model.
@@ -233,6 +367,13 @@ struct AgentsPane: View {
             .opacity(facts.enabled ? 1 : 0.5)
             .disabled(!facts.enabled)
         }
+        .sheet(item: Binding(get: { model.facts.approval }, set: { shown in
+            if shown == nil, let code = model.facts.approval?.code {
+                model.perform(.deny(code))
+            }
+        })) { approval in
+            AgentApprovalSheet(approval: approval, failed: model.facts.approvalFailed, perform: model.perform)
+        }
     }
 
     /// The apps card, or the line in its place.
@@ -251,6 +392,9 @@ struct AgentsPane: View {
             .padding(.bottom, 10)
             if let code = facts.selectedRequest, !rows.contains(where: { $0.request == code }) {
                 PrefsText(AgentsCopy.requestGone, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+            } else if let code = facts.selectedRequest {
+                Button(AgentsCopy.review) { model.perform(.review(code)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .accessibilityLabel(AgentsCopy.review).padding(.bottom, 10)
             }
         }
     }
@@ -269,6 +413,91 @@ struct AgentsPane: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The approval sheet of a pending request (AA 4.5; DESIGN.md 3.24.13): the measured app's title and signer lines, the
+/// request's code, the kind's warning with "I understand", the Access pop-up (Read Only first) with its sentence, one
+/// checkbox per account, "Include encrypted conversations", the two confirmations only under Read and Send, the
+/// footnote, and Don't Allow (the default button and Escape) before Allow, so Return never grants.
+private struct AgentApprovalSheet: View {
+    /// The request's approval.
+    let approval: AgentApproval
+    /// Whether the last answer could not be written.
+    let failed: Bool
+    /// Carries out Allow or Don't Allow.
+    let perform: (AgentsAction) -> Void
+    /// What the person chose so far.
+    @State private var choice: AgentApprovalChoice?
+
+    /// The sheet.
+    var body: some View {
+        let current = choice ?? approval.initialChoice
+        PrefsSheet(approval.title, close: { perform(.deny(approval.code)) }) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(approval.lines, id: \.self) { line in
+                    PrefsText(line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                }
+                PrefsText(AgentsCopy.requestLine(approval.code), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                if let warning = approval.warning {
+                    PrefsText(warning, role: .prefsBody, colour: .fixed(.bodyText)).padding(.top, 6)
+                }
+                if approval.needsAcknowledgement {
+                    PrefsCheckboxRow(AgentsCopy.understand, isOn: binding(current, \.understood))
+                }
+                HStack(spacing: 8) {
+                    PrefsText(AgentsCopy.access, role: .prefsLabel, colour: .fixed(.bodyText))
+                    PopUpButton(items: AgentsCopy.scopes, selection: Binding(get: { current.readAndSend ? 1 : 0 }, set: { index in
+                        var next = current
+                        next.readAndSend = index == 1
+                        choice = next
+                    })).fixedSize().accessibilityLabel(AgentsCopy.access)
+                }
+                .padding(.top, 6)
+                PrefsText(current.readAndSend ? AgentsCopy.readAndSendSentence : AgentsCopy.readOnlySentence, role: .prefsHelp, colour: .fixed(.metaText))
+                ForEach(approval.accounts, id: \.id) { account in
+                    PrefsCheckboxRow(account.name, isOn: Binding(get: { current.accounts.contains(account.id) }, set: { on in
+                        var next = current
+                        if on {
+                            next.accounts.insert(account.id)
+                        } else {
+                            next.accounts.remove(account.id)
+                        }
+                        choice = next
+                    }))
+                }
+                PrefsCheckboxRow(AgentsCopy.includeEncrypted, isOn: binding(current, \.includeEncrypted))
+                if current.readAndSend {
+                    PrefsCheckboxRow(AgentsCopy.askNewPeople, isOn: binding(current, \.askNewPeople))
+                    PrefsCheckboxRow(AgentsCopy.askJoining, isOn: binding(current, \.askJoining))
+                }
+                PrefsText(AgentsCopy.approvalFootnote, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 6)
+                if failed {
+                    PrefsStatusLine(AgentsCopy.approvalFailed)
+                }
+            }
+        } footer: {
+            Button(AgentsCopy.dontAllow) { perform(.deny(approval.code)) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(AgentsCopy.dontAllow)
+            Button(AgentsCopy.allow) { perform(.allow(approval.code, current)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                .accessibilityLabel(AgentsCopy.allow).disabled(!current.canAllow(approval))
+        }
+    }
+
+    /// A checkbox's binding to one flag of the choice.
+    private func binding(_ current: AgentApprovalChoice, _ flag: WritableKeyPath<AgentApprovalChoice, Bool>) -> Binding<Bool> {
+        Binding(get: { current[keyPath: flag] }, set: { on in
+            var next = current
+            next[keyPath: flag] = on
+            choice = next
+        })
+    }
+}
+
+extension AgentApproval: Identifiable {
+    /// The request's code.
+    package var id: String {
+        code
     }
 }
 

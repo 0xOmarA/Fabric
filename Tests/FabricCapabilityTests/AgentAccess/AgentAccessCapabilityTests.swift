@@ -1,0 +1,230 @@
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricStore
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// Agent access through the app and the agent as they ship (PLAN W15.2; trace row CAP-agent-access; agent access 4.4,
+/// 4.5, 15): the app composed from its composition root signs Alice in through its sign-in form, registers the agent,
+/// and launchd starts the agent composed from its own root on the same Mac; a client app, the official MCP Python SDK,
+/// reaches the agent through the shipped relay pump and is approved by Alice in Settings › Agents, the only place a
+/// grant is made. Bob is a nio client of the same server. Each test names its capability first, so the trace table maps
+/// it.
+///
+/// The pattern of the capability tests holds: the world is set up straight at tuwunel, the app is driven only through
+/// its window (sign-in, Settings › Agents' approval sheet) and the agent only through MCP, and every effect is read
+/// where another user sees it (nio's own sync, tuwunel as Bob) or, for what reaches the agent, compared with what nio
+/// sent and tuwunel holds. A command tool is called with `wait_seconds: 0`, the app and agent are settled with the
+/// server's listener, and the operation is read with `get_operation`, so nothing waits on time.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct AgentAccessCapabilityTests {
+    /// A client's first call is refused as not approved with its request's code, and nothing reaches the server; Settings
+    /// › Agents lists the request as waiting, its approval sheet names the measured client, starts at Read Only with
+    /// Alice's account checked and keeps Allow off until "I understand"; after Allow at Read Only the client reads Bob's
+    /// message, its send is refused for its scope, and neither tuwunel nor nio ever holds a message of Alice's.
+    @Test func grantsAndConsentInSettingsLetTheAgentReadAndRefuseItsSendAtReadOnly() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let asked = try await bob.sendText("Lunch at noon?", to: room)
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            try await app.settle("Bob's message in Alice's timeline") { (try? app.shownMessages().contains { $0.event == asked }) == true }
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+
+            // Act
+            let refused = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
+            let code = try #require(try refused.error?.decode(String.self, at: "request_code"))
+            let agents = try await app.agentsPane(onRequest: code)
+            let waiting = agents.facts.apps
+            await app.act { agents.perform(.review(code)) }
+            try await app.settle("the approval sheet") { agents.facts.approval != nil }
+            let sheet = try #require(agents.facts.approval)
+            var choice = sheet.initialChoice
+            let allowedBeforeUnderstanding = choice.canAllow(sheet)
+            choice.understood = true
+            await app.act { agents.perform(.allow(code, choice)) }
+            try await app.settle("the approval written") { agents.facts.approval == nil && agents.facts.apps != waiting && agents.facts.pendingRequests == 0 }
+            let read = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
+            let send = try await client.call("send_message", ["conversation": .string(room.rawValue), "markdown": "Yes", "wait_seconds": 0])
+            try await app.settle("the refused send at rest") { true }
+            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
+            let atNio = try await bob.messages(in: room)
+            let shownApps = agents.facts.apps
+
+            // Assert
+            #expect(refused.errorCode == "client_not_approved")
+            #expect(waiting == .listed([AgentAppRow(id: code, name: "capability-agent", status: AgentsCopy.waiting, request: code)]))
+            #expect(sheet.title == AgentsCopy.approvalTitle("capability-agent"))
+            #expect(sheet.lines == ["Signed by TESTTEAM01 \u{00B7} capability-agent"])
+            #expect(sheet.accounts.map(\.name) == [alice.userID.rawValue])
+            #expect(sheet.needsAcknowledgement)
+            #expect(sheet.initialChoice.readAndSend == false)
+            #expect(allowedBeforeUnderstanding == false)
+            #expect(try read.content.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [asked])
+            #expect(send.errorCode == "scope_insufficient")
+            #expect(atTuwunel.map(\.sender) == [bob.user])
+            #expect(atNio.map(\.sender) == [bob.user])
+            #expect(shownApps.rows.map(\.name) == ["capability-agent"])
+            #expect(shownApps.rows.map(\.status) == [AgentsCopy.canRead])
+        }
+    }
+
+    /// An approved client reads the room's messages: the events, senders and texts nio sent, in tuwunel's order, under
+    /// the room's name.
+    @Test func readingConversationsReturnsTheMessagesNioSentAsTuwunelHoldsThem() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let first = try await bob.sendText("Lunch at noon?", to: room)
+            let second = try await bob.sendText("At the usual place", to: room)
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            try await app.settle("Bob's messages in Alice's timeline") { (try? app.shownMessages().map(\.event)) == [first, second] }
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+            try await app.approve(client, readAndSend: false)
+
+            // Act
+            let page = try await client.call("read_messages", ["conversation": .string(room.rawValue), "limit": 10]).content
+            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
+            let atNio = try await bob.messages(in: room)
+
+            // Assert
+            let messages = try page.member("messages").elements()
+            #expect(try page.member("conversation").decode(String.self, at: "name") == "Plans")
+            #expect(try messages.map { try $0.decode(EventId.self, at: "id") } == atTuwunel.map(\.event))
+            #expect(try messages.map { try $0.decode(UserId.self, at: "sender") } == [bob.user, bob.user])
+            #expect(try messages.map { try $0.decode(String.self, at: "text") } == ["Lunch at noon?", "At the usual place"])
+            #expect(atNio.map(\.event) == [first, second])
+            #expect(atTuwunel.map(\.event) == [first, second])
+        }
+    }
+
+    /// With a cursor taken before Bob writes, a wait after it returns Bob's message once as a `message` event of the room
+    /// under the event nio sent and tuwunel holds, and a wait after the new cursor returns nothing.
+    @Test func waitingForEventsReturnsTheMessageNioSentOnce() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+            try await app.approve(client, readAndSend: false)
+            let start = try await client.call("wait_for_events", ["timeout_seconds": 0]).content
+            let cursor = try start.decode(String.self, at: "cursor")
+
+            // Act
+            let sent = try await bob.sendText("Wake up", to: room)
+            try await app.settle("Bob's message in Alice's timeline") { (try? app.shownMessages().contains { $0.event == sent }) == true }
+            let woken = try await client.call("wait_for_events", ["after": .string(cursor), "timeout_seconds": 0]).content
+            let again = try await client.call(
+                "wait_for_events", ["after": .string(try woken.decode(String.self, at: "cursor")), "timeout_seconds": 0]
+            ).content
+            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
+
+            // Assert
+            let events = try woken.member("events").elements()
+            #expect(try woken.decode(String.self, at: "outcome") == "events")
+            #expect(try events.map { try $0.decode(String.self, at: "kind") } == ["message"])
+            #expect(try events.map { try $0.decode(EventId.self, at: "event_id") } == [sent])
+            #expect(try events.map { try $0.member("sender").decode(UserId.self, at: "id") } == [bob.user])
+            #expect(try events.map { try $0.member("conversation").decode(RoomId.self, at: "id") } == [room])
+            #expect(try events.map { try $0.member("message").decode(String.self, at: "text_preview") } == ["Wake up"])
+            #expect(atTuwunel.map(\.event) == [sent])
+            #expect(try again.member("events").elements().isEmpty)
+        }
+    }
+
+    /// An approved client sends Markdown into the room: the operation succeeds with the event tuwunel holds as Alice's
+    /// message with that text, nio delivers the same event to Bob, and Alice's own timeline shows it.
+    @Test func sendingFromTheAgentReachesNioAndTuwunelAsAlicesMessage() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+            try await app.approve(client, readAndSend: true)
+
+            // Act
+            let started = try await client.call(
+                "send_message", ["conversation": .string(room.rawValue), "markdown": "On my **way**", "wait_seconds": 0]
+            ).content
+            let operation = try started.decode(String.self, at: "operation")
+            try await app.settle(
+                "Alice's message at tuwunel and placed in her timeline",
+                untilAsync: {
+                    guard let sent = try? await scenario.server.history(of: room, as: bob.account).first(where: { $0.sender == alice.userID }) else {
+                        return false
+                    }
+                    return (try? app.shownMessages().contains { $0.event == sent.event }) == true
+                })
+            let report = try await client.call("get_operation", ["operation": .string(operation)]).content
+            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
+            let atNio = try await bob.messages(in: room).filter { $0.sender == alice.userID }
+            let shown = try app.shownMessages().filter { $0.sender == alice.userID }
+
+            // Assert
+            let event = try report.member("outcome").decode(EventId.self, at: "event_id")
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(atTuwunel.map(\.event) == [event])
+            #expect(atTuwunel.map(\.sender) == [alice.userID])
+            #expect(atTuwunel.map(\.body) == ["On my **way**"])
+            #expect(atNio.map(\.event) == [event])
+            #expect(shown.map(\.event) == [event])
+        }
+    }
+
+    /// An approved client joins a room Bob invited Alice to: the operation succeeds with Alice joined, tuwunel holds her
+    /// membership as `join`, nio sees her join event, and the app lists the room as joined.
+    @Test func joiningFromTheAgentJoinsAliceAtTuwunelAndNio() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.nio.createRoom(name: "Launch", invite: [alice.userID])
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            let session = try app.session
+            try await app.settle("the invitation in Alice's list") { session.listModel.content.items.contains { $0.id == room } }
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+            try await app.approve(client, readAndSend: true)
+            let before = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
+
+            // Act
+            let started = try await client.call("join_conversation", ["conversation": .string(room.rawValue), "wait_seconds": 0]).content
+            let operation = try started.decode(String.self, at: "operation")
+            try await app.settle("Alice's join in her list") {
+                session.listModel.content.items.contains { $0.id == room && $0.section != .invites }
+            }
+            let report = try await client.call("get_operation", ["operation": .string(operation)]).content
+            let after = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
+            let atNio = try await bob.memberships(of: alice.userID, in: room)
+
+            // Assert
+            #expect(before == "invite")
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(try report.member("outcome").decode(String.self, at: "membership") == "join")
+            #expect(after == "join")
+            #expect(atNio.last == "join")
+        }
+    }
+}

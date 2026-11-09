@@ -1,6 +1,6 @@
 internal import FabricAccount
 internal import FabricCore
-internal import FabricMCP
+package import FabricMCP
 internal import FabricMCPRelay
 internal import FabricPlatform
 internal import Foundation
@@ -12,7 +12,7 @@ internal import os
 /// the listener produces the same `PeerMeasurement` type the production listener does: the test identity
 /// `.signed(team: "TESTTEAM01", identifier: <name>)`, with the relay's real parent as the measured process. From there
 /// every check is production code, so one Python interpreter can play several clients.
-struct HostAccessListener: MCPListener {
+package struct HostAccessListener: MCPListener {
     /// The listener, created at init so its readiness can be awaited before clients start.
     private let listener: NWListener
     /// Accepted connections. A tracked stream, so the server's accept loop parked with no client connecting is idle to
@@ -29,7 +29,7 @@ struct HostAccessListener: MCPListener {
     static let testTeam = TeamIdentifier("TESTTEAM01")
 
     /// A listener on `127.0.0.1:port`, or on a free loopback port the system picks; it accepts nothing until `start()`.
-    init(port: HostAccessPort) throws(HostAccessFault) {
+    package init(port: HostAccessPort) throws(HostAccessFault) {
         let endpointPort: NWEndpoint.Port
         switch port {
         case .fixed(let number):
@@ -55,7 +55,7 @@ struct HostAccessListener: MCPListener {
     }
 
     /// Starts listening, waits until the port is bound and answers it (the system's pick for `.anyFree`).
-    func start() async throws(HostAccessFault) -> UInt16 {
+    package func start() async throws(HostAccessFault) -> UInt16 {
         let acceptor = acceptor
         let stateQueue = stateQueue
         listener.newConnectionHandler = { connection in
@@ -84,12 +84,12 @@ struct HostAccessListener: MCPListener {
     }
 
     /// Stops listening and frees the port.
-    func stop() {
+    package func stop() {
         listener.cancel()
     }
 
     /// Accepted connections as protocol connections.
-    func connections() -> AsyncStream<any MCPConnection> {
+    package func connections() -> AsyncStream<any MCPConnection> {
         let accepted = accepted
         let iterator = AcceptedConnections(accepted.makeAsyncIterator())
         return AsyncStream(unfolding: { await iterator.next() })
@@ -97,7 +97,7 @@ struct HostAccessListener: MCPListener {
 }
 
 /// Why the host's listener could not start.
-enum HostAccessFault: Error, Sendable, Equatable {
+package enum HostAccessFault: Error, Sendable, Equatable {
     /// The port is not a TCP port.
     case badPort
     /// The port could not be bound.

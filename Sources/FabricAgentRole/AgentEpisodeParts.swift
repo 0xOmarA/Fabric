@@ -33,15 +33,21 @@ package struct AgentEpisodeParts: Sendable {
     let build: BuildStamp
     /// The version the transport reports in its user agent.
     let appVersion: String
+    /// The parts that reach the system: the Keychain, the wire, the input idle, the host identity and the App Nap
+    /// assertions (`AgentSystem.episodes`).
+    let system: AgentEpisodeSystem
     /// The process's homeserver clocks, which every episode's account contexts register into, so agent access reads the
     /// newest estimate whichever episode made it.
     let serverClocks = HomeserverClockBook()
 
-    /// Parts from their values.
+    /// Parts from their values; the system's parts are production's (`AgentEpisodeSystem.production`) unless `system`
+    /// names others.
     package init(
         options: AgentLaunchOptions, paths: FabricPaths, signals: any ProcessSignals, registry: AccountRegistry, logouts: PendingServerLogouts,
-        agentStore: AgentStatusStore, presenter: any NotificationPresenter, systemEvents: any SystemEvents, build: BuildStamp, appVersion: String
+        agentStore: AgentStatusStore, presenter: any NotificationPresenter, systemEvents: any SystemEvents, build: BuildStamp, appVersion: String,
+        system: AgentEpisodeSystem? = nil
     ) {
+        self.system = system ?? .production(appVersion: appVersion)
         self.options = options
         self.paths = paths
         self.signals = signals
