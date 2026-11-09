@@ -812,8 +812,6 @@ final class SettingsGlyphView: NSImageView {
     }
 }
 
-/// The 1 pt `hairline` between the account rows and the panes, along the selections' span.
-
 /// A line of `metaText` in the pane list, at the rows' inset, wrapping to two lines: what the list says while it cannot
 /// read the accounts.
 final class SettingsNoteCell: SettingsRowCell {
@@ -845,8 +843,8 @@ final class SettingsNoteCell: SettingsRowCell {
         var attributes = FabricFont.attributes(.prefsNavAccountDetail)
         attributes[.foregroundColor] = ink(.metaText)
         line.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
-        let left = SettingsListMetrics.selectionInset + SettingsListMetrics.contentInset
-        let width = max(0, bounds.width - left - SettingsListMetrics.selectionInset - 8)
+        let left = textLeading
+        let width = max(0, textTrailing - left)
         let height = min(line.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height, bounds.height)
         line.frame = NSRect(x: left, y: (bounds.height - height) / 2, width: width, height: height)
     }
