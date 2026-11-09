@@ -63,10 +63,10 @@ struct ListedTool: Sendable {
 /// Arguments a case does not register, synthesised from the listed input schema (agent access 17.4's
 /// `ArgumentSynthesis`): only required members, each by its leaf's grammar or a world role. Every identifier leaf has a
 /// rule (a room, a user, an event, a device, an alias, a server name, an operation handle, a cursor, an MXC URI, a
-/// request ID), so a room or user ID no case registers is the world's, never `noSynthesisRule`; text with no grammar
-/// is a fresh name and a file input the corpus JPEG. A leaf with no rule (an object or array of another shape, a string
-/// whose grammar no rule knows) is a failure naming the member, never a guess, so a new leaf type fails until it gains
-/// its rule (AA-T16's system side).
+/// request ID, a snake_case code), so a room or user ID no case registers is the world's, never `noSynthesisRule`;
+/// text with no grammar is a fresh name and a file input the corpus JPEG. A leaf with no rule (an object or array of
+/// another shape, a string whose grammar no rule knows) is a failure naming the member, never a guess, so a new leaf
+/// type fails until it gains its rule (AA-T16's system side).
 enum ArgumentSynthesis {
     /// The rule for the required member `name` of `tool`.
     static func rule(for name: String, of tool: ListedTool) throws -> SynthesisRule {
