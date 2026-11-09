@@ -66,6 +66,8 @@ package struct InterfaceParts {
     /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
     /// in the running app, a fixed path in renders.
     package let agentHelperPath: String
+    /// The display the main window goes on: the built-in one in a suite run that asks for it (`FABRIC_WINDOW_SCREEN`).
+    package let screen: SuiteScreenChoice
     /// The accessibility display settings Fabric's own drawing follows (Increase Contrast, Reduce Transparency): the
     /// system's in the running app, values a test or render injects otherwise.
     package var displayOptions: DisplayOptionsSource
@@ -84,8 +86,10 @@ package struct InterfaceParts {
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
         poster: any AccessibilityPosting = SystemAccessibilityPoster(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
-        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding = SilentAlertSounds()
+        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding = SilentAlertSounds(),
+        screen: SuiteScreenChoice = .standard
     ) {
+        self.screen = screen
         self.sounds = sounds
         self.agentHelperPath = agentHelperPath
         self.displayOptions = displayOptions
@@ -123,9 +127,10 @@ package struct InterfaceParts {
 
     /// The running application's parts on the role's clocks `time`: display links (timed by a bench scenario's meter when
     /// one runs), windows on screen, the unified log, the system panels and the system browser sheet; calls and alert
-    /// sounds on `devices`, the Mac's own in the shipping app and silent stand-ins in a suite bundle.
+    /// sounds on `devices`, the Mac's own in the shipping app and silent stand-ins in a suite bundle; the main window on
+    /// `screen`.
     package static func production(
-        recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices
+        recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, screen: SuiteScreenChoice = .standard
     ) -> InterfaceParts {
         InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
@@ -133,7 +138,7 @@ package struct InterfaceParts {
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds())
+            sounds: devices.alertSounds(), screen: screen)
     }
 }
 

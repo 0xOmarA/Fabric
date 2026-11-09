@@ -18,6 +18,7 @@ internal import os
 /// | `app.idleCPU` (ES-B11) | the process's CPU time and the wall time of each phase: frontmost and static, occluded, minimised |
 /// | `app.memory` (ES-B13) | the physical footprint the app reads of itself (`proc_pid_rusage`) once the room list and one room are shown and the app is idle |
 /// | `app.mediaScroll` (ES-B14) | the footprint before, at its peak and after scrolling the media room to its oldest row and back, the most media interest the timeline held at once and the rows one screen shows |
+/// | `app.threadOpen` (ES-B20) | each thread card's open (as the replies bar opens it) to the refresh that shows its replies: every thread of the first room cold, then the last ones opened again warm |
 ///
 /// Any other `app.*` name is refused with a result naming it unknown, so a launcher never waits for a run that cannot
 /// happen.
@@ -108,12 +109,14 @@ nonisolated package enum PerfScenarioName: String, Sendable, CaseIterable {
     case memory = "app.memory"
     /// ES-B14.
     case mediaScroll = "app.mediaScroll"
+    /// ES-B20.
+    case threadOpen = "app.threadOpen"
 
     /// Whether the scenario's result needs the window's refreshes timed (`FrameMeter`).
     package var measuresFrames: Bool {
         switch self {
         case .scroll10k, .typing: true
-        case .coldLaunch, .roomSwitchWarm, .roomSwitchCold, .sendEcho, .idleCPU, .memory, .mediaScroll: false
+        case .coldLaunch, .roomSwitchWarm, .roomSwitchCold, .sendEcho, .idleCPU, .memory, .mediaScroll, .threadOpen: false
         }
     }
 }

@@ -21,7 +21,8 @@ internal import os
 ///
 /// Each scenario needs the seeded root its launcher writes (`SeededAppRoot` in the `gui` suite): the rooms it switches
 /// among, a room of 10,000 messages to scroll, a room of 10,000 members to type in beside a second room for the load,
-/// and a room of photos and voice messages whose thumbnails are in the account's media cache.
+/// a room of photos and voice messages whose thumbnails are in the account's media cache, and a room whose newest
+/// messages root threads.
 ///
 /// ```swift
 /// let result = await PerfScenarioDriver(window: window, meter: meter, time: time, readings: SystemPerfReadings()).run(.roomSwitchWarm)
@@ -90,6 +91,8 @@ package final class PerfScenarioDriver {
             return await footprint(showing: rooms.first, session: session)
         case .mediaScroll:
             return await scrollMedia(rooms.first, in: session)
+        case .threadOpen:
+            return await openThreads(in: rooms.first, session: session)
         }
     }
 
@@ -302,7 +305,62 @@ package final class PerfScenarioDriver {
         ]
     }
 
+    /// ES-B20: each thread card's open, from the open (as the replies bar opens it) to the refresh that shows the
+    /// thread's replies. Every thread whose root the first room shows is opened once, cold, oldest first; then the last
+    /// ones opened, as many as the warm windows hold beside the room's own, are opened again in turn, warm, for the
+    /// pacing's samples. The card closes after each open, as its close button closes it.
+    private func openThreads(in room: RoomId?, session: AccountSession) async -> [String: JSONValue] {
+        guard let room else {
+            return ["error": "the seeded root has no room"]
+        }
+        _ = await open(room, in: session)
+        await pause(pacing.settle)
+        let roots = window.timeline.displayed.compactMap { item -> EventId? in
+            guard case .item(.event(let event)) = item.id, let header = TimelineRowHeader.header(of: item.content), case .root = header.thread else {
+                return nil
+            }
+            return event
+        }
+        guard !roots.isEmpty else {
+            return ["error": "the first room shows no thread root"]
+        }
+        let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
+        var cold: [UInt64] = []
+        for root in roots {
+            cold.append(await openThread(root, in: conversation))
+            window.closeThread()
+            await pause(pacing.gap)
+        }
+        let warmRoots = Array(roots.suffix(WarmTimelines.rooms - 1))
+        var warm: [UInt64] = []
+        for index in 0..<pacing.samples {
+            warm.append(await openThread(warmRoots[index % warmRoots.count], in: conversation))
+            window.closeThread()
+            await pause(pacing.gap)
+        }
+        var result = Self.summary(cold, named: "cold")
+        result.merge(Self.summary(warm, named: "warm")) { first, _ in first }
+        return result
+    }
+
     // MARK: Parts
+
+    /// Opens the thread of `root` in the card as its replies bar does and returns the time to the refresh that shows a
+    /// reply under the root.
+    private func openThread(_ root: EventId, in conversation: TimelineKey) async -> UInt64 {
+        let start = readings.uptime()
+        window.openThread(root, in: conversation)
+        let shown = await RowWatch(scheduler: window.scheduler, readings: readings) { [card = window.threadCard.timeline] in
+            card.model?.thread == .thread(root: root)
+                && card.displayed.contains { item in
+                    guard case .item(.event(let event)) = item.id else {
+                        return false
+                    }
+                    return event != root
+                }
+        }.wait()
+        return shown.nanoseconds &- start.nanoseconds
+    }
 
     /// Opens `room` as a click in the list does and returns the time to the refresh that shows its rows.
     private func open(_ room: RoomId, in session: AccountSession) async -> UInt64 {

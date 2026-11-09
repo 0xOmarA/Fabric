@@ -5,6 +5,7 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
@@ -159,6 +160,29 @@ struct PerfScenarioTests {
         #expect(result[JSONKey("endFootprintBytes")] != nil)
     }
 
+    /// `app.threadOpen` opens every thread whose root the first room shows once, cold, each sample ending at the refresh
+    /// that shows a reply in the card, then opens the last ones again, one warm sample per pacing sample; the card is
+    /// closed after each open, so the window ends with no thread card.
+    @Test func threadOpenMeasuresEveryThreadColdThenTheLastOnesWarm() async throws {
+        // Arrange
+        let run = try await ScenarioRun.startThreads(Self.threads, replies: 3)
+
+        // Act
+        let result = try await run.result(quitting: false)
+        let window = try #require(run.launch.composition.window)
+        let cardOpen = window.split.isRightCardShown || window.threadCard.timeline.model != nil
+        await run.quit()
+
+        // Assert
+        #expect(try result.decode([String].self, at: "coldSamples").count == Self.threads)
+        #expect(try result.decode([String].self, at: "warmSamples").count == Self.pacing.samples)
+        #expect(try result.decode(String.self, at: "scenario") == "app.threadOpen")
+        #expect(!cardOpen)
+    }
+
+    /// The threads of the `app.threadOpen` room.
+    static let threads = 4
+
     /// An unknown scenario name is refused as unknown, so a launcher never waits for a run that cannot happen.
     @Test func unknownScenarioNamesAreRefusedAsUnknown() throws {
         // Arrange
@@ -213,6 +237,43 @@ struct ScenarioRun {
         let pacing = PerfScenarioPacing(samples: 1, gap: .milliseconds(10), settle: .milliseconds(20), run: .seconds(2))
         let launch = scene.composition(
             scenario: .mediaScroll, root: try TestScratch.newFolder(named: "perf-root"), pacing: pacing,
+            pace: .fixed(try RefreshPeriod(milliseconds: PerfScenarioTests.refreshMilliseconds)))
+        let run = scene.launch(launch.composition)
+        return ScenarioRun(scene: scene, account: account, launch: launch, run: run)
+    }
+
+    /// Seeds one room whose `count` messages each root a thread of `replies` replies from Alice, placed in each thread's
+    /// order as the sync engine places live thread replies, beside a second room, and starts the composition driving
+    /// `app.threadOpen`.
+    static func startThreads(_ count: Int, replies: Int) async throws -> ScenarioRun {
+        let scene = try AppScene(wire: .homeserver)
+        let account = try await scene.signIn()
+        let room = try RoomId("!threads:fabric.test")
+        let other = try RoomId("!quiet:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Threads"), SceneRoom(room: other, name: "Quiet")], in: account.key)
+        var messages = [SceneMessage.text("$quiet:fabric.test", in: other, body: "quiet", at: 1_700_000_000_000)]
+        var live: [ThreadLiveReply] = []
+        for thread in 0..<count {
+            let root = "$root\(thread):fabric.test"
+            messages.append(SceneMessage.text(root, in: room, body: "thread \(thread)", at: 1_700_000_100_000 + Int64(thread) * 10_000))
+            for reply in 0..<replies {
+                let id = "$reply\(thread)-\(reply):fabric.test"
+                messages.append(
+                    SceneMessage(
+                        room: room, id: id, type: "m.room.message",
+                        content: #"{"msgtype":"m.text","body":"reply \#(reply)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root)"}}}"#,
+                        timestamp: 1_700_000_100_000 + Int64(thread) * 10_000 + Int64(reply + 1) * 1_000))
+                live.append(ThreadLiveReply(event: try EventId(id), root: try EventId(root)))
+            }
+        }
+        try await scene.sync(messages, in: account.key)
+        let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+        let replies = live
+        try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+            try ThreadOrder.appendLive(replies, batch: batch, in: &txn)
+        }
+        let launch = scene.composition(
+            scenario: .threadOpen, root: try TestScratch.newFolder(named: "perf-root"), pacing: PerfScenarioTests.pacing,
             pace: .fixed(try RefreshPeriod(milliseconds: PerfScenarioTests.refreshMilliseconds)))
         let run = scene.launch(launch.composition)
         return ScenarioRun(scene: scene, account: account, launch: launch, run: run)

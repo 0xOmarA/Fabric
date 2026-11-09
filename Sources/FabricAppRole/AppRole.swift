@@ -112,7 +112,8 @@ package enum AppRole {
             case .none: DisplayLinkFrames()
             }
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices), interval: interval, signIn: options.signIn,
+            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, screen: options.screen), interval: interval,
+            signIn: options.signIn,
             call: options.call,
             scenario: scenario)
         let events = AppEvents()

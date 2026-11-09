@@ -13,7 +13,7 @@ struct AppLaunchOptionsTests {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
-            "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org",
+            "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org", "FABRIC_WINDOW_SCREEN": "builtin",
         ]
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
@@ -71,6 +71,25 @@ struct AppLaunchOptionsTests {
         #expect(shippingMedia.captureAccess == .requestWhenNeeded)
         #expect(shippingMedia.audio != .silent)
         #expect(SystemDeviceGate.suiteKey == AppLaunchOptions.suiteKey)
+    }
+
+    /// A suite bundle puts its main window on the built-in display only when `FABRIC_WINDOW_SCREEN` says `builtin` (the
+    /// machine queue's setting); a production bundle ignores it.
+    @Test func suiteBundleReadsTheWindowScreenAndProductionIgnoresIt() {
+        // Arrange
+        let builtIn = ["FABRIC_WINDOW_SCREEN": "builtin"]
+
+        // Act
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: builtIn, benchmarks: .excluded)
+        let other = AppLaunchOptions.suite(arguments: ["Fabric"], environment: ["FABRIC_WINDOW_SCREEN": "main"], benchmarks: .excluded)
+        let unset = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: builtIn, benchmarks: .excluded)
+
+        // Assert
+        #expect(suite.screen == .builtIn)
+        #expect(other.screen == .standard)
+        #expect(unset.screen == .standard)
+        #expect(production.screen == .standard)
     }
 
     /// A suite bundle reads `--self-test media` (CR-W12-88) as the media self-test, and a production bundle ignores it.

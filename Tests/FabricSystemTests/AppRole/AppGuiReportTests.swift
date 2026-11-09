@@ -7,7 +7,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// ES-S4: the `app.*` benchmarks on the bench bundle (ES 1.10; ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14), each launched
+/// ES-S4: the `app.*` benchmarks on the bench bundle (ES 1.10; ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14, ES-B20), each launched
 /// by LaunchServices with `--perf-scenario <name> --perf-root <seeded root>` over a root seeded for it (`SeedPlan`); the
 /// app drives its window through the scenario, writes the samples and quits (ES-B14 too: the media room's thumbnails
 /// are seeded into the account's media cache, as the offline root has no server).
@@ -16,7 +16,9 @@ import Testing
 /// beside their BB 9.1 targets and never fail a run; the counted tests of the ui suite gate the work behind them. A
 /// test still fails on what the scenario must do (the first page shows 60 rooms, the media scroll reaches both ends and
 /// holds media interest within five screens). Only `scripts/test.sh report` with `gui --opt-in` runs it, the owner at
-/// the Mac (the windows come on screen and the sealing items go into the login keychain).
+/// the Mac (the windows come on screen and the sealing items go into the login keychain). The app is launched in the
+/// background (it never takes the user's focus) with its window on the built-in display when the run asks for it
+/// (`FABRIC_WINDOW_SCREEN`); only `app.idleCPU` brings it forward, for its frontmost phase.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
 struct AppGuiReportTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: five launches, each timed from the launcher's
@@ -188,6 +190,27 @@ struct AppGuiReportTests {
         try ReportRun.record(try ReportFigure(scenario: "app.mediaScroll.peak", unit: .bytes, samples: [peak], target: FigureTarget(.median, limit: 400 * 1_024 * 1_024)))
         try ReportRun.record(try ReportFigure(scenario: "app.mediaScroll.leftAboveStart", unit: .bytes, samples: [end - start]))
     }
+
+    /// ES-B20 `app.threadOpen` over 30 threads of 200 replies each in the first room: every thread's card opened once
+    /// cold, then the last four again in turn, warm, each from the open (as the replies bar opens it) to the refresh that
+    /// shows a reply (targets p95 60 ms cold and 16 ms warm, CR-W14-12). Every thread must be opened, and warm samples
+    /// taken; the work behind them is gated by `ThreadCardWorkTests` (DESIGN.md R3-8).
+    @Test @MainActor func appThreadOpenReport() async throws {
+        // Arrange
+        let bench = try await BenchRun.prepare(SeedPlan(rooms: 2, messagesPerRoom: 20, threadsInFirstRoom: 30, repliesPerThread: 200))
+        defer { bench.cleanUp() }
+
+        // Act
+        let line = try await bench.run("app.threadOpen")
+        let cold = try BenchRun.samples(line, "coldSamples")
+        let warm = try BenchRun.samples(line, "warmSamples")
+
+        // Assert
+        #expect(cold.count == 30)
+        #expect(!warm.isEmpty)
+        try ReportRun.record(try ReportFigure(scenario: "app.threadOpen.cold", unit: .nanoseconds, samples: cold, target: FigureTarget(.p95, limit: 60_000_000)))
+        try ReportRun.record(try ReportFigure(scenario: "app.threadOpen.warm", unit: .nanoseconds, samples: warm, target: FigureTarget(.p95, limit: 16_000_000)))
+    }
 }
 
 /// One phase of ES-B11 and its CPU-share target in parts per million.
@@ -262,7 +285,7 @@ struct BenchRun {
         let report = try AppReport.make(named: name)
         let app = try await AppBundleRig.open(
             bundle, root: seeded.root, keychainRun: seeded.keychainRun, report: report.file,
-            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)])
+            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)], activates: false)
         defer { app.forceTerminate() }
         let line = try await Self.pollResult("the scenario writes its result", timeout: .seconds(600), interval: .milliseconds(50)) {
             try? JSONDocument.parse(Array(try Data(contentsOf: result))).root

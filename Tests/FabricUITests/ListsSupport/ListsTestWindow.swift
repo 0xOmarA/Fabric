@@ -89,10 +89,11 @@ final class TimelineWindow {
         window.layoutIfNeeded()
     }
 
-    /// A timeline model of `room` over the store, reading at this window's frames, opened at `anchor`.
+    /// A timeline model of `room` (its main timeline, or the thread `thread` names) over the store, reading at this
+    /// window's frames, opened at `anchor`.
     func model(
-        of room: RoomId, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd, echoes: any EchoSource = ListsNoEchoes(),
-        clock: any EchoClock = SystemEchoClock()
+        of room: RoomId, thread: ThreadSelection = .main, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd,
+        echoes: any EchoSource = ListsNoEchoes(), clock: any EchoClock = SystemEchoClock()
     ) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
@@ -101,7 +102,7 @@ final class TimelineWindow {
             scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), echoes: echoes, freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
-        return TimelineModel(context: context, room: room, thread: .main, anchor: anchor)
+        return TimelineModel(context: context, room: room, thread: thread, anchor: anchor)
     }
 
     /// Shows `room`'s timeline and runs frames until its rows are on the table.
