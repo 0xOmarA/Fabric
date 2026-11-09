@@ -111,23 +111,31 @@ struct NotificationMappingTests {
     }
 
     /// A suite bundle's presenter never asks for the notification permission, which would raise the system prompt (no
-    /// test raises one, docs/TESTING.md 2 "Devices"): it answers from the permission as it stands, granted while
-    /// authorised. Only the shipping app asks.
-    @Test func suiteBundleNeverAsksForThePermissionAndAnswersFromItsStanding() throws {
+    /// test raises one, docs/TESTING.md 2 "Devices"): its permission reads the center and answers from the permission as
+    /// it stands, granted while authorised, asking the center nothing. Only the shipping app's asks, for alerts and
+    /// sounds.
+    @Test func suiteBundleNeverAsksForThePermissionAndAnswersFromItsStanding() async throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
         let suite = try NotificationFixture.bundle(
             in: root, named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", NotificationSounds.suiteKey: "gui"])
         let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+        let suiteCenters = PresenterAuthorization.allCases.map { PermissionCenter(standing: $0, answer: .granted) }
+        let shippingCenter = PermissionCenter(standing: .notDetermined, answer: .notGranted)
 
         // Act
-        let asks = [suite, shipping].map { NotificationSounds(of: $0).asksForPermission }
-        let answers = PresenterAuthorization.allCases.map(UserNotificationPresenter.standingAnswer)
+        var suiteAnswers: [AuthorizationRequestOutcome] = []
+        for center in suiteCenters {
+            suiteAnswers.append(await NotificationPermission(of: suite, center: center).request())
+        }
+        let shippingAnswer = await NotificationPermission(of: shipping, center: shippingCenter).request()
 
         // Assert
-        #expect(asks == [false, true])
         #expect(PresenterAuthorization.allCases == [.authorized, .alertsOff, .denied, .notDetermined])
-        #expect(answers == [.granted, .granted, .notGranted, .notGranted])
+        #expect(suiteAnswers == [.granted, .granted, .notGranted, .notGranted])
+        #expect(suiteCenters.map(\.calls) == Array(repeating: ["standing"], count: 4))
+        #expect(shippingAnswer == .notGranted)
+        #expect(shippingCenter.calls == ["ask alert, sound"])
     }
 
     /// The delivered list keeps Fabric's notifications with their health tag, a health notice whose tag cannot be read
@@ -229,6 +237,36 @@ struct NotificationMappingTests {
 }
 
 /// Requests and descriptions of the mapping tests.
+/// A notification center's permission fixed by the test, which records each read and each request and answers every
+/// request with `answer` without showing anything.
+final class PermissionCenter: NotificationPermissionCenter {
+    /// The permission as it stands.
+    let standingAuthorization: PresenterAuthorization
+    /// The answer to a request.
+    let answer: AuthorizationRequestOutcome
+    /// The reads and requests, in order: `standing`, `ask alert, sound`.
+    private(set) var calls: [String] = []
+
+    /// A center whose permission is `standing`, answering a request with `answer`.
+    init(standing: PresenterAuthorization, answer: AuthorizationRequestOutcome) {
+        standingAuthorization = standing
+        self.answer = answer
+    }
+
+    /// Records the read.
+    func standing() async -> PresenterAuthorization {
+        calls.append("standing")
+        return standingAuthorization
+    }
+
+    /// Records the request with the options asked for.
+    func ask(for options: UNAuthorizationOptions) async -> AuthorizationRequestOutcome {
+        let named: [(UNAuthorizationOptions, String)] = [(.alert, "alert"), (.sound, "sound"), (.badge, "badge")]
+        calls.append("ask " + named.filter { options.contains($0.0) }.map(\.1).joined(separator: ", "))
+        return answer
+    }
+}
+
 enum NotificationFixture {
     /// A request of `category` with the given presentation.
     static func request(
