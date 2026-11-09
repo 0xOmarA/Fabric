@@ -25,6 +25,7 @@ internal import FabricSync
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
 /// | `events` | `{"events": [{"event", "placements", "body"}]}`: for each listed event, how many main-sequence items hold it and EI's decrypted body (`null` when none), without reading the rest of its room |
 /// | `agentOperations` | `{"operations": [{"command", "kind", "tool", "status"}]}`: every live intent of agent-access origin, oldest first, `status` by `KindStatus` case name (`queued`, `running`, `waiting`, `needsUser`, `succeeded`, `failed`, `cancelled`) as the production kind table reads it |
+/// | `agentCommands` | `{"commands": [{"command", "kind", "status", "result", "resultKind", "failure", "wait", "intent", "end"}]}`: each named command as any process reads it from committed data, in the order named: its command kind (`null` when neither a live intent nor a kept payload names it), `status` by `KindStatus` case name through the production kind table (`null` when it reads unknown), the success value and its kind when succeeded, the failure as `["terminal", reason]` or `["registered", code]` when failed, the wait reason's name when waiting or needing the user, the live intent row as `{"state", "reason"}` (its state by `IntentState` case name, its park or terminal reason, `null` without a row) and the end kept beside its payload as `{"state", "reason"}` (`none`, `succeeded`, `cancelled` or `failed` with its terminal reason; `null` when no payload is kept) |
 /// | `arrivalJournal` | `{"epoch", "oldest", "watermark", "rows": [{"seq", "source", "type", "room", "event", "sender", "stateKey", "settles", "flags"}]}`: the arrival journal (`epoch` hex, `null` while it is not written), its settled watermark and every row, `source` by name and `flags` the names of the flags set |
 /// | `guest` | `{"journal", "access", "gateBasis", "carriedFrom", "directHeld", "heldMarkers"}`: the `guest_upgrade` step (`none`, `requested`, `credentialsCommitted`, `answeredOnAnotherDevice`), `credentials.access` and `identity_binding.gate_basis` codes, the retired guest stores `sync.carryHeld` recorded, the `direct_held` rows and the receipt-outbox rows not yet sent (EI 1.36, DC 9.10) |
 enum HostProbes {
@@ -50,6 +51,7 @@ enum HostProbes {
         case .guest: try guest(snapshot)
         case .storage: try storage(snapshot)
         case .agentOperations: try agentOperations(snapshot)
+        case .agentCommands(let commands): try agentCommands(commands, snapshot)
         case .arrivalJournal: try arrivalJournal(snapshot)
         case .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .bridgeTransfers, .accessSteps:
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the controller answers this probe"))

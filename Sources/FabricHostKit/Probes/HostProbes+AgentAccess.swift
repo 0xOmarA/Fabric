@@ -30,6 +30,109 @@ extension HostProbes {
         ]
     }
 
+    /// `agentCommands`: each of `commands` as any process reads it from committed data (agent access 6.3, AA-G23): its
+    /// status through the production kind table, as `OperationStatusReader` reads the store, beside what its owner
+    /// committed, the live intent row and the end kept with its payload once the engine deleted the row. The kind is the
+    /// live intent's command kind, else the kept payload's; a command neither names reads unknown.
+    static func agentCommands(_ commands: [CommandID], _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let kinds: RegisteredKinds
+        do {
+            kinds = try AgentAccessKinds.table()
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "agent access's kind table is invalid: \(error)"))
+        }
+        var rows: [JSONValue] = []
+        for command in commands {
+            var kind: CommandKindID?
+            var intent: JSONValue = .null
+            if case .found(let header) = try IntentRecords.header(of: IntentID(command), in: snapshot) {
+                kind = kinds.commandKind(ofIntentKind: header.kind)
+                intent = ["state": .string(intentStateName(header.state)), "reason": intentReason(of: header)]
+            }
+            var end: JSONValue = .null
+            if case .found(let kept) = try AgentCommands.payload(of: command, in: snapshot) {
+                kind = kind ?? kept.kind
+                end = keptEnd(kept.end)
+            }
+            var lookup = OperationLookup.unknown
+            if let kind {
+                lookup = try kinds.storedStatus(of: command, kind: kind, in: snapshot)
+            }
+            var row = commandStatus(lookup)
+            row["command"] = .string(command.description)
+            row["kind"] = kind.map { .string($0.rawValue) } ?? .null
+            row["intent"] = intent
+            row["end"] = end
+            rows.append(.object(row))
+        }
+        return ["commands": .array(rows)]
+    }
+
+    /// A command's `status`, `result`, `resultKind`, `failure` and `wait` members for `lookup`, each `null` when the
+    /// status has none.
+    private static func commandStatus(_ lookup: OperationLookup) -> JSONObject {
+        var row: JSONObject = ["status": .null, "result": .null, "resultKind": .null, "failure": .null, "wait": .null]
+        guard case .found(let status) = lookup else {
+            return row
+        }
+        row["status"] = .string(statusName(status))
+        switch status {
+        case .succeeded(let success):
+            row["result"] = success.value
+            row["resultKind"] = .string(success.kind.rawValue)
+        case .failed(.terminal(let reason)):
+            row["failure"] = ["terminal", reason.jsonValue()]
+        case .failed(.registered(let reason)):
+            row["failure"] = ["registered", .string(reason.code)]
+        case .waiting(let wait):
+            row["wait"] = .string(wait.rawValue)
+        case .needsUser(let reason):
+            row["wait"] = .string(reason.wait.rawValue)
+        case .queued, .running, .cancelled:
+            break
+        }
+        return row
+    }
+
+    /// An intent state's case name.
+    private static func intentStateName(_ state: IntentState) -> String {
+        switch state {
+        case .pending: "pending"
+        case .awaitingObservation: "awaitingObservation"
+        case .parked: "parked"
+        case .succeeded: "succeeded"
+        case .failed: "failed"
+        case .cancelled: "cancelled"
+        }
+    }
+
+    /// A live intent's park reason while parked, its terminal reason otherwise, as stored; `null` when it has none.
+    private static func intentReason(of header: IntentHeader) -> JSONValue {
+        if header.state == .parked {
+            return reasonValue(header.parkReason)
+        }
+        return reasonValue(header.terminalReason)
+    }
+
+    /// A reason column's reason as JSON, its stored text when this build cannot read it, `null` when absent.
+    private static func reasonValue<Reason: JSONCodable & Equatable>(_ column: ReasonColumn<Reason>) -> JSONValue {
+        switch column {
+        case .absent: .null
+        case .known(let reason): reason.jsonValue()
+        case .unreadable(let text): .string(text)
+        }
+    }
+
+    /// A kept end as `{"state", "reason"}`.
+    private static func keptEnd(_ end: KeptEnd) -> JSONValue {
+        switch end {
+        case .noneRecorded: ["state": "none", "reason": .null]
+        case .succeeded: ["state": "succeeded", "reason": .null]
+        case .cancelled: ["state": "cancelled", "reason": .null]
+        case .failed(let reason): ["state": "failed", "reason": reason.jsonValue()]
+        }
+    }
+
     /// `arrivalJournal`: the epoch, the settled watermark and every row.
     static func arrivalJournal(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let epoch: JSONValue
