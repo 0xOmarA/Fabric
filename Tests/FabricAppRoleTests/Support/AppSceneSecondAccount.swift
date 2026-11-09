@@ -62,7 +62,7 @@ extension AppScene {
         let row = try await registry.create(
             NewRegistration(
                 key: account, userId: AppScene.me, deviceId: device, homeserver: try HomeserverURL(validating: "https://offline.invalid"),
-                access: access == .guest ? .guest : .member, replaces: .original))
+                access: access == .guest ? .guest : .member, replaces: .original, signIn: access == .guest ? .withoutPassword : .password))
         guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
         else {

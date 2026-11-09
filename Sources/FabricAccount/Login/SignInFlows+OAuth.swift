@@ -89,7 +89,7 @@ extension SignInFlows {
             await discard(tokens, issuedBy: api, on: homeserver)
             throw .deviceMismatch(requested: device, granted: owner.deviceId)
         }
-        return SignedInSession(homeserver: homeserver, userId: owner.userId, deviceId: device, api: api, tokens: tokens)
+        return SignedInSession(homeserver: homeserver, userId: owner.userId, deviceId: device, api: api, tokens: tokens, signIn: .withoutPassword)
     }
 
     /// Opens the attempt's URL until a callback for it arrives. A callback with another attempt's `state` (a

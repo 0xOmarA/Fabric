@@ -22,7 +22,7 @@ enum AuthFixtures {
     static func session(user: String = "@ada:example.org", device: String = "ABCDEFGHIJ") throws -> SignedInSession {
         SignedInSession(
             homeserver: homeserver, userId: try UserId(user), deviceId: try DeviceId(device), api: .legacy,
-            tokens: IssuedTokens(access: AccessToken("token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+            tokens: IssuedTokens(access: AccessToken("token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)), signIn: .password)
     }
 
     /// Two well-formed terms policies, a privacy policy and terms of service, each in English and German.

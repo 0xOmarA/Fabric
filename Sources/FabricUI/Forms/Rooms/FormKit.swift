@@ -150,6 +150,27 @@ package enum FormKit {
         }
     }
 
+    /// The space between a field's label and the field: Slack's dialogs put the field's edge 22 pt under the label's
+    /// baseline (`channel-management/005`'s "Name", 44 px in the side-by-sides at 2x), which a 15 pt label line ends 3 pt
+    /// under.
+    package static let labelGap: CGFloat = 19
+
+    /// The space between a dialog's title (or its subtitle) and the body: Slack's first label's cap sits 33 pt under the
+    /// title's baseline (`channel-management/005`, 66 px at 2x).
+    package static let titleGap: CGFloat = 24
+
+    /// Add People's space between its title and the field: Slack's "Add people to" dialog puts the field's edge 35 pt under
+    /// the title's baseline (`channel-management/016`, 70 px at 2x), farther than a labelled dialog's first label.
+    package static let addPeopleTitleGap: CGFloat = 30
+
+    /// A label over `field`, `labelGap` apart and as wide as the column, with `after` under the field `spacing` apart.
+    package static func labelled(_ title: String, _ field: NSView, after: [NSView] = [], spacing: CGFloat = 8) -> NSStackView {
+        let stack = Self.column([Self.label(title, font: fieldLabelFont, ink: .bodyText), field] + after, spacing: spacing)
+        stack.setCustomSpacing(labelGap, after: stack.arrangedSubviews[0])
+        fillWidth(stack)
+        return stack
+    }
+
     /// A clear spacer `height` tall.
     package static func gap(_ height: CGFloat) -> NSView {
         let view = NSView()
@@ -414,7 +435,7 @@ package class FormSurfaceView: NSView {
     }
 }
 
-/// Slack's bordered field ([C69], `channel-management/005`): 44 pt tall, radius 8, a 1 pt `controlEdge`, and while
+/// Slack's bordered field ([C69], `channel-management/005`): 45.5 pt tall, radius 8, a 1 pt `controlEdge`, and while
 /// editing Slack's focus look (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo), never the system accent; an optional leading glyph (the join
 /// rule's `number` or `lock`), the text in Slack's 18 pt input text (15 pt in a page's 28 pt search or address field)
 /// and a placeholder in `placeholder`. `lines` above 1 makes a wrapping field that many lines tall, 24 pt a line.
@@ -438,7 +459,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     }
 
     /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
-    /// tall: 44 pt in a sheet, 28 pt for a page's search field).
+    /// tall: 45.5 pt in a sheet, 28 pt for a page's search field).
     package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
         field = lines == 1 ? NSTextField(string: text) : NSTextField(wrappingLabelWithString: text)
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
@@ -490,8 +511,9 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         nil
     }
 
-    /// A sheet field's height: Slack's 44 pt dialog input (`channel-management/005`, 82 px at its 1.85x).
-    package static let sheetHeight: CGFloat = 44
+    /// A sheet field's height: Slack's dialog input (`channel-management/005`, `016`: 84 px at the captures' 1.85x, 91 px
+    /// in the side-by-sides at 2x).
+    package static let sheetHeight: CGFloat = 45.5
     /// A wrapping field's line pitch for 18 pt text.
     package static let lineHeight: CGFloat = 24
     /// A wrapping field's inset above its first line and below its last.
@@ -774,10 +796,11 @@ package final class FormSheetView: FormSurfaceView {
     package let notice: NSView?
 
     /// A sheet `width` wide titled `title` (made of `titleParts` when given), with an optional `subtitle` view, the
-    /// `body` views, the footer's `step` and `buttons`, and an optional `notice` above the footer.
+    /// `body` views `titleGap` under the title, the footer's `step` and `buttons`, and an optional `notice` above the
+    /// footer.
     package init(
         width: CGFloat, title: String, titleParts: [NSView] = [], subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
-        buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close
+        buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap
     ) {
         titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 2)
         close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
@@ -818,7 +841,7 @@ package final class FormSheetView: FormSurfaceView {
         stack.append(footer)
         let column = FormKit.column(stack, spacing: 20)
         column.setCustomSpacing(24, after: notice ?? body)
-        column.setCustomSpacing(views.isEmpty ? 0 : 20, after: header)
+        column.setCustomSpacing(views.isEmpty ? 0 : titleGap, after: header)
         addSubview(column)
         addSubview(close)
         NSLayoutConstraint.activate([
