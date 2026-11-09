@@ -19544,12 +19544,13 @@ scene of its own (row 19's unverified Mac, which needs Noor's identity published
 row 24), or owed with the package it waits for (`CorpusOwner.package`); every step records the parts it made, and each
 group of the test must record exactly the shared parts it seeded. W14.17 builds the harness core and the parts the
 in-process worlds and peers made when it was re-planned; PLAN row W14.17b adds the rest on the G packages those parts
-wait on, which have all landed on develop (CR-W14-63). Owed to W14.17b: SAS verification (rows 2 and 16) and a Megolm
-key shared one clock step late (row 15), which G-PEER-SAS gave `InProcessPeer` and the corpus's peers do not use yet;
-Bob typing, Undo Send with Maya's removal, the upgrade route, room version 7 with the knock, row 20's large account
-and the template, on G-SERVER-FORK's `ServerModel` routes and forks (of those routes the corpus uses only the tags
-API, rows 10 and 19); and the offline line and the health states read from the freshness board, which G-FRESHNESS
-feeds from sync. Owed to the window's own rows, which add them to the corpus or render them from it as they draw them
+wait on, which have all landed on develop (CR-W14-63). W14.17b added: a Megolm key shared one clock step late (row 15,
+G-PEER-SAS's held keys); Bob typing, Undo Send with Maya's removal, the upgrade route and room version 7 on
+G-SERVER-FORK's `ServerModel` routes, with Noor's knock from the directory form in a scene of its own (row 14, so the
+row's other renders keep Ask to Join); row 20's large account on the template; and row 17's offline line, the list's
+status line once the freshness board reads the account offline during the transport failure. Still owed to W14.17b:
+SAS verification through the window's verification sheet (rows 2 and 16) and the health states read from the
+freshness board (row 19's catch-up). Owed to the window's own rows, which add them to the corpus or render them from it as they draw them
 (CR-W14-63 (15)): the user tag through Fabric's own action (W14.3's `setTag`); the grey triangle of a joined room
 whose server fails (W14.4); row 17's upload bar [C42] (W14.5) and pill [C56] (W14.7), which draw the live count
 G-UPLOAD-PROGRESS gives the window's send echoes (G-UPLOAD-PROGRESS draws nothing, and today's window draws an
@@ -19576,11 +19577,13 @@ How the corpus is built (adapted from W14.2, CR-W14-14):
   `AppSystem`, `KeyCustodian`, `InterfaceParts` and the commit context; the `MemoryHomeserver` transport; scene
   wakes so `settle(until:)` awaits frames, observation, commits and arrivals and fails at quiescence;
   `InterfaceParts(presentation: .offscreen, ...)`; a memory keychain; the quiet presenter or a row's double.
-- W14.17b builds the corpus once per test process into a template, `DesignCorpusTemplate`: the signed-in data root,
-  the keychain items and the worlds' state, on `MemoryHomeserver.fork` and `ServerModel.fork` (G-SERVER-FORK). Each
-  scene then clones it with clonefile and a fresh StoreID (the `StoreTemplates` mechanism), so a render costs a clone,
-  a launch and a settle, never a corpus build. Until then (W14.17, CR-W14-63) every scene signs Noor in through the
-  window's form and seeds only the parts its checks read (`CorpusPart`).
+- `DesignCorpusTemplate` (W14.17b) builds a corpus once per test process into a template: the signed-in data root
+  after its app quit, the keychain items and the worlds' state, forked through `MemoryHomeserver.fork`,
+  `ServerModel.fork` (G-SERVER-FORK) and `DesignRoutes.fork(onto:model:)`. A scene cloned from it
+  (`DesignScene.run(cloning:_:)`) starts its clock where the template's stopped, forks the worlds, copies the data root
+  (clonefile on APFS) and the keychain, launches and settles, so it costs a clone, a launch and a settle, never a corpus
+  build; the clone keeps the template's StoreID. Row 20's large account is the template built so far; every other scene
+  still signs Noor in through the window's form and seeds only the parts its checks read (`CorpusPart`).
 - Every form and sign-in the scene opens itself (row 1's further accounts through a `SignInSurface`, File › Join Room's
   directory) is built inside a tracked scene operation (`DesignScene.operate`), as the app builds them inside its run: a
   form's tasks count in the activity of the task that built it, so its searches, joins, sign-ins and account creations
@@ -19597,16 +19600,16 @@ How the corpus is built (adapted from W14.2, CR-W14-14):
   synced. Row 20 (W14.17b) signs in to its own world, on the template.
 - `designSceneEndsQuiescent` asserts that its own scene, which signs Noor in and shows no room, ends with no sleeper
   on the clock, no tracked task alive and no file the app opened still open; `formsTheSceneOpensCountTheirWorkInItsActivity`
-  asserts no tracked task busy or alive at the end of its scene, which shows no room either. These two are the only
-  scenes that check their end today; the corpus-seeding scenes, the render scenes and the other `DesignSceneTests`
-  scenes do not. A scene that showed a room used to end with four tracked `model` tasks alive, and one more for each
+  asserts no tracked task busy or alive at the end of its scene, which shows no room either. Since W14.17b
+  `DesignScene.run` checks every scene's end the same way (`DesignSceneEnd.problems`, once the scene's released windows'
+  tasks ended) and fails a scene that leaves a sleeper, a tracked task or an open file
+  (`aSceneThatLeavesATrackedTaskAliveFailsAtItsEnd`). A scene that showed a room used to end with four tracked `model` tasks alive, and one more for each
   of the session's media sources its rows had asked (an image row's thumbnail, an inline emote, a room's avatar): the
   window's timeline controller was kept alive by a cycle through its own row views (the row's
   `TimelineRowConfiguration` held the controller strongly as its `handler`, CR-W14-63 (12)), and each media source by
   its own reading task. The product defect package G-TIMELINE-LEAK removed both (CR-W13-170): the row's `handler` is
   weak, and a source's read holds the source only while it records its subscription, so such a scene ends with none of
-  them, as `ClosedTimelineReleaseCompositionTests` checks through `AppScene`. PLAN row W14.17b makes every design scene
-  check its end as `designSceneEndsQuiescent` does. The scene starts no process (lint L24).
+  them, as `ClosedTimelineReleaseCompositionTests` checks through `AppScene`. The scene starts no process (lint L24).
 
 What changes from W14.2's harness, and what happens to its tests:
 
