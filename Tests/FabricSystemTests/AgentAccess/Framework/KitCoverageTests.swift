@@ -19,12 +19,17 @@ struct KitCoverageTests {
     /// Every gate case has a declaring fixture and every declared gate a witness that makes it hold; every
     /// `AccountAction`'s classification names a side a falsifier reaches; every event kind has a trigger and every journal
     /// source a kind; every required member's leaf has a synthesis rule; every needs-user reason a park gives has a
-    /// destination and an answer `answerNeedsUser` carries out.
+    /// destination and an answer `answerNeedsUser` carries out, over samples that read back as every `ParkCase` and, for a
+    /// document that needs attention, every `DocumentCase`.
     @Test func kitCoversEveryGateCaseEventKindAndLeaf() throws {
         // Arrange
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
         let fixtures = try AccessCatalog(entries: FixtureCatalog.entries)
         let kinds = try AgentAccessKinds.table().commandKinds
+        let reasons = try KitCoverage.parkReasons()
+        let documents = reasons.compactMap { reason -> DocumentCase? in
+            if case .documentNeedsAttention(let key) = reason { DocumentCase(key) } else { nil }
+        }
 
         // Act
         var gaps = KitCoverage.gateCasesWithoutAFixture(declaredByFixtures: Set(fixtures.descriptors.flatMap(GateCase.declared(by:))))
@@ -41,6 +46,8 @@ struct KitCoverageTests {
         #expect(Set(gaps).subtracting(KitCoverage.owed).map(\.description).sorted() == [])
         #expect(!catalog.eventKinds.isEmpty)
         #expect(try KitCoverage.parkedStatuses().contains { if case .needsUser = $0.status { true } else { false } })
+        #expect(Set(reasons.map(ParkCase.init)) == Set(ParkCase.allCases))
+        #expect(Set(documents) == Set(DocumentCase.allCases))
     }
 
     /// Each check finds the one hole of a table built with it: a gate case no fixture declares, a membership set no

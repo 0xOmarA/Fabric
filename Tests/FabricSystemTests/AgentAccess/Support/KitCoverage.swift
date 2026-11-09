@@ -11,8 +11,8 @@ import FabricWork
 /// so the test runs them over the kit's real tables and over tables with one hole each: every gate case a declaring
 /// fixture and every declared gate a witness that makes its fact hold; every `AccountAction` a classification a
 /// falsifier really reaches; every event kind a trigger and every journal source a kind; every required member's leaf a
-/// synthesis rule; and every needs-user reason a destination and an answer the host's `answerNeedsUser` can carry out.
-/// The leak-probe leg (every `AgentReadable` type has a probe in the generated index) is W12.8's.
+/// synthesis rule; and every needs-user reason a destination and an answer the host's `answerNeedsUser` can carry out,
+/// over a sample of every `ParkReason` case that an exhaustive switch keeps complete (`ParkCase`). The leak-probe leg (every `AgentReadable` type has a probe in the generated index) is W12.8's.
 enum KitCoverage {
     /// The gaps the kit knows it has today, each closed by the package named, so AA-T16 fails on any other: the
     /// `messages_missing` trigger (the proxy cutting a sync short in the muted room, 17.6, not built yet; W12.8's AA-S10
@@ -117,17 +117,105 @@ enum KitCoverage {
     /// state fails here until its sheet's answer is added.
     static let recordSheets: Set<String> = []
 
-    /// One value of every `ParkReason`, each parked on its own intent: what `KindStatus.parked(_:opening:)` turns into a
-    /// status, the needs-user reasons among them.
+    /// Every sampled park reason, each parked on its own intent: what `KindStatus.parked(_:opening:)` turns into a status,
+    /// the needs-user reasons among them.
     static func parkedStatuses() throws -> [(intent: CommandID, status: KindStatus)] {
-        let room = try RoomId("!kit-coverage:fabric.test")
-        let reasons: [ParkReason] = [
-            .interactiveAuthRequired, .blockedByPolicy, .signedOut, .accountRestricted, .dependencyFailed(IntentID.random()), .storageUnavailable,
-            .documentNeedsAttention(.roomTags(room)),
-        ]
-        return reasons.map { reason in
+        try parkReasons().map { reason in
             let intent = CommandID.random()
             return (intent, KindStatus.parked(reason, opening: intent))
+        }
+    }
+
+    /// A sample of every `ParkReason` case, read from `ParkCase.allCases`: `ParkCase` reads its case from a reason by an
+    /// exhaustive switch, so a new park reason does not compile here until it has a case and a sample, and its status
+    /// then enters the needs-user leg's table. A document that needs attention is sampled once per `SharedDocumentKey`
+    /// case the same way (`DocumentCase`).
+    static func parkReasons() throws -> [ParkReason] {
+        try ParkCase.allCases.flatMap { try $0.samples() }
+    }
+}
+
+/// A `ParkReason` case without its values (AA-T16). Read from a reason by an exhaustive switch, so a new park reason does
+/// not compile here until it has its case, whose `samples` put its status in the needs-user leg's table.
+enum ParkCase: String, Sendable, Hashable, CaseIterable {
+    /// `ParkReason.interactiveAuthRequired`.
+    case interactiveAuthRequired
+    /// `ParkReason.blockedByPolicy`.
+    case blockedByPolicy
+    /// `ParkReason.signedOut`.
+    case signedOut
+    /// `ParkReason.accountRestricted`.
+    case accountRestricted
+    /// `ParkReason.dependencyFailed`.
+    case dependencyFailed
+    /// `ParkReason.storageUnavailable`.
+    case storageUnavailable
+    /// `ParkReason.documentNeedsAttention`.
+    case documentNeedsAttention
+
+    /// The case of `reason`.
+    init(_ reason: ParkReason) {
+        switch reason {
+        case .interactiveAuthRequired: self = .interactiveAuthRequired
+        case .blockedByPolicy: self = .blockedByPolicy
+        case .signedOut: self = .signedOut
+        case .accountRestricted: self = .accountRestricted
+        case .dependencyFailed: self = .dependencyFailed
+        case .storageUnavailable: self = .storageUnavailable
+        case .documentNeedsAttention: self = .documentNeedsAttention
+        }
+    }
+
+    /// Reasons of this case, one for each value `KindStatus.parked` could tell apart: a document that needs attention
+    /// once per kind of document.
+    func samples() throws -> [ParkReason] {
+        switch self {
+        case .interactiveAuthRequired: [.interactiveAuthRequired]
+        case .blockedByPolicy: [.blockedByPolicy]
+        case .signedOut: [.signedOut]
+        case .accountRestricted: [.accountRestricted]
+        case .dependencyFailed: [.dependencyFailed(IntentID.random())]
+        case .storageUnavailable: [.storageUnavailable]
+        case .documentNeedsAttention: try DocumentCase.allCases.map { .documentNeedsAttention(try $0.sample()) }
+        }
+    }
+}
+
+/// A `SharedDocumentKey` case without its values (AA-T16), read from a key by an exhaustive switch like `ParkCase`, so a
+/// document that needs attention is parked once per kind of document.
+enum DocumentCase: String, Sendable, Hashable, CaseIterable {
+    /// `SharedDocumentKey.globalAccountData`.
+    case globalAccountData
+    /// `SharedDocumentKey.roomAccountData`.
+    case roomAccountData
+    /// `SharedDocumentKey.state`.
+    case state
+    /// `SharedDocumentKey.pushRule`.
+    case pushRule
+    /// `SharedDocumentKey.roomTags`.
+    case roomTags
+
+    /// The case of `key`.
+    init(_ key: SharedDocumentKey) {
+        switch key {
+        case .globalAccountData: self = .globalAccountData
+        case .roomAccountData: self = .roomAccountData
+        case .state: self = .state
+        case .pushRule: self = .pushRule
+        case .roomTags: self = .roomTags
+        }
+    }
+
+    /// A key of this case.
+    func sample() throws -> SharedDocumentKey {
+        let room = try RoomId("!kit-coverage:fabric.test")
+        let type = try EventType("m.kit_coverage")
+        return switch self {
+        case .globalAccountData: .globalAccountData(type)
+        case .roomAccountData: .roomAccountData(room, type)
+        case .state: .state(room, type, StateKey(""))
+        case .pushRule: .pushRule(.override, SharedDocumentKey.RuleID("kit-coverage"))
+        case .roomTags: .roomTags(room)
         }
     }
 }
