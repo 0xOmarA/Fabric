@@ -55,7 +55,8 @@
 #                `swift test` call that runs the bundles one after another (cost and the serial pass measure a test's
 #                own duration; the selection is the same); admission's parallel pass runs the bundles at once, as
 #                `unit` does
-#   integration  one runtime against tuwunel (FabricIntegrationTests)
+#   integration  one runtime against tuwunel (FabricIntegrationTests), and the capability tests (FabricCapabilityTests):
+#                the app composed from its shipping composition root against tuwunel and nio (PLAN W15.2)
 #   interop      Fabric against nio, vodozemac, aiortc (FabricInteropTests, calls suites excluded)
 #   calls        the media call tests against aiortc: the suites whose type name ends in CallsTests (CALLS_SUITES,
 #                `AiortcMediaCallsTests` of FabricCallMediaTests)
@@ -706,20 +707,20 @@ unit_bundles_run() {
 # `calls` ran them, and ran a system test (`endedOrExpiredCallsNeverRing`) a second time.
 CALLS_SUITES='CallsTests(/|$)'
 
-# Everything `unit` leaves to another suite: the five integration-style targets (design's among them), the app role's
-# tests that `ui` runs with them, the opt-in suites that are selected by name (an opt-in test in a library test target
-# must not run without the owner present) and the suites that run on their own (CALLS_SUITES, WireBytes) so no test
-# runs twice. The report suites need no skip: they run only with FABRIC_REPORT=1 (`.reportRun`), which only `report`
+# Everything `unit` leaves to another suite: the six integration-style targets (design's and the capability tests
+# among them), the app role's tests that `ui` runs with them, the opt-in suites that are selected by name (an opt-in
+# test in a library test target must not run without the owner present) and the suites that run on their own
+# (CALLS_SUITES, WireBytes) so no test runs twice. The report suites need no skip: they run only with FABRIC_REPORT=1 (`.reportRun`), which only `report`
 # sets.
 UNIT_SKIPS=(
-    --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests --skip FabricDesignTests
-    --skip FabricAppRoleTests --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$CALLS_SUITES" --skip WireBytes
+    --skip FabricIntegrationTests --skip FabricCapabilityTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
+    --skip FabricDesignTests --skip FabricAppRoleTests --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$CALLS_SUITES" --skip WireBytes
 )
 
-# The test bundles `unit` never launches (see the header): the targets another suite runs whole, the five that
+# The test bundles `unit` never launches (see the header): the targets another suite runs whole, the six that
 # `run_suite` names with --filter and the opt-in platform checks. Every other bundle of the build is a unit bundle.
 NON_UNIT_BUNDLES=(
-    FabricIntegrationTests FabricInteropTests FabricSystemTests FabricUITests FabricAppRoleTests FabricDesignTests
+    FabricIntegrationTests FabricCapabilityTests FabricInteropTests FabricSystemTests FabricUITests FabricAppRoleTests FabricDesignTests
     FabricPlatformChecks
 )
 # The unit bundles launched before the others, longest first by their times in the run-17 baseline (Search, Runtime,
@@ -750,7 +751,7 @@ report_suite_filters() {
 run_suite() {
     case "$1" in
         unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
-        integration) swift_test integration --filter FabricIntegrationTests ;;
+        integration) swift_test integration --filter FabricIntegrationTests --filter FabricCapabilityTests ;;
         interop) swift_test interop --filter FabricInteropTests --skip "$CALLS_SUITES" ;;
         calls) swift_test calls --filter "$CALLS_SUITES" ;;
         system) swift_test system --filter FabricSystemTests ;;

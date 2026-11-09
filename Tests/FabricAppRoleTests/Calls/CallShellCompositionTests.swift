@@ -330,6 +330,40 @@ struct CallShellCompositionTests {
         #expect(panel.panel.frame.size == RingMirrorView.size)
     }
 
+    /// In a right-to-left language the rail runs along the window's right edge and the list pane lies to its left, so
+    /// the ring mirror's leading edge, 8 pt after the rail, is its right edge 8 pt before the rail's left edge: the
+    /// whole mirror lies over the list pane, inside the window, never past the window's right edge.
+    @Test func ringMirrorSitsAtTheFootOfTheListPaneRightToLeft() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let window = try #require(open.window.window)
+        let field = try #require(window.contentView)
+        WindowShellTests.give(.rightToLeft, to: field)
+        window.layoutIfNeeded()
+        open.window.shell.view.layoutSubtreeIfNeeded()
+
+        // Act
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        let panel = try #require(calls.coordinator.ringPanel(for: room))
+        let origin = window.convertPoint(fromScreen: panel.panel.frame.origin)
+        let mirror = CGRect(origin: origin, size: panel.panel.frame.size)
+        let rail = open.window.shell.rail.convert(open.window.shell.rail.bounds, to: nil)
+        let list = open.window.split.listItem.viewController.view.convert(open.window.split.listItem.viewController.view.bounds, to: nil)
+        let content = try #require(window.contentView).bounds
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(panel.host === window)
+        #expect(abs(rail.maxX - content.maxX) < 0.5, "\(rail) \(content)")
+        #expect(mirror.maxX == rail.minX - 8, "\(mirror) \(rail)")
+        #expect(mirror.minX >= list.minX && mirror.maxX <= list.maxX, "\(mirror) \(list)")
+        #expect(mirror.minX >= 0 && mirror.maxX <= content.maxX, "\(mirror) \(content)")
+    }
+
     /// The ring mirror follows the main window while the call rings (3.25.3): when the window is minimised, leaves the
     /// active Space or closes, it leaves the window for the screen's corner instead of going with it; when the window
     /// comes back it returns to the foot of the list pane, also with the list pane collapsed. Each move comes from the

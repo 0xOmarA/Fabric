@@ -51,7 +51,7 @@ Tests/FabricDesignTests/ -> FabricToolingTests  # everyDesignSuiteIsInExactlyOne
 Localization/ -> FabricStringsTests FabricUITests/Design  # the strings tests check en.strings against the generated catalogue; ThemeTests reads en.strings to prove no theme choice exists
 Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
 Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackCheckTests and SelfTestTests decode the bundled ring sound (CR-W12-88)
-Packaging/AppIcon-1024.png -> FabricDesignTests/Scene  # SetupWindowRenders draws step 1's header from the app icon's light export
+Packaging/AppIcon-1024.png -> FabricDesignTests/Scene FabricAgentAccessTests  # SetupWindowRenders draws step 1's header from the app icon's light export; ServerIconDataTests checks the server icon's stamp against it (AA 3.6)
 Packaging/AppIcon-Dark-1024.png -> FabricDesignTests/Scene  # SetupWindowRenders draws step 1's header from the app icon's dark export
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
 scripts/bundle.sh -> FabricAccountTests FabricSystemTests/AgentRole FabricSystemTests/AppRole FabricPlatformChecks  # bundle rigs build the app with it

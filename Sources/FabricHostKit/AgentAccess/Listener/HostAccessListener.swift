@@ -177,11 +177,14 @@ private struct HostConnection: MCPConnection {
         link.write(bytes)
     }
 
-    /// Sends the close frame and ends the connection.
+    /// Sends the close frame and ends the connection once the network stack took every frame written before it, so
+    /// the relay reads the close frame and writes its fixed line (3.7) rather than seeing the connection drop under a
+    /// frame the cancel discarded.
     func close(_ reason: CloseReason) async {
         if let bytes = try? FrameCodec.encode(AgentFrame.close(reason)) {
             link.write(bytes)
         }
+        await link.drained()
         link.close()
     }
 }
