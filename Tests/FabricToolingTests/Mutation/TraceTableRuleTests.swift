@@ -107,7 +107,7 @@ struct TraceTableRuleTests {
     }
 
     /// A test only an opt-in suite runs needs its gate after the reference, a test of a default suite must not carry
-    /// one, and a disabled test is refused because it never runs.
+    /// one, and a disabled test is refused because it never runs; a value among a test's arguments is no trait.
     @Test func traceTableNeedsTheGateOfATestNoDefaultSuiteRuns() async throws {
         // Arrange
         let root = try TraceFixture.root(
@@ -116,11 +116,15 @@ struct TraceTableRuleTests {
                 "| REQ-HARD-1 | One | `FabricDesignTests/rendersTheWindow` | |",
                 "| REQ-HARD-2 | Two | `FabricCalcTests/addsTwoNumbers` (opt-in) | |",
                 "| REQ-HARD-3 | Three | `FabricCalcTests/neverRuns` | |",
-                "| REQ-HARD-4 | Four | `FabricDesignTests/rendersTheWindow` (design), `FabricOptTests/runsWhenAsked` (opt-in) | |",
+                "| REQ-HARD-4 | Four | `FabricDesignTests/rendersTheWindow` (design), `FabricOptTests/runsWhenAsked` (opt-in), `FabricCalcTests/takesEachMode` | |",
             ],
             files: [
                 "Tests/FabricCalcTests/CalcTests.swift": TraceFixture.tests(
-                    suite: "CalcTests", [" func addsTwoNumbers()", "(.disabled(\"waits for a fix\")) func neverRuns()"]),
+                    suite: "CalcTests",
+                    [
+                        " func addsTwoNumbers()", "(.disabled(\"waits for a fix\")) func neverRuns()",
+                        "(arguments: [Mode.enabled, Mode.disabled]) func takesEachMode(mode: Mode)",
+                    ]),
                 "Tests/FabricDesignTests/WindowTests.swift": TraceFixture.tests(suite: "WindowTests", [" func rendersTheWindow()"]),
                 "Tests/FabricOptTests/OptTests.swift": TraceFixture.tests(
                     suite: "OptTests", suiteTraits: "(.enabled(if: Owner.isPresent))", [" func runsWhenAsked()"]),

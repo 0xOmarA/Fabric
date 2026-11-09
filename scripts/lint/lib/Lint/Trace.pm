@@ -310,6 +310,8 @@ sub gate {
     my ($target, $file, $test, $suite_traits) = @_;
     my $module = module_of($target);
     my $traits = $test->{traits};
+    # A test's arguments come last in its `@Test`; a value among them (`Mode.disabled`) is no trait.
+    $traits =~ s/\barguments\s*:.*//s;
     $traits .= ' ' . join(' ', @{ $suite_traits->{$_} || [] }) for @{ $test->{types} };
     return 'disabled' if $traits =~ /\.disabled\s*(?:\(\s*(?!if\s*:)[^)]*\)|(?![\s(]))/;
     return $MODULE_GATE{$module} if $MODULE_GATE{$module};
