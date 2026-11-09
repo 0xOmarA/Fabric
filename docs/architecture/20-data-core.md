@@ -1188,6 +1188,13 @@ Retry instants are kept in memory, computed from the persisted `attempts` and
 handover they are recomputed from the new process's clock with attempts reset
 (backbone 4.6 "attempts reset ... on ownership acquisition").
 
+A scheduling snapshot the engine cannot read (storage trouble, backbone 5.2)
+is read again after a backoff, or at the next event if one comes first: the
+`mustSucceed` backoff of the reads failed in a row (2 s, 4 s, ... up to
+300 s, never giving up), with one timer at most, cancelled by a read that
+works. Without it an intent due now, an owed observation check or the
+read-back of a passed deadline would wait for an unrelated event.
+
 ### 5.3 Remote steps
 
 | Phase | Action |
@@ -1204,15 +1211,21 @@ An intent entering `awaitingObservation` writes its `intent_watch` rows. On
 each `CommitRecord`, the engine looks up watches by scope and calls
 `isObserved` for each matching intent on a reader snapshot at or after that
 commit (a check already in flight when the commit arrives may hold an older
-snapshot, so the intent is checked once more after that check ends; a check
-that hits storage trouble is checked again after its local backoff, backbone
-5.2). `isObserved` runs only on that reader snapshot: `observed` is recorded
-in a write transaction that checks the row is still awaiting observation at
-the same step, in a payload version this build reads, and does not call
-`isObserved` again (monotonic effects keep the snapshot's answer true). The
-deadline (`Verification.observation(deadline:)`) runs on `ContinuousClock`
-from the moment the engine started watching in this process; at the deadline
-the kind's `verify` read-back decides.
+snapshot, so the intent is checked once more after that check ends). A check
+that hits storage trouble is checked again after its local backoff (backbone
+5.2), one local attempt further on after each check that fails and back to
+the first after a check that reads; an intent has one such retry at most,
+which a check a matching commit starts replaces and the deadline drops, each
+cancelling its timer. `isObserved` runs only on that reader snapshot:
+`observed` is recorded in a write transaction that checks the row is still
+awaiting observation at the same step, in a payload version this build reads,
+and does not call `isObserved` again (monotonic effects keep the snapshot's
+answer true). The deadline (`Verification.observation(deadline:)`) runs on
+`ContinuousClock` from the moment the engine started watching in this
+process; at the deadline the kind's `verify` read-back decides. The read-back
+starts at the first local attempt, whatever the checks before it met, and a
+read-back that hits storage trouble reads back again after its local backoff:
+the deadline has passed, so it never starts a new observation round.
 
 ### 5.5 Deferred jobs
 
