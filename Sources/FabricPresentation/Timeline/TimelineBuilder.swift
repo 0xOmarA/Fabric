@@ -14,11 +14,14 @@ internal import FabricSync
 /// it.
 ///
 /// The creator's setup of a new room folds into its creation row, as Slack shows a new channel by one row (the 2026
-/// gallery's "joined #social."): the settings, name, topic, picture, encryption and the creator's own join that the
-/// creator sends right after `m.room.create`, before anything else happens, show nothing of their own; the intro above
-/// states the name, the topic and the encryption once. A direct conversation opens on the intro alone, as Slack's DMs
+/// gallery's "joined #social."): the settings, name, topic, picture, encryption and the creator's own join and profile
+/// that the creator sends right after `m.room.create`, before anyone else does anything, show nothing of their own; the
+/// intro above states the name, the topic and the encryption once. The creator's invitations show (folded with the
+/// joins that answer them) without ending the setup, so a name or topic the creator sets after inviting folds too, and
+/// the creator's own join never counts among the joins. A direct conversation opens on the intro alone, as Slack's DMs
 /// do (`owner/01`, `owner/02`): its creation row shows nothing either, nor do the invitations, joins and profile changes
-/// of its opening. A later change shows as itself.
+/// of its opening; a departure (the other person leaving or declining, an invitation withdrawn) ends the opening and
+/// shows, so a conversation nobody else is in says why. A later change shows as itself.
 nonisolated struct TimelineBuilder {
     /// The event classifier.
     let classifier: EventClassifier
@@ -41,7 +44,9 @@ nonisolated struct TimelineBuilder {
                 if Self.isSetup(entry.kind, by: creator, in: directness) {
                     continue
                 }
-                setup = .none
+                if !Self.isInvitation(entry.kind, by: creator) {
+                    setup = .none
+                }
             }
             if case .visible(.stateChange(let change), _) = entry.kind, change.change == .created {
                 setup = .folding(creator: change.header.sender, directness: page.directness)
@@ -66,9 +71,21 @@ nonisolated struct TimelineBuilder {
         return withReadMarker(withDays(placed), position: page.readPosition)
     }
 
+    /// Whether `kind` is an invitation `creator` sent: it shows, and the setup goes on after it.
+    private static func isInvitation(_ kind: EntryKind, by creator: UserId) -> Bool {
+        guard case .membership(let change) = kind, change.header.sender == creator, case .membership(let membership) = change.change else {
+            return false
+        }
+        switch membership.kind {
+        case .invited, .thirdPartyInviteBound: return membership.folding == .folds
+        default: return false
+        }
+    }
+
     /// Whether `kind` is part of `creator`'s setup of a new room: a settings, name, topic, picture or encryption change
-    /// the creator made, or the creator's own join; in a direct conversation also every membership change that folds
-    /// (the invitation, the other person's join, the names both take), which Slack's DMs never show.
+    /// the creator made, or the creator's own join or profile; in a direct conversation also every membership change of
+    /// its opening that folds and is no departure (the invitation, the other person's join, the names both take), which
+    /// Slack's DMs never show.
     private static func isSetup(_ kind: EntryKind, by creator: UserId, in directness: Directness) -> Bool {
         switch kind {
         case .visible(.stateChange(let change), _):
@@ -84,8 +101,19 @@ nonisolated struct TimelineBuilder {
                 return false
             }
             switch directness {
-            case .direct: return membership.folding == .folds
-            case .notDirect: return change.header.sender == creator && membership.subject == creator && membership.kind == .joined
+            case .direct:
+                switch membership.kind {
+                case .joined, .invited, .profileChanged, .thirdPartyInviteBound: return membership.folding == .folds
+                default: return false
+                }
+            case .notDirect:
+                guard change.header.sender == creator, membership.subject == creator else {
+                    return false
+                }
+                switch membership.kind {
+                case .joined, .profileChanged: return true
+                default: return false
+                }
             }
         case .visible, .hidden:
             return false

@@ -16,6 +16,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case magnifyingglass = "magnifyingglass"
     /// 2.8: Clear search.
     case xmarkCircleFill = "xmark.circle.fill"
+    /// 2.8: Help.
+    case questionmarkCircle = "questionmark.circle"
     /// 2.8: Rail DMs.
     case bubbleLeftAndBubbleRight = "bubble.left.and.bubble.right"
     /// 2.8: Rail Mentions.

@@ -42,8 +42,9 @@ package final class TimelineRowView: NSTableRowView {
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
     private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
-    /// The direct conversation intro's View Profile button: transparent over the outline and title the row draws.
-    private let profileButton = NSButton()
+    /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
+    /// hover, pressed and focus states itself (`IntroProfileButtonView`).
+    private let profileButton = IntroProfileButtonView()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -142,9 +143,6 @@ package final class TimelineRowView: NSTableRowView {
         }
         gapButton.isBordered = false
         gapButton.title = ""
-        profileButton.isBordered = false
-        profileButton.isTransparent = true
-        profileButton.title = ""
         profileButton.isHidden = true
         profileButton.target = self
         profileButton.action = #selector(viewProfile(_:))
@@ -314,6 +312,21 @@ package final class TimelineRowView: NSTableRowView {
         !avatar.isHidden
     }
 
+    /// What the run's avatar shows (tests read it): the sender's photo once decoded, else their default avatar.
+    package var avatarContent: AvatarContent? {
+        avatar.isHidden ? nil : avatar.content
+    }
+
+    /// What the conversation intro's avatar shows (tests read it).
+    package var introAvatarContent: AvatarContent? {
+        introAvatar.isHidden ? nil : introAvatar.content
+    }
+
+    /// The direct intro's View Profile button, while it shows (tests hover and press it).
+    package var viewProfileButton: IntroProfileButtonView? {
+        profileButton.isHidden ? nil : profileButton
+    }
+
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
         self.configuration = configuration
@@ -321,6 +334,7 @@ package final class TimelineRowView: NSTableRowView {
         identifier = kind.reuseIdentifier
         messageText.isHidden = kind != .message && kind != .echo && kind != .roomChange
         messageText.ownMention = Self.ownMention(in: configuration.item)
+        messageText.keywords = Self.keywords(in: configuration.item)
         // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
         messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
         messageText.show(configuration.prepared)
@@ -380,7 +394,17 @@ package final class TimelineRowView: NSTableRowView {
             lines.bounds = NSRect(origin: .zero, size: bounds.size)
         }
         let reveal: RowReveal = isSelected ? .revealed : hovered
-        let drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
+        var drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
+        let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
+        // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
+        // highlight badge and the shield are never drawn under it.
+        let badgeRoom = replyContext.isHidden ? 0 : TimelineRowLines.badgeSlotWidth(of: item)
+        let contextWidth = replyContextWidth(after: nameRowEnd, textWidth: textWidth, badgeRoom: badgeRoom)
+        if badgeRoom > 0 {
+            let slot = nameRowEnd + FabricMetric[.timeToContext] + contextWidth + FabricMetric[.contextToBadge]
+            drawing = TimelineRowLines.drawing(
+                for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot)
+        }
         if dividerPillHidden, case .daySeparator = item.content {
             lines.show([], marks: Array(drawing.marks.prefix(1)))
         } else {
@@ -388,14 +412,15 @@ package final class TimelineRowView: NSTableRowView {
         }
         if let shown = drawing.avatar {
             avatar.isHidden = false
-            avatar.show(.defaultAvatar(userID: shown.user))
+            avatar.show(TimelinePeoplePhotos.content(of: shown.photo, user: shown.user, in: configuration.photos))
             avatar.frame = shown.frame
         } else {
             avatar.isHidden = true
         }
         if let shown = drawing.introAvatar {
             introAvatar.isHidden = false
-            introAvatar.show(shown.content)
+            let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
+            introAvatar.show(photo.map(AvatarContent.photo) ?? shown.content)
             introAvatar.frame = shown.frame
         } else {
             introAvatar.isHidden = true
@@ -431,9 +456,9 @@ package final class TimelineRowView: NSTableRowView {
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
             ? TimelineRowMetrics.compactBodyBottom(of: item) : bounds.height - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
-        let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         layoutInteractions(
-            nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, bodyBottom: bodyBottom, textWidth: textWidth, configuration: configuration)
+            nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
+            configuration: configuration)
         jumpTint.frame = bounds
         jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
     }
@@ -523,6 +548,7 @@ package final class TimelineRowView: NSTableRowView {
         avatar.isHidden = true
         introAvatar.isHidden = true
         profileButton.isHidden = true
+        profileButton.setHovering(false)
         profilePerson = nil
         jumpFlash = nil
         messageText.matches = []
@@ -714,6 +740,15 @@ package final class TimelineRowView: NSTableRowView {
         return .user(user)
     }
 
+    /// The words of another person's message that the account's keyword rules highlighted, which its body marks.
+    private static func keywords(in item: TimelineItem) -> [String] {
+        switch item.content {
+        case .message(let message) where message.header.authorship == .others: message.mentionsOfYou.keywords
+        case .media(let media) where media.header.authorship == .others: media.mentionsOfYou.keywords
+        default: []
+        }
+    }
+
     /// The gap button was pressed.
     @objc private func loadMissing(_ sender: Any?) {
         perform(.loadMissing)
@@ -769,6 +804,8 @@ package struct TimelineRowConfiguration {
     package let image: CGImage?
     /// History-request state, freshness, names and locale.
     package let context: TimelineRowContext
+    /// The people's pictures decoded so far, which the avatars show in place of the default avatar (C28).
+    package let photos: [PersonPhoto: CGImage]
     /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
     /// the table, the table owns its row views (the shown ones and those waiting in AppKit's reuse queue, which keep
     /// their configuration until they are reused) and each view owns its configuration, so a strong reference here
@@ -777,10 +814,10 @@ package struct TimelineRowConfiguration {
     /// nothing.
     package weak let handler: (any TimelineRowHandling)?
 
-    /// A configuration from its parts.
+    /// A configuration from its parts; no person's picture is decoded unless `photos` gives them.
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
-        handler: any TimelineRowHandling
+        handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:]
     ) {
         self.item = item
         self.prepared = prepared
@@ -788,6 +825,7 @@ package struct TimelineRowConfiguration {
         self.image = image
         self.context = context
         self.handler = handler
+        self.photos = photos
     }
 
     /// `base` with `prepared` lines and `image`, sending to `base`'s handler while it lives.
@@ -798,6 +836,7 @@ package struct TimelineRowConfiguration {
         self.image = image
         context = base.context
         handler = base.handler
+        photos = base.photos
     }
 
     /// The configuration with other prepared lines.

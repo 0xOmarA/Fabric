@@ -186,7 +186,9 @@ nonisolated package enum TimelineRowMetrics {
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
         case .compact:
             guard case .redacted = item.content else {
-                return compactHeight + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
+                // A sentence longer than the column wraps onto further 20 pt lines (`TimelineRowLines.systemRow`).
+                let extra = CGFloat(TimelineRowLines.systemLineCount(of: item, textWidth: textWidth) - 1) * TimelineRowLines.compactLine
+                return compactHeight + extra + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
             }
             return max(compactBodyBottom(of: item) + compactInteractions(of: item, textWidth: textWidth) + runBottom, avatarTop + avatarSide + runBottom)
         case .intro: return TimelineRowLines.introHeight(of: intro, textWidth: textWidth, locale: locale)

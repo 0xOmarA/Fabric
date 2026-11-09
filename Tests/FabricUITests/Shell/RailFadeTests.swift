@@ -95,4 +95,43 @@ struct SpaceColumnTests {
         #expect(abs(leading - (136 + shell.listPane.view.frame.width)) < 0.5)
         #expect(after == (0, true, 72))
     }
+
+    /// In a right-to-left language the column and the rail mirror with the shell (3.3.3): at 1440 pt the column runs
+    /// along the window's right edge from x 1376, the rail inside it from x 1304, and the split view fills the rest from
+    /// x 0; the conversation's leading edge, measured from the right edge, counts both.
+    @Test func spaceColumnMirrorsRightToLeft() {
+        // Arrange
+        let shell = ShellRootController(list: NSViewController(), conversation: NSViewController(), right: NSViewController(), options: .shared)
+        for controller in [shell.listPane.content, shell.conversationCard.content, shell.rightCard.content] {
+            controller.view = NSView()
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = shell
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        shell.field.userInterfaceLayoutDirection = .rightToLeft
+        let region = NSScrollView()
+        region.documentView = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 64, height: 200))
+
+        // Act
+        shell.rail.showSpaces(region)
+        shell.rail.hasSpaces = true
+        shell.view.needsLayout = true
+        shell.view.layoutSubtreeIfNeeded()
+        let column = shell.rail.spaceColumn.frame
+        let rail = shell.rail.frame
+        let split = shell.split.view.frame
+        let leading = shell.conversationLeading
+        shell.rail.hasSpaces = false
+        shell.view.layoutSubtreeIfNeeded()
+        let after = (shell.rail.frame.minX, shell.split.view.frame)
+        window.close()
+
+        // Assert
+        #expect(column == CGRect(x: 1376, y: 40, width: 64, height: 860))
+        #expect(rail == CGRect(x: 1304, y: 40, width: 72, height: 860))
+        #expect(split.minX == 0 && split.width == 1304)
+        #expect(abs(leading - (136 + shell.listPane.view.frame.width)) < 0.5)
+        #expect(after.0 == 1368 && after.1.minX == 0 && after.1.width == 1368)
+    }
 }

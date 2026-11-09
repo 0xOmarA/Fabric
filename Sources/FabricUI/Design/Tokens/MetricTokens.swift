@@ -189,7 +189,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case composerRadius
     /// 2.4: the bands inside the composer, square, clipped by the box's corners
     case composerFillRadius
-    /// 2.4: hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5)
+    /// 2.4: hover and pressed fills of the hover bar's 32 pt cells, rounded squares 2 pt inside each cell (Slack's)
     case hoverCellRadius
     /// 2.4: images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge
     case mediaRadius
@@ -225,13 +225,15 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listCollapseWidth
     /// 2.5: the window's `.unifiedCompact` toolbar; the field shows under its transparent band
     case toolbarBand
-    /// 2.5: every control in the band: Show Sidebar, Back, Forward, the search field, the in-call item
+    /// 2.5: every control in the band: Back, Forward, the search field, Help, the in-call item
     case toolbarItem
-    /// 2.5: the plain Show Sidebar button's leading edge from the window's leading edge
-    case showSidebarLeading
+    /// 2.5: Back's leading edge at the least, from the window's leading edge, clear of the traffic lights
+    case bandArrowsFloor
+    /// 2.5: Help's centre before the window's trailing edge
+    case bandHelpTrailing
     /// 2.5: plain 28 pt arrows, their centres 32 apart, Forward's 25 before the search field
     case backForward
-    /// 2.5: the band's search field from the conversation's leading edge: three fifths of the room to the window's trailing edge, within these bounds; 28 high with 6 corners
+    /// 2.5: the band's search field from the conversation's leading edge: half the room to the window's trailing edge, within these bounds; 28 high with 6 corners
     case searchFieldWidth
     /// 2.5: on the field, outside the sidebar split item; every tile centred on x 36
     case railWidth
@@ -506,7 +508,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .tabUnderlineRadius: [1]
         case .composerRadius: [8]
         case .composerFillRadius: [0]
-        case .hoverCellRadius: [15.5]
+        case .hoverCellRadius: [6]
         case .mediaRadius: [8]
         case .codeRadius: [6]
         case .inlineRadius: [3]
@@ -525,7 +527,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .listCollapseWidth: [1100]
         case .toolbarBand: [40]
         case .toolbarItem: [28]
-        case .showSidebarLeading: [84]
+        case .bandArrowsFloor: [84]
+        case .bandHelpTrailing: [21]
         case .backForward: [28, 32, 25]
         case .searchFieldWidth: [200, 680]
         case .railWidth: [72]
@@ -582,7 +585,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .failureGlyph: [16]
         case .dateDivider: [41, 30, 30]
         case .newLine: [1]
-        case .hoverBar: [36, 31, 1, 16]
+        case .hoverBar: [40, 32, 1, 16]
         case .jumpPill: [28]
         case .composerOneRow: [80]
         case .composerTwoRow: [118, 22, 40]

@@ -36,7 +36,7 @@ struct WindowShellTests {
         #expect(window.title == "Fabric")
     }
 
-    /// The toolbar holds the band (Show Sidebar, Back, Forward and the search field, as Slack's title bar) and nothing
+    /// The toolbar holds the band (Back, Forward, the search field and Help, as Slack's title bar) and nothing
     /// else with no call, the in-call item after it with one; nothing is centred, it cannot be customised and shows
     /// icons only, and nothing in the band is glass.
     @Test func toolbarItemsAreInOrder() throws {
@@ -53,7 +53,7 @@ struct WindowShellTests {
         #expect(identifiers == [MainToolbar.bandItem])
         #expect(toolbar.centeredItemIdentifiers.isEmpty)
         let band = controller.toolbar.band
-        #expect([band.sidebarButton, band.back, band.forward, band.searchField].allSatisfy { $0.isDescendant(of: band) })
+        #expect(band.subviews.map(ObjectIdentifier.init) == [band.back, band.forward, band.searchField, band.help].map(ObjectIdentifier.init))
         #expect(band.subviews.allSatisfy { !($0 is NSGlassEffectView) })
         #expect(toolbar.allowsUserCustomization == false)
         #expect(toolbar.displayMode == .iconOnly)
@@ -316,11 +316,40 @@ struct WindowShellTests {
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
     }
 
-    /// The band is wired to the shell: pressing its Show Sidebar collapses the list pane and pressing it again brings
-    /// the pane back, and the band hears the conversation's leading edge (the list pane's trailing edge, or the rail's
-    /// while the pane is collapsed) and the window's width, from which it places the search field (its placing is
-    /// `ToolbarBandTests`'). Toolbar items do not lay out offscreen (3.3.2), so the field's start is read from the
-    /// band's own placing of what it heard.
+    /// The full page of a store that cannot open follows Increase Contrast ([S31], 2.6): in a dark window with the
+    /// display options' contrast increased, its sentence takes `metaText`'s high-contrast dark value, not the standard
+    /// dark one, as every other surface of the shell does.
+    @Test func storePageFollowsIncreaseContrast() throws {
+        // Arrange
+        let scene = try AppScene()
+        var parts = scene.parts
+        parts.displayOptions = .fixed(DisplayOptions(contrast: .increased))
+        let controller = MainWindowController(parts: parts)
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: .darkAqua)
+        controller.present()
+
+        // Act
+        controller.showStoreUnavailable(AppCopy.storeUnavailable)
+        let page = try #require(controller.storePage)
+        let label = try AttributedString(try #require(page.sentenceLabels.first).attributedStringValue, including: \.appKit)
+        let colour = label.runs.first?.appKit.foregroundColor
+        var sentence: UInt32?
+        page.effectiveAppearance.performAsCurrentDrawingAppearance {
+            sentence = colour?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
+        }
+
+        // Assert
+        #expect(FabricColor.resolved(.metaText, in: .highContrastDark) != FabricColor.resolved(.metaText, in: .dark))
+        #expect(sentence == FabricColor.resolved(.metaText, in: .highContrastDark).hex)
+    }
+
+    /// The band is wired to the shell: View › Show Sidebar collapses the list pane and brings it back (the band has no
+    /// Show Sidebar of its own, as Slack's has none), the band hears the conversation's leading edge (the list pane's
+    /// trailing edge, or the rail's while the pane is collapsed) and the window's width, from which it places the search
+    /// field (its placing is `ToolbarBandTests`'), and its Help opens Fabric Help as Help › Fabric Help does. Toolbar
+    /// items do not lay out offscreen (3.3.2), so the field's start is read from the band's own placing of what it
+    /// heard.
     @Test func bandFollowsTheShell() throws {
         // Arrange
         let scene = try AppScene()
@@ -333,17 +362,19 @@ struct WindowShellTests {
         let open = (leading: band.contentLeading, width: band.windowWidth)
 
         // Act
-        band.sidebarButton.performClick(nil)
+        controller.perform(.toggleSidebar)
         window.layoutIfNeeded()
         controller.split.view.layoutSubtreeIfNeeded()
         let collapsed = (pane: controller.split.listItem.isCollapsed, leading: band.contentLeading)
-        band.sidebarButton.performClick(nil)
+        controller.perform(.toggleSidebar)
         window.layoutIfNeeded()
         controller.split.view.layoutSubtreeIfNeeded()
         let reopened = (pane: controller.split.listItem.isCollapsed, leading: band.contentLeading)
         window.setContentSize(NSSize(width: 1500, height: 900))
         window.layoutIfNeeded()
         let wider = band.windowWidth
+        band.help.performClick(nil)
+        let helpOpened = controller.statistics.helpOpened
 
         // Assert
         let card = controller.shell.conversationCard.card
@@ -358,6 +389,86 @@ struct WindowShellTests {
         #expect(reopened.leading == open.leading)
         #expect(abs(card.convert(card.bounds, to: nil).minX - reopened.leading) < 0.5)
         #expect(wider == 1500)
+        #expect(helpOpened == 1)
+    }
+
+    /// In a right-to-left language the shell mirrors with the band over it (DESIGN.md 3.0, 3.3.2, 3.3.3), every view of
+    /// the window taking the right-to-left direction as a right-to-left language gives each one. At 1440 x 900 the rail
+    /// runs along the window's right edge, the list pane meets it on its left, rounded at its right-hand corners, the
+    /// conversation card runs from the list pane to 4 pt before the window's left edge, and the field's glows mirror.
+    /// The band, placing its parts from what the shell tells it, starts the search field where the conversation starts:
+    /// the field's right edge is the card's right edge, and Back and Forward sit over the list pane, not the
+    /// conversation. With the right card open it takes the left end, 4 pt from the edge; with the list pane collapsed
+    /// the card starts at the rail. Toolbar items do not lay out offscreen (3.3.2), so a band of the window's width,
+    /// right to left, places what the window's band heard.
+    @Test func rightToLeftMirrorsTheShell() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        let field = try #require(window.contentView)
+        Self.give(.rightToLeft, to: field)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        Self.give(.rightToLeft, to: field)
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let shell = controller.shell
+        func inWindow(_ view: NSView) -> CGRect {
+            view.convert(view.bounds, to: nil)
+        }
+
+        // Act
+        let rail = shell.rail.frame
+        let splitFrame = controller.split.view.frame
+        let list = inWindow(controller.split.listItem.viewController.view)
+        let card = inWindow(shell.conversationCard.card)
+        let heard = (leading: controller.toolbar.band.contentLeading, width: controller.toolbar.band.windowWidth)
+        let bandWindow = NSWindow(contentRect: CGRect(x: 0, y: 0, width: heard.width, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
+        let band = ToolbarBandView()
+        band.userInterfaceLayoutDirection = .rightToLeft
+        band.frame = CGRect(x: 0, y: 0, width: heard.width, height: 28)
+        bandWindow.contentView?.addSubview(band)
+        band.contentLeading = heard.leading
+        band.windowWidth = heard.width
+        band.layoutSubtreeIfNeeded()
+        controller.split.showRightCard(true)
+        Self.give(.rightToLeft, to: field)
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let openCard = inWindow(shell.conversationCard.card)
+        let rightCard = inWindow(shell.rightCard.card)
+        controller.split.showRightCard(false)
+        controller.split.toggleListPane()
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let collapsedCard = inWindow(shell.conversationCard.card)
+
+        // Assert
+        #expect(rail == CGRect(x: 1368, y: 40, width: 72, height: 860))
+        #expect(splitFrame == CGRect(x: 0, y: 40, width: 1368, height: 856))
+        #expect(abs(list.maxX - 1368) < 0.5 && abs(list.minX - 1108) < 0.5, "\(list)")
+        #expect(abs(card.maxX - list.minX) < 0.5 && abs(card.minX - 4) < 0.5, "\(card)")
+        #expect(shell.listPane.clip.layer?.maskedCorners == [.layerMaxXMaxYCorner, .layerMaxXMinYCorner])
+        #expect(shell.fieldState.direction == .rightToLeft)
+        #expect(heard.leading == 332 && heard.width == 1440)
+        #expect(abs(band.searchField.frame.maxX - card.maxX) < 0.5, "\(band.searchField.frame) \(card)")
+        #expect(band.forward.frame.minX >= card.maxX && band.back.frame.maxX <= list.maxX, "\(band.forward.frame) \(band.back.frame)")
+        #expect(abs(rightCard.minX - 4) < 0.5 && abs(openCard.minX - rightCard.maxX) < 0.5, "\(openCard) \(rightCard)")
+        #expect(abs(collapsedCard.maxX - rail.minX) < 0.5, "\(collapsedCard)")
+        withExtendedLifetime(bandWindow) {}
+    }
+
+    /// Gives `view` and every view under it `direction`, as a language read in that direction gives every view from its
+    /// making, and marks each for layout and display. A view the window makes later (the right card's, when it first
+    /// opens) needs it given again.
+    static func give(_ direction: NSUserInterfaceLayoutDirection, to view: NSView) {
+        view.userInterfaceLayoutDirection = direction
+        view.needsLayout = true
+        view.needsDisplay = true
+        for subview in view.subviews {
+            give(direction, to: subview)
+        }
     }
 
     /// Stand-in controllers registered in the conversation card's slots appear in the card: the header at the top, 87

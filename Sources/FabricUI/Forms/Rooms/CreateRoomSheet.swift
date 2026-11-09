@@ -248,13 +248,7 @@ package final class CreateRoomSheetController: FormSheetController {
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
-        let body = [
-            FormKit.column([FormKit.label(FormsCopy.nameLabel, font: FormKit.fieldLabelFont, ink: .bodyText), name], spacing: 8),
-            FormKit.column([FormKit.label(FormsCopy.topicLabel, font: FormKit.fieldLabelFont, ink: .bodyText), topic], spacing: 8),
-        ]
-        for column in body {
-            FormKit.fillWidth(column)
-        }
+        let body = [FormKit.labelled(FormsCopy.nameLabel, name), FormKit.labelled(FormsCopy.topicLabel, topic)]
         let sheet = FormSheetView(width: 520, title: sheetTitle, body: body, step: FormsCopy.step(1, of: stepCount), buttons: [next])
         return (sheet, name.field)
     }
@@ -314,10 +308,7 @@ package final class CreateRoomSheetController: FormSheetController {
         addressBox = box
         let line = FormKit.label(addressHelp, font: FormKit.helpFont, ink: .metaText, lines: 2)
         addressLine = line
-        let column = FormKit.column([FormKit.label(FormsCopy.addressLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, line], spacing: 6)
-        column.setCustomSpacing(8, after: column.arrangedSubviews[0])
-        FormKit.fillWidth(column)
-        return column
+        return FormKit.labelled(FormsCopy.addressLabel, box, after: [line], spacing: 6)
     }
 
     /// The line under the address field: what is wrong with it, else the full address.
@@ -351,7 +342,7 @@ package final class CreateRoomSheetController: FormSheetController {
         let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.offersCoCreator = offersCoCreators
         box.tokens.setTokens(draft.people)
-        let picker = PeoplePicker(field: box.tokens, people: people, server: context.server)
+        let picker = PeoplePicker(box: box, people: people, server: context.server)
         picker.onTokensChange = { [weak self] tokens in self?.peopleChanged(tokens) }
         box.tokens.onReturn = { [weak self] in self?.createPressed() }
         self.picker = picker
@@ -360,6 +351,7 @@ package final class CreateRoomSheetController: FormSheetController {
             parts.append(FormKit.label(FormsCopy.coCreatorsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
         }
         let field = FormKit.column(parts, spacing: 8)
+        field.setCustomSpacing(FormKit.labelGap, after: parts[0])
         FormKit.fillWidth(field)
         let state = model.state
         let busy = state == .creating

@@ -46,15 +46,21 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
 
     /// The profile of `user`: found with its display name, unknown to the server (`M_NOT_FOUND`), or failed.
     package func profile(of user: UserId) async -> ProfileLookup {
+        await profileWithPhoto(of: user).lookup
+    }
+
+    /// The profile of `user` with the photo the same answer names (`avatar_url`), so a person page names and pictures
+    /// the person from one profile: no photo when the lookup did not find the user or the profile has none.
+    package func profileWithPhoto(of user: UserId) async -> ServerProfile {
         let dependency: RemoteDependency = user.server == self.user.server ? .homeserverOnly : .remoteServer(user.server)
         let options = ReadOptions(
             base: SendOptions(priority: .userInitiated, dependency: dependency, whenOffline: .failImmediately, trace: .random()),
             negativeCaching: .key(.profile(user)))
         do {
             let received = try await sender.read(GetUserProfile(userId: user), scope: .account(account), options: options)
-            return .found(received.value.displayname.map(UserText.init))
+            return ServerProfile(lookup: .found(received.value.displayname.map(UserText.init)), photo: received.value.avatarUrl)
         } catch {
-            return Self.lookup(error)
+            return ServerProfile(lookup: Self.lookup(error), photo: nil)
         }
     }
 
@@ -97,6 +103,20 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
             return .cancelled
         }
         return .failed(failureClass)
+    }
+}
+
+/// A profile lookup with the photo its answer names.
+package struct ServerProfile: Sendable, Equatable {
+    /// The lookup: found with the display name, not found, failed or cancelled.
+    package let lookup: ProfileLookup
+    /// The profile's `avatar_url`, when the lookup found one.
+    package let photo: MxcUri?
+
+    /// A profile of these parts.
+    package init(lookup: ProfileLookup, photo: MxcUri?) {
+        self.lookup = lookup
+        self.photo = photo
     }
 }
 

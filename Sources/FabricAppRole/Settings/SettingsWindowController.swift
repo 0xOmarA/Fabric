@@ -14,8 +14,9 @@ package import FabricPresentation
 package import FabricUI
 internal import FabricVoIP
 
-/// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the system
-/// sidebar with the account rows and the eight panes beside an opaque content column, 780 pt wide, its height kept.
+/// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the pane
+/// list with the account rows and the eight panes beside the content column on one opaque surface, 780 pt wide, its
+/// height kept.
 ///
 /// | Row | Content |
 /// |---|---|
@@ -33,8 +34,8 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package let model: SettingsModel
     /// Builds the panes.
     package let panes: SettingsPanes
-    /// The window's split.
-    package let split: SettingsSplitController
+    /// The window's two columns.
+    package let columns: SettingsColumnsController
     /// The accounts whose Sign Out… or Remove Guest Account… question is being prepared, asked or carried out: a second
     /// click meanwhile asks nothing, so one departure never asks twice or runs twice.
     package var departing: Set<AccountKey> = []
@@ -43,12 +44,12 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package init(model: SettingsModel, panes: SettingsPanes) {
         self.model = model
         self.panes = panes
-        split = SettingsSplitController(
+        columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        let modal = SettingsModalController(split: split) { [weak window] in window?.close() }
+        let modal = SettingsModalController(columns: columns) { [weak window] in window?.close() }
         window.contentViewController = modal
         Self.configure(window)
         super.init(window: window)
@@ -64,13 +65,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// The window became key: the pane list's selection takes `prefsNavSelected`, and the agent requests are read again,
     /// so a request that arrived (or was decided) while the person was elsewhere is listed and counted.
     package func windowDidBecomeKey(_ notification: Notification) {
-        split.list.keyState = .key
+        columns.list.keyState = .key
         panes.readAgents()
     }
 
     /// The window resigned key: the selection takes the unemphasised fill.
     package func windowDidResignKey(_ notification: Notification) {
-        split.list.keyState = .notKey
+        columns.list.keyState = .notKey
     }
 
     /// The window closed.
@@ -162,6 +163,11 @@ final class SettingsWindow: NSWindow {
 /// read again whenever the window's accounts change; an account whose session is not open yet has its session opened
 /// when one of its panes is shown. The badges follow every open full account's security overview and the agent's
 /// pending requests.
+///
+/// An account's models are registered with its UI scope (`AccountUIScope`, `.settingsPanes`) when they are built: when
+/// the account leaves, its sheets close, its models, the session opened for its panes and its figures go, and its row
+/// leaves the pane list at once (`forget(_:)`), before the registry is read again and whether or not it can be read, so
+/// no pane or sheet of it is ever drawn over another account's model.
 package final class SettingsPanes {
     /// The window parts the panes act through.
     private let window: SettingsWindowParts
@@ -179,15 +185,17 @@ package final class SettingsPanes {
     private var accounts: [AccountKey: SettingsAccountModels] = [:]
     /// The sessions opened for a pane (`SettingsWindowParts.openSession`), kept so their panes draw from them.
     private var openedForPanes: [AccountKey: AccountSession] = [:]
-    /// The space each account's folder takes on this Mac, measured once per account when Storage first lists it.
-    private var usage: [AccountKey: ObservedValue<Int64?>] = [:]
-    /// Each account store's encrypted history (the encrypted share, the retention and the budget), read from its store
-    /// when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is recorded.
+    /// Each account store's own report (the space it uses, the encrypted share, the retention and the budget), read from
+    /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
+    /// recorded.
     private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
+    /// Whether the registry could be read the last time: while it cannot, the rows last read stay and the pane list says
+    /// the list can't be read (3.24).
+    package private(set) var accountsReadable = true
     /// The accounts whose sessions are being opened for a pane.
     private var opening: Set<AccountKey> = []
     /// The accounts whose sessions could not be opened.
@@ -252,20 +260,32 @@ package final class SettingsPanes {
         readAgents()
     }
 
-    /// The signed-in accounts as the pane list's rows: at once from what the panes know, then from the registry.
+    /// The signed-in accounts as the pane list's rows: at once from what the panes know, then from the registry. A
+    /// registry that cannot be read leaves the rows last read (or, before any read, the open sessions) and the pane
+    /// list says the list can't be read; it never empties the rows nor moves a chosen account row away.
     package func showAccounts() {
         publishAccounts()
         let read = window.accounts
         tasks.spawn { [weak self] in
-            let rows = await read()
-            self?.rows = rows
-            self?.publishAccounts()
+            let reading = await read()
+            guard let self else {
+                return
+            }
+            switch reading {
+            case .listed(let rows):
+                self.rows = rows
+                self.accountsReadable = true
+            case .unreadable:
+                self.accountsReadable = false
+            }
+            self.publishAccounts()
         }
     }
 
     /// The pane list's rows: the registry's accounts in its order, each with its open session's display name and access
     /// (which follows a guest's upgrade); before the registry's first answer, the open sessions, which do not yet say
-    /// that a kept account row's account signed out.
+    /// that a kept account row's account signed out. While the registry cannot be read the rows are not the registry's
+    /// answer, so they are published as incomplete.
     private func publishAccounts() {
         let opened = openSessions()
         let rows: [SettingsAccount] =
@@ -283,7 +303,7 @@ package final class SettingsPanes {
                         access: SettingsAccountModels.access(of: session))
                 }
             }
-        settings.showAccounts(rows, complete: self.rows != nil)
+        settings.showAccounts(rows, complete: self.rows != nil && accountsReadable, readable: accountsReadable)
         followBadges()
     }
 
@@ -294,7 +314,7 @@ package final class SettingsPanes {
     }
 
     /// Reads agent access and the apps again when the person chooses Agents, so the pane and its count are current, and
-    /// measures the accounts' folders again when the person chooses Storage, so its figures are current.
+    /// reads the accounts' store reports again when the person chooses Storage, so its figures are current.
     private func followPane() {
         let pane = withObservationTracking {
             settings.pane
@@ -306,7 +326,7 @@ package final class SettingsPanes {
                     }
                     switch self.settings.pane {
                     case .agents: self.readAgents()
-                    case .storage: self.remeasureUsage()
+                    case .storage: self.rereadStoreReports()
                     default: break
                     }
                     self.followPane()
@@ -371,12 +391,23 @@ package final class SettingsPanes {
         }
     }
 
-    /// Storage's figures: each listed account with the bytes its folder takes and its store's encrypted history, once
-    /// read.
+    /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and
+    /// its encrypted history), once read; an account whose store cannot be opened says so (3.24.11,
+    /// `storageFiguresComeFromTheStore`).
     package func storageFigures() -> [StorageAccountFigures] {
         settings.accounts.map { account in
-            StorageAccountFigures(account: account, used: used(by: account.key), retention: retentionFacts(of: account.key))
+            StorageAccountFigures(account: account, store: storeReading(of: account.key))
         }
+    }
+
+    /// What Storage shows of `key`'s store: its report once read, measuring until then, unavailable when its session
+    /// could not be opened.
+    private func storeReading(of key: AccountKey) -> StorageStoreReading {
+        if let facts = retentionFacts(of: key) {
+            return .measured(facts)
+        }
+        _ = sessionsOpened.value
+        return unopenable.contains(key) ? .unavailable : .measuring
     }
 
     /// Turns "Keep all encrypted history on this Mac" on or off for `key`'s account (DC 16, 3.24.11): the checkbox
@@ -425,8 +456,8 @@ package final class SettingsPanes {
             do {
                 let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
                 figure.value = StorageRetentionFacts(
-                    encryptedBytes: report.encryptedEventBytes.value, keepsAll: report.record.settings.encryptedHistory == .keptAll,
-                    budgetBytes: report.record.settings.budget.value)
+                    usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value,
+                    keepsAll: report.record.settings.encryptedHistory == .keptAll, budgetBytes: report.record.settings.budget.value)
             } catch {
                 Log.ui.error("the storage report could not be read: \(String(describing: error), privacy: .public)")
             }
@@ -458,9 +489,30 @@ package final class SettingsPanes {
             return .opening
         }
         let made = SettingsAccountModels(session: session, parts: window)
+        let registered = session.ui.own(.settingsPanes) { [weak self, weak made] in
+            made?.closeSheets()
+            self?.forget(key)
+        }
+        guard registered != nil else {
+            return .unavailable
+        }
         accounts[key] = made
         made.start { [weak self] in self?.publishAccounts() }
         return .ready(made)
+    }
+
+    /// `key`'s account left (its scope tore down): its models, the session opened for its panes, its figures and its
+    /// row go at once, and a chosen row of it gives way to the next account (`SettingsModel.accountLeft(_:)`).
+    package func forget(_ key: AccountKey) {
+        accounts[key] = nil
+        openedForPanes[key] = nil
+        retention[key] = nil
+        opening.remove(key)
+        unopenable.remove(key)
+        rows?.removeAll { $0.key == key }
+        settings.accountLeft(key)
+        sessionsOpened.value += 1
+        publishAccounts()
     }
 
     /// Opens `key`'s session for its panes, once; the panes draw again when it opened or could not be.
@@ -475,9 +527,9 @@ package final class SettingsPanes {
                 return
             }
             opening.remove(key)
-            if let session {
+            if let session, session.ui.isLive {
                 openedForPanes[key] = session
-            } else {
+            } else if session == nil {
                 unopenable.insert(key)
             }
             sessionsOpened.value += 1
@@ -485,50 +537,15 @@ package final class SettingsPanes {
         }
     }
 
-    /// The bytes `key`'s folder takes on this Mac: measured the first time Storage lists the account, whether or not
-    /// any of its panes was built, and drawn again when the figure arrives; measured again whenever Storage is chosen
-    /// and after Clear Media Cache (3.24.11), the last figure showing until the new one arrives.
-    private func used(by key: AccountKey) -> Int64? {
-        if let figure = usage[key] {
-            return figure.value
-        }
-        let figure = ObservedValue<Int64?>(nil)
-        usage[key] = figure
-        remeasure(key, into: figure)
-        return figure.value
-    }
-
-    /// Measures `key`'s folder into `figure`.
-    private func remeasure(_ key: AccountKey, into figure: ObservedValue<Int64?>) {
-        let folder = window.accountFolder(key)
-        tasks.spawn {
-            figure.value = await Self.size(of: folder)
-        }
-    }
-
-    /// Measures again every account Storage has listed, and reads its store's encrypted history again.
-    private func remeasureUsage() {
-        for (key, figure) in usage {
-            remeasure(key, into: figure)
-        }
+    /// Reads every listed account's store report again: when Storage is chosen and after Clear Media Cache (3.24.11), the
+    /// last figures showing until the new ones arrive.
+    private func rereadStoreReports() {
         let sessions = openSessions()
         for (key, figure) in retention {
             if let session = sessions.first(where: { $0.surface.key == key }) {
                 reread(retentionOf: session, into: figure)
             }
         }
-    }
-
-    /// The bytes the files under `folder` take; nothing for an account with no folder on this Mac.
-    @concurrent private static func size(of folder: URL?) async -> Int64 {
-        guard let folder, let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else {
-            return 0
-        }
-        var total: Int64 = 0
-        while let file = walk.nextObject() as? URL {
-            total += Int64((try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
-        }
-        return total
     }
 
     /// The storage pane's damaged files' model.
@@ -552,7 +569,7 @@ package final class SettingsPanes {
         return model
     }
 
-    /// Clear Media Cache…: asks first, then clears every opened account's cache and measures again.
+    /// Clear Media Cache…: asks first, then clears every opened account's cache and reads the figures again.
     func clearMediaCache() {
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
             guard case .confirmed = answer, let self else {
@@ -562,7 +579,7 @@ package final class SettingsPanes {
             tasks.spawn { [weak self] in
                 await SettingsMediaCache.clear(caches)
                 self?.measure()
-                self?.remeasureUsage()
+                self?.rereadStoreReports()
             }
         }
     }
@@ -601,6 +618,7 @@ package final class SettingsPanes {
     }
 
     /// Reads agent access and the apps, for the pane and the Agents row's count; only the newest read's answer is shown.
+    /// While the registry cannot be read, the apps are read for the accounts read last.
     package func readAgents() {
         agentReads += 1
         let read = agentReads
@@ -608,7 +626,8 @@ package final class SettingsPanes {
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let access = await parts.access()
-            let apps = await parts.apps(await accounts().map(\.key))
+            let listed = await accounts().accounts ?? self?.rows ?? []
+            let apps = await parts.apps(listed.map(\.key))
             guard let self, agentReads == read else {
                 return
             }

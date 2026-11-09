@@ -56,6 +56,32 @@ nonisolated package struct RelativeTimeStyle: Sendable, Equatable {
         }
     }
 
+    /// A search result's time (C64), as Slack dates its results: the time today, the locale's "Yesterday", then the
+    /// date in words, "Oct 28th" within this year and "Oct 28th, 2025" before it, never a numeric date. English with the
+    /// Gregorian calendar takes Slack's ordinal day; another language or calendar its own abbreviated month and day.
+    package func resultTime(of date: Date, now: Date) -> String {
+        switch day(of: date, now: now) {
+        case .today: return time(of: date)
+        case .yesterday: return relativeDayName(daysAgo: 1)
+        case .thisWeek, .thisYear, .earlier: break
+        }
+        let calendar = formatter.calendar
+        let thisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        if formatter.locale.language.languageCode == .english, calendar.identifier == .gregorian, let ordinal = ordinal(calendar.component(.day, from: date)) {
+            let month = date.formatted(dateStyle.month(.abbreviated))
+            return thisYear ? "\(month) \(ordinal)" : "\(month) \(ordinal), \(date.formatted(dateStyle.year()))"
+        }
+        return thisYear ? date.formatted(dateStyle.month(.abbreviated).day()) : date.formatted(dateStyle.month(.abbreviated).day().year())
+    }
+
+    /// `number` as an ordinal in the style's locale ("28th").
+    private func ordinal(_ number: Int) -> String? {
+        let words = NumberFormatter()
+        words.locale = formatter.locale
+        words.numberStyle = .ordinal
+        return words.string(from: NSNumber(value: number))
+    }
+
     /// A date line's text (C7).
     package func timeLine(of instant: ServerInstant, now: Date) -> String {
         timeLine(of: TimeFormatter.date(of: instant), now: now)

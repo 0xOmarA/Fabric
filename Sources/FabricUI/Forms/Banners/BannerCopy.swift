@@ -59,6 +59,9 @@ nonisolated package enum BannerCopy {
     package static let dontAskAgain = "Don't ask again"
     /// The quit alert's Cancel.
     package static let quitCancel = "Cancel"
+    /// The quit alert's sentence while the list of accounts on this Mac cannot be read: the reasons it names are those
+    /// of the accounts read last.
+    package static let quitAccountsUnreadable = "Fabric can't read the list of accounts right now, so this names the accounts it read last."
 
     /// The progress line of a catch-up, never a banner: `nil` for every health that is not catching up.
     package static func catchUpLine(_ health: DeliveryHealth) -> String? {

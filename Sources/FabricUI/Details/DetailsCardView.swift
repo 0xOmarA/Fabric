@@ -46,8 +46,12 @@ nonisolated package enum DetailsMetrics {
     package static let cardRadius: CGFloat = 9
     /// A row's side insets inside its card.
     package static let rowInset: CGFloat = 20
-    /// A label row's smallest height: the label's and the value's 22 pt lines with the padding.
+    /// A label row's smallest height: the label's and the value's 22 pt lines with the padding, Slack's 76 pt between a
+    /// card's lines (`channel-header/039`).
     package static let labelRowMinimum: CGFloat = 76
+    /// The line a card draws under each row and over its first, which Slack draws outside the rows' 76 pt (its card is
+    /// 1 + 76 + 1 pt for one label row, `channel-header/039`).
+    package static let cardLine: CGFloat = 1
     /// The space above and below a row's text.
     package static let labelRowPadding: CGFloat = 16
     /// A line of a row's 15 pt text.
@@ -228,7 +232,10 @@ package final class DetailsCardView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: 512, height: 100))
         if case .section(let inset) = style {
             wantsLayer = true
-            rowViews.forEach { $0.inset = inset }
+            rowViews.forEach {
+                $0.inset = inset
+                $0.ruled = false
+            }
         }
         surface.wantsLayer = true
         surface.layer?.cornerRadius = DetailsMetrics.cardRadius
@@ -266,10 +273,16 @@ package final class DetailsCardView: NSView {
     /// The space a section leaves above its caption.
     private static let sectionPadding: CGFloat = 16
 
-    /// The card's height at `width`: the caption, then every row's height; a section ends 8 pt under its last row.
+    /// The card's height at `width`: the caption, a card's top edge, then every row's height; a section ends 8 pt under
+    /// its last row.
     package func height(forWidth width: CGFloat) -> CGFloat {
         let foot: CGFloat = style == .card ? 0 : Self.sectionPadding / 2
-        return captionHeight + rowViews.reduce(0) { $0 + $1.height(forWidth: width) } + foot
+        return captionHeight + topEdge + rowViews.reduce(0) { $0 + $1.height(forWidth: width) } + foot
+    }
+
+    /// The card's edge over its first row, which Slack draws outside the row (`channel-header/039`); a section has none.
+    private var topEdge: CGFloat {
+        style == .card ? DetailsMetrics.cardLine : 0
     }
 
     /// Lays the caption, the surface and the rows out top to bottom, with a hairline between rows.
@@ -299,7 +312,7 @@ package final class DetailsCardView: NSView {
             caption?.textColor = FabricColor.resolved(.nameText, in: appearance).color
             return
         }
-        var y: CGFloat = 0
+        var y: CGFloat = topEdge
         let flippedHeight = surface.bounds.height
         for (index, view) in rowViews.enumerated() {
             let height = view.height(forWidth: width)
@@ -371,6 +384,9 @@ package final class DetailsRowView: NSView {
     var inset = DetailsMetrics.rowInset {
         didSet { needsLayout = true }
     }
+    /// Whether the row sits in a card, which draws its divider or its edge under the row: a label row then keeps its
+    /// 76 pt above that line, as Slack's do. A section of the profile pane draws no lines.
+    var ruled = true
 
     /// A view of `row` whose control sends `command`.
     package init(row: DetailsRow, command: @escaping @MainActor (DetailsCommand) -> Void) {
@@ -524,7 +540,8 @@ package final class DetailsRowView: NSView {
     }
 
     /// The row's height at `width` (3.13.2), as Slack's rows: a label row is its label's 22 pt line over its value's
-    /// lines with 16 pt above and below, at least 76 pt and at least its avatar with the same padding; a checkbox row
+    /// lines with 16 pt above and below, at least 76 pt and at least its avatar with the same padding, and in a card the
+    /// 1 pt line under it; a checkbox row
     /// the same with 20 pt below its sentence; a select row its label's line, 16 pt, the 36 pt box and 16 pt; a subtitle
     /// row is 72 pt; every other row 54 pt.
     package func height(forWidth width: CGFloat) -> CGFloat {
@@ -534,7 +551,7 @@ package final class DetailsRowView: NSView {
             let valueHeight = detail?.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height ?? 0
             let text = DetailsMetrics.labelRowPadding * 2 + DetailsMetrics.rowLine + valueHeight
             let avatarHeight = avatar == nil ? 0 : DetailsMetrics.identityAvatar + 2 * DetailsMetrics.labelRowPadding
-            return max(DetailsMetrics.labelRowMinimum, text.rounded(.up), avatarHeight)
+            return max(DetailsMetrics.labelRowMinimum, text.rounded(.up), avatarHeight) + (ruled ? DetailsMetrics.cardLine : 0)
         case .toggle:
             let lineHeight = detail?.sizeThatFits(CGSize(width: checkboxTextWidth(in: width), height: .greatestFiniteMagnitude)).height ?? 0
             return (DetailsMetrics.labelRowPadding + DetailsMetrics.rowLine + lineHeight + Self.checkboxFoot).rounded(.up)

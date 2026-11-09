@@ -246,7 +246,7 @@ private struct CreationRig {
         SignedInSession(
             homeserver: try HomeserverURL(validating: "https://silent.invalid"), userId: try UserId("@creator:fabric.test"),
             deviceId: try DeviceId("CREATORDEV"), api: .legacy,
-            tokens: IssuedTokens(access: AccessToken("creation-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+            tokens: IssuedTokens(access: AccessToken("creation-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)), signIn: .password)
     }
 
     /// How a creation that must fail failed, `nil` when it created the account.

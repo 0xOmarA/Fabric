@@ -226,6 +226,7 @@ extension MainWindowController: MenuBarFacts {
             window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
             peerPresenceWatch = nil
+            timeline.introPresence = nil
             return
         }
         guard let facts = shownFacts, facts.room == room else {
@@ -237,13 +238,15 @@ extension MainWindowController: MenuBarFacts {
         let direct = Self.directPeer(of: facts, me: me)
         followPeerPresence(direct?.user, of: session)
         let presence = direct.flatMap { session.surface.ephemeral.snapshot().presence[$0.user] }.map {
-            PeerPresence(state: $0.state.map(PresenceState.init(wireValue:)), status: $0.statusMessage)
+            PeerPresence(state: $0.state.map(PresenceState.init(wireValue:)))
         }
         headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
         let content = Self.headerContent(
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
             images: headerImages.images)
         header.show(content)
+        // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
+        timeline.introPresence = direct == nil ? nil : content.kindPresence
         retitleThreadCard(from: content, of: room)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
@@ -251,8 +254,8 @@ extension MainWindowController: MenuBarFacts {
         refreshProfileCall()
     }
 
-    /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot and
-    /// status message follow each report (3.7.1 items 2 and 6); with none, stops following.
+    /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot follows
+    /// each report and an aged report is read again (3.7.1 item 2); with none, stops following.
     private func followPeerPresence(_ peer: UserId?, of session: AccountSession) {
         guard let peer else {
             peerPresenceWatch = nil
@@ -274,8 +277,8 @@ extension MainWindowController: MenuBarFacts {
     /// the members' pictures decoded so far in `images`.
     ///
     /// - The kind follows the join rule, never encryption; a one-to-one conversation shows the person's avatar (their
-    ///   picture once decoded, else their monogram) with their presence dot, and their status message in the topic's
-    ///   place; a guest receives no presence, so shows neither.
+    ///   picture once decoded, else their monogram) with their presence dot, which a guest, receiving no presence, does
+    ///   not show, and no topic: Slack's DM header shows neither a status message nor the room's own topic.
     /// - The star, the bell, the facepile, Find, the details and all four tabs follow the membership: joined shows them
     ///   (the star and the bell where the account may tag rooms and set alerts); held keeps the facepile, Find, the
     ///   details and the tabs; an invite or a preview shows the name as plain text and the Messages tab only.
@@ -304,7 +307,7 @@ extension MainWindowController: MenuBarFacts {
         if let direct {
             kind = .person(face(direct))
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
-            topic = guest ? nil : presence?.status.flatMap { $0.isEmpty ? nil : $0 }
+            topic = nil
         } else {
             kind = stored?.access == .anyone ? .publicRoom : .privateRoom
             topic = stored?.topic
@@ -535,6 +538,7 @@ extension MainWindowController: MenuBarFacts {
     /// Then a separator, Add Account… and Settings….
     package func accountMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.identifier = Self.accountMenuIdentifier
         let shown = session?.surface.key ?? storePageAccount
         let opened = openedSessions()
         for row in signedInAccounts {
@@ -588,7 +592,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
     /// them, with the right card closed (no history entry, 3.19); an account whose store cannot be opened shows its
-    /// store page [S31], from which the tile still switches.
+    /// store page [S31], from which the tile still switches. An account that left before the menu heard it, or one the
+    /// registry cannot be read for now, is refused and said, the window staying as it was; a refused choice is no switch.
     @objc func switchAccount(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
             return
@@ -604,7 +609,9 @@ extension MainWindowController: MenuBarFacts {
                 opened = session
             case .notSignedIn:
                 self?.refuseSignedOut(row.key)
-                self?.statistics.accountSwitches += 1
+                return
+            case .accountsUnreadable:
+                self?.refuseUnreadableAccounts()
                 return
             case .unreadable:
                 Log.ui.notice("the account chosen in the account menu could not be opened")
@@ -612,9 +619,13 @@ extension MainWindowController: MenuBarFacts {
                 self?.statistics.accountSwitches += 1
                 return
             }
-            self?.split.showRightCard(false)
-            self?.show(session: opened)
-            self?.statistics.accountSwitches += 1
+            guard let self, opened.ui.isLive else {
+                self?.refuseSignedOut(row.key)
+                return
+            }
+            self.split.showRightCard(false)
+            self.show(session: opened)
+            self.statistics.accountSwitches += 1
         }
     }
 
@@ -902,7 +913,7 @@ extension MainWindowController: MenuBarFacts {
             rules.facts.capabilities.availability(of: .setRoomNotificationLevel) == .needsFullAccount
         {
             statistics.fullAccountExplanations += 1
-            parts.prompts.inform(L10n.guestAlertsExplanation(), on: window)
+            session?.ui.inform(L10n.guestAlertsExplanation(), on: window)
             return .handled
         }
         statistics.beeps += 1
@@ -989,7 +1000,7 @@ extension MainWindowController: MenuBarFacts {
         let pinned = facts.tags.contains(.favourite)
         let readers = session.surface.readers
         let recorded = { [weak self] in self?.statistics.pinsRecorded += 1 }
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             do {
                 if pinned {
                     try await actions.unpin(room)
@@ -1012,7 +1023,7 @@ extension MainWindowController: MenuBarFacts {
                 recorded()
             } catch {
                 Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")
-                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
     }

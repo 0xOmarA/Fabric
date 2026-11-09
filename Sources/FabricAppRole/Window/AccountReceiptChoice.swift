@@ -64,6 +64,17 @@ package final class AccountReceiptChoice {
         }
     }
 
+    /// Stops following the choice (the account left); a later start does nothing.
+    package func stop() {
+        started = true
+        tasks.cancelAll()
+    }
+
+    /// The reader's tasks still running (tests check it returns to zero once stopped).
+    package var runningTasks: Int {
+        tasks.count
+    }
+
     /// The stored choice: true for public receipts; nil when the store cannot be read.
     nonisolated private static func read(_ readers: ReaderPool) async -> Bool? {
         do {

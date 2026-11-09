@@ -26,9 +26,14 @@ nonisolated package struct TimelinePage: Sendable {
     package let focused: EventId?
     /// The account's own name in the room, read with the rows, which its echoes' name rows show (DESIGN C40).
     package var ownName: MemberNameLookup = .notNamed
+    /// The account's own picture in the room, read with the rows, which its echoes' avatars show (C28).
+    package var ownAvatar: MxcUri? = nil
     /// Whether the room is a direct conversation, read from its summary in the same snapshot: a direct one's setup
     /// shows nothing of its own, as Slack's DMs open on the intro alone (`TimelineBuilder`).
     package var directness: Directness = .notDirect
+    /// Whether a thread page holds the thread's newest rows: false once the card moved back from them
+    /// (`TimelineAnchor.threadBefore`, `threadAfter`); a main page says where it stands by its live edge.
+    package var holdsThreadNewest = true
 
     /// A thread page's root, read as a main-timeline row reads it (its reactions, reply count and repliers, edit,
     /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
@@ -120,6 +125,11 @@ nonisolated package struct SourceEvent: Sendable {
     package let rooting: ThreadRooting
     /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
     package var repliers: ThreadRepliers? = nil
+    /// The account's keyword rules, on an event they may have highlighted, whose words its row marks (`messages/025`); none
+    /// on an event that was not highlighted and on a quoted one.
+    package var keywords: KeywordHighlights = .none
+    /// The sender's picture in the room, which the row's avatar shows (C28): their member event's `avatar_url`.
+    package var senderAvatar: MxcUri? = nil
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -251,6 +261,8 @@ nonisolated struct TimelineSnapshot {
             let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
             focused = centre?.event
             windowRows = try centre.map { centre throws(StoreFailure) in try around(centre.position, count: count, in: snapshot) } ?? []
+        case .threadBefore, .threadAfter:
+            windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         }
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
         let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
@@ -274,7 +286,8 @@ nonisolated struct TimelineSnapshot {
             }
         return TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
-            focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
+            focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
+            ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
     }
 
     /// A thread page: the newest rows of the thread's order.
@@ -284,7 +297,8 @@ nonisolated struct TimelineSnapshot {
         guard case .interned(let reference) = try snapshot.lookup(root) else {
             return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
-        let threadRows = try snapshot.query(ThreadRowsQuery.latest, Parameters(reference.nid.value, Int64(parameters.rows.value))).reversed()
+        let window = try threadWindow(root: reference.nid.value, anchor: parameters.anchor, count: Int64(parameters.rows.value), in: snapshot)
+        let threadRows = window.rows
         let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         var names = SenderNames()
@@ -307,12 +321,34 @@ nonisolated struct TimelineSnapshot {
             }
         var page = TimelinePage(
             rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil,
-            ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot))
+            ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
+            ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot))
         let rootRead = try threadRoot(root, room: parameters.room, names: names, highlights: highlights, in: snapshot)
         if let rootRead, case .event(let marked) = Self.marking(.event(rootRead), with: redactions) {
             page.threadRoot = marked
         }
+        page.holdsThreadNewest = window.newest
         return page
+    }
+
+    /// A thread window's rows, oldest first, and whether they are the thread's newest: the newest `count` rows, unless
+    /// the card moved back from them, when the rows before its key (`threadBefore`) or after it (`threadAfter`, its
+    /// newest rows again once fewer than `count` follow the key).
+    private func threadWindow(root: Int64, anchor: TimelineAnchor, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> (rows: [ThreadRow], newest: Bool)
+    {
+        switch anchor {
+        case .threadBefore(let key):
+            return (try snapshot.query(ThreadWindowRowsQuery.before, Parameters(root, count, key)).reversed(), false)
+        case .threadAfter(let key):
+            let after = try snapshot.query(ThreadWindowRowsQuery.after, Parameters(root, count + 1, key))
+            if after.count > Int(count) {
+                return (Array(after.prefix(Int(count))), false)
+            }
+        case .liveEnd, .before, .after, .around:
+            break
+        }
+        return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)
     }
 
     /// The thread's root as a main-timeline row reads it, in the thread page's snapshot; nil when the store does not hold
@@ -413,10 +449,22 @@ extension ThreadEventColumns {
     }
 }
 
-/// Sender names read once per page.
+/// Sender names and pictures read once per page.
 nonisolated struct SenderNames {
     /// The names read so far.
     private var known: [UserId: MemberNameLookup] = [:]
+    /// The pictures read so far; a member without one is remembered as `nil`.
+    private var pictures: [UserId: MxcUri?] = [:]
+
+    /// The picture of `user` in `room`, read at most once per page.
+    mutating func avatar(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
+        if let picture = pictures[user] {
+            return picture
+        }
+        let picture = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
+        pictures[user] = .some(picture)
+        return picture
+    }
 
     /// The name of `user` in `room`, read at most once per page.
     mutating func name(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberNameLookup {
@@ -515,7 +563,9 @@ nonisolated struct SourceEventReader {
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: try Self.replacement(of: columns, relation: relation, in: snapshot), authenticity: decryption.authenticity,
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
-            rooting: Self.rooting(of: columns), repliers: repliers)
+            rooting: Self.rooting(of: columns), repliers: repliers,
+            keywords: highlight == .highlighted ? depth.keywords : .none,
+            senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
         return SourceEventRead(event: event, names: names)
     }
 
@@ -684,6 +734,14 @@ nonisolated private enum ReadDepth {
         switch self {
         case .row: true
         case .referenced: false
+        }
+    }
+
+    /// The keyword rules a row's highlighted event marks the words of; none for a referenced event.
+    var keywords: KeywordHighlights {
+        switch self {
+        case .row(let highlights): highlights.keywords
+        case .referenced: .none
         }
     }
 }

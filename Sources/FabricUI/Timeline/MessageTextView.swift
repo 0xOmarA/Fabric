@@ -97,6 +97,53 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
+    /// The words of a message the account's keyword rules highlighted (`MentionsOfYou.keywords`): drawn on
+    /// `mentionSelfFill` behind the text, as Slack marks a keyword alert's words pale yellow (`messages/025`).
+    package var keywords: [String] = [] {
+        didSet {
+            if keywords != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
+    /// The ranges of the shown text `keywords` marks: each keyword wherever it stands as whole words, whatever its case,
+    /// on grapheme boundaries.
+    package var keywordRanges: [FabricTextLayout.TextRange] {
+        guard let prepared, !keywords.isEmpty else {
+            return []
+        }
+        let string = prepared.attributedString.string as NSString
+        var ranges: [FabricTextLayout.TextRange] = []
+        for keyword in keywords where !keyword.isEmpty {
+            var search = NSRange(location: 0, length: string.length)
+            while search.length > 0 {
+                let found = string.range(of: keyword, options: [.caseInsensitive], range: search)
+                guard found.location != NSNotFound else {
+                    break
+                }
+                if Self.isWordBoundary(before: found.location, in: string) && Self.isWordBoundary(before: found.location + found.length, in: string) {
+                    ranges.append(prepared.snapped(found.location..<(found.location + found.length)))
+                }
+                let next = found.location + max(found.length, 1)
+                search = NSRange(location: next, length: string.length - next)
+            }
+        }
+        return ranges
+    }
+
+    /// Whether the position `index` of `string` lies between a word character (`[A-Za-z0-9_]`) and a character that is
+    /// not one, or at an end: the push rules' word boundary (`push_rules.md`).
+    private static func isWordBoundary(before index: Int, in string: NSString) -> Bool {
+        func isWord(_ at: Int) -> Bool {
+            guard at >= 0, at < string.length, let scalar = Unicode.Scalar(string.character(at: at)) else {
+                return false
+            }
+            return scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == "_")
+        }
+        return !(isWord(index - 1) && isWord(index))
+    }
+
     /// The ranges of the shown text `matches` marks, on grapheme boundaries.
     package var matchedRanges: [FabricTextLayout.TextRange] {
         guard let prepared, !matches.isEmpty else {
@@ -208,6 +255,15 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             NSColor.selectedTextBackgroundColor.setFill()
             for rect in prepared.selectionRects(for: range) {
                 rect.cgRect.fill()
+            }
+        }
+        let highlighted = keywordRanges
+        if !highlighted.isEmpty {
+            FabricColor.color(.mentionSelfFill).setFill()
+            for range in highlighted {
+                for rect in prepared.selectionRects(for: range) {
+                    NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
+                }
             }
         }
         let marked = matchedRanges

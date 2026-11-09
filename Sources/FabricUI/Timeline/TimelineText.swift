@@ -41,6 +41,19 @@ nonisolated package enum TimelineText {
         }
     }
 
+    /// The sentence of a quiet system row (DESIGN C46), which reads nothing of the row context: a call, a verification
+    /// request, a folded run, a removed message, the history limit; nil for any other row.
+    package static func compactSummary(of content: TimelineItemContent) -> String? {
+        switch content {
+        case .call(let call): callSummary(call)
+        case .verificationRequest(let header): L10n.verificationRequestUser(requester: sender(header.senderLabel))
+        case .collapsedRun(let run): RunSentence.text(of: run)
+        case .redacted: L10n.timelineRedacted()
+        case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
+        default: nil
+        }
+    }
+
     /// The gap row's line: loading, offline, unavailable, failing, or the offer to load (ES 1.8.5).
     package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
         switch (activity, freshness, gap.fill) {

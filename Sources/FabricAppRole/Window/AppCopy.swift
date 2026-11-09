@@ -19,6 +19,16 @@ nonisolated package enum AppCopy {
     package static let storeUnavailable = "Fabric can't read this account's messages right now. Your data is unchanged; check Settings › Storage."
     /// A notification, link or menu named an account that is no longer signed in on this Mac (3.19).
     package static let accountNotSignedIn = "That account is no longer signed in on this Mac, so Fabric can't open it."
+    /// A notification, link or menu named an account while the list of accounts on this Mac could not be read.
+    package static let accountsUnreadable =
+        "Fabric can't read the list of accounts on this Mac right now, so it can't open that account. No account was signed out."
+    /// The window in place of an account while the list of accounts on this Mac cannot be read (at launch, after a
+    /// sign-in, or when the shown account left): no account is taken for signed out and no sign-in is offered.
+    package static let accountsListUnreadable =
+        "Fabric can't read the list of accounts on this Mac right now. No account was signed out; your accounts show again once Fabric can read the list."
+    /// The Dock menu's first line while the list of accounts on this Mac cannot be read: the accounts it lists are the
+    /// ones read last.
+    package static let dockAccountsUnreadable = "Can't read the list of accounts right now"
     /// The store page's button, which opens Settings › Storage.
     package static let openStorageSettings = "Open Storage Settings…"
     /// The pane while the process could not be composed.
@@ -93,6 +103,11 @@ nonisolated package enum AppCopy {
     package static let threadRootNotFound = "Message not found"
     /// Show Original's message is further back in the thread than the thread card reads.
     package static let originalUnreachable = "Fabric couldn't find this message in the thread."
+    /// Send as File on an unsent message whose account is no longer the one the window shows: nothing was sent.
+    package static let sendAsFileAccountNotShown = "Fabric couldn't send this message as a file because its account isn't shown in this window any more. Show that account, then try again."
+    /// Show Original's message is in a part of the thread that could not be loaded (offline, a server error); Show
+    /// Original tries again.
+    package static let originalNotLoaded = "Fabric couldn't load this part of the thread. Check your connection, then try Show Original again."
     /// A thread whose root the server refused to give.
     package static let threadRootForbidden = "You can't see this message"
     /// A thread whose root's fetch keeps failing; it is retried.

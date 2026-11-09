@@ -28,11 +28,14 @@ nonisolated package struct ThreadReplier: Sendable, Hashable {
     package let user: UserId
     /// Their name in the room, when the member is named.
     package let name: UserText?
+    /// Their picture in the room, which the bar's face shows once decoded (C28).
+    package let avatar: MxcUri?
 
     /// A replier from its parts.
-    package init(user: UserId, name: UserText?) {
+    package init(user: UserId, name: UserText?, avatar: MxcUri? = nil) {
         self.user = user
         self.name = name
+        self.avatar = avatar
     }
 }
 
@@ -54,7 +57,7 @@ nonisolated enum ThreadRepliersRead {
                 case .named(let named): named
                 case .notNamed: nil
                 }
-            repliers.append(ThreadReplier(user: row.sender, name: name))
+            repliers.append(ThreadReplier(user: row.sender, name: name, avatar: try names.avatar(of: row.sender, in: room, snapshot: snapshot)))
         }
         return ThreadRepliers(repliers: repliers, latest: first.latest)
     }

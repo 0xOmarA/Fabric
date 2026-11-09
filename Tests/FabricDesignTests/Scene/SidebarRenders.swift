@@ -7,6 +7,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -130,12 +131,16 @@ extension DesignScene {
     /// Gives `people` their presence as a server with presence on reports it: the server answers each one's presence
     /// read with their state ("online", "unavailable", "offline") and the account reads it through its lease, as the
     /// Details header reads someone it shows; the scene settles once the account holds each state.
+    ///
+    /// Each read runs as a tracked task of the scene's clock, busy from the moment it is made: a plain task started from
+    /// the test is untracked, so on a loaded machine the scene could come to rest before the task sent its request and
+    /// fail the wait with the read never asked, as `operate(_:_:)` explains for the window's own actions.
     func report(presence people: [(UserId, String)], in session: AccountSession) async throws {
         let reads = session.surface.presence
         let relay = session.surface.ephemeral
         for (user, state) in people {
             worlds.org.routes.setPresence(user.rawValue, state)
-            let read = Task { await reads.refresh(user) }
+            let read = time.activity.root("scene.presenceRead") { await reads.refresh(user) }
             try await settle("presence of \(user.rawValue)") { relay.snapshot().presence[user]?.state == state }
             _ = await read.value
         }

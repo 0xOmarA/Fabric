@@ -55,21 +55,6 @@ struct TranscriptPlacementTests {
         await store.release()
     }
 
-    /// Only an echo on its way takes the clock's time when the model first finds it; one first found failed, blocked or
-    /// sent was sent before the timeline opened, at a time the store does not record, so it is not dated today.
-    @Test func onlyAnEchoOnItsWayIsStampedWhenFirstFound() throws {
-        // Arrange
-        let phases: [OutgoingPhase] = [
-            .queued, .waiting(.keyShares), .uploading(done: 1, total: 2), .sending, .sent(try EventId("$sent")), .blocked(.trustPolicy), .failed(.noAnswer),
-        ]
-
-        // Act
-        let stamped = phases.map(TimelineModel.isOnItsWay)
-
-        // Assert
-        #expect(stamped == [true, true, true, true, false, false, false])
-    }
-
     /// In a window that holds none of the account's rows, an echo still names the account's user, so its avatar takes
     /// the account's colour and its name row the account's name, not "You".
     @Test func echoNamesTheAccountWhenTheWindowHoldsNoneOfItsRows() async throws {

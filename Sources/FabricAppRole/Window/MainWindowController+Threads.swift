@@ -3,7 +3,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricStore
 internal import FabricSync
-internal import FabricUI
+package import FabricUI
 
 /// The thread card and the rows' interactions (DESIGN.md C49 to C54): a reaction pill or emoji toggles the account's
 /// reaction, Add Reaction opens the picker, the replies bar and Reply in Thread open the thread card beside the
@@ -28,8 +28,12 @@ extension MainWindowController {
         threadCard.onMore = { [weak self] anchor in
             self?.showThreadRootMenu(from: anchor)
         }
-        threadCard.timeline.onOriginalUnreachable = { [weak self] _ in
-            self?.parts.prompts.inform(AppCopy.originalUnreachable, on: self?.window)
+        threadCard.timeline.onOriginalUnreachable = { [weak self] _, why in
+            let words = switch why {
+            case .notFound: AppCopy.originalUnreachable
+            case .notLoaded: AppCopy.originalNotLoaded
+            }
+            self?.session?.ui.inform(words, on: self?.window)
         }
     }
 
@@ -218,12 +222,15 @@ extension MainWindowController {
         threadCard.focusComposer()
     }
 
-    /// The glyph the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
-    /// public room, the padlock otherwise and while the room's kind is not known yet.
-    static func threadKind(_ kind: HeaderKind?) -> ThreadRoomKind {
+    /// The kind the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
+    /// public room, the padlock for a private one, no glyph for a one-to-one conversation (Slack never puts a padlock
+    /// on a DM) or while the room's kind is not known yet.
+    package static func threadKind(_ kind: HeaderKind?) -> ThreadRoomKind {
         switch kind {
         case .publicRoom?: .channel
-        case .privateRoom?, .person?, nil: .privateRoom
+        case .privateRoom?: .privateRoom
+        case .person?: .directMessage
+        case nil: .unknown
         }
     }
 
@@ -236,11 +243,13 @@ extension MainWindowController {
         return shown.notEncrypted
     }
 
-    /// Closes the thread card; focus returns to the conversation's timeline.
+    /// Closes the thread card, its composer's draft saved at once (as `releaseThreadForOtherContent()` saves it), so the
+    /// thread opened again shows what was typed in its last 2 s; focus returns to the conversation's timeline.
     package func closeThread() {
         guard case .thread = inspector.content else {
             return
         }
+        saveThreadDraft()
         split.showRightCard(false)
         sideCard.slots.clear(.header)
         inspector.clear()
@@ -255,14 +264,21 @@ extension MainWindowController {
         guard case .thread = inspector.content else {
             return
         }
-        if let composer = threadCard.composer {
-            tasks.spawn {
-                await composer.saveDraftNow()
-            }
-        }
+        saveThreadDraft()
         sideCard.slots.clear(.header)
         threadCard.clear()
         timeline.openThreadRoot = nil
+    }
+
+    /// Saves the thread composer's draft now, its save still waiting out the 2 s dropped, before the card lets go of
+    /// the composer; nothing for an account that left, whose drafts go with it.
+    private func saveThreadDraft() {
+        guard let composer = threadCard.composer, scopes.admits(composer.draftKey.account) else {
+            return
+        }
+        tasks.spawn {
+            await composer.saveDraftNow()
+        }
     }
 
     /// Empties the right card's body. A thread shown there closes as its close button closes it: the card hides, its

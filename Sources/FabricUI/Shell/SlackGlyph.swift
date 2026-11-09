@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
-/// title bar's sidebar toggle, the header's padlock and headphones, the tab row's Messages bubble and push-pin, and the
+/// header's padlock and headphones, the tab row's Messages bubble and push-pin, and the
 /// rail's Home and DMs. Each is a template
 /// image exactly its ink's size, with no padding, so a view that centres it centres the ink, and it takes its
 /// colour from the view's tint as a symbol does.
@@ -13,9 +13,6 @@ package import AppKit
 /// button.image = SlackGlyph.padlock.image(label: "Private")
 /// ```
 nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
-    /// The title bar's Show Sidebar: a rounded panel whose leading column is filled, with three short bars cut out
-    /// of it (shell/063).
-    case sidebarToggle
     /// The header's padlock for a room people must be invited to or ask to join: a filled body under a shackle
     /// (channel-header/009).
     case padlock
@@ -44,7 +41,6 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     /// The ink's size.
     package var size: CGSize {
         switch self {
-        case .sidebarToggle: CGSize(width: 17, height: 15)
         case .padlock: CGSize(width: 13, height: 15)
         case .headphones: CGSize(width: 17, height: 17.5)
         case .home, .homeFilled, .directMessages, .directMessagesFilled: CGSize(width: 17, height: 17)
@@ -85,7 +81,6 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         context.setLineCap(.round)
         context.setLineJoin(.round)
         switch self {
-        case .sidebarToggle: Self.drawSidebarToggle(context)
         case .padlock: Self.drawPadlock(context)
         case .headphones: Self.drawHeadphones(context)
         case .home: Self.drawHome(context, filled: false)
@@ -98,21 +93,6 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .pin: Self.drawPin(context, filled: false)
         case .pinFilled: Self.drawPin(context, filled: true)
         }
-    }
-
-    /// The panel: the outline 1.5 pt wide with 3.5 pt corners, the leading 9 pt filled, three 3 x 1.5 pt bars cut out
-    /// of the filled column 3 pt in, centred 4.5, 7.5 and 10.5 pt down.
-    private static func drawSidebarToggle(_ context: CGContext) {
-        let outer = CGRect(x: 0, y: 0, width: 17, height: 15)
-        let path = CGMutablePath()
-        path.addRoundedRect(in: outer, cornerWidth: 3.5, cornerHeight: 3.5)
-        let inner = CGRect(x: 9, y: stroke, width: 17 - stroke - 9, height: 15 - 2 * stroke)
-        path.addPath(roundedRect(inner, topLeading: 0, topTrailing: 2, bottomLeading: 0, bottomTrailing: 2))
-        for centre in [4.5, 7.5, 10.5] as [CGFloat] {
-            path.addRoundedRect(in: CGRect(x: 3, y: centre - 0.75, width: 3, height: 1.5), cornerWidth: 0.75, cornerHeight: 0.75)
-        }
-        context.addPath(path)
-        context.fillPath(using: .evenOdd)
     }
 
     /// The padlock: a 13 x 10 pt body with 2.5 pt corners from 5 pt down, under a shackle 8 pt wide outside, its

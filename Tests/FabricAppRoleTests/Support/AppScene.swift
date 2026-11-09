@@ -696,7 +696,7 @@ final class AppScene {
 
     /// Records `room` of `account` as the window's last selection in `ui.sqlite`, as an earlier launch left it.
     func select(_ room: RoomId, of account: AccountKey) async throws {
-        let state = try await UIStateFile.open(paths, sealing: ShownAccountSealing())
+        let state = try await UIStateFile.open(paths)
         try await SelectionStore(database: state.database).select(room, of: account)
     }
 
@@ -753,10 +753,28 @@ final class AppScene {
         try await apply([delta], in: account)
     }
 
-    /// Ends the account's membership of the joined `room` as a sync's `leave` section does: the room's state gains
-    /// `state` (`(type, content)` pairs sent by Alice) and the account's own member event `leave`, sent by `sender` with
-    /// `reason`.
-    func leave(_ room: RoomId, sender: UserId, reason: String?, state: [SceneState] = [], in account: AccountKey) async throws {
+    /// Stores the account's request to join `room` as a sync's `knock` section leaves it: stripped state holding the
+    /// room's join rule `knock` and the account's own member event `knock`.
+    func knock(on room: RoomId, in account: AccountKey) async throws {
+        let stripped = [
+            #"{"type":"m.room.join_rules","state_key":"","sender":"@alice:fabric.test","content":{"join_rule":"knock"}}"#,
+            #"{"type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"\#(Self.me.rawValue)","content":{"membership":"knock"}}"#,
+        ]
+        let events = try stripped.map { text in Decoded<StrippedStateEvent>.decode(from: try JSONDocument.parse(Array(text.utf8)).root) }
+        let delta = RoomDelta(
+            room: room, section: .knock(StrippedRoomState(events: events)), state: .after(StateBlock(events: []), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        try await apply([delta], in: account)
+    }
+
+    /// Ends the account's membership of `room` as a sync's `leave` section does: the room's state gains `state`
+    /// (`(type, content)` pairs sent by Alice) and the account's own member event `leave`, sent by `sender` with `reason`,
+    /// its `unsigned.prev_content` naming the membership `previous` it replaced when given (a refused request to join is
+    /// a leave over a `knock`).
+    func leave(
+        _ room: RoomId, sender: UserId, reason: String?, state: [SceneState] = [], over previous: String? = nil, in account: AccountKey
+    ) async throws {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
         var events: [Decoded<TimelineEvent>] = []
         for (index, extra) in state.enumerated() {
@@ -766,9 +784,10 @@ final class AppScene {
                     in: room))
         }
         let reasonMember = reason.map { #","reason":"\#($0)""# } ?? ""
+        let unsigned = previous.map { #","unsigned":{"prev_content":{"membership":"\#($0)"}}"# } ?? ""
         events.append(
             try Self.event(
-                #"{"event_id":"$\#(local)-leave","type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"\#(sender.rawValue)","origin_server_ts":1700000300000,"content":{"membership":"leave"\#(reasonMember)}}"#,
+                #"{"event_id":"$\#(local)-leave","type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"\#(sender.rawValue)","origin_server_ts":1700000300000,"content":{"membership":"leave"\#(reasonMember)}\#(unsigned)}"#,
                 in: room))
         let delta = RoomDelta(
             room: room, section: .leave, state: .after(StateBlock(events: events), scope: .delta),
