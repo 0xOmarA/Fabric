@@ -18,7 +18,7 @@ import FabricWork
 /// F-PEER); without it the change is of a pinned identity, so the band is the unacknowledged change's.
 extension DesignCorpus {
     /// Noor's message the trust policy blocks.
-    static let blockedText = "Did you just reset your keys?"
+    nonisolated static let blockedText = "Did you just reset your keys?"
 
     /// Row 16's steps: the DM on Monday afternoon, two messages on Tuesday, the reset and the blocked send on Wednesday.
     func priyaDirectSteps() -> [CorpusStep] {

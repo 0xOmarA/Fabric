@@ -43,25 +43,26 @@ struct CorpusRowRenders {
         CorpusRowRender(.announcements, room: .announcements, surface: "s8", state: "row-13-announcements"),
         CorpusRowRender(.knock, room: .knockClub, surface: "s15", state: "row-14-knock"),
         CorpusRowRender(.undecryptable, room: .designReview, surface: "s8", state: "row-15-undecryptable", own: .undecryptablePlaceholder),
+        CorpusRowRender(.priyaDirect, room: .priyaDirect, surface: "s8", state: "row-16-blocked-send", own: .blockedSend),
         CorpusRowRender(.heldRooms, room: .oldOffice, surface: "s15", state: "row-22-held-rooms"),
         CorpusRowRender(.guest, room: .openLounge, surface: "s8", state: "row-24-guest"),
     ]
 
-    /// Every one of DESIGN.md 5.2's 24 rows has a self-test render here or one W14.17b owes (CR-W14-63): the rows this
-    /// suite and `CorpusStateRenders` render together with the rows `CorpusRenderCoverage.owedToW1417b` names are all
-    /// 24, and the owed rows are exactly rows 16, 17, 19, 20, 21 and 23, so a render case dropped without its row moving
-    /// to W14.17b, or a row moved silently, fails here.
+    /// Every one of DESIGN.md 5.2's 24 rows has a self-test render here or one W14.17b still owes (CR-W14-63): the rows
+    /// this suite, `CorpusStateRenders`, `CorpusSceneRenders` and `CallCorpusRenders` render together with the rows
+    /// `CorpusRenderCoverage.owedToW1417b` names are all 24, and the owed rows are exactly rows 17, 19 and 20, so a
+    /// render case dropped without its row moving to W14.17b, or a row moved silently, fails here.
     @Test
     func everyCorpusRowIsRenderedHereOrOwedToW1417b() {
         // Arrange
         let owed = CorpusRenderCoverage.owedToW1417b
 
         // Act
-        let rendered = Set(Self.rows.map(\.row) + CorpusStateRenders.states.map(\.state.row))
+        let rendered = Set(Self.rows.map(\.row) + CorpusStateRenders.states.map(\.state.row) + CorpusRenderCoverage.sceneRows)
 
         // Assert
         #expect(Set(CorpusRow.allCases).subtracting(rendered).subtracting(owed.keys).sorted() == [])
-        #expect(Set(owed.keys) == [.priyaDirect, .delays, .health, .largeAccount, .signInVariants, .calls], "\(owed.keys.sorted())")
+        #expect(Set(owed.keys) == [.delays, .health, .largeAccount], "\(owed.keys.sorted())")
         #expect(owed.values.allSatisfy { !$0.isEmpty })
     }
 
@@ -243,6 +244,9 @@ enum RowContent: Sendable {
     case pollQuestion
     /// The placeholder the production timeline picks for row 15's message, whose session no one shared.
     case undecryptablePlaceholder
+    /// Row 16's send the trust policy blocked after Priya reset her identity: Noor's words with the failure line under
+    /// them ("Not sent · …"), both drawn.
+    case blockedSend
     /// Row 4's reactions on Ben's toolbar message (twelve, of five kinds) and its thread's four replies, in the rows'
     /// labels.
     case reactionsAndReplies
@@ -277,6 +281,9 @@ enum RowContent: Sendable {
         case .undecryptablePlaceholder:
             let placeholder = L10n.timelineUndecryptable()
             return transcript.contains { $0.contains(placeholder) } ? [] : ["\(placeholder) not in \(transcript)"]
+        case .blockedSend:
+            let drawn = RenderedTranscript.drawn(in: sidecar)
+            return [DesignCorpus.blockedText, L10n.timelineNotSent()].filter { !RenderedText.contains($0, in: drawn) }.map { "\($0) not drawn in \(drawn)" }
         case .reactionsAndReplies:
             let labels = RenderedTranscript.labels(in: sidecar)
             let reactions = Self.toolbarReactions.map { L10n.a11yReaction(key: $0.key, count: $0.count) }

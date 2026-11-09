@@ -173,15 +173,19 @@ final class DesignScene {
         let ending: DesignSceneEnding
         do {
             /* The scene's scope ends with this block, so nothing of this function keeps its app alive past it. */
-            let scene = try DesignScene(presenter: presenter, storage: storage, handOff: handOff)
+            var scene: DesignScene? = try DesignScene(presenter: presenter, storage: storage, handOff: handOff)
             do {
-                outcome = .success(try await body(scene))
+                outcome = .success(try await body(scene!))
             } catch {
                 outcome = .failure(error)
             }
-            ending = await scene.finish()
+            ending = await scene!.finish()
+            /* AppKit autoreleases the windows and controllers the scene's app made (a Settings window, a form's
+               sheet); released inside a pool of its own, the scene takes them, and the models whose tasks they own,
+               with it now rather than when the main queue's current block ends. */
+            autoreleasepool { scene = nil }
         }
-        _ = await ending.time.activity.quiescent(waitingOnlyOn: Self.endWaits)
+        await ending.settle()
         let value = try outcome.get()
         let end = ending.end()
         guard end.problems.isEmpty else {
@@ -200,8 +204,9 @@ final class DesignScene {
     }
 
     /// Launches the app role and signs Noor in through the window's sign-in form with her password, then settles until
-    /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it.
-    func signIn() async throws -> AccountSession {
+    /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it. `atItsForm` is
+    /// called with the form showing the server's methods, just before the password is submitted.
+    func signIn(atItsForm: (SignInSurface) async throws -> Void = { _ in }) async throws -> AccountSession {
         launch()
         let composition = composition
         try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
@@ -212,6 +217,7 @@ final class DesignScene {
         try await settle("the server's sign-in methods") {
             if case .choosing = form.model.state { true } else { false }
         }
+        try await atItsForm(form)
         form.model.signIn(user: Self.noor.userID, password: Self.noor.password)
         try await settle("the signed-in account") { composition.window?.session != nil }
         guard let session = composition.window?.session else {
@@ -841,6 +847,30 @@ struct DesignSceneEnding {
     let time: ManualTimeSource
     /// The app's census.
     let census: ResourceCensus
+
+    /// The most rounds `settle()` runs before the end is read as it stands.
+    static let settleRounds = 1_000
+
+    /// Waits until the scene's activity stays as it is: quiescent but for the waits only the test ends, and unchanged by
+    /// a hop to the end of the main queue. The models the scene's windows owned cancel their tasks as they go, and a
+    /// task cancelled at a wait is busy until it ends on the main actor, so each round awaits quiescence, lets the main
+    /// queue run what was queued and compares the activity before and after; a round that changed nothing ends it.
+    @MainActor
+    func settle() async {
+        for _ in 0..<Self.settleRounds {
+            _ = await time.activity.quiescent(waitingOnlyOn: DesignScene.endWaits)
+            let before = time.activity.snapshot
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async {
+                    continuation.resume()
+                }
+            }
+            let after = time.activity.snapshot
+            if before == after && after?.busy == 0 {
+                return
+            }
+        }
+    }
 
     /// How the scene ended, read now.
     func end() -> DesignSceneEnd {

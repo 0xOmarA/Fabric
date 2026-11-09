@@ -162,20 +162,23 @@ enum CorpusOwner: String, Sendable, CaseIterable {
 }
 
 /// The self-test renders of DESIGN.md 5.2's 24 rows (PLAN W14.17's "Renders"): the rows `CorpusRowRenders` and
-/// `CorpusStateRenders` render, and what PLAN row W14.17b renders of each row, by name, once the scenes, the template or
-/// the G packages it waits for give it the state to draw (CR-W14-63). Every row is rendered here, owed to W14.17b, or
-/// both. What today's window does not draw is owed to the surface rows that draw it, whose renders read it from the
+/// `CorpusStateRenders` render, the rows rendered from scenes of their own (`sceneRows`), and what PLAN row W14.17b still
+/// owes of each row, by name, once the template or the state it waits for gives it something to draw (CR-W14-63).
+/// Every row is rendered, owed to W14.17b, or both. What today's window does not draw is owed to the surface rows that draw it, whose renders read it from the
 /// corpus, never to W14.17b (CR-W14-63 (15)): row 16's identity-change band [C47] (W14.5) and paused bar (W14.7), row
 /// 17's upload bar [C42] (W14.5) and pill [C56] (W14.7), and row 23's call capsule and in-call toolbar item [S25]
 /// (W14.12, the item in W14.3's toolbar).
 enum CorpusRenderCoverage {
-    /// The renders W14.17b owes, by row.
+    /// The renders W14.17b still owes, by row. Row 16's blocked send is `CorpusRowRenders`' `row-16-blocked-send`;
+    /// row 19's "This Mac isn't verified" and notifications line and row 21's sign-in states are `CorpusSceneRenders`';
+    /// row 23's call window is `CallCorpusRenders`' `row23-call-window`.
     static let owedToW1417b: [CorpusRow: [String]] = [
-        .priyaDirect: ["the blocked send"],
         .delays: ["the gap row after the transport failure"],
-        .health: ["This Mac isn't verified", "the notifications line", "the catch-up"],
+        .health: ["the catch-up"],
         .largeAccount: ["the list and the rail at scale (set H)", "the skeleton segments"],
-        .signInVariants: ["the sign-in and first-run states [S22] [S23] for password, OAuth, single sign-on with the providers' pictures and token registration"],
-        .calls: ["the call window"],
     ]
+
+    /// The rows rendered from scenes of their own: row 19's unverified Mac and notifications line and row 21's sign-in
+    /// variants (`CorpusSceneRenders`), and row 23's call window (`CallCorpusRenders`).
+    static let sceneRows: [CorpusRow] = [.health, .signInVariants, .calls]
 }
