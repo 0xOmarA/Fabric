@@ -15,7 +15,8 @@ import Testing
 /// recorded; a room switch keeps an edit with typed changes and brings it back, and ends an untouched one; a bar in the
 /// composer's place ends it; a message removed by the server ends it; Return on an emptied edit asks to delete the
 /// message; the thread card's Up and Edit edit its own replies in the card; opening another thread keeps a typed edit
-/// of the first and ends an untouched one. The box's own typing notices are left out of the commands compared.
+/// of the first and ends an untouched one; an account that leaves takes its kept edits with it. The box's own typing
+/// notices are left out of the commands compared.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EditLifetimeCompositionTests {
@@ -79,14 +80,15 @@ struct EditLifetimeCompositionTests {
         let rooms = bench.open.rooms
         try await bench.open.showRoomWithRows(rooms[0])
         let pane = bench.window.pane
+        let key = bench.open.timelineKey
         let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
-        pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
+        pane.perform(.edit, on: try Self.ownRow(in: bench), in: key)
         let typed = try #require(pane.inlineEditor)
         typed.composer.textView.insertText(" sharp", replacementRange: NSRange(location: typed.composer.textView.string.utf16.count, length: 0))
 
         // Act
         try await bench.open.showRoomWithRows(rooms[1])
-        let away = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.composer.map(pane.parkedEdits.holds(for:)))
+        let away = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: key))
         try await bench.open.showRoomWithRows(rooms[0])
         await bench.scene.settle { pane.inlineEditor != nil }
         let back = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, text: pane.inlineEditor?.composer.textView.string)
@@ -94,13 +96,13 @@ struct EditLifetimeCompositionTests {
         pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
         try await bench.open.showRoomWithRows(rooms[1])
         try await bench.open.showRoomWithRows(rooms[0])
-        let untouched = (editor: pane.inlineEditor, kept: pane.composer.map(pane.parkedEdits.holds(for:)))
+        let untouched = (editor: pane.inlineEditor, kept: pane.parkedEdits.holds(at: key))
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
         await bench.close()
 
         // Assert
-        #expect(away.editor == nil && away.drawn == nil)
+        #expect(away.editor == nil && away.drawn == nil && away.kept)
         #expect(back.editor === typed && back.drawn === typed.view && back.text == "see you at nine sharp")
         #expect(untouched.editor == nil && untouched.kept == false)
         #expect(rest == .resting)
@@ -120,7 +122,7 @@ struct EditLifetimeCompositionTests {
 
         // Act
         pane.showStanding(RoomStandingBar.content(of: .invited(.open)))
-        let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.composer.map(pane.parkedEdits.holds(for:)))
+        let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: bench.open.timelineKey))
         await bench.close()
 
         // Assert
@@ -286,6 +288,73 @@ struct EditLifetimeCompositionTests {
         #expect(untouchedAway.editor == nil && untouchedAway.drawn == nil && untouchedBack == nil)
         #expect(typedAway.editor == nil && typedAway.drawn == nil)
         #expect(typedBack.editor === typed && typedBack.drawn === typed.view && typedBack.text == "my reply 0 sharp")
+    }
+
+    /// The second account's own messages, one in each of its rooms.
+    static let secondOwn = [try! EventId("$second0:fabric.test"), try! EventId("$second1:fabric.test")]
+
+    /// Launches over the first account's two rooms, the first holding its own message, and the second account (the same
+    /// user on another device) with its two rooms, each holding one of its own messages.
+    static func launchTwoAccounts() async throws -> OpenWindow {
+        let others = WindowAccountSwitchTests.others
+        return try await OpenWindow.launch(rooms: 2, extra: [TimelineActionsTests.own(own.rawValue, body: "see you at nine")]) { scene, _ in
+            let second = try await scene.signInSecondAccount()
+            try await scene.join(others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
+            try await scene.sync(
+                zip(others, secondOwn).map { SceneMessage.ownText($1.rawValue, in: $0, body: "from the second account", at: 1_700_000_200_000) }, in: second.key)
+        }
+    }
+
+    /// Edits the shown own message `event` in place in the pane and types " sharp" at its end.
+    static func editWithChanges(_ event: EventId, in open: OpenWindow) throws -> InlineEditor {
+        let pane = open.window.pane
+        let row = try #require(open.window.timeline.displayed.first { $0.id == .item(.event(event)) })
+        pane.perform(.edit, on: row, in: open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        let text = editor.composer.textView
+        text.insertText(" sharp", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+        return editor
+    }
+
+    /// An account that leaves takes its edits in place with it (DESIGN.md 3.19): the second account keeps an edit with
+    /// typed changes while its other room shows and has another open there when it is removed. Neither is kept after the
+    /// departure, so neither holds the departed session's sender or comes back if the account signs in again; the first
+    /// account's edit, kept while the second account showed, comes back once the window shows the first account again.
+    @Test func aLeavingAccountTakesItsEditsAndTheOtherAccountKeepsItsOwn() async throws {
+        // Arrange
+        let open = try await Self.launchTwoAccounts()
+        let window = open.window
+        let pane = window.pane
+        let others = WindowAccountSwitchTests.others
+        try await open.showRoomWithRows(open.rooms[0])
+        let firstKey = open.timelineKey
+        let firstEdit = try Self.editWithChanges(Self.own, in: open)
+        window.navigate(to: .room(AppScene.secondAccount, .room(others[0]), via: []))
+        await open.scene.settle {
+            window.session?.surface.key == AppScene.secondAccount && window.timeline.displayed.contains { $0.id == .item(.event(Self.secondOwn[0])) }
+        }
+        let second = try #require(window.session)
+        let keptKey = open.timelineKey
+        _ = try Self.editWithChanges(Self.secondOwn[0], in: open)
+        second.open(others[1], origin: .keyboard)
+        await open.scene.settle { window.timeline.displayed.contains { $0.id == .item(.event(Self.secondOwn[1])) } }
+        let openKey = open.timelineKey
+        _ = try Self.editWithChanges(Self.secondOwn[1], in: open)
+        let before = (first: pane.parkedEdits.holds(at: firstKey), kept: pane.parkedEdits.holds(at: keptKey))
+
+        // Act
+        try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
+        await open.scene.settle { window.session?.surface.key == open.account.key }
+        let after = (kept: pane.parkedEdits.holds(at: keptKey), open: pane.parkedEdits.holds(at: openKey))
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { pane.inlineEditor != nil }
+        let back = pane.inlineEditor
+        await open.close()
+
+        // Assert
+        #expect(before == (true, true))
+        #expect(after == (false, false))
+        #expect(back === firstEdit && firstEdit.composer.textView.string == "see you at nine sharp")
     }
 
     /// The formatting bar is one choice for the window's boxes, the conversation's and the thread's, kept in the window's

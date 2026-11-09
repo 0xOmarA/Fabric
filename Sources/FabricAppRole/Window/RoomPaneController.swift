@@ -231,8 +231,8 @@ package final class RoomPaneController: NSViewController {
             standingBar?.show(content)
             showsBar = true
             endInlineEdit()
-            if let composer {
-                parkedEdits.drop(for: composer)
+            if let composer, let key = timeline.model?.key, key.room == composer.model.room {
+                parkedEdits.drop(at: key)
             }
         }
         standingBar?.isHidden = !showsBar
@@ -444,11 +444,11 @@ extension RoomPaneController: TimelineActionHandling {
     /// Edits `message` in place in its row (DESIGN.md C61, Slack's `composer/047`), with focus in the editor; the
     /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
-        guard let composer else {
+        guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {
             return
         }
         endInlineEdit()
-        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting)
+        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
         guard install(editor) else {
             editor.close()
             return
@@ -515,7 +515,8 @@ extension RoomPaneController: TimelineActionHandling {
     /// Shows the edit kept for the shown room again, beside its composer, once its row shows and while the room's
     /// composer is shown.
     private func restoreParkedEdit() {
-        guard inlineEditor == nil, isViewLoaded, case .composer = standing, let composer, let editor = parkedEdits.take(for: composer, in: timeline.displayed)
+        guard inlineEditor == nil, isViewLoaded, case .composer = standing, let composer, let key = timeline.model?.key, key.room == composer.model.room,
+            let editor = parkedEdits.take(at: key, for: composer, in: timeline.displayed)
         else {
             return
         }

@@ -1,6 +1,6 @@
 internal import AppKit
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricSync
 
 /// One message edited in place (DESIGN.md C61), as Slack edits (`composer/047`): an edit composer of its own, built from
@@ -15,13 +15,16 @@ internal import FabricSync
 /// takes the suggestions panel with it.
 ///
 /// ```swift
-/// let editor = InlineEditor(message: message, from: composer)
+/// let editor = InlineEditor(message: message, from: composer, formatting: formatting, in: timeline.key)
 /// editor.onEnd = { timeline.hideInlineEditor(); focusComposer() }
 /// timeline.showInlineEditor(editor.view, for: message.event)
 /// ```
 package final class InlineEditor {
     /// The message edited.
     package let message: EditableMessage
+    /// The timeline the message shows in: its account, room, and main timeline or thread. An edit kept while that
+    /// timeline is not shown comes back only to it, never to another account's (a later sign-in is another account).
+    package let timeline: TimelineKey
     /// The edit composer.
     package let composer: ComposerController
     /// Its view.
@@ -39,9 +42,10 @@ package final class InlineEditor {
     /// The relay the edit composer reports to.
     private let relay = InlineEditorRelay()
 
-    /// An edit of `message` beside `origin`, the composer of the conversation or thread that shows it.
-    package init(message: EditableMessage, from origin: ComposerController, formatting: ComposerFormattingPreference) {
+    /// An edit of `message` of `timeline` beside `origin`, the composer of the conversation or thread that shows it.
+    package init(message: EditableMessage, from origin: ComposerController, formatting: ComposerFormattingPreference, in timeline: TimelineKey) {
         self.message = message
+        self.timeline = timeline
         self.origin = origin
         composer = origin.makeEditor(for: message)
         view = InlineEditorView(composer: composer, formatting: formatting)
@@ -65,9 +69,17 @@ package final class InlineEditor {
         }
     }
 
-    /// Whether the text differs from the message as it was loaded, so taking the editor away would lose what was typed.
+    /// Whether the text differs from the message as it was loaded, so taking the editor away would lose what was typed. A
+    /// save still being recorded counts (its text is out of the box until it is recorded, and a failure puts it back), so
+    /// the editor is kept until it is known whether the save landed.
     package var hasChanges: Bool {
-        composer.isEditing && composer.textView.document != composer.loadedEdit
+        isEditing && composer.textView.document != composer.loadedEdit
+    }
+
+    /// Whether the edit composer still edits the message: false once a save was recorded or the edit was cancelled, even
+    /// while the editor was kept away from its row.
+    package var isEditing: Bool {
+        composer.isEditing
     }
 
     /// The host takes the editor away without a save or a cancel (another edit, another room or thread, the message

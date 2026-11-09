@@ -15,6 +15,9 @@ import Testing
 /// and Escape record nothing, and the editor is Slack's small box with Cancel and Save Changes under it.
 @MainActor
 struct InlineEditorTests {
+    /// The main timeline of the fixture's room, where the message shows.
+    static let key = TimelineKey(account: ComposerFixture.account, room: ComposerFixture.room, thread: .main)
+
     /// The message edited: "see you at nine".
     static func message() throws -> EditableMessage {
         EditableMessage(
@@ -44,7 +47,7 @@ struct InlineEditorTests {
         // Arrange
         let fixture = ComposerControllerFixture()
         fixture.type("half a thought")
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         var ends = 0
         editor.onEnd = { ends += 1 }
         let view = editor.composer.textView
@@ -71,8 +74,8 @@ struct InlineEditorTests {
     @Test func unchangedSaveAndEscapeRecordNothing() async throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let unchanged = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
-        let escaped = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let unchanged = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
+        let escaped = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         var ends: [String] = []
         unchanged.onEnd = { ends.append("unchanged") }
         escaped.onEnd = { ends.append("escaped") }
@@ -96,7 +99,7 @@ struct InlineEditorTests {
     @Test func editorDrawsSlacksBoxAndButtons() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         let view = editor.view
 
         // Act
@@ -132,7 +135,7 @@ struct InlineEditorTests {
         // Arrange
         let fixture = ComposerControllerFixture()
         let formatting = ComposerFormattingPreference()
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: formatting)
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: formatting, in: Self.key)
         let view = editor.view
         view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
 
@@ -170,7 +173,7 @@ struct InlineEditorTests {
     @Test func focusedEditorDarkensItsCellsAndKeepsItsLightEdge() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         let view = editor.view
         let window = ComposerSurfaceBehaviourTests.window()
         view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
@@ -194,7 +197,7 @@ struct InlineEditorTests {
     @Test func failedSaveShowsItsReasonUnderTheBox() async throws {
         // Arrange
         let fixture = ComposerControllerFixture(failing: .diskFull)
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         let view = editor.view
         var ends = 0
         editor.onEnd = { ends += 1 }
@@ -229,7 +232,7 @@ struct InlineEditorTests {
     @Test func editTypedIntoACommandIsSentAsItsText() async throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         var ends = 0
         editor.onEnd = { ends += 1 }
         editor.composer.textView.selectAll(nil)
@@ -252,7 +255,7 @@ struct InlineEditorTests {
         // Arrange
         let fixture = ComposerControllerFixture()
         let message = try Self.message()
-        let editor = InlineEditor(message: message, from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: message, from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         var asked: [EventId] = []
         var ends = 0
         editor.onDeleteRequested = { asked.append($0) }
@@ -282,7 +285,7 @@ struct InlineEditorTests {
             .codeBlock(.unspecified, UserText("let x = 1")),
         ])
         let message = EditableMessage(event: try EventId("$own"), document: document, mentions: DocumentMentions(users: [], room: .absent))
-        let editor = InlineEditor(message: message, from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: message, from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         var ends = 0
         editor.onEnd = { ends += 1 }
 
@@ -302,8 +305,8 @@ struct InlineEditorTests {
     @Test func cancelAndCloseTakeTheSuggestionsPanelAway() async throws {
         // Arrange
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
-        let cancelled = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
-        let closed = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let cancelled = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
+        let closed = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
         var ends: [String] = []
         cancelled.onEnd = { ends.append("cancelled") }
         closed.onEnd = { ends.append("closed") }
@@ -335,14 +338,14 @@ struct InlineEditorTests {
         let long = RichDocument(blocks: [.paragraph([.text("The Find button needs one more point of padding.")])])
         let wraps = InlineEditor(
             message: EditableMessage(event: try EventId("$long"), document: long, mentions: DocumentMentions(users: [], room: .absent)), from: fixture.controller,
-            formatting: ComposerFormattingPreference())
+            formatting: ComposerFormattingPreference(), in: Self.key)
         let blocks = RichDocument(blocks: [
             .list(.bulleted, items: [[.paragraph([.text("one")])], [.paragraph([.text("two")])], [.paragraph([.text("three")])]]),
             .quote([.paragraph([.text("quoted")])]), .codeBlock(.unspecified, UserText("let x = 1\nlet y = 2")),
         ])
         let rich = InlineEditor(
             message: EditableMessage(event: try EventId("$rich"), document: blocks, mentions: DocumentMentions(users: [], room: .absent)), from: fixture.controller,
-            formatting: ComposerFormattingPreference())
+            formatting: ComposerFormattingPreference(), in: Self.key)
         wraps.view.frame = CGRect(x: 0, y: 0, width: 600, height: 200)
         rich.view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
 
@@ -367,7 +370,7 @@ struct InlineEditorTests {
         let fixture = ComposerControllerFixture()
 
         // Act
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
 
         // Assert
         #expect(editor.view.isAccessibilityElement())

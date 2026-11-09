@@ -205,11 +205,11 @@ package final class ThreadCardController: NSViewController {
     /// Edits `message` in place in its row of the card (DESIGN.md C61), with focus in the editor; the card's box keeps
     /// its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
-        guard let composer else {
+        guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {
             return
         }
         endInlineEdit()
-        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting)
+        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
         guard install(editor) else {
             editor.close()
             return
@@ -276,7 +276,7 @@ package final class ThreadCardController: NSViewController {
 
     /// Shows the edit kept for the shown thread again, beside its composer, once its row shows.
     private func restoreParkedEdit() {
-        guard inlineEditor == nil, let composer, let editor = parkedEdits.take(for: composer, in: timeline.displayed) else {
+        guard inlineEditor == nil, let composer, let key = timeline.model?.key, let editor = parkedEdits.take(at: key, for: composer, in: timeline.displayed) else {
             return
         }
         if !install(editor) {
