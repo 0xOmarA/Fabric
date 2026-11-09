@@ -45,14 +45,14 @@ package actor ApprovalEventRecorder {
     /// `agent.sqlite`.
     private let store: AgentStatusStore
     /// Each account's homeserver time now, `nil` while unknown.
-    private let serverTime: @Sendable (AccountKey) -> ServerInstant?
+    private let serverTime: @Sendable (AccountKey) async -> ServerInstant?
     /// The app's refresh signal.
     private let signal: ActivitySignal
     /// The last verified reading's approvals; `nil` before the first.
     private var baseline: [ClientKey: ClientApprovalState]?
 
     /// A recorder into `store`, dating rows with `serverTime`.
-    package init(store: AgentStatusStore, serverTime: @escaping @Sendable (AccountKey) -> ServerInstant?, signal: ActivitySignal) {
+    package init(store: AgentStatusStore, serverTime: @escaping @Sendable (AccountKey) async -> ServerInstant?, signal: ActivitySignal) {
         self.store = store
         self.serverTime = serverTime
         self.signal = signal
@@ -75,7 +75,10 @@ package actor ApprovalEventRecorder {
         var written = false
         for event in events {
             let account = event.accounts.count == 1 ? event.accounts.first : nil
-            let at = account.flatMap(serverTime)
+            var at: ServerInstant?
+            if let account {
+                at = await serverTime(account)
+            }
             do {
                 _ = try await store.appendActivity(
                     ActivityRecord(client: event.client, account: account, tool: nil, outcome: .approval(event: event.event.rawValue), operation: nil, at: at))

@@ -13,12 +13,13 @@ internal import FabricWork
 ///
 /// ```
 /// → {"cmd": "probe", "args": {"probe": "accessSteps", "account": "…"}}
-/// ← {"steps": [{"step": "…", "kind": "fixture_moderate", "state": "pending", "body": {…},
+/// ← {"steps": [{"step": "…", "kind": "fixture_moderate", "state": "pending", "expiresAt": 1730000000000, "body": {…},
 ///               "prepared": {"kind": "sync.membership", "rows": [{"label": "Change", "value": "Ban"}], "stepLine": "This bans someone from a conversation."}}]}
 /// ```
 extension HostController {
-    /// Every open step of `account`, oldest first, each with its opened body (`null` when it does not open with its row's
-    /// binding) and, for a body that submits a command, that command's preview.
+    /// Every open step of `account`, oldest first, each with its expiry in milliseconds on the account's homeserver clock
+    /// (4.7), its opened body (`null` when it does not open with its row's binding) and, for a body that submits a command,
+    /// that command's preview.
     func accessSteps(of account: AccountKey) async throws(ControlFailure) -> JSONValue {
         guard let kinds = serving.kinds else {
             throw .hostFailure("agent access is not serving in this host")
@@ -40,7 +41,10 @@ extension HostController {
 
     /// One step as its sheet draws it.
     private static func sheet(of row: AccessStepRow, keys: AccountAccessKeys, kinds: RegisteredKinds) -> JSONValue {
-        var object: JSONObject = ["step": .string(row.id.hex), "kind": .string(row.kind.rawValue), "state": .string(String(describing: row.state))]
+        var object: JSONObject = [
+            "step": .string(row.id.hex), "kind": .string(row.kind.rawValue), "state": .string(String(describing: row.state)),
+            "expiresAt": .number(JSONNumber(row.expiresAt.milliseconds)),
+        ]
         guard let body = StepBodies.open(row, keys: keys) else {
             object["body"] = .null
             return .object(object)
