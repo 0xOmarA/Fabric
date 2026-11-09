@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricNotify
 import FabricPresentation
 import FabricRuntime
 import FabricStore
@@ -11,6 +12,7 @@ import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
 import FabricVoIP
+import FabricWork
 import Foundation
 import Testing
 
@@ -242,6 +244,99 @@ struct SettingsWindowCompositionTests {
         #expect(facts.selectedRequest == "K7Q-42F")
     }
 
+    /// Settings › Agents opened from the menu, with no notice (agent access 4.4 step 7): the waiting request is listed
+    /// with nothing chosen and so no Review…; choosing its row makes it the chosen one, whose Review… opens its
+    /// approval sheet.
+    @Test func choosingAWaitingRowOffersItsReviewWithoutTheNotice() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
+        open.window.openSettings(.agents(request: nil))
+        let agents = try #require(open.window.settings?.panes.agents)
+        await open.scene.settle { agents.facts.pendingRequests == 1 }
+        let opened = agents.facts
+
+        // Act
+        agents.perform(.choose(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.selectedRequest == AgentRequestFixture.code }
+        let chosen = agents.facts.selectedRequest
+        guard case .listed(let rows) = agents.facts.apps else {
+            Issue.record("the apps are not listed: \(agents.facts.apps)")
+            await open.close()
+            return
+        }
+        let review = rows.first { $0.id == chosen }?.review
+        if let review {
+            agents.perform(review)
+        }
+        await open.scene.settle { agents.facts.approval != nil }
+        let sheet = agents.facts.approval
+        await open.close()
+
+        // Assert
+        #expect(opened.selectedRequest == nil)
+        #expect(review == .review(AgentRequestFixture.code))
+        #expect(sheet?.code == AgentRequestFixture.code)
+    }
+
+    /// Escape during an in-flight Allow: Don't Allow given while Allow is being written is ignored, so the client is
+    /// approved with its grant and the card says it can read, never "Not allowed".
+    @Test func escapeDuringAllowNeverTurnsTheApprovalIntoARefusal() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
+        open.window.openSettings(.agents(request: RequestCode(AgentRequestFixture.code)))
+        let agents = try #require(open.window.settings?.panes.agents)
+        await open.scene.settle { agents.facts.pendingRequests == 1 }
+        agents.perform(.review(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.approval != nil }
+        var choice = try #require(agents.facts.approval?.initialChoice)
+        choice.understood = true
+
+        // Act
+        agents.perform(.allow(AgentRequestFixture.code, choice))
+        agents.perform(.deny(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.approval == nil && agents.facts.pendingRequests == 0 }
+        let rows = agents.facts.apps
+        let snapshot = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
+        await open.close()
+
+        // Assert
+        #expect(snapshot.clients.map(\.decision) == [.approved])
+        #expect(snapshot.grants.count == 1)
+        #expect(rows == .listed([AgentAppRow(id: AgentRequestFixture.identity.key.hex, name: "Claude Code", status: AgentsCopy.canRead)]))
+    }
+
+    /// Review… while no agent has published its catalog says "Fabric's agent hasn't started yet."; once the agent has
+    /// published it, the next read of the apps takes the line away without another Review….
+    @Test func agentNotStartedGoesOnceTheAgentPublishesItsCatalog() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: false) })
+        open.window.openSettings(.agents(request: RequestCode(AgentRequestFixture.code)))
+        let agents = try #require(open.window.settings?.panes.agents)
+        await open.scene.settle { agents.facts.pendingRequests == 1 }
+        agents.perform(.review(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.agentNotStarted }
+        let beforePublishing = agents.facts.agentNotStarted
+
+        // Act
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.publish(in: process) })
+        agents.perform(.reread)
+        await open.scene.settle { !agents.facts.agentNotStarted }
+        let afterPublishing = agents.facts
+        await open.close()
+
+        // Assert
+        #expect(beforePublishing)
+        #expect(afterPublishing.agentNotStarted == false)
+        #expect(afterPublishing.approval == nil)
+        #expect(afterPublishing.selectedRequest == AgentRequestFixture.code)
+    }
+
     /// Account Information says the email and phone list could not be read when `GET /account/3pid` fails, instead of
     /// telling the account it has none.
     @Test func failedAddressReadIsNotShownAsNoAddresses() async throws {
@@ -268,4 +363,38 @@ struct SettingsWindowCompositionTests {
 final class ScriptedAccounts {
     /// The rows, in registry order.
     var rows: [RegisteredAccount] = []
+}
+
+/// Claude Code's pending request in the app's `agent.sqlite`, MAC'd under the account's sealing key as the agent writes
+/// it, and the catalog summary a running agent publishes.
+enum AgentRequestFixture {
+    /// The request's code.
+    static let code = "K7Q-42F"
+    /// The requesting client.
+    static let identity = ClientIdentity(
+        code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("com.anthropic.claude-code")), kind: .commandLineAgent,
+        displayName: "Claude Code", iconPath: nil)
+
+    /// Records the request for `account` in `process`'s `agent.sqlite`, and the agent's catalog when `publishing`.
+    static func record(in process: AppProcess, for account: AccountKey, publishing: Bool) async throws {
+        let fields = AccessRequestFields(
+            identity: identity, teamName: "Anthropic PBC", declaredName: nil, code: try #require(RequestCode(code)), activationHash: Array(repeating: 7, count: 32))
+        let keys = [AccessKeyring(account: account, source: CustodianAccessSealing(custodian: process.environment.custodian))]
+        try await process.agentStore.recordAccessRequest(fields, macs: fields.macs(under: keys))
+        if publishing {
+            try await publish(in: process)
+        }
+    }
+
+    /// Publishes a catalog of reading and sending in `process`'s `agent.sqlite`, as a running agent does at its start.
+    static func publish(in process: AppProcess) async throws {
+        let digest = try #require(CatalogDigest(bytes: Array(repeating: 3, count: 32)))
+        try await process.agentStore.publishCatalogSummary(
+            CatalogSummary(
+                digest: digest, build: BuildStamp(bytes: [1]),
+                tools: [
+                    CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
+                    CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command),
+                ]))
+    }
 }

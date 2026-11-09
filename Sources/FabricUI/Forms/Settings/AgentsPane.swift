@@ -1,5 +1,6 @@
 internal import AppKit
 package import SwiftUI
+internal import UniformTypeIdentifiers
 
 /// The sentences of Settings › Agents (3.24.13).
 nonisolated package enum AgentsCopy {
@@ -65,6 +66,12 @@ nonisolated package enum AgentsCopy {
     package static let askNewPeople = "Ask before messaging someone new"
     /// The confirmation before a join (AA 4.2), shown under Read and Send.
     package static let askJoining = "Ask before joining conversations"
+    /// The confirmation before a file from this Mac is sent (AA 4.2, 7.7), on by default and shown only while the
+    /// running agent's catalog offers a tool that takes files at the chosen scope.
+    package static let askFiles = "Ask before sending files from this Mac"
+    /// An approved app whose grants have not consented to a class the running agent's catalog now offers (AA 4.2 "No
+    /// silent widening"): those tools are withheld until the user reviews them.
+    package static let newAbilities = "New abilities to review"
     /// The acknowledgement a host warning needs before Allow (AA 4.5).
     package static let understand = "I understand"
     /// The footnote every approval shows (AA 4.5).
@@ -116,13 +123,26 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     package let status: String
     /// A pending request's code ("K7Q-42F").
     package let request: String?
+    /// Whether the app's grants have not consented to a class the running agent's catalog offers now, so Review… on
+    /// it extends its consent ("New abilities to review", AA 4.2).
+    package let newAbilities: Bool
 
     /// A row of its parts.
-    package init(id: String, name: String, status: String, request: String? = nil) {
+    package init(id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false) {
         self.id = id
         self.name = name
         self.status = status
         self.request = request
+        self.newAbilities = newAbilities
+    }
+
+    /// What Review… does on this row once it is chosen: a pending request's approval sheet, or an approved app's review
+    /// of new abilities; `nil` for a row with nothing to review (a decided app, a damaged request).
+    package var review: AgentsAction? {
+        if let request {
+            return .review(request)
+        }
+        return newAbilities ? .reviewAbilities(id) : nil
     }
 }
 
@@ -154,7 +174,8 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     package var accessWriteFailed: Bool
     /// The apps.
     package var apps: AgentAppsState
-    /// The request a notice named, which the card selects.
+    /// The card's chosen row, by its `AgentAppRow.id`: the request a notice named (a request row's id is its code), or
+    /// the row the person chose in the card (AA 4.4 step 7: the pane works without the notice).
     package var selectedRequest: String?
     /// This bundle's helper path, which Copy Setup writes into the set-up.
     package var helperPath: String
@@ -203,19 +224,62 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     case reread
     /// Copies the set-up of the target at an index of `AgentsCopy.targets`.
     case copySetup(Int)
+    /// Chooses the card's row with this id (a request's code, or an app's key), so Review… appears for a row that
+    /// has something to review (AA 4.4 step 7).
+    case choose(String)
     /// Review…: opens the approval sheet of the pending request with this code (AA 4.5).
     case review(String)
-    /// Allow on the approval sheet of the request with this code, with what the person chose.
+    /// Review… on an approved app showing "New abilities to review" (AA 4.2): opens its approval sheet with the
+    /// sentence of the classes the running agent's catalog offers now; the app is named by its key (`AgentAppRow.id`).
+    case reviewAbilities(String)
+    /// Allow on the approval sheet with this code (`AgentApproval.code`), with what the person chose.
     case allow(String, AgentApprovalChoice)
-    /// Don't Allow (also Escape) on the approval sheet of the request with this code.
+    /// Don't Allow (also Escape) on the approval sheet with this code.
     case deny(String)
 }
 
-/// One pending request's approval sheet as Fabric draws it (AA 4.5; DESIGN.md 3.24.13): every line comes from the
-/// request Fabric measured and verified, never from what the client declares about itself.
+/// The icon an approval sheet draws for the measured app (AA 4.5): the app's own, read from the bundle Fabric measured,
+/// for signed and macOS code; the generic executable icon for code with no bundle and always for unsigned code, whose
+/// bundle icon is whatever its author chose.
+nonisolated package enum AgentAppIcon: Sendable, Hashable {
+    /// The icon of the measured bundle at this path.
+    case bundle(String)
+    /// The generic executable icon.
+    case genericExecutable
+
+    /// The image at `side` points.
+    @MainActor
+    func image(side: CGFloat) -> NSImage {
+        let image: NSImage =
+            switch self {
+            case .bundle(let path): NSWorkspace.shared.icon(forFile: path)
+            case .genericExecutable: NSWorkspace.shared.icon(for: .unixExecutable)
+            }
+        image.size = NSSize(width: side, height: side)
+        return image
+    }
+}
+
+/// What an approval sheet answers (AA 4.4, 4.2).
+nonisolated package enum AgentApprovalSubject: Sendable, Hashable {
+    /// A pending request: Allow approves the client.
+    case request
+    /// An approved app's new abilities: Allow rewrites its grants with consent to what the catalog offers now, and
+    /// Don't Allow leaves its grants as they are.
+    case newAbilities
+}
+
+/// One approval sheet as Fabric draws it (AA 4.5, 4.2; DESIGN.md 3.24.13), a pending request's or an approved app's
+/// review of new abilities: every line comes from the client Fabric measured and verified, never from what the client
+/// declares about itself.
 nonisolated package struct AgentApproval: Sendable, Hashable {
-    /// The request's code ("K7Q-42F"), which the client's message names too.
+    /// The request's code ("K7Q-42F"), which the client's message names too; for a review of new abilities, the app's
+    /// key (`AgentAppRow.id`).
     package let code: String
+    /// What the sheet answers.
+    package let subject: AgentApprovalSubject
+    /// The measured app's icon.
+    package let icon: AgentAppIcon
     /// The title: "Allow “Claude Code” to use Fabric?", or Fabric's own for unsigned code.
     package let title: String
     /// The secondary lines under the title, in order: an unsigned program's path, the signer line, the declared name
@@ -232,13 +296,23 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
     package let readOnlySentence: String?
     /// What Read and Send lets the app do, generated the same way.
     package let readAndSendSentence: String?
+    /// Whether the running agent's catalog offers a tool that takes files from this Mac at Read Only, which shows "Ask
+    /// before sending files from this Mac" (AA 4.2, `CatalogSummary.takesFiles(at:)`).
+    package let readOnlyTakesFiles: Bool
+    /// The same at Read and Send.
+    package let readAndSendTakesFiles: Bool
+    /// The choice a review of new abilities starts from (the app's grants as they are); `nil` for a request.
+    private let reviewedChoice: AgentApprovalChoice?
 
-    /// An approval of its parts.
+    /// An approval of its parts; a review of new abilities passes the choice its sheet starts from.
     package init(
-        code: String, title: String, lines: [String], warning: String?, needsAcknowledgement: Bool, accounts: [AgentApprovalAccount],
-        readOnlySentence: String?, readAndSendSentence: String?
+        code: String, subject: AgentApprovalSubject = .request, icon: AgentAppIcon = .genericExecutable, title: String, lines: [String], warning: String?,
+        needsAcknowledgement: Bool, accounts: [AgentApprovalAccount], readOnlySentence: String?, readAndSendSentence: String?,
+        readOnlyTakesFiles: Bool = false, readAndSendTakesFiles: Bool = false, reviewing: AgentApprovalChoice? = nil
     ) {
         self.code = code
+        self.subject = subject
+        self.icon = icon
         self.title = title
         self.lines = lines
         self.warning = warning
@@ -246,6 +320,9 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
         self.accounts = accounts
         self.readOnlySentence = readOnlySentence
         self.readAndSendSentence = readAndSendSentence
+        self.readOnlyTakesFiles = readOnlyTakesFiles
+        self.readAndSendTakesFiles = readAndSendTakesFiles
+        reviewedChoice = reviewing
     }
 
     /// The sentence of the scope `choice` has chosen.
@@ -253,11 +330,19 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
         choice.readAndSend ? readAndSendSentence : readOnlySentence
     }
 
-    /// The sheet's starting choice (AA 4.5): Read Only, every account on, encrypted conversations included, both
-    /// confirmations off and nothing acknowledged, so Allow alone never grants more than reading.
+    /// Whether the sheet shows "Ask before sending files from this Mac" for the scope `choice` has chosen: only while the
+    /// running agent's catalog offers a tool that takes files there (AA 4.2).
+    package func offersFileQuestion(for choice: AgentApprovalChoice) -> Bool {
+        choice.readAndSend ? readAndSendTakesFiles : readOnlyTakesFiles
+    }
+
+    /// The sheet's starting choice (AA 4.5): for a request, Read Only, every account on, encrypted conversations
+    /// included, both confirmations off, files asked and nothing acknowledged, so Allow alone never grants more than
+    /// reading; for a review of new abilities, the app's grants as they are, nothing acknowledged.
     package var initialChoice: AgentApprovalChoice {
-        AgentApprovalChoice(
-            readAndSend: false, accounts: Set(accounts.map(\.id)), includeEncrypted: true, askNewPeople: false, askJoining: false, understood: false)
+        reviewedChoice
+            ?? AgentApprovalChoice(
+                readAndSend: false, accounts: Set(accounts.map(\.id)), includeEncrypted: true, askNewPeople: false, askJoining: false, understood: false)
     }
 }
 
@@ -289,15 +374,20 @@ nonisolated package struct AgentApprovalChoice: Sendable, Hashable {
     package var askJoining: Bool
     /// "I understand".
     package var understood: Bool
+    /// "Ask before sending files from this Mac" (only while the catalog offers a tool that takes files at the scope).
+    package var askFiles: Bool
 
-    /// A choice of its parts.
-    package init(readAndSend: Bool, accounts: Set<String>, includeEncrypted: Bool, askNewPeople: Bool, askJoining: Bool, understood: Bool) {
+    /// A choice of its parts; files are asked unless `askFiles` says otherwise.
+    package init(
+        readAndSend: Bool, accounts: Set<String>, includeEncrypted: Bool, askNewPeople: Bool, askJoining: Bool, understood: Bool, askFiles: Bool = true
+    ) {
         self.readAndSend = readAndSend
         self.accounts = accounts
         self.includeEncrypted = includeEncrypted
         self.askNewPeople = askNewPeople
         self.askJoining = askJoining
         self.understood = understood
+        self.askFiles = askFiles
     }
 
     /// Whether Allow is enabled for `approval`: an account is checked and, where the kind warns, "I understand" is on.
@@ -403,23 +493,26 @@ struct AgentsPane: View {
         case .listed(let rows):
             PrefsListCard(rows: rows.map(\.id), empty: AgentsCopy.noApps) { id in
                 if let app = rows.first(where: { $0.id == id }) {
-                    row(app, chosen: app.request != nil && app.request == facts.selectedRequest)
+                    row(app, chosen: app.id == facts.selectedRequest)
                 }
             }
             .padding(.bottom, 10)
-            if let code = facts.selectedRequest, !rows.contains(where: { $0.request == code }) {
-                PrefsText(AgentsCopy.requestGone, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
-            } else if let code = facts.selectedRequest {
-                Button(AgentsCopy.review) { model.perform(.review(code)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                    .accessibilityLabel(AgentsCopy.review).padding(.bottom, 10)
-                if facts.agentNotStarted {
-                    PrefsText(AgentsCopy.agentNotStarted, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+            if let chosen = facts.selectedRequest {
+                if let review = rows.first(where: { $0.id == chosen })?.review {
+                    Button(AgentsCopy.review) { model.perform(review) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                        .accessibilityLabel(AgentsCopy.review).padding(.bottom, 10)
+                    if facts.agentNotStarted {
+                        PrefsText(AgentsCopy.agentNotStarted, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+                    }
+                } else if !rows.contains(where: { $0.id == chosen }) {
+                    PrefsText(AgentsCopy.requestGone, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
                 }
             }
         }
     }
 
-    /// One app: its name over its status, the chosen row tinted.
+    /// One app: its name over its status, the chosen row tinted; a click (or VoiceOver's press) chooses it, so the
+    /// pane works without the notice that names a request (AA 4.4 step 7).
     private func row(_ app: AgentAppRow, chosen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
@@ -431,15 +524,20 @@ struct AgentsPane: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous).fill(chosen ? Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast)) : .clear)
                 .padding(.horizontal, -6).padding(.vertical, 2)
         )
+        .contentShape(Rectangle())
+        .onTapGesture { model.perform(.choose(app.id)) }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAction { model.perform(.choose(app.id)) }
     }
 }
 
-/// The approval sheet of a pending request (AA 4.5; DESIGN.md 3.24.13): the measured app's title and signer lines, the
-/// request's code, the kind's warning with "I understand", the Access pop-up (Read Only first) with its sentence, one
-/// checkbox per account, "Include encrypted conversations", the two confirmations only under Read and Send, the
-/// footnote, and Don't Allow (the default button and Escape) before Allow, so Return never grants.
+/// The approval sheet of a pending request, or of an approved app's new abilities (AA 4.5, 4.2; DESIGN.md 3.24.13): the
+/// measured app's icon (the generic executable icon for unsigned code), its title and signer lines, the request's code,
+/// the kind's warning with "I understand", the Access pop-up (Read Only first) with its sentence, one checkbox per
+/// account, "Include encrypted conversations", the two confirmations only under Read and Send, "Ask before sending files
+/// from this Mac" only while the catalog offers a tool that takes files at the chosen scope, the footnote, and Don't
+/// Allow (the default button and Escape) before Allow, so Return never grants.
 private struct AgentApprovalSheet: View {
     /// The request's approval.
     let approval: AgentApproval
@@ -450,15 +548,22 @@ private struct AgentApprovalSheet: View {
     /// What the person chose so far.
     @State private var choice: AgentApprovalChoice?
 
+    /// The icon's side (C68's alert icon).
+    static let iconSide: CGFloat = 48
+
     /// The sheet.
     var body: some View {
         let current = choice ?? approval.initialChoice
         PrefsSheet(approval.title, close: { perform(.deny(approval.code)) }) {
             VStack(alignment: .leading, spacing: 6) {
+                Image(nsImage: approval.icon.image(side: Self.iconSide)).resizable().frame(width: Self.iconSide, height: Self.iconSide)
+                    .accessibilityHidden(true)
                 ForEach(approval.lines, id: \.self) { line in
                     PrefsText(line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
-                PrefsText(AgentsCopy.requestLine(approval.code), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                if approval.subject == .request {
+                    PrefsText(AgentsCopy.requestLine(approval.code), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                }
                 if let warning = approval.warning {
                     PrefsText(warning, role: .prefsBody, colour: .fixed(.bodyText)).padding(.top, 6)
                 }
@@ -492,6 +597,9 @@ private struct AgentApprovalSheet: View {
                 if current.readAndSend {
                     PrefsCheckboxRow(AgentsCopy.askNewPeople, isOn: binding(current, \.askNewPeople))
                     PrefsCheckboxRow(AgentsCopy.askJoining, isOn: binding(current, \.askJoining))
+                }
+                if approval.offersFileQuestion(for: current) {
+                    PrefsCheckboxRow(AgentsCopy.askFiles, isOn: binding(current, \.askFiles))
                 }
                 PrefsText(AgentsCopy.approvalFootnote, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 6)
                 if failed {
