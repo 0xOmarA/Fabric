@@ -244,7 +244,7 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
         case .sheets: 2
         case .preferencesRows: 6
         case .typography: 10
-        case .colours: 11
+        case .colours: 12
         case .symbols: 12
         }
     }

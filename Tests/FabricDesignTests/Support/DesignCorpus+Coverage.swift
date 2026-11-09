@@ -130,8 +130,8 @@ enum CorpusOwner: String, Sendable, CaseIterable {
     /// W14.4's server-trouble state: the grey triangle of a joined room whose server fails.
     case serverTrouble = "W14.4 server trouble"
     /// Row 17's upload progress drawn in the window. G-UPLOAD-PROGRESS gives the window's send echoes the live count of
-    /// FabricNet's `TransferProgressBoard` (develop cb63d2fe2) and draws nothing; today's window draws an uploading
-    /// echo as "Sending…". The media's progress bar [C42] (W14.5) and the composer's upload pill [C56] (W14.7) draw
+    /// FabricNet's `TransferProgressBoard` (develop cb63d2fe2) and draws nothing; the window writes nothing under an
+    /// uploading echo (Slack's quiet sending look). The media's progress bar [C42] (W14.5) and the composer's upload pill [C56] (W14.7) draw
     /// the count, so the part is owed to those rows, whose renders read it from the corpus's paced upload (CR-W14-63
     /// (15)).
     case uploadProgress = "upload progress in the window"

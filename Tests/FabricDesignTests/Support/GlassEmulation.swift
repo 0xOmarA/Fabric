@@ -33,11 +33,6 @@ enum GlassEmulation {
     /// glass emulated and the window controls painted active.
     static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> RenderPasses {
         let contentGlass = glassViews(in: contentView, excluding: nil)
-        // A sidebar's glass (a split item's full-height sidebar, such as the Settings window's pane list) holds its
-        // whole column: its content is in front of it, never behind it, so the backdrop leaves the content out too.
-        // Offscreen, a hidden sidebar glass still leaves its content in the snapshot, which the platter then blurred
-        // into a halo around every label and the selection.
-        let sidebarContent = contentGlass.filter { isSidebar($0, in: contentView) }.compactMap(\.contentView).filter { !$0.isHidden }
         let bezelButtons = glassBezels(in: contentView)
         // A glass container draws its own offscreen fallback, in the window's appearance, under its glass: the
         // backdrop leaves it out too, or dark glass in a light render (the ring mirror over the list pane) blurs it in.
@@ -46,11 +41,17 @@ enum GlassEmulation {
         // pass keeps the responder and gives it back once the glass shows again.
         let window = ViewTreeIsland.window(of: contentView)
         let responder = window?.firstResponder
+        // Glass never samples its own content on screen, but offscreen a hidden glass view's content still draws (the
+        // message box's tools and edge showed through its blur; a split item's full-height sidebar glass, such as the
+        // Settings window's pane list, left its labels and selection blurred into a halo), so the content is hidden with
+        // it. The sidebar glass under the list pane keeps its content: its platter is drawn back from the backdrop
+        // (`coveredByContent`).
+        let glassContent = contentGlass.filter { !holdsListPane($0) }.compactMap(\.contentView).filter { !$0.isHidden }
         for glass in contentGlass {
             glass.isHidden = true
         }
-        for view in sidebarContent {
-            view.isHidden = true
+        for content in glassContent {
+            content.isHidden = true
         }
         for button in bezelButtons {
             button.isHidden = true
@@ -63,8 +64,8 @@ enum GlassEmulation {
         for glass in contentGlass {
             glass.isHidden = false
         }
-        for view in sidebarContent {
-            view.isHidden = false
+        for content in glassContent {
+            content.isHidden = false
         }
         for button in bezelButtons {
             button.isHidden = false
@@ -212,13 +213,6 @@ enum GlassEmulation {
             view.identifier == ShellIdentifier.listPane || view.subviews.contains(where: holds)
         }
         return holds(glass)
-    }
-
-    /// Whether `glass` is a sidebar's own glass: as tall as `contentView`, against its leading edge, and not the main
-    /// window's list pane holder (whose wash covers it, `holdsListPane`).
-    static func isSidebar(_ glass: NSGlassEffectView, in contentView: NSView) -> Bool {
-        let rect = contentView.convert(glass.bounds, from: glass)
-        return !holdsListPane(glass) && rect.minX <= 0.5 && rect.height >= contentView.bounds.height - 0.5 && rect.width < contentView.bounds.width
     }
 
     /// The shown glass views under `root`, skipping the subtree of `excluded`.

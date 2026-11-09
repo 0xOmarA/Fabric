@@ -9,9 +9,9 @@ import Testing
 @testable import FabricPresentation
 @testable import FabricSync
 
-/// Where the timeline model places the status line and the echoes over a real account store (DESIGN C40, C45, C48): a
-/// window of older history reserves no status line; an echo runs and takes its day's divider by the instant the model
-/// first showed it, and names the account even when the window holds none of its rows.
+/// Where the timeline model places the echoes over a real account store (DESIGN C40, C45): an echo runs and takes its
+/// day's divider by the instant the model first showed it, and names the account even when the window holds none of its
+/// rows.
 @MainActor
 @Suite(.scratchDirectory)
 struct TranscriptPlacementTests {
@@ -19,36 +19,6 @@ struct TranscriptPlacementTests {
     static let room = try! RoomId("!placement:example.org")
     /// The instant of the account's message the echoes follow (14 November 2023, 22:15 UTC).
     static let mine: Int64 = 1_700_000_100_000
-
-    /// In a room of 250 messages, the window at the live end reserves the status line on exactly its newest own
-    /// message, while a window around the 20th message (older history, not at the live end) reserves it on none.
-    @Test func statusLineIsReservedOnlyInAWindowAtTheLiveEnd() async throws {
-        // Arrange
-        let store = try await PresentationStore.make()
-        try await store.join(Self.room, name: "Placement", members: [PresentationStore.alice])
-        try await store.sync(
-            (0..<250).map { index in
-                TestMessage("$p\(index)", in: Self.room, from: index % 2 == 0 ? PresentationStore.me : PresentationStore.alice, body: "m\(index)",
-                    at: Self.mine + Int64(index) * 1_000)
-            })
-        let frames = TestFrames()
-
-        // Act
-        let live = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
-        let older = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main, anchor: .around(try EventId("$p20")))
-        await frames.run { live.statistics.applications >= 1 && older.statistics.applications >= 1 }
-        let reservedLive = live.rows.filter { $0.placement.statusLine == .reserved }.map(\.id)
-        let reservedOlder = older.rows.filter { $0.placement.statusLine == .reserved }
-        let focused = TimelineRowID.item(.event(try EventId("$p20")))
-        let newestOwn = TimelineRowID.item(.event(try EventId("$p248")))
-
-        // Assert
-        #expect(!older.reachesLiveEnd)
-        #expect(older.rows.contains { $0.id == focused })
-        #expect(reservedLive == [newestOwn])
-        #expect(reservedOlder.isEmpty)
-        await store.release()
-    }
 
     /// An echo shown 60 s after the account's message continues its run under no new divider and carries that time;
     /// one shown the next day starts a run under the new day's divider, as its placed event will.

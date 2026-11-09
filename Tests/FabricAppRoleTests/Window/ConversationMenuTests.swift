@@ -140,18 +140,19 @@ struct ConversationMenuTests {
 
     /// In a two-member conversation the Conversation menu holds Start Video Call, Start Voice Call and Share My Screen…
     /// in that order and the header's call button offers its placing menu [D26]; in a three-member conversation all of
-    /// them are hidden.
+    /// them are hidden. Each reading waits for the room's call facts (`showWithCallFacts`), which the session reads after
+    /// the menu's facts.
     @Test func callItemsAreOfferedOnlyWhereACallCanBePlaced() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
         let menu = try open.conversationMenu()
 
         // Act
-        try await open.show(open.rooms[0])
+        try await open.showWithCallFacts(open.rooms[0])
         let pair = open.items(of: menu)
         let pairButton = open.window.menuRules.callItem
         let startEnabled = pair.enabled("Start Video Call")
-        try await open.show(open.rooms[1])
+        try await open.showWithCallFacts(open.rooms[1])
         let three = open.items(of: menu)
         let threeButton = open.window.menuRules.callItem
         await open.close()
@@ -250,6 +251,17 @@ extension OpenWindow {
             case (.joined, .joined), (.invited, .invited), (.held, .held): true
             default: false
             }
+        }
+    }
+
+    /// Shows `room` and waits until the window holds its call facts as well: the menu's facts, then the call peer the
+    /// session reads after them (`AccountSession.callPeer`), which Start Video Call and Start Voice Call are enabled by
+    /// (`canPerformCall`). The wait is the scene's: it ends when the read lands, or fails once the scene rests without it.
+    func showWithCallFacts(_ room: RoomId) async throws {
+        try await show(room)
+        let session = session
+        await scene.settle {
+            if case .known(room, _) = session.callPeer { true } else { false }
         }
     }
 }

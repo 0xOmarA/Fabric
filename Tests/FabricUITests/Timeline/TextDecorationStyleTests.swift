@@ -20,7 +20,8 @@ struct TextDecorationStyleTests {
     }
 
     /// A pill is painted behind its text in the mention fill, a colour neither a link's text nor the label's; a pill
-    /// naming the account's user on another person's message takes the amber fill instead (DESIGN C41).
+    /// naming the account's user on another person's message takes the yellow fill instead (DESIGN C41), and so does
+    /// `@room`, which names everyone as Slack's @here does (`messages/024`).
     @Test func pillDrawsBehindTextInAMentionFillThatLinksDoNotGet() throws {
         // Arrange
         let me = try UserId("@me:fabric.test")
@@ -32,12 +33,14 @@ struct TextDecorationStyleTests {
         let otherFill = Self.components(TextDecorationStyle.color(of: other, ownMention: .user(me)))
         let ownFill = Self.components(TextDecorationStyle.color(of: own, ownMention: .user(me)))
         let unmarked = Self.components(TextDecorationStyle.color(of: own))
+        let everyone = Self.components(TextDecorationStyle.color(of: .pill(.roomNotification), ownMention: .user(me)))
 
         // Assert
         #expect(behind)
         #expect(otherFill == Self.components(FabricColor.color(.mentionOtherFill)))
         #expect(ownFill == Self.components(FabricColor.color(.mentionSelfFill)))
         #expect(unmarked == otherFill)
+        #expect(everyone == ownFill)
         #expect(otherFill != Self.components(NSColor.linkColor))
         #expect(otherFill != Self.components(NSColor.labelColor))
     }

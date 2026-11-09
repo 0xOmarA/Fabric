@@ -96,11 +96,12 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
 
 /// The words of a day divider's pill (DESIGN C45, D18): "Today", "Yesterday", the weekday, month and day within the
 /// current year, and the month, day and year before it, in the locale's calendar (a Persian or Buddhist calendar names
-/// its own months and years). Without a known day it is the separator's full date.
+/// its own months and years), the day an ordinal in English with the Gregorian calendar as Slack writes it ("Monday,
+/// October 26th", "October 26th, 2025"). Without a known day it is the separator's full date.
 ///
 /// ```swift
 /// DayDividerLabel.text(of: separator, today: .known(try DayStamp(year: 2026, month: 10, day: 28)), locale: locale)
-/// // "Today" for October 28, "Yesterday" for October 27, "Monday, October 26", "October 26, 2025"
+/// // "Today" for October 28, "Yesterday" for October 27, "Monday, October 26th", "October 26th, 2025"
 /// ```
 nonisolated package enum DayDividerLabel {
     /// The label of `separator` when the current day is `today`, in `locale`.
@@ -116,10 +117,39 @@ nonisolated package enum DayDividerLabel {
         }
         let calendar = shown(in: locale)
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-        if calendar.component(.year, from: day) == calendar.component(.year, from: now) {
+        let thisYear = calendar.component(.year, from: day) == calendar.component(.year, from: now)
+        if locale.language.languageCode == .english, calendar.identifier == .gregorian,
+            let ordinal = ordinal(calendar.component(.day, from: day), locale: locale)
+        {
+            // Slack's own English form (`messages/004`, `owner/02`): "Monday, February 23rd", "December 19th, 2024".
+            // Slack has no other calendar; a Persian or Buddhist one keeps the locale's own words.
+            let month = day.formatted(style.month(.wide))
+            if thisYear {
+                return "\(day.formatted(style.weekday(.wide))), \(month) \(ordinal)"
+            }
+            return "\(month) \(ordinal), \(day.formatted(style.year()))"
+        }
+        if thisYear {
             return day.formatted(style.weekday(.wide).month(.wide).day())
         }
         return day.formatted(style.month(.wide).day().year())
+    }
+
+    /// `number` as an ordinal in `locale` ("23rd").
+    private static func ordinal(_ number: Int, locale: Locale) -> String? {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .ordinal
+        return formatter.string(from: NSNumber(value: number))
+    }
+
+    /// The whole days from `start` to `end`, counted in the Gregorian calendar of the stamps; nil when either names no
+    /// date.
+    package static func days(from start: DayStamp, to end: DayStamp) -> Int? {
+        guard let from = date(of: start), let to = date(of: end) else {
+            return nil
+        }
+        return gregorian.dateComponents([.day], from: from, to: to).day
     }
 
     /// The Gregorian calendar in UTC that day stamps (Gregorian dates of the local day) are turned into dates in, so

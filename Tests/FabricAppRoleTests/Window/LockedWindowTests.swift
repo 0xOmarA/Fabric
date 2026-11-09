@@ -267,15 +267,15 @@ struct LockedWindowTests {
     }
 
     /// The locked window draws the shell's disabled parts disabled (3.3.4, 3.20.6): no rail tab and no space is chosen,
-    /// the tabs, + and the space tiles are drawn at the system's disabled opacity and take no click, the search item
-    /// (its glass capsule with it) and its field are disabled, and the account tile is not; when the lock lifts, Home and
+    /// the tabs, + and the space tiles are drawn at the system's disabled opacity and take no click, the band's search
+    /// field is disabled and drawn at that opacity, and the account tile is not; when the lock lifts, Home and
     /// the chosen space are chosen again and everything is drawn at full strength.
     @Test func lockedShellIsDrawnDisabled() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, space: "Design", spaceChildren: [0])
         let window = open.window
         let rail = window.shell.rail
-        let search = window.toolbar.search
+        let search = window.toolbar.searchField
         let spaces = open.session.rail
         let process = try #require(open.composition.process)
         await open.scene.settle { !spaces.displayed.isEmpty }
@@ -288,13 +288,13 @@ struct LockedWindowTests {
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }
         let locked = (
-            tab: rail.chosenTab, tabs: rail.tabTiles.map(\.alphaValue), create: rail.createTile.alphaValue, field: search.searchField.alphaValue,
+            tab: rail.chosenTab, tabs: rail.tabTiles.map(\.alphaValue), create: rail.createTile.alphaValue, field: search.alphaValue,
             item: search.isEnabled, account: rail.accountTile.alphaValue, space: tile().map { ($0.isChosen, $0.alphaValue, $0.isEnabled) }
         )
         process.restrictions.apply(.lifted(open.account.key))
         await open.scene.settle { window.lockedSlots.state == .active }
         let lifted = (
-            tabs: rail.tabTiles.map(\.alphaValue), field: search.searchField.alphaValue, item: search.isEnabled,
+            tabs: rail.tabTiles.map(\.alphaValue), field: search.alphaValue, item: search.isEnabled,
             space: tile().map { ($0.isChosen, $0.alphaValue, $0.isEnabled) }
         )
         await open.close()

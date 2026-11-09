@@ -65,7 +65,7 @@ struct SettingsSheetRenders {
             ("unblock-failed", BlockFailure(sentence: PrivacyCopy.unblockFailed("@ben:example.org"), retry: .unblock("@ben:example.org")), .loading),
             ("encryption-read-failed", nil, .failed),
         ]
-        var written: [(URL, String)] = []
+        var written: [(RenderOutput, String)] = []
 
         // Act
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
@@ -74,22 +74,22 @@ struct SettingsSheetRenders {
                     account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil,
                     contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, status: "", failure: failure)
                 let view = FailurePane { SettingsPaneViews.accountInformation(AccountFormModel(facts: facts) { _ in }) }
-                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder).png, failure.sentence))
+                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure.sentence))
             }
             for (state, failure, read) in privacy {
                 let facts = PrivacyFacts(
                     account: account, server: "example.org", allowInvitations: nil, blocked: .listed(people), blockFailure: failure, sharingPolicy: nil)
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: read) { _ in }
                 let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
-                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder).png, failure?.sentence ?? PrivacyCopy.encryptionUnreadable))
+                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure?.sentence ?? PrivacyCopy.encryptionUnreadable))
             }
         }
 
         // Assert
         #expect(written.count == (failures.count + privacy.count) * 2)
-        for (png, sentence) in written {
-            let lines = try await RenderedWords.lines(in: png)
-            #expect(RenderedWords.contains(String(sentence.prefix(24)), in: lines), "\(sentence) not read in \(png.lastPathComponent): \(lines)")
+        for (output, sentence) in written {
+            let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.png.lastPathComponent): \(lines)")
         }
     }
 }

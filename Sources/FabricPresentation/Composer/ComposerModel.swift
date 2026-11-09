@@ -123,6 +123,16 @@ package final class ComposerModel: Observable {
         }
     }
 
+    /// A composer of the same room, account, timeline, sender and rules that edits `event` in place (DESIGN.md C61): it
+    /// starts in the edit mode with the `mentions` the shown revision makes, so its one send is the `m.replace` of the
+    /// message, and this composer keeps its own mode and whatever it holds.
+    package func editor(of event: EventId, mentions: DocumentMentions) -> ComposerModel {
+        let editor = ComposerModel(
+            room: room, own: own, timeline: timeline, sender: sender, fallback: fallback, names: names, capabilities: capabilities, rules: rules)
+        editor.setMode(.edit(event, mentions: mentions))
+        return editor
+    }
+
     /// Escape: cancels a reply, an edit or a thread started from the main timeline, back to the timeline's own mode; a
     /// thread composer stays in its thread.
     package func cancelReplyOrEdit() {

@@ -5,10 +5,18 @@ import CoreText
 /// `assign` properties, which Swift imports as `unowned(unsafe)`, and `NSAttributedString` hands out its attribute
 /// runs only through a block with a stop pointer; strict memory safety refuses both outside an island. The sidecar
 /// records each view's next key view and the runs of text it draws (DESIGN.md 5.4 step 6), so these reads, and the one
-/// write a fixture makes to build a key-view loop, happen here and nowhere else; so does the read of a view's `assign`
-/// window.
+/// write a fixture makes to build a key-view loop, happen here and nowhere else; so do the read of a view's `assign`
+/// window, the menu pictures' bitmap contexts, whose initializer takes a data pointer, the menu pictures' read of a
+/// title's paragraph style, and the one message that asks hosted SwiftUI for its accessibility elements
+/// (`perform(_:with:)` hands back an unmanaged reference).
 @MainActor
 enum ViewTreeIsland {
+    /// Turns on the application's enhanced user interface, the attribute VoiceOver sets, so hosted SwiftUI builds its
+    /// accessibility elements: AppKit answers the message but declares no Swift API for it.
+    static func enableEnhancedUserInterface() {
+        _ = unsafe NSApplication.shared.perform(NSSelectorFromString("accessibilitySetEnhancedUserInterfaceAttribute:"), with: NSNumber(value: true))
+    }
+
     /// `view.nextKeyView`.
     static func nextKeyView(of view: NSView) -> NSView? {
         unsafe view.nextKeyView
@@ -27,6 +35,25 @@ enum ViewTreeIsland {
     /// `text.textStorage`.
     static func textStorage(of text: NSTextView) -> NSTextStorage? {
         unsafe text.textStorage
+    }
+
+    /// An sRGB bitmap context `width` by `height` pixels that owns its memory: `CGContext`'s initializer takes a data
+    /// pointer, here nil.
+    nonisolated static func bitmapContext(width: Int, height: Int) -> CGContext? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else {
+            return nil
+        }
+        return unsafe CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    /// The paragraph style of `string`'s first character, when it names one (`attribute(_:at:effectiveRange:)` takes a
+    /// range pointer, nil here).
+    static func paragraphStyle(of string: NSAttributedString) -> NSParagraphStyle? {
+        guard string.length > 0 else {
+            return nil
+        }
+        return unsafe string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
     }
 
     /// The runs of `string` with their font and foreground colour.

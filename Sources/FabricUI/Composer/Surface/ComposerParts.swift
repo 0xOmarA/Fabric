@@ -59,18 +59,32 @@ package class ComposerFillView: ComposerFlippedView {
 }
 
 /// A borderless button showing one symbol, as the composer's tools, the formatting cells and the reply row's ✕ are:
-/// the symbol in a colour role, on an optional pressed fill.
+/// the symbol in a colour role, on an optional pressed fill, with Slack's underline under Aa while the formatting bar
+/// shows.
 package final class ComposerSymbolButton: NSButton {
     /// The symbol's colour role.
     package var tint: ColourRole {
         didSet { refreshTint() }
     }
-    /// Whether the cell shows its pressed fill (Aa while the formatting row shows, a format covering the selection).
+    /// Whether the cell shows its pressed fill (a format covering the selection).
     package var isOn = false {
         didSet { needsDisplay = true }
     }
+    /// Whether a 1 pt line runs under the symbol, as Slack underlines Aa while its formatting bar shows.
+    package var isUnderlined = false {
+        didSet {
+            underline.isHidden = !isUnderlined
+            needsLayout = true
+        }
+    }
     /// The pressed fill's corner radius.
-    package var pressedRadius: CGFloat = 6
+    package var pressedRadius: CGFloat = 4
+    /// The pressed fill's colour role.
+    package var pressedFill: ColourRole = .glassFill {
+        didSet { needsDisplay = true }
+    }
+    /// The underline.
+    private let underline = ComposerFillView(fill: .composerGlyph, radius: 0)
 
     /// A button showing `symbol` in `tint`, labelled `label` for VoiceOver and its tooltip.
     package init(symbol: SymbolUse, tint: ColourRole, label: String, tooltip: String? = nil) {
@@ -84,6 +98,8 @@ package final class ComposerSymbolButton: NSButton {
         toolTip = tooltip ?? label
         setAccessibilityLabel(label)
         wantsLayer = true
+        underline.isHidden = true
+        addSubview(underline)
         refreshTint()
     }
 
@@ -111,21 +127,33 @@ package final class ComposerSymbolButton: NSButton {
         }
         layer.cornerRadius = pressedRadius
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = isOn ? FabricColor.color(.glassFill).cgColor : nil
+            layer.backgroundColor = isOn ? FabricColor.color(pressedFill).cgColor : nil
         }
     }
 
-    /// The symbol's colour.
+    /// The underline 2 pt under the symbol, as wide as the symbol.
+    override package func layout() {
+        super.layout()
+        let size = image?.size ?? .zero
+        let bottom = (bounds.height + size.height) / 2
+        let y = isFlipped ? bottom + 2 : bounds.height - bottom - 3
+        underline.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y.rounded(), width: size.width.rounded(), height: 1)
+    }
+
+    /// The symbol's colour, and the underline's.
     private func refreshTint() {
         contentTintColor = FabricColor.color(tint)
+        underline.fill = tint
     }
 }
 
-/// The composer's Send (DESIGN.md 3.11.7): a 40 x 28 pt capsule with `paperplane.fill` 15 pt, filled `primaryGreen` with a
-/// white glyph exactly when Return would send, otherwise the glyph in `disabledGlyph` on no fill. It is drawn by the
-/// composer's own layer inside the glass, so it reads as part of the composer's one surface and never as glass on glass.
+/// The composer's Send (DESIGN.md 3.11.7): the send half of Slack's split button, a 32 x 28 pt rounded rectangle (radius 4)
+/// with Slack's right-pointing paper plane, filled `primaryGreen` with a white glyph exactly when Return would send,
+/// otherwise the glyph in `composerGlyphIdle` on no fill. Fabric schedules no messages, so Slack's chevron half is not
+/// drawn. It is drawn by the composer's own layer inside the glass, so it reads as part of the composer's one surface and
+/// never as glass on glass.
 package final class ComposerSendButton: NSButton {
-    /// Whether Return would send, which tints the capsule.
+    /// Whether Return would send, which fills the button.
     package var isTinted = false {
         didSet {
             guard isTinted != oldValue else {
@@ -141,7 +169,7 @@ package final class ComposerSendButton: NSButton {
         isBordered = false
         title = ""
         imagePosition = .imageOnly
-        image = FabricSymbol.image(SymbolUse(.paperplaneFill, 15))
+        image = Self.plane
         setButtonType(.momentaryChange)
         wantsLayer = true
         refresh()
@@ -152,34 +180,160 @@ package final class ComposerSendButton: NSButton {
         nil
     }
 
+    /// Slack's send glyph: `paperplane.fill` turned to point right, as a template the button tints.
+    private static let plane: NSImage? = FabricSymbol.image(SymbolUse(.paperplaneFill, 16)).map(pointingRight)
+
+    /// `symbol` turned an eighth of a turn clockwise in a 20 pt square, so the paper plane points right as Slack's does.
+    nonisolated private static func pointingRight(_ symbol: NSImage) -> NSImage {
+        let image = NSImage(size: CGSize(width: 20, height: 20), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else {
+                return false
+            }
+            context.translateBy(x: rect.midX, y: rect.midY)
+            context.rotate(by: -.pi / 4)
+            symbol.draw(in: CGRect(x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     /// Re-resolves the colours for the appearance.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         refresh()
     }
 
-    /// The layer draws the capsule.
+    /// The layer draws the fill.
     override package var wantsUpdateLayer: Bool {
         true
     }
 
-    /// The capsule's fill.
+    /// The fill.
     override package func updateLayer() {
         super.updateLayer()
         guard let layer else {
             return
         }
-        layer.cornerRadius = bounds.height / 2
+        layer.cornerRadius = ComposerLayout.sendRadius
+        layer.cornerCurve = .continuous
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer.backgroundColor = isTinted ? FabricColor.color(.primaryGreen).cgColor : nil
         }
     }
 
-    /// The glyph's colour and the capsule.
+    /// The glyph's colour and the fill.
     private func refresh() {
-        contentTintColor = FabricColor.color(isTinted ? .onPrimary : .disabledGlyph)
+        contentTintColor = FabricColor.color(isTinted ? .onPrimary : .composerGlyphIdle)
         setAccessibilityEnabled(isTinted)
         needsDisplay = true
+    }
+}
+
+/// The message box's 1 pt edge at its 8 pt radius, drawn over everything inside the glass: `composerEdge`, Slack's
+/// darker `composerEdgeFocused` while the field has the keyboard focus, and Slack's sky blue focus ring line
+/// (`composerFocusRing`, `composer/051`) while the focus came from the keyboard. The line lies inside the glass, so the
+/// glass never draws over it; the ring's halo lies outside the box (`ComposerFocusRingView`). It takes no clicks.
+package final class ComposerEdgeView: ComposerFillView {
+    /// Whether the field has the keyboard focus.
+    package var focused = false {
+        didSet { refreshEdge() }
+    }
+    /// Whether the focus came from the keyboard, which draws the focus ring's line.
+    package var ring = false {
+        didSet { refreshEdge() }
+    }
+    /// The edge's role at rest and while the field has the focus.
+    package var roles: (resting: ColourRole, focused: ColourRole) = (.composerEdge, .composerEdgeFocused) {
+        didSet { refreshEdge() }
+    }
+
+    /// An edge for an unfocused field.
+    package init() {
+        super.init(fill: nil, radius: ComposerLayout.radius, edge: .composerEdge)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Clicks pass to the parts under the edge.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The edge's role for the focus.
+    private func refreshEdge() {
+        let role: ColourRole = ring ? .composerFocusRing : focused ? roles.focused : roles.resting
+        if edge != role {
+            edge = role
+        }
+    }
+}
+
+/// The halo of Slack's keyboard focus ring round the message box (`composer/051`): 4 pt of `composerFocusHalo` outside
+/// the box only, following the box's radius; the ring's 1 pt line is the box's edge (`ComposerEdgeView.ring`). It shows
+/// only while the field has the focus from the keyboard.
+package final class ComposerFocusRingView: ComposerFlippedView {
+    /// The halo's width outside the box: Slack's 4 pt.
+    package static let halo: CGFloat = 4
+
+    /// Clicks pass to the box.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The halo, from the box's edge outward, in Slack's own sky blue whatever the system accent (`composer/051`).
+    override package func draw(_ dirtyRect: NSRect) {
+        let box = bounds.insetBy(dx: Self.halo, dy: Self.halo)
+        let halo = NSBezierPath(
+            roundedRect: box.insetBy(dx: -Self.halo / 2, dy: -Self.halo / 2), xRadius: ComposerLayout.radius + Self.halo / 2,
+            yRadius: ComposerLayout.radius + Self.halo / 2)
+        halo.lineWidth = Self.halo
+        FabricColor.color(.composerFocusHalo).setStroke()
+        halo.stroke()
+    }
+}
+
+/// Where the focus came from when the field took it: Tab, Shift-Tab and F6 are the keyboard's ways in; a click, a
+/// keystroke that forwards typing from the transcript, or the app placing the focus are not.
+nonisolated package enum ComposerFocusSource {
+    /// The key codes of Tab and F6.
+    private static let keys: Set<UInt16> = [48, 97]
+
+    /// Whether `event` moved the focus by keyboard navigation.
+    package static func isKeyboard(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown else {
+            return false
+        }
+        return keys.contains(event.keyCode)
+    }
+}
+
+/// A band across the top of the message box (DESIGN.md 3.11.8): Slack's toolbar band (`composerBand`, none in dark, as
+/// Slack draws its toolbar), with a 1 pt `composerEdge` rule along the bottom when it is a context row, which Slack
+/// attaches to its box the same way.
+package class ComposerBandView: ComposerFillView {
+    /// The rule along the bottom.
+    private let rule = ComposerFillView(fill: .composerEdge, radius: 0)
+
+    /// A band, ruled underneath when `ruled`.
+    package init(ruled: Bool) {
+        super.init(fill: .composerBand, radius: 0)
+        rule.isHidden = !ruled
+        addSubview(rule)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The rule along the bottom edge.
+    override package func layout() {
+        super.layout()
+        rule.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
     }
 }
 

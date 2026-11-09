@@ -29,7 +29,7 @@ extension TimelineRowView {
         if interactive, let header, case .root(let replies, _) = header.thread {
             repliesBar.isHidden = false
             let inItsCard = configuration.context.thread == .thread(root: header.event)
-            repliesBar.show(replies: replies, summary: header.replies, style: inItsCard ? .divider : .bar)
+            repliesBar.show(replies: replies, summary: header.replies, style: inItsCard ? .divider : .bar, today: configuration.context.today)
         } else {
             repliesBar.isHidden = true
         }

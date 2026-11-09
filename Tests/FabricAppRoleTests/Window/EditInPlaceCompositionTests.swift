@@ -1,0 +1,198 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Testing
+
+/// Edit in place through the production composition (DESIGN.md C61, Slack's `composer/047`): Edit Message opens the
+/// message's own small box in its row with Cancel and Save Changes, the conversation's box stays live with its draft, and
+/// Save Changes records one replacement and takes the editor away with the draft untouched. The box's own typing
+/// notices are left out of the commands compared.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct EditInPlaceCompositionTests {
+    /// With "half a thought" typed in the conversation's box, Edit Message on an own message shows the editor in the
+    /// message's row: in the text column, from 2 pt above the avatar's top, the row as tall as the editor and its
+    /// buttons with 10 pt under them; focus in the editor; the box keeps its draft, writes a new message and tints Send.
+    /// Save Changes records exactly one replacement of the message, the editor goes, the row takes its own height back,
+    /// focus returns to the box, and the draft is still there.
+    @Test func editInPlaceKeepsTheDraftAndRecordsOneReplacement() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let pane = window.pane
+        let composer = try #require(pane.composer)
+        composer.textView.insertText("half a thought", replacementRange: NSRange(location: 0, length: 0))
+        let index = try #require(window.timeline.displayed.firstIndex { TimelineActionsTests.isOwnMessage($0) })
+        let row = window.timeline.displayed[index]
+        let table = window.timeline.table
+        let restingHeight = table.rect(ofRow: index).height
+        let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+
+        // Act
+        pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        let editorView = try #require(window.timeline.inlineEditor)
+        table.layoutSubtreeIfNeeded()
+        let editing = (
+            text: editor.composer.textView.string, focused: window.window?.firstResponder === editor.composer.textView, row: table.rect(ofRow: index),
+            editor: editorView.convert(editorView.bounds, to: table), height: editorView.height(cardHeight: max(table.enclosingScrollView?.frame.height ?? 1, 1)),
+            draft: composer.textView.string, mode: composer.model.mode, tinted: pane.composerSurface.sendButton.isTinted
+        )
+        editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: editor.composer.textView.string.utf16.count, length: 0))
+        editorView.saveButton.performClick(nil)
+        await bench.scene.settled { await editor.composer.sendsSettled() }
+        table.layoutSubtreeIfNeeded()
+        let after = (editor: pane.inlineEditor, drawn: window.timeline.inlineEditor, row: table.rect(ofRow: index).height, draft: composer.textView.string)
+        let focusedBack = window.window?.firstResponder === composer.textView
+        let rest = await bench.scene.rest()
+        let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        let sends = try await bench.commands(of: SendRoomEventCommand.self)
+        await bench.close()
+
+        // Assert
+        #expect(editing.text == "see you at nine" && editing.focused)
+        #expect(editing.editor.minX == TimelineRowMetrics.textLeading && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop - 2)
+        #expect(editing.row.height == TimelineRowMetrics.runTop - 2 + editing.height + 10)
+        #expect(editing.draft == "half a thought" && editing.mode == .new && editing.tinted)
+        #expect(after.editor == nil && after.drawn == nil && after.row == restingHeight)
+        #expect(after.draft == "half a thought" && focusedBack)
+        #expect(rest == .resting)
+        #expect(kinds == before + [SendRoomEventCommand.kind.rawValue])
+        #expect(sends.count == 1)
+        #expect(sends.first?.content["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$own:fabric.test"])
+    }
+
+    /// Escape in the editor leaves the message as it was: nothing is recorded, the editor goes, and the box still holds
+    /// its draft.
+    @Test func escapeInTheEditorRecordsNothingAndKeepsTheDraft() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let pane = bench.window.pane
+        let composer = try #require(pane.composer)
+        composer.textView.insertText("half a thought", replacementRange: NSRange(location: 0, length: 0))
+        let row = try #require(bench.window.timeline.displayed.first { TimelineActionsTests.isOwnMessage($0) })
+        let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+
+        // Act
+        pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        editor.composer.textView.insertText(" maybe", replacementRange: NSRange(location: 0, length: 0))
+        editor.composer.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        let rest = await bench.scene.rest()
+        let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        await bench.close()
+
+        // Assert
+        #expect(pane.inlineEditor == nil && bench.window.timeline.inlineEditor == nil)
+        #expect(composer.textView.string == "half a thought")
+        #expect(rest == .resting)
+        #expect(kinds == before)
+    }
+
+    /// Up in the empty box while the newest own message is loaded but scrolled out of view above the list (thirty later
+    /// messages from Alice follow it): the list scrolls until the whole edited row shows, so the focused editor, its
+    /// band and Cancel and Save Changes are all in the viewport, as Slack brings the edited message into view.
+    @Test func upBringsAnOwnMessageAboveTheViewportIntoView() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let later = (0..<30).map { SceneMessage.text("$later-\($0):fabric.test", in: room, body: "later \($0)", at: 1_700_000_200_000 + Int64($0) * 1_000) }
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")] + later)
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let timeline = window.timeline
+        await bench.scene.settle { timeline.displayed.contains { TimelineActionsTests.isOwnMessage($0) } }
+        let composer = try #require(window.pane.composer)
+        let table = timeline.table
+        table.layoutSubtreeIfNeeded()
+        let index = try #require(timeline.displayed.firstIndex { TimelineActionsTests.isOwnMessage($0) })
+        let hidden = !table.visibleRect.intersects(table.rect(ofRow: index))
+        let geometry = "row \(table.rect(ofRow: index)) of \(table.bounds) in \(table.visibleRect), \(timeline.displayed.count) rows, index \(index)"
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        let editorView = try #require(timeline.inlineEditor)
+        table.layoutSubtreeIfNeeded()
+        let shown = (
+            editor: editorView.convert(editorView.bounds, to: table), visible: table.visibleRect,
+            focused: window.window?.firstResponder === window.pane.inlineEditor?.composer.textView
+        )
+        await bench.close()
+
+        // Assert
+        #expect(hidden, "\(geometry)")
+        #expect(shown.focused)
+        #expect(shown.visible.insetBy(dx: -0.5, dy: -0.5).contains(shown.editor), "editor \(shown.editor) outside \(shown.visible)")
+    }
+
+    /// Up right after sending, with the list following the newest message: the newest row grows downward by the editor's
+    /// band and its buttons, and the list keeps following it, so Cancel and Save Changes stay in view; when the edit takes
+    /// a second line the row grows again and still ends inside the viewport, with the list still at its end.
+    @Test func upAtTheLiveEdgeKeepsTheGrowingRowInView() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(
+            rooms: 1, messages: 30, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine", at: 1_700_000_200_000)])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let timeline = window.timeline
+        let composer = try #require(window.pane.composer)
+        let table = timeline.table
+        table.layoutSubtreeIfNeeded()
+        let index = try #require(timeline.displayed.lastIndex { TimelineActionsTests.isOwnMessage($0) })
+        let resting = table.rect(ofRow: index).height
+        let scrolls = table.bounds.height > table.visibleRect.height
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        let editor = try #require(window.pane.inlineEditor)
+        table.layoutSubtreeIfNeeded()
+        let opened = (row: table.rect(ofRow: index), visible: table.visibleRect, end: table.bounds.height)
+        editor.composer.textView.insertText("\nand a second line", replacementRange: NSRange(location: editor.composer.textView.string.utf16.count, length: 0))
+        table.layoutSubtreeIfNeeded()
+        let grown = (row: table.rect(ofRow: index), visible: table.visibleRect, end: table.bounds.height)
+        await bench.close()
+
+        // Assert
+        #expect(scrolls)
+        #expect(opened.row.height > resting && grown.row.height > opened.row.height)
+        #expect(opened.row.maxY <= opened.visible.maxY + 0.5 && opened.visible.maxY >= opened.end - 2, "\(opened)")
+        #expect(grown.row.maxY <= grown.visible.maxY + 0.5 && grown.visible.maxY >= grown.end - 2, "\(grown)")
+    }
+
+    /// Resizing the window while editing keeps the focus in the editor: the rows are prepared again for the appearance
+    /// and measured again at the new width, the edited row leaves the list for a moment and comes back, and the editor
+    /// takes the keyboard focus back with it, so typing still goes into the edit.
+    @Test func resizingTheWindowKeepsTheFocusInTheEditor() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let pane = window.pane
+        let shell = try #require(window.window)
+        let row = try #require(window.timeline.displayed.last { TimelineActionsTests.isOwnMessage($0) })
+        pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        _ = await bench.scene.rest()
+        let opened = shell.firstResponder === editor.composer.textView
+
+        // Act
+        shell.appearance = NSAppearance(named: .aqua)
+        shell.setFrame(NSRect(origin: shell.frame.origin, size: NSSize(width: shell.frame.width + 160, height: shell.frame.height + 100)), display: false)
+        shell.layoutIfNeeded()
+        _ = await bench.scene.rest()
+        let after = (focused: shell.firstResponder === editor.composer.textView, shown: !editor.view.isHiddenOrHasHiddenAncestor, drawn: editor.view.textFocused)
+        await bench.close()
+
+        // Assert
+        #expect(opened)
+        #expect(after.shown && after.focused && after.drawn, "\(after)")
+    }
+}

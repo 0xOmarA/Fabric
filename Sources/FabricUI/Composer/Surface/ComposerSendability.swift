@@ -38,12 +38,13 @@ nonisolated package struct ComposerSendability: Sendable, Equatable {
     }
 }
 
-/// The hint under the composer (DESIGN.md 3.11.11): its words come from the Return key setting the key handling reads,
-/// so the key it names as sending is the key that sends.
+/// The hint under the composer while there is text (DESIGN.md 3.11.11), as Slack writes it: "Shift + Return to add a new
+/// line" while Return sends. Its words come from the Return key setting the key handling reads, so with Return breaking
+/// the line it names the key that sends instead: "Shift + Return to send".
 ///
 /// ```swift
 /// let hint = ReturnHint(setting: view.returnSetting)
-/// label.stringValue = hint.text // "Return to send · Shift-Return for a new line"
+/// label.stringValue = hint.text // "Shift + Return to add a new line"
 /// ```
 nonisolated package struct ReturnHint: Sendable, Equatable {
     /// The key that sends.
@@ -65,17 +66,24 @@ nonisolated package struct ReturnHint: Sendable, Equatable {
         }
     }
 
-    /// The sentence.
-    package var text: String {
-        L10n.composerReturnHint(send: sendKey, newLine: newLineKey)
+    /// Whether the hint names the key that breaks the line (Return sends) rather than the key that sends.
+    package var namesNewLine: Bool {
+        sendKey == L10n.composerKeyReturn()
     }
 
-    /// The ranges of the two key names in `text`, which draw Semibold: the send key's, then the new-line key's.
+    /// The key the hint names: Slack's new-line chord while Return sends, the sending chord otherwise.
+    package var shownKey: String {
+        namesNewLine ? newLineKey : sendKey
+    }
+
+    /// The sentence.
+    package var text: String {
+        namesNewLine ? L10n.composerNewLineHint(key: newLineKey) : L10n.composerSendHint(key: sendKey)
+    }
+
+    /// The range of the key's name in `text`, which draws bold.
     package var keyRanges: [NSRange] {
-        let sentence = text as NSString
-        let send = sentence.range(of: sendKey)
-        let rest = NSRange(location: NSMaxRange(send), length: sentence.length - NSMaxRange(send))
-        let newLine = sentence.range(of: newLineKey, options: [], range: rest)
-        return [send, newLine].filter { $0.location != NSNotFound }
+        let range = (text as NSString).range(of: shownKey)
+        return range.location == NSNotFound ? [] : [range]
     }
 }

@@ -48,6 +48,13 @@ final class DesignCorpus {
     var manifest = CorpusManifest()
     /// The peers, by person.
     private var peers: [CorpusPerson: InProcessPeer] = [:]
+    /// Whether the cast publish cross-signing identities when their peers are made, so Fabric pins each person's identity
+    /// on first sight and their messages carry no authenticity warning: the ordinary case every main render shows. A
+    /// render of the warning case leaves them without (`identityless`), as does a person whose own row publishes their
+    /// identity at a moment of its story (Priya's, row 16).
+    var senders = CorpusSenders.crossSigned
+    /// The people whose identity their own row publishes, so their peers are made without one.
+    private var publishedByTheirRow: Set<CorpusPerson> = []
     /// Each person's first device.
     var accounts: [CorpusPerson: ModelAccount] = [:]
     /// Noor's latest message in each room, for the receipts that read it.
@@ -95,6 +102,7 @@ final class DesignCorpus {
         skipped = skipping
         let selection = CorpusSelection(asked)
         let rows = selection.rows
+        publishedByTheirRow = rows.contains(.priyaDirect) ? [.priya] : []
         try await shareKeysWithPeopleWithoutCrossSigning()
         manifest.people[.noor] = try UserId(CorpusPerson.noor.userID)
         if rows.contains(.cast) {
@@ -310,7 +318,7 @@ final class DesignCorpus {
     // MARK: People and worlds
 
     /// `person`'s peer, registering the person on their world (with a password, for the scripted login) and uploading
-    /// device and one-time keys on first use.
+    /// device and one-time keys on first use, and with `senders` cross-signed, the person's identity signing the device.
     func peer(_ person: CorpusPerson) async throws -> InProcessPeer {
         if let known = peers[person] {
             return known
@@ -320,6 +328,9 @@ final class DesignCorpus {
         givePhoto(to: person, on: world, as: account)
         let made = try InProcessPeer(connection: world.server, account: account)
         try await made.uploadKeys(oneTimeKeys: Self.oneTimeKeys)
+        if senders == .crossSigned, !publishedByTheirRow.contains(person) {
+            try await made.publishCrossSigning()
+        }
         peers[person] = made
         accounts[person] = account
         manifest.people[person] = account.userId
@@ -734,4 +745,12 @@ enum CorpusText {
         CorpusLine(from: .ben, at: CorpusTime.wednesday(hour: 8, minute: 44), text: "Regular glass reads better over photos."),
         CorpusLine(from: .noor, at: CorpusTime.wednesday(hour: 8, minute: 50), text: "Keep regular glass for now."),
     ]
+}
+
+/// Whether the corpus's people carry cross-signing identities.
+enum CorpusSenders: Equatable, Sendable {
+    /// Each person publishes an identity that signs their device: the ordinary case, whose messages draw no warning.
+    case crossSigned
+    /// No one publishes one: every message from them draws the authenticity warning of an identityless device.
+    case identityless
 }

@@ -14,6 +14,8 @@ package final class TimelineTableView: NSTableView {
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
     /// Whether the table is the window's first responder, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
+    /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
+    package var onTile: () -> Void = {}
 
     /// A configured, empty table.
     package init() {
@@ -54,6 +56,12 @@ package final class TimelineTableView: NSTableView {
     /// the row's actions); AppKit's own row proxies would expose only cell views, which these tables do not use.
     package override func accessibilityChildren() -> [Any]? {
         loadedRowViews()
+    }
+
+    /// Lets what floats over the rows follow them once they are tiled.
+    package override func tile() {
+        super.tile()
+        onTile()
     }
 
     /// The row views AppKit has loaded, in row order.

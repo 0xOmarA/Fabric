@@ -91,7 +91,7 @@ struct SidebarListTests {
 
         // Assert
         #expect(Self.outline(collapsed) == ["[Rooms]", "Selected", "Unread", "Marked"])
-        #expect(collapsed.first == .header(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 5)))
+        #expect(collapsed.first == .header(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 5, unread: true)))
         #expect(Self.outline(expanded) == ["[Rooms]", "Read", "Selected", "Unread", "Muted", "Marked"])
     }
 
@@ -256,7 +256,7 @@ struct SidebarListTests {
         hidden.isHidden = true
         let empty = NSMenu()
         empty.addItem(hidden)
-        button.spaceMenu = {
+        button.scopeMenu = {
             asked += 1
             return empty
         }
@@ -326,15 +326,18 @@ struct SidebarListTests {
         #expect(none == nil)
     }
 
-    /// A row with alerts hidden shows its mention count as "@ 2" and otherwise the hollow dot, never a plain count; a
-    /// row with alerts on shows its count; an invitation its dot.
-    @Test func mutedRowShowsMentionsAndOtherwiseTheHollowDot() throws {
+    /// A row with alerts hidden shows its mention count and otherwise no mark in its trailing slot, never its
+    /// notification count and never a dot: as on Slack's muted channels, `bell.slash` 10 pt after its name says it is
+    /// muted (sidebar/041). A row with alerts on shows its count and no `bell.slash`; an invitation its dot. Every count,
+    /// a mention's too, is plain digits with no "@", as Slack's sidebar badges (owner-01, owner-02, sidebar/008, 041).
+    @Test func mutedRowShowsMentionsAndTheBellAfterItsName() throws {
         // Arrange
         let cases = [
             try Self.item("Muted mention", badge: .highlight(.exact(2)), alerts: .hidden),
             try Self.item("Muted count", badge: .notify(.exact(5)), alerts: .hidden),
             try Self.item("Count", badge: .notify(.exact(5))),
             try Self.item("Invite", section: .invites),
+            try Self.item("Mention", badge: .highlight(.exact(1))),
         ]
 
         // Act
@@ -342,12 +345,16 @@ struct SidebarListTests {
             let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
             row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
             row.layoutSubtreeIfNeeded()
-            return (row.partFrames.pill != nil, row.trailingDot)
+            return (row.partFrames.pill != nil, row.trailingDot, row.muteMarkFrame.map { $0.minX - row.partFrames.name.maxX }, row.shownCount)
         }
 
         // Assert
-        #expect(marks.map(\.0) == [true, false, true, false])
-        #expect(marks.map(\.1) == [nil, .hollow, nil, .invitation])
+        #expect(marks.map(\.0) == [true, false, true, false, true])
+        #expect(marks.map { $0.3?.digits } == ["2", nil, "5", nil, "1"])
+        #expect(marks.map { $0.3?.at } == [false, nil, false, nil, false])
+        #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil])
+        #expect(marks.map { $0.2 == nil } == [false, false, true, true, true])
+        #expect(marks.compactMap(\.2).allSatisfy { abs($0 - 8) <= 0.5 }, "\(marks.map(\.2))")
     }
 
     /// The compact glyph follows the join rule, never encryption (C34): `public` and `restricted` give `number`, and
@@ -367,8 +374,9 @@ struct SidebarListTests {
         #expect(glyphs == [.open, .open, .open, .closed, .closed, .closed, .closed, .closed, .closed])
     }
 
-    /// A row with every trailing glyph keeps them in slot order (degraded, not delivered, alerts hidden) at 260 pt; at
-    /// 200 pt, where the name would get less than 80 pt, `bell.slash` drops and not delivered and degraded stay.
+    /// A row with every trailing glyph keeps them in slot order (degraded, not delivered) at 260 and 200 pt, neither
+    /// ever dropping, before the count; alerts hidden is no slot glyph but `bell.slash` after the name, which the name
+    /// truncates to leave room for.
     @Test func trailingSlotKeepsItsOrderAndDropsByPriority() throws {
         // Arrange
         let item = try Self.item("Everything", badge: .highlight(.exact(3)), alerts: .hidden, health: .degraded, send: .failed)
@@ -384,27 +392,31 @@ struct SidebarListTests {
         row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
         row.layoutSubtreeIfNeeded()
         let frames = row.partFrames
+        let bell = try #require(row.muteMarkFrame)
 
         // Assert
-        #expect(row.trailingMarks == [.degraded, .notDelivered, .alertsHidden])
-        #expect(shown == [3, 2])
+        #expect(row.trailingMarks == [.degraded, .notDelivered])
+        #expect(shown == [2, 2])
         #expect(frames.trailing.map(\.minX) == frames.trailing.map(\.minX).sorted())
         #expect((frames.trailing.last?.maxX ?? 0) < (frames.pill?.minX ?? 0))
+        #expect(bell.minX > frames.name.maxX && bell.maxX < (frames.trailing.first?.minX ?? 0))
     }
 
-    /// C34's compact row at 260 pt: the selection pill inset 8 pt with radius 6, the glyph centred in the 18 pt column
-    /// from x 16, the name 8 pt after it at x 42, the 18 pt count pill ending 16 pt from the trailing edge; a direct
-    /// conversation's 20 pt avatar in the same column. C33's header: the chevron centred at x 20, the name at x 30,
-    /// 28 pt tall, 34 with the gap above. C32's header: 46 pt, the name at x 16, New Message ending 12 pt from the
-    /// trailing edge with Filter 4 pt before it, 26 x 24 pt each.
+    /// C34's compact row at 260 pt, Slack's (sidebar/039 at 1x): the selection pill inset 8 pt with radius 6 over the
+    /// row's full 28 pt, the glyph centred in the 20 pt column from x 20, the name's text 8 pt after it at x 48 (its
+    /// label's 2 pt cell padding before it), the 18 pt count pill ending 16 pt from the trailing edge; a direct
+    /// conversation's 20 pt avatar in the same column. C33's header: the caret centred at x 30, the name's text at x 48,
+    /// 28 pt tall, 38 with the gap above. C32's header: 50 pt, the name's text at x 20, New Message ending 12 pt from
+    /// the trailing edge with Filter 4 pt before it, 26 x 24 pt each. The standard row with no preview: 68 pt, its 36 pt
+    /// avatar at (16, 16) and its name and count centred on the avatar; 73 pt with one preview line.
     @Test func sidebarRowGeometryMatchesSpec() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
         let room = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
         let direct = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
-        let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 34))
-        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 46))
-        let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 64))
+        let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 38))
+        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
+        let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 68))
 
         // Act
         standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
@@ -423,24 +435,97 @@ struct SidebarListTests {
 
         // Assert
         #expect(RoomListDensity.compact.rowHeight() == 28)
-        #expect(frames.selection == NSRect(x: 8, y: 1, width: 244, height: 26))
-        #expect(abs(glyph.midX - 25) <= 0.5)
-        #expect(abs(frames.name.minX - 42) <= 0.5)
+        #expect(frames.selection == NSRect(x: 8, y: 0, width: 244, height: 28))
+        #expect(abs(glyph.midX - 30) <= 0.5)
+        #expect(abs(frames.name.minX + 2 - 48) <= 0.5)
         #expect(abs(pill.maxX - 244) <= 0.5 && pill.height == 18)
-        #expect(abs(avatar.midX - 25) <= 0.5 && avatar.width == 20)
-        #expect(SidebarSectionHeaderView.height(first: true) == 28 && SidebarSectionHeaderView.height(first: false) == 34)
-        #expect(abs(section.chevronFrame.midX - 20) <= 0.5)
-        #expect(abs(section.titleFrame.minX - 30) <= 0.5)
-        #expect(header.height == 46)
-        #expect(abs(header.titleFrame.minX - 16) <= 0.5)
+        #expect(abs(avatar.midX - 30) <= 0.5 && avatar.width == 20)
+        #expect(SidebarSectionHeaderView.height(first: true) == 28 && SidebarSectionHeaderView.height(first: false) == 38)
+        #expect(abs(section.chevronFrame.midX - 30) <= 0.5)
+        #expect(abs(section.titleFrame.minX + 2 - 48) <= 0.5)
+        #expect(header.height == 50)
+        #expect(abs(header.titleFrame.minX + 2 - 20) <= 0.5)
         #expect(header.newMessage.frame == NSRect(x: 222, y: header.newMessage.frame.minY, width: 26, height: 24))
         #expect(header.filter.frame.maxX == header.newMessage.frame.minX - 4)
         #expect(room.pillRadius == 6)
-        #expect(RoomListDensity.standard.rowHeight() == 64)
-        #expect(standard.partFrames.selection == NSRect(x: 8, y: 1, width: 244, height: 62))
-        #expect(standard.pillRadius == 8)
-        #expect(standard.partFrames.avatar == NSRect(x: 16, y: 10, width: 36, height: 36))
-        #expect(abs(standard.partFrames.name.minX - 62) <= 0.5)
+        #expect(RoomListDensity.standard.rowHeight() == 68 && RoomListDensity.standard.rowHeight(previewLines: 1) == 73)
+        #expect(standard.partFrames.selection == NSRect(x: 0, y: 0, width: 260, height: 68))
+        #expect(standard.pillRadius == 0)
+        #expect(standard.separatorRect == NSRect(x: 0, y: 67, width: 260, height: 1) && room.separatorRect == nil)
+        #expect(standard.partFrames.avatar == NSRect(x: 16, y: 16, width: 36, height: 36))
+        #expect(abs(standard.partFrames.name.minX + 2 - 60) <= 0.5 && abs(standard.partFrames.name.midY - 34) <= 1)
+        #expect(abs((standard.partFrames.pill?.maxX ?? 0) - 244) <= 0.5 && abs((standard.partFrames.pill?.midY ?? 0) - 34) <= 1)
+    }
+
+    /// Slack's section headers (sidebar/039, sidebar/046, the owner's dark capture): an expanded section's caret points
+    /// down and its name reads 15 pt Regular in `listText`, the read rows' colour; a collapsed section's caret points
+    /// right, and while it holds an unread row its name reads Bold in `listTextUnread`; a collapsed section with no
+    /// unread row stays Regular. The rows a section lists decide whether it is unread.
+    @Test func sectionHeadersTakeSlacksCaretAndWeights() throws {
+        // Arrange
+        let unread = try Self.item("Design", badge: .notify(.exact(2)))
+        let quiet = try Self.item("Glass")
+        let collapsedRows = SidebarLayout.rows(of: [unread, quiet], collapsed: [.rooms], selected: nil, filter: SidebarFilter())
+        let quietRows = SidebarLayout.rows(of: [quiet], collapsed: [.rooms], selected: nil, filter: SidebarFilter())
+        let headers = [
+            SidebarHeader(section: .rooms, collapsed: false, first: true, count: 2, unread: true),
+            try #require(collapsedRows.first.flatMap { if case .header(let header) = $0 { header } else { nil } }),
+            try #require(quietRows.first.flatMap { if case .header(let header) = $0 { header } else { nil } }),
+        ]
+
+        // Act
+        let views = headers.map { header in
+            let view = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            view.appearance = NSAppearance(named: .darkAqua)
+            view.configure(header)
+            view.layoutSubtreeIfNeeded()
+            return view
+        }
+        let text = FabricColor.resolved(.listText, in: .dark).color
+        let bright = FabricColor.resolved(.listTextUnread, in: .dark).color
+        let regular = FabricFont.font(.listRow, list: .medium)
+        let bold = FabricFont.font(.listSection, list: .medium)
+
+        // Assert
+        #expect(views.map(\.caretPointsRight) == [false, true, true])
+        #expect(views.map { $0.titleFont?.pointSize } == [15, 15, 15])
+        #expect(views.map(\.titleFont) == [regular, bold, regular])
+        #expect(views.map { $0.titleColor == bright } == [false, true, false])
+        #expect(views[0].titleColor == text && views[2].titleColor == text)
+    }
+
+    /// A one-to-one direct conversation's avatar shows its person's presence as Slack's DM rows do (owner-02, sidebar/036
+    /// and 056): online fills; unavailable and offline ring, as Slack rings everyone who is not active; never received
+    /// draws nothing; a room row takes no presence. On the 20 pt row avatar the 8 pt mark's centre sits 1.5 pt inside the
+    /// trailing edge and 4.5 pt above the foot, where Slack's sits; the dot is the list's green and the ring the row's
+    /// text colour, as Slack's grey ring.
+    @Test func directRowsShowTheirPersonsPresence() throws {
+        // Arrange
+        let direct = try Self.item("Ava", direct: true)
+        let room = try Self.item("Design")
+        let sources: [PresenceSource?] = [.person(.online), .person(.unavailable), .person(.offline), .person(nil), nil]
+
+        // Act
+        let rows = sources.map { source in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            row.configure(direct, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars(), presence: source)
+            return row
+        }
+        let marks = rows.map(\.avatarMark)
+        let appearance = DesignAppearance(rows[0].effectiveAppearance, contrast: .standard)
+        let roomRow = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        roomRow.configure(room, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars(), presence: .person(.online))
+        let later = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        later.configure(direct, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+        later.showPresence(.person(.online))
+
+        // Assert
+        #expect(marks == [.presence(.online), .presence(.away), .presence(.away), .none, .none])
+        #expect(roomRow.avatarMark == .none)
+        #expect(later.avatarMark == .presence(.online))
+        #expect(later.presenceFrame == CGRect(x: 20 - 1.5 - 4, y: 4.5 - 4, width: 8, height: 8))
+        #expect(rows[0].presenceColour == FabricColor.resolved(.listPresence, in: appearance).color.cgColor)
+        #expect(rows[2].presenceColour == FabricColor.resolved(.listText, in: appearance).color.cgColor)
     }
 
     /// A standard row's preview wraps onto its second line (C34: word wrapping with the last visible line truncated;
@@ -463,9 +548,10 @@ struct SidebarListTests {
         #expect(lines == [2, 1])
     }
 
-    /// The standard row's first preview line ends short of the trailing slot and its second runs to the trailing edge
-    /// (C34): beside a count pill the first line ends 8 pt before the pill and the second line's frame reaches 16 pt
-    /// from the row's trailing edge, past the pill; with no slot, a preview that fits takes one line.
+    /// The standard row is Slack's list with previews (sidebar/009): the count sits on the name's line at the trailing
+    /// end with the time before it, and both preview lines, 21 pt apart from y 35, run across the row to 16 pt from its
+    /// trailing edge (their labels' 2 pt cell padding past it); with no slot, a preview that fits takes one line. Every
+    /// name reads Bold, an unread one Black, as Slack's list names its conversations.
     @Test func standardRowPreviewSecondLineRunsToTheTrailingEdge() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
@@ -475,20 +561,80 @@ struct SidebarListTests {
 
         // Act
         let rows = [counted, quiet].map { item in
-            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 64))
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 92))
             row.configure(item, density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
             row.layoutSubtreeIfNeeded()
             return row
         }
         let lines = rows[0].previewLineFrames
         let pill = try #require(rows[0].partFrames.pill)
+        let time = rows[0].timeFrame
 
         // Assert
         #expect(lines.count == 2)
-        #expect(lines.first.map { $0.frame.maxX <= pill.minX - 8 } == true)
-        #expect(lines.last.map { $0.frame.maxX == 260 - 16 && $0.frame.maxX > pill.minX } == true)
+        #expect(lines.map(\.frame.minY) == [35, 56])
+        #expect(lines.allSatisfy { $0.frame.maxX == 260 - 16 + 2 })
+        #expect(abs(pill.midY - 23) <= 1 && pill.maxX == 260 - 16)
+        #expect(time.maxX <= pill.minX && abs(time.midY - pill.midY) <= 2)
         #expect(lines.map(\.text).joined(separator: " ") == text)
         #expect(rows[1].previewLineFrames.map(\.text) == ["Sounds good, talk soon"])
+        #expect(rows.map(\.nameFont) == [FabricFont.font(.listRowUnread, list: .medium), FabricFont.font(.listSection, list: .medium)])
+    }
+
+    /// A standard row is as tall as its preview, as Slack's list with previews (sidebar/011 at 1.5 px/pt: a row with one
+    /// line is 110 px): 68 pt with none, its name centred on the 36 pt avatar at (16, 16); 73 pt with one line; 94 pt with
+    /// two, at most; the list asks the table for each row's height by its measured lines, so a room with no preview keeps
+    /// no empty band. A list update measures only the previews that changed: the rest keep the lines measured before at
+    /// the same width.
+    @Test func standardRowsAreAsTallAsTheirPreview() throws {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let bare = try Self.item("Roadmap")
+        let one = try Self.item("Ava", direct: true, preview: .text(UserText("Hi")))
+        let two = try Self.item("Bob", direct: true, preview: .text(UserText("Sounds good, talk soon, and bring the extra rope for the second pitch")))
+        let width = StandardRowGeometry.previewWidth(rowWidth: 260, trailingInset: 16)
+        var cache = RowHeightCache()
+
+        // Act
+        let counts = PreviewLineCounts(measuring: [bare, one, two].map { SidebarRow.room($0, in: .rooms) }, density: .standard, width: width)
+        let heights = [bare, one, two].map { cache.height(of: .room, density: .standard, listSize: .medium, previewLines: counts.lines(of: $0.id) ?? -1) }
+        let compact = PreviewLineCounts(measuring: [SidebarRow.room(two, in: .rooms)], density: .compact, width: width)
+        let changed = try Self.item("Ava", direct: true, preview: .text(UserText("Sounds good, talk soon, and bring the extra rope for the second pitch")))
+        let update = PreviewLineCounts(measuring: [bare, changed, two].map { SidebarRow.room($0, in: .rooms) }, density: .standard, width: width, earlier: counts)
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: heights[0]))
+        row.configure(bare, density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(heights == [68, 73, 94])
+        #expect(compact.lines(of: two.id) == nil)
+        #expect(counts.typeset == 3 && update.typeset == 1 && update.lines(of: changed.id) == 2)
+        #expect(row.partFrames.avatar == NSRect(x: 16, y: 16, width: 36, height: 36))
+        #expect(abs(row.nameFrame.midY - 34) <= 1)
+        #expect(abs(row.timeFrame.midY - 34) <= 1)
+    }
+
+    /// A standard row's time reads as Slack's list writes it (sidebar/009): the time today, "Yesterday", the weekday
+    /// within six days, then the month and day, with the year only before this year; never a numeric date. Now is
+    /// Tuesday, May 5, 2026, 13:00 UTC.
+    @Test func standardRowTimesReadAsSlacksList() throws {
+        // Arrange
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
+        let now = Date(timeIntervalSince1970: 1_777_986_000)
+        let hour: Int64 = 3_600_000
+        let base = Int64(now.timeIntervalSince1970) * 1_000
+        let ages: [Int64] = [2 * hour, 24 * hour, 4 * 24 * hour, 11 * 24 * hour, 400 * 24 * hour, 0]
+
+        // Act
+        let times = try ages.map { age in
+            RoomListText.time(of: try Self.item("Room", activity: age == 0 ? 0 : base - age), style: style, now: now)
+        }
+
+        // Assert
+        #expect(times[0].hasPrefix("11:00") && times[0].hasSuffix("AM"))
+        #expect(Array(times.dropFirst()) == ["Yesterday", "Friday", "Apr 24", "Mar 31, 2025", ""])
     }
 
     /// An invitation's standard row previews who sent it: "Sam Taylor invited you" (C34).
@@ -507,14 +653,16 @@ struct SidebarListTests {
     }
 
     /// The compact row's leading slot follows the conversation's kind (C34): a room its join rule's glyph; a one-to-one
-    /// direct conversation the person's avatar; an unnamed direct conversation with two or more others the count tile
-    /// with their number and no glyph or avatar; the server notices room its monogram with the seal badge; a space
-    /// invitation the space's avatar.
+    /// direct conversation the person's avatar; an unnamed direct conversation with two or more others Slack's group
+    /// mark (shell/020): its first other member's 14 pt default avatar at the slot's top leading corner and a 13 pt chip
+    /// with their number over the bottom trailing corner, and no glyph or row avatar; the server notices room its
+    /// monogram with the seal badge; a space invitation the space's avatar.
     @Test func compactLeadingSlotFollowsTheConversationsKind() throws {
         // Arrange
         let group = RoomListItem(
             id: try RoomId("!group:example.org"), section: .rooms, title: .plain(UserText("Ava Chen, Ben Ortiz, and Maya Lindqvist")), avatar: .none,
-            preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3)
+            preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3,
+            groupLead: try UserId("@ava:example.org"))
         let space = RoomListItem(
             id: try RoomId("!guild:example.org"), section: .invites, title: .plain(UserText("Guild")), avatar: .none, preview: .none, badge: .none,
             directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy, kind: .space)
@@ -536,6 +684,74 @@ struct SidebarListTests {
         #expect(rows.map { $0.partFrames.glyph != nil } == [true, false, false, false, false])
         #expect(rows.map { $0.partFrames.avatar != nil } == [false, true, false, true, true])
         #expect(rows.map(\.avatarMark) == [.none, .none, .none, .badge(.seal), .none])
+        #expect(rows[2].groupGlyph?.avatar.content == .defaultAvatar(userID: "@ava:example.org"))
+        #expect(rows[2].groupGlyph?.avatar.frame == CGRect(x: 0, y: 0, width: 14, height: 14))
+        #expect(rows[2].groupGlyph?.chipFrame == CGRect(x: 7, y: 7, width: 13, height: 13))
+    }
+
+    /// The group glyph's chip takes Slack's colours in each mode: in light a white chip under dark digits (shell/020);
+    /// in dark a chip of the pane's own colour under white digits (sidebar/036, 056), never the light chip.
+    @Test func groupGlyphChipTakesSlacksColoursInEachMode() {
+        // Arrange
+        let modes: [NSAppearance.Name] = [.aqua, .darkAqua]
+
+        // Act
+        let drawn = modes.map { name in
+            let glyph = GroupGlyphView(count: 2, side: 20)
+            glyph.appearance = NSAppearance(named: name)
+            glyph.layoutSubtreeIfNeeded()
+            return (glyph.chipColour, glyph.digitsColour)
+        }
+
+        // Assert
+        let light = drawn[0], dark = drawn[1]
+        #expect(light.0 == FabricColor.resolved(.listTextUnread, in: .light).color.cgColor)
+        #expect(light.1 == FabricColor.resolved(.listCountText, in: .light).color)
+        #expect(dark.0 == FabricColor.resolved(.listWashOpaque, in: .dark).color.cgColor)
+        #expect(dark.1 == FabricColor.resolved(.listTextUnread, in: .dark).color)
+        #expect(FabricColor.resolved(.listWashOpaque, in: .dark).relativeLuminance < 0.05)
+        #expect(FabricColor.resolved(.listTextUnread, in: .dark).relativeLuminance > 0.8)
+        #expect(FabricColor.resolved(.listTextUnread, in: .light).relativeLuminance > 0.8)
+        #expect(FabricColor.resolved(.listCountText, in: .light).relativeLuminance < 0.1)
+    }
+
+    /// A direct conversation shows its person's photo, as their messages do: a one-to-one row asks for the person's
+    /// photo (not the room's) and shows it once decoded; a group's row, compact or standard, shows its group glyph with
+    /// the first member's photo in it, never one person's avatar for the whole group (sidebar/036).
+    @Test func directRowsShowTheirPeoplesPhotos() throws {
+        // Arrange
+        let person = try MxcUri("mxc://example.org/ava")
+        let lead = try MxcUri("mxc://example.org/ben")
+        let one = RoomListItem(
+            id: try RoomId("!ava:example.org"), section: .rooms, title: .plain(UserText("Ava")), avatar: .media(try MxcUri("mxc://example.org/room")),
+            preview: .none, badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy,
+            directPeer: try UserId("@ava:example.org"), personAvatar: person)
+        let group = RoomListItem(
+            id: try RoomId("!group:example.org"), section: .rooms, title: .plain(UserText("Ben, Cleo and Dan")), avatar: .none, preview: .none,
+            badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3,
+            groupLead: try UserId("@ben:example.org"), personAvatar: lead)
+        let avatars = RecordingRoomAvatars()
+
+        // Act
+        let rows = [(one, RoomListDensity.compact), (group, .compact), (group, .standard)].map { item, density in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: density.rowHeight()))
+            row.configure(item, density: density, locale: Locale(identifier: "en_US_POSIX"), avatars: avatars)
+            row.layoutSubtreeIfNeeded()
+            return row
+        }
+        avatars.deliverToAll(try RoomListAvatarTests.image())
+
+        // Assert
+        #expect(avatars.asked == [person, lead, lead])
+        #expect(rows[0].showsAvatarImage)
+        #expect(rows[2].leadingSlot == .countTile(3) && rows[2].partFrames.avatar == nil)
+        #expect(rows[2].groupGlyph?.frame == NSRect(x: 16, y: 16, width: 36, height: 36))
+        for row in rows.dropFirst() {
+            guard case .photo = row.groupGlyph?.avatar.content else {
+                Issue.record("the group glyph shows \(String(describing: row.groupGlyph?.avatar.content))")
+                continue
+            }
+        }
     }
 
     /// A space scope lists its own children in Rooms and each direct subspace in a section after it, in the space's
@@ -567,18 +783,20 @@ struct SidebarListTests {
         #expect(Self.outline(account) == ["[work]", "Tagged", "[Rooms]", "Own", "Interviews", "Prototypes", "Shared"])
     }
 
-    /// The header names the scope (C32): "Home" at 46 pt with no chevron; a space with a topic by its name, an 11 pt
-    /// `chevron.down` 6 pt after it that opens the space menu and the topic's first line, at 62 pt; a space without one
-    /// at 46 pt, chevron included; the DMs view "Direct Messages" at 46 pt with no chevron and no Filter, its Unread
-    /// switch on the title's line before New Message, its label giving way to the whole title in a 260 pt pane and
-    /// shown in a 340 pt one.
+    /// The header names the scope as Slack names its workspace (C32; owner-01, owner-02, sidebar/046): the whole account
+    /// by its server at 50 pt with the chevron, the name and chevron opening the account menu; a space with a topic by
+    /// its name, Slack's thin `chevron.down` 9 pt after its text (7 after the label) that opens the space menu and the
+    /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct Messages" at
+    /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 27 x 17 pt) 12 pt before New Message with its
+    /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011), the label kept in a 260 pt pane where the title
+    /// truncates instead, as Slack's header name does, and the whole title in a 340 pt one.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
-        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 62))
+        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 66))
         let pane = NSView(frame: header.frame)
         pane.addSubview(header)
         var opened = 0
-        header.scopeButton.spaceMenu = {
+        header.scopeButton.scopeMenu = {
             opened += 1
             return nil
         }
@@ -588,8 +806,9 @@ struct SidebarListTests {
         }
 
         // Act
-        header.show(ListHeaderContent(title: "Home", topic: nil, filter: nil))
+        header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
         let home = read()
+        let homePressed = header.scopeButton.accessibilityPerformPress()
         header.show(ListHeaderContent(title: "Climbing Club", topic: "Weekend trips", filter: nil, kind: .space))
         let space = read()
         let chevronGap = header.chevronFrame.minX - header.titleFrame.maxX
@@ -602,19 +821,23 @@ struct SidebarListTests {
         let switchFrame = header.unreadSwitch.frame
         let newMessage = header.newMessage.frame
         let narrow = (header.titleTruncated, header.switchLabelShown)
+        let narrowTitle = header.titleFrame
+        let labelFont = header.switchLabelFont
         header.frame.size.width = 340
         header.layoutSubtreeIfNeeded()
         let wide = (header.titleTruncated, header.switchLabelShown)
 
         // Assert
-        #expect(home.title == "Home" && home.topic == nil && home.height == 46 && !home.chevron)
-        #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 62 && space.chevron)
-        #expect(chevronGap == 6)
-        #expect(!pressed && opened == 1 && hit)
-        #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 46 && bare.chevron)
-        #expect(dms.title == "Direct Messages" && dms.height == 46 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
-        #expect(switchFrame.maxX <= newMessage.minX && abs(switchFrame.midY - newMessage.midY) <= 1)
-        #expect(narrow == (false, false) && wide == (false, true))
+        #expect(home.title == "example.org" && home.topic == nil && home.height == 50 && home.chevron)
+        #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 66 && space.chevron)
+        #expect(chevronGap == 7)
+        #expect(!homePressed && !pressed && opened == 2 && hit)
+        #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 50 && bare.chevron)
+        #expect(dms.title == "Direct Messages" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
+        #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
+        #expect(narrow == (true, true) && wide == (false, true))
+        #expect(narrowTitle.maxX <= switchFrame.minX - 7)
+        #expect(labelFont?.fontName == "Lato-Bold" && labelFont?.pointSize == 12, "\(String(describing: labelFont))")
     }
 
     /// With no filter, Filter is `line.3.horizontal.decrease` labelled "Filter"; with Unread on it is
@@ -656,7 +879,8 @@ struct SidebarListTests {
     }
 
     /// The DMs view's Unread switch and the Filter menu's Unread are one state: the switch turns the list's filter on,
-    /// the menu item then reads on, choosing it turns the filter off and the switch follows.
+    /// the menu item then reads on, choosing it turns the filter off and the switch follows. The switch is Slack's, not
+    /// the system's: its 11 pt knob 3 pt in from the leading end while off and from the trailing end while on.
     @Test func unreadSwitchIsTheUnreadFilter() {
         // Arrange
         let list = RoomListViewController(
@@ -666,8 +890,10 @@ struct SidebarListTests {
         _ = list.view
 
         // Act
+        let offKnob = list.header.unreadSwitch.knobFrame
         list.header.unreadSwitch.performClick(nil)
         let afterSwitch = (list.filter.unread, list.filterMenu(tags: []).items.first?.state)
+        let onKnob = list.header.unreadSwitch.knobFrame
         let menu = list.filterMenu(tags: [])
         menu.performActionForItem(at: 0)
         let afterMenu = (list.filter.unread, list.header.unreadSwitch.state)
@@ -675,6 +901,7 @@ struct SidebarListTests {
         // Assert
         #expect(afterSwitch.0 && afterSwitch.1 == .on)
         #expect(!afterMenu.0 && afterMenu.1 == .off)
+        #expect(offKnob == NSRect(x: 3, y: 3, width: 11, height: 11) && onKnob == NSRect(x: 13, y: 3, width: 11, height: 11))
     }
 
     /// The Filter menu holds Unread, checked while on, and Tags › with the user tags only when there are some, the
@@ -715,7 +942,7 @@ struct SidebarListTests {
 
         // Assert
         #expect(cache.computed == 3)
-        #expect(Array(heights.prefix(3)) == [28, 28, 34])
+        #expect(Array(heights.prefix(3)) == [28, 28, 38])
     }
 
     /// A row's label speaks its counts and states: a mention count, "alerts hidden", "not delivered" and a held row's

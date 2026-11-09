@@ -77,8 +77,7 @@ nonisolated package enum ContrastRules {
     private static func makeCardPairs() -> [ContrastPair] {
         var pairs: [ContrastPair] = []
         let surfaces: [(layers: [PaintRole], name: String)] = [
-            ([], "the card"), ([.fixed(.rowHover)], "a hovered row"), ([.fixed(.mentionRowTint)], "a mention-of-you row"),
-            ([.fixed(.threadRootTint)], "an open thread root"), ([.theme(.jumpFlashTint)], "the jump flash"),
+            ([], "the card"), ([.fixed(.rowHover)], "a hovered row"), ([.fixed(.threadRootTint)], "an open thread root"), ([.theme(.jumpFlashTint)], "the jump flash"),
             ([.fixed(.pinnedTint)], "a pinned row"),
         ]
         for surface in surfaces {
@@ -103,7 +102,8 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.syntaxNumber), on: [.fixed(.codeBlockFill)], base: .card, .text, "a number"),
             ContrastPair(.fixed(.syntaxComment), on: [.fixed(.codeBlockFill)], base: .card, .text, "a comment"),
             ContrastPair(.fixed(.inlineCodeText), on: [.fixed(.inlineCodeFill)], base: .card, .text, "inline code"),
-            ContrastPair(.fixed(.mentionSelfText), on: [.fixed(.mentionSelfFill), .fixed(.mentionRowTint)], base: .card, .text, "a mention of you"),
+            ContrastPair(.fixed(.mentionSelfText), on: [.fixed(.mentionSelfFill)], base: .card, .text, "a mention of you"),
+            ContrastPair(.fixed(.bodyText), on: [.fixed(.mentionSelfFill)], base: .card, .text, "an @room pill, and the highlight badge"),
             ContrastPair(.fixed(.mentionOtherText), on: [.fixed(.mentionOtherFill)], base: .card, .text, "a mention of someone else"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill)], base: .card, .text, "a search match"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill), .fixed(.resultCard)], base: .card, .text, "a match on a result card"),
@@ -134,6 +134,9 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.presenceOnline), base: .card, .glyph, "presence on a card"),
             ContrastPair(.fixed(.presenceOnline), on: [.fixed(.rowHover)], base: .card, .glyph, "presence on a hovered row"),
             ContrastPair(.fixed(.presenceOnline), on: [.fixed(.tileFill)], base: .card, .glyph, "presence on a tile"),
+            ContrastPair(.fixed(.presenceAway), base: .card, .glyph, "the away ring on a card"),
+            ContrastPair(.fixed(.presenceAway), on: [.fixed(.rowHover)], base: .card, .glyph, "the away ring on a hovered row"),
+            ContrastPair(.fixed(.headerSecondary), base: .card, .text, "the header's topic and the thread's room name"),
         ]
         return pairs
     }

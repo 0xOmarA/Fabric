@@ -23,15 +23,17 @@ extension TimelineViewController {
             {
                 statistics.unmeasuredInserts += 1
             }
-            nextHeights[item.id] = height(of: item, width: width, key: model.key)
+            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro)
         }
         let contextChanged = context != rowContext
         let dayChanged = context.today != rowContext.today
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let wasEmpty = displayed.isEmpty
+        let restyled = isRestyled
         displayed = target
         heights = nextHeights
         heightsWidth = .width(width)
+        shownStyle = environment.textLayout.style.revision
         rowContext = context
         revision &+= 1
         if wasEmpty {
@@ -44,11 +46,15 @@ extension TimelineViewController {
         }
         reconfigure(rows: IndexSet(plan.updates))
         table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
-        if actionsChanged {
+        if restyled {
+            // Every kept row was measured and typeset in the old style: each takes its new height and lines.
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
+        }
+        if actionsChanged || restyled {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
             reconfigureGapRows()
-            reconfigureStatusRows()
+            reconfigureIntro()
             if dayChanged {
                 reconfigureDayDividers()
             }
@@ -92,7 +98,7 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else {
             reconfigureGapRows()
-            reconfigureStatusRows()
+            reconfigureIntro()
             if dayChanged {
                 reconfigureDayDividers()
             }
@@ -105,23 +111,25 @@ extension TimelineViewController {
         reconfigure(rows: IndexSet(displayed.indices.filter { if case .daySeparator = displayed[$0].content { true } else { false } }))
     }
 
-    /// Reconfigures the row that reserves the status line, whose readers may have changed (DESIGN C48): its height is
-    /// reserved, so nothing is laid out again (PERF-15).
-    func reconfigureStatusRows() {
-        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].placement.statusLine == .reserved || displayed[$0].content == .boundary(.roomStart) }))
+    /// Reconfigures the conversation intro at the top of history, whose facts may have changed (DESIGN 3.8.1): its height
+    /// is fixed, so nothing is laid out again.
+    func reconfigureIntro() {
+        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].content == .boundary(.roomStart) }))
     }
 
-    /// Applies heights measured at a new width to every row in one anchored update.
+    /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
         for item in displayed {
             heights[item.id] = height(of: item, width: width, key: model.key)
         }
         heightsWidth = .width(width)
+        shownStyle = environment.textLayout.style.revision
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
         reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         restore(before)
         viewportChanged()
+        rowHeightsChanged()
     }
 
     /// The width changed: during a live resize the visible rows are measured now, on the main actor; otherwise, and
@@ -136,16 +144,18 @@ extension TimelineViewController {
         }
         let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
         var changed = IndexSet()
-        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) {
+        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
             let item = displayed[index]
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
                 continue
             }
             let text = environment.textLayout.measureNow(row, in: model.key)
-            heights[item.id] = TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
+            heights[item.id] = TimelineRowMetrics.height(
+                of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale)
             changed.insert(index)
         }
         table.noteHeightOfRows(withIndexesChanged: changed)
+        rowHeightsChanged()
     }
 
     /// Whether the viewport's bottom is within 2 pt of the last row.

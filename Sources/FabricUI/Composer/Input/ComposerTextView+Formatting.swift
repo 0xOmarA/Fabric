@@ -7,6 +7,22 @@ package import FabricRichText
 /// on which responder the font manager reaches. Each action is one undoable edit; with an empty selection the inline ones change the
 /// typing attributes instead. Every edit of the text is one the controller hears of, as after a keystroke.
 extension ComposerTextView {
+    /// Does what `format`'s Format menu item does, as a formatting cell of a message box or an edit in place does.
+    package func applyFormat(_ format: ComposerFormat, sender: Any?) {
+        switch format {
+        case .bold: toggleComposerBold(sender)
+        case .italic: toggleComposerItalic(sender)
+        case .underline: toggleComposerUnderline(sender)
+        case .strikethrough: toggleComposerStrikethrough(sender)
+        case .link: insertComposerLink(sender)
+        case .bulletedList: toggleComposerBulletedList(sender)
+        case .numberedList: toggleComposerNumberedList(sender)
+        case .quote: toggleComposerQuote(sender)
+        case .inlineCode: toggleComposerInlineCode(sender)
+        case .codeBlock: toggleComposerCodeBlock(sender)
+        }
+    }
+
     /// Strikethrough on or off.
     @objc package func toggleComposerStrikethrough(_ sender: Any?) {
         toggleInline(.strikethrough)

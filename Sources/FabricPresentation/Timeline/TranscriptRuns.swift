@@ -17,15 +17,6 @@ nonisolated package enum RunPosition: Sendable, Hashable {
     case continuation
 }
 
-/// Whether a row carries the status line [C48]: the newest own message reserves it whatever it says, so its changes
-/// never re-lay out rows (PERF-15).
-nonisolated package enum StatusLineSlot: Sendable, Hashable {
-    /// No status line.
-    case none
-    /// The row is the newest own message and reserves the line.
-    case reserved
-}
-
 /// The account's user and its label in the room, which an echo row starting a run shows in its name row and avatar, so
 /// the row keeps its name and colour when the placed event replaces it.
 nonisolated package struct OwnSender: Sendable, Hashable {
@@ -41,41 +32,28 @@ nonisolated package struct OwnSender: Sendable, Hashable {
     }
 }
 
-/// Whether a list's newest own message reserves the status line [C48]: only a window that reaches the live end holds
-/// the account's newest own message, so a window of older history (a permalink, a search hit, Jump to Date) reserves
-/// none, and no row of it moves its slot or shows "Delivered" for a message others have read since.
-nonisolated package enum StatusLinePlacement: Sendable, Hashable {
-    /// The newest own message in the list reserves the line.
-    case newestOwn
-    /// No row reserves it.
-    case none
-}
-
-/// What a row's place among its neighbours decides: its run position, the status line slot and, for an echo, the
-/// account's own label. Presentation derives it from the whole list, so a change of neighbour changes the row and the
-/// table reconfigures it.
+/// What a row's place among its neighbours decides: its run position and, for an echo, the account's own label.
+/// Presentation derives it from the whole list, so a change of neighbour changes the row and the table reconfigures it.
+/// No row carries a status line: like Slack, a message shows nothing under it once it is sent or read, and its delivery
+/// and readers live in its More actions menu (owner 2026-11-08).
 nonisolated package struct RowPlacement: Sendable, Hashable {
     /// The row's run position.
     package var run: RunPosition = .first
-    /// Whether the row reserves the status line.
-    package var statusLine: StatusLineSlot = .none
     /// The account's label for an echo row, when the window holds one of its events.
     package var ownSender: OwnSender?
 
-    /// A first row without a status line.
-    package init(run: RunPosition = .first, statusLine: StatusLineSlot = .none, ownSender: OwnSender? = nil) {
+    /// A first row.
+    package init(run: RunPosition = .first, ownSender: OwnSender? = nil) {
         self.run = run
-        self.statusLine = statusLine
         self.ownSender = ownSender
     }
 }
 
 /// Groups a list of rows into runs (DESIGN C40): consecutive messages from one sender (by user ID), each sent less than
 /// `interval` after the previous one, with nothing between them. Day dividers, the New line, system rows, gaps and every
-/// other non-message row break a run; so do a rich reply and a message whose authenticity draws a shield (3.8.1), which
-/// always start one. An echo runs by the instant the timeline first showed it, which stands in for its
-/// `origin_server_ts`, so it groups as its placed event will. In a list that reaches the live end, the newest own
-/// message reserves the status line [C48].
+/// other non-message row break a run; so do a rich reply, a message whose authenticity draws a shield (3.8.1) and a
+/// message that draws the highlight badge, which always start one. An echo runs by the instant the timeline first showed
+/// it, which stands in for its `origin_server_ts`, so it groups as its placed event will.
 ///
 /// ```swift
 /// let rows = TranscriptRuns.placed(model.rows)
@@ -83,11 +61,8 @@ nonisolated package struct RowPlacement: Sendable, Hashable {
 /// ```
 nonisolated package enum TranscriptRuns {
     /// `rows` with each row's placement set; echoes name `own`, or the account as its newest event in `rows` names it.
-    package static func placed(
-        _ rows: [TimelineItem], own: OwnSender? = nil, statusLine: StatusLinePlacement = .newestOwn, interval: Duration = TranscriptRules.runInterval
-    ) -> [TimelineItem] {
+    package static func placed(_ rows: [TimelineItem], own: OwnSender? = nil, interval: Duration = TranscriptRules.runInterval) -> [TimelineItem] {
         let own = own ?? ownSender(in: rows)
-        let newestOwn = statusLine == .newestOwn ? rows.lastIndex(where: isOwnMessage) : nil
         var previous: RunMember?
         var result = rows
         for index in result.indices {
@@ -96,9 +71,6 @@ nonisolated package enum TranscriptRuns {
             if let member, let previous, member.continues(previous, interval: interval) {
                 placement.run = .continuation
             }
-            if index == newestOwn {
-                placement.statusLine = .reserved
-            }
             if case .outgoing = result[index].content {
                 placement.ownSender = own
             }
@@ -106,11 +78,6 @@ nonisolated package enum TranscriptRuns {
             previous = member
         }
         return result
-    }
-
-    /// Whether `item` is a message the account sent: an echo, or a placed message whose header says so.
-    static func isOwnMessage(_ item: TimelineItem) -> Bool {
-        RunMember(item).map { $0.sender == .own } ?? false
     }
 
     /// The account's user and label from its newest placed event in `rows`, for a list read without the window's own
@@ -155,7 +122,7 @@ nonisolated private struct RunMember {
             }
             sender = header.authorship == .own ? .own : .user(header.sender)
             timestamp = header.timestamp
-            startsRun = Self.drawsShield(header.authenticity) || item.content.reply != .none
+            startsRun = Self.drawsShield(header.authenticity) || item.content.reply != .none || Self.drawsBadge(item.content)
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .boundary, .daySeparator, .readMarker:
             return nil
         }
@@ -170,6 +137,15 @@ nonisolated private struct RunMember {
         let apart = timestamp.milliseconds - earlier.milliseconds
         let limit = interval.components.seconds * 1_000
         return apart >= 0 && apart < limit
+    }
+
+    /// Whether `content`'s name row draws the highlight badge (`MentionsOfYou.badge`), which needs the name row.
+    private static func drawsBadge(_ content: TimelineItemContent) -> Bool {
+        switch content {
+        case .message(let message): message.header.authorship == .others && message.mentionsOfYou.badge == .shown
+        case .media(let media): media.header.authorship == .others && media.mentionsOfYou.badge == .shown
+        default: false
+        }
     }
 
     /// Whether an authenticity draws the name row's shield (3.8.3): every case but the trusted ones and shared

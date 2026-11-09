@@ -85,7 +85,7 @@ struct IncreaseContrastAndPrefsRowTests {
     }
 
     /// 3.31.2's transcript skeleton: 32 pt blocks at C28's radius at the message margin, 8 pt bars from the text column
-    /// (x 68) 10 pt apart, three of 210, 420 and 560 pt then two of 210 and 420, rows 20 pt apart.
+    /// (x 64, Slack's) 10 pt apart, three of 210, 420 and 560 pt then two of 210 and 420, rows 20 pt apart.
     @Test func transcriptSkeletonIsThirtyTwoPointBlocksWithBarsOf210420And560() {
         // Arrange
         let rows = 2
@@ -95,9 +95,9 @@ struct IncreaseContrastAndPrefsRowTests {
 
         // Assert
         #expect(shapes.map(\.frame) == [
-            CGRect(x: 20, y: 0, width: 32, height: 32), CGRect(x: 68, y: 0, width: 210, height: 8), CGRect(x: 68, y: 18, width: 420, height: 8),
-            CGRect(x: 68, y: 36, width: 560, height: 8), CGRect(x: 20, y: 64, width: 32, height: 32), CGRect(x: 68, y: 64, width: 210, height: 8),
-            CGRect(x: 68, y: 82, width: 420, height: 8),
+            CGRect(x: 20, y: 0, width: 32, height: 32), CGRect(x: 64, y: 0, width: 210, height: 8), CGRect(x: 64, y: 18, width: 420, height: 8),
+            CGRect(x: 64, y: 36, width: 560, height: 8), CGRect(x: 20, y: 64, width: 32, height: 32), CGRect(x: 64, y: 64, width: 210, height: 8),
+            CGRect(x: 64, y: 82, width: 420, height: 8),
         ], "\(shapes.map(\.frame))")
         #expect(shapes.map(\.radius) == [FabricMetric.avatarRadius(side: 32), 4, 4, 4, FabricMetric.avatarRadius(side: 32), 4, 4])
         #expect(SkeletonView.transcriptHeight(count: rows) == 96)

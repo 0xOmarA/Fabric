@@ -11,9 +11,9 @@ import FabricWork
 import Foundation
 import Testing
 
-/// The read-marker line and the readers of the newest own message through the app's production composition against
-/// tuwunel (spec `read_markers.md`, `receipts.md`; PN 5.1, ES 3.2; CR-W14-37): the timeline and the readers summary are
-/// built over the `AccountSurface` the window opens, and the other side of the room is another client talking to the
+/// The read-marker line and who has seen a message through the app's production composition against tuwunel (spec
+/// `read_markers.md`, `receipts.md`; PN 5.1, ES 3.2; CR-W14-37): the timeline and its Seen by read are built over the
+/// `AccountSurface` the window opens, and the other side of the room is another client talking to the
 /// server directly, so what the models show reached the app only through its `/sync`.
 ///
 /// Nothing waits on a clock: each wait is for the account's next commit (`CommitWait`) or the model's next frame
@@ -159,10 +159,9 @@ struct ReadMarkerCapabilityTests {
         }
     }
 
-    /// The account sends a message (from another of its devices) and Bob posts an `m.read` receipt on it: the readers
-    /// summary of the room's newest own message, built over the production surface, lists Bob, and listed nobody
-    /// before the receipt.
-    @Test func readerSeesOtherUsersReceiptOnNewestOwnMessage() async throws {
+    /// The account sends a message (from another of its devices) and Bob posts an `m.read` receipt on it: the Seen by
+    /// read of a timeline built over the production surface lists Bob, and listed nobody before the receipt.
+    @Test func seenByListsOtherUsersReceiptOnTheOwnMessage() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
@@ -174,18 +173,18 @@ struct ReadMarkerCapabilityTests {
             try await Self.untilStored(surface, "the own message") { snapshot throws(StoreFailure) in
                 (try snapshot.query(PlacedEventProbe.byID, own.rawValue).first ?? 0) > 0 ? true : nil
             }
-            let before = await Self.summaryOfNewModel(over: surface, room: room)
+            let before = await Self.seenByOfNewTimeline(over: surface, room: room, event: own)
 
             // Act
             try await bob.postReadReceipt(own, in: room)
             try await Self.untilStored(surface, "Bob's receipt") { snapshot throws(StoreFailure) in
                 try snapshot.query(PlacedReadReceiptProbe.ofUser, bob.account.userID.rawValue).first == own.rawValue ? true : nil
             }
-            let after = await Self.summaryOfNewModel(over: surface, room: room)
+            let after = await Self.seenByOfNewTimeline(over: surface, room: room, event: own)
 
             // Assert
-            #expect(before == .readers(own, by: []))
-            #expect(after == .readers(own, by: [bob.account.userID]))
+            #expect(before == [])
+            #expect(after == [bob.account.userID])
         }
     }
 
@@ -207,11 +206,14 @@ struct ReadMarkerCapabilityTests {
         return eventBeforeLine(timeline)
     }
 
-    /// The first summary a readers model of `room`'s main timeline built now over `surface` shows.
-    private static func summaryOfNewModel(over surface: AccountSurface, room: RoomId) async -> ReadersSummaryProbe {
-        let model = ReadersSummaryModel(room: room, thread: .main, account: surface.account.userId, readers: surface.readers, feed: surface.feed)
-        await model.applied(atLeast: 1)
-        return ReadersSummaryProbe(model.summary)
+    /// Who a timeline of `room`'s main timeline built now over `surface` says has seen `event`, as its More actions menu
+    /// reads it on opening; nil when it cannot say.
+    private static func seenByOfNewTimeline(over surface: AccountSurface, room: RoomId, event: EventId) async -> [UserId]? {
+        let timeline = TimelineModel(context: context(of: surface, frames: SurfaceFrames()), room: room, thread: .main)
+        guard case .readers(let readers) = await timeline.readers(of: event) else {
+            return nil
+        }
+        return readers.map(\.reader.user)
     }
 
     /// The timeline context the window builds for `surface` (`AccountSession.context(for:capabilities:)`), with frames
@@ -249,37 +251,6 @@ struct ReadMarkerCapabilityTests {
 enum CapabilityWaitError: Error {
     /// The wait ended (its task cancelled or the feed closed) before it found what it waited for.
     case stoppedWaiting(String)
-}
-
-/// A readers summary reduced to its message and its readers' users, in order.
-struct ReadersSummaryProbe: Equatable {
-    /// The newest own message, if any.
-    let event: EventId?
-    /// Its readers.
-    let readers: [UserId]
-
-    /// The probe of `summary`.
-    init(_ summary: ReadersSummary) {
-        switch summary {
-        case .noOwnMessage:
-            event = nil
-            readers = []
-        case .readers(let shown):
-            event = shown.event
-            readers = shown.readers.map(\.reader.user)
-        }
-    }
-
-    /// `event` read by `readers`.
-    private init(event: EventId, readers: [UserId]) {
-        self.event = event
-        self.readers = readers
-    }
-
-    /// The probe of `event` read by `readers`.
-    static func readers(_ event: EventId, by readers: [UserId]) -> ReadersSummaryProbe {
-        ReadersSummaryProbe(event: event, readers: readers)
-    }
 }
 
 /// How many timeline items place an event, by event ID.

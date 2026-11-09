@@ -220,14 +220,14 @@ struct CorpusStateEntry {
 }
 
 /// How a window draws a render-time state, so a render is checked against the picture: words among its text runs, a
-/// health banner, or a SwiftUI form's notice, whose text a sidecar cannot see (the form leaves no text runs and builds
-/// no accessibility elements offscreen), so it is read from the render's pixels (`RenderedWords`).
+/// health banner, or a form's notice, drawn as a text run or other drawn text of the sidecar with ink in its frame
+/// (`RenderedText`).
 enum StateDrawing {
     /// These words in Fabric's own copy are among the window's text runs and labels.
     case text([String])
     /// The health banner's host view is shown with a frame, and its region changed against the render before.
     case banner
-    /// The form's notice, these words: read in the render's pixels and not in the one `before` took of the same form.
+    /// The form's notice, these words: drawn in the render and not in the one `before` took of the same form.
     case formNotice(String)
     /// The window told the user in a prompt (an alert, which offscreen renders do not draw), with these words.
     case prompt([String])

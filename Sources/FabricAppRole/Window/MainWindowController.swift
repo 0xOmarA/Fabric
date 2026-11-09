@@ -257,13 +257,13 @@ package final class MainWindowController: NSWindowController {
                     announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
-                    typing: threadTyping, census: census))
+                    typing: threadTyping, census: census, today: ClockTranscriptDay(clock: InstantEchoClock(clock: parts.clock))))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
-        searchField = SearchFieldController(field: toolbar.search.searchField, census: census)
+        searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
@@ -291,8 +291,15 @@ package final class MainWindowController: NSWindowController {
             self?.placeRingMirrors()
         }
         menuBar.facts = self
-        focus.register(toolbar.search.searchField, as: .searchField, in: window)
+        focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
+        toolbar.band.onToggleSidebar = { [weak self] in
+            self?.split.toggleListPane()
+        }
+        shell.contentLeadingChanged = { [weak self] leading, width in
+            self?.toolbar.band.contentLeading = leading
+            self?.toolbar.band.windowWidth = width
+        }
         // The one hook of the split view's layout the results card follows; each account's presenter is reached through
         // `search`, so switching accounts adds nothing to the hook.
         let placeCards = split.layoutChanged
@@ -445,6 +452,9 @@ package final class MainWindowController: NSWindowController {
         sidebar.show(session.sidebar)
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
+        }
+        session.list.accountMenu = { [weak self] in
+            self?.accountMenu()
         }
         applyRowDensity()
         showRail(of: session)

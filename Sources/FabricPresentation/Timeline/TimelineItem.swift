@@ -297,12 +297,16 @@ nonisolated package struct RepliesSummary: Sendable, Hashable {
     package let day: String
     /// The latest reply's time of day.
     package let time: String
+    /// The local calendar day of the latest reply, which the replies bar measures from today as Slack's "Last reply today
+    /// at 9:46 AM" or "3 days ago" does; nil when the calendar names none.
+    package let stamp: DayStamp?
 
     /// A summary from its parts.
-    package init(repliers: [ThreadReplier], day: String, time: String) {
+    package init(repliers: [ThreadReplier], day: String, time: String, stamp: DayStamp? = nil) {
         self.repliers = repliers
         self.day = day
         self.time = time
+        self.stamp = stamp
     }
 }
 
@@ -404,20 +408,34 @@ nonisolated package struct MessageItem: Sendable, Equatable {
 }
 
 /// How a message mentions the account's user (owner decision 16, answer 6; DESIGN C6): two facts kept apart. The pills
-/// that name the user decide the accent colour; whether the push rules highlighted the message decides the mention
-/// mark, "mentions you" and the Mentions list's highlight records, which hold the same messages. A pill alone highlights
-/// nothing since v1.17, and a bridged message whose `m.mentions` leaves the user out keeps its accent pill without the
-/// mark; an `m.mentions`-only message the rules highlighted gets the mark without an accent pill.
+/// that name the user decide the yellow pill; whether the push rules highlighted the message decides "mentions you",
+/// the "@" jump pill and the Mentions list's highlight records, which hold the same messages. A pill alone highlights
+/// nothing since v1.17, and a bridged message whose `m.mentions` leaves the user out keeps its yellow pill; an
+/// `m.mentions`-only message the rules highlighted shows no pill, so its row draws the highlight badge (`badge`).
 nonisolated package struct MentionsOfYou: Sendable, Equatable {
     /// The pills that name the account's user.
     package let pills: OwnPills
     /// Whether the account's push rules highlighted the message.
     package let highlight: PushHighlight
+    /// Whether the body shows an `@room` pill, which takes the same yellow fill as a pill of the user (`messages/024`).
+    package let roomPill: RoomMention
 
     /// The facts from their parts.
-    package init(pills: OwnPills, highlight: PushHighlight) {
+    package init(pills: OwnPills, highlight: PushHighlight, roomPill: RoomMention = .absent) {
         self.pills = pills
         self.highlight = highlight
+        self.roomPill = roomPill
+    }
+
+    /// Whether the row draws the highlight badge: the rules highlighted the message and its body shows no yellow pill (of
+    /// the user or `@room`) that says so. Slack lets the yellow pill alone carry a mention and tints no row
+    /// (`messages/023`, `024`); a Matrix message can mention the user through `m.mentions`, a keyword or another highlight
+    /// rule with no pill at all (`mentions.md`), and the badge is Slack's yellow pill for it, in the name row.
+    package var badge: HighlightBadge {
+        switch (highlight, pills, roomPill) {
+        case (.notHighlighted, _, _), (.highlighted, .naming, _), (.highlighted, .none, .present): .hidden
+        case (.highlighted, .none, .absent): .shown
+        }
     }
 
     /// Nothing mentions the user: the account's own messages, and every row that is not a message.
@@ -431,6 +449,14 @@ nonisolated package struct MentionsOfYou: Sendable, Equatable {
         case (.none, .notHighlighted): .doesNotMentionYou
         }
     }
+}
+
+/// Whether a highlighted message's row shows the highlight badge.
+nonisolated package enum HighlightBadge: Sendable, Hashable {
+    /// It shows none: the message was not highlighted, or a yellow pill in its body says it mentions the user.
+    case hidden
+    /// It shows the badge: the rules highlighted it and nothing in its body says so.
+    case shown
 }
 
 /// Which pills of a received message name the account's user.
@@ -853,12 +879,21 @@ nonisolated package enum ProfileAvatarChange: Sendable, Hashable {
     case removed
 }
 
-/// A run of collapsed rows.
+/// A run of collapsed rows, which shows as Slack's quiet row: who did what, then the time of its first change.
 nonisolated package struct CollapsedRun: Sendable, Equatable {
     /// The membership changes, in order.
     package let changes: [MembershipChange]
     /// How many hidden events the run also covers.
     package let hiddenEvents: Int
+    /// The time of its first change, formatted as a name row's.
+    package let time: String
+
+    /// A run from its parts.
+    package init(changes: [MembershipChange], hiddenEvents: Int, time: String) {
+        self.changes = changes
+        self.hiddenEvents = hiddenEvents
+        self.time = time
+    }
 }
 
 /// Why an event cannot be shown.

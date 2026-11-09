@@ -172,13 +172,16 @@ nonisolated package struct SidebarHeader: Sendable, Equatable {
     package let first: Bool
     /// How many conversations it holds, for VoiceOver ("Favourites, 2 conversations, expanded").
     package let count: Int
+    /// Whether it holds a Bold (unread, alerts on) row: a collapsed section's name then reads Bold, as Slack's.
+    package let unread: Bool
 
     /// A header from its parts.
-    package init(section: SidebarSectionID, collapsed: Bool, first: Bool, count: Int) {
+    package init(section: SidebarSectionID, collapsed: Bool, first: Bool, count: Int, unread: Bool = false) {
         self.section = section
         self.collapsed = collapsed
         self.first = first
         self.count = count
+        self.unread = unread
     }
 }
 
@@ -316,7 +319,8 @@ nonisolated package enum SidebarLayout {
             }
             let isCollapsed = collapsed.contains(section)
             let shown = isCollapsed ? listed.filter { isSelected($0) || RowNameWeight.isBold($0) } : listed
-            rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: rows.isEmpty, count: listed.count)))
+            let unread = listed.contains(where: RowNameWeight.isBold)
+            rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: rows.isEmpty, count: listed.count, unread: unread)))
             rows += shown.map { .room($0, in: section) }
         }
         return rows

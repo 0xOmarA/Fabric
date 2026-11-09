@@ -59,10 +59,10 @@
     {
      "kind": "metric",
      "name": "searchFieldWidth",
-     "relation": "system",
+     "relation": "deviation",
      "tolerance": 0,
      "field": 0,
-     "fabric": 325,
+     "fabric": 200,
      "slackMin": 39,
      "slackMax": 45
     }
@@ -113,7 +113,7 @@
      "relation": "equal",
      "tolerance": 1,
      "field": 0,
-     "fabric": 10,
+     "fabric": 9,
      "slackMin": 9,
      "slackMax": 10
     }
@@ -127,10 +127,10 @@
     {
      "kind": "metric",
      "name": "railTabPitch",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 60,
+     "fabric": 68,
      "slackMin": 52,
      "slackMax": 68
     }
@@ -231,7 +231,7 @@
      "relation": "equal",
      "tolerance": 2,
      "field": 1,
-     "fabric": 26,
+     "fabric": 28,
      "slackMin": 28,
      "slackMax": 28
     }
@@ -358,10 +358,10 @@
     {
      "kind": "metric",
      "name": "headerHeight",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 0,
-     "fabric": 78,
+     "fabric": 87,
      "slackMin": 86,
      "slackMax": 86
     }
@@ -417,9 +417,9 @@
      "name": "headerTopic",
      "relation": "equal",
      "tolerance": 0.5,
-     "fabric": 14,
-     "slackMin": 14,
-     "slackMax": 14
+     "fabric": 13,
+     "slackMin": 13,
+     "slackMax": 13
     }
    ]
   },
@@ -460,7 +460,7 @@
      "relation": "equal",
      "tolerance": 1,
      "field": 0,
-     "fabric": 8,
+     "fabric": 9,
      "slackMin": 8,
      "slackMax": 8
     }
@@ -507,10 +507,10 @@
     {
      "kind": "metric",
      "name": "avatarToText",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 12,
+     "fabric": 8,
      "slackMin": 8,
      "slackMax": 8
     }
@@ -605,7 +605,7 @@
      "relation": "deviation",
      "tolerance": 0,
      "field": 0,
-     "fabric": 6,
+     "fabric": 4,
      "slackMin": 8,
      "slackMax": 8
     },
@@ -615,7 +615,7 @@
      "relation": "deviation",
      "tolerance": 0,
      "field": 0,
-     "fabric": 5,
+     "fabric": 4,
      "slackMin": 8,
      "slackMax": 8
     }
@@ -720,7 +720,7 @@
      "relation": "equal",
      "tolerance": 2,
      "field": 0,
-     "fabric": 26,
+     "fabric": 24,
      "slackMin": 24,
      "slackMax": 24
     },
@@ -730,7 +730,7 @@
      "relation": "equal",
      "tolerance": 4,
      "field": 1,
-     "fabric": 20,
+     "fabric": 24,
      "slackMin": 20,
      "slackMax": 24
     }
@@ -763,7 +763,7 @@
   },
   {
    "id": "SM41",
-   "file": "channel-header/002, visual-language/022, messages/001",
+   "file": "channel-header/002, visual-language/022, messages/001, messages/012, messages/030",
    "region": "date pills",
    "checks": [
     {
@@ -772,9 +772,9 @@
      "relation": "equal",
      "tolerance": 4,
      "field": 1,
-     "fabric": 24,
-     "slackMin": 24,
-     "slackMax": 28
+     "fabric": 30,
+     "slackMin": 28,
+     "slackMax": 30
     },
     {
      "kind": "fontSize",
@@ -805,42 +805,42 @@
   },
   {
    "id": "SM43",
-   "file": "composer/040, composer/028",
-   "region": "the single-row composer and the read-only bar",
+   "file": "composer/039 (1x)",
+   "region": "edge y 143 to 222 px at x 500",
    "checks": [
     {
      "kind": "metric",
      "name": "composerOneRow",
      "relation": "equal",
-     "tolerance": 4,
+     "tolerance": 2,
      "field": 0,
-     "fabric": 44,
-     "slackMin": 40,
-     "slackMax": 44
+     "fabric": 80,
+     "slackMin": 80,
+     "slackMax": 80
     }
    ]
   },
   {
    "id": "SM44",
-   "file": "composer/039, visual-language/002",
-   "region": "the two-row composer",
+   "file": "composer/018 (1x)",
+   "region": "edge y 662 to 779 px at x 300",
    "checks": [
     {
      "kind": "metric",
      "name": "composerTwoRow",
      "relation": "equal",
-     "tolerance": 6,
+     "tolerance": 2,
      "field": 0,
-     "fabric": 84,
-     "slackMin": 78,
-     "slackMax": 78
+     "fabric": 118,
+     "slackMin": 118,
+     "slackMax": 118
     }
    ]
   },
   {
    "id": "SM45",
-   "file": "composer/018, composer/013, composer/039, composer/053",
-   "region": "composer to pane sides",
+   "file": "composer/018 (1x), composer/039 (1x)",
+   "region": "018 x 0 to 18 px and x 605 to 625 px at y 720; 039 x 4 to 23 px and x 1000 to 1019 px at y 180",
    "checks": [
     {
      "kind": "metric",
@@ -848,9 +848,9 @@
      "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 16,
-     "slackMin": 8,
-     "slackMax": 18
+     "fabric": 20,
+     "slackMin": 18,
+     "slackMax": 20
     }
    ]
   },
@@ -873,28 +873,28 @@
   },
   {
    "id": "SM47",
-   "file": "composer/010, composer/011, composer/023",
-   "region": "the send button",
+   "file": "composer/022 (1.36x)",
+   "region": "fill x 1285 to 1327 px, y 152 to 190 px at x 1300",
    "checks": [
     {
      "kind": "metric",
      "name": "composerSend",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 0,
-     "fabric": 40,
-     "slackMin": 48,
-     "slackMax": 48
+     "fabric": 32,
+     "slackMin": 31,
+     "slackMax": 32
     },
     {
      "kind": "metric",
      "name": "composerSend",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 1,
      "fabric": 28,
-     "slackMin": 24,
-     "slackMax": 30
+     "slackMin": 28,
+     "slackMax": 28
     }
    ]
   },
@@ -909,7 +909,7 @@
      "relation": "equal",
      "tolerance": 2,
      "field": 0,
-     "fabric": 18,
+     "fabric": 16,
      "slackMin": 16,
      "slackMax": 16
     },
@@ -949,10 +949,10 @@
     {
      "kind": "metric",
      "name": "cardGutter",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 8,
+     "fabric": 4,
      "slackMin": 4,
      "slackMax": 4
     }
@@ -966,10 +966,10 @@
     {
      "kind": "metric",
      "name": "cardRadius",
-     "relation": "deviation",
+     "relation": "equal",
      "tolerance": 0,
      "field": 0,
-     "fabric": 12,
+     "fabric": 6,
      "slackMin": 6,
      "slackMax": 8
     }
@@ -1059,7 +1059,7 @@
   },
   {
    "id": "SM57",
-   "file": "messages/032",
+   "file": "messages/032, owner/02",
    "region": "the history intro title",
    "checks": [
     {
@@ -1067,8 +1067,8 @@
      "name": "introTitle",
      "relation": "equal",
      "tolerance": 0.5,
-     "fabric": 22,
-     "slackMin": 22,
+     "fabric": 21,
+     "slackMin": 21,
      "slackMax": 22
     }
    ]
@@ -1227,18 +1227,43 @@
   },
   {
    "id": "SM66",
-   "file": "composer/040, composer/012, composer/038",
-   "region": "the composer's corners",
+   "file": "composer/039 (1x), composer/018 (1x)",
+   "region": "top leading corner x 23 to 31 px, y 143 to 152 px",
    "checks": [
     {
      "kind": "metric",
      "name": "composerRadius",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 1,
      "field": 0,
-     "fabric": 14,
+     "fabric": 8,
      "slackMin": 8,
-     "slackMax": 10
+     "slackMax": 8
+    }
+   ]
+  },
+  {
+   "id": "SM67",
+   "file": "owner/02",
+   "region": "the direct conversation intro",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "introPersonTitle",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 18,
+     "slackMin": 18,
+     "slackMax": 18
+    },
+    {
+     "kind": "fontSize",
+     "name": "introButton",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 15,
+     "slackMin": 15,
+     "slackMax": 15
     }
    ]
   }

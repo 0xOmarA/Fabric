@@ -93,6 +93,36 @@ struct TranscriptControllerTests {
         await store.release()
     }
 
+    /// Rows put on the table while the list had almost no room (a thread card opening) get their text once the list,
+    /// read from its top and so not pinned to its newest row, grows with no scroll: the growth prepares the newly visible
+    /// rows' text, so none shows an empty body.
+    @Test func rowsShownBeforeTheListGrewGetTheirTextWhenItGrows() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!grow:example.org")
+        try await store.join(room, name: "Grow", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(12, in: room))
+        let census = ResourceCensus(activity: .tracked())
+        let window = TimelineWindow(store: store, census: census)
+        window.window.setContentSize(NSSize(width: TimelineWindow.size.width, height: 1))
+        window.layout()
+        _ = await window.show(room)
+        window.timeline.table.scroll(.zero)
+        await census.activity.quiescent()
+
+        // Act
+        window.window.setContentSize(TimelineWindow.size)
+        window.layout()
+        await census.activity.quiescent()
+
+        // Assert
+        let textRows = window.rowViews().values.filter { $0.item.map { TimelineRowMetrics.kind(of: $0) == .message } ?? false }
+        #expect(textRows.count > 3)
+        #expect(textRows.allSatisfy { $0.textView.text != nil })
+        window.close()
+        await store.release()
+    }
+
     /// A day divider that says "Today" says "Yesterday" once the day reader moves to the next day: the move asks for a
     /// frame by itself, and the frame redraws the divider.
     @Test func dayDividersFollowTheCurrentDay() async throws {
@@ -104,7 +134,6 @@ struct TranscriptControllerTests {
         let day = SteppedDay(.known(try DayStamp(year: 2023, month: 11, day: 14)))
         let window = TimelineWindow(store: store, today: day)
         let model = await window.show(room)
-        await model.readers.applied(atLeast: 1)
         await window.run { model.intro?.state != .unknown }
         await window.run { !window.frames.running }
         let before = Self.dividerWords(in: window)
@@ -125,7 +154,7 @@ struct TranscriptControllerTests {
     }
 
     /// A message on its way, shown a day after the room's last message, draws on the table after that message under its
-    /// own day's divider; in its first 2 s its status line says nothing (DESIGN 3.12.2).
+    /// own day's divider, with nothing under it (DESIGN 3.12.2).
     @Test func echoOfALaterDayShowsUnderItsDivider() async throws {
         // Arrange
         let store = try await ListsStore.make()

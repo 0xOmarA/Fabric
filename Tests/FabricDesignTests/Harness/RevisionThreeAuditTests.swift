@@ -33,7 +33,7 @@ struct RevisionThreeAuditTests {
         }
         #expect(
             Set(elements) == [
-                "band height", "toolbar item height", "search field width", "_NSThemeCloseWidget centre x", "rail width", "list pane join with the rail",
+                "band height", "toolbar item height", "search field leading", "_NSThemeCloseWidget centre x", "rail width", "list pane join with the rail",
                 "list row pitch", "right gutter", "bottom gutter", "header height", "message avatar side", "message avatar inset", "message text column",
             ], "\(planted)")
         #expect(planted.allSatisfy { $0.audit == .geometry })
@@ -300,7 +300,7 @@ struct GeometryFixture {
         let views = [
             Self.view(0, nil, "NSThemeFrame", nil, DesignRect(x: 0, y: 0, width: 1440, height: 900)),
             Self.view(1, 0, "NSTitlebarContainerView", .toolbar, DesignRect(x: 0, y: 0, width: 1440, height: 40 + o)),
-            Self.view(2, 1, "NSSearchField", nil, DesignRect(x: 557.5 + o / 2, y: 6, width: 325 - o, height: 28)),
+            Self.view(2, 1, "NSSearchField", nil, DesignRect(x: 332 + o, y: 6, width: 665, height: 28)),
             Self.view(3, 1, "NSToolbarItemViewer", nil, DesignRect(x: 100, y: 6, width: 28, height: 28 + o)),
             Self.view(4, 1, "_NSThemeCloseWidget", nil, DesignRect(x: 12 + o, y: 13, width: 14, height: 14)),
             Self.view(5, 1, "_NSThemeWidget", nil, DesignRect(x: 35, y: 13, width: 14, height: 14)),
@@ -308,16 +308,16 @@ struct GeometryFixture {
             Self.view(7, 0, "NSView", .rail, DesignRect(x: 0, y: 40, width: 72 - o, height: 860)),
             Self.view(8, 0, "NSView", .listPane, DesignRect(x: 72, y: 40, width: 260, height: 860)),
             Self.view(9, 8, "NSTableRowView", nil, DesignRect(x: 80, y: 100, width: 244, height: 28 + o), row: .unselected),
-            Self.view(10, 0, "NSView", .card, DesignRect(x: 340, y: 48, width: 1092 + o, height: 844 + o)),
-            Self.view(11, 10, "NSView", .conversationHeader, DesignRect(x: 340, y: 48, width: 1092, height: 78 + o)),
-            Self.view(12, 10, "NSView", .cardDocument, DesignRect(x: 340, y: 126, width: 1092, height: 700)),
-            Self.view(13, 12, "NSTableRowView", .tableRow, DesignRect(x: 340, y: 200, width: 1092, height: 60), row: .unselected),
-            Self.view(14, 13, "FabricUI.AvatarView", nil, DesignRect(x: 360 + o, y: 204, width: 36 - o, height: 36)),
+            Self.view(10, 0, "NSView", .card, DesignRect(x: 332, y: 40, width: 1104 + o, height: 856 + o)),
+            Self.view(11, 10, "NSView", .conversationHeader, DesignRect(x: 332, y: 40, width: 1104, height: 87 + o)),
+            Self.view(12, 10, "NSView", .cardDocument, DesignRect(x: 332, y: 127, width: 1104, height: 700)),
+            Self.view(13, 12, "NSTableRowView", .tableRow, DesignRect(x: 332, y: 200, width: 1104, height: 60), row: .unselected),
+            Self.view(14, 13, "FabricUI.AvatarView", nil, DesignRect(x: 352 + o, y: 204, width: 36 - o, height: 36)),
             Self.view(
-                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: 408 + o, y: 204, width: 600, height: 18),
+                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: 396 + o, y: 204, width: 600, height: 18),
                 text: SidecarTextRun(
                     text: "Pushed the padding fix.", font: ".AppleSystemUIFont", size: 14, weight: 0, ink: .context, colourRole: nil,
-                    frame: DesignRect(x: 408 + o, y: 204, width: 160, height: 18))),
+                    frame: DesignRect(x: 396 + o, y: 204, width: 160, height: 18))),
         ]
         return RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
     }
@@ -441,7 +441,7 @@ struct GeometryPartsFixture {
         let rail = Double(FabricMetric[.railWidth])
         let header = Double(FabricMetric[.headerHeight])
         let listWidth = p.listWidth.upperBound + o
-        let card = DesignRect(x: 400, y: 48, width: 1440 - 8 - 400, height: 900 - 8 - 48)
+        let card = DesignRect(x: 400, y: 48, width: 1440 - 4 - 400, height: 900 - 4 - 48)
         let barY = 400 - p.hoverBarRise + o
         let composerHeight = p.composerRows[0] + o
         let views = [
@@ -450,8 +450,8 @@ struct GeometryPartsFixture {
             Self.view(2, 1, nil, .railTile, DesignRect(x: 18, y: 50, width: p.railTile + o, height: p.railTile), radius: p.railTileRadius + o),
             Self.view(3, 1, nil, .railTab, DesignRect(x: 18, y: 102, width: p.railTile, height: p.railTile)),
             Self.view(4, 1, nil, .railTab, DesignRect(x: 18, y: 102 + p.railTabPitch + o, width: p.railTile, height: p.railTile)),
-            Self.view(5, 1, nil, .railSpace, DesignRect(x: 18, y: 294, width: p.railTile, height: p.railTile)),
-            Self.view(6, 1, nil, .railSpace, DesignRect(x: 18, y: 294 + p.railSpacePitch + o, width: p.railTile, height: p.railTile)),
+            Self.view(5, 1, nil, .railSpace, DesignRect(x: 20, y: 298, width: p.railSpaceTile, height: p.railSpaceTile)),
+            Self.view(6, 1, nil, .railSpace, DesignRect(x: 20, y: 298 + p.railSpacePitch + o, width: p.railSpaceTile, height: p.railSpaceTile)),
             Self.view(7, 0, .listPane, nil, DesignRect(x: rail, y: 40, width: listWidth, height: 860)),
             Self.view(8, 7, nil, .listHeader, DesignRect(x: rail, y: 40, width: listWidth, height: p.listHeader + o)),
             Self.view(
@@ -467,23 +467,23 @@ struct GeometryPartsFixture {
             Self.view(15, 14, .conversationHeader, nil, DesignRect(x: 900, y: 48, width: 300, height: header)),
             Self.view(16, 15, nil, .headerHairline, DesignRect(x: 900, y: 48 + header - 1, width: 300, height: 1)),
             Self.view(17, 0, nil, .searchResults, DesignRect(x: 900, y: 500, width: p.searchResultsWidth.upperBound + o, height: 300)),
-            Self.view(18, 11, nil, .messageText, DesignRect(x: 468, y: 300, width: p.readableMeasure + o, height: 18)),
+            Self.view(18, 11, nil, .messageText, DesignRect(x: 464, y: 300, width: p.readableMeasure + o, height: 18)),
             Self.view(19, 11, .tableRow, nil, DesignRect(x: card.x, y: 400, width: card.width, height: 40)),
             Self.view(
                 20, 11, nil, .hoverBar, DesignRect(x: card.maxX - p.hoverBarInset - o - 200, y: barY, width: 200, height: p.hoverBar + o)),
             Self.view(21, 20, nil, .hoverCell, DesignRect(x: card.maxX - 200, y: barY + 2.5, width: p.hoverCell, height: p.hoverCell + o)),
-            Self.view(22, 11, nil, .reactionPill, DesignRect(x: 468, y: 460, width: 40, height: p.reactionPill + o)),
-            Self.view(23, 11, nil, .reactionPill, DesignRect(x: 508 + p.reactionGap + o, y: 460, width: 40, height: p.reactionPill + o)),
-            Self.view(24, 11, nil, .repliesBar, DesignRect(x: 468, y: 500, width: 300, height: p.repliesBar + o)),
+            Self.view(22, 11, nil, .reactionPill, DesignRect(x: 464, y: 460, width: 40, height: p.reactionPill + o)),
+            Self.view(23, 11, nil, .reactionPill, DesignRect(x: 504 + p.reactionGap + o, y: 460, width: 40, height: p.reactionPill + o)),
+            Self.view(24, 11, nil, .repliesBar, DesignRect(x: 464, y: 500, width: 300, height: p.repliesBar + o)),
             Self.view(25, 11, nil, .dateDivider, DesignRect(x: card.x, y: 540, width: card.width, height: p.dateDivider + o)),
-            Self.view(26, 11, nil, .newLine, DesignRect(x: 468, y: 580, width: 600, height: p.newLine + o)),
+            Self.view(26, 11, nil, .newLine, DesignRect(x: 464, y: 580, width: 600, height: p.newLine + o)),
             Self.view(
                 27, 11, nil, .composer,
                 DesignRect(
                     x: card.x + p.composerSideInset + o, y: card.maxY - p.composerBottom - o - composerHeight, width: card.width - 2 * p.composerSideInset,
                     height: composerHeight)),
             Self.view(28, 27, nil, .composerSend, DesignRect(x: 1300, y: 800, width: p.composerSend + o, height: p.composerSend)),
-            Self.view(29, 11, nil, .typingStrip, DesignRect(x: 468, y: 760, width: 300, height: p.typingStrip + o)),
+            Self.view(29, 11, nil, .typingStrip, DesignRect(x: 464, y: 760, width: 300, height: p.typingStrip + o)),
         ]
         return RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
     }

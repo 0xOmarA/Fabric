@@ -444,7 +444,7 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
         switch self {
         case .block(let origin, let side): CGRect(origin: origin, size: CGSize(width: side, height: side))
         case .railTile(let origin):
-            CGRect(origin: origin, size: CGSize(width: MetricToken.railTile.numbers[0], height: MetricToken.railTile.numbers[0]))
+            CGRect(origin: origin, size: CGSize(width: MetricToken.railSpaceTile.numbers[0], height: MetricToken.railSpaceTile.numbers[0]))
         case .bar(let origin, let width): CGRect(origin: origin, size: CGSize(width: width, height: MetricToken.skeleton.numbers[0]))
         }
     }
@@ -454,7 +454,7 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
         switch self {
         case .block(_, let side): FabricMetric.avatarRadius(side: side)
         case .bar: FabricMetric[.skeletonBarRadius]
-        case .railTile: MetricToken.railTileRadius.numbers[0]
+        case .railTile: MetricToken.railSpaceTileRadius.numbers[0]
         }
     }
 }
@@ -556,7 +556,7 @@ package final class SkeletonView: NSView {
 
     /// The list pane's skeleton (3.31.2, C34's skeleton row): `count` compact rows (eight while the first sync runs) on
     /// the row pitch of `size`, each a block of the person avatar's side (20 pt at the default size, radius 5) centred
-    /// in the glyph column and one 8 pt bar centred on the row from the name's leading edge (x 42), its width 42, 60,
+    /// in the glyph column and one 8 pt bar centred on the row from the name's leading edge (x 48), its width 42, 60,
     /// 45, 70 and 55 percent of the name column in turn. The name column runs to the trailing slot's end, 16 pt inside
     /// the pane's trailing edge, so the bars follow the pane's width as the names do.
     package static func listRows(paneWidth: CGFloat, size: ListSize = .medium, count: Int = 8) -> [SkeletonShape] {
@@ -577,7 +577,7 @@ package final class SkeletonView: NSView {
         }
     }
 
-    /// The rail's skeleton while the space hierarchy loads (3.5.10, 3.31.2): two space tiles on the rail's 48 pt
+    /// The rail's skeleton while the space hierarchy loads (3.5.10, 3.31.2): two 32 pt space tiles on the rail's 52 pt
     /// space pitch, from the top of the shape list.
     package static var railTiles: [SkeletonShape] {
         let pitch = MetricToken.railSpacePitch.numbers[0]
@@ -587,7 +587,7 @@ package final class SkeletonView: NSView {
     /// The compact skeleton row's bar widths, as shares of the name column, repeating (C34).
     private static let listBarShares: [CGFloat] = [0.42, 0.60, 0.45, 0.70, 0.55]
 
-    /// The glyph column's end to the name's leading edge (C34: the column ends at 34, the name starts at 42).
+    /// The glyph column's end to the name's leading edge (C34: the column ends at 40, the name starts at 48).
     private static let nameGap: CGFloat = 8
 
     /// The transcript's skeleton (3.31.2, 3.8.1, `states/077`): `count` rows, each a 32 pt block at C28's radius at the
