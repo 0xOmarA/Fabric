@@ -6,6 +6,7 @@ import FabricJSON
 import FabricMCP
 import FabricRuntime
 import FabricStore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricWork
 import Foundation
@@ -15,7 +16,8 @@ import Testing
 /// a kind of the fixture host's table registers, renders code first with its error object, its sentence holding nothing
 /// but its literal text and the typed values thrown: the user's own account, a number and a gate fact. Here rather than
 /// in FabricAgentAccessTests, which cannot link `FabricAgentAccessFixtures`. The suites iterate the registries
-/// (`FixtureCatalog`'s tools and kinds), so a fixture or kind registered later is rendered with no edit here.
+/// (`FixtureCatalog`'s tools, and the kind table of a host started with `--registrations fixtures`), so a fixture or kind
+/// registered later is rendered with no edit here.
 @Suite(.scratchDirectory)
 struct FixtureFailureWireFormTests {
     /// The user's own account the failures are thrown under.
@@ -51,12 +53,18 @@ struct FixtureFailureWireFormTests {
                 })
     }
 
-    /// Each failure reason of each kind the fixture host registers (production's kinds, then the fixture kinds of
-    /// `FixtureCatalog.kinds`) renders into a failed report whose `failure` is `{code, retryable, message}` as registered:
-    /// the code first, and a sentence of Fabric's that names no Matrix identifier.
+    /// Each failure reason of each kind the fixture host registers (the `accessKinds` of the release
+    /// `FabricHost --registrations fixtures` parses to, which every agent-access kind table of that host is built from:
+    /// production's kinds, then the fixture kinds of `FixtureRegistrations`) renders into a failed report whose
+    /// `failure` is `{code, retryable, message}` as registered: a snake_case code, and a sentence of Fabric's that is not
+    /// empty and names no Matrix identifier. `fixture.access.step`'s `fixture_refused` is among them.
     @Test func everyFixtureHostKindFailureReasonRendersItsCodeFirst() async throws {
         // Arrange
-        let reasons = (AgentAccessKinds.registrations + FixtureCatalog.kinds).flatMap(\.failureReasons)
+        let root = try TestScratch.newFolder(named: "fixture-host").path(percentEncoded: false)
+        let host = try HostOptions.parse(
+            ["--host-role", "agent", "--root", root, "--agent-access", "fixtures", "--access-port", "any", "--registrations", "fixtures"])
+        let registrations = host.registrations.accessKinds
+        let reasons = registrations.flatMap(\.failureReasons)
         let handle = OperationHandle(CommandID.random())
 
         // Act
@@ -69,12 +77,16 @@ struct FixtureFailureWireFormTests {
         }
 
         // Assert
-        #expect(!reasons.isEmpty)
+        #expect(try host.registrations.accessKindTable().commandKinds == Set(registrations.map(\.commandKind)))
+        #expect(registrations.map(\.commandKind).contains(FixtureStepCommand.kind))
+        #expect(reasons.map(\.code).contains("fixture_refused"))
         #expect(
             failures
                 == reasons.map { reason -> JSONValue? in
                     ["code": .string(reason.code), "retryable": .bool(reason.retry == .mayRetry), "message": .string(reason.sentence)]
                 })
+        #expect(reasons.filter { !Self.isSnakeCase($0.code) }.map(\.code) == [])
+        #expect(reasons.filter { $0.sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.code) == [])
         #expect(reasons.filter { Self.namesAnIdentifier($0.sentence) }.map(\.code) == [])
     }
 
@@ -88,6 +100,11 @@ struct FixtureFailureWireFormTests {
             case .slot(.fact): "spec:v1.16"
             }
         }.joined()
+    }
+
+    /// Whether `code` is a wire code: lowercase words joined by underscores.
+    private static func isSnakeCase(_ code: String) -> Bool {
+        code.range(of: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$", options: .regularExpression) != nil
     }
 
     /// Whether `sentence` holds something shaped like a Matrix user, room or event ID or an alias.
