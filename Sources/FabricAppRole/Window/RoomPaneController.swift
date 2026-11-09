@@ -56,6 +56,10 @@ package final class RoomPaneController: NSViewController {
     package var openThread: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Forward… on a message (the window asks which conversation, then sends the copy there, DESIGN.md 3.8.5).
+    package var forward: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Pin to Conversation or Unpin from Conversation on an event (the window applies it at once, DESIGN.md 3.8.5).
+    package var editPins: (EventId, PinChoice, TimelineKey) -> Void = { _, _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
@@ -293,9 +297,9 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Reply and Reply in Thread go to the composer, Reply in Thread as `ThreadReplyRule` says for the row's timeline (a
     /// new thread from the main timeline, a reply within the thread in a thread's view); Edit loads the message into it;
-    /// Copy puts the message's text on the pasteboard and Copy Link the event's matrix.to link; React, Delete and View
-    /// Source go to the window, which asks or reads the store first; Load Missing goes back to the timeline, which loads
-    /// a gap's history itself.
+    /// Copy puts the message's text on the pasteboard and Copy Link the event's matrix.to link; React, Forward…, Pin,
+    /// Unpin, Delete and View Source go to the window, which asks or reads the store first; Load Missing goes back to the
+    /// timeline, which loads a gap's history itself.
     ///
     /// A row the window does not draw takes no action: under a locked account's page (DESIGN.md 3.20.6) the timeline
     /// keeps its rows and its selection, and a reply begun or a reaction chosen there would be queued from the locked
@@ -314,7 +318,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             fix(action, on: item, in: timeline)
             return
-        case .reply, .replyInThread, .edit, .copyLink, .react, .delete, .viewSource:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource:
             break
         }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
@@ -341,6 +345,12 @@ extension RoomPaneController: TimelineActionHandling {
             copyLink(to: event, in: timeline.room)
         case .react:
             react(event, timeline)
+        case .forward:
+            forward(event, timeline)
+        case .pin:
+            editPins(event, .pin, timeline)
+        case .unpin:
+            editPins(event, .unpin, timeline)
         case .delete:
             delete(event, timeline)
         case .viewSource:
@@ -380,7 +390,7 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .loadMissing:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing:
             break
         }
     }
@@ -628,4 +638,12 @@ package enum PaneContent {
     case room(ComposerController)
     /// A status line instead of a room.
     case status(String)
+}
+
+/// Which way a row's pin action changes the room's pinned list.
+nonisolated package enum PinChoice: Sendable, Equatable {
+    /// Pin to Conversation.
+    case pin
+    /// Unpin from Conversation.
+    case unpin
 }

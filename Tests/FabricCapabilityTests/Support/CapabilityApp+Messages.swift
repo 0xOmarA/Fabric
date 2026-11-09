@@ -32,9 +32,24 @@ extension CapabilityApp {
         try window.threadCard.timeline.displayed.compactMap(ShownMessage.init(item:))
     }
 
+    /// The names of the actions the row of `event` in `place` offers now, as VoiceOver lists them; none while the row
+    /// is not drawn.
+    func offeredActions(on event: EventId, in place: ShownTimeline = .conversation) -> [String] {
+        ((try? rowView(of: event, in: place))?.accessibilityCustomActions() ?? []).map(\.name)
+    }
+
     /// Performs `action` on the row of `event` in `place` through the row's custom action of that name, the action the
     /// row's menu, hover bar and VoiceOver offer alike.
     func perform(_ action: TimelineRowAction, on event: EventId, in place: ShownTimeline = .conversation) async throws {
+        let offered = try rowView(of: event, in: place).accessibilityCustomActions() ?? []
+        guard let custom = offered.first(where: { $0.name == action.title }), let handler = custom.handler else {
+            throw MessageActionFailure.notOffered(action.title, offered: offered.map(\.name))
+        }
+        await act { _ = handler() }
+    }
+
+    /// The row view the table draws for `event` in `place`.
+    private func rowView(of event: EventId, in place: ShownTimeline) throws -> TimelineRowView {
         let timeline = try place == .conversation ? window.timeline : window.threadCard.timeline
         guard let row = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
             throw MessageActionFailure.noRow(event)
@@ -42,11 +57,7 @@ extension CapabilityApp {
         guard let view = timeline.table.rowView(atRow: row, makeIfNecessary: true) as? TimelineRowView else {
             throw MessageActionFailure.noRowView(event)
         }
-        let offered = view.accessibilityCustomActions() ?? []
-        guard let custom = offered.first(where: { $0.name == action.title }), let handler = custom.handler else {
-            throw MessageActionFailure.notOffered(action.title, offered: offered.map(\.name))
-        }
-        await act { _ = handler() }
+        return view
     }
 
     /// Replaces the text of the message edited in place with `text` and presses Return, as Save Changes does.

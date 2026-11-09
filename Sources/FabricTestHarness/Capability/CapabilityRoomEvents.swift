@@ -51,6 +51,29 @@ extension CapabilityServer {
         }
     }
 
+    /// Gives `user` the power `level` in `room` as `account` (a member who may change the power levels), straight at
+    /// tuwunel: the room's current `m.room.power_levels` with `users[user]` set, every other key kept.
+    package func setPowerLevel(of user: UserId, to level: Int, in room: RoomId, as account: TestAccount) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.power_levels/"
+        let current = try await tenant.request(RawAdminRequest(method: .get, path: path), as: account).requiring(status: 200..<300, path: path)
+        let root = try current.document().root
+        var levels = try Self.decoded("the power levels") { () throws(JSONDecodingError) -> JSONObject in
+            guard case .object(let object) = try root.value() else {
+                throw JSONDecodingError(.typeMismatch(expected: .object, found: root.kind))
+            }
+            return object
+        }
+        var users: JSONObject
+        if case .object(let known) = levels["users"] {
+            users = known
+        } else {
+            users = JSONObject()
+        }
+        users[JSONKey(user.rawValue)] = .number(JSONNumber(level))
+        levels["users"] = .object(users)
+        _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: .object(levels)), as: account).requiring(status: 200..<300, path: path)
+    }
+
     /// Sets `room`'s `m.room.pinned_events` to `events` as `account`, straight at tuwunel; the state event's ID.
     package func pin(_ events: [EventId], in room: RoomId, as account: TestAccount) async throws(HarnessFailure) -> EventId {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.pinned_events/"

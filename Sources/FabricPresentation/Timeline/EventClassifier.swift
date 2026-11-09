@@ -335,6 +335,7 @@ nonisolated struct EventClassifier {
             reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
         header.senderAvatar = event.senderAvatar
+        header.pinned = event.pinned
         if case .root = thread, let repliers = event.repliers {
             let moment = LastReplyText.moment(of: repliers.latest, formatter: formatter)
             header.replies = RepliesSummary(
