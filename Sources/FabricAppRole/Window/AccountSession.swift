@@ -295,11 +295,16 @@ package final class AccountSession {
         }
     }
 
-    /// The person page's profile of `user`: the server's lookup with the photo the same answer names, so the page's
-    /// name and photo are one profile's. For a guest whose lookup did not name the user (a server may refuse its
-    /// token-less profile read) both come from one stored member event instead, without the error (ES 1.4.7).
+    /// The person page's profile of `user`: the server's lookup with the photo and the time zone the same answer names,
+    /// so the page's name, photo and local time are one profile's; the zone only from a server advertising v1.16, the
+    /// first version that defines `m.tz` (3.13.13). For a guest whose lookup did not name the user (a server may refuse
+    /// its token-less profile read) the name and photo come from one stored member event instead, without the error
+    /// (ES 1.4.7).
     package func personProfile(of user: UserId) async -> ServerProfile {
-        let profile = await surface.admin.profiles.profileWithPhoto(of: user)
+        var profile = await surface.admin.profiles.profileWithPhoto(of: user)
+        if !definesTimeZones {
+            profile = profile.withoutTimeZone
+        }
         guard case .guest = capabilities.current.tokenAccess else {
             return profile
         }
@@ -326,10 +331,18 @@ package final class AccountSession {
     /// only when the account's server advertises v1.16, the first version that defines `m.tz` (DESIGN [S13]'s decided
     /// exception to owner decision 15: before it a value under that key comes from an unstable implementation).
     package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
-        guard case .known(let versions) = capabilities.current.versions, versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion) else {
+        guard definesTimeZones else {
             return .beforeProfileFields
         }
         return await surface.admin.profiles.sharedTimeZone(of: user)
+    }
+
+    /// Whether the account's server advertises v1.16, the first version that defines `m.tz`.
+    private var definesTimeZones: Bool {
+        guard case .known(let versions) = capabilities.current.versions else {
+            return false
+        }
+        return versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion)
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing

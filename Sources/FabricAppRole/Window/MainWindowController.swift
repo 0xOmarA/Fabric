@@ -375,6 +375,10 @@ package final class MainWindowController: NSWindowController {
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
         }
+        pane.showPerson = { [weak self] user, timeline in
+            self?.statistics.navigations += 1
+            self?.showProfile(user, of: timeline.account, in: timeline.room)
+        }
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
         }

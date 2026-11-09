@@ -658,6 +658,8 @@ nonisolated package struct LocationItem: Sendable, Equatable {
 nonisolated package struct CallItem: Sendable, Equatable {
     /// The header.
     package let header: EventHeader
+    /// The call the event belongs to (its `call_id`), which tells the row of the call under way from an older call's.
+    package let call: CallID
     /// What happened.
     package let event: CallEventKind
 }
