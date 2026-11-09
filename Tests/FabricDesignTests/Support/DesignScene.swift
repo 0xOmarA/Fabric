@@ -82,6 +82,8 @@ final class DesignScene {
     let noorAccount: ModelAccount
     /// The app role's run, once launched.
     private var appRun: Task<AppRunEnd, Never>?
+    /// The media reads a clone's template's worlds answered (`mediaReads()`); none for a scene of its own.
+    private let inheritedMediaReads: [MediaRead]
     /// The sign-in surfaces the corpus added over the scene's process (row 1's further accounts), each built inside a
     /// scene operation (`addSignIn()`); the rest report names each one's state.
     private(set) var addedSignIns: [SignInSurface] = []
@@ -114,9 +116,9 @@ final class DesignScene {
     ///
     /// With `template`, the scene is a clone of it (`DesignCorpusTemplate`, DESIGN.md 5.2): its worlds are forks of the
     /// template's on `time`, which the caller already moved to where the template's clock stopped; its data root is a
-    /// copy of the template's, or of `clonedRoot` (an image of it), copy-on-write clones on APFS, less its caches, so the
-    /// window reads the media it shows from the worlds as the template's window did; its Keychain holds the template's
-    /// items under the template's namespace; and Noor is the template's account, registered there.
+    /// copy of the template's, or of `clonedRoot` (an image of it), copy-on-write clones on APFS, its media caches
+    /// included, so the window draws the photos the template's window read; its Keychain holds the template's items under
+    /// the template's namespace; and Noor is the template's account, registered there.
     init(
         presenter: DesignScenePresenter, storage kind: DesignSceneStorage, handOff: DesignHandOff, time: ManualTimeSource, template: DesignTemplate?,
         root clonedRoot: URL? = nil, keptAs name: String? = nil
@@ -124,6 +126,7 @@ final class DesignScene {
         RenderProcess.prepare()
         self.time = time
         worlds = template.map { DesignWorlds(forking: $0.worlds, time: time) } ?? DesignWorlds(time: time)
+        inheritedMediaReads = template.map { Self.mediaReads(of: $0.worlds).filter { $0.answer == .answered(200) } } ?? []
         wire = DesignWire(worlds: worlds, wake: wake)
         milestones = RecordedMilestones(wake: wake)
         frames = HandFrames(wake: wake)
@@ -132,10 +135,6 @@ final class DesignScene {
             root = try TestScratch.newFolder(named: "design-clone").appending(path: "root", directoryHint: .isDirectory)
             do {
                 try FileManager.default.copyItem(at: clonedRoot ?? template.root, to: root)
-                let caches = root.appending(path: "Caches", directoryHint: .isDirectory)
-                if FileManager.default.fileExists(atPath: caches.path) {
-                    try FileManager.default.removeItem(at: caches)
-                }
             } catch {
                 throw DesignSceneFailure.world("the template's data root could not be cloned: \(error)")
             }
@@ -791,8 +790,14 @@ final class DesignScene {
 
     /// The media reads the worlds received (downloads and thumbnails on the authenticated media routes), each with the
     /// media ID its path names and how it was answered: what the window fetched to draw photos, files, stickers and
-    /// previews.
+    /// previews. A clone's include the reads its template's worlds answered: its app keeps what the template's app read
+    /// in its own media store, so it draws them without reading them again.
     func mediaReads() -> [MediaRead] {
+        inheritedMediaReads + Self.mediaReads(of: worlds)
+    }
+
+    /// The media reads `worlds` received, each with its media ID and how it was answered.
+    nonisolated static func mediaReads(of worlds: DesignWorlds) -> [MediaRead] {
         let reads = RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/")
         return worlds.all.flatMap { world in
             world.server.exchanges(matching: reads).compactMap { exchange in

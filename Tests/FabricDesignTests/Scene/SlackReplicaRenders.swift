@@ -9,6 +9,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import FabricUI
 import Foundation
 import ImageIO
@@ -252,10 +253,18 @@ final class ReplicaWorld {
         return corpus
     }
 
-    /// Moves the clock to `instant`.
+    /// Moves the clock to `instant`. A clone's launch settles its app for a few tenths of a second past where its
+    /// template's sign-in left the clock, so an instant the clock passed by less than `launchSlack` is taken as reached.
     func at(_ instant: Duration) async throws {
+        let now = scene.time.continuous.now.offset
+        if instant < now, now - instant < Self.launchSlack {
+            return
+        }
         try await signedIn().at(instant)
     }
+
+    /// The most a clone's launch moves the clock past its template's.
+    static let launchSlack = Duration.seconds(1)
 
     /// Every `/sync` of the world from now on reports each person's presence (`online`, `unavailable`), as Slack's
     /// capture shows them: the header's avatar and the list's rows draw the mark Fabric gives that presence.
