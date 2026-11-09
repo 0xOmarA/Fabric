@@ -158,7 +158,7 @@ struct AgentAccessProtocolInteropTests {
     }
 
     /// The edges on a 2025-06-18 connection, which drops what it cannot answer with an id; the over-long line comes
-    /// last, since it closes the session.
+    /// last, since it closes the session, and its read waits for the relay's exit.
     private static func juneEdges(on wire: RawWire) async throws -> EdgeRun {
         var answered = [Answered("initialize", try await wire.answer(RPCLines.initialize(1, version: "2025-06-18")))]
         _ = try await wire.unanswered(.text(RPCLines.notification("notifications/initialized")))
@@ -179,7 +179,9 @@ struct AgentAccessProtocolInteropTests {
             _ = try await wire.unanswered(.text(RPCLines.notification(method)))
         }
         answered.append(Answered("ping after notifications", try await wire.answer(RPCLines.legacy(11, "ping"))))
-        _ = try await wire.unanswered(overLong)
+        // The session's close ends the relay, so reading for an answer ends at its exit and never races the end of stdin.
+        let closing = try await wire.client.rawLine(overLong, answers: 1)
+        answered += closing.answers.map { Answered("answer to the over-long line", $0) }
         return EdgeRun(answered: answered, templates: templates, ending: try await wire.end())
     }
 
@@ -244,7 +246,8 @@ struct AgentAccessProtocolInteropTests {
         let juneInitialize = try await june.answer(RPCLines.initialize(1, version: "2025-06-18"))
         _ = try await june.unanswered(.text(RPCLines.notification("notifications/initialized")))
         let juneList = try await june.client.rawLine(.text(RPCLines.legacy(2, "tools/list")), answers: 1)
-        let juneCall = try await june.client.rawLine(.text(RPCLines.legacy(3, "tools/call", #""name":"fixture_numbers","arguments":{}"#)), answers: 1)
+        let juneCall = try await june.client.rawLine(
+            .text(RPCLines.legacy(3, "tools/call", #""name":"fixture_numbers","arguments":{}"#)), answers: 1)
         let juneEnding = try await june.end()
 
         let channel = try await RawWire.open(client, host.relay("era-channel", channel: true))

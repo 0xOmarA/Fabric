@@ -259,7 +259,8 @@ enum RPCLines {
     /// A modern request: `params` are its members without braces, `_meta` added.
     static func modern(_ id: Int, _ method: String, _ params: String = "", version: String = "2026-07-28", capabilities: Bool = true) -> String {
         let members = params.isEmpty ? "" : params + ","
-        return #"{"jsonrpc":"2.0","id":\#(id),"method":"\#(method)","params":{\#(members)"_meta":\#(meta(version: version, capabilities: capabilities))}}"#
+        let requestMeta = meta(version: version, capabilities: capabilities)
+        return #"{"jsonrpc":"2.0","id":\#(id),"method":"\#(method)","params":{\#(members)"_meta":\#(requestMeta)}}"#
     }
 
     /// A legacy request: `params` are its members without braces.
