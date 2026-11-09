@@ -41,7 +41,9 @@ extension MainWindowController: MenuBarFacts {
             capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity,
             connection: session?.health.isOffline == true ? .offline : .online,
             registered: { action in router.isRegistered(action) },
-            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false)
+            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
+            read: shownReadState, person: verifiablePerson.map { $0.name ?? $0.user.rawValue },
+            spaces: session.map { session in session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:)) } ?? [])
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact

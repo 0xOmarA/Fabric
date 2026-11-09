@@ -1,0 +1,98 @@
+internal import AppKit
+internal import FabricCore
+internal import FabricUI
+
+/// F6 and ⇧F6 (DESIGN.md 3.0, 3.3.6, 3.29.8): keyboard focus moves to the next or previous region of the window, in the
+/// order rail, list, conversation card, right card, composer, wrapping at the ends.
+///
+/// Each region takes focus on one control: the rail on its account tile, the list on its rows, the conversation card
+/// on its transcript, the right card on the thread card's transcript or the first control of what it shows, the composer
+/// on its field. A region that is not drawn (the right card while closed, the list pane collapsed, the list and the
+/// conversation under a locked account's page, the composer of an invite or a preview, everything under the sign-in
+/// page) is passed over. The list, the transcript and the composer take focus through the window's focus owners, so
+/// Escape and the transient surfaces give it back where it went.
+extension MainWindowController {
+    /// Moves focus one region in `direction`; handled whenever the window has a region to move to.
+    func cycleRegions(_ direction: FocusDirection) -> KeyEquivalentAnswer {
+        let targets = regionTargets()
+        guard let next = FocusRegion.next(after: focusedRegion, direction, among: Set(targets.keys)), let view = targets[next] else {
+            return focusedRegion == nil ? .notHandled : .handled
+        }
+        giveFocus(view, as: next)
+        return .handled
+    }
+
+    /// The region holding keyboard focus now, if any.
+    var focusedRegion: FocusRegion? {
+        guard let window, let responder = window.firstResponder else {
+            return nil
+        }
+        let focused: NSView? =
+            if let editor = responder as? NSText, editor.isFieldEditor { unsafe editor.delegate as? NSView } else { responder as? NSView }
+        guard let focused else {
+            return nil
+        }
+        if focused.isDescendant(of: pane.composerSurface) {
+            return .composer
+        }
+        let regions: [(FocusRegion, NSView)] = [
+            (.rightCard, shell.rightCard.view), (.conversation, shell.conversationCard.view), (.list, shell.listPane.view), (.rail, shell.rail),
+            (.rail, shell.rail.spaceColumn),
+        ]
+        return regions.first { focused.isDescendant(of: $0.1) }?.0
+    }
+
+    /// The control each region drawn now takes focus on.
+    func regionTargets() -> [FocusRegion: NSView] {
+        var targets: [FocusRegion: NSView] = [:]
+        targets[.rail] = drawn(shell.rail.accountTile)
+        targets[.list] = session.flatMap { drawn($0.list.table) }
+        targets[.conversation] = timeline.model == nil ? nil : drawn(timeline.table)
+        if split.isRightCardShown {
+            if case .thread = inspector.content {
+                targets[.rightCard] = drawn(threadCard.timeline.table)
+            } else {
+                targets[.rightCard] = Self.firstKeyView(in: shell.rightCard.view).flatMap(drawn)
+            }
+        }
+        targets[.composer] = pane.composer.flatMap { drawn($0.textView) }
+        return targets
+    }
+
+    /// `view` when it is drawn in this window: in it, and neither it nor an ancestor hidden.
+    private func drawn(_ view: NSView) -> NSView? {
+        guard let window, unsafe view.window === window, !view.isHiddenOrHasHiddenAncestor else {
+            return nil
+        }
+        return view
+    }
+
+    /// The first view under `root`, depth first in subview order, that can take keyboard focus from the key-view loop.
+    private static func firstKeyView(in root: NSView) -> NSView? {
+        for subview in root.subviews where !subview.isHidden {
+            if subview.canBecomeKeyView {
+                return subview
+            }
+            if let found = firstKeyView(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// Gives `view` focus as `region`'s control: through the focus owner the region has, so Escape and transient
+    /// surfaces return to it, and directly otherwise.
+    private func giveFocus(_ view: NSView, as region: FocusRegion) {
+        let owner: FocusOwner? =
+            switch region {
+            case .list: .roomList
+            case .conversation: session?.shownRoom.map(FocusOwner.timeline)
+            case .composer: session?.shownRoom.map(FocusOwner.mainComposer)
+            case .rail, .rightCard: nil
+            }
+        if let owner, focus.focus(owner) == .focused, window?.firstResponder === view {
+            return
+        }
+        window?.makeFirstResponder(view)
+    }
+}

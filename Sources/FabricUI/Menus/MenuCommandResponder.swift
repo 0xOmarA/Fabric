@@ -20,15 +20,16 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         super.init()
     }
 
-    /// The actions the shell answers until a surface package registers its own. Share My Screen… is not among them until
-    /// the A105 repair's screen-share entry point lands, so it stays a disabled stub.
+    /// The actions the shell answers until a surface package registers its own, Share My Screen… among them: it places
+    /// a call through `AccountCalls`' screen-share entry point (the A105 repair).
     package static let answered: Set<FabricMenuAction> = [
         .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleListPane,
         .toggleDetails, .showSpace, .showMessagesScope, .showPeople, .toggleCompactRows,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
-        .toggleLowPriority, .startVideoCall, .startVoiceCall, .nextConversation, .previousConversation,
+        .toggleLowPriority, .startVideoCall, .startVoiceCall, .shareMyScreen, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
-        .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem,
+        .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
+        .copyConversationLink, .goToPinned, .goToFirstUnpinned, .verifyPerson, .forgetConversation,
     ]
 
     /// The shell's command for `action` sent by `sender` (a View menu space reads its place from the item's tag).
@@ -78,9 +79,20 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showFabricHelp: return .help
         case .exportLogs: return .exportLogs
         case .reportProblem: return .reportProblem
-        case .pasteAsFormattedMarkdown, .showUnread, .showMentions,
-            .toggleShowTimes, .toggleJoinsAndLeaves, .editLastMessage, .toggleUserTag, .newTag, .copyConversationLink,
-            .goToPinned, .goToFirstUnpinned, .jumpToDate, .verifyPerson, .forgetConversation, .removeFromList, .toggleComposerStrikethrough,
+        case .showUnread: return .unread
+        case .toggleJoinsAndLeaves: return .joinsAndLeaves
+        case .editLastMessage: return .editLastMessage
+        case .copyConversationLink: return .copyConversationLink
+        case .goToPinned:
+            guard let tag = (sender as? NSMenuItem)?.tag, let place = PinnedShortcut(rawValue: tag) else {
+                return nil
+            }
+            return .goToFavourite(place)
+        case .goToFirstUnpinned: return .firstAfterFavourites
+        case .verifyPerson: return .verifyPerson
+        case .forgetConversation: return .forgetConversation
+        case .pasteAsFormattedMarkdown, .showMentions,
+            .toggleShowTimes, .toggleUserTag, .newTag, .jumpToDate, .removeFromList, .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
             .toggleComposerCodeBlock, .contactServerSupport:
             return nil
@@ -156,6 +168,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func startVideoCall(_ sender: Any?) { run(.startVideoCall, sender) }
     /// Conversation › Start Voice Call.
     @objc package func startVoiceCall(_ sender: Any?) { run(.startVoiceCall, sender) }
+    /// Conversation › Share My Screen….
+    @objc package func shareMyScreen(_ sender: Any?) { run(.shareMyScreen, sender) }
     /// Conversation › Next Conversation.
     @objc package func nextConversation(_ sender: Any?) { run(.nextConversation, sender) }
     /// Conversation › Previous Conversation.
@@ -184,4 +198,20 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func exportLogs(_ sender: Any?) { run(.exportLogs, sender) }
     /// Help › Report a Problem….
     @objc package func reportProblem(_ sender: Any?) { run(.reportProblem, sender) }
+    /// View › Unread.
+    @objc package func showUnread(_ sender: Any?) { run(.showUnread, sender) }
+    /// View › Show Joins and Leaves.
+    @objc package func toggleJoinsAndLeaves(_ sender: Any?) { run(.toggleJoinsAndLeaves, sender) }
+    /// Conversation › Edit Last Message.
+    @objc package func editLastMessage(_ sender: Any?) { run(.editLastMessage, sender) }
+    /// Conversation › Copy Link to Conversation.
+    @objc package func copyConversationLink(_ sender: Any?) { run(.copyConversationLink, sender) }
+    /// Conversation › Go to Pinned 1 to 9.
+    @objc package func goToPinned(_ sender: Any?) { run(.goToPinned, sender) }
+    /// Conversation › First Unpinned.
+    @objc package func goToFirstUnpinned(_ sender: Any?) { run(.goToFirstUnpinned, sender) }
+    /// Conversation › Verify….
+    @objc package func verifyPerson(_ sender: Any?) { run(.verifyPerson, sender) }
+    /// Conversation › Forget Conversation….
+    @objc package func forgetConversation(_ sender: Any?) { run(.forgetConversation, sender) }
 }

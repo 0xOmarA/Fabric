@@ -1,0 +1,267 @@
+internal import AppKit
+internal import FabricAccount
+internal import FabricCore
+internal import FabricJSON
+internal import FabricPresentation
+internal import FabricRichText
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+internal import FabricUI
+internal import os
+
+/// The menu bar's items the shell answers over features the window already has (DESIGN.md 3.29): View › Unread and
+/// Show Joins and Leaves, Conversation › Mark as Read or Unread, Edit Last Message, Copy Link to Conversation, Go to
+/// Pinned 1 to 9 and First Unpinned, Verify… and Forget Conversation….
+///
+/// | Item | Enabled when | Does |
+/// |------|--------------|------|
+/// | Unread | an account is shown and not locked; checked while the list's Unread switch is on | flips the switch |
+/// | Show Joins and Leaves | a joined or held conversation is shown; checked while its switch is on | flips the switch the details show |
+/// | Mark as Read or Unread | a joined conversation is shown | marks it unread when it is read, read otherwise |
+/// | Edit Last Message | a joined conversation is shown with an own message that can be edited | edit in place on it |
+/// | Copy Link to Conversation | a joined or held conversation is shown | its `matrix.to` link on the pasteboard |
+/// | Go to Pinned n | the Favourites section holds n conversations | opens the n-th |
+/// | First Unpinned | the list shows a conversation after the favourites | opens it |
+/// | Verify… | a one-to-one conversation whose person the account may verify | asks to verify them |
+/// | Forget Conversation… | a held conversation on an account offered Forget | asks, then forgets it |
+///
+/// Every one is disabled while the account is locked, which hides the list and the conversation (3.20.6).
+extension MainWindowController {
+    /// Whether the shell's menu item `command` of this file applies now.
+    func canPerformMenuItem(_ command: MenuCommand) -> Bool {
+        guard let session, lockedSlots.state == .active else {
+            return false
+        }
+        switch command {
+        case .unread:
+            return true
+        case .joinsAndLeaves, .copyConversationLink:
+            return shownConversationRoom != nil
+        case .markAsRead:
+            if case .joined = conversation {
+                return session.shownRoom != nil
+            }
+            return false
+        case .editLastMessage:
+            guard case .joined = conversation, let composer = pane.composer else {
+                return false
+            }
+            if case .message = pane.composerLastOwnMessage(composer) {
+                return true
+            }
+            return false
+        case .goToFavourite(let place):
+            return favouriteRows.count >= place.rawValue
+        case .firstAfterFavourites:
+            return firstRowAfterFavourites != nil
+        case .verifyPerson:
+            guard case .joined = conversation else {
+                return false
+            }
+            return verifiablePerson != nil
+        case .forgetConversation:
+            guard case .held = conversation else {
+                return false
+            }
+            return session.capabilities.current.availability(of: .forget) == .offered
+        default:
+            return false
+        }
+    }
+
+    /// Carries out the shell's menu item `command` of this file.
+    func performMenuItem(_ command: MenuCommand) {
+        guard let session else {
+            return
+        }
+        switch command {
+        case .unread:
+            let filter = session.list.filter
+            session.list.setFilter(SidebarFilter(unread: !filter.unread, tag: filter.tag))
+        case .joinsAndLeaves:
+            toggleJoinsAndLeaves(in: session)
+        case .markAsRead:
+            toggleRead(in: session)
+        case .editLastMessage:
+            guard let composer = pane.composer, case .message(let message) = pane.composerLastOwnMessage(composer) else {
+                return
+            }
+            pane.editInPlace(message)
+        case .copyConversationLink:
+            copyConversationLink(in: session)
+        case .goToFavourite(let place):
+            let rows = favouriteRows
+            if rows.count >= place.rawValue {
+                goTo(rows[place.rawValue - 1], in: .favourites, of: session)
+            }
+        case .firstAfterFavourites:
+            if let (room, section) = firstRowAfterFavourites {
+                goTo(room, in: section, of: session)
+            }
+        case .verifyPerson:
+            if let person = verifiablePerson {
+                verify(person.user, in: session)
+            }
+        case .forgetConversation:
+            if let room = session.shownRoom {
+                let name = shownFacts.flatMap { $0.room == room ? conversationName(of: room, facts: $0, in: session) : nil } ?? room.rawValue
+                confirmForget(room, named: name, in: session)
+            }
+        default:
+            return
+        }
+    }
+
+    /// Whether the item of `command` of this file is checked: Unread while the list's switch is on, Show Joins and
+    /// Leaves while the shown conversation's switch is on (the default).
+    func isMenuItemChecked(_ command: MenuCommand) -> Bool {
+        switch command {
+        case .unread:
+            return session?.list.filter.unread == true
+        case .joinsAndLeaves:
+            guard let session, let room = shownConversationRoom else {
+                return false
+            }
+            return parts.conversations.value(.joinsAndLeaves, of: room, account: session.surface.key) ?? true
+        default:
+            return false
+        }
+    }
+
+    /// The shown conversation when it is joined or held: the one whose switches and link the items act on.
+    private var shownConversationRoom: RoomId? {
+        switch conversation {
+        case .joined, .held: session?.shownRoom
+        case .none, .invited: nil
+        }
+    }
+
+    /// The shown conversation's read state, as its row shows it: read with no badge, unread with any badge (a marked
+    /// unread one included), unknown while it is not counted or not listed.
+    var shownReadState: ShownReadState {
+        guard let session, let room = session.shownRoom, let item = session.list.displayed.first(where: { $0.id == room }) else {
+            return .unknown
+        }
+        switch item.badge {
+        case .none: return .read
+        case .highlight, .notify, .quiet, .markedUnread: return .unread
+        case .notCounted: return .unknown
+        }
+    }
+
+    /// The one-to-one conversation's person the account may verify (3.29.3, [S14]): its sole other joined member, with
+    /// the name the header shows; nil elsewhere or where the account is not offered verification.
+    var verifiablePerson: StoredHeaderMember? {
+        guard let session, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered, let facts = shownFacts,
+            facts.room == session.shownRoom
+        else {
+            return nil
+        }
+        return Self.directPeer(of: facts, me: session.surface.account.userId)
+    }
+
+    /// The conversations of the Favourites section in the list's order, the rows Go to Pinned 1 to 9 open.
+    var favouriteRows: [RoomId] {
+        session?.list.rows.compactMap { row in
+            if case .room(let item, .favourites) = row { item.id } else { nil }
+        } ?? []
+    }
+
+    /// The first conversation the list shows after the favourites (3.4.10), with its section.
+    private var firstRowAfterFavourites: (RoomId, SidebarSectionID)? {
+        session?.list.rows.lazy.compactMap { row -> (RoomId, SidebarSectionID)? in
+            guard case .room(let item, let section) = row, section > .favourites else {
+                return nil
+            }
+            return (item.id, section)
+        }.first
+    }
+
+    /// Opens `room`'s row in `section`: focus stays in the list when it is there, and goes to the conversation's
+    /// composer otherwise, as a quick switch does (ES 1.8.7).
+    private func goTo(_ room: RoomId, in section: SidebarSectionID, of session: AccountSession) {
+        let inList = (window?.firstResponder as? NSView).map { $0 === session.list.table || $0.isDescendant(of: session.list.table) } ?? false
+        session.list.select(room, in: section)
+        session.open(room, origin: inList ? .keyboard : .pointer)
+    }
+
+    /// View › Show Joins and Leaves: flips the shown conversation's switch, as its details' switch does.
+    private func toggleJoinsAndLeaves(in session: AccountSession) {
+        guard let room = shownConversationRoom else {
+            return
+        }
+        let shown = parts.conversations.value(.joinsAndLeaves, of: room, account: session.surface.key) ?? true
+        turn(.showJoinsAndLeaves, to: !shown, of: room, in: session)
+    }
+
+    /// Conversation › Mark as Read or Mark as Unread: marks the shown conversation unread when it is read, and read
+    /// otherwise (3.29.3).
+    private func toggleRead(in session: AccountSession) {
+        guard let room = session.shownRoom else {
+            return
+        }
+        let actions = session.actions
+        let read = shownReadState == .read
+        session.ui.spawn { _ in
+            do {
+                if read {
+                    try await actions.markUnread(room)
+                } else {
+                    try await actions.markRead(room)
+                }
+            } catch {
+                Log.ui.error("mark as read or unread could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Conversation › Copy Link to Conversation: the conversation's `matrix.to` link by its canonical alias, or by its
+    /// ID with the servers that route to it (`Permalink.room`), on the window's pasteboard. The reads are work of the
+    /// account's scope: a link read after the account left writes nothing.
+    private func copyConversationLink(in session: AccountSession) {
+        guard let room = shownConversationRoom else {
+            return
+        }
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        let links = session.surface.links
+        session.ui.spawn { [weak self] _ in
+            let alias = await Self.canonicalAlias(of: room, for: user, readers: readers)
+            let via = alias == nil ? await links.permalinkServers(of: room) : []
+            guard let self else {
+                return
+            }
+            self.pane.pasteboard.clearContents()
+            self.pane.pasteboard.setString(Permalink.room(room, canonicalAlias: alias, via: via), forType: .string)
+            self.statistics.conversationLinksCopied += 1
+        }
+    }
+
+    /// The canonical alias of `room` as the store holds it; nil without one or when the store cannot be read.
+    nonisolated static func canonicalAlias(of room: RoomId, for user: UserId, readers: ReaderPool) async -> RoomAlias? {
+        let facts = RoomFacts(account: user)
+        do {
+            let text = try await readers.read { snapshot throws(StoreFailure) -> String? in
+                guard case .content(let view) = try facts.state("m.room.canonical_alias", of: room, in: snapshot) else {
+                    return nil
+                }
+                return try? view.decode(String.self, at: JSONKey("alias"))
+            }.value
+            return text.flatMap { try? RoomAlias($0) }
+        } catch {
+            Log.ui.error("a conversation's alias could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+}
+
+/// The shown conversation's read state, which Mark as Read or Unread's title follows (3.29.3).
+nonisolated package enum ShownReadState: Sendable, Equatable {
+    /// Nothing unread: the item reads Mark as Unread.
+    case read
+    /// Something unread, or marked unread: the item reads Mark as Read.
+    case unread
+    /// Not counted yet: the item reads Mark as Read.
+    case unknown
+}

@@ -6,15 +6,20 @@ internal import FabricStrings
 /// toolbar's 20 pt corners.
 ///
 /// Key equivalents first go to `keyEquivalents`, so a key whose item is hidden still gets its answer (⌥⌘M for a guest,
-/// 3.29).
+/// 3.29). F6 and ⇧F6 go to `regionKeys` before any view sees them, since no menu owns them and the focused text view
+/// would otherwise take them (3.0, 3.29.8). The key-view loop is recalculated from the views' places as views come and
+/// go, so Tab and ⇧Tab walk every region's controls in reading order (3.32.5).
 ///
 /// ```swift
 /// let window = ShellWindow(size: NSSize(width: 1_280, height: 800))
 /// window.keyEquivalents = { event in controller.answerHiddenKey(event) }
+/// window.regionKeys = { direction in controller.cycleRegions(direction) }
 /// ```
 package final class ShellWindow: NSWindow {
     /// Answers key equivalents before the menus do.
     package var keyEquivalents: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
+    /// Moves focus to the next or previous region (F6, ⇧F6).
+    package var regionKeys: (FocusDirection) -> KeyEquivalentAnswer = { _ in .notHandled }
 
     /// The style mask of the main window.
     package static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -30,6 +35,29 @@ package final class ShellWindow: NSWindow {
         titlebarSeparatorStyle = .none
         contentMinSize = Self.minimumSize
         title = L10n.menuFabricWindow()
+        autorecalculatesKeyViewLoop = true
+    }
+
+    /// Hands F6 and ⇧F6 to `regionKeys`; every other event goes on as AppKit sends it.
+    override package func sendEvent(_ event: NSEvent) {
+        if let direction = Self.regionDirection(of: event), regionKeys(direction) == .handled {
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    /// The direction F6 (forward) or ⇧F6 (backward) moves in, for a key-down of F6 with no other modifier; nil for any
+    /// other event.
+    package static func regionDirection(of event: NSEvent) -> FocusDirection? {
+        guard event.type == .keyDown, event.specialKey == .f6 else {
+            return nil
+        }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        switch modifiers {
+        case []: return .forward
+        case [.shift]: return .backward
+        default: return nil
+        }
     }
 
     /// Gives `keyEquivalents` the first answer.

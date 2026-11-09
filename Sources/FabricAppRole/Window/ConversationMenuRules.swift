@@ -13,6 +13,7 @@ package import FabricUI
 /// Hidden (owner decision 15) is for a fact that says the action cannot work: a guest's tags and alerts, a call fact
 /// that fails, an older server for Jump to Date…, a held conversation for every joined-room item. Disabled is only for a
 /// temporary state: no joined conversation shown (none, a preview, an invite), a read still loading, a call under way.
+/// View's space items follow the rail: one per space, titled with its name, up to five.
 ///
 /// ```swift
 /// let rules = ConversationMenuRules(window: facts)
@@ -32,6 +33,11 @@ package struct ConversationMenuRules {
         switch item {
         case .tags:
             return tagItemsShown ? .shown : .absent
+        case .space(let slot):
+            guard facts.spaces.indices.contains(slot.rawValue - 1) else {
+                return .absent
+            }
+            return .titled(facts.spaces[slot.rawValue - 1])
         case .action(let action):
             return appearance(of: action, presence: presence)
         }
@@ -59,7 +65,17 @@ package struct ConversationMenuRules {
             }
             return .titled(L10n.menuShowAlerts())
         case .toggleRead:
-            return isHeld ? .absent : .shown
+            guard !isHeld else {
+                return .absent
+            }
+            return .titled(facts.read == .read ? L10n.menuMarkAsUnread() : L10n.menuMarkAsRead())
+        case .verifyPerson:
+            guard !isHeld, case .joined = facts.conversation, let person = facts.person,
+                facts.capabilities.availability(of: .verifyOtherDevice) == .offered
+            else {
+                return .absent
+            }
+            return .titled(L10n.menuVerifyPerson(name: UserText(person)))
         case .startVideoCall, .startVoiceCall, .shareMyScreen:
             return placingItemsShown ? .shown : .absent
         case .jumpToDate:
@@ -69,7 +85,12 @@ package struct ConversationMenuRules {
             return .shown
         case .leaveConversation:
             return isHeld ? .absent : .shown
-        case .forgetConversation, .removeFromList:
+        case .forgetConversation:
+            guard isHeld, facts.capabilities.availability(of: .forget) == .offered else {
+                return .absent
+            }
+            return presence(action) == .shown && facts.registered(action) ? .shown : .absent
+        case .removeFromList:
             guard isHeld else {
                 return .absent
             }
@@ -199,11 +220,18 @@ package struct WindowMenuFacts {
     package let registered: (FabricMenuAction) -> Bool
     /// Whether the shown conversation's call under way has negotiated video, so its header button draws `video.fill`.
     package let callHasVideo: Bool
+    /// The shown conversation's read state, which Mark as Read or Unread's title follows.
+    package let read: ShownReadState
+    /// The name of the one-to-one conversation's person, whom Verify… names; nil elsewhere.
+    package let person: String?
+    /// The names of the rail's spaces in its order, which View's space items take (3.29.2: fewer spaces, fewer items).
+    package let spaces: [String]
 
     /// Facts of a window.
     package init(
         capabilities: AccountCapabilities, conversation: MenuConversation, calls: AccountCallActivity, connection: MenuConnection,
-        registered: @escaping (FabricMenuAction) -> Bool, callHasVideo: Bool = false
+        registered: @escaping (FabricMenuAction) -> Bool, callHasVideo: Bool = false, read: ShownReadState = .unknown, person: String? = nil,
+        spaces: [String] = []
     ) {
         self.capabilities = capabilities
         self.conversation = conversation
@@ -211,6 +239,9 @@ package struct WindowMenuFacts {
         self.connection = connection
         self.registered = registered
         self.callHasVideo = callHasVideo
+        self.read = read
+        self.person = person
+        self.spaces = spaces
     }
 }
 
