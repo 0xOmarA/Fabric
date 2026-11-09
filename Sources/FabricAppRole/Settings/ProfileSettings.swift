@@ -1,7 +1,8 @@
 package import FabricAccount
 package import FabricAPI
 package import FabricCore
-internal import FabricMedia
+package import FabricMedia
+internal import AppKit
 internal import FabricPresentation
 internal import FabricJSON
 package import FabricRuntime
@@ -155,8 +156,10 @@ package final class ProfileSettings {
         await edit(.remove(field: ProfileKey.displayName))
     }
 
-    /// Sets the photo to the picture at `file`: rendered, staged and uploaded, then named in `avatar_url`.
-    package func setPhoto(_ file: URL) async -> ProfileEditOutcome {
+    /// Sets the photo to the picture at `file`, cropped to `crop` (the Photo sheet's square): rendered, staged and
+    /// uploaded, then named in `avatar_url`. The decode, the crop, the scaling, the JPEG encodes and the staging write run
+    /// on the concurrent pool (`prepare`), never on the main actor, so a large picture never stalls the window.
+    package func setPhoto(_ file: URL, crop: ProfilePhotoCrop? = nil) async -> ProfileEditOutcome {
         guard case .member = parts.access else {
             return .needsFullAccount
         }
@@ -168,21 +171,13 @@ package final class ProfileSettings {
             case .bytes(let bytes): bytes
             case .unknown: nil
             }
-        let rendered: RenderedProfilePhoto
-        do throws(ProfilePhotoRenderingFailure) {
-            rendered = try ProfilePhotoRenderer.render(.file(file), limit: limit)
-        } catch {
-            switch error {
-            case .unreadable: return .unreadableImage
-            case .tooLarge: return .tooLarge
-            }
-        }
         let id = IntentID.random()
         let photo: StagedPhoto
-        do throws(PhotoStagingFailure) {
-            photo = try parts.staging.stage(rendered.bytes, named: id.description, contentType: rendered.contentType)
-        } catch {
-            return .failed(.internalFault)
+        switch await Self.prepare(file, crop: crop, limit: limit, staging: parts.staging, name: id.description) {
+        case .staged(let staged): photo = staged
+        case .unreadable: return .unreadableImage
+        case .tooLarge: return .tooLarge
+        case .notStaged: return .failed(.internalFault)
         }
         let end = await parts.operations.run(ProfilePhotoKind.self, id: id, payload: ProfilePhotoPayload(photo))
         switch StagedPictureUse(after: end) {
@@ -194,6 +189,38 @@ package final class ProfileSettings {
         }
         return ProfileEditOutcome(end)
     }
+
+    /// Renders the picture at `file` (cropped to `crop`) under `limit` bytes and stages it as `name`, on the concurrent
+    /// pool: the work of `setPhoto` that reads and writes files and encodes images.
+    @concurrent
+    nonisolated static func prepare(_ file: URL, crop: ProfilePhotoCrop?, limit: Int64?, staging: ProfilePhotoStaging, name: String) async
+        -> PreparedProfilePhoto
+    {
+        let rendered: RenderedProfilePhoto
+        do throws(ProfilePhotoRenderingFailure) {
+            rendered = try ProfilePhotoRenderer.render(.file(file), crop: crop, limit: limit)
+        } catch {
+            switch error {
+            case .unreadable: return .unreadable
+            case .tooLarge: return .tooLarge
+            }
+        }
+        do throws(PhotoStagingFailure) {
+            return .staged(try staging.stage(rendered.bytes, named: name, contentType: rendered.contentType))
+        } catch {
+            return .notStaged
+        }
+    }
+
+    /// The picture at `file` as the Photo sheet shows it (its orientation applied, a preview's size), decoded on the
+    /// concurrent pool; nil when it is not a picture Fabric reads.
+    @concurrent
+    nonisolated static func preview(of file: URL) async -> CGImage? {
+        ProfilePhotoRenderer.preview(.file(file), side: Self.previewSide)
+    }
+
+    /// The longer side of the Photo sheet's preview, in pixels.
+    nonisolated static let previewSide = 1_024
 
     /// Removes the photo (`DELETE /profile/{userId}/avatar_url`, v1.16).
     package func removePhoto() async -> ProfileEditOutcome {
@@ -480,4 +507,16 @@ nonisolated private struct NoProfileChallenge: UIAResponder {
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         .cancel
     }
+}
+
+/// What preparing a chosen picture for upload gave (`ProfileSettings.prepare`).
+nonisolated enum PreparedProfilePhoto: Sendable {
+    /// Rendered and staged for the intent.
+    case staged(StagedPhoto)
+    /// The file is not a picture ImageIO reads.
+    case unreadable
+    /// Even the smallest rendering is larger than the server's upload limit.
+    case tooLarge
+    /// The staging folder could not take it.
+    case notStaged
 }

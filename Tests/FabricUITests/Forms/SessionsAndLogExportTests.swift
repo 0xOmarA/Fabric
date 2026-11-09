@@ -139,6 +139,11 @@ struct FixedFileChooser: FileChoosing {
     func chooseImportSource() -> URL? {
         source
     }
+
+    /// No picture.
+    func choosePicture() -> URL? {
+        nil
+    }
 }
 
 /// Sessions, the account-management links and Export Logs.

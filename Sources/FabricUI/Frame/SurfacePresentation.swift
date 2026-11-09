@@ -41,6 +41,8 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case mainWindow
     /// A Quick Look or player window showing a file.
     case mediaViewer
+    /// Ask to Join's request popover ([C66]), under a directory row's or a space browser row's button.
+    case askToJoinPopover
 }
 
 extension SurfacePresentation {
@@ -50,6 +52,26 @@ extension SurfacePresentation {
         switch self {
         case .onScreen: controller.showWindow(nil)
         case .offscreen(let recorder): recorder.recordShown(surface)
+        }
+    }
+
+    /// Shows Ask to Join's `content` in a transient popover whose arrow points at `anchor` (`FormPopovers.show`); off
+    /// screen, where AppKit shows no popover, records it as shown and keeps it, so a test fills and sends it as the user
+    /// would (`SurfaceRecorder.askToJoin`), and its own dismissal hides it.
+    package func showPopover(_ content: AskToJoinPopoverController, from anchor: NSView) {
+        switch self {
+        case .onScreen:
+            FormPopovers.show(content, from: anchor)
+        case .offscreen(let recorder):
+            recorder.recordShown(.askToJoinPopover)
+            recorder.askToJoin = content
+            content.dismiss = { [weak recorder, weak content] in
+                guard let recorder, recorder.askToJoin === content else {
+                    return
+                }
+                recorder.askToJoin = nil
+                recorder.recordHidden(.askToJoinPopover)
+            }
         }
     }
 }
@@ -89,6 +111,8 @@ package final class SurfaceRecorder {
     private var visible: Set<PresentedSurface> = []
     /// The sheets begun and not answered yet, oldest first.
     private var sheets: [RecordedSheet] = []
+    /// Ask to Join's popover while it would show (`showPopover`), which a test fills and sends.
+    package fileprivate(set) var askToJoin: AskToJoinPopoverController?
 
     /// An empty recorder.
     package init() {}

@@ -77,17 +77,19 @@ package enum FormHosting {
         InviteSheetController(model: model, title: title, server: server, close: close)
     }
 
-    /// The room settings form.
-    package static func roomSettings(_ model: RoomSettingsModel) -> NSViewController {
-        RoomSettingsTabController(model: model)
+    /// The room settings form, whose Choose Photo… asks `chooser` for a picture.
+    package static func roomSettings(_ model: RoomSettingsModel, chooser: any FileChoosing) -> NSViewController {
+        RoomSettingsTabController(model: model, chooser: chooser)
     }
 
-    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; the address band's Open hands
-    /// the room it names to `open`, and its close button and Escape call `close`.
+    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens, its Ask to Join popovers shown
+    /// through `presentation`; the address band's Open hands the room it names to `open`, and its close button and Escape
+    /// call `close`.
     package static func directory(
-        _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, createAccount: (() -> Void)? = nil, close: @escaping () -> Void
+        _ model: DirectoryModel, server: String = "", presentation: SurfacePresentation = .onScreen, open: ((RoomLink) -> Void)? = nil,
+        createAccount: (() -> Void)? = nil, close: @escaping () -> Void
     ) -> NSViewController {
-        let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
+        let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)), presentation: presentation)
         page.openRoom = open
         page.createAccount = createAccount
         page.close = close

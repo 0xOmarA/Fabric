@@ -50,6 +50,8 @@ package final class TimelineModel: Observable {
     /// What the account may do in the room under its power rules (DC 9.7), which decides the actions that redact,
     /// send or moderate (owner decision 15).
     package let roomCapabilities: RoomCapabilitiesModel
+    /// Whether Forward… has a conversation to send to (DESIGN.md 3.8.5), which decides whether the rows offer it.
+    package let forwarding: ForwardReachModel
     /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
     /// observe, so receipts never lay rows out again (PERF-15).
     private let seenBy: MessageReadersReading
@@ -149,6 +151,7 @@ package final class TimelineModel: Observable {
         capabilities = context.capabilities
         roomCapabilities = RoomCapabilitiesModel(
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
+        forwarding = ForwardReachModel(own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
         intro =
             thread == .main

@@ -105,8 +105,18 @@ struct NoLogExport: LogExporting {
     }
 }
 
-/// The save and open panels, which choose nothing.
-struct NoFileChosen: FileChoosing {
+/// The open and save panels as the test answers them: the picture Choose Photo… picks when the test set one, nothing
+/// otherwise; no export destination and no import source.
+@MainActor
+final class ScriptedFiles: FileChoosing {
+    /// The picture the next Choose Photo… picks; nil cancels its panel.
+    var picture: URL?
+    /// How many times a picture was asked for.
+    private(set) var pictureAsks = 0
+
+    /// Nothing scripted.
+    init() {}
+
     /// Nothing chosen.
     func chooseExportDestination(suggestedName: String) -> URL? {
         nil
@@ -115,6 +125,12 @@ struct NoFileChosen: FileChoosing {
     /// Nothing chosen.
     func chooseImportSource() -> URL? {
         nil
+    }
+
+    /// The scripted picture.
+    func choosePicture() -> URL? {
+        pictureAsks += 1
+        return picture
     }
 }
 

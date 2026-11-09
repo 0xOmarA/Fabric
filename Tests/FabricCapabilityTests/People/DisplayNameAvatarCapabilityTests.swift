@@ -58,9 +58,11 @@ struct DisplayNameAvatarCapabilityTests {
         }
     }
 
-    /// Alice picks a picture with Account Information's photo menu (Choose Photo…, the open panel's answer): tuwunel's
-    /// profile names an uploaded image as her `avatar_url`, which Bob can download, her member event in the shared
-    /// room carries it, and nio's sync brings Bob that member event.
+    /// Alice presses Choose Photo… in Account Information: the open panel offers pictures only and she picks one, which
+    /// opens the Photo sheet and publishes nothing yet; Save uploads the square behind its circle, the photo shows its
+    /// uploading state, then tuwunel's profile names an uploaded image as her `avatar_url`, which Bob can download, her
+    /// member event in the shared room carries it, and nio's sync brings Bob that member event. The app draws the new
+    /// photo: Account Information shows its picture, and her own message's row in the timeline names it.
     @Test func avatarChosenInSettingsReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -72,29 +74,100 @@ struct DisplayNameAvatarCapabilityTests {
             try await app.open(room)
             let form = try await app.openAccountInformation()
             try await app.settle("the photo menu offered") { form.facts.photoEditable }
-            let picture = try TestScratch.newFolder(named: "picked").appending(path: "picked.png")
-            try CapabilityPictures.png.write(to: picture)
+            app.files.picture = try Self.pictureFile()
 
             // Act
-            await app.perform(.choosePhoto(picture), on: form)
-            let profile = try app.window.settings?.panes.accountModels(app.session.surface.key)?.session.settings.profile
-            try await app.settle("the photo in Alice's profile") {
-                if case .loaded(let own)? = profile?.profile { own.avatar != nil } else { false }
+            try await Self.choosePhoto(in: form, app: app)
+            let beforeSave = try await scenario.server.profile(of: alice.userID, as: alice)
+            let uploading = try await Self.savePhoto(in: form, app: app)
+            try await app.send("My new photo")
+            try await app.settle("Alice's message placed in her timeline") {
+                (try? app.shownMessages().contains { $0.sender == alice.userID && $0.text == "My new photo" }) == true
             }
-            let failure = form.facts.failure
-
-            // Assert
+            let mine = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let served = try await scenario.server.profile(of: alice.userID, as: alice)
             let avatar = try #require(served.avatar)
+            try await app.settle("the new photo drawn in Account Information and on her row") {
+                form.facts.photo?.rawValue == avatar && form.photoPicture?.photo.rawValue == avatar
+                    && (try? app.shownHeader(of: mine))?.senderAvatar?.rawValue == avatar
+            }
+
+            // Assert
             let downloaded = try await scenario.server.download(avatar, as: bob.account)
             let aliceMember = try await scenario.server.member(alice.userID, in: room, as: bob.account)
             let aliceAtNio = try await bob.memberEvents(of: alice.userID, in: room).last
-            #expect(failure == nil)
+            #expect(app.files.pictureAsks == 1)
+            #expect(beforeSave.avatar == nil)
+            #expect(uploading)
+            #expect(form.facts.failure == nil)
+            #expect(!form.facts.photoUploading)
             #expect(downloaded.status == 200)
             #expect(downloaded.headers["content-type"]?.hasPrefix("image/") == true)
             #expect(aliceMember.avatar == avatar)
             #expect(aliceAtNio?.avatar == avatar)
             #expect(aliceAtNio?.membership == "join")
+            #expect(form.drawnPhoto != nil)
         }
+    }
+
+    /// Alice sets a photo, then chooses Remove Photo in Account Information: tuwunel's profile and her member event lose
+    /// `avatar_url`, nio's sync brings Bob the member event without it, and Account Information draws her monogram again
+    /// with Choose Photo… alone in its menu.
+    @Test func removePhotoInSettingsReachesNioAndTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let form = try await app.openAccountInformation()
+            try await app.settle("the photo menu offered") { form.facts.photoEditable }
+            app.files.picture = try Self.pictureFile()
+            try await Self.choosePhoto(in: form, app: app)
+            _ = try await Self.savePhoto(in: form, app: app)
+            try await app.settle("Remove Photo offered once the photo is set") { form.facts.hasPhoto && form.facts.photo != nil }
+            let set = try await scenario.server.profile(of: alice.userID, as: alice)
+
+            // Act
+            await app.perform(.removePhoto, on: form)
+            try await app.settle("the photo gone from Account Information") { form.facts.photo == nil && !form.facts.hasPhoto }
+
+            // Assert
+            let served = try await scenario.server.profile(of: alice.userID, as: alice)
+            let aliceMember = try await scenario.server.member(alice.userID, in: room, as: bob.account)
+            let aliceAtNio = try await bob.memberEvents(of: alice.userID, in: room).last
+            #expect(set.avatar != nil)
+            #expect(served.avatar == nil)
+            #expect(aliceMember.avatar == nil)
+            #expect(aliceAtNio?.avatar == nil)
+            #expect(aliceAtNio?.membership == "join")
+            #expect(form.facts.failure == nil)
+            #expect(form.drawnPhoto == nil)
+        }
+    }
+
+    /// A PNG in a scratch folder of its own, as the open panel gives it.
+    static func pictureFile() throws -> URL {
+        let picture = try TestScratch.newFolder(named: "picked").appending(path: "picked.png")
+        try CapabilityPictures.png.write(to: picture)
+        return picture
+    }
+
+    /// Presses Choose Photo… and settles until the Photo sheet shows the picked picture.
+    static func choosePhoto(in form: AccountFormModel, app: CapabilityApp) async throws {
+        await app.perform(.choosePhoto, on: form)
+        try await app.settle("the Photo sheet with the picked picture") { form.photoSheet != nil }
+    }
+
+    /// Presses the Photo sheet's Save with the picture centred in the circle; returns whether the photo showed its
+    /// uploading state right after, then settles until the upload ended.
+    static func savePhoto(in form: AccountFormModel, app: CapabilityApp) async throws -> Bool {
+        let draft = try #require(form.photoSheet)
+        await app.perform(.savePhoto(draft.openingCrop), on: form)
+        let uploading = form.facts.photoUploading && form.photoSheet == nil
+        try await app.settle("the photo's upload ended") { !form.facts.photoUploading }
+        return uploading
     }
 }

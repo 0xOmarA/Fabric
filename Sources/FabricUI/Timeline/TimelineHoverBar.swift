@@ -3,8 +3,8 @@ internal import FabricStrings
 
 /// The hover bar of a conversation card (DESIGN.md C51, Slack's message actions, `message-actions/004`, `006`): one
 /// 40 pt Liquid Glass bar with 10 pt corners holding 32 pt cells with 15 pt symbols, floating over the hovered or
-/// keyboard-selected message: the recent emoji, a separator, Add Reaction, Reply, Reply in Thread and More, Slack's
-/// upright ⋮ with no separator before it. Actions the row does not offer are absent, not disabled; while the room's
+/// keyboard-selected message: the recent emoji, a separator, Add Reaction, Reply, Reply in Thread, Forward and More,
+/// Slack's upright ⋮ with no separator before it (D20). Actions the row does not offer are absent, not disabled; while the room's
 /// facts are unknown the cells that need them are disabled.
 ///
 /// The timeline owns one bar (one per card) and places it 18 pt above the row's top, 18 pt inside the card's trailing
@@ -21,6 +21,8 @@ package final class TimelineHoverBar: NSView {
         case reply
         /// Reply in Thread.
         case replyInThread
+        /// Forward… to another conversation (DESIGN.md 3.8.5).
+        case forward
         /// Open the message menu.
         case more
     }
@@ -221,6 +223,9 @@ final class HoverCellButton: NSButton {
             image = FabricSymbol.image(SymbolUse(.textBubble, 15))
             name = L10n.actionReplyInThread()
             toolTip = L10n.actionsTooltipWithKeys(action: name, keys: "⇧⌘R")
+        case .forward:
+            image = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpRight, 15))
+            name = L10n.actionsMenuForward()
         case .more:
             // Slack's ⋮: the ellipsis turned upright (SF Symbols has no vertical ellipsis).
             image = FabricSymbol.image(SymbolUse(.ellipsis, 15)).map(CallControlCircle.upright)

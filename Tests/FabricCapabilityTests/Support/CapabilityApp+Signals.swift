@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSync
 import FabricTestDoubles
+import FabricTestTime
 import FabricUI
 import Foundation
 
@@ -99,8 +100,13 @@ extension CapabilityApp {
 
     /// The words of the shown conversation's typing line, under its composer; nil while it is empty.
     func typingLine() throws -> String? {
-        let words = try window.pane.composerSurface.typingLine.stringValue
-        return words.isEmpty ? nil : words
+        let line = try window.pane.composerSurface.typingLine
+        return line.isHidden ? nil : line.text
+    }
+
+    /// What VoiceOver reads of the shown conversation's typing line (its accessibility value); nil while it is empty.
+    func spokenTypingLine() throws -> String? {
+        try window.pane.composerSurface.typingLine.accessibilityValue() as? String
     }
 
     /// The presence mark the conversation header draws on a one-to-one conversation's person; nil when it draws none.
@@ -114,6 +120,17 @@ extension CapabilityApp {
             throw CapabilityFailure.rested("the notification center", report: "the composition's presenter records nothing")
         }
         return try presenter.center.state().delivered.map(\.request)
+    }
+
+    /// Clicks the notification of `request` as macOS reports a default click to the notification center's delegate:
+    /// the response decoded as `NotificationResponseDelegate` decodes it, handed to the composition's response router,
+    /// which brings the window forward on its destination. Returns once the router handled it.
+    func click(_ request: PresenterRequest) async {
+        let router = composition.router
+        let click = DeliveredResponse(
+            identifier: request.identifier, category: .known(request.category), action: .defaultClick, activation: .present(request.activation.text))
+        let operation: @MainActor () async -> Void = { _ = await router.handle(click) }
+        await time.activity.root("capability.click", operation: operation).value
     }
 
     /// The Dock tile's badge as last set; nil before the Dock set one.

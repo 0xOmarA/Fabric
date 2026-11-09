@@ -112,8 +112,8 @@ extension TimelineViewController {
         }
     }
 
-    /// A cell of the bar was chosen: the emoji toggle their reaction, Add Reaction opens the picker from the cell, Reply
-    /// and Reply in Thread act as the row's actions, More opens the message menu from the cell.
+    /// A cell of the bar was chosen: the emoji toggle their reaction, Add Reaction opens the picker from the cell, Reply,
+    /// Reply in Thread and Forward act as the row's actions, More opens the message menu from the cell.
     func hoverCellChosen(_ cell: TimelineHoverBar.Cell, anchor: NSView) {
         guard let row = hoveredRow, let item = row.item else {
             return
@@ -123,6 +123,7 @@ extension TimelineViewController {
         case .addReaction: interact(.addReaction, on: item, anchor: anchor)
         case .reply: perform(.reply, on: item)
         case .replyInThread: perform(.replyInThread, on: item)
+        case .forward: perform(.forward, on: item)
         case .more:
             guard let menu = row.messageMenu() else {
                 return
@@ -138,7 +139,7 @@ extension TimelineViewController {
         guard let item = displayed.first(where: { $0.id == id }) else {
             return nil
         }
-        let actions = TimelineRowAction.available(for: item, capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread)
+        let actions = TimelineRowAction.available(for: item, in: rowContext)
         let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item) } ?? NSMenu()
         addReceipts(to: menu, for: item)
         return menu.items.isEmpty ? nil : menu

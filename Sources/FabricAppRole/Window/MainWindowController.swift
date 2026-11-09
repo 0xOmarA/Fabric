@@ -133,6 +133,8 @@ package final class MainWindowController: NSWindowController {
     /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
     /// page that contrast's colours.
     private var storePageOptions: DisplayOptionsRegistration?
+    /// The typing line's following of the display options (C59: its dots are still under Reduce Motion).
+    private var typingLineOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
@@ -233,6 +235,23 @@ package final class MainWindowController: NSWindowController {
     /// The composer's moderation commands, recorded in the order they were typed; tests read whether any is still
     /// running.
     package let moderations = OrderedJobs()
+    /// The conversation card's toasts (C70): over the card's body, 12 pt above the composer, announced through the
+    /// window's poster and gone after `ToastView.onScreen` on the window's clock (`parts.time`).
+    package private(set) lazy var toasts = ToastPresenter(
+        host: pane.body,
+        schedule: { [tasks, time = parts.time] duration, fire in
+            let clock = OpenedClock.continuous(of: time)
+            let departure = tasks.spawnCancellable {
+                do throws(CancellationError) {
+                    try await clock.sleep(for: duration)
+                } catch {
+                    return
+                }
+                fire()
+            }
+            return ToastDeparture { departure.cancel() }
+        },
+        announce: { [poster = parts.poster, body = pane.body] text in poster.announce(text, from: body) })
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
     /// The unsent messages whose Send as File runs now (DESIGN 3.12.3), by transaction ID (random per item, so unique
@@ -401,6 +420,12 @@ package final class MainWindowController: NSWindowController {
         }
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
+        }
+        let typingLine = pane.composerSurface.typingLine
+        typingLine.poster = parts.poster
+        typingLine.options = shell.options.options
+        typingLineOptions = shell.options.observe { [weak typingLine] options in
+            typingLine?.options = options
         }
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)

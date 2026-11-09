@@ -39,6 +39,12 @@ package final class SettingsAccountModels {
     private var upgradeRunning = false
     /// The form, once built.
     private var builtForm: AccountFormModel?
+    /// Whether a photo chosen in the Photo sheet is uploading.
+    private var photoUploading = false
+    /// The picture the Photo sheet's last Save uploaded, which Try Again under its failure uploads again.
+    private var savedPhoto: URL?
+    /// The subscription to the picture of the account's photo, with the photo it is of.
+    private var photoSubscription: (photo: MxcUri, token: MediaInterestToken)?
     /// Privacy & Security, once built.
     private var builtPrivacy: PrivacyPaneModel?
 
@@ -72,6 +78,7 @@ package final class SettingsAccountModels {
     package func closeSheets() {
         builtForm?.showPasswordSheet(nil)
         builtForm?.showContactSheet(nil)
+        builtForm?.showPhotoSheet(nil)
         builtPrivacy?.showSheet(nil)
     }
 
@@ -153,9 +160,36 @@ package final class SettingsAccountModels {
         _ = method
     }
 
-    /// The form's facts now.
+    /// The form's facts now, and the picture of the account's photo they name.
     private func refreshForm() {
-        form.show(formFacts())
+        let facts = formFacts()
+        form.show(facts)
+        followPhoto(facts.photo)
+    }
+
+    /// Follows the picture of `photo`, the account's photo (3.24.2: Account Information draws it, the monogram only
+    /// while there is none): the account's avatar source (`AccountSession.avatars`, the repository's small thumbnails)
+    /// delivers it into the form; a photo that changed or went releases the last one's subscription.
+    private func followPhoto(_ photo: MxcUri?) {
+        guard photo != photoSubscription?.photo else {
+            return
+        }
+        if let photoSubscription {
+            session.avatars.release(photoSubscription.token)
+            self.photoSubscription = nil
+        }
+        guard let photo else {
+            form.showPhotoPicture(nil)
+            return
+        }
+        let side = Int(ProfilePhotoButton.side * 2)
+        let token = session.avatars.subscribe(photo, pixels: side) { [weak self] image in
+            guard let self, self.photoSubscription?.photo == photo else {
+                return
+            }
+            self.form.showPhotoPicture(ProfilePhotoPicture(photo: photo, image: image))
+        }
+        photoSubscription = (photo, token)
     }
 
     /// Reads again whether a guest's upgrade attempt runs (Account Information draws, Create Account… was pressed, the
@@ -309,7 +343,12 @@ package final class SettingsAccountModels {
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
-            hasPhoto: photo.removable)
+            hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading)
+    }
+
+    /// The account's photo as the profile was last read; none while it is not read.
+    static func ownPhoto(_ profile: OwnProfileState) -> MxcUri? {
+        if case .loaded(let own) = profile { own.avatar } else { nil }
     }
 
     /// What the profile photo offers (3.24.1, 3.24.2): Choose Photo… for a full account whose server lets the photo be
@@ -441,11 +480,35 @@ package final class SettingsAccountModels {
                 let outcome = await settings.profile.setDisplayName(name)
                 self?.ended { Self.failure(of: outcome, row: .name, retry: action, server: server, attempt: $0) }
             }
-        case .choosePhoto(let file):
+        case .choosePhoto:
+            // The open panel offers images only (`choosePicture`); the picture is decoded away from the main actor and
+            // shown in the Photo sheet, and nothing is uploaded before its Save.
+            guard let file = parts.chooser.choosePicture() else {
+                return
+            }
             tasks.spawn { [weak self] in
-                let outcome = await settings.profile.setPhoto(file)
+                guard let image = await ProfileSettings.preview(of: file) else {
+                    self?.ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
+                    return
+                }
+                self?.form.showPhotoSheet(ProfilePhotoDraft(file: file, image: image))
+            }
+        case .savePhoto(let crop):
+            // The sheet's Save, or Try Again under a failed upload: the picture the sheet showed.
+            guard let file = form.photoSheet?.file ?? savedPhoto, !photoUploading else {
+                return
+            }
+            savedPhoto = file
+            form.showPhotoSheet(nil)
+            photoUploading = true
+            refreshForm()
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.setPhoto(file, crop: crop)
+                self?.photoUploading = false
                 self?.ended { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
             }
+        case .closePhotoSheet:
+            form.showPhotoSheet(nil)
         case .removePhoto:
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.removePhoto()

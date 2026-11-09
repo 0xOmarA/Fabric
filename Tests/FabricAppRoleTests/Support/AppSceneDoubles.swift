@@ -884,6 +884,11 @@ struct ChosenFile: FileChoosing {
     func chooseImportSource() -> URL? {
         nil
     }
+
+    /// No picture.
+    func choosePicture() -> URL? {
+        nil
+    }
 }
 
 /// Frame sources the test drives by hand, one per window, standing in for the display link.

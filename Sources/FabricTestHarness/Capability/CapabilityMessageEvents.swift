@@ -54,20 +54,31 @@ extension CapabilityServer {
     /// Gives `user` the power `level` in `room` as `account` (a member who may change the power levels), straight at
     /// tuwunel: the room's current `m.room.power_levels` with `users[user]` set, every other key kept.
     package func setPowerLevel(of user: UserId, to level: Int, in room: RoomId, as account: TestAccount) async throws(HarnessFailure) {
+        try await editPowerLevels(of: room, as: account, at: "users", key: user.rawValue, to: level)
+    }
+
+    /// Sets the power level needed to send events of `type` in `room` to `level` as `account`, straight at tuwunel: the
+    /// room's current `m.room.power_levels` with `events[type]` set, every other key kept.
+    package func setEventLevel(of type: String, to level: Int, in room: RoomId, as account: TestAccount) async throws(HarnessFailure) {
+        try await editPowerLevels(of: room, as: account, at: "events", key: type, to: level)
+    }
+
+    /// Sets `section[key]` of `room`'s current `m.room.power_levels` to `level` as `account`, every other key kept.
+    private func editPowerLevels(of room: RoomId, as account: TestAccount, at section: JSONKey, key: String, to level: Int) async throws(HarnessFailure) {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.power_levels/"
         let current = try await tenant.request(RawAdminRequest(method: .get, path: path), as: account).requiring(status: 200..<300, path: path)
         let root = try current.document().root
         guard case .object(var levels) = try Self.decoded("the power levels", { () throws(JSONDecodingError) in try root.value() }) else {
             throw .malformed(what: "the power levels", reason: "not an object")
         }
-        var users: JSONObject
-        if case .object(let known) = levels["users"] {
-            users = known
+        var entries: JSONObject
+        if case .object(let known) = levels[section] {
+            entries = known
         } else {
-            users = JSONObject()
+            entries = JSONObject()
         }
-        users[JSONKey(user.rawValue)] = .number(JSONNumber(level))
-        levels["users"] = .object(users)
+        entries[JSONKey(key)] = .number(JSONNumber(level))
+        levels[section] = .object(entries)
         _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: .object(levels)), as: account).requiring(status: 200..<300, path: path)
     }
 
@@ -80,17 +91,6 @@ extension CapabilityServer {
             .requiring(status: 200..<300, path: path).document().root
         return try Self.decoded("the device keys") { () throws(JSONDecodingError) in
             try root["device_keys"]?[JSONKey(user.rawValue)]?.members().map(\.key.rawValue) ?? []
-        }
-    }
-
-    /// Sets `room`'s `m.room.pinned_events` to `events` as `account`, straight at tuwunel; the state event's ID.
-    package func pin(_ events: [EventId], in room: RoomId, as account: TestAccount) async throws(HarnessFailure) -> EventId {
-        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.pinned_events/"
-        let body: JSONValue = ["pinned": .array(events.map { .string($0.rawValue) })]
-        let root = try await tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: account)
-            .requiring(status: 200..<300, path: path).document().root
-        return try Self.decoded("the pinned events' state event") { () throws(JSONDecodingError) in
-            try root.decode(EventId.self, at: "event_id")
         }
     }
 }
@@ -113,7 +113,8 @@ extension CapabilityCounterpart {
         return events
     }
 
-    /// Sends an event of `type` with `content` into `room` straight at tuwunel; its event.
+    /// Sends an event of `type` with `content` into `room` through nio's own client (nio's `room_send`, encrypted when
+    /// the room is); its event.
     func send(_ type: String, content: JSONValue, to room: RoomId) async throws(HarnessFailure) -> EventId {
         let result = try await nio.peer.send("send_event", ["room": .string(room.rawValue), "type": .string(type), "content": content])
         return try CapabilityServer.decoded("send_event result") { () throws(JSONDecodingError) in
@@ -129,6 +130,14 @@ extension CapabilityCounterpart {
             "m.relates_to": ["rel_type": "m.replace", "event_id": .string(event.rawValue)],
         ]
         return try await send("m.room.message", content: content, to: room)
+    }
+
+    /// Sets `room`'s `m.room.pinned_events` to `events` through nio's own client (`PUT /rooms/{roomId}/state`, nio's raw
+    /// request with its session): a pin another client makes. The state event's ID.
+    package func pin(_ events: [EventId], in room: RoomId) async throws(HarnessFailure) -> EventId {
+        let path = "/_matrix/client/v3/rooms/\(CapabilityServer.escaped(room.rawValue))/state/m.room.pinned_events/"
+        let answer = try await request(.put, path, body: ["pinned": .array(events.map { .string($0.rawValue) })]).requiring(path: path)
+        return try answer.json { root throws(JSONDecodingError) in try root.decode(EventId.self, at: "event_id") }
     }
 
     /// Reacts to `event` in `room` with `key` (`m.annotation`); the reaction's event.
@@ -175,7 +184,21 @@ extension CapabilityCounterpart {
         return try await send("m.room.message", content: content, to: room)
     }
 
-    /// Redacts `event` in `room` straight at tuwunel; the redaction's event.
+    /// Replies in the thread of `root` in `room` to the thread's message `target` with `body`, as a thread-aware client
+    /// does (`threading.md` "Replies within threads"): the `m.thread` relation with a real `m.in_reply_to` naming `target`,
+    /// `is_falling_back` false; the reply's event.
+    package func replyInThread(of root: EventId, answering target: EventId, with body: String, in room: RoomId) async throws(HarnessFailure) -> EventId {
+        let content: JSONValue = [
+            "msgtype": "m.text", "body": .string(body),
+            "m.relates_to": [
+                "rel_type": "m.thread", "event_id": .string(root.rawValue), "is_falling_back": false,
+                "m.in_reply_to": ["event_id": .string(target.rawValue)],
+            ],
+        ]
+        return try await send("m.room.message", content: content, to: room)
+    }
+
+    /// Redacts `event` in `room` through nio's own client (nio's `room_redact`); the redaction's event.
     package func redact(_ event: EventId, in room: RoomId) async throws(HarnessFailure) -> EventId {
         let result = try await nio.peer.send("redact", ["room": .string(room.rawValue), "event_id": .string(event.rawValue)])
         return try CapabilityServer.decoded("redact result") { () throws(JSONDecodingError) in

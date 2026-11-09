@@ -441,11 +441,13 @@ package final class AccountSession {
     /// The account left (signed out or removed, 3.19): the session's own followers stop at once, whoever still holds the
     /// session, so nothing reads from a surface whose inbox is closed: the verification flows, the health banner, the
     /// server notices, the receipt choice, the presence of the list's people and the Show When I'm Online choice, the
-    /// own name and the stored server facts. Nothing starts them again.
+    /// own name, the stored server facts and the shown conversation's typing line, whose `TypingModel` goes with it, so
+    /// its listeners stop reading the account's typing and memberships. Nothing starts them again.
     package func stopFollowing() {
         stopped = true
         tasks.cancelAll()
         shownTyping?.end()
+        shownTyping = nil
         verifications.stop()
         health.stop()
         serverNotices.stop()

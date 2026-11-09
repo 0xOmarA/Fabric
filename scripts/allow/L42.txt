@@ -40,3 +40,5 @@ Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answ
 Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
 Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
 Sources/FabricTestHarness/Capability/:JSONNumber  # value: a power level the harness sets, and a number of the content a counterpart sends (a call's lifetime, a file's size)
+Tests/FabricCapabilityTests/:choose  # boundary: the composer surface's system open panel (Photos… and Files…), which InterfaceParts offers no chooser for yet; the panel stands where macOS answers
+Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS's notification center hands the delegate on a click, decoded as NotificationResponseDelegate decodes it

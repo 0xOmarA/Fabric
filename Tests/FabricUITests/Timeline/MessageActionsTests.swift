@@ -37,13 +37,15 @@ struct MessageActionsTests {
         return TimelineItem(id: .item(.event(header.event)), content: .message(item))
     }
 
-    /// A row context in `thread`, with the room's rules not read.
-    static func context(thread: ThreadSelection = .main) -> TimelineRowContext {
-        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"), thread: thread)
+    /// A row context in `thread`, with the room's rules not read and Forward…'s destinations as `forwarding` says.
+    static func context(thread: ThreadSelection = .main, forwarding: ForwardReach = .unknown) -> TimelineRowContext {
+        TimelineRowContext(
+            backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"), forwarding: forwarding,
+            thread: thread)
     }
 
-    /// In the conversation a message offers Add Reaction, Reply, Reply in Thread and More, the first three disabled while
-    /// the room's rules are not read; in the thread card Reply in Thread is absent; a removed message, a related event's
+    /// In the conversation a message offers Add Reaction, Reply, Reply in Thread, Forward and More (D20), the first three
+    /// disabled while the room's rules are not read; in the thread card Reply in Thread is absent; a removed message, a related event's
     /// Reply in Thread and the New line have no such cells.
     @Test func hoverBarOffersExactlyTheRowsActionsAndOmitsTheRest() throws {
         // Arrange
@@ -60,7 +62,7 @@ struct MessageActionsTests {
         let markerCells = HoverBarCells.cells(for: marker, context: Self.context())
 
         // Assert
-        #expect(main.cells == [.addReaction, .reply, .replyInThread, .more])
+        #expect(main.cells == [.addReaction, .reply, .replyInThread, .forward, .more])
         #expect(main.disabled == [.addReaction, .reply, .replyInThread])
         #expect(!inCard.cells.contains(.replyInThread))
         #expect(inCard.cells.contains(.reply))
@@ -103,12 +105,37 @@ struct MessageActionsTests {
         let more = try #require(bar.cellButtons.last?.image)
 
         // Assert
-        #expect(shown.cells == [.emoji("🎉"), .emoji("👀"), .emoji("✅"), .addReaction, .reply, .replyInThread, .more])
+        #expect(shown.cells == [.emoji("🎉"), .emoji("👀"), .emoji("✅"), .addReaction, .reply, .replyInThread, .forward, .more])
         #expect(separators == [3])
-        let expectedWidth: CGFloat = 8 + 7 * 32 + 9
+        let expectedWidth: CGFloat = 8 + 8 * 32 + 9
         #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
         #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 10)
         #expect(more.size.height > more.size.width)
+    }
+
+    /// Forward is in the hover bar, the menu and the row's actions while a conversation qualifies or that is not read yet,
+    /// enabled on a sent message, and absent from all three once none qualifies (DESIGN.md 3.8.5, D20).
+    @Test func forwardIsAbsentWhenNoConversationQualifies() throws {
+        // Arrange
+        let plain = Self.row(try Self.header())
+        let reachable = Self.context(forwarding: .reachable)
+        let unreachable = Self.context(forwarding: .unreachable)
+
+        // Act
+        let offered = HoverBarCells.cells(for: plain, context: reachable)
+        let unknown = HoverBarCells.cells(for: plain, context: Self.context())
+        let withheld = HoverBarCells.cells(for: plain, context: unreachable)
+        let menu = TimelineRowAction.available(for: plain, in: unreachable)
+        let spoken = TimelineRowDescription(item: plain, context: unreachable).actions
+
+        // Assert
+        #expect(offered.cells.contains(.forward))
+        #expect(!offered.disabled.contains(.forward))
+        #expect(unknown.cells.contains(.forward))
+        #expect(!withheld.cells.contains(.forward))
+        #expect(!menu.contains(.forward))
+        #expect(!spoken.contains(.forward))
+        #expect(TimelineRowAction.available(for: plain, in: reachable).contains(.forward))
     }
 
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
