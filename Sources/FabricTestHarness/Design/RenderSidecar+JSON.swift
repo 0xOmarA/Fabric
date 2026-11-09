@@ -17,6 +17,7 @@ extension RenderSidecar: JSONCodable {
         scrollEdges = try DesignJSON.array(SidecarScrollEdge.self, at: "scrollEdges", of: json)
         field = try json.decodeIfPresent(SidecarField.self, at: "field")
         toolbarTints = try DesignJSON.array(SidecarToolbarTint.self, at: "toolbarTints", of: json)
+        drawnText = json["drawnText"] == nil ? [] : try DesignJSON.array(SidecarDrawnText.self, at: "drawnText", of: json)
     }
 
     /// Writes the sidecar.
@@ -29,6 +30,7 @@ extension RenderSidecar: JSONCodable {
             DesignJSON.member("initialKeyView", ifPresent: initialKeyView.map { .number(JSONNumber($0)) }),
             DesignJSON.member("keyState", .string(keyState.rawValue)), DesignJSON.member("scrollEdges", DesignJSON.array(scrollEdges)),
             DesignJSON.member("field", ifPresent: field?.jsonValue()), DesignJSON.member("toolbarTints", DesignJSON.array(toolbarTints)),
+            DesignJSON.member("drawnText", DesignJSON.array(drawnText)),
         ])
     }
 }
@@ -200,6 +202,21 @@ extension SidecarAccessibility: JSONCodable {
             DesignJSON.member("role", .string(role)), DesignJSON.member("label", ifPresent: label.map(JSONValue.string)),
             DesignJSON.member("actions", DesignJSON.array(actions)),
         ])
+    }
+}
+
+/// Drawn texts in JSON.
+extension SidecarDrawnText: JSONCodable {
+    /// Reads a text.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        text = try json.decode(String.self, at: "text")
+        role = try json.decode(String.self, at: "role")
+        frame = try json.decode(DesignRect.self, at: "frame")
+    }
+
+    /// Writes the text.
+    package func jsonValue() -> JSONValue {
+        DesignJSON.object([DesignJSON.member("text", .string(text)), DesignJSON.member("role", .string(role)), DesignJSON.member("frame", frame.jsonValue())])
     }
 }
 

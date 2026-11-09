@@ -33,7 +33,7 @@ struct DefaultAvatarTests {
 
     /// A person's pair is a fixed function of the user ID's bytes (FNV-1a 64 scaled to 26 by its high word), never
     /// Swift's per-process seeded `Hasher`, so this table holds on every launch and Mac; the rule over eight colours is
-    /// the room hue's top three bits; over 26,000 seeded synthetic user IDs every pair gets 0.85 to 1.15 of the mean.
+    /// the plain hash's top three bits; over 26,000 seeded synthetic user IDs every pair gets 0.85 to 1.15 of the mean.
     @Test func defaultAvatarPairIsStableAcrossRuns() {
         // Arrange
         let vectors: [(String, Int)] = [
@@ -52,7 +52,7 @@ struct DefaultAvatarTests {
 
         // Assert
         #expect(numbers == vectors.map(\.1))
-        #expect(eight == ["@ava:example.org", "!design:example.org", "@élodie:example.net"].map(MonogramHue.index(for:)))
+        #expect(eight == ["@ava:example.org", "!design:example.org", "@élodie:example.net"].map { Int(MonogramHue.fnv1a($0) >> 61) })
         #expect(counts.allSatisfy { Double($0) >= 850 && Double($0) <= 1150 }, "\(counts)")
     }
 

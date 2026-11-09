@@ -48,10 +48,10 @@ nonisolated package struct ComposerUploads: Sendable, Equatable {
     }
 }
 
-/// The upload row (DESIGN.md 3.11.8): the label in 12.5 pt `glassLabel`, the percentage on the trailing side in 12 pt
-/// `glassSecondary` with tabular figures, and a 2 pt `accent` bar along the row's bottom inside its radius, on
-/// `glassFill`.
-package final class ComposerUploadRow: ComposerFillView {
+/// The upload row (DESIGN.md 3.11.8): a context band at the top of the message box with the label in 13 pt
+/// `composerText`, the percentage on the trailing side in `composerPlaceholder` with tabular figures, and a 2 pt `accent`
+/// bar along the band's rule.
+package final class ComposerUploadRow: ComposerBandView {
     /// The label.
     private let label = NSTextField(labelWithString: "")
     /// The percentage.
@@ -63,13 +63,12 @@ package final class ComposerUploadRow: ComposerFillView {
 
     /// An empty upload row.
     package init() {
-        super.init(fill: .glassFill, radius: ComposerLayout.radius - ComposerLayout.fillInset)
-        layer?.masksToBounds = true
-        label.font = FabricFont.font(.composerFillRow)
-        label.textColor = FabricColor.color(.glassLabel)
+        super.init(ruled: true)
+        label.font = FabricFont.font(.composerFillQuote)
+        label.textColor = FabricColor.color(.composerText)
         label.lineBreakMode = .byTruncatingMiddle
         percentage.font = FabricFont.font(.messageTime)
-        percentage.textColor = FabricColor.color(.glassSecondary)
+        percentage.textColor = FabricColor.color(.composerPlaceholder)
         percentage.alignment = .right
         addSubview(label)
         addSubview(percentage)
@@ -93,12 +92,14 @@ package final class ComposerUploadRow: ComposerFillView {
         needsLayout = true
     }
 
-    /// The label 10 pt in, the percentage 10 pt from the trailing edge, the bar along the bottom.
+    /// The label at the text's inset, the percentage at the trailing inset, the bar along the rule.
     override package func layout() {
         super.layout()
         let percentWidth: CGFloat = 44
-        percentage.frame = CGRect(x: bounds.width - 10 - percentWidth, y: (bounds.height - 16) / 2, width: percentWidth, height: 16)
-        label.frame = CGRect(x: 10, y: (bounds.height - 16) / 2, width: max(percentage.frame.minX - 18, 0), height: 16)
+        let inner = bounds.height - 1
+        let inset = ComposerLayout.textInset
+        percentage.frame = CGRect(x: bounds.width - inset - percentWidth, y: ((inner - 17) / 2).rounded(), width: percentWidth, height: 17)
+        label.frame = CGRect(x: inset, y: ((inner - 17) / 2).rounded(), width: max(percentage.frame.minX - inset - 8, 0), height: 17)
         bar.frame = CGRect(x: 0, y: bounds.height - 2, width: (bounds.width * fraction).rounded(), height: 2)
     }
 }

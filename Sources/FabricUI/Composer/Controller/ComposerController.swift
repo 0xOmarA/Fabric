@@ -60,6 +60,12 @@ package final class ComposerController: NSObject {
     var signals = ComposingSignals()
     /// The clocks composing signals are measured with.
     let time: TimeSource
+    /// Where autocomplete suggestions come from, which an edit in place shares.
+    let suggestionSource: any AutocompleteSource
+    /// Whether the autocomplete popup goes on screen, which an edit in place shares.
+    let presentation: SurfacePresentation
+    /// The message as it was loaded for editing, which an unchanged edit leaves alone.
+    private var editOriginal: RichDocument?
     /// The composer's own undo stack.
     private let undo = UndoManager()
     /// Pasteboard change counts already pasted as attachments.
@@ -77,6 +83,8 @@ package final class ComposerController: NSObject {
         draftKey = configuration.draftKey
         drafts = configuration.drafts
         time = configuration.time
+        suggestionSource = configuration.suggestions
+        presentation = configuration.presentation
         draftSaver = DraftSaveScheduler(clock: .continuous(of: configuration.time))
         autocomplete = AutocompleteController(source: configuration.suggestions, presentation: configuration.presentation)
         textView = ComposerTextView(typography: configuration.typography)
@@ -111,11 +119,46 @@ package final class ComposerController: NSObject {
         return model.beginThread(root: root, rooting: rooting)
     }
 
-    /// Loads `message` for editing.
+    /// Loads `message` for editing into this composer: the composer of an edit in place (`makeEditor(for:)`). A
+    /// conversation's or thread's composer never edits; it hands the edit to its host (`ComposerHost.composer(_:editInPlace:)`)
+    /// and keeps what it holds.
     package func beginEdit(of message: EditableMessage) {
         model.setMode(.edit(message.event, mentions: message.mentions))
         textView.setDocument(message.document)
+        editOriginal = message.document
         stateChanged()
+    }
+
+    /// A composer that edits `message` in place (DESIGN.md C61, Slack's `composer/047`): the same room, timeline,
+    /// suggestions, clocks and questions, loaded with the message, and a draft store that keeps nothing, so neither its
+    /// keystrokes nor its sent edit touch this composer's text or saved draft.
+    package func makeEditor(for message: EditableMessage) -> ComposerController {
+        let editor = ComposerController(
+            configuration: ComposerConfiguration(
+                model: model.editor(of: message.event, mentions: message.mentions), draftKey: draftKey, drafts: UnsavedDrafts(),
+                suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation))
+        editor.prompts = prompts
+        editor.window = window
+        editor.beginEdit(of: message)
+        return editor
+    }
+
+    /// Whether the composer is editing a message.
+    var isEditing: Bool {
+        if case .edit = model.mode {
+            return true
+        }
+        return false
+    }
+
+    /// An edit whose text is the message's as loaded: nothing is sent, and the edit ends as a cancel does (C61).
+    func endUnchangedEdit(_ document: RichDocument) -> Bool {
+        guard isEditing, let editOriginal, document == editOriginal else {
+            return false
+        }
+        model.cancelReplyOrEdit()
+        stateChanged()
+        return true
     }
 
     /// The reply row's ✕: the reply, or the thread Reply in Thread started from the main timeline, ends and the text
@@ -234,12 +277,12 @@ extension ComposerController: ComposerTextViewActions {
         send()
     }
 
-    /// Up in an empty composer: loads the host's last own message for editing.
+    /// Up in an empty composer: the host edits its last own message in place; this composer stays as it is.
     package func composerShouldEditLastMessage(_ view: ComposerTextView) {
         guard case .message(let message) = host?.composerLastOwnMessage(self) ?? .none else {
             return
         }
-        beginEdit(of: message)
+        host?.composer(self, editInPlace: message)
     }
 
     /// Escape: cancels a reply or an edit; an edit's text leaves the composer with it.
@@ -299,7 +342,7 @@ extension ComposerController: ComposerTextViewActions {
     /// Files or images pasted or dropped: each pasteboard content becomes chips once. An account that may not upload
     /// (a guest, ES 1.4.7) gets no chip; the host explains why instead.
     package func composer(_ view: ComposerTextView, didPasteAttachments pasted: [ComposerAttachment], changeCount: Int) {
-        guard pastedChangeCounts.insert(changeCount).inserted else {
+        guard !isEditing, pastedChangeCounts.insert(changeCount).inserted else {
             return
         }
         guard model.capabilities.offers(.sendAttachment) else {

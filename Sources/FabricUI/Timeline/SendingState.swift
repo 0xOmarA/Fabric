@@ -4,45 +4,49 @@ package import FabricPresentation
 internal import FabricSync
 internal import FabricWork
 
-/// What an own message on its way shows under it (DESIGN 3.12.2): nothing for its first 2 s, then the status line's
-/// words while it sends or waits, with the upload's share while it uploads, or the failure line's words once it was
-/// blocked or failed. Waits are never red; only `blocked` and `failed` are. A send parked while the account is
-/// suspended waits, grey, and goes by itself when the suspension lifts.
+/// Where an own message on its way stands (DESIGN 3.12.2, owner 2026-11-08). The row shows only Slack's quiet sending look
+/// (its text greys after 2 s, `PendingLook`) or, once it was blocked or failed, the failure line's words; the waits and
+/// "Sending…" are words of the delivery row in the message's More actions menu (`MessageMenuReceipts`) and of its
+/// VoiceOver label, never a line under it. Waits are never red; only `blocked` and `failed` are. A send parked while the
+/// account is suspended waits, grey, and goes by itself when the suspension lifts.
 nonisolated package enum SendingState: Equatable {
     /// Nothing yet: a message queued, sending or waiting (for keys, membership, its thread's root…) for less than 2 s
-    /// keeps its row as it is and its status line empty, so an ordinary send never flashes "Sending…" or a wait before
-    /// "Delivered".
+    /// keeps its row and its label as they are, so an ordinary send never flashes "Sending…" or a wait.
     case quiet
-    /// The status line's words, and the share of the upload done while it uploads.
-    case status(String, progress: Double?)
+    /// The words of where it stands: "Sending…", a wait, or "Delivered" once its server accepted it.
+    case status(String)
     /// The failure line's words.
     case failure(String)
 
-    /// The state of `echo`: its phase, where its queue stands, whether it has waited 2 s and, while the trust policy
-    /// holds it, who for.
+    /// The state of `echo` as its row and label show it: quiet for its first 2 s on its way, otherwise as `asked(_:)`.
     package init(_ echo: OutgoingEchoItem) {
         switch (echo.phase, echo.queue) {
-        case (.blocked(.trustPolicy), _):
-            self = .failure(Self.held(by: echo.heldBy))
-        case (.blocked, _), (.failed, _):
-            self = Self(phase: echo.phase)
-        case (_, .parked(.accountRestricted)):
-            self = .status(L10n.timelineWaitingSuspended(), progress: nil)
+        case (.blocked, _), (.failed, _), (_, .parked(.accountRestricted)):
+            self = Self.asked(echo)
         case (.queued, _), (.sending, _), (.waiting, _):
-            self = echo.pendingLook == .shown ? Self(phase: echo.phase) : .quiet
+            self = echo.pendingLook == .shown ? Self.asked(echo) : .quiet
         default:
-            self = Self(phase: echo.phase)
+            self = Self.asked(echo)
+        }
+    }
+
+    /// The state of `echo` when someone asks (its More actions menu opens): from its first moment, with no quiet 2 s; its
+    /// phase, where its queue stands and, while the trust policy holds it, who for.
+    package static func asked(_ echo: OutgoingEchoItem) -> SendingState {
+        switch (echo.phase, echo.queue) {
+        case (.blocked(.trustPolicy), _): .failure(held(by: echo.heldBy))
+        case (.blocked, _), (.failed, _): SendingState(phase: echo.phase)
+        case (_, .parked(.accountRestricted)): .status(L10n.timelineWaitingSuspended())
+        default: SendingState(phase: echo.phase)
         }
     }
 
     /// The state of a message in `phase`, whatever its queue.
     private init(phase: OutgoingPhase) {
         switch phase {
-        case .queued, .sending: self = .status(L10n.timelineSending(), progress: nil)
-        case .waiting(let prerequisite): self = .status(Self.waiting(prerequisite), progress: nil)
-        case .uploading(let done, let total):
-            self = .status(L10n.timelineSending(), progress: total > 0 ? Double(done) / Double(total) : 0)
-        case .sent: self = .status(L10n.timelineDelivered(), progress: nil)
+        case .queued, .sending, .uploading: self = .status(L10n.timelineSending())
+        case .waiting(let prerequisite): self = .status(Self.waiting(prerequisite))
+        case .sent: self = .status(L10n.timelineDelivered())
         case .blocked(.contentTooLarge), .blocked(.fileTooLarge): self = .failure(L10n.timelineNotSentTooLarge())
         case .blocked(.trustPolicy): self = .failure(Self.held(by: []))
         case .failed(.userLimited): self = .failure(L10n.timelineNotDeliveredLimit())
@@ -53,7 +57,7 @@ nonisolated package enum SendingState: Equatable {
         }
     }
 
-    /// Whether the message shows the failure line, which takes a line under it even when it is not the newest.
+    /// Whether the message shows the failure line, the one line a message can have under it.
     package var isFailure: Bool {
         if case .failure = self { true } else { false }
     }

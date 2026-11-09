@@ -365,7 +365,7 @@ extension MainWindowController: MenuCommandHandling {
         yieldProfilePanel()
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
-        sideCard.header.show(title: Self.sideCardTitle(of: content), subtitle: content.room == nil ? nil : header.content?.name)
+        sideCard.header.show(title: Self.sideCardTitle(of: content))
         split.showRightCard(true)
     }
 

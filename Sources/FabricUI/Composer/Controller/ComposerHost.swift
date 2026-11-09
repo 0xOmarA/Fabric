@@ -24,6 +24,9 @@ package protocol ComposerHost: AnyObject {
     /// The user reached for `action`, which the account is not offered (a guest pasting or dropping a file, ES 1.4.7):
     /// the host shows the explanation sheet.
     func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction)
+    /// Up in the empty composer (or ⌘E) chose `message`: the host edits it in place in its row (DESIGN.md C61,
+    /// `InlineEditor`), and the composer keeps what it holds.
+    func composer(_ composer: ComposerController, editInPlace message: EditableMessage)
 }
 
 /// The answer to "which message would Up edit".

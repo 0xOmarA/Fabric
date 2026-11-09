@@ -53,7 +53,7 @@ nonisolated package enum FabricSymbol {
         guard let base else {
             return nil
         }
-        var configuration = NSImage.SymbolConfiguration(pointSize: use.pointSize, weight: use.weight.appKit, scale: .medium)
+        var configuration = Self.configuration(of: use)
         switch use.rendering {
         case .template: break
         case .hierarchical: configuration = configuration.applying(.preferringHierarchical())
@@ -64,11 +64,17 @@ nonisolated package enum FabricSymbol {
         return configured
     }
 
+    /// The size, weight and scale `use` asks for.
+    private static func configuration(of use: SymbolUse) -> NSImage.SymbolConfiguration {
+        NSImage.SymbolConfiguration(pointSize: use.pointSize, weight: use.weight.appKit, scale: .medium)
+    }
+
     /// The image of a hierarchical `use` in `colour`: hierarchical symbols take their colour in the configuration, not
-    /// from a tint (devices and contact addresses, 2.8).
+    /// from a tint (devices and contact addresses, 2.8). The colour joins `use`'s size and weight: a configuration of
+    /// the colour alone would replace them, drawing the symbol at the system's 13 pt.
     @MainActor
     package static func image(_ use: SymbolUse, hierarchicalColour colour: NSColor) -> NSImage? {
-        image(use)?.withSymbolConfiguration(NSImage.SymbolConfiguration(hierarchicalColor: colour))
+        image(use)?.withSymbolConfiguration(configuration(of: use).applying(NSImage.SymbolConfiguration(hierarchicalColor: colour)))
     }
 }
 

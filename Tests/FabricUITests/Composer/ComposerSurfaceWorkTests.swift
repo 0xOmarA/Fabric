@@ -11,7 +11,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ComposerSurfaceWorkTests {
     /// Typing 400 characters into a surface bound in a window, whose host lays the card out again whenever the surface
-    /// asks (as the room pane does), from one row through the wrap into two rows and on over several lines, then with a
+    /// asks (as the room pane does), from one line through the wrap and on over several lines, then with a
     /// file chip waiting: each keystroke lays the draft out at most once, asks the host for a layout only when the glass's
     /// height changed, reads no chip's file and asks TextKit for no caret geometry. The chip's file is read once, when the
     /// chip is made.
@@ -55,7 +55,6 @@ struct ComposerSurfaceWorkTests {
         #expect(keystrokes.allSatisfy { $0.work.hostLayouts == ($0.grew ? 1 : 0) })
         #expect(keystrokes.allSatisfy { $0.work.chipReads == 0 && $0.fileReads == 0 && $0.carets == 0 })
         #expect(keystrokes.filter(\.grew).count >= 3)
-        #expect(surface.rows == .two)
         #expect(reads.count == 1)
         #expect(surface.chips.map(\.content.detail) == ["PDF · 2.4 MB"])
     }
@@ -89,7 +88,7 @@ struct ComposerSurfaceWorkTests {
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         fixture.controller.window = window
-        let surface = ComposerSurfaceView()
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference())
         surface.frame = CGRect(x: 0, y: 0, width: 900, height: 100)
         surface.readKeyState = { _ in .notKey }
 
@@ -114,7 +113,7 @@ struct ComposerSurfaceWorkTests {
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         fixture.controller.window = window
-        let surface = ComposerSurfaceView()
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference())
         surface.frame = CGRect(x: 0, y: 0, width: 900, height: 100)
         let screen = KeyStateBox()
         surface.readKeyState = { _ in screen.state }

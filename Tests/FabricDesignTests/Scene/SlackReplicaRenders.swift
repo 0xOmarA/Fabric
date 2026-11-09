@@ -39,7 +39,8 @@ struct SlackReplicaRenders {
     /// Fabric's rail and list together, in points: the width every capture's sidebar is scaled to.
     nonisolated static let fabricSidebarWidth = 332.0
 
-    /// The owner's light capture of a direct conversation, replayed with its people, messages and reactions.
+    /// The owner's light capture of a direct conversation, replayed with its people, messages and reactions; Slack shows
+    /// the three people active, so the server reports them online and each row and the header show the green dot.
     @Test func ownerDirectMessagesLight() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")
@@ -53,6 +54,7 @@ struct SlackReplicaRenders {
             let arcadio = try await world.person("arcadio", "Arcadio Buendia")
             let matt = try await world.person("matt", "Matt Brewer")
             let shruti = try await world.person("shruti", "Shruti Vasa")
+            world.present([(arcadio, "online"), (matt, "online"), (shruti, "online")])
             let direct = try await world.directRoom(with: arcadio)
             _ = try await world.directRoom(with: matt)
             _ = try await world.directRoom(with: shruti)
@@ -75,7 +77,7 @@ struct SlackReplicaRenders {
             try await world.reacts(arcadio, "\u{1F973}", to: thanks, in: direct)
             try await world.at(CorpusTime.tuesday(hour: 10, minute: 0))
             try await world.settle()
-            return (try await world.render(capture, showing: direct, appearance: .light, into: folder), arcadio.account.userId)
+            return (try await world.render(capture, showing: direct, appearance: .light, formatting: false, into: folder), arcadio.account.userId)
         }
 
         // Assert
@@ -87,8 +89,9 @@ struct SlackReplicaRenders {
     }
 
     /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
-    /// the person's default avatar though they have sent nothing. Slack drew the colleague's default avatar in its purple
-    /// pair (ava_0019), and the colleague's user ID picks the same pair.
+    /// the person's default avatar though they have sent nothing, and the row and the header ring them, as Slack rings
+    /// someone who is not active (the server reports them away). Slack drew The colleague's default avatar in its
+    /// purple pair (ava_0019); the user ID `colleague8` picks the same pair.
     @Test func ownerComposerDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")
@@ -100,6 +103,7 @@ struct SlackReplicaRenders {
             try await world.signIn()
             try await world.at(CorpusTime.monday(hour: 10, minute: 59))
             let colleague = try await world.person("colleague8", "The colleague")
+            world.present([(colleague, "unavailable")])
             let direct = try await world.ownDirectRoom(with: colleague)
             try await world.at(CorpusTime.monday(hour: 11, minute: 2))
             try await world.joins(colleague, direct)
@@ -241,12 +245,28 @@ final class ReplicaWorld {
         try await signedIn().at(instant)
     }
 
-    /// Registers `localpart` named `name` with a peer whose keys are on the world.
+    /// Every `/sync` of the world from now on reports each person's presence (`online`, `unavailable`), as Slack's
+    /// capture shows them: the header's avatar and the list's rows draw the mark Fabric gives that presence.
+    func present(_ people: [(ReplicaPerson, String)]) {
+        Self.present(people.map { ($0.0.account.userId.rawValue, $0.1) }, on: scene.worlds.org.server)
+    }
+
+    /// Every `/sync` of `server` from now on reports each user's presence, as a homeserver's top-level `presence`.
+    static func present(_ users: [(String, String)], on server: MemoryHomeserver) {
+        let events: [JSONValue] = users.map { user, state in
+            ["type": "m.presence", "sender": .string(user), "content": ["presence": .string(state), "currently_active": .bool(state == "online"), "last_active_ago": 0]]
+        }
+        server.shape(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/sync"), .setting(JSONPath(.key("presence")), ["events": .array(events)]))
+    }
+
+    /// Registers `localpart` named `name` with a peer whose keys are on the world, under a cross-signing identity that
+    /// signs its device, so their messages carry no authenticity warning, as Slack's carry none.
     func person(_ localpart: String, _ name: String) async throws -> ReplicaPerson {
         let world = scene.worlds.org
         let account = try world.routes.register(localpart, password: "replica-\(localpart)", displayName: name)
         let peer = try InProcessPeer(connection: world.server, account: account)
         try await peer.uploadKeys(oneTimeKeys: DesignCorpus.oneTimeKeys)
+        try await peer.publishCrossSigning()
         return ReplicaPerson(name: name, account: account, peer: peer)
     }
 
@@ -348,11 +368,12 @@ final class ReplicaWorld {
         }
     }
 
-    /// Shows `room` (with `thread` open beside it, and the message box focused when `focusing`), renders the window in
-    /// `appearance` at the capture's size into `folder`, and writes the side-by-side PNG beside the render.
+    /// Shows `room` (with `thread` open beside it, the message box focused when `focusing`, and its formatting bar hidden
+    /// unless `formatting`, as the capture shows it), renders the window in `appearance` at the capture's size into
+    /// `folder`, and writes the side-by-side PNG beside the render.
     func render(
         _ capture: ReplicaCapture, showing room: RoomId, thread: EventId? = nil, appearance: FabricTestHarness.DesignAppearance, focusing: Bool = false,
-        into folder: RenderRunFolder
+        formatting: Bool = true, into folder: RenderRunFolder
     ) async throws -> ReplicaRender {
         let session = try signedIn().session
         guard let window = scene.composition.window else {
@@ -392,7 +413,10 @@ final class ReplicaWorld {
             try await scene.waitForRenderable()
             trace.append("at rest \(Self.responder(of: window))")
         }
+        await scene.operate("scene.formatting") { window.pane.composerSurface.setFormattingShown(formatting) }
         let output = try await scene.render(RenderRequest(key: key, set: .r), into: folder)
+        // The formatting bar is one choice for the whole process; the next scene starts with Slack's default.
+        await scene.operate("scene.formattingDefault") { window.pane.composerSurface.setFormattingShown(true) }
         _ = try DesignAudits.write([output], surface: "replica-\(capture.state)", context: .other, into: folder)
         let reference = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(capture.reference)")
         let sideBySide = output.png.deletingLastPathComponent().appending(path: "\(capture.state).side-by-side.png")

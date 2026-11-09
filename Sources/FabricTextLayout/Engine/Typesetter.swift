@@ -25,17 +25,24 @@ enum Typesetter {
             case .text, .listItem, .tableRow:
                 lines(of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
             case .code:
-                lines(of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, lineHeight: 0, into: &stack)
+                // Slack's code box: 8 pt of padding inside its edge on every side; the paragraph's indent holds the
+                // leading one, the wrap width leaves the trailing one, and the paragraph's own height the top and bottom.
+                stack.reserve(metrics.codePadding)
+                lines(
+                    of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
+                    trailingInset: metrics.codeInset, into: &stack)
+                stack.reserve(metrics.codePadding)
             }
             stack.endParagraph(paragraph)
         }
         return stack.finish()
     }
 
-    /// Typesets one paragraph's lines onto `stack`, each at least `lineHeight` tall.
+    /// Typesets one paragraph's lines onto `stack`, each at least `lineHeight` tall, wrapping `trailingInset` before the
+    /// column's trailing edge.
     private static func lines(
         of paragraph: ParagraphSpec, typesetter: CTTypesetter, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
-        into stack: inout LineStack
+        trailingInset: Double = 0, into stack: inout LineStack
     ) {
         let indents = paragraph.format.indents(within: width)
         let end = paragraph.range.upperBound
@@ -43,7 +50,7 @@ enum Typesetter {
         while start < end {
             let indent = start == paragraph.range.lowerBound ? indents.leading : indents.following
             let available = max(width - indent, 1)
-            let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, available, indent)
+            let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
             let lineEnd = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
             let line = CTTypesetterCreateLineWithOffset(typesetter, CFRange(location: start, length: lineEnd - start), indent)
             let x: Double =

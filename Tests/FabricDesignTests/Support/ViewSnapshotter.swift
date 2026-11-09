@@ -383,7 +383,9 @@ private struct TreeWalk {
             guard !run.text.isEmpty else {
                 return nil
             }
-            if run.colourFromContext {
+            // Message text draws every run in the context's fill and sets the fill to a run's own colour (a link, a
+            // mention) when it names one, so a named colour wins over the context flag.
+            if run.colourFromContext, run.coreTextColour == nil {
                 return SidecarTextRun(
                     text: run.text, font: font.fontName, size: Double(font.pointSize), weight: Self.weight(of: font), ink: .context, colourRole: nil, frame: frame)
             }

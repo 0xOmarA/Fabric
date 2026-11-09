@@ -13,7 +13,7 @@ internal import FabricStrings
 /// field and closes the panel and the results.
 ///
 /// ```swift
-/// let search = SearchFieldController(field: toolbar.search.searchField)
+/// let search = SearchFieldController(field: toolbar.searchField)
 /// search.attach(to: window, host: window.contentView!)
 /// search.onSubmit = { text, scope in results.search(text, scope: scope) }
 /// ```

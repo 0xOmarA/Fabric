@@ -53,12 +53,13 @@ struct MathsFallbackTests {
     }
 
     /// Maths whose fallback is empty, inline or block, draws its source in monospace, so the message is never blank;
-    /// the block keeps the code block background.
+    /// the block keeps the code block's size and background.
     @Test func mathsWithAnEmptyFallbackShowsItsSourceInMonospace() throws {
         // Arrange
         let inlineHTML = "<span data-mx-maths=\"\\hbox{x^2}\"></span>"
         let blockHTML = "<div data-mx-maths=\"\\vbox{y^3}\"> </div>"
         let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).base))
+        let blockMono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).codeSize))
 
         // Act
         let inline = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML))
@@ -70,7 +71,7 @@ struct MathsFallbackTests {
         #expect(inline.attributedString.string.contains("x^2"))
         #expect(block.attributedString.string.contains("y^3"))
         #expect(CFEqual(inlineFont as AnyObject, mono))
-        #expect(CFEqual(blockFont as AnyObject, mono))
+        #expect(CFEqual(blockFont as AnyObject, blockMono))
         #expect(block.decorations.contains { $0.kind == .codeBlock })
     }
 

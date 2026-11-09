@@ -1,16 +1,17 @@
 package import AppKit
 internal import FabricStrings
 
-/// The right card's content (DESIGN.md 3.3.3, C30): the 78 pt header slot at the top, so its hairline lines up with
-/// the conversation header's, the body (a thread [S9] or a person's profile [S13] once W14.6 and W14.8 fill it; until
-/// then whatever the window shows there), and the composer slot at the bottom (a thread's composer).
+/// The right card's content (DESIGN.md 3.3.3, C30): the header slot at the top, Slack's side pane header (a 51 pt
+/// title row with no rule under it, its title level with the conversation's), the body (a thread [S9] or a person's
+/// profile [S13] once W14.6 and W14.8 fill it; until then whatever the window shows there), and the composer slot at
+/// the bottom (a thread's composer).
 ///
-/// Until a package fills the header slot the card shows its own header (`SideCardHeaderView`): the title, the
-/// subtitle and the close button, as Slack's side panel heads a thread.
+/// Until a package fills the header slot the card shows its own header (`SideCardHeaderView`): the title and the
+/// close button, as Slack's side panel heads a thread.
 ///
 /// ```swift
 /// let side = SideCardController(body: inspector)
-/// side.header.show(title: "Threads", subtitle: "Design Review")
+/// side.header.show(title: "Thread")
 /// side.slots.fill(.header, with: threadHeader)
 /// ```
 package final class SideCardController: NSViewController {
@@ -43,14 +44,16 @@ package final class SideCardController: NSViewController {
         view = container
     }
 
-    /// The header on top (the slot's or the card's own), the composer at the foot and the body between.
+    /// The header on top (the slot's or the card's own), the composer at the foot and the body between. The header is
+    /// the conversation header's title row, as Slack's side headers are, unless the slot's controller asks for its own
+    /// height in its `preferredContentSize`.
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
         let filledHeader = slots.controller(in: .header)
         // A filled header may ask for its own height (the profile panel's is Slack's pane title row).
         let asked = filledHeader?.preferredContentSize.height ?? 0
-        let headerHeight = asked > 0 ? asked : ConversationHeaderView.height
+        let headerHeight = asked > 0 ? asked : ConversationHeaderView.titleOnlyHeight
         header.isHidden = filledHeader != nil
         let headerFrame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
         if let filledHeader {
@@ -131,19 +134,19 @@ package final class SideCardSlots {
 
 /// A slot of the right card.
 nonisolated package enum SideCardSlot: Sendable, Hashable, CaseIterable {
-    /// The 78 pt header, its foot level with the conversation header's.
+    /// The header: Slack's side pane title row.
     case header
     /// The composer at the card's foot (a thread's).
     case composer
 }
 
-/// The right card's own header (DESIGN.md 3.3.3, Slack's side panel): 78 pt like the conversation header [C35], the
-/// title in its 44 pt title row (17 pt Bold `nameText` at the 14 pt leading inset) with the close button 12 pt from the
-/// trailing edge, the subtitle in the 34 pt row under it (13 pt `metaText`), and the 1 pt `hairline` at its foot. Not
-/// glass. Escape closes the card as the button does (3.3.6).
+/// The right card's own header (DESIGN.md 3.3.3, Slack's side panel): a 51 pt title row with no rule under it, as
+/// Slack's (threads/002, /006, /009), the title in 18 pt Black `nameText` at the header's leading inset and centred where the conversation's title is, and
+/// a plain close button whose glyph is centred 25 pt from the trailing edge, as Slack's bare ×. Not glass. Escape
+/// closes the card as the button does (3.3.6).
 ///
 /// ```swift
-/// header.show(title: "Threads", subtitle: "Design Review")
+/// header.show(title: "Thread")
 /// header.onClose = { split.showRightCard(false) }
 /// ```
 package final class SideCardHeaderView: NSView {
@@ -153,35 +156,26 @@ package final class SideCardHeaderView: NSView {
     package var onClose: () -> Void = {}
     /// The title.
     private let titleField = NSTextField(labelWithString: "")
-    /// The subtitle.
-    private let subtitleField = NSTextField(labelWithString: "")
     /// The close button.
     package let close = NSButton()
-    /// The hairline.
-    private let hairline = NSView()
 
     /// An empty header.
     package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.height))
+        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.titleOnlyHeight))
         identifier = ShellIdentifier.sideCardHeader
         wantsLayer = true
         titleField.font = FabricFont.font(.headerTitle)
         titleField.lineBreakMode = .byTruncatingTail
         titleField.maximumNumberOfLines = 1
-        subtitleField.font = FabricFont.font(.headerTopic)
-        subtitleField.lineBreakMode = .byTruncatingTail
-        subtitleField.maximumNumberOfLines = 1
         close.isBordered = false
         close.imagePosition = .imageOnly
         close.title = ""
-        close.image = FabricSymbol.image(SymbolUse(.xmark, 14.5))
+        close.image = FabricSymbol.image(SymbolUse(.xmark, 16))
         close.toolTip = L10n.sideCardClose()
         close.setAccessibilityLabel(L10n.sideCardClose())
         close.target = self
         close.action = #selector(closeClicked(_:))
-        hairline.wantsLayer = true
-        hairline.identifier = ShellIdentifier.headerHairline
-        for view in [titleField, subtitleField, close, hairline] {
+        for view in [titleField, close] {
             addSubview(view)
         }
         refreshColours()
@@ -197,32 +191,25 @@ package final class SideCardHeaderView: NSView {
         true
     }
 
-    /// Shows `title` and `subtitle` (none hides the second row's text).
-    package func show(title: String, subtitle: String?) {
+    /// Shows `title`.
+    package func show(title: String) {
         self.title = title
         titleField.stringValue = title
-        subtitleField.stringValue = subtitle ?? ""
-        subtitleField.isHidden = subtitle == nil
         setAccessibilityLabel(title)
         needsLayout = true
     }
 
-    /// Places the parts by the conversation header's insets and rows.
+    /// Places the parts by the conversation header's insets and title row.
     override package func layout() {
         super.layout()
         let width = bounds.width
         let row = ConversationHeaderView.titleRow
         let leading = FabricMetric[.headerLeading]
-        let trailing = FabricMetric[.headerTrailing]
-        close.frame = CGRect(x: width - trailing - 28, y: (row - 28) / 2, width: 28, height: 28)
+        let side = ConversationHeaderView.buttonSide
+        close.frame = CGRect(x: width - FabricMetric[.headerTrailing] - side, y: ((row - side) / 2).rounded(), width: side, height: side)
         titleField.sizeToFit()
         let titleWidth = min(titleField.frame.width, max(close.frame.minX - 8 - leading, 0))
-        titleField.frame = CGRect(x: leading, y: (row - titleField.frame.height) / 2, width: titleWidth, height: titleField.frame.height)
-        subtitleField.sizeToFit()
-        let second = ConversationHeaderView.height - row - 1
-        subtitleField.frame = CGRect(
-            x: leading, y: row + (second - subtitleField.frame.height) / 2, width: max(width - leading - trailing, 0), height: subtitleField.frame.height)
-        hairline.frame = CGRect(x: 0, y: ConversationHeaderView.height - 1, width: width, height: 1)
+        titleField.frame = CGRect(x: leading, y: ((row - titleField.frame.height) / 2).rounded(), width: titleWidth, height: titleField.frame.height)
     }
 
     /// Colours follow the new appearance.
@@ -235,9 +222,7 @@ package final class SideCardHeaderView: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             titleField.textColor = FabricColor.color(.nameText)
-            subtitleField.textColor = FabricColor.color(.metaText)
-            close.contentTintColor = FabricColor.color(.metaText)
-            hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
+            close.contentTintColor = FabricColor.color(.headerGlyph)
         }
     }
 

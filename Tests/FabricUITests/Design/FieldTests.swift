@@ -45,7 +45,8 @@ struct FieldTests {
 
     /// The wash's pixels at its four corners inside the rounded pane, its middle and its edges are the field's colour
     /// at the same window point mixed with `listWash` at that height (2.7.3), within ΔE 1, after a resize, a divider
-    /// drag, a collapse and an expand, in light and dark; outside the pane's rounded corners the unmixed field shows.
+    /// drag, a collapse and an expand, in light and dark; outside the pane's rounded corners the unmixed field shows,
+    /// read half a point in from the pane's corner, well outside its 6 pt arc (whose 45 degree point lies 1.76 pt in).
     @Test(arguments: [DesignAppearance.light, .dark])
     func listWashMatchesTheField(in appearance: DesignAppearance) throws {
         // Arrange
@@ -65,7 +66,7 @@ struct FieldTests {
                 let expected = painter.paneColour(at: point, paneTop: pane.minY, paneHeight: pane.height)
                 worst = max(worst, Double(grid.colour(atPoint: point).deltaE(to: expected)))
             }
-            let corner = CGPoint(x: pane.minX + 1, y: pane.minY + 1)
+            let corner = CGPoint(x: pane.minX + 0.5, y: pane.minY + 0.5)
             outside.append(Double(grid.colour(atPoint: corner).deltaE(to: painter.colour(at: corner))))
         }
 

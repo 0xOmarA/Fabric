@@ -5,9 +5,9 @@ internal import QuartzCore
 internal import os
 
 /// The probe shell of DESIGN.md 4.2 (W14.16): a real window, shown on screen, built from W14.16's own field, list
-/// wash, cards, toolbar and glass pieces with 5.2's fictional content and no account or network, so
-/// `GlassShellChecks` can capture it through `FabricTestDriver` and run `GlassScreenCheck`'s nine items and the
-/// on-screen probes.
+/// wash, cards and glass pieces and the production window's toolbar (`MainToolbar` and its band, 3.3.2) with 5.2's
+/// fictional content and no account or network, so `GlassShellChecks` can capture it through `FabricTestDriver` and
+/// run `GlassScreenCheck`'s nine items, the on-screen probes and the band's own checks.
 ///
 /// It records `glassShellShown` once the window is visible (its `occlusionState` holds `.visible`) with the window
 /// number and the frames and expected colours the check compares the capture with, and `glassShellChanged` after each
@@ -16,8 +16,10 @@ internal import os
 /// `appearance` (`light`, `dark`), `sidebar` (`shown`, `hidden`), `fullScreen` (`on`, `off`), `notKey` and `key` (a
 /// helper panel takes and gives back key), `settle` (`reduceTransparency=on`, `increaseContrast=off`, `glassTint=1`,
 /// `sidebarSize=small`, comma-separated: what the system must report before the facts are taken), `resize` (a width),
-/// `space` (`on`, `off`: a fixed space between Show Sidebar and Back and Forward), `break` (a `ShellBreakage`: the
-/// deliberate breakage of one probe's subject for its broken run, kept until the shell quits) and `quit`.
+/// `inCall` (`on`, `off`: the toolbar's in-call item), `awaitFrame` (the window's screen frame before a gesture: waits
+/// until the frame differs or the window is miniaturized), `restoreFrame` (a screen frame to put the window back to),
+/// `break` (a `ShellBreakage`: the deliberate breakage of one probe's subject for its broken run, kept until the shell
+/// quits) and `quit`.
 @MainActor
 struct GlassShellRole {
     /// Where records go.
@@ -61,23 +63,9 @@ enum ShellScreen {
     }
 }
 
-/// R4's question (DESIGN.md 4.2), kept in the probe: the widths revision 3 first gave the search field, which the
-/// shell asks of `preferredWidthForSearchField` so that its answer is still R4's. They are not a design value: the
-/// token is the system's width (`FabricMetric.searchFieldWidth`, 2.12 SM4), which R4 found the centred item keeps.
-enum SearchWidthQuestion {
-    /// The widths R4 asks at the four window widths it names.
-    static let askedWidths: [CGFloat: CGFloat] = [760: 289, 1100: 418, 1440: 547, 1680: 640]
-
-    /// The width R4 asks at `windowWidth`: the question's own width at the four it names, and at any other width the
-    /// rule they came from, 38 percent of the window rounded to a point and held between 280 and 640 pt.
-    static func askedWidth(windowWidth: CGFloat) -> CGFloat {
-        askedWidths[windowWidth] ?? min(640, max(280, (windowWidth * 0.38).rounded()))
-    }
-}
-
 /// The shell's window and its pieces.
 @MainActor
-final class GlassShell: NSObject, NSToolbarDelegate {
+final class GlassShell: NSObject {
     /// The window, 1440 x 900, with the transparent compact toolbar of 2.9.10.
     let window: NSWindow
     /// The display options the shell's own drawing follows: the system's.
@@ -127,8 +115,10 @@ final class GlassShell: NSObject, NSToolbarDelegate {
     /// The full-screen observations.
     private var fullScreenObservations: [any NSObjectProtocol] = []
 
-    /// The toolbar's search item.
-    private let search = NSSearchToolbarItem(itemIdentifier: .init("search"))
+    /// The production window's toolbar: the band, and the in-call item during a call.
+    let toolbar = MainToolbar()
+    /// The resize observation, which gives the band the window's width as the shell does.
+    private var resizeObservation: (any NSObjectProtocol)?
 
     /// R2's backdrop colour, a saturated blue no glass or card colour comes near.
     static let backdropColour = SRGBValue(hex: 0x1F4FD8)
@@ -149,13 +139,18 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         window.toolbarStyle = .unifiedCompact
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
-        let toolbar = NSToolbar(identifier: "glass-shell")
-        toolbar.delegate = self
-        toolbar.centeredItemIdentifiers = [.init("search")]
-        window.toolbar = toolbar
+        window.toolbar = toolbar.toolbar
+        toolbar.searchPlaceholder(server: "example.org")
+        toolbar.history(ToolbarNavigation(back: .enabled, forward: .disabled))
         window.contentView = field
         field.autoresizingMask = [.width, .height]
         build()
+        followWidth()
+        resizeObservation = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.followWidth()
+            }
+        }
         frames = FrameWaiter(view: field)
         for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
             fullScreenObservations.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
@@ -257,6 +252,13 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         content.addSubview(cornerBackdrop)
     }
 
+    /// Gives the band the conversation's leading edge (the list wash's trailing edge) and the window's width, as the
+    /// main window's shell does.
+    private func followWidth() {
+        toolbar.band.contentLeading = wash.isHidden ? rail.frame.maxX : wash.frame.maxX
+        toolbar.band.windowWidth = window.frame.width
+    }
+
     /// A 28 pt glass capsule with a transparent button, as the header capsules and pills are built (2.9.2).
     private func glassCapsule(width: CGFloat) -> NSGlassEffectView {
         let glass = NSGlassEffectView(frame: CGRect(x: 0, y: 0, width: width, height: 28))
@@ -297,6 +299,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
             condition = { [window] in window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == (dark ? .darkAqua : .aqua) }
         case .sidebar(let shown):
             wash.isHidden = !shown
+            followWidth()
             condition = { true }
         case .fullScreen(let on):
             fullScreenTransitions = 0
@@ -324,15 +327,27 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         case .settle(let expectations):
             condition = { [weak self] in self.map { shell in expectations.allSatisfy(shell.holds) } ?? false }
         case .resize(let width):
-            search.preferredWidthForSearchField = SearchWidthQuestion.askedWidth(windowWidth: width)
             var frame = window.frame
             frame.origin.x += (frame.width - width) / 2
             frame.size.width = width
             window.setFrame(frame, display: true)
             condition = { [window] in abs(window.frame.width - width) < 0.5 }
-        case .space(let on):
-            setSpace(on)
-            condition = { true }
+        case .inCall(let on):
+            toolbar.apply(.shown(call: on ? Self.inCallItem : .none))
+            condition = { [toolbar] in toolbar.currentIdentifiers.contains(MainToolbar.inCall) == on }
+        case .awaitFrame(let before):
+            condition = { [window] in window.isMiniaturized || Self.screenFrame(of: window).distance(to: before) > 1 }
+        case .restoreFrame(let frame):
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            if window.isZoomed {
+                window.zoom(nil)
+            }
+            window.setFrame(Self.appKitFrame(fromScreen: frame), display: true)
+            NSApplication.shared.activate()
+            window.makeKeyAndOrderFront(nil)
+            condition = { [window] in !window.isMiniaturized && Self.screenFrame(of: window).distance(to: frame) < 1 }
         case .breakage(let breakage):
             apply(breakage)
             condition = { true }
@@ -376,7 +391,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
             cornerProbe.removeFromSuperview()
             cornerBackdrop.addSubview(replacement)
             cornerProbe = replacement
-        case .space, .platters:
+        case .platters:
             break
         case .rowSize:
             rowTable.rowSizeStyle = .medium
@@ -384,7 +399,16 @@ final class GlassShell: NSObject, NSToolbarDelegate {
             header.spacing = 40
         case .placeholder:
             let band = field.painter.colour(at: CGPoint(x: window.frame.width / 2, y: 20)).color
-            search.searchField.placeholderAttributedString = NSAttributedString(string: "Search example.org", attributes: [.foregroundColor: band])
+            toolbar.searchField.placeholderAttributedString = NSAttributedString(string: "Search example.org", attributes: [.foregroundColor: band])
+        case .bandNarrow:
+            toolbar.band.widthAnchor.constraint(lessThanOrEqualToConstant: 500).isActive = true
+        case .bandPlatter:
+            toolbar.band.wantsLayer = true
+            toolbar.band.layer?.backgroundColor = NSColor(white: 1, alpha: 0.3).cgColor
+        case .bandBlocker:
+            let sink = MouseSink(frame: toolbar.band.bounds)
+            sink.autoresizingMask = [.width, .height]
+            toolbar.band.addSubview(sink, positioned: .below, relativeTo: nil)
         case .sendTint:
             // A white bezel only makes the system draw the glyph dark, which still reads; with no glyph at all
             // nothing on the platter reaches 3:1.
@@ -392,18 +416,24 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         }
     }
 
-    /// Puts a fixed space between Show Sidebar and Back and Forward, or takes it out (R16); under the `space` breakage
-    /// it changes nothing.
-    private func setSpace(_ on: Bool) {
-        guard let toolbar = window.toolbar, !broken.contains(.space) else {
-            return
+    /// The in-call item while `inCall` is on: a voice call with Ava, 12 minutes in.
+    static var inCallItem: InCallItem {
+        guard let room = try? RoomId("!design-review:example.org") else {
+            return .none
         }
-        let present = toolbar.items.count > 1 && toolbar.items[1].itemIdentifier == .space
-        if on, !present {
-            toolbar.insertItem(withItemIdentifier: .space, at: 1)
-        } else if !on, present {
-            toolbar.removeItem(at: 1)
-        }
+        return .shown(InCallItemContent(room: room, label: .duration(.seconds(754)), picture: .audioOnly, peer: UserText("Ava Chen")))
+    }
+
+    /// `window`'s frame in screen points from the main display's top left corner, as the driver posts gestures.
+    static func screenFrame(of window: NSWindow) -> ScreenFrame {
+        let top = NSScreen.screens.first?.frame.maxY ?? window.frame.maxY
+        return ScreenFrame(x: window.frame.minX, y: top - window.frame.maxY, width: window.frame.width, height: window.frame.height)
+    }
+
+    /// The AppKit frame of `frame`, given in screen points from the main display's top left corner.
+    static func appKitFrame(fromScreen frame: ScreenFrame) -> CGRect {
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        return CGRect(x: frame.x, y: top - frame.y - frame.height, width: frame.width, height: frame.height)
     }
 
     /// Whether the system reports what `expectation` names.
@@ -444,8 +474,22 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         values["pills.first"] = (pills.contentView?.subviews.first).map { frameText($0, shiftedBy: platterShift) }
         values["pills.second"] = (pills.contentView?.subviews.last).map { frameText($0, shiftedBy: platterShift) }
         values["rows"] = rows.map(frameText).joined(separator: ";")
-        values["searchField"] = frameText(search.searchField)
-        values["searchPreferred"] = String(Double(search.preferredWidthForSearchField))
+        let band = toolbar.band
+        values["searchField"] = frameText(band.searchField)
+        values["band"] = frameText(band)
+        values["band.sidebar"] = frameText(band.sidebarButton)
+        values["band.back"] = frameText(band.back)
+        values["band.forward"] = frameText(band.forward)
+        let leading = ToolbarBandView.searchLeading(contentLeading: band.contentLeading)
+        values["bandRules"] = [ToolbarBandView.sidebarLeading, ToolbarBandView.forwardBeforeSearch, ToolbarBandView.arrowPitch].map { String(Double($0)) }
+            .joined(separator: ",")
+        values["searchExpected"] = "\(Double(leading)),\(Double(ToolbarBandView.searchWidth(leading: leading, windowWidth: window.frame.width)))"
+        values["inCall"] = toolbar.currentIdentifiers.contains(MainToolbar.inCall) ? toolbar.inCallView.map(frameText) : nil
+        values["screenFrame"] = Self.screenFrame(of: window).text
+        values["zoomed"] = window.isZoomed ? "yes" : "no"
+        values["miniaturized"] = window.isMiniaturized ? "yes" : "no"
+        values["doubleClickAction"] = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
+        values["titlebarHeight"] = String(Double(window.frame.height - window.contentLayoutRect.height))
         values["corner"] = frameText(cornerProbe)
         values["cornerBackdrop"] = String(Self.backdropColour.hex, radix: 16)
         values["cornerRadii"] = CornerProbeGlass.radii.map { String(Double($0)) }.joined(separator: ",")
@@ -470,8 +514,10 @@ final class GlassShell: NSObject, NSToolbarDelegate {
             seams.append(sample(band, painter.colour(at: band)))
         }
         values["seams"] = seams.joined(separator: ";")
-        values["bandRow"] = stride(from: CGFloat(60), to: 340, by: 1).map { x in String(painter.colour(at: CGPoint(x: x, y: 20)).hex, radix: 16) }
-            .joined(separator: ";")
+        for (key, y) in [("bandRow", CGFloat(20)), ("bandRowTop", 9)] {
+            values[key] = stride(from: CGFloat(60), to: window.frame.width, by: 1).map { x in String(painter.colour(at: CGPoint(x: x, y: y)).hex, radix: 16) }
+                .joined(separator: ";")
+        }
         values["cardColour"] = String(FabricColor.resolved(.cardBackground, in: card.designAppearance).hex, radix: 16)
         return values
     }
@@ -503,38 +549,6 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         let rect = view.convert(view.bounds, to: nil).offsetBy(dx: shift, dy: 0)
         let height = window.contentView?.bounds.height ?? window.frame.height
         return [rect.minX, height - rect.maxY, rect.width, rect.height].map { String(Double($0)) }.joined(separator: ",")
-    }
-
-    /// The toolbar's items: Show Sidebar, Back and Forward, the centred search field.
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .init("backForward"), .flexibleSpace, .init("search"), .flexibleSpace]
-    }
-
-    /// The same items, and the fixed space R16 inserts.
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.space]
-    }
-
-    /// Builds the Back and Forward group and the search field.
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        switch itemIdentifier.rawValue {
-        case "search":
-            search.preferredWidthForSearchField = SearchWidthQuestion.askedWidth(windowWidth: window.frame.width)
-            search.searchField.placeholderString = "Search example.org"
-            return search
-        case "backForward":
-            let back = NSToolbarItem(itemIdentifier: .init("back"))
-            back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13.5, .semibold))
-            back.label = "Back"
-            let forward = NSToolbarItem(itemIdentifier: .init("forward"))
-            forward.image = FabricSymbol.image(SymbolUse(.chevronRight, 13.5, .semibold))
-            forward.label = "Forward"
-            let group = NSToolbarItemGroup(itemIdentifier: itemIdentifier)
-            group.subitems = [back, forward]
-            return group
-        default:
-            return nil
-        }
     }
 }
 
@@ -578,8 +592,6 @@ enum ShellBreakage: String {
     case lights
     /// R2's glass is configured with four 4 pt corners while the facts report 20, 4, 4 and 12 (R2).
     case corners
-    /// The fixed toolbar space is never inserted (R16).
-    case space
     /// The source-list table pins its row size, so it no longer follows the system's sidebar icon size (R15).
     case rowSize
     /// The frames the render emulation reports for the platters move 6 pt (R17).
@@ -590,6 +602,24 @@ enum ShellBreakage: String {
     case placeholder
     /// Send loses its glyph, so nothing on its tinted platter stands out (item 9: R11).
     case sendTint
+    /// The band item is held to 500 pt, so it no longer fills the toolbar (B1).
+    case bandNarrow
+    /// A white fill sits behind the band's controls, as a platter would (B2).
+    case bandPlatter
+    /// A view over the band's empty part keeps the mouse to itself, so the title bar never sees a drag or a double click
+    /// there (B3, B4).
+    case bandBlocker
+}
+
+/// The `bandBlocker` breakage's view: it takes every mouse down and never lets the window move.
+final class MouseSink: NSView {
+    /// Takes the press.
+    override func mouseDown(with event: NSEvent) {}
+
+    /// Never a handle for the window.
+    override var mouseDownCanMoveWindow: Bool {
+        false
+    }
 }
 
 /// One command of the glass channel.
@@ -608,8 +638,12 @@ enum ShellCommand {
     case settle([SettleExpectation])
     /// A new window width.
     case resize(width: CGFloat)
-    /// The fixed toolbar space in or out.
-    case space(on: Bool)
+    /// The toolbar's in-call item shown or not.
+    case inCall(on: Bool)
+    /// Wait until the window's screen frame differs from this one, or the window is miniaturized.
+    case awaitFrame(ScreenFrame)
+    /// Put the window back to this screen frame, out of the Dock and unzoomed.
+    case restoreFrame(ScreenFrame)
     /// One probe's deliberate breakage.
     case breakage(ShellBreakage)
     /// Quit.
@@ -627,11 +661,52 @@ enum ShellCommand {
         case "key": self = .key
         case "settle": self = .settle((argument ?? "").split(separator: ",").compactMap { SettleExpectation(String($0)) })
         case "resize": self = Double(argument ?? "").map { .resize(width: CGFloat($0)) } ?? .unknown
-        case "space": self = .space(on: argument == "on")
+        case "inCall": self = .inCall(on: argument == "on")
+        case "awaitFrame": self = ScreenFrame(argument ?? "").map(ShellCommand.awaitFrame) ?? .unknown
+        case "restoreFrame": self = ScreenFrame(argument ?? "").map(ShellCommand.restoreFrame) ?? .unknown
         case "break": self = ShellBreakage(rawValue: argument ?? "").map(ShellCommand.breakage) ?? .unknown
         case "quit": self = .quit
         default: self = .unknown
         }
+    }
+}
+
+/// A window's frame in screen points from the main display's top left corner, written "x,y,w,h".
+struct ScreenFrame: Equatable {
+    /// The leading edge.
+    let x: CGFloat
+    /// The top edge.
+    let y: CGFloat
+    /// The width.
+    let width: CGFloat
+    /// The height.
+    let height: CGFloat
+
+    /// A frame from its parts.
+    init(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    /// The frame written "x,y,w,h"; nothing for other text.
+    init?(_ text: String) {
+        let parts = text.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 4 else {
+            return nil
+        }
+        self.init(x: CGFloat(parts[0]), y: CGFloat(parts[1]), width: CGFloat(parts[2]), height: CGFloat(parts[3]))
+    }
+
+    /// "x,y,w,h".
+    var text: String {
+        [x, y, width, height].map { String(Double($0)) }.joined(separator: ",")
+    }
+
+    /// The largest difference of any part from `other`'s.
+    func distance(to other: ScreenFrame) -> CGFloat {
+        max(abs(x - other.x), abs(y - other.y), abs(width - other.width), abs(height - other.height))
     }
 }
 

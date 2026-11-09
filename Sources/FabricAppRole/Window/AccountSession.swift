@@ -9,6 +9,7 @@ package import FabricAccount
 internal import FabricE2EE
 internal import FabricNet
 internal import FabricAPI
+internal import FabricProtocol
 package import FabricUI
 internal import os
 
@@ -116,6 +117,9 @@ package final class AccountSession {
     package private(set) var ownName: UserText?
     /// Called after `ownName` was read.
     package var ownNameChanged: () -> Void = {}
+    /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
+    /// watches it (after the first frame).
+    package var ownPresenceChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
@@ -160,10 +164,11 @@ package final class AccountSession {
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
                 listSize: ListSize.reading(.standard), avatars: avatars, open: { room, origin in opener(room, origin) }))
+        list.workspaceName = surface.account.userId.server.rawValue
         let filtered = listModel
         rail = SpacesRailViewController(
-            scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
-            choose: { filter in filtered.setFilter(filter) })
+            scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
+            avatars: avatars, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
@@ -201,6 +206,7 @@ package final class AccountSession {
             self?.chooseScope(scope)
         }
         list.show(listModel)
+        followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
         }
@@ -296,6 +302,24 @@ package final class AccountSession {
         }
     }
 
+    /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;
+    /// a guest receives no presence, so its rows show none.
+    private func followPresence() {
+        let relay = surface.ephemeral
+        list.presence = { [weak self] user in
+            if case .guest = self?.capabilities.current.tokenAccess {
+                return .guestAccount
+            }
+            return .person(relay.snapshot().presence[user]?.state.map(PresenceState.init(wireValue:)))
+        }
+        let changes = relay.changes()
+        tasks.spawn { [weak self] in
+            for await _ in changes {
+                self?.list.presenceChanged()
+            }
+        }
+    }
+
     /// Reads the stored server facts once and takes their versions, policy and room versions; a failed read keeps the
     /// current ones.
     private func readServerFacts(_ readers: ReaderPool) async {
@@ -320,7 +344,15 @@ package final class AccountSession {
         health.start()
         serverNotices.start()
         receiptChoice.start()
-        _ = settings.presence
+        settings.presence.changed = { [weak self] in
+            self?.ownPresenceChanged()
+        }
+    }
+
+    /// The Show When I'm Online choice as last read; not read before the session watches it, so nothing of it is read
+    /// before the first frame.
+    package var showOnline: OnlineVisibility {
+        watching ? settings.presence.showOnline : .notRead
     }
 
     /// Starts following the user's own display name, which asks the server: once the runtime runs, so a quit during the

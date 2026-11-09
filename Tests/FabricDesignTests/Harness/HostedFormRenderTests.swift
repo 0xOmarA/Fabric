@@ -13,15 +13,15 @@ import Testing
 
 /// A render draws what a hosted SwiftUI form's model holds at the render (DESIGN.md 5.4 steps 3 and 4), however short
 /// the time since the model changed: the forms of every surface W14.3 to W14.18 render are SwiftUI inside
-/// `NSHostingController`, and their words are read from the picture (`RenderedWords`).
+/// `NSHostingController`, and their words are read from the sidecar's text runs and drawn text (`RenderedText`).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HostedFormRenderTests {
     /// The production directory form, rendered once and then changed by its model in the same turn of the main actor (a
     /// guest's search with terms, which the model refuses at once with its notice), renders what its model holds at each
     /// render: both renders are at the size the form fits its window to, and the words of
-    /// `GuestCopy.needsFullAccount(.searchDirectory)` are read from the render after the change and not from the one
-    /// before. Hosted SwiftUI applies the window size its controller asks for when Core Animation next commits; without
+    /// `GuestCopy.needsFullAccount(.searchDirectory)` are drawn in the render after the change (a text run or drawn text
+    /// of its sidecar, with ink in its frame) and not in the one before. Hosted SwiftUI applies the window size its controller asks for when Core Animation next commits; without
     /// the flush of `WindowRenderer.settle` a render taken before that commit draws the window as it was, here the 1440
     /// by 900 frame the render set a moment before, with the form floating in it (row 18's directory form failed one
     /// run in 16 this way), and the size expectations fail. The words check fails when the form draws no notice.
@@ -42,8 +42,6 @@ struct HostedFormRenderTests {
         // Act
         model.search(text: "ridge", server: nil)
         let after = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "form-after", appearance: .light)), into: folder)
-        let beforeWords = try await RenderedWords.lines(in: before.png)
-        let afterWords = try await RenderedWords.lines(in: after.png)
 
         // Assert
         #expect(model.state.notice == .needsFullAccount(.searchDirectory))
@@ -51,8 +49,12 @@ struct HostedFormRenderTests {
         #expect(before.sidecar.render.size == formSize, "\(before.sidecar.render.size) against the form's \(formSize)")
         #expect(after.sidecar.render.size == formSize, "\(after.sidecar.render.size) against the form's \(formSize)")
         #expect(after.criticPixels.width == formSize.width * WindowRenderer.scale)
-        #expect(!RenderedWords.contains(notice, in: beforeWords), "\(beforeWords)")
-        #expect(RenderedWords.contains(notice, in: afterWords), "\(notice) not read in \(afterWords)")
+        #expect(RenderedText.frames(of: notice, in: before.sidecar).isEmpty, "\(RenderedText.texts(in: before.sidecar))")
+        let drawn = RenderedText.frames(of: notice, in: after.sidecar)
+        #expect(!drawn.isEmpty, "\(notice) not drawn in \(RenderedText.texts(in: after.sidecar))")
+        for frame in drawn {
+            #expect(InkMeasure.colours(in: frame, of: after.criticPixels) > 2, "the notice at \(frame) is blank")
+        }
     }
 }
 

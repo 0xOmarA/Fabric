@@ -336,13 +336,6 @@ enum TokenComparison {
                     mismatches.append("\(name): in the table, not in code")
                     continue
                 }
-                if role == .presenceAway {
-                    // 2.6.10: "`presenceAway` has the same values" as `presenceOnline`, drawn as a ring.
-                    if role.definition.values.contains(where: { $0 != .role(.presenceOnline) }) {
-                        mismatches.append("presenceAway: not presenceOnline's values")
-                    }
-                    continue
-                }
                 if role == .accent {
                     // 2.6.7: `accent` resolves to `controlAccentColor`; the four values are the asset colour macOS returns
                     // while the person's accent is Multicolor.

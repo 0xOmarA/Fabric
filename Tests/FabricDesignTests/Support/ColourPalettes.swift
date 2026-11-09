@@ -22,6 +22,7 @@ enum ColourPalettes {
     /// The label roles text and glyphs on glass use (2.9.7 rule 7, C55, C56).
     static let glassLabels: Set<String> = [
         "label", "secondaryLabel", "tertiaryLabel", "quaternaryLabel", "glassLabel", "glassSecondary", "placeholder", "disabledGlyph", "glassFill",
+        "headerGlyph",
     ]
     /// 2.9.2's status tints and the glyph on a tinted control.
     static let glassStatus: Set<String> = ["callActive", "destructive", "destructiveFill", "primaryGreen", "onPrimary"]

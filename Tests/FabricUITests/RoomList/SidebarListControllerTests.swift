@@ -373,7 +373,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(sections.map(\.0) == ["Rooms", "Research", "Studio"])
         #expect(sections.map(\.1) == [[own], [interviews, prototypes, shared], [shared]])
-        #expect(!homeHasChevron && chevron)
+        #expect(homeHasChevron && chevron)
     }
 
     /// A room the account knocked on is read from the store as a request, not an invitation (3.4.3): its row stands
@@ -604,7 +604,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(lookups >= list.rows.count * 2)
         #expect(computed == 2)
-        #expect(heights == (28, 64))
+        #expect(heights == (28, 68))
     }
 
     /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows; clicking it
@@ -642,7 +642,7 @@ struct SidebarListControllerTests {
     }
 
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
-    /// its new height: Rooms' header grows from 28 to 34 pt though its view was not loaded.
+    /// its new height: Rooms' header grows from 28 to 38 pt though its view was not loaded.
     @Test func scrolledOffHeaderTakesItsNewHeight() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -668,7 +668,81 @@ struct SidebarListControllerTests {
         // Assert
         #expect(unloaded)
         #expect(firstHeight == 28)
-        #expect(grown == 34)
+        #expect(grown == 38)
+    }
+
+    /// A header that becomes the first when the scope changes takes its new height at once, with no animation, as
+    /// Slack swaps its lists: Home lists Favourites above Rooms (38 pt with the gap above); in the space Rooms is first
+    /// and its row view is 28 pt the moment the rows change, the first room's row starting where it ends.
+    @Test func headerThatBecomesFirstTakesItsHeightAtOnceWhenTheScopeChanges() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let club = Self.id("club"), own = Self.id("own"), favourite = Self.id("favourite")
+        try await store.joinAll([
+            ListsRoom(room: own, name: "Own"), ListsRoom(room: favourite, name: "Favourite"), ListsRoom(room: club, name: "Club", kind: .space, children: [own]),
+        ])
+        try await store.syncRoomAccountData(favourite, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        let homeRooms = try #require(list.rows.firstIndex { $0.id == .header(.rooms) })
+        let before = list.table.rect(ofRow: homeRooms).height
+
+        // Act
+        window.model.setFilter(.space(club))
+        var after: (header: NSRect?, expected: NSRect, room: NSRect?)?
+        await window.frames.run {
+            guard list.rows.first?.id == .header(.rooms), list.rows.count >= 2 else {
+                return false
+            }
+            window.window.layoutIfNeeded()
+            after = (list.table.rowView(atRow: 0, makeIfNecessary: false)?.frame, list.table.rect(ofRow: 0), list.table.rowView(atRow: 1, makeIfNecessary: false)?.frame)
+            return true
+        }
+        window.close()
+        await store.release()
+
+        // Assert
+        let changed = try #require(after)
+        #expect(before == 38)
+        #expect(changed.expected.height == 28)
+        #expect(changed.header == changed.expected)
+        #expect(changed.room?.minY == changed.expected.maxY)
+    }
+
+    /// The list header's scope name opens the scope's menu: the account menu in the whole account, as Slack's workspace
+    /// name opens its workspace menu; the space's own menu in a space; nothing in the DMs view.
+    @Test func scopeNameOpensTheScopesMenu() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let club = Self.id("club"), own = Self.id("own")
+        try await store.joinAll([ListsRoom(room: own, name: "Own"), ListsRoom(room: club, name: "Club", kind: .space, children: [own])])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        let account = NSMenu(title: "account")
+        var asked: [RoomId] = []
+        list.accountMenu = { account }
+        list.spaceMenu = { space in
+            asked.append(space)
+            return NSMenu(title: "space \(space.rawValue)")
+        }
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+
+        // Act
+        let home = list.header.scopeButton.scopeMenu()
+        window.model.setFilter(.space(club))
+        await window.run { list.scope != .account && window.scheduler.state == .paused }
+        let space = list.header.scopeButton.scopeMenu()
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        let dms = list.header.scopeButton.scopeMenu()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(home === account)
+        #expect(space?.title == "space \(club.rawValue)" && asked == [club])
+        #expect(dms == nil)
     }
 
     /// `color` as `0xRRGGBB` in `appearance`.

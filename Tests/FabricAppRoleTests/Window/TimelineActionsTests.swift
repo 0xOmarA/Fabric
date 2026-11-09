@@ -235,21 +235,23 @@ struct TimelineActionsTests {
         #expect(open.scene.prompts.informations == [AppCopy.aliasUnknown])
     }
 
-    /// Edit on an own message loads its text into the composer as an edit of it carrying the mentions it already makes
-    /// (so the edit pings only users it adds), and sending it records exactly one room event that replaces the message.
+    /// Edit on an own message opens its edit in place, loaded with its text as an edit of it carrying the mentions it
+    /// already makes (so the edit pings only users it adds), and sending a changed text records exactly one room event
+    /// that replaces the message.
     @Test func editLoadsTheOwnMessageAndItsSendRecordsOneReplacementOfIt() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
-        let composer = try #require(bench.window.pane.composer)
         let before = try await bench.commandKinds()
 
         // Act
         bench.window.pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let composer = try #require(bench.window.pane.inlineEditor?.composer)
         let loaded = composer.textView.string
         let mode = composer.replyState
         let editMode = composer.model.mode
+        composer.textView.insertText(" sharp", replacementRange: NSRange(location: loaded.utf16.count, length: 0))
         composer.send()
         await bench.scene.settled { await composer.sendsSettled() }
         let rest = await bench.scene.rest()
@@ -267,7 +269,7 @@ struct TimelineActionsTests {
         #expect(sends.count == 1)
         #expect(edit.room == bench.open.rooms[0])
         #expect(edit.content["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$own:fabric.test"])
-        #expect(QueuedContents.member("body", of: edit.content["m.new_content"]) == "see you at nine")
+        #expect(QueuedContents.member("body", of: edit.content["m.new_content"]) == "see you at nine sharp")
     }
 
     /// The edit chain through the production composition, owner included: an own message mentions Alice, the user edits
@@ -280,7 +282,6 @@ struct TimelineActionsTests {
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { Self.isOwnMessage($0) })
-        let composer = try #require(open.window.pane.composer)
         let edited = RichDocument(blocks: [
             .paragraph([
                 .mention(.user(AppScene.alice), [.text("Alice")]), .text(" and "), .mention(.user(Self.bob), [.text("Bob")]), .text(" see you at nine"),
@@ -293,6 +294,7 @@ struct TimelineActionsTests {
 
         // Act
         open.window.pane.perform(.edit, on: row, in: open.timelineKey)
+        let composer = try #require(open.window.pane.inlineEditor?.composer)
         composer.textView.setDocument(edited)
         composer.send()
         await open.scene.settled { await composer.sendsSettled() }

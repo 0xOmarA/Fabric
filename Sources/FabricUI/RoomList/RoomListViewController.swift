@@ -67,6 +67,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var space = SidebarSpace.none
     /// The space menu of a space (3.5.2), which the list header's name and chevron open in its scope; the window sets it.
     package var spaceMenu: (RoomId) -> NSMenu? = { _ in nil }
+    /// The account menu, which the list header's name and chevron open in the whole account, as Slack's workspace name
+    /// opens its workspace menu; the window sets it.
+    package var accountMenu: () -> NSMenu? = { nil }
+    /// The name the list header gives the whole account, as Slack's header names its workspace: the account's server;
+    /// "Home" until the session sets it.
+    package var workspaceName: String? {
+        didSet {
+            if workspaceName != oldValue, isViewLoaded {
+                header.show(headerContent)
+                view.needsLayout = true
+            }
+        }
+    }
     /// The selected room.
     package private(set) var selectedRoom: RoomId?
     /// The section of the selected room's row: a room listed in two sections is selected in one of them; nil until the
@@ -96,6 +109,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var tracking: NSTrackingArea?
     /// The row heights by kind: they change only with the density or the list size (3.4.1).
     package private(set) var heights = RowHeightCache()
+    /// The lines each standard row's preview lays out on at the list's width (Slack's rows are as tall as their
+    /// preview), measured when rows change or the width does, so `heightOfRow` stays a lookup.
+    package private(set) var previewLines = PreviewLineCounts()
     /// Counts for tests and diagnostics.
     package private(set) var statistics = RoomListViewStatistics()
 
@@ -149,11 +165,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.unreadSwitch.target = self
         header.unreadSwitch.action = #selector(toggleUnreadFilter(_:))
         header.show(headerContent)
-        header.scopeButton.spaceMenu = { [weak self] in
-            guard let self, case .space(let space, _, _) = self.scope else {
+        header.scopeButton.scopeMenu = { [weak self] in
+            guard let self else {
                 return nil
             }
-            return self.spaceMenu(space)
+            switch self.scope {
+            case .space(let space, _, _): return self.spaceMenu(space)
+            case .account: return self.accountMenu()
+            case .directMessages: return nil
+            }
         }
         let container = ListPaneView()
         container.onWindow = { [weak self] window in
@@ -190,6 +210,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
         status.frame = NSRect(x: 0, y: 0, width: bounds.width, height: statusHeight)
         scrollView.frame = NSRect(x: 0, y: statusHeight, width: bounds.width, height: max(bounds.height - headerHeight - statusHeight, 0))
+        remeasurePreviews()
         if let tracking {
             scrollView.removeTrackingArea(tracking)
         }
@@ -230,6 +251,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             view.needsLayout = true
             if viewChanged {
                 rows = []
+                previewLines = PreviewLineCounts()
                 table.reloadData()
                 reloadRows()
             }
@@ -521,6 +543,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
         let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
+        let linesBefore = previewLines
+        previewLines = PreviewLineCounts(measuring: next, density: rowDensity, width: previewWidth, earlier: linesBefore)
         rows = next
         if let focusedHeader, !rows.contains(where: { $0.id == .header(focusedHeader) }) {
             self.focusedHeader = nil
@@ -539,17 +563,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 break
             }
         }
-        // A header that stayed but became the first (or stopped being it) changes height whether or not its view is
-        // loaded: the table asks again for exactly those rows.
+        // A header that stayed but became the first (or stopped being it), and a standard row whose preview now takes
+        // another number of lines, change height whether or not their views are loaded: the table asks again for
+        // exactly those rows.
         let resized = IndexSet(
             rows.indices.filter { index in
-                guard case .header(let header) = rows[index], let before = firstBefore[header.section] else {
-                    return false
+                switch rows[index] {
+                case .header(let header):
+                    guard let before = firstBefore[header.section] else {
+                        return false
+                    }
+                    return before != header.first
+                case .room(let item, _):
+                    return linesBefore.lines(of: item.id).map { $0 != previewLines.lines(of: item.id) } ?? false
                 }
-                return before != header.first
             })
         if !resized.isEmpty {
-            table.noteHeightOfRows(withIndexesChanged: resized)
+            noteHeights(of: resized)
         }
         statistics.heightNotes += resized.count
         restoringSelection = .idle
@@ -609,13 +639,50 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.density = density
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
+        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth)
+        noteHeights(of: IndexSet(integersIn: 0..<rows.count))
         table.reloadData()
         restoreSelection()
         updateMentionsCapsule()
     }
 
-    /// The table rows whose count carries "@".
+    /// The width a standard row's first preview line may take: the list's rows span the scroll view's content.
+    private var previewWidth: CGFloat {
+        StandardRowGeometry.previewWidth(rowWidth: scrollView.contentSize.width, trailingInset: FabricMetric[.listTrailingInset])
+    }
+
+    /// Measures the standard rows' previews again when the list's width changed, and tells the table which rows changed
+    /// height.
+    private func remeasurePreviews() {
+        guard rowDensity == .standard, previewLines.width != previewWidth else {
+            return
+        }
+        let before = previewLines
+        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth)
+        let resized = IndexSet(rows.indices.filter { index in
+            guard let id = rows[index].item?.id else {
+                return false
+            }
+            return before.lines(of: id) != previewLines.lines(of: id)
+        })
+        if !resized.isEmpty {
+            noteHeights(of: resized)
+        }
+        statistics.heightNotes += resized.count
+    }
+
+    /// Tells the table `indexes` changed height, at once: a view-based table animates the change otherwise, so a header
+    /// that became the first would shrink over the rows already in place below it. Slack swaps its lists with no
+    /// animation.
+    private func noteHeights(of indexes: IndexSet) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            table.noteHeightOfRows(withIndexesChanged: indexes)
+        }
+    }
+
+    /// The table rows with an unread mention.
     private var mentionRows: [Int] {
         rows.indices.filter { index in
             guard let item = rows[index].item, case .highlight = item.badge else {
@@ -691,7 +758,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .compact: time = ""
         }
         view.windowKey = windowKey
-        view.configure(item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars)
+        view.configure(
+            item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
+            presence: item.directPeer.flatMap(presence))
+    }
+
+    /// The presence the account holds for a person, which one-to-one direct conversation rows show on their avatar
+    /// (C29, C34); nil while the list is not told.
+    package var presence: (UserId) -> PresenceSource? = { _ in nil }
+
+    /// The presence the account holds changed: the shown one-to-one rows take their person's again.
+    package func presenceChanged() {
+        table.enumerateAvailableRowViews { view, _ in
+            guard let row = view as? RoomListRowView, let peer = row.item?.directPeer else {
+                return
+            }
+            row.showPresence(presence(peer))
+        }
     }
 
     /// The density conversation rows draw at: the DMs view's rows are standard at every density (3.5.5).
@@ -704,7 +787,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let filterName = filter.tag ?? (filter.unread ? L10n.menuUnreadFilter() : nil)
         switch scope {
         case .account:
-            return ListHeaderContent(title: L10n.railHome(), topic: nil, filter: filterName, unread: filter.unread)
+            return ListHeaderContent(title: workspaceName ?? L10n.railHome(), topic: nil, filter: filterName, unread: filter.unread)
         case .directMessages:
             return ListHeaderContent(title: L10n.listSectionDirectMessages(), topic: nil, filter: nil, kind: .directMessages, unread: filter.unread)
         case .space(_, let name, let topic):
@@ -875,12 +958,12 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         guard rows.indices.contains(row) else {
             return rowDensity.rowHeight(environment.listSize)
         }
-        let kind: RowHeightKind =
-            switch rows[row] {
-            case .header(let header): header.first ? .firstHeader : .header
-            case .room: .room
-            }
-        return heights.height(of: kind, density: rowDensity, listSize: environment.listSize)
+        switch rows[row] {
+        case .header(let header):
+            return heights.height(of: header.first ? .firstHeader : .header, density: rowDensity, listSize: environment.listSize)
+        case .room(let item, _):
+            return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: previewLines.lines(of: item.id) ?? 0)
+        }
     }
 
     /// Section headers are never selected: a click collapses them, and Up and Down put the keyboard cursor on them
@@ -954,16 +1037,18 @@ nonisolated package struct RowHeightCache: Sendable {
     /// An empty cache.
     package init() {}
 
-    /// The height of `kind` at `density` and `listSize`.
-    package mutating func height(of kind: RowHeightKind, density: RoomListDensity, listSize: ListSize) -> CGFloat {
-        let key = Key(kind: kind, density: density, listSize: listSize)
+    /// The height of `kind` at `density` and `listSize`; a standard conversation row's also by the lines its preview
+    /// takes.
+    package mutating func height(of kind: RowHeightKind, density: RoomListDensity, listSize: ListSize, previewLines: Int = 0) -> CGFloat {
+        let lines = kind == .room && density == .standard ? min(max(previewLines, 0), 2) : 0
+        let key = Key(kind: kind, density: density, listSize: listSize, previewLines: lines)
         if let height = heights[key] {
             return height
         }
         computed += 1
         let height: CGFloat =
             switch kind {
-            case .room: density.rowHeight(listSize)
+            case .room: density.rowHeight(listSize, previewLines: lines)
             case .firstHeader: SidebarSectionHeaderView.height(first: true, listSize: listSize)
             case .header: SidebarSectionHeaderView.height(first: false, listSize: listSize)
             }
@@ -979,6 +1064,67 @@ nonisolated package struct RowHeightCache: Sendable {
         let density: RoomListDensity
         /// The list size.
         let listSize: ListSize
+        /// A standard conversation row's preview lines; 0 for every other row.
+        let previewLines: Int
+    }
+}
+
+/// The lines each standard row's preview lays out on at one width (`StandardRowGeometry.previewLines`), by room; empty
+/// for compact rows, which have no preview. A preview measured before at the same width is not measured again.
+nonisolated package struct PreviewLineCounts: Sendable, Equatable {
+    /// The width the first line was measured at.
+    package let width: CGFloat
+    /// The lines by room, with the preview text they were measured for.
+    private let counts: [RoomId: MeasuredPreview]
+    /// How many previews this build typeset rather than took from the earlier one (tests read it back).
+    package let typeset: Int
+
+    /// No rows measured.
+    package init() {
+        width = -1
+        counts = [:]
+        typeset = 0
+    }
+
+    /// The conversation rows of `rows` measured at `width` when `density` is standard, reusing `earlier`'s lines for a
+    /// preview it measured at this width; nothing at compact density.
+    package init(measuring rows: [SidebarRow], density: RoomListDensity, width: CGFloat, earlier: PreviewLineCounts = PreviewLineCounts()) {
+        self.width = width
+        guard density == .standard else {
+            counts = [:]
+            typeset = 0
+            return
+        }
+        let font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+        var counts: [RoomId: MeasuredPreview] = [:]
+        var typeset = 0
+        for row in rows {
+            guard let item = row.item, counts[item.id] == nil else {
+                continue
+            }
+            let text = RoomListText.preview(item.preview)
+            if earlier.width == width, let known = earlier.counts[item.id], known.text == text {
+                counts[item.id] = known
+            } else {
+                counts[item.id] = MeasuredPreview(text: text, lines: StandardRowGeometry.previewLines(text, font: font, width: width))
+                typeset += 1
+            }
+        }
+        self.counts = counts
+        self.typeset = typeset
+    }
+
+    /// The lines `room`'s preview takes, nil when the room was not measured.
+    package func lines(of room: RoomId) -> Int? {
+        counts[room]?.lines
+    }
+
+    /// A preview and the lines it takes.
+    private struct MeasuredPreview: Sendable, Equatable {
+        /// The preview's text.
+        let text: String
+        /// Its lines.
+        let lines: Int
     }
 }
 

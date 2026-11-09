@@ -12,6 +12,8 @@ nonisolated package enum ThemeColourRole: String, CaseIterable, Sendable, Codabl
     case railTileSelected
     /// 2.6.3: the 1 pt inner edge the selected tile gains under Increase Contrast ("and a 1 pt `railGlyph` inner edge").
     case railTileSelectedEdge
+    /// 2.6.3: the band's search field (Slack's title-bar search), flat on the field.
+    case bandSearchFill
     /// 2.6.3: hover, the pressed space tile, the account tile's ring.
     case railTileHover
     /// 2.6.3: the + circle.
@@ -101,6 +103,8 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
     package let railTileSelected: AppearanceValues<ThemeColour?>
     /// 2.6.3: the 1 pt inner edge the selected tile gains under Increase Contrast ("and a 1 pt `railGlyph` inner edge").
     package let railTileSelectedEdge: AppearanceValues<ThemeColour?>
+    /// 2.6.3: the band's search field (Slack's title-bar search), flat on the field.
+    package let bandSearchFill: AppearanceValues<ThemeColour?>
     /// 2.6.3: hover, the pressed space tile, the account tile's ring.
     package let railTileHover: AppearanceValues<ThemeColour?>
     /// 2.6.3: the + circle.
@@ -185,6 +189,7 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
         case .railLabel: railLabel
         case .railTileSelected: railTileSelected
         case .railTileSelectedEdge: railTileSelectedEdge
+        case .bandSearchFill: bandSearchFill
         case .railTileHover: railTileHover
         case .railCreateFill: railCreateFill
         case .railHairline: railHairline

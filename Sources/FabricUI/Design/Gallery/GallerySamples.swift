@@ -294,7 +294,7 @@ package enum GallerySamples {
             cell("full-store", sized(FullPageStateView.storeCannotOpen(sentence: BannerCopy.text(of: damaged.banner), actions: damagedActions, appearance: appearance), page), .card),
             cell("skeleton-card", transcriptSkeleton(contrast: options.contrast), .card),
             cell("skeleton-list", SkeletonView(shapes: SkeletonView.listRows(paneWidth: list.width), surface: .listPane, contrast: options.contrast, label: "Loading", frame: CGRect(x: 0, y: 0, width: list.width, height: FabricMetric.listRowPitch(.medium) * 8)), .listPane),
-            cell("skeleton-rail", SkeletonView(shapes: SkeletonView.railTiles, surface: .field, contrast: options.contrast, label: "Loading", frame: CGRect(x: 0, y: 0, width: MetricToken.railTile.numbers[0], height: MetricToken.railSpacePitch.numbers[0] + MetricToken.railTile.numbers[0])), .field),
+            cell("skeleton-rail", SkeletonView(shapes: SkeletonView.railTiles, surface: .field, contrast: options.contrast, label: "Loading", frame: CGRect(x: 0, y: 0, width: MetricToken.railSpaceTile.numbers[0], height: MetricToken.railSpacePitch.numbers[0] + MetricToken.railSpaceTile.numbers[0])), .field),
         ]
     }
 

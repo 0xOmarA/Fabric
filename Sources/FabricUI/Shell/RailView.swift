@@ -12,15 +12,17 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
     /// The rooms that mention the user.
     case mentions
 
-    /// The tile's symbol: outline at rest, filled while selected (C31).
-    func symbol(selected: Bool) -> SymbolUse {
+    /// The tile's glyph, outline at rest and filled while selected (C31): Slack's own 17 x 17 pt house and bubbles
+    /// (shell/002), which SF Symbols has no match for, and `at` at 16.5 pt, as large.
+    @MainActor
+    func glyph(selected: Bool) -> NSImage? {
         switch (self, selected) {
-        case (.home, false): SymbolUse(.house, 17)
-        case (.home, true): SymbolUse(.houseFill, 17, .semibold)
-        case (.directMessages, false): SymbolUse(.bubbleLeftAndBubbleRight, 17)
-        case (.directMessages, true): SymbolUse(.bubbleLeftAndBubbleRightFill, 17, .semibold)
-        case (.mentions, false): SymbolUse(.at, 17)
-        case (.mentions, true): SymbolUse(.at, 17, .semibold)
+        case (.home, false): SlackGlyph.home.image(label: label)
+        case (.home, true): SlackGlyph.homeFilled.image(label: label)
+        case (.directMessages, false): SlackGlyph.directMessages.image(label: label)
+        case (.directMessages, true): SlackGlyph.directMessagesFilled.image(label: label)
+        case (.mentions, false): FabricSymbol.image(SymbolUse(.at, 16.5))
+        case (.mentions, true): FabricSymbol.image(SymbolUse(.at, 16.5, .semibold))
         }
     }
 
@@ -65,8 +67,10 @@ nonisolated package struct RailAccount: Sendable, Hashable {
     }
 }
 
-/// One rail tile (DESIGN.md C31): a borderless, layer-drawn button 36 pt square with radius 10 and continuous corners,
-/// whose fill and glyph follow its kind and state. Colours resolve from roles at draw time.
+/// One rail tile (DESIGN.md C31): a borderless, layer-drawn button 36 pt square with `railTileRadius` continuous corners,
+/// whose fill and glyph follow its kind and state. Colours resolve from roles at draw time. A space tile is Slack's
+/// workspace switcher tile: 32 pt at `railSpaceTileRadius`, the space's photo or its monogram (Slack's workspace
+/// initials on the hue its room ID picks), and while chosen a 2 pt ring 2 pt outside it.
 package final class RailTileButton: NSButton {
     /// What the tile is.
     package let kind: RailTileKind
@@ -79,33 +83,59 @@ package final class RailTileButton: NSButton {
             refresh()
         }
     }
-    /// The monogram or avatar a space or the own avatar draws.
+    /// The own avatar.
     private let avatar: AvatarView?
+    /// A space tile's face: its photo, or its monogram until a photo arrives.
+    private let face = CALayer()
+    /// What a space tile shows (tests read it back).
+    package private(set) var spaceFace = SpaceTileFace.none
     /// The account tile's letter.
     private let letter = NSTextField(labelWithString: "")
     /// The chosen space's ring, its inner edge 2 pt outside the tile.
     private let ring = CAShapeLayer()
+    /// A space tile's unread dot, Slack's workspace dot over its top trailing corner.
+    private let markDot = CAShapeLayer()
+    /// A space tile's mention count, at its top trailing corner.
+    private var markPill: CountPillView?
+    /// What a space tile marks (3.5.3): its rooms with mentions, else a dot while one is unread with alerts on.
+    package var spaceMark = SpaceTileMark.none {
+        didSet {
+            guard spaceMark != oldValue else {
+                return
+            }
+            applyMark()
+        }
+    }
+    /// The space's name, which the tile's label leads with.
+    private var spaceName = ""
 
     /// A tile of `kind`.
     package init(kind: RailTileKind) {
         self.kind = kind
         switch kind {
-        case .space: avatar = AvatarView(side: FabricMetric[.railTile], surface: .field)
         case .profile: avatar = AvatarView(side: FabricMetric[.railTile], surface: .field)
-        case .tab, .account, .create: avatar = nil
+        case .tab, .account, .create, .space: avatar = nil
         }
-        let side = FabricMetric[.railTile]
+        let side = Self.side(of: kind)
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         isBordered = false
         title = ""
         imagePosition = .imageOnly
         wantsLayer = true
-        layer?.cornerRadius = kind == .create ? side / 2 : FabricMetric[.railTileRadius]
+        layer?.cornerRadius = Self.radius(of: kind)
         layer?.cornerCurve = kind == .create ? .circular : .continuous
         layer?.masksToBounds = false
         if let avatar {
             avatar.frame = bounds
             addSubview(avatar)
+        }
+        if case .space = kind {
+            face.frame = bounds
+            face.cornerRadius = Self.radius(of: kind)
+            face.cornerCurve = .continuous
+            face.masksToBounds = true
+            face.contentsGravity = .resizeAspectFill
+            layer?.addSublayer(face)
         }
         if case .account = kind {
             letter.font = FabricFont.font(.accountTileInitial)
@@ -116,6 +146,8 @@ package final class RailTileButton: NSButton {
         ring.fillColor = nil
         ring.lineWidth = 2
         layer?.addSublayer(ring)
+        markDot.isHidden = true
+        layer?.addSublayer(markDot)
         switch kind {
         case .tab: identifier = ShellIdentifier.railTab
         case .space: identifier = ShellIdentifier.railSpace
@@ -130,6 +162,13 @@ package final class RailTileButton: NSButton {
         nil
     }
 
+    /// The tile's label, given to its cell too: VoiceOver reaches a borderless button through its cell, which otherwise
+    /// reads as an unlabelled button.
+    override package func setAccessibilityLabel(_ accessibilityLabel: String?) {
+        super.setAccessibilityLabel(accessibilityLabel)
+        cell?.setAccessibilityLabel(accessibilityLabel)
+    }
+
     /// Shows the account's letter and tooltip.
     package func show(account: RailAccount) {
         letter.stringValue = account.serverInitial
@@ -138,21 +177,138 @@ package final class RailTileButton: NSButton {
         needsLayout = true
     }
 
-    /// Shows a space's or the user's monogram.
+    /// The side of a tile of `kind`: 32 pt for a space (Slack's workspace switcher), 36 for every other tile.
+    package static func side(of kind: RailTileKind) -> CGFloat {
+        if case .space = kind {
+            return FabricMetric[.railSpaceTile]
+        }
+        return FabricMetric[.railTile]
+    }
+
+    /// The corner radius of a tile of `kind`: 8 for a space, a circle for the +, 10 for every other tile.
+    package static func radius(of kind: RailTileKind) -> CGFloat {
+        switch kind {
+        case .space: FabricMetric[.railSpaceTileRadius]
+        case .create: FabricMetric[.railTile] / 2
+        case .tab, .account, .profile: FabricMetric[.railTileRadius]
+        }
+    }
+
+    /// Shows the user's avatar.
     package func show(avatar content: AvatarContent, label: String) {
         avatar?.show(content)
         toolTip = label
         setAccessibilityLabel(label)
     }
 
-    /// Lays out the letter and the ring.
+    /// Shows the own avatar's presence dot (C29), or none.
+    package func show(presence: PresenceMark?) {
+        avatar?.mark = presence.map(AvatarMark.presence) ?? .none
+    }
+
+    /// The presence dot the own avatar shows.
+    package var presence: PresenceMark? {
+        if case .presence(let mark) = avatar?.mark {
+            return mark
+        }
+        return nil
+    }
+
+    /// Shows a space's monogram (Slack's workspace initials of `name` on the hue of `space`), named `label`.
+    package func show(space: RoomId, name: String, label: String, locale: Locale) {
+        let initials = SpaceTileInitials.face(name: name, roomID: space.rawValue, locale: locale)
+        let hue = MonogramPalette.hue(for: space.rawValue)
+        spaceFace = .monogram(initials, hue: hue.name)
+        face.contents = MonogramRenderer.image(initials, hue: hue, side: bounds.width)
+        toolTip = label
+        spaceName = label
+        applyMark()
+    }
+
+    /// Shows a space's photo in place of its monogram.
+    package func show(photo: CGImage) {
+        spaceFace = .photo
+        face.contents = photo
+    }
+
+    /// The unread dot's diameter on a space tile: Slack's switcher dot (shell/020, 14 px at 2x).
+    package static let spaceDot: CGFloat = 7
+    /// How far the dot's centre lies outside the tile's trailing edge and above its top (shell/020).
+    package static let spaceDotOffset = CGPoint(x: 1.25, y: 1.75)
+
+    /// The unread dot's frame on a space tile, in the tile's coordinates (tests read it back): its centre just outside
+    /// the top trailing corner, beyond the rounded corner, as Slack's; nil while the tile shows no dot.
+    package var markDotFrame: CGRect? {
+        guard case .dot = spaceMark else {
+            return nil
+        }
+        let centre = CGPoint(x: bounds.maxX + Self.spaceDotOffset.x, y: isFlipped ? bounds.minY - Self.spaceDotOffset.y : bounds.maxY + Self.spaceDotOffset.y)
+        return CGRect(x: centre.x - Self.spaceDot / 2, y: centre.y - Self.spaceDot / 2, width: Self.spaceDot, height: Self.spaceDot)
+    }
+
+    /// The mention count drawn on a space tile, nil without one (tests read it back).
+    package var markCount: Int? {
+        guard let markPill, !markPill.isHidden else {
+            return nil
+        }
+        return markPill.count
+    }
+
+    /// Shows the space's mark and names it in the tile's label.
+    private func applyMark() {
+        guard case .space = kind else {
+            return
+        }
+        switch spaceMark {
+        case .none:
+            markPill?.isHidden = true
+            setAccessibilityLabel(spaceName)
+        case .dot:
+            markPill?.isHidden = true
+            setAccessibilityLabel([spaceName, L10n.a11yUnreadQuiet()].joined(separator: ", "))
+        case .mentions(let count):
+            if markPill == nil {
+                let pill = CountPillView(style: .rail, count: count)
+                addSubview(pill)
+                markPill = pill
+            }
+            markPill?.show(.count(count))
+            markPill?.isHidden = false
+            setAccessibilityLabel([spaceName, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(count), locale: .autoupdatingCurrent))].joined(separator: ", "))
+        }
+        needsLayout = true
+        refresh()
+    }
+
+    /// Lays out the letter and the ring: the chosen space's 2 pt ring 2 pt outside the tile, concentric with its corner
+    /// (`railRingRadius` is the ring's outer radius).
     override package func layout() {
         super.layout()
+        if let markDotFrame {
+            markDot.frame = bounds
+            markDot.path = Shapes.ellipse(markDotFrame)
+        }
+        if let markPill, !markPill.isHidden {
+            // The count's centre 2 pt inside the tile's top trailing corner on each axis (C29).
+            let size = markPill.fittingSize
+            let top = isFlipped ? bounds.minY + 2 - size.height / 2 : bounds.maxY - 2 - size.height / 2
+            markPill.frame = CGRect(x: bounds.maxX - 2 - size.width / 2, y: top, width: size.width, height: size.height).integral
+        }
         letter.sizeToFit()
         letter.frame = CGRect(x: 0, y: (bounds.height - letter.frame.height) / 2, width: bounds.width, height: letter.frame.height)
-        let outset: CGFloat = 4
-        let ringRect = bounds.insetBy(dx: -outset + 1, dy: -outset + 1)
-        ring.path = Shapes.roundedRect(ringRect, radius: 14 - 1)
+        face.frame = bounds
+        let width = FabricMetric[.railRing]
+        let outset = 2 + width / 2
+        ring.lineWidth = width
+        ring.path = Shapes.roundedRect(bounds.insetBy(dx: -outset, dy: -outset), radius: FabricMetric[.railRingRadius] - width / 2)
+    }
+
+    /// The chosen ring's outline as laid out, in the tile's coordinates (tests read it back): nil while not chosen.
+    package var ringBounds: CGRect? {
+        guard ring.strokeColor != nil else {
+            return nil
+        }
+        return ring.path?.boundingBoxOfPath.insetBy(dx: -ring.lineWidth / 2, dy: -ring.lineWidth / 2)
     }
 
     /// Colours follow the new appearance.
@@ -166,7 +322,7 @@ package final class RailTileButton: NSButton {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             switch kind {
             case .tab(let tab):
-                image = FabricSymbol.image(tab.symbol(selected: isChosen))
+                image = tab.glyph(selected: isChosen)
                 contentTintColor = FabricColor.color(.railGlyph)
                 layer?.backgroundColor = isChosen ? FabricColor.color(.railTileSelected).cgColor : nil
                 ring.strokeColor = nil
@@ -179,8 +335,10 @@ package final class RailTileButton: NSButton {
                 image = nil
                 layer?.backgroundColor = nil
                 ring.strokeColor = isChosen ? FabricColor.color(.railRing).cgColor : nil
+                markDot.fillColor = FabricColor.color(.railDot).cgColor
+                markDot.isHidden = markDotFrame == nil
             case .create:
-                image = FabricSymbol.image(SymbolUse(.plus, 15, .medium))
+                image = FabricSymbol.image(SymbolUse(.plus, 16))
                 contentTintColor = FabricColor.color(.railGlyph)
                 layer?.backgroundColor = FabricColor.color(.railCreateFill).cgColor
                 ring.strokeColor = nil
@@ -190,6 +348,36 @@ package final class RailTileButton: NSButton {
                 ring.strokeColor = nil
             }
         }
+    }
+}
+
+/// What a space tile shows.
+package enum SpaceTileFace: Equatable {
+    /// Nothing yet.
+    case none
+    /// The monogram with this face on the hue of this name.
+    case monogram(MonogramFace, hue: String)
+    /// The space's photo.
+    case photo
+}
+
+/// Slack's workspace initials for a space tile: the first letter of the name's first two words ("Fabric Design" reads
+/// "FD", "Space 4" "S4", "Research" "R"), uppercased in the locale; an emoji the name starts with alone; a name with no
+/// letter or digit takes C28's room rule.
+nonisolated package enum SpaceTileInitials {
+    /// The face of the space `name`, whose room ID is `roomID`.
+    package static func face(name: String, roomID: String, locale: Locale) -> MonogramFace {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let first = trimmed.first, MonogramInitials.isEmoji(first) {
+            return .emoji(String(first))
+        }
+        let initials = trimmed.split(whereSeparator: \.isWhitespace).compactMap { word in
+            word.first(where: { $0.isLetter || $0.isNumber })
+        }
+        guard !initials.isEmpty else {
+            return MonogramInitials.room(name: name, roomID: roomID, locale: locale)
+        }
+        return .initials(String(initials.prefix(2)).uppercased(with: locale))
     }
 }
 
@@ -305,8 +493,14 @@ package final class RailView: NSView {
         profileTile.show(avatar: .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
     }
 
-    /// Hosts `region`, the session's space tiles, between the hairline and the + circle. A scrolling region fades its
-    /// clipped edges over 12 pt (3.3.4).
+    /// Shows the account's presence on the own avatar, as Slack's rail does: filled while online, a ring while away,
+    /// none while offline or while the account hides its presence (3.3.4).
+    package func showOwnPresence(_ mark: PresenceMark?) {
+        profileTile.show(presence: mark)
+    }
+
+    /// Hosts `region`, the session's space tiles, between the hairline and the + circle, sized to whole tile pitches so
+    /// no tile is cut at rest. A scrolling region fades its clipped edges over the half gap between tiles (3.3.4).
     package func showSpaces(_ region: NSView?) {
         scrolls = nil
         spaceRegion?.removeFromSuperview()
@@ -333,7 +527,7 @@ package final class RailView: NSView {
             bottomFade.isHidden = true
             return
         }
-        let reach = FabricMetric[.railSpaceFade]
+        let reach = RailSpaceLayout.fadeReach
         let visible = scroll.contentView.bounds
         topFade.frame = CGRect(x: region.frame.minX, y: region.frame.minY, width: region.frame.width, height: reach)
         bottomFade.frame = CGRect(x: region.frame.minX, y: region.frame.maxY - reach, width: region.frame.width, height: reach)
@@ -373,9 +567,8 @@ package final class RailView: NSView {
         createTile.frame = CGRect(x: x, y: createTop, width: tile, height: tile)
         let avatarTop = bounds.height - FabricMetric[.railAvatarFromBottom]
         profileTile.frame = CGRect(x: x, y: avatarTop, width: tile, height: tile)
-        let regionTop = hairlineTop + hairlineNumbers[1] + FabricMetric[.railSpaceTop] / 2
-        let regionBottom = createTop - FabricMetric[.railSpaceFade]
-        spaceRegion?.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: max(regionBottom - regionTop, 0))
+        let region = RailSpaceLayout.region(hairlineTop: hairlineTop, createTop: createTop)
+        spaceRegion?.frame = CGRect(x: 0, y: region.lowerBound, width: bounds.width, height: region.upperBound - region.lowerBound)
         spaceRegion?.layoutSubtreeIfNeeded()
         placeFades()
         refreshColours()

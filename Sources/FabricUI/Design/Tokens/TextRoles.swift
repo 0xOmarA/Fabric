@@ -18,7 +18,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case messageNotice
     /// messageTime: 12 regular, monospaced digits, one line ([C40]; [SM31]).
     case messageTime
-    /// gutterTime: 10.5 regular, monospaced digits, one line ([C40]).
+    /// gutterTime: 12 regular, monospaced digits, one line ([C40]; Slack's gutter time, `messages/013`).
     case gutterTime
     /// editedMark ("(edited)"): 12 regular, one line ([C61]).
     case editedMark
@@ -48,7 +48,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case localNoticeTitle
     /// localNoticeDetail: 13 regular, line height 18 ([C47]).
     case localNoticeDetail
-    /// fileName (over media): 12.5 regular, one line, line height 18 ([C42]).
+    /// fileName (over media): 13 regular, one line, line height 18 ([C42]; Slack's file label, `rich-content/035`).
     case fileName
     /// fileCardTitle: 15 bold, one line ([C42]).
     case fileCardTitle
@@ -96,23 +96,27 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case composerFillQuote
     /// typingLine: 12 regular, one line; names 12 semibold ([C59]; [SM48]).
     case typingLine
-    /// returnHint ("Return to send · Shift-Return for a new line"): 12 regular, one line; the key names 12 semibold ([C55]).
+    /// returnHint ("Shift + Return to add a new line"): 10.5 regular, one line; the key names 10.5 bold ([C55]).
     case returnHint
     /// barText (join and replacement bars): 13 regular, two lines ([C60]).
     case barText
-    /// introTitle: 22 heavy, two lines, line height 28 ([Dir 7]; [SM57]).
+    /// introTitle: 21 black, two lines, line height 28 ([Dir 7]; [SM57]; Slack's DM intro, `owner/02`).
     case introTitle
     /// introBody: 13 regular, three lines, line height 19 ([Dir 7]).
     case introBody
     /// introEncryption ("Messages here are …"): 13 regular, one line (3.14).
     case introEncryption
+    /// introPersonTitle (a direct conversation intro's name): 18 bold, one line ([C39]; [SM67]; Slack's DM intro, `owner/02`).
+    case introPersonTitle
+    /// introButton (the direct conversation intro's View Profile): 15 bold, one line ([C39]; [SM67]).
+    case introButton
     /// headerTitle (conversation and right-card titles): 18 black, one line ([C35]; [SM22]).
     case headerTitle
-    /// headerTopic: 14 regular, one line ([C35]; [SM23]).
+    /// headerTopic: 13 regular, one line ([C35]; [SM23]).
     case headerTopic
-    /// headerSubtitle (the thread card's "# design-review"): 12.5 regular, one line ([C54]).
+    /// headerSubtitle (the thread card's "# design-review"): 13 regular, one line ([C54]).
     case headerSubtitle
-    /// headerTab: 13 semibold, one line ([C35]; [SM24]).
+    /// headerTab: 13 bold, one line ([C35]; [SM24]).
     case headerTab
     /// headerTabCount: 13 medium, one line ([C35]).
     case headerTabCount
@@ -126,7 +130,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case listScopeName
     /// listScopeTopic: 12.5 regular, one line ([C32]).
     case listScopeTopic
-    /// listSwitchLabel ("Unreads"): 12 regular, one line ([C32]).
+    /// listSwitchLabel ("Unreads"): 12 bold, one line ([C32]; Slack's label, sidebar/011).
     case listSwitchLabel
     /// listRow: 15 regular, one line (14 small, 17 large) ([C34]; [SM15]).
     case listRow
@@ -146,7 +150,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case listCountTile
     /// standardRowName: 15 regular, one line; bold when unread, semibold when selected ([C34]).
     case standardRowName
-    /// standardRowPreview: 13 regular, two lines, line height 17 ([C34]).
+    /// standardRowPreview: 15 regular, two lines, line height 20 ([C34]).
     case standardRowPreview
     /// standardRowTime: 12 regular, monospaced digits, one line ([C34]).
     case standardRowTime
@@ -311,7 +315,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22))
         case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
-        case .gutterTime: TextStyle(10.5, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
+        case .gutterTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
         case .editedMark: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyContext: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
@@ -326,7 +330,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .localNoticeLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .localNoticeTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(2))
         case .localNoticeDetail: TextStyle(13, .regular, scaling: .transcript, lineHeight: .exact(18))
-        case .fileName: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
+        case .fileName: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
         case .fileCardTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(1))
         case .fileCardDetail: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .linkPreviewSite: TextStyle(12, .bold, scaling: .transcript, lines: .atMost(1))
@@ -350,22 +354,24 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .composerFillRow: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .composerFillQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .typingLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
-        case .returnHint: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
+        case .returnHint: TextStyle(10.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .barText: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
-        case .introTitle: TextStyle(22, .heavy, lines: .atMost(2), lineHeight: .exact(28))
+        case .introTitle: TextStyle(21, .black, lines: .atMost(2), lineHeight: .exact(28))
         case .introBody: TextStyle(13, .regular, lines: .atMost(3), lineHeight: .exact(19))
         case .introEncryption: TextStyle(13, .regular, lines: .atMost(1))
+        case .introPersonTitle: TextStyle(18, .bold, lines: .atMost(1))
+        case .introButton: TextStyle(15, .bold, lines: .atMost(1))
         case .headerTitle: TextStyle(18, .black, lines: .atMost(1))
-        case .headerTopic: TextStyle(14, .regular, lines: .atMost(1))
-        case .headerSubtitle: TextStyle(12.5, .regular, lines: .atMost(1))
-        case .headerTab: TextStyle(13, .semibold, lines: .atMost(1))
+        case .headerTopic: TextStyle(13, .regular, lines: .atMost(1))
+        case .headerSubtitle: TextStyle(13, .regular, lines: .atMost(1))
+        case .headerTab: TextStyle(13, .bold, lines: .atMost(1))
         case .headerTabCount: TextStyle(13, .medium, lines: .atMost(1))
         case .facepileCount: TextStyle(13, .semibold, design: .monospacedDigits)
         case .notEncryptedBadge: TextStyle(11.5, .semibold, lines: .atMost(1))
         case .jumpPill: TextStyle(13, .semibold, lines: .atMost(1))
         case .listScopeName: TextStyle(18, .black, lines: .atMost(1))
         case .listScopeTopic: TextStyle(12.5, .regular, lines: .atMost(1))
-        case .listSwitchLabel: TextStyle(12, .regular, lines: .atMost(1))
+        case .listSwitchLabel: TextStyle(12, .bold, lines: .atMost(1))
         case .listRow: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listRowUnread: TextStyle(15, .black, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listRowSelected: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
@@ -375,7 +381,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .listCount: TextStyle(11.5, .bold, design: .monospacedDigits, scaling: .list(small: 10.5, large: 13))
         case .listCountTile: TextStyle(11, .semibold, design: .monospacedDigits, scaling: .list(small: 10, large: 12.5))
         case .standardRowName: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
-        case .standardRowPreview: TextStyle(13, .regular, scaling: .list(small: 12, large: 15), lines: .atMost(2), lineHeight: .exact(17))
+        case .standardRowPreview: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(2), lineHeight: .exact(20))
         case .standardRowTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .list(small: 11, large: 13.5), lines: .atMost(1))
         case .mentionsRowContext: TextStyle(12, .regular, scaling: .list(small: 11, large: 13.5), lines: .atMost(1))
         case .mentionsRowName: TextStyle(15, .bold, scaling: .list(small: 14, large: 17), lines: .atMost(1))
@@ -502,15 +508,17 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .composerFillRow: .role(.fixed(.glassLabel))
         case .composerFillQuote: .role(.fixed(.glassSecondary))
         case .typingLine: .role(.fixed(.metaText))
-        case .returnHint: .role(.fixed(.metaText))
+        case .returnHint: .role(.fixed(.composerGlyph))
         case .barText: .role(.fixed(.metaText))
         case .introTitle: .role(.fixed(.nameText))
         case .introBody: .role(.fixed(.metaText))
         case .introEncryption: .role(.fixed(.metaText))
+        case .introPersonTitle: .role(.fixed(.bodyText))
+        case .introButton: .role(.fixed(.nameText))
         case .headerTitle: .role(.fixed(.nameText))
-        case .headerTopic: .role(.fixed(.metaText))
-        case .headerSubtitle: .role(.fixed(.metaText))
-        case .headerTab: .role(.fixed(.metaText))
+        case .headerTopic: .role(.fixed(.headerSecondary))
+        case .headerSubtitle: .role(.fixed(.headerSecondary))
+        case .headerTab: .role(.fixed(.headerGlyph))
         case .headerTabCount: .role(.fixed(.metaText))
         case .facepileCount: .glass
         case .notEncryptedBadge: .role(.fixed(.metaText))
