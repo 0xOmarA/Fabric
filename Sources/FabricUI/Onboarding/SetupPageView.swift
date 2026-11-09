@@ -195,14 +195,19 @@ package final class SetupPageView: NSView {
         page.fields.contains { $0.id == id } ? boxes[id] : nil
     }
 
-    /// The view that takes focus when the page appears: its first empty field, else its first method button.
+    /// The view that takes focus when the page appears: its first empty field, else its first method button, else its
+    /// first field. Only the page's own methods count as method buttons: Keep Your Messages Safe's Copy and Save to File…
+    /// are drawn as step buttons too, but belong to the recovery key, so with Last Group of the Key filled the field
+    /// keeps the focus.
     package var initialFocus: NSView? {
         for field in page.fields {
             if let view = fields[field.id], view.stringValue.isEmpty {
                 return view
             }
         }
-        return column.subviews.first { $0 is SetupMethodButton } ?? page.fields.first.flatMap { fields[$0.id] }
+        let methods = page.methods
+        let firstMethod = column.subviews.lazy.compactMap { $0 as? SetupMethodButton }.first { methods.contains($0.method) }
+        return firstMethod ?? page.fields.first.flatMap { fields[$0.id] }
     }
 
     // MARK: Building

@@ -83,6 +83,26 @@ struct BenchScriptTests {
         #expect(result.standardOutput.contains("store.fence\tmedian 2000 ns\tprevious 2000\t0%\tno target\n"))
     }
 
+    /// A newer milestone that holds only some scenarios (a report run of a few report suites) leaves every other
+    /// scenario compared with the latest milestone that holds it, never with no previous figure.
+    @Test func benchReportComparesEachScenarioWithTheLatestMilestoneHoldingIt() async throws {
+        // Arrange
+        let fixture = try ReportFixture()
+        try fixture.writeMilestone("w13", recordedAt: "2026-10-17T00:00:00Z", medians: ["store.fence": 1_000, "layout.measure": 500])
+        try fixture.writeMilestone("w14-access", recordedAt: "2026-11-09T00:00:00Z", medians: ["layout.measure": 400])
+        try fixture.writeRuns(of: "store.fence", medians: [1_200])
+        try fixture.writeRuns(of: "layout.measure", medians: [400])
+
+        // Act
+        let result = try await fixture.report()
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(result.standardOutput.contains("against the previous milestone w14-access"))
+        #expect(result.standardOutput.contains("store.fence\tmedian 1200 ns\tprevious 1000\t20%\tno target\tWORK ITEM\n"))
+        #expect(result.standardOutput.contains("layout.measure\tmedian 400 ns\tprevious 400\t0%\tno target\n"))
+    }
+
     /// `--commit-milestone` writes the aggregated report to `<root>/<host>/<name>.json` with the host, milestone,
     /// time and every scenario's figures, and leaves the earlier milestones alone.
     @Test func benchCommitMilestoneWritesTheReportUnderTheHostFolder() async throws {

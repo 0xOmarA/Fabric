@@ -428,6 +428,48 @@ struct SetupFlowControllerTests {
         #expect(select.look == .focused)
     }
 
+    /// A click on the region pop-up keeps the account field's editing (3.22.5), as a click on the system's pop-up does
+    /// with Keyboard Navigation off. The click takes the route NSWindow gives a click in its key window (the view under
+    /// the pointer becomes first responder when it accepts the focus, then gets the mouse-down), and the menu's choice
+    /// reaches the pop-up's action as it does when the menu closes; the page drawn for the new region keeps the account
+    /// field being edited, with its text and caret. The menu's own tracking is not run: a test puts no menu on screen
+    /// (docs/TESTING.md 2, lint L26).
+    @Test func clickOnTheRegionPopUpKeepsTheAccountFieldEditing() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        try flow.type("07700 900123", into: .account)
+        let view = flow.controller.pageView
+        view.keyboardNavigation = { false }
+        let account = try #require(view.field(.account))
+        let popUp = try #require(flow.regionPopUp)
+        let caret = account.currentEditor()?.selectedRange
+        let centre = popUp.convert(NSPoint(x: popUp.bounds.midX, y: popUp.bounds.midY), to: nil)
+        let france = try #require(popUp.itemArray.first { $0.representedObject as? String == "FR" })
+
+        // Act
+        let hit = flow.window.contentView?.hitTest(centre)
+        let takesFocus = hit?.acceptsFirstResponder == true
+        if let hit, takesFocus {
+            flow.window.makeFirstResponder(hit)
+        }
+        popUp.select(france)
+        popUp.sendAction(popUp.action, to: popUp.target)
+        flow.controller.view.layoutSubtreeIfNeeded()
+        let editor = account.currentEditor()
+
+        // Assert
+        #expect(caret != nil)
+        #expect(hit.map { $0 === popUp || $0.isDescendant(of: popUp) } == true, "the click lands on \(String(describing: hit))")
+        #expect(!takesFocus, "the click takes the focus")
+        #expect(editor != nil && flow.window.firstResponder === editor, "the focus went to \(String(describing: flow.window.firstResponder))")
+        #expect(editor?.selectedRange == caret)
+        #expect(account.stringValue == "07700 900123")
+        #expect(flow.controller.context.region == PhoneRegion(code: "FR"))
+    }
+
     /// A Tab key press in `window`, with Shift where `shift` says.
     static func tab(in window: NSWindow, shift: Bool) throws -> NSEvent {
         let characters = shift ? "\u{19}" : "\t"

@@ -10,6 +10,9 @@ import FabricWork
 import Foundation
 import Testing
 
+// The audit reads `LogTap`, which exists in debug builds only (backbone 7.6), so the suite and its readings do too:
+// the release build of the report suites (`scripts/test.sh report`) compiles every test target without them.
+#if DEBUG
 /// BB-A17's run-time audit (C63; backbone 7.1, 7.6; attacks R1-P17) on a `HostRig`, read from a `LogTap`: every Fabric
 /// emission of both roles in process, at every level and with every value in full, private ones included, so the check
 /// is stronger than a unified log kept with private data. The compile-time half (every wrapper fails to compile in
@@ -306,6 +309,7 @@ struct BacklogNotice: Sendable, Equatable, Comparable {
         return lhs.words < rhs.words
     }
 }
+#endif
 
 /// Why a backlog could not be sent.
 enum BacklogFailure: Error {
