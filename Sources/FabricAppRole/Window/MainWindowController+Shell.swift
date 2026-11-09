@@ -76,11 +76,11 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Shows the docked call bar for the account's calls now, and tells the timeline which rooms have a call under way,
-    /// so the shown room's call row draws as live.
+    /// Shows the docked call bar for the account's calls now, and tells the timeline which call is under way in each
+    /// room, so the shown room's row of that call's start draws as live.
     private func applyCallSurfaces() {
-        let live = session?.calls.live.filter { $0.value.phase.activity != .finished }.map(\.key) ?? []
-        timeline.roomsWithLiveCalls = Set(live)
+        let live = session?.calls.live.filter { $0.value.phase.activity != .finished } ?? [:]
+        timeline.liveCalls = live.mapValues(\.call.call)
         let coordinator = session?.calls.coordinator
         showCallBar(coordinator?.capsule) { [weak coordinator] control in
             coordinator?.capsulePressed(control)
@@ -340,10 +340,13 @@ extension MainWindowController: MenuBarFacts {
             members = nil
         }
         let peer = joinedMembers.first { $0 != me }
+        // The face of the member a call here rings from: the person of a one-to-one conversation, else the room's other
+        // joined member (a call can ring in any room of two joined members).
+        let peerFace = direct.map(face) ?? peer.flatMap { peer in stored.map { face($0.profile(of: peer)) } }
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
-            call: call, callPeer: direct != nil ? name : peer?.rawValue, kindPresence: kindPresence)
+            call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence)
     }
 
     /// The facepile's members: the first three joined, the user left out while three others are joined.
