@@ -912,7 +912,9 @@ class AdmitEdges:
             return AdmitEdges('')
 
     def selected(self, repo, path):
-        """Each edge whose SOURCE matches `path`, as (line number, the files of the repository it selects, sorted)."""
+        """Each edge whose SOURCE matches `path` and that selects a file of the repository, as (line number, the files it
+        selects, sorted): a match that selects nothing (`Generic/ListingGenericTests.swift`, of which nothing is generated)
+        is no edge of the plan."""
         out = []
         for number, regex, selected in self.edges:
             found = regex.match(path)
@@ -925,7 +927,8 @@ class AdmitEdges:
                 for match in glob.glob(os.path.join(glob.escape(repo), concrete)):
                     if os.path.isfile(match):
                         files.add(os.path.relpath(match, repo))
-            out.append((number, sorted(files)))
+            if files:
+                out.append((number, sorted(files)))
         return out
 
 
