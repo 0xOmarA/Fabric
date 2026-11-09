@@ -155,4 +155,14 @@ enum EffectProbe: Sendable, Hashable {
     case media(in: WorldRoom)
     /// One to-device message of this type at nio's device.
     case toDevice(String)
+    /// The call's structured answer holds, at this member, the value the case's setup gave the world: what a read that
+    /// changes nothing a person sees must show (`fixture_whoami`'s display name read from the server, 7.8).
+    case answer(member: String, equals: SetupValue)
+}
+
+/// A value a case's setup gives the world and its probe reads back (agent access 17.4), symbolic over the scenario, so
+/// the setup and the probe name the same value when the case runs and no value of an earlier case can pass for it.
+enum SetupValue: Sendable, Hashable {
+    /// `base` made unique to the scenario's tenant (`TestTenant.name`).
+    case tenantName(String)
 }
