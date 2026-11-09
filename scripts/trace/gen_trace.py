@@ -1,0 +1,1028 @@
+"""Generates the trace sections of docs/TRACE.md (PLAN W15.1) from the design documents and the test index.
+
+How to run, from the repository root (every step but the last writes into .build/trace/):
+
+    mkdir -p .build/trace
+    perl scripts/trace/dump.pl . > .build/trace/dump.json
+    python3 scripts/trace/gen_trace.py . .build/trace/TRACE.gen.md
+    python3 scripts/trace/survivors.py . .build/trace/survivors.md 34 d94947bfc f7dbaade0
+    python3 scripts/trace/fill.py .
+
+dump.pl reads the requirement ids L41 reads (scripts/lint/lib/Lint/Trace.pm) and every @Test function; this script
+writes sections 1 to 12 and .build/trace/stats.json; survivors.py writes section 15 from the mutation sample's reports
+(scripts/trace/mutation-sample/; its arguments are the second part's minutes and runner commit and the third part's
+runner commit); fill.py joins intro.md, the sections and outro.md into docs/TRACE.md with section 14's counts.
+scripts/lint.sh (L41) then judges the table. scripts/trace/proofs/ holds the scripts that showed each new test fails
+under a mutant of the code it guards.
+
+What changed from the first pass:
+- A test whose documentation comment cites a C-number of DESIGN.md (its shared components C1 to C77, "DESIGN C40",
+  "[C14]", "C40's", a DESIGN component's words in a UI target) never lands in PLAN 3's C row of that number.
+- PLAN.md's lines are not row texts: PLAN 3's grid puts several unrelated C-numbers on one line.
+- Tests of the test support (scripts/support-self-tests.txt), of the fault-injection rule and of the lint engine
+  never land in a row by citation or search.
+- Every row with a test found by a doc comment's id, a name or a symbol search carries a W15.3 gap.
+- The data-core document and the budgets, laws and major modes of PN, EI and ES are traced.
+
+Third pass (after the second review):
+- A row's test cells are the columns its table's header names for tests, not its last cell: PN 1.15's agent resource
+  limits and PN 0.1's decisions name none, so an id their prose mentions gives only suggested ("ref") tests.
+- A budget whose gating cell says a count test is owed ("*Report only* until a count test lands", "no test pins yet",
+  "not yet gated") is never n/a: its Gap names the owed test. A row whose only tests are reports carries a gap.
+- PN-B17 names the tests that read the agent's allocator mode (HAND_TESTS); the generated generic suites of AA 17.5
+  never enter a row by search.
+"""
+import json, os, re, sys, collections
+
+ROOT = sys.argv[1]
+WORK = os.path.join(ROOT, '.build/trace')
+HERE = os.path.dirname(os.path.abspath(__file__))
+DUMP = json.load(open(os.path.join(WORK, 'dump.json')))
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(WORK, 'TRACE.gen.md')
+
+REQS = DUMP['requirements']
+REQ_BY_ID = {}
+for r in REQS:
+    REQ_BY_ID.setdefault(r['id'], r)
+TESTS = DUMP['tests']
+
+by_name = collections.defaultdict(list)
+for t in TESTS:
+    by_name[t['name']].append(t)
+by_target_name = collections.defaultdict(list)
+for t in TESTS:
+    by_target_name[(t['target'], t['name'])].append(t)
+
+
+def ref_of(t):
+    same = by_target_name[(t['target'], t['name'])]
+    if len(same) == 1:
+        return f"{t['target']}/{t['name']}"
+    suite = t['types'][-1] if t['types'] else None
+    dup = [x for x in same if (x['types'][-1] if x['types'] else None) == suite]
+    if not suite or len(dup) > 1:
+        return None
+    return f"{t['target']}/{suite}/{t['name']}"
+
+
+for t in TESTS:
+    t['ref'] = ref_of(t)
+
+FILES = {}
+
+
+def file_lines(rel):
+    if rel not in FILES:
+        FILES[rel] = open(os.path.join(ROOT, rel), encoding='utf-8', errors='replace').read().split('\n')
+    return FILES[rel]
+
+
+def body_of(t):
+    if 'body' in t:
+        return t['body']
+    lines = file_lines(t['file'])
+    start = t['line'] - 1
+    text = '\n'.join(lines[start:start + 400])
+    depth, opened, end = 0, False, len(text)
+    i, n = 0, len(text)
+    in_str = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            if c == '\\':
+                i += 2
+                continue
+            if c == '"' or c == '\n':
+                in_str = False
+        elif text.startswith('//', i):
+            j = text.find('\n', i)
+            i = n if j < 0 else j
+            continue
+        elif c == '"':
+            in_str = True
+        elif c == '{':
+            depth += 1
+            opened = True
+        elif c == '}':
+            depth -= 1
+            if opened and depth == 0:
+                end = i + 1
+                break
+        i += 1
+    t['body'] = text[:end]
+    return t['body']
+
+
+def doc_of(t):
+    if 'doc' in t:
+        return t['doc']
+    lines = file_lines(t['file'])
+    i = t['line'] - 2
+    while i >= 0 and not lines[i].strip().startswith('///') and (lines[i].strip().startswith('@') or lines[i].strip() == '' or lines[i].strip().endswith(',') or lines[i].strip().endswith(')') or lines[i].strip().startswith('.')):
+        if lines[i].strip() == '':
+            break
+        i -= 1
+    doc = []
+    while i >= 0 and lines[i].strip().startswith('///'):
+        doc.append(lines[i].strip()[3:])
+        i -= 1
+    t['doc'] = ' '.join(reversed(doc))
+    return t['doc']
+
+
+KNOWN_WORDS = set()
+for top in ('Sources', 'Tests', 'scripts'):
+    for dp, dn, fn in os.walk(os.path.join(ROOT, top)):
+        for f in fn:
+            if f.endswith(('.swift', '.py', '.sh', '.pm', '.pl', '.rb')):
+                KNOWN_WORDS.update(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', open(os.path.join(dp, f), encoding='utf-8', errors='replace').read()))
+
+# ---------------------------------------------------------------------------------------------------------------
+# Tests that never trace a requirement by citation or search: the test support's own tests, the fault-injection
+# rule's, and the lint engine's (the rules' fixtures run through lintRejectsEachRuleOnItsFixture and
+# lintAcceptsEachRuleOnItsConformingFixture, which stay).
+HARNESS_PATHS = []
+for line in open(os.path.join(ROOT, 'scripts/support-self-tests.txt'), encoding='utf-8'):
+    line = line.split('#', 1)[0].strip()
+    if '->' not in line:
+        continue
+    HARNESS_PATHS += [p for p in line.split('->', 1)[1].split() if p.startswith('Tests/')]
+HARNESS_PATHS += ['Tests/FabricToolingTests/LintEngineTests.swift', 'Tests/FabricToolingTests/LintRobustnessTests.swift',
+                  'Tests/FabricToolingTests/LintTemporaryFolderTests.swift', 'Tests/FabricToolingTests/LintParityTests.swift']
+HARNESS_REFS = {'FabricCoreTests/armedFailRuleMakesOnlyItsOccurrenceFail'}
+FIXTURE_PAIR = ['FabricToolingTests/lintRejectsEachRuleOnItsFixture', 'FabricToolingTests/lintAcceptsEachRuleOnItsConformingFixture']
+
+
+def harness(t):
+    if t['ref'] in HARNESS_REFS:
+        return True
+    if t['file'] == 'Tests/FabricToolingTests/LintTests.swift' and t['ref'] not in FIXTURE_PAIR:
+        return True
+    return any(t['file'] == p or (p.endswith('/') and t['file'].startswith(p)) for p in HARNESS_PATHS)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Citations: a doc comment's id, with DESIGN.md's C-numbers told apart from PLAN 3's.
+DESIGN_NAMES = {}
+for m in re.finditer(r'\[C(\d+) ([^\]]+)\]', open(os.path.join(ROOT, 'docs/design/DESIGN.md'), encoding='utf-8').read()):
+    DESIGN_NAMES.setdefault(int(m.group(1)), m.group(2))
+UI_TARGETS = {'FabricUITests', 'FabricDesignTests', 'FabricPresentationTests', 'FabricAppRoleTests',
+              'FabricTextLayoutTests', 'FabricRichTextTests'}
+DESIGN_FIRST, DESIGN_LAST = 28, 70
+
+
+STOP = {'and', 'the', 'for', 'its', 'with', 'not', 'are', 'from', 'one', 'all'}
+PLAN_TITLES = {}
+for line in open(os.path.join(ROOT, 'docs/ARCHITECTURE.md'), encoding='utf-8').read().split('\n'):
+    m = re.match(r'^\| C(\d+) ([^|]+)\|', line)
+    if m:
+        PLAN_TITLES[int(m.group(1))] = m.group(2).strip()
+STRONG_UI = {'FabricUITests', 'FabricDesignTests'}
+
+
+def words_of(name):
+    words = [w for w in re.findall(r'[a-z]+', (name or '').lower()) if len(w) >= 3 and w not in STOP]
+    return [w[:-1] if w.endswith('s') and len(w) > 3 else w for w in words]
+
+
+def mentions(doc, words):
+    text = doc.lower()
+    return any(re.search(r'\b' + re.escape(w), text) for w in words)
+
+
+def design_citation(doc, match, target):
+    """Whether a C-number a doc comment cites is DESIGN.md's component rather than PLAN 3's failure mode: a DESIGN
+    marker before it or `[C<n>`; in an interface target, a number of DESIGN's current components (C28 to C70) written
+    `C<n>'s`, opening the comment, or beside words of that component's name, and, in FabricUITests and
+    FabricDesignTests, any such number unless the comment uses words of PLAN 3's mode of that number."""
+    n = int(match.group(0)[1:])
+    before = doc[max(0, match.start() - 60):match.start()]
+    if before.endswith('[') or 'DESIGN' in before:
+        return True
+    if n < DESIGN_FIRST or n > DESIGN_LAST or target not in UI_TARGETS:
+        return False
+    if doc[match.end():match.end() + 2] == "'s" or not doc[:match.start()].strip():
+        return True
+    if mentions(doc, words_of(DESIGN_NAMES.get(n))):
+        return True
+    if mentions(doc, words_of(PLAN_TITLES.get(n))):
+        return False
+    return target in STRONG_UI
+
+
+ID_RE = re.compile(r'\b(BB-A\d+[a-z]?|PN-[TSPMD]\d+[a-z]?|AA-(?:T|I|G|S|P|B|D|L)\d+[a-z]?|ES-[BS]\d+[a-z]?|C\d+)\b')
+cited = collections.defaultdict(list)
+DESIGN_CITED = collections.Counter()
+for t in TESTS:
+    # The test runner's own tests cite product ids only to name the tests they select.
+    if not t['ref'] or harness(t) or re.match(r'^Tests/FabricToolingTests/Runner\w*Tests\.swift$', t['file']):
+        continue
+    doc = doc_of(t)
+    seen = set()
+    for m in ID_RE.finditer(doc):
+        rid = m.group(1)
+        if rid in seen:
+            continue
+        if re.match(r'^C\d+$', rid) and design_citation(doc, m, t['target']):
+            DESIGN_CITED['DS-' + rid] += 1
+            continue
+        seen.add(rid)
+        cited[rid].append(t)
+
+# ---------------------------------------------------------------------------------------------------------------
+# Rows of the architecture documents by first-cell id, for the tests they name. PLAN.md is left out: its section 3
+# grid holds several C-numbers per line, none of whose tests belong to the others.
+DOCS = ['docs/ARCHITECTURE.md', 'docs/architecture/00-backbone.md',
+        'docs/architecture/10-process-and-notifications.md', 'docs/architecture/20-data-core.md',
+        'docs/architecture/30-e2ee-and-identity.md', 'docs/architecture/40-edge-and-surface.md',
+        'docs/architecture/50-agent-access.md']
+# A table's test cells are the columns its header names for tests (ES 4.3's "Check" is its acceptance test). A table
+# without one (PN 0.1's decisions, PN 1.15's agent resource limits, AA 0.1 and 0.4, PLAN 3's grid) names no test, so an
+# id one of its other cells mentions (a "Why (section)" or a mechanism's "BB-A22's agent peaked at ...") only suggests
+# that row's tests.
+TEST_HEADER = re.compile(r'^(?:Tests?|Regression tests?|Protected by \((?:gating count|counted test)\)|Enforced by|Check)$')
+TEST_HEADERS_SEEN = collections.Counter()
+
+
+def split_cells(line):
+    return [c.strip() for c in line.strip().strip('|').split('|')]
+
+
+def table_header(rel, index):
+    """The header cells of the table that holds line `index` (0-based) of `rel`."""
+    lines = file_lines(rel)
+    j = index
+    while j > 0 and lines[j - 1].startswith('|'):
+        j -= 1
+    return split_cells(lines[j])
+
+
+def test_columns_text(rel, index, cells, skip_first=False):
+    """The text of a table row's test columns. `skip_first` leaves out the first column, which holds the id the row
+    is found by: ES 4.4's fault rows open with their tests' ids ("BB-A15, BB-A19"), and BB-A19 is not a test of BB-A15's
+    requirement."""
+    header = table_header(rel, index)
+    if len(header) != len(cells):
+        print('warning: %s:%d has %d cells under a header of %d' % (rel, index + 1, len(cells), len(header)), file=sys.stderr)
+    cols = [k for k, h in enumerate(header) if TEST_HEADER.match(h) and not (skip_first and k == 0)]
+    for k in cols:
+        TEST_HEADERS_SEEN[header[k]] += 1
+    return ' '.join(cells[k] for k in cols if k < len(cells))
+
+
+row_texts = collections.defaultdict(list)
+row_test_texts = collections.defaultdict(list)
+for rel in DOCS:
+    for index, line in enumerate(file_lines(rel)):
+        if not line.startswith('|'):
+            continue
+        first = line.split('|')[1].strip()
+        m = re.match(r'^(BB-A\d+[a-z]?|PN-[TSPMD]\d+[a-z]?|AA-[A-Z]+\d+[a-z]?|ES-[BS]\d+[a-z]?|C\d+)\b', first)
+        if m:
+            row_texts[m.group(1)].append(line)
+            row_test_texts[m.group(1)].append(test_columns_text(rel, index, split_cells(line), skip_first=True))
+
+NAME_RE = re.compile(r'`(?:([A-Z][A-Za-z0-9]+)/)?([a-z][A-Za-z0-9]{11,})(?:\(\))?`')
+
+
+def resolve(suite, name):
+    cands = [t for t in by_name.get(name, []) if t['ref']]
+    if suite:
+        narrowed = [t for t in cands if suite in t['types']]
+        if narrowed:
+            cands = narrowed
+    return cands
+
+
+SUITE_RE = re.compile(r'`([A-Z][A-Za-z0-9]*Tests)`')
+
+
+def suite_tests(name, limit=6):
+    return sorted([t for t in TESTS if t['ref'] and name in t['types'] and not harness(t)], key=lambda t: t['name'])[:limit]
+
+
+def named_tests(text, test_cell=False):
+    """The tests a text names (`name`, `Suite/name`, and a whole `SuiteTests` suite), and the names that resolve to no
+    test. In a cell that holds tests (`test_cell`), every unresolved lowerCamel name is missing; elsewhere only a long
+    one that no file of the repository mentions, so a type or function named in prose is not taken for a test."""
+    found, missing = [], []
+    seen = set()
+    for m in NAME_RE.finditer(text):
+        suite, name = m.group(1), m.group(2)
+        if name in seen:
+            continue
+        seen.add(name)
+        c = resolve(suite, name)
+        if c:
+            found.extend(c)
+        elif test_cell and sum(1 for ch in name if ch.isupper()) >= 2:
+            missing.append(name)
+        elif sum(1 for ch in name if ch.isupper()) >= 3 and len(name) >= 20 and name not in KNOWN_WORDS:
+            missing.append(name)
+    for m in SUITE_RE.finditer(text):
+        found.extend(suite_tests(m.group(1)))
+    return found, missing
+
+
+def test_cells(rid):
+    """The text of the cells of a requirement's own row that hold tests: the columns its table's header names for
+    tests ("Test", "Regression test(s)", a budget's "Protected by (gating count)" or "(counted test)", a rule's
+    "Enforced by"); empty for a table without one."""
+    req = REQ_BY_ID.get(rid)
+    cells = (req or {}).get('cells') or []
+    if not cells or not req.get('path'):
+        return ''
+    return test_columns_text(req['path'], req['line'] - 1, cells)
+
+
+def own_test_texts(rid):
+    """The test cells of every row the documents give the id: its requirement row and the rows of other tables that
+    open with it."""
+    return [test_cells(rid)] + row_test_texts.get(rid, [])
+
+
+def expand_ranges(text):
+    def rep(m):
+        prefix, a, b = m.group(1), int(m.group(2)), int(m.group(3))
+        if b < a or b - a > 40:
+            return m.group(0)
+        return ', '.join(f'{prefix}{k}' for k in range(a, b + 1))
+    return re.sub(r'\b(BB-A|PN-[TSPM]|AA-[A-Z]+|ES-[BS]|C)(\d+) to \1(\d+)\b', rep, text)
+
+
+def referenced_ids(text):
+    return [m for m in ID_RE.findall(expand_ranges(text))]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# A row's tests with where each came from: named (the documents name it for the row), cited (a doc comment cites
+# the row's id), rule (a lint rule's fixtures or its own rule test file), generic (the manifest and example tests of
+# every operation), search (a name, symbol or body search). A row inherits the provenance of the rows it refers to.
+class Found:
+    def __init__(self):
+        self.tests = []
+        self.prov = {}
+        self.missing = []
+
+    def add(self, tests, prov):
+        for t in tests:
+            if not t['ref']:
+                continue
+            if t['ref'] not in self.prov:
+                self.tests.append(t)
+                self.prov[t['ref']] = prov
+            elif self.prov[t['ref']] != 'named' and prov == 'named':
+                self.prov[t['ref']] = 'named'
+        return self
+
+    def merge(self, other, limit=None, prov=None):
+        for t in other.tests[:limit]:
+            self.add([t], prov or other.prov[t['ref']])
+        return self
+
+    def flags(self):
+        return set(self.prov[t['ref']] for t in self.tests)
+
+
+def uniq(tests):
+    out, seen = [], set()
+    for t in tests:
+        if t['ref'] and t['ref'] not in seen:
+            seen.add(t['ref'])
+            out.append(t)
+    return out
+
+
+def own_text(rid):
+    req = REQ_BY_ID.get(rid)
+    return req['text'] if req else ''
+
+
+direct_cache = {}
+
+
+def direct_tests(rid):
+    """The tests the documents name in the row (or in the requirement's own text), then those whose doc comment cites
+    the id."""
+    if rid in direct_cache:
+        return direct_cache[rid]
+    found = Found()
+    missing = []
+    for text in row_texts.get(rid, []) + [own_text(rid)]:
+        f, m = named_tests(text)
+        found.add(f, 'named')
+        missing += m
+    for text in own_test_texts(rid):
+        missing += named_tests(text, test_cell=True)[1]
+    found.add(cited.get(rid, []), 'cited')
+    found.missing = sorted(set(missing) - {t['name'] for t in found.tests})
+    direct_cache[rid] = found
+    return found
+
+
+def row_tests(rid, depth=0):
+    direct = direct_tests(rid)
+    found = Found().merge(direct)
+    found.missing = list(direct.missing)
+    if len(found.tests) < 2 and depth == 0:
+        # A row the test cell names gives its tests as named; one the prose mentions only suggests them.
+        test_text = ' '.join(own_test_texts(rid))
+        in_test_cell = set(referenced_ids(test_text))
+        texts = row_texts.get(rid, []) + [own_text(rid)]
+        for ref_id in referenced_ids(' '.join(texts)):
+            if ref_id != rid:
+                found.merge(row_tests(ref_id, 1), 3, None if ref_id in in_test_cell else 'ref')
+    return found
+
+
+PREFERRED = ['FabricIntegrationTests', 'FabricInteropTests', 'FabricSystemTests']
+
+
+def rank(tests, prefer=PREFERRED):
+    def key(t):
+        try:
+            p = prefer.index(t['target'])
+        except ValueError:
+            p = len(prefer)
+        return (p, t['target'], t['name'])
+    return sorted(tests, key=key)
+
+
+def by_ref(ref):
+    for t in TESTS:
+        if t['ref'] == ref:
+            return t
+    raise SystemExit('missing ' + ref)
+
+
+RULE_FILE = re.compile(r'^Tests/FabricToolingTests/(?:AgentAccess/)?Lint\w*RuleTests\.swift$|^Tests/FabricToolingTests/Mutation/TraceTableRuleTests\.swift$')
+
+
+def lint_rule_tests(n):
+    """A lint rule's fixtures (the two fixture tests run every rule over its folders under Fixtures/lint) and the
+    tests of the rule test files whose bodies name the rule."""
+    found = Found()
+    folder = os.path.join(ROOT, 'Tests/FabricToolingTests/Fixtures/lint/L%d' % n)
+    if os.path.isdir(folder):
+        names = os.listdir(folder)
+        if any(x.startswith('bad') for x in names):
+            found.add([by_ref(FIXTURE_PAIR[0])], 'rule')
+        if any(x.startswith('good') for x in names):
+            found.add([by_ref(FIXTURE_PAIR[1])], 'rule')
+    pat = re.compile(r'(?<![A-Za-z0-9-])L%d(?![0-9])' % n)
+    own = [t for t in TESTS if t['ref'] and RULE_FILE.match(t['file']) and pat.search(body_of(t))]
+    found.add(sorted(own, key=lambda t: t['name'])[:5], 'rule')
+    return found
+
+
+endpoint_type = {}
+for dp, dn, fn in os.walk(os.path.join(ROOT, 'Sources/FabricAPI')):
+    for f in fn:
+        if not f.endswith('.swift'):
+            continue
+        text = open(os.path.join(dp, f), encoding='utf-8').read()
+        m = re.search(r'static let operation = OperationID\.(\w+)', text)
+        s = re.search(r'\bstruct (\w+)\b', text)
+        if m and s:
+            endpoint_type[m.group(1)] = s.group(1)
+
+
+def generated_generic(t):
+    """A generated suite of AA 17.5's generic tests (one per tool and body file): its suite name holds the tool's, but
+    it tests the generic property, so only the AA-G rows (which name it) trace it, never a search."""
+    return '/Generic/Generated/' in t['file']
+
+
+def tests_mentioning(word, targets=None):
+    pat = re.compile(r'\b%s\b' % re.escape(word))
+    return [t for t in TESTS if t['ref'] and not harness(t) and not generated_generic(t)
+            and (not targets or t['target'] in targets) and pat.search(body_of(t))]
+
+
+def tests_named(regex, targets=None):
+    pat = re.compile(regex)
+    return [t for t in TESTS if t['ref'] and not harness(t) and not generated_generic(t)
+            and (not targets or t['target'] in targets)
+            and (pat.search(t['name']) or (t['types'] and pat.search(t['types'][-1])))]
+
+
+GENERIC_OPS = ['FabricAPITests/everySpecExampleRequestAndResponseRoundTrips',
+               'FabricAPITests/builtRequestBodiesValidateAgainstTheOpenAPISchemas']
+
+# ---------------------------------------------------------------------------------------------------------------
+# Hand mappings (as in the first pass).
+REQ_MAP = {
+    'REQ-OWN-1': ('na', 'the language of every target; SwiftPM builds nothing else (BB 1.1)'),
+    'REQ-OWN-2': ('rows', ['BB-G8', 'PN-P1']),
+    'REQ-OWN-3': ('rows', ['BB-L14']),
+    'REQ-OWN-4': ('rows', ['ES-B1', 'ES-B2', 'ES-B3', 'LAW-11', 'LAW-22']),
+    'REQ-OWN-5': ('rows', ['LAW-1', 'BB-A4', 'PN-S1', 'AA-I1']),
+    'REQ-OWN-6': ('generic', ['FabricAPITests/manifestMatchesSpecOperations', 'FabricAPITests/identityManifestMatchesSpecOperations']),
+    'REQ-OWN-7': ('rows', ['BB-B4', 'BB-L3']),
+    'REQ-OWN-8': ('rows', ['LAW-23', 'BB-A17']),
+    'REQ-OWN-9': ('rows', ['PN-S1', 'PN-S2', 'PN-S3']),
+    'REQ-OWN-10': ('kw', r'standingFollowsTheRegistryAtEachRequest|demandPublishedThroughTheSinkReachesTheServingStanding|unreadableStandingNeitherUnregistersNorRuns|aNewToolNeedsNoFrameworkEdit'),
+    'REQ-OWN-11': ('na', 'the conjunction of REQ-OWN-1 to REQ-OWN-10; each has its row'),
+    'REQ-NOTIFY-1': ('rows', ['PN-S1', 'PN-T1']),
+    'REQ-NOTIFY-2': ('rows', ['PN-S2', 'PN-P1']),
+    'REQ-NOTIFY-3': ('rows', ['BB-A1', 'BB-A2', 'BB-A3', 'C3']),
+    'REQ-NOTIFY-4': ('rows', ['PN-S3', 'C1', 'C2']),
+    'REQ-NOTIFY-5': ('rows', ['PN-S4', 'PN-S5']),
+    'REQ-NOTIFY-6': ('rows', ['PN-S28', 'PN-P7']),
+    'REQ-NOTIFY-7': ('na', 'a possible later addition; nothing is built, so nothing can break'),
+    'REQ-NOTIFY-8': ('rows', ['PN-S1', 'PN-S2', 'PN-S3']),
+    'REQ-DECISION-1': ('rows', ['ES-S2']),
+    'REQ-DECISION-2': ('na', 'which counterparts the tests use; reviewed per package (PLAN 0, Tests)'),
+    'REQ-DECISION-3': ('rows', ['BB-L2']),
+    'REQ-DECISION-4': ('kw', r'(?i)sync.*(V3|Classic)|classicSync'),
+    'REQ-DECISION-5': ('na', 'how the work is organised, not a property of the code'),
+    'REQ-DECISION-6': ('rows', ['PN-P2']),
+    'REQ-AGENT-1': ('kw', r'standingFollowsTheRegistryAtEachRequest|demandPublishedThroughTheSinkReachesTheServingStanding|unreadableStandingNeitherUnregistersNorRuns'),
+    'REQ-AGENT-2': ('rows', ['AA-T21', 'AA-L1', 'AA-L8']),
+    'REQ-AGENT-3': ('rows', ['AA-T17', 'AA-T24']),
+    'REQ-AGENT-4': ('rows', ['AA-T22', 'AA-L2', 'AA-L6']),
+    'REQ-AGENT-5': ('rows', ['AA-B1', 'AA-B2']),
+    'REQ-AGENT-6': ('rows', ['AA-I1', 'AA-T1']),
+    'REQ-AGENT-7': ('na', 'a pointer to the design document; its rows are the AA rows of this table'),
+    'REQ-RESEARCH-1': ('na', 'how the design was made; reviewed, not tested'),
+    'REQ-RESEARCH-2': ('na', 'how the design was made; reviewed, not tested'),
+    'REQ-RESEARCH-3': ('na', 'a rule for the design documents; each failure mode has its C row here'),
+    'REQ-RESEARCH-4': ('na', 'an illustration of REQ-RESEARCH-1; search\'s own rows are MOD-search, OP-search and its failure modes'),
+    'REQ-LOG-1': ('rows', ['BB-L4', 'BB-A17']),
+    'REQ-LOG-2': ('kw', r'^$'),
+    'REQ-LOG-3': ('rows', ['BB-A17']),
+    'REQ-LOG-4': ('na', 'a property of `os.Logger` the code relies on; the lint forbids building log strings (L4)'),
+    'REQ-LOG-5': ('kw', r'(?i)signpost'),
+    'REQ-LOG-6': ('kw', r'(?i)exportLogs|logExport|exportedLog|ExportLogs'),
+    'REQ-LOG-7': ('na', 'how developers read logs; nothing in Fabric to break'),
+    'REQ-LOG-8': ('kw', r'(?i)exportedLog|secretsNever.*Log|logsNever|neverLogged|errorPath.*Log'),
+    'REQ-HARD-1': ('na', 'a rule for the people and agents who test; no code path reaches the owner\'s Element client'),
+    'REQ-HARD-2': ('rows', ['BB-L16']),
+    'REQ-HARD-3': ('na', 'a rule for commits, checked when changes land'),
+    'REQ-HARD-4': ('rows', ['LAW-22', 'BB-L20']),
+    'REQ-TEST-1': ('kw', r'(?i)flaky|verdictLine|testVerdicts'),
+    'REQ-TEST-2': ('rows', ['BB-L17', 'BB-L18', 'BB-L19', 'BB-L28']),
+    'REQ-TEST-3': ('rows', ['BB-L20']),
+    'REQ-TEST-4': ('rows', ['LAW-22', 'BB-L20']),
+    'REQ-TEST-5': ('rows', ['BB-L25', 'BB-A4']),
+    'REQ-TEST-6': ('kw', r'(?i)^cost|costRun|classTarget|classCeiling'),
+    'REQ-TEST-7': ('kw', r'(?i)serverFace|ServerFace'),
+    'REQ-TEST-8': ('kw', r'(?i)mutationRunner'),
+}
+
+# Rows whose table names no test (PN 1.15's agent resource limits) and whose tests this trace found by the setting the
+# row states: (refs, provenance, gap text).
+HAND_TESTS = {
+    'PN-B15': ([], 'search',
+               'no test pins the agent\'s pragmas (DC-B21 owes the count test, CR-W13-123); PN 1.15 gives 2 MB per '
+               'connection where DC 17 and ConnectionProfile give the agent\'s writer 4 MB'),
+    'PN-B17': (['FabricToolingTests/renderedAgentPlistStartsTheAgentInTheSpaceEfficientAllocatorMode',
+                'FabricToolingTests/plistCheckRefusesAnAgentPlistWithoutTheTemplatesEnvironment',
+                'FabricSystemTests/hostsInTheAgentRoleStartInTheAgentsAllocatorMode'], 'setting',
+               'PN 1.15 names no test for the row; these were found by the setting\'s name (MallocSpaceEfficient), and '
+               'each failed under a mutant of what it guards (section 15); PN 1.15 should name them'),
+}
+
+DESIGN_RULE_MAP = {
+    'BB-B1': ['LAW-4', 'LAW-6'],
+    'BB-B2': ['BB-A4', 'LAW-1'],
+    'BB-B3': ['BB-A11', 'LAW-3'],
+    'BB-B4': ['BB-A10', 'BB-L3'],
+    'BB-B5': ['BB-A16'],
+    'BB-B6': ['BB-A4', 'BB-A2', 'BB-L25'],
+    'BB-B7': ['LAW-12'],
+}
+
+# The graph rules' `precondition`s in Package.swift (F11) are what BB-A20 edits.
+GRAPH_RULE_ROWS = {'BB-G1': ['BB-A20'], 'BB-G3': ['BB-A20', 'BB-A28'], 'BB-G4': ['BB-A20'], 'BB-G8': ['BB-A20', 'BB-A28', 'BB-A32']}
+
+MODULE_KEYWORDS = {
+    'account_data': r'AccountData', 'admin': r'(?i)whois|adminSuspend|adminLock|^admin',
+    'content_repo': r'(?i)media|upload|thumbnail|contentRepo', 'device_management': r'(?i)device(s)?(List|Name|Rename|Delete|Management)|deleteDevice|renameDevice',
+    'dm': r'DirectMessage|directMessage|DirectChat|directChat|DirectRoom|directRoom|mDirect|\bdm[A-Z]|DM\b', 'end_to_end_encryption': r'(?i)megolm|olm|decrypt|encrypt',
+    'event_annotations': r'(?i)reaction|annotation', 'event_context': r'EventContext|eventContext|contextOf|AroundTheEvent|aroundTheEvent|jumpTo|JumpTo',
+    'event_replacements': r'Edit|^edit|edit[A-Z]|Replacement|replacement', 'guest_access': r'(?i)guest', 'history_visibility': r'(?i)historyVisibility|history.*visib',
+    'ignore_users': r'IgnoredUser|ignoredUser|IgnoreUser|ignoreUser|IgnoreList|ignoreList', 'image_packs': r'ImagePack|imagePack|Emote|\bemote', 'index': r'(?i)clientServerIndex|specIndex|versions',
+    'instant_messaging': r'(?i)roomMessage|textMessage|messageContent|msgtype|mRoomMessage', 'invite_permission': r'(?i)invitePermission|inviteBlock|blockInvites',
+    'mentions': r'(?i)mention', 'moderation_policies': r'(?i)policyList|policyRule|moderationPolic', 'mutual_rooms': r'(?i)mutualRooms',
+    'openid': r'(?i)openId', 'policy_servers': r'(?i)policyServer', 'presence': r'(?i)presence', 'push': r'(?i)pushRule|pusher',
+    'read_markers': r'(?i)readMarker|fullyRead', 'receipts': r'(?i)receipt', 'recent_emoji': r'(?i)recentEmoji',
+    'reference_relations': r'ReferenceRelation|referenceRelation|mReference|RelReference', 'report_content': r'(?i)report(Event|Room|User|Content)|abuseReport', 'rich_replies': r'(?i)reply|replies',
+    'room_previews': r'RoomPreview|roomPreview|Peek|peek|SummaryPreview|summaryPreview', 'room_upgrades': r'RoomUpgrade|roomUpgrade|upgradeRoom|UpgradeRoom|Tombstone|tombstone|Predecessor|predecessor', 'search': r'(?i)search',
+    'secrets': r'SecretStorage|secretStorage|SecretShar|secretShar|\bssss|Ssss|recoveryKey|RecoveryKey', 'send_to_device': r'(?i)toDevice', 'server_acls': r'ServerAcl|serverAcl|ACL',
+    'server_notices': r'(?i)serverNotice', 'spaces': r'(?i)space', 'sso_login': r'SSO|Sso[A-Z]|\bsso', 'stickers': r'(?i)sticker',
+    'tags': r'(?i)\btags?\b|roomTag|favourite|lowPriority', 'third_party_invites': r'(?i)thirdPartyInvite|3pidInvite',
+    'third_party_networks': r'ThirdPartyNetwork|thirdPartyNetwork|ThirdPartyProtocol|thirdPartyProtocol|ThirdPartyLookup|thirdPartyLookup', 'threading': r'(?i)thread',
+    'typing_notifications': r'(?i)typing', 'voip_events': r'(?i)call(Invite|Answer|Hangup|Candidates|Signal)|voip',
+}
+
+CAPABILITIES = [
+    ('send', 'Send a message', r'(?i)send(s)?(A|The)?(Plain|Text|Encrypted)?Message'),
+    ('receive', 'Receive a message', r'(?i)receive(s)?|arriv'),
+    ('edit', 'Edit a message', r'(?i)edit'),
+    ('redact', 'Remove (redact) a message', r'(?i)redact|unsend'),
+    ('react', 'React to a message', r'(?i)reaction|react'),
+    ('reply', 'Reply to a message', r'(?i)reply'),
+    ('thread', 'Reply in a thread', r'(?i)thread'),
+    ('typing', 'Typing notifications', r'(?i)typing'),
+    ('presence', 'Presence', r'(?i)presence'),
+    ('receipts', 'Read receipts and read state', r'(?i)receipt'),
+    ('search', 'Message search', r'(?i)messageSearch|searchFinds|searchResult'),
+    ('people-search', 'People search', r'(?i)peopleSearch|userDirectory|searchPeople'),
+    ('profiles', 'Profiles (own and others)', r'(?i)profile|displayName|avatar'),
+    ('rooms-and-spaces', 'Rooms and spaces: create, join, leave, browse', r'(?i)createRoom|joinRoom|leaveRoom|space'),
+    ('invites-and-knocks', 'Invites and knocks', r'(?i)invite|knock'),
+    ('calls-signalling', 'Call signalling', r'(?i)callInvite|callAnswer|hangup|callSignal'),
+    ('media', 'Media: send, view, download', r'(?i)media|upload|thumbnail'),
+    ('notifications', 'Notifications', r'(?i)notif'),
+    ('verification', 'Device and user verification', r'(?i)verif'),
+    ('backup-and-recovery', 'Key backup and recovery', r'(?i)backup|recovery'),
+    ('account-management', 'Account management: sign-in, sign-out, password, deactivation', r'(?i)signIn|login|logout|deactivat|password'),
+    ('storage-cleanup', 'Storage cleanup', r'(?i)evict|cleanup|storageClean|reclaim'),
+    ('moderation', 'Moderation: kick, ban, power levels', r'(?i)kick|ban\b|banned|powerLevel'),
+    ('pins', 'Pinned messages', r'Pinned|pinned|PinMessage|pinMessage|Unpin|unpin|PinOrUnpin'),
+    ('polls', 'Polls', r'Poll(?:Start|End|Response|Answer|Vote|Kind|Details)|poll(?:Start|End|Response|Answer|Vote)|EndPoll|endPoll'),
+    ('room-settings', 'Room settings: name, topic, avatar, encryption, history', r'(?i)roomName|topic|roomSettings|historyVisib'),
+    ('drafts', 'Composer drafts', r'(?i)draft'),
+    ('multiple-accounts', 'Several accounts at once', r'(?i)multipleAccounts|twoAccounts|secondAccount|accountSwitch'),
+    ('agent-access', 'Agent access over MCP', r'(?i)tool(s)?Call|mcp|listConversations|readMessages'),
+    ('export-logs', 'Export Logs', r'(?i)exportLogs|logExport'),
+]
+
+
+def symbol_search(text, limit=3):
+    words = []
+    for m in re.finditer(r'`([A-Z][A-Za-z0-9]{5,})(?:\.[a-z][A-Za-z0-9]*)?`', text):
+        if m.group(1) not in words:
+            words.append(m.group(1))
+    found = []
+    for w in words[:4]:
+        hits = rank([t for t in tests_mentioning(w) if t['gate'] == 'default'])
+        found += hits[:2]
+        if len(uniq(found)) >= limit:
+            break
+    return uniq(found)[:limit]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+def cell_of(tests, limit=8):
+    parts = []
+    for t in tests[:limit]:
+        gate = '' if t['gate'] == 'default' else f" ({t['gate']})"
+        parts.append(f"`{t['ref']}`{gate}")
+    return ', '.join(parts)
+
+
+def clean(text, limit=150):
+    text = re.sub(r'\s+', ' ', text).strip().replace('|', '/')
+    if len(text) > limit:
+        cut = text[:limit].rsplit(' ', 1)[0]
+        text = cut.rstrip(',;:') + ' …'
+    return text
+
+
+SUBSYSTEM = re.compile(r'^(?:DC|EI|PN|ES)-(?:B\d+$|LAW-|M\d+$|N\d+$|[A-Z][A-Z0-9]*-?\d+$)')
+
+
+def summary(rid):
+    r = REQ_BY_ID.get(rid)
+    if not r:
+        return ''
+    cells = r.get('cells') or []
+    if rid.startswith('OP-'):
+        return clean(r['text'])
+    if rid.startswith(('DC-PROP-', 'DC-STATIC-')):
+        return clean('%s (named by DC %s)' % (r['text'], '20.4' if rid.startswith('DC-PROP-') else '20.5'))
+    if cells:
+        if rid.startswith(('LAW-', 'BB-B', 'EI-E')) or re.match(r'^BB-L\d', rid) or (SUBSYSTEM.match(rid) and not re.match(r'^ES-[BS]\d', rid)):
+            text = cells[0] + ': ' + (cells[1] if len(cells) > 1 else '')
+        elif rid.startswith('BB-G'):
+            text = cells[1] if len(cells) > 1 else ''
+        elif re.match(r'^C\d+$', rid):
+            text = ''
+        elif rid.startswith('MOD-'):
+            text = r['text'].strip('`')
+        else:
+            text = cells[1] if len(cells) > 1 else ''
+        text = re.sub(r'`([^`]*)`', r'\1', text)
+        return clean(text)
+    return clean(re.sub(r'`([^`]*)`', r'\1', r['text']))
+
+
+c_titles = {}
+for line in open(os.path.join(ROOT, 'docs/ARCHITECTURE.md'), encoding='utf-8').read().split('\n'):
+    m = re.match(r'^\| (C\d+) ([^|]+)\|', line)
+    if m:
+        c_titles[m.group(1)] = m.group(2).strip()
+for rid, texts in row_texts.items():
+    if re.match(r'^C\d+$', rid) and rid not in c_titles:
+        for line in texts:
+            cells = [c.strip() for c in line.split('|')[1:]]
+            if len(cells) > 1 and cells[1]:
+                c_titles[rid] = cells[1]
+                break
+
+CITED_GAP = 'tests found by a doc comment that cites the id; confirm each fails when it breaks'
+REF_GAP = 'tests of a row its text mentions; confirm each fails when it breaks'
+SEARCH_GAP = 'tests found by name or symbol search; confirm each fails when it breaks'
+
+
+def gap_text(missing, extras):
+    bits = []
+    if missing:
+        names = ', '.join(f'`{n}`' for n in missing[:3])
+        more = f' and {len(missing) - 3} more' if len(missing) > 3 else ''
+        bits.append(f'the design names {names}{more}, which no test declares')
+    for extra in extras:
+        if extra and extra not in bits:
+            bits.append(extra)
+    return ('W15.3: ' + '; '.join(bits)) if bits else ''
+
+
+OWED = re.compile(r'until a count test|no test pins|not yet gated|no gating test\b[^.;]*\byet\b', re.I)
+
+
+# What each budget that owes a count test leaves ungated, in the design's words (its gating cell), for the Gap cell.
+OWED_WORDS = {
+    'DC-B13': 'no gating test bounds a keystroke\'s rows yet (the word and trigram tables are not among the plan check\'s large tables)',
+    'DC-B21': 'the agent\'s cache_size and mmap_size are the connection pragmas of DC 2.1, which no test pins yet; the footprint is only a report',
+    'EI-B5': 'report only for the preparation\'s transactions until a count test pins them',
+    'PN-B11': 'an empty /sync response\'s statement steps, bounded by owned accounts and pending candidates, are not yet gated (no package owns them after CR-W13-129)',
+}
+
+
+def owed_count(rid):
+    """What a budget's gating cell says is still owed a count test ("*Report only* until a count test lands", "which
+    no test pins yet", "not yet gated"), with the change request named there; None when it owes none."""
+    text = test_cells(rid)
+    m = OWED.search(text)
+    if not m:
+        return None
+    cr = re.search(r'\bCR-W\d+-\d+\b', text)
+    words = OWED_WORDS.get(rid)
+    if not words:
+        print('warning: %s owes a count test; add its words to OWED_WORDS' % rid, file=sys.stderr)
+        words = clean(re.sub(r'[`*]', '', text), 140)
+    return words, cr.group(0) if cr else None
+
+
+def report_only(rid):
+    """A budget whose design says no count bounds it (its gating cell starts *Report only*) and owes none."""
+    text = test_cells(rid)
+    return text.startswith('*Report only*') and not owed_count(rid)
+
+
+def report_gated(found):
+    """Whether every test of a row is a report (`.reportRun`), which fails only on its scenario's functional check,
+    never on the figure it writes."""
+    return bool(found.tests) and all(t['gate'] == 'report' for t in found.tests)
+
+
+def make_row(rid):
+    """(Found, n/a reason, extra gap texts); the Found holds the tests, their provenance and the missing names."""
+    found, na, extras = Found(), None, []
+    if rid.startswith('REQ-'):
+        kind, val = REQ_MAP[rid]
+        if kind == 'na':
+            na = val
+        elif kind == 'rows':
+            for x in val:
+                found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L', 'BB-B', 'BB-G')) else row_tests(x))
+            if not found.tests:
+                extras.append('no test found for the rows it rests on')
+        elif kind == 'generic':
+            found.add([by_ref(r) for r in val], 'named')
+        elif kind == 'kw':
+            found.add(rank([t for t in tests_named(val) if t['gate'] == 'default'])[:5], 'search')
+            if not found.tests:
+                extras.append('no test found')
+    elif rid.startswith('LAW-'):
+        cells = REQ_BY_ID[rid]['cells']
+        text = cells[-1] if cells else ''
+        f, missing = named_tests(text)
+        found.add(f, 'named')
+        found.missing = missing
+        for x in referenced_ids(text):
+            found.merge(row_tests(x), 3)
+        if not found.tests:
+            extras.append('the matrix names "%s" but no test' % clean(re.sub(r'`', '', text), 120))
+    elif re.match(r'^BB-L\d+$', rid) or re.match(r'^AA-L\d+$', rid):
+        n = int(rid[4:]) + (30 if rid.startswith('AA-') else 0)
+        found = lint_rule_tests(n)
+        if not found.tests:
+            extras.append('no fixture or rule test runs the rule')
+    elif rid.startswith('BB-G') or rid.startswith('EI-E'):
+        r = REQ_BY_ID[rid]
+        text = r['cells'][-1] if r['cells'] else ''
+        f, missing = named_tests(r['text'])
+        found.add(f, 'named')
+        found.missing = missing
+        for x in GRAPH_RULE_ROWS.get(rid, []):
+            found.merge(row_tests(x), 3)
+        for n in re.findall(r'\bL(\d+)\b', text):
+            found.merge(lint_rule_tests(int(n)), 3)
+        found.merge(row_tests(rid))
+        if not found.tests:
+            found.add(symbol_search(r['text']), 'search')
+            if not found.tests:
+                extras.append('no test found')
+        elif found.flags() <= {'rule'} and re.search(r'\btests?\b', re.sub(r'`[^`]*`', '', text)):
+            extras.append('only the lint rule is traced; the design also names "%s"' % clean(re.sub(r'`', '', text), 90))
+    elif rid.startswith('BB-B'):
+        for x in DESIGN_RULE_MAP[rid]:
+            found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L')) else row_tests(x), 3)
+    elif rid.startswith('OP-'):
+        op = rid[3:]
+        identity = op.startswith('identity-')
+        opid = op[len('identity-'):] if identity else op
+        case = ('identity' + opid[0].upper() + opid[1:]) if identity else opid
+        tname = endpoint_type.get(case)
+        specific = []
+        if tname:
+            specific = rank([t for t in tests_mentioning(tname) if t['gate'] == 'default' and 'Manifest' not in t['name']],
+                            prefer=['FabricIntegrationTests', 'FabricInteropTests', 'FabricSystemTests', 'FabricAccountTests', 'FabricSyncTests', 'FabricAPITests'])
+        generic = ['FabricAPITests/identityManifestMatchesSpecOperations' if identity else 'FabricAPITests/manifestMatchesSpecOperations']
+        if not identity and REQ_BY_ID[rid]['text'] not in ('oauthRegister', 'oauthToken', 'oauthRevoke', 'oauthDeviceAuthorization', 'submitValidationToken'):
+            generic += GENERIC_OPS
+        found.add(specific[:4], 'search')
+        found.add([by_ref(g) for g in generic], 'generic')
+        if not specific:
+            extras.append('only the generic manifest and example tests reach this operation; no behaviour test sends it')
+    elif rid.startswith('MOD-'):
+        pat = MODULE_KEYWORDS.get(rid[4:])
+        found.add((rank([t for t in tests_named(pat) if t['gate'] == 'default']) if pat else [])[:6], 'search')
+        if not found.tests:
+            extras.append('no test found for the module')
+    elif rid.startswith(('DC-PROP-', 'DC-STATIC-')):
+        name = REQ_BY_ID[rid]['text']
+        if name.endswith('Tests'):
+            found.add(sorted([t for t in TESTS if t['ref'] and name in t['types']], key=lambda t: t['name']), 'named')
+        else:
+            found.add(resolve(None, name), 'named')
+        if not found.tests:
+            found.missing = [name]
+    else:
+        if rid in HAND_TESTS:
+            # The row's own tests (named or cited) and the hand-found ones; never the tests of an id its prose
+            # mentions (PN-B17's mechanism cites BB-A22's footprint, whose tests read no allocator mode).
+            refs, prov, why = HAND_TESTS[rid]
+            found = Found().merge(direct_tests(rid))
+            found.missing = list(direct_tests(rid).missing)
+            found.add([by_ref(r) for r in refs], prov)
+            extras.append(why)
+        else:
+            found = row_tests(rid)
+        if not found.tests and rid.startswith(('PN-D', 'AA-D')):
+            found.add(symbol_search(REQ_BY_ID[rid]['text']), 'search')
+        owed = owed_count(rid) if re.match(r'^(?:DC|EI|PN|ES|AA)-B\d+$', rid) else None
+        if owed:
+            words, cr = owed
+            extras.append('the design owes a count test%s: %s' % (f' ({cr})' if cr else '', words))
+        if not found.tests and re.match(r'^(?:DC|EI|PN|ES|AA)-B\d+$', rid) and report_only(rid):
+            na = 'report only by the design (no count bounds it); the release report measures it'
+        elif not found.tests and not found.missing and not owed and rid not in HAND_TESTS:
+            extras.append('no test found')
+        elif report_gated(found) and re.match(r'^(?:DC|EI|PN|ES|AA)-B\d+$', rid) and not owed and not found.missing:
+            # A budget's bound needs a count that fails; ES-S4's report suite is itself the requirement.
+            extras.append('only report tests reach the budget, which fail on a scenario\'s functional check but never on its figure')
+    flags = found.flags()
+    if 'cited' in flags:
+        extras.append(CITED_GAP)
+    if 'ref' in flags:
+        extras.append(REF_GAP)
+    if 'search' in flags and not rid.startswith('OP-'):
+        extras.append(SEARCH_GAP)
+    elif 'search' in flags and 'only the generic' not in ' '.join(extras):
+        extras.append('the behaviour tests were found by the endpoint type they build; confirm each fails when the operation breaks')
+    return found, na, extras
+
+
+build_cache = {}
+
+
+def build(rid):
+    if rid not in build_cache:
+        build_cache[rid] = make_row(rid)
+    return build_cache[rid]
+
+
+GAPS = collections.Counter()
+
+
+def render(rid, title=None):
+    found, na, extras = build(rid)
+    tests, missing = found.tests, found.missing
+    text = title if title is not None else summary(rid)
+    if na:
+        cell = f'n/a: {na}'
+    elif tests:
+        cell = cell_of(tests)
+    else:
+        cell = 'none'
+    gap = gap_text(missing, extras)
+    if cell == 'none' and not gap:
+        gap = 'W15.3: no test found'
+    if cell == 'none':
+        GAPS['no test'] += 1
+    if 'which no test declares' in gap:
+        GAPS['names a test that no file declares'] += 1
+    if 'search' in gap or 'endpoint type' in gap:
+        GAPS['tests found by search or name'] += 1
+    if CITED_GAP in gap:
+        GAPS['tests found by a doc comment'] += 1
+    if REF_GAP in gap:
+        GAPS['tests of a row the text mentions'] += 1
+    if 'only the generic' in gap:
+        GAPS['operation with only generic tests'] += 1
+    if 'only the lint rule is traced' in gap:
+        GAPS['only the lint half traced'] += 1
+    if 'the design owes a count test' in gap:
+        GAPS['owes a count test'] += 1
+    if 'only report tests reach the budget' in gap:
+        GAPS['only report tests'] += 1
+    if 'names no test for the row; these were found by the setting' in gap:
+        GAPS['found by the setting'] += 1
+    if cell.startswith('n/a'):
+        GAPS['n/a'] += 1
+    return f'| {rid} | {text} | {cell} | {gap} |', cell, gap
+
+
+# ---------------------------------------------------------------------------------------------------------------
+HEADER = '| Row | Requirement | Tests | Gap |\n|-----|-------------|-------|-----|'
+
+
+def ids_with(prefix_re):
+    return [r['id'] for r in REQS if re.match(prefix_re, r['id'])]
+
+
+def numkey(rid):
+    m = re.match(r'^(.*?)(\d+)([a-z]?)$', rid)
+    return (m.group(1), int(m.group(2)), m.group(3)) if m else (rid, 0, '')
+
+
+def line_of(rid):
+    return REQ_BY_ID[rid]['line']
+
+
+def grouped(ids, groups):
+    """Ids in the order of `groups` (each a regex), each group in document order."""
+    def key(rid):
+        for index, pattern in enumerate(groups):
+            if re.match(pattern, rid):
+                return (index, line_of(rid), numkey(rid))
+        return (len(groups), line_of(rid), numkey(rid))
+    return sorted(ids, key=key)
+
+
+plan = [
+    ('1. Requirements (REQUIREMENTS.md)', 'The owner\'s requirements and the rules that follow them, one row per numbered or bulleted item, numbered within its section (`REQ-NOTIFY-3` is the third item of "Notifications").', r'^REQ-', None),
+    ('2. Laws (ARCHITECTURE.md 4.1)', 'Each subsystem document also states how it keeps each law; those rows are its own (`PN-LAW-1`, `DC-LAW-1`, `EI-LAW-1`, `ES-LAW-8`) in its section below.', r'^LAW-', None),
+    ('3. Critical failure modes (PLAN 3, ARCHITECTURE.md 4.2)', 'The regression tests of each mode, from the subsystem documents\' mode tables and the tests whose doc comment cites the mode. DESIGN.md numbers its shared components C1 to C77 as well; a test that cites one of those ("DESIGN C40", "[C14]", "C40\'s anatomy") is never in these rows, and section 13 will trace them as `DS-C<n>`.', r'^C\d+$', None),
+    ('4. Backbone (BB): design rules, graph rules, lint rules, acceptance tests', None, r'^BB-', [r'^BB-B', r'^BB-G', r'^BB-L', r'^BB-A']),
+    ('5. Process and notifications (PN): decisions, budgets, laws, major modes, unit, system, platform and former manual tests', '`PN-B<n>` is the n-th row of PN 1.15 (budgets, then agent resource limits); `PN-N<n>` a major mode of PN 2.3.', r'^PN-', [r'^PN-D', r'^PN-B', r'^PN-LAW-', r'^PN-N', r'^PN-T', r'^PN-S', r'^PN-P', r'^PN-M']),
+    ('6. Data core (DC): budgets, laws, major modes, property and static tests', '`DC-B<n>` is the n-th row of DC 17\'s budget table and `DC-M<n>` the n-th mode of DC 18.3 (its rows carry no id); DC 18.1\'s critical modes are the C rows of section 3. `DC-PROP-<test>` and `DC-STATIC-<test>` are the tests DC 20.4 and 20.5 name.', r'^DC-', [r'^DC-B', r'^DC-LAW-', r'^DC-M', r'^DC-PROP-', r'^DC-STATIC-']),
+    ('7. E2EE and identity (EI): ground rules, budgets, laws, major modes', '`EI-B<n>` is the n-th row of EI 1.33\'s budget table and `EI-M<n>` the n-th mode of EI 2.3; EI 2.2\'s critical modes are the C rows of section 3.', r'^EI-', [r'^EI-E', r'^EI-B', r'^EI-LAW-', r'^EI-M']),
+    ('8. Edge and surface (ES): budgets, laws, major modes, bundle checks', 'ES 2.3\'s modes keep the ids of their domain reports (`ES-N2`, `ES-PERF-04`); ES 2.1\'s critical modes are the C rows of section 3.', r'^ES-', [r'^ES-B', r'^ES-LAW-', r'^ES-(?!S\d)', r'^ES-S']),
+    ('9. Agent access (AA): decisions, probes, budgets, generic tests, catalogue, lint rules', None, r'^AA-', 'aa'),
+    ('10. Spec operations (PLAN 2.1, 2.3)', 'Every operation of the checked-in manifest (`Tests/Fixtures/spec/manifest.json`); the identity server\'s carry `OP-identity-`. Every operation has the generic round-trip and manifest tests; the specific tests send it.', r'^OP-', 'name'),
+    ('11. Spec modules (PLAN 2.2)', None, r'^MOD-', 'name'),
+]
+
+
+def family_sort(ids, order):
+    if order is None:
+        return sorted(ids, key=numkey) if ids and not ids[0].startswith('REQ-') else ids
+    if order == 'aa':
+        return sorted(ids, key=lambda x: (x.split('-')[1].rstrip('0123456789abc'), numkey(x)))
+    if order == 'name':
+        return sorted(ids)
+    return grouped(ids, order)
+
+
+out = [open(os.path.join(HERE, 'intro.md'), encoding='utf-8').read().rstrip('\n')]
+counts = {}
+for title, note, pattern, order in plan:
+    ids = family_sort(list(dict.fromkeys(ids_with(pattern))), order)
+    out += ['', f'## {title}', '']
+    if note:
+        out += [note, '']
+    out.append(HEADER)
+    for rid in ids:
+        t = c_titles.get(rid) if re.match(r'^C\d+$', rid) else None
+        line, cell, gap = render(rid, clean(t) if t else None)
+        out.append(line)
+    counts[title] = len(ids)
+
+out += ['', '## 12. User-visible capabilities (W15.2)', '',
+        'One row per capability of PLAN W15.2. Each needs a capability test that obtains the behaviour from the shipping composition root and drives it headlessly (W15.2); the tests listed today reach the capability through narrower rigs.',
+        '', HEADER]
+for key, title, pat in CAPABILITIES:
+    found = rank([t for t in tests_named(pat, targets=PREFERRED) if t['gate'] == 'default'])[:3]
+    cell = cell_of(found) if found else 'none'
+    out.append(f'| CAP-{key} | {title} | {cell} | W15.2: no capability test drives it through the production composition |')
+
+json.dump({'counts': counts, 'gaps': GAPS, 'designCited': DESIGN_CITED}, open(os.path.join(WORK, 'stats.json'), 'w'), indent=1)
+open(OUT, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+print(counts)
+print(GAPS)
+print('DESIGN citations left out:', sum(DESIGN_CITED.values()), 'in', len(DESIGN_CITED), 'ids')

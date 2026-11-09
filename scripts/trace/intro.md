@@ -1,0 +1,42 @@
+# Trace table (docs/TRACE.md)
+
+This table maps every requirement of Fabric's design documents to the tests that fail when it breaks (PLAN W15.1). It
+covers the owner's requirements (REQUIREMENTS.md), the laws and critical failure modes (ARCHITECTURE.md 4.1 and 4.2,
+PLAN 3), the rules of the architecture documents (BB design, graph and lint rules; PN and AA decisions; EI ground
+rules; the laws as each subsystem document keeps them), the budgets and major failure modes of PN, DC, EI and ES, the
+property and static tests DC names, every acceptance id of BB, PN, ES and AA, every operation of the spec (PLAN 2.1
+and 2.3) and every spec module (PLAN 2.2). The redesigned interface's rows (DESIGN.md) are added after W14.15 lands,
+in section 13.
+
+Lint rule L41 (BB 1.7) keeps the table true. It reads the requirement ids from the documents
+(`scripts/lint/lib/Lint/Trace.pm` lists the sources), so a requirement without a row is a finding at the
+requirement's line (`everyRequirementHasARow`), and a row whose id no document defines is a finding here. Every test
+a row names must be an `@Test` function of a file under `Tests/` (`traceTableNamesOnlyExistingTests`) that a default
+suite of `scripts/test.sh` runs (`unit`, `integration`, `interop`, `calls`, `system`, `ui`, `locale`), or that
+carries the gate the suites give it.
+
+## How a row is written
+
+| Cell | Holds |
+|------|-------|
+| Row | The requirement's id: the document's own id (`BB-A4`, `PN-S3`, `C12`, `AA-T5`, `ES-PERF-04`), or the id L41 derives: `REQ-<SECTION>-<n>` for the n-th item of a REQUIREMENTS.md section; `LAW-<n>`; `BB-B<n>`, `BB-G<n>`, `BB-L<n>` for the rules of BB 0.1, 1.2 and 1.7; `<DOC>-LAW-<n>` for law n as a subsystem document keeps it; `<DOC>-B<n>` and `<DOC>-M<n>` for the n-th row of a budget or major-mode table whose rows carry no id; `PN-N<n>` for PN 2.3; `EI-E<n>` for EI 1.2; `DC-PROP-<test>` and `DC-STATIC-<test>` for the tests DC 20.4 and 20.5 name; `OP-<operationId>` and `OP-identity-<operationId>` for the manifest's operations; `MOD-<module>` for PLAN 2.2; `CAP-<name>` for the capabilities of section 12. A bare `C<n>` is always PLAN 3's failure mode; DESIGN.md's shared component n will be `DS-C<n>` (section 13). |
+| Requirement | A short form of the requirement; the document holds the full text. |
+| Tests | The tests that fail when the requirement breaks, as `Target/test`, or `Target/Suite/test` where the name is not unique in its target; Target is the folder under `Tests/` (`Platform` for the platform checks). A test that no default suite runs carries its gate: (design), (platform), (keychain), (gui), (report) or (opt-in) for an `.enabled(if:)` trait. `n/a: <reason>` marks a rule that no code can break, or a budget its design measures only in the release report and says no count bounds (a budget whose design says a count test is still owed, "*Report only* until a count test lands", is never n/a: its Gap names the owed test); `none` marks a row with no test yet. |
+| Gap | Empty only when every test is one the design names for the row (or a lint rule's own fixture and rule tests) and it exists. Otherwise the package that closes the gap and what is missing: `W15.2:` for a capability test through the production composition, `W15.3:` for a missing test, a test the design names that no file declares, or tests this trace found another way (a doc comment that cites the id, a name or symbol search, the endpoint type an operation's test builds), which W15.3 confirms fail on breakage (by a mutant) or replaces. |
+
+This trace (W15.1) took each row's tests from, in order: the tests the documents name in the row (a name in the table's
+test column, "Test", "Regression tests", a budget's "Protected by", a rule's "Enforced by" or ES 4.3's "Check", is a
+test the row requires, so one that no file declares is a gap; a table without that column, such as PN 0.1's decisions or
+PN 1.15's agent resource limits, names no test), the tests whose documentation comment cites the row's id, the rows the
+row refers to (ARCHITECTURE.md's matrices name BB-A and PN rows; a row inherits how their tests were found when its test
+column names them, and the tests of a row its prose only mentions carry a W15.3 gap), and for the rest a search: lint
+rules by their fixtures and rule test files, operations by the tests that build their endpoint type, modules and some
+decisions by test name or by the types the decision names, PN-B17 by the setting it states. A budget whose only tests
+are reports carries a gap: a report fails on its scenario's functional check, never on its figure. Four kinds of test
+never enter a row by citation or search: a test that cites one of DESIGN.md's C-numbers (its doc comment says "DESIGN"
+or writes `[C14]`; or, in an interface target, it cites C28 to C70, DESIGN's current components, as "C40's", at its
+start or beside words of that component's name; or, in FabricUITests and FabricDesignTests, it cites one of those
+without the words of PLAN 3's mode of that number), the test support's own tests (`scripts/support-self-tests.txt`, and
+the fault-injection rule's `armedFailRuleMakesOnlyItsOccurrenceFail`), the lint engine's tests, and the generated suites
+of AA 17.5's generic tests (`Generic/Generated/`, which the AA-G rows name). Section 14 counts the gaps; they are
+W15.3's work list, and section 12 is W15.2's.
