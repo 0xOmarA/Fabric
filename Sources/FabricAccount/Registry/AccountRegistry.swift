@@ -172,6 +172,40 @@ package actor AccountRegistry {
         try await transition(key, from: expected, to: stage, leaves: [])
     }
 
+    /// Moves `key` from the stage it held at `expected` to `stage` after the account signed in again on its row (a soft
+    /// logout's re-authentication, EI 1.11), writing how it signed in this time in the same compare-and-set: a password
+    /// sign-in over a row that once signed in with single sign-on, or the other way round, makes Change Password ask for
+    /// the field the account has now (DESIGN 3.24.2).
+    package func transition(
+        _ key: AccountKey, from expected: StageSequence, to stage: AccountStage, signedInBy method: SignInMethod
+    ) async throws(RegistryFailure) -> TransitionOutcome {
+        try await transition(key, from: expected, to: stage, leaves: [], signIn: method)
+    }
+
+    /// Records how `key` signed in when its row does not say (`notRecorded`: a row written before Fabric recorded the
+    /// method), from a fact learnt later, such as a server that offers only one way to sign in (DESIGN 3.24.2). A row
+    /// that records a method keeps it: only a sign-in on the row changes a recorded method. No stage changes, so the
+    /// sequence stays; `accountsChanged` is posted when the row changed. Returns whether it did.
+    @discardableResult
+    package func recordSignIn(_ key: AccountKey, _ method: SignInMethod) async throws(RegistryFailure) -> Bool {
+        guard method != .notRecorded else {
+            return false
+        }
+        let recorded: Bool
+        do throws(StoreFailure) {
+            recorded = try await committing { txn throws(StoreFailure) -> Bool in
+                try txn.execute(RegistrySignInStatement.recordUnrecorded, Parameters(method.code, key.rawValue))
+                return try txn.changes() == 1
+            }
+        } catch {
+            throw .store(error)
+        }
+        if recorded {
+            signals.post(.accountsChanged)
+        }
+        return recorded
+    }
+
     /// Enters a guest's logout journal (`loggingOut(.stoppingOwners)`, app only) with one `pending_guest_leave` row per
     /// room in `leaves`, in the same compare-and-set (EI 1.11): the leaves its `serverLogout` step sends after the wipe.
     package func beginGuestLogout(
@@ -180,9 +214,10 @@ package actor AccountRegistry {
         try await transition(key, from: expected, to: .loggingOut(.stoppingOwners), leaves: leaves)
     }
 
-    /// The compare-and-set of a stage change, writing `leaves` as `pending_guest_leave` rows in the same transaction.
+    /// The compare-and-set of a stage change, writing `leaves` as `pending_guest_leave` rows and, for a sign-in on the row,
+    /// its method `signIn` in the same transaction.
     private func transition(
-        _ key: AccountKey, from expected: StageSequence, to stage: AccountStage, leaves: [RoomId]
+        _ key: AccountKey, from expected: StageSequence, to stage: AccountStage, leaves: [RoomId], signIn: SignInMethod? = nil
     ) async throws(RegistryFailure) -> TransitionOutcome {
         let writer = writer
         let rooms = leaves.map(\.rawValue)
@@ -202,8 +237,13 @@ package actor AccountRegistry {
                 case .permitted: break
                 }
                 let stored = StoredStage(stage, access: current.access)
-                try txn.execute(
-                    RegistryTransitionStatement.transition, Parameters(stored.code, stored.detail, key.rawValue, expected.value))
+                if let signIn {
+                    try txn.execute(
+                        RegistrySignedInTransitionStatement.transition, Parameters(stored.code, stored.detail, signIn.code, key.rawValue, expected.value))
+                } else {
+                    try txn.execute(
+                        RegistryTransitionStatement.transition, Parameters(stored.code, stored.detail, key.rawValue, expected.value))
+                }
                 guard try txn.changes() == 1, let updated = try Self.row(key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry transition changed no row"))
                 }

@@ -204,6 +204,8 @@ package final class SettingsPanes {
     private let sessionsOpened = ObservedValue(0)
     /// The badges' observation, so only the newest one follows.
     private var badgeGeneration = 0
+    /// The account names' observation, so only the newest one follows.
+    private var nameGeneration = 0
     /// The background reads, counted in the window's activity.
     private let tasks: ModelTasks
 
@@ -293,18 +295,43 @@ package final class SettingsPanes {
                 rows.map { row in
                     let session = opened.first { $0.surface.key == row.key }
                     return SettingsAccount(
-                        key: row.key, userId: row.userId, displayName: session.flatMap(Self.displayName).map(UserText.init),
+                        key: row.key, userId: row.userId, displayName: session.flatMap(Self.displayName),
                         access: session.map(SettingsAccountModels.access) ?? row.access)
                 }
             } else {
                 opened.map { session in
                     SettingsAccount(
-                        key: session.surface.key, userId: session.surface.account.userId, displayName: Self.displayName(of: session).map(UserText.init),
+                        key: session.surface.key, userId: session.surface.account.userId, displayName: Self.displayName(of: session),
                         access: SettingsAccountModels.access(of: session))
                 }
             }
         settings.showAccounts(rows, complete: self.rows != nil && accountsReadable, readable: accountsReadable)
         followBadges()
+        followNames(of: opened)
+    }
+
+    /// Publishes the rows again when an open session's own name is read or changes (`AccountSession.ownName`, the
+    /// account menu's and the rail's name, read once for them and Settings), so the list names an account as soon as its
+    /// profile was read, whichever pane is open, and follows a rename made elsewhere.
+    private func followNames(of sessions: [AccountSession]) {
+        nameGeneration += 1
+        let generation = nameGeneration
+        for session in sessions {
+            session.startFollowingOwnName()
+        }
+        let names = withObservationTracking {
+            sessions.map(\.ownName)
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.later {
+                    guard let self, self.nameGeneration == generation else {
+                        return
+                    }
+                    self.publishAccounts()
+                }
+            }
+        }
+        _ = names
     }
 
     /// The open sessions: the window's, and those opened for a pane.
@@ -715,12 +742,13 @@ package final class SettingsPanes {
         }
     }
 
-    /// The display name an account's profile holds, once read.
-    private static func displayName(of session: AccountSession) -> String? {
-        if case .loaded(let profile) = session.settings.profile.profile {
-            return profile.displayName
+    /// The account's display name: the one Settings' own profile read holds (fresh after a rename made here), else the
+    /// session's own name, which the account menu and the rail read once the runtime runs; none while neither was read.
+    private static func displayName(of session: AccountSession) -> UserText? {
+        if case .loaded(let profile) = session.settings.profile.profile, let name = profile.displayName {
+            return UserText(name)
         }
-        return nil
+        return session.ownName
     }
 }
 

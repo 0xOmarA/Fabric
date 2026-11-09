@@ -52,7 +52,8 @@ nonisolated package struct RoomLinks: Sendable {
 
     /// Where a link leads for the account, the one membership-aware reading every room and event link goes through
     /// (ES 1.8.2): an alias is resolved by the server first (its servers join the link's `via`), then the store's own
-    /// membership decides: joined, invited (shown as the invite, never joined silently), or not joined, which the window
+    /// membership decides: joined, invited (shown as the invite, never joined silently), a request someone refused (shown
+    /// with the bar that says so), or not joined, which the window
     /// offers for joining through `via` (and W14's preview pane opens in `makeRoomPreview()`'s model).
     package func state(of link: RoomLink) async -> LinkedRoomState {
         let room: RoomId
@@ -73,7 +74,20 @@ nonisolated package struct RoomLinks: Sendable {
         switch await ownMembership(of: room) {
         case .known(.joined): return .joined(room)
         case .known(.invited): return .invited(room)
+        case .known(.left) where await knockRefused(room): return .requestRefused(room)
         case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: via)
+        }
+    }
+
+    /// Whether someone refused the account's request to join `room` (`RoomFacts.knockRefused`); not when the store cannot
+    /// be read.
+    private func knockRefused(_ room: RoomId) async -> Bool {
+        let facts = RoomFacts(account: user)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try facts.knockRefused(of: room, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a room's refused request could not be read: \(String(describing: error), privacy: .public)")
+            return false
         }
     }
 
@@ -176,6 +190,9 @@ nonisolated package enum LinkedRoomState: Sendable, Equatable {
     case joined(RoomId)
     /// The account is invited: the room opens as its invite, which the user accepts or declines there.
     case invited(RoomId)
+    /// Someone refused the account's request to join: the room opens with its bar's "Your request to join wasn't
+    /// accepted" and Ask Again where the knock conditions hold, and no join sheet (DESIGN 3.15.3's link table).
+    case requestRefused(RoomId)
     /// The account is not in the room (never seen, left, knocked or banned): it can be previewed, or joined through
     /// `via` once the user agreed.
     case notJoined(RoomId, via: [ServerName])

@@ -426,6 +426,11 @@ CREATE TABLE held_room (                 -- a room the list holds after a remova
   held_commit   INTEGER NOT NULL
 ) STRICT;
 
+CREATE TABLE refused_knock (             -- a refusal of the account's request to join (9.1; sync v9)
+  room_nid        INTEGER PRIMARY KEY,
+  refused_commit  INTEGER NOT NULL
+) STRICT;  -- written when a leave another user sent over a knock is applied; the room's next own-membership transition deletes it
+
 CREATE TABLE room_parts_coverage (       -- a room's member coverage from before the first state part of a stream delta (6.4 step 5a)
   room_nid               INTEGER PRIMARY KEY,
   member_coverage        INTEGER NOT NULL,  -- MemberCoverage
@@ -2581,6 +2586,17 @@ package enum OwnMembership: Int64, PersistedCode {
 | Section `invite`/`knock` (stripped) | `invited`/`knocked`; `room_invite` replaced; dismissal kept only if the digest matches. |
 | Intent outcome (join, leave, reject, knock) recorded definitively | The matching value, applied locally at once (Law 16: "applies its own membership changes locally"), with the same epoch increments and, for a join, the same live-end seal as a synced transition (below); sync later confirms. |
 | Skeleton without the room (6.8) | `left` after `GET /joined_rooms` confirms. |
+
+A refused request to join is a `leave` another user sent over the account's
+`knock` (`_index.md` "Knocking on rooms": a knock is rejected by kicking the
+user). `RoomFacts.knockRefusal(of:in:)` reads it for DESIGN 3.16.2's directory
+row and [C60]'s bar: the previous membership is the one the own member event's
+`unsigned.prev_content` states, else the one the store held when the leave was
+applied, which the knock's stripped state no longer shows afterwards, so the
+ingest of that transition records it in `refused_knock` (`KnockRefusals`, the
+rule `HeldRooms` applies to removals, 10.5). Every other own-membership
+transition of the room deletes the row, and a membership decided with no own
+member event names no sender, so it never records one.
 
 A transition into `joined`, `invited` or `knocked` from any other value
 increments `membership_epoch` and `room_epoch`. Entering `joined` in an

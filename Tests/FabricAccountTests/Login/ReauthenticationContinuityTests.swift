@@ -6,6 +6,7 @@ import FabricProtocol
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
+import Foundation
 import Testing
 
 /// Same-device re-authentication of a soft-logged-out account and its continuity check (EI 1.11, A5), over the
@@ -72,6 +73,75 @@ struct ReauthenticationContinuityTests {
             return
         }
         #expect(credential.token == AccessToken("access-new"))
+    }
+
+    /// A re-login that passes the continuity check records how the account signed in this time on its registry row, in
+    /// the same compare-and-set that makes it `active` (DESIGN 3.24.2): a password over a row that signed in without
+    /// one, single sign-on over a row that signed in with a password.
+    @Test(arguments: [ReloginMethod.password, .singleSignOn])
+    func aReloginRecordsHowTheAccountSignedInThisTime(_ method: ReloginMethod) async throws {
+        // Arrange
+        let fixture = try await Self.softLoggedOut()
+        try await fixture.registry.recordSignIn(fixture.account, method.before)
+        fixture.sender.script(.login, try Self.login(device: "ALICEDEVICE"))
+        fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "curve-key")))
+        let browser = await ScriptedBrowser { request, _ in
+            var callback = URLComponents(string: ScriptedBrowser.query("redirectUrl", of: request.url) ?? "")
+            let items = callback?.queryItems ?? []
+            callback?.queryItems = items + [URLQueryItem(name: "loginToken", value: "sso-token")]
+            return .success(.callback(callback?.url ?? URL(string: "app.fabric.mac:/sso/callback")!))
+        }
+        let flows = SignInFlows(
+            sender: fixture.sender, authenticator: browser, channel: .release, estimate: fixture.estimate, time: fixture.time.timeSource)
+        let row = try await fixture.registryRow()
+
+        // Act
+        let outcome = try await flows.reauthenticate(
+            row, with: method.reauth, keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
+        let after = try await fixture.registryRow()
+        await fixture.writer.release()
+
+        // Assert
+        let body = try JSONDocument.parse(try #require(fixture.sender.requests(.login).first?.body)).root
+        #expect(try body.decode(String.self, at: "type") == method.loginType)
+        #expect(outcome == .resumed(try CredentialGeneration(1)))
+        #expect(row.signIn == method.before)
+        #expect(after.stage == .active)
+        #expect(after.signIn == method.recorded)
+        #expect(after.sequence.value == row.sequence.value + 1)
+    }
+
+    /// How a test signs in again.
+    enum ReloginMethod: CustomTestStringConvertible {
+        /// The account password.
+        case password
+        /// The homeserver's single sign-on, whose callback carries a login token.
+        case singleSignOn
+
+        /// The name the test runner shows.
+        var testDescription: String {
+            self == .password ? "password" : "single sign-on"
+        }
+
+        /// The re-authentication's method.
+        var reauth: ReauthMethod {
+            self == .password ? .password(Passphrase("secret")) : .sso(.homeserverChoice)
+        }
+
+        /// The `type` of the `POST /login` it sends.
+        var loginType: String {
+            self == .password ? "m.login.password" : "m.login.token"
+        }
+
+        /// The method the row held before: the other way.
+        var before: SignInMethod {
+            self == .password ? .withoutPassword : .password
+        }
+
+        /// The method the row records after.
+        var recorded: SignInMethod {
+            self == .password ? .password : .withoutPassword
+        }
     }
 
     /// A fixture whose account the server soft-logged out through a refused refresh.
