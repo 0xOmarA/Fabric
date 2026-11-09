@@ -62,10 +62,13 @@ final class MCPScenario: Sendable {
     /// `world` built too, and the hosts running that `start` names; the rig is settled before `body` runs, and the
     /// world's nio peers are closed after it.
     ///
-    /// The world is built at the server before the owning host's first sync reads it: when the app owns, the app host
-    /// launches after it, and when the agent owns, the agent host that signed alice in quits and another starts, so no
-    /// room of the world is still on its way to the owner when `body` runs. A part no scenario asked for is built when a
-    /// case first names it (`WorldParts`), and a settle then carries its news to the owner.
+    /// The world is built at the server before the owning host's first sync reads it: alice signs in through a host
+    /// (the app for `.appSignedIn`, the agent otherwise), and the owner then starts afresh (`.appSignedIn`, `.agentOwns`)
+    /// or launches after it (`.agentSignedInThenApp`), so no room of the world is still on its way to the owner when
+    /// `body` runs (a settle cannot see news tuwunel has not answered a long poll with yet). Under `.appSignedIn` the agent
+    /// host starts only after the app owns the account, so it never owns her account, as in production while the app
+    /// runs: it reads her homeserver's clock itself (CR-W12-114). A part no scenario asked for is built when a case first
+    /// names it (`WorldParts`), and a settle then carries its news to the owner.
     ///
     /// The default start is `ScenarioStart.standard`.
     static func with<Result: Sendable>(
@@ -85,6 +88,14 @@ final class MCPScenario: Sendable {
             let running: ProcessRigHost?
             let built: WorldParts
             switch start {
+            case .appSignedIn:
+                let signingIn = try await rig.launch(.app)
+                (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
+                try await rig.settle()
+                try await signingIn.quit()
+                running = try await rig.launch(.app)
+                try await rig.settle()
+                agent = try await rig.launch(.agent, arguments: catalog.arguments)
             case .agentSignedInThenApp:
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
@@ -97,12 +108,6 @@ final class MCPScenario: Sendable {
                 try await signingIn.quit()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 running = nil
-            case .appSignedIn:
-                let app = try await rig.launch(.app)
-                (world, built) = try await StandardWorld.build(on: rig, through: app, parts: parts, second: second)
-                try await rig.settle()
-                agent = try await rig.launch(.agent, arguments: catalog.arguments)
-                running = app
             }
             let port = try await AccessServerStart.of(agent).port
             try await rig.settle()
@@ -212,17 +217,12 @@ final class MCPScenario: Sendable {
         serving.withLock { $0.host }
     }
 
-    /// Quits the app host (when it runs) and then the agent host, and launches another agent host on the same root,
-    /// which serves on a new port, owns alice's account and remembers nothing the first held in memory; settles once it
-    /// listens. Clients connected before are cut off; connect again. The app quits first because an agent host that
-    /// only observes an account another process owns does not exit on `quit` (reported by W12.7f); a quit, not a kill,
-    /// since crash safety is checked by in-process fault injection (docs/TESTING.md rule 5).
+    /// Quits the agent host and launches another on the same root, which serves on a new port and remembers nothing the
+    /// first held in memory; settles once it listens. The app host, while it runs, goes on owning alice's account, and
+    /// the new agent host observes it as the first did (an observing agent host exits on `quit`, CR-W12-114); with no
+    /// app the new agent host owns it. Clients connected before are cut off; connect again. A quit, not a kill, since
+    /// crash safety is checked by in-process fault injection (docs/TESTING.md rule 5).
     func restartAgentAlone() async throws {
-        if let running = app.withLock({ $0 }) {
-            try await running.quit()
-            app.withLock { $0 = nil }
-            try await rig.settle()
-        }
         try await agent.quit()
         let restarted = try await rig.launch(.agent, arguments: catalog.arguments)
         let port = try await AccessServerStart.of(restarted).port
@@ -355,6 +355,17 @@ final class MCPScenario: Sendable {
         }
     }
 
+    /// Quits the running app host, so the agent host owns alice's account from then on as it does once the app is
+    /// closed; settles. Only under `.app`.
+    func quitApp() async throws {
+        guard let running = app.withLock({ $0 }) else {
+            throw MCPScenarioFailure.noRunningApp
+        }
+        try await running.quit()
+        app.withLock { $0 = nil }
+        try await rig.settle()
+    }
+
     /// Records the answer to `step` through the running app host and returns before anything acts on it, so a test can
     /// stop the app (`rig.stop`) before the agent's submission is imported. Only under `.app`.
     func recordStepAnswer(_ step: String, allow: Bool) async throws -> ProcessRigHost {
@@ -446,7 +457,7 @@ private struct AgentServing: Sendable {
 enum MCPOwner: Sendable, CaseIterable {
     /// The app runs and owns it.
     case app
-    /// The app signed in and quit; the agent owns it.
+    /// No app runs: an agent host signed alice in and quit, and the serving agent host owns her account.
     case agent
 }
 
@@ -457,15 +468,14 @@ enum ScenarioStart: Sendable, CaseIterable {
     /// and the agent never owned it.
     case appSignedIn
     /// alice signed in through the agent, which owned her account until the app launched and took it over; the app runs
-    /// and owns it. The agent read the homeserver's clock while it owned the account, which an agent that never owned
-    /// it lacks until W12.7o (its daily quotas then refuse every command as `rate_limited`, 12.1, reported by W12.7f).
+    /// and owns it.
     case agentSignedInThenApp
     /// alice signed in through an agent that quit; another agent owns her account and no app runs.
     case agentOwns
 
-    /// The default start. It is the production state (`.appSignedIn`) once the agent keeps a homeserver clock for an
-    /// account it does not own (W12.7o, which switches this one value); until then `.agentSignedInThenApp`.
-    static let standard: ScenarioStart = .agentSignedInThenApp
+    /// The default start: the production state, which the agent's own homeserver clock for an account it does not own
+    /// allows (W12.7o, CR-W12-114).
+    static let standard: ScenarioStart = .appSignedIn
 
     /// Who owns alice's account when the body runs.
     var owner: MCPOwner {

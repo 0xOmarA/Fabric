@@ -19,25 +19,28 @@ enum AnnotationFinding: Sendable, Equatable {
     case repeatSentRequests([String])
     /// An idempotent tool's second identical call changed the case's effect probe by this much.
     case repeatChangedEffect(Int)
+    /// The call's answer did not hold the value the case's `.answer` probe names at its member: it held this, or nothing.
+    case answerDiffers(member: String, found: String?)
 }
 
 extension MCPScenario {
     /// Runs `toolCase` through `client` under AA-G4's oracle and returns what it found (agent access 17.5): a tool the
     /// listing calls read-only sends no state-changing request and leaves no agent operation; any other tool's first call,
     /// with every step it posts allowed through the app's writer, changes the case's effect probe by exactly one when the
-    /// case names one; and a tool the listing calls idempotent, called again with the same arguments, posts no step, sends
-    /// no state-changing request and changes no probe. A step the second call posts is left unanswered, so the case
-    /// fails at once instead of waiting on news a repeated write may never make.
+    /// case names one; the first call's answer holds what a case's `.answer` probe names; and a tool the listing calls
+    /// idempotent, called again with the same arguments, posts no step, sends no state-changing request and changes no
+    /// probe. A step the second call posts is left unanswered, so the case fails at once instead of waiting on news a
+    /// repeated write may never make.
     func annotationFindings(of toolCase: ToolCase, client: MCPClientPeer) async throws -> [AnnotationFinding] {
         let tool = try ListedTool.named(toolCase.tool, in: try await client.listing())
         let bound = try await bind(toolCase, for: tool)
         let operations = try await agentOperationTools().count
         let before = try await reading(of: toolCase.effect, rooms: bound.rooms)
         let mark = try await requestMark()
-        try await callAllowingSteps(tool.name, arguments: bound.arguments, client: client)
+        let answer = try await callAllowingSteps(tool.name, arguments: bound.arguments, client: client)
         let sent = try await stateChangingRequests(since: mark)
+        var findings = answerFindings(of: toolCase.effect, in: answer)
         if tool.readOnly {
-            var findings: [AnnotationFinding] = []
             if !sent.isEmpty {
                 findings.append(.readSentRequests(sent))
             }
@@ -47,7 +50,6 @@ extension MCPScenario {
             }
             return findings
         }
-        var findings: [AnnotationFinding] = []
         let after = try await reading(of: toolCase.effect, rooms: bound.rooms)
         if let before, let after, after - before != 1 {
             findings.append(.effectNotSeenOnce(after - before))
@@ -74,16 +76,28 @@ extension MCPScenario {
         return findings
     }
 
+    /// What an `.answer` probe finds wrong with the call's `answer`: nothing for any other probe, or when the answer's
+    /// structured content holds the probe's value at its member.
+    private func answerFindings(of probe: EffectProbe, in answer: JSONView) -> [AnnotationFinding] {
+        guard case .answer(let member, let expected) = probe else {
+            return []
+        }
+        let found = try? answer.member("structured").decode(String.self, at: JSONKey(member))
+        return found == value(of: expected) ? [] : [.answerDiffers(member: member, found: found)]
+    }
+
     /// Calls `tool` and allows, through the app's writer, every step the call posted (agent access 17.4's step driver),
-    /// returning once the app consumed the news each allowed command made at the server.
-    private func callAllowingSteps(_ tool: String, arguments: JSONObject, client: MCPClientPeer) async throws {
+    /// returning the call's answer once the app consumed the news each allowed command made at the server.
+    @discardableResult
+    private func callAllowingSteps(_ tool: String, arguments: JSONObject, client: MCPClientPeer) async throws -> JSONView {
         let posted = try postedSteps()
-        _ = try await client.callTool(tool, arguments: arguments)
+        let answer = try await client.callTool(tool, arguments: arguments)
         try await settle()
         var answered = Set(posted)
         for step in try postedSteps() where !answered.contains(step) {
             answered.insert(step)
             try await answerStepAndReadItsNews(step)
         }
+        return answer
     }
 }

@@ -14,7 +14,7 @@ struct AppOwnedApprovalTests {
     /// The first call's request row verifies on alice's account while the app owns it, and once approved through the
     /// app the client's call reaches the tool (an unknown handle is `operation_not_found`, not a refusal).
     @Test func requestMadeWhileTheAppOwnsTheAccountVerifiesAndItsApprovalHolds() async throws {
-        try await MCPScenario.with(start: .appSignedIn) { kit in
+        try await MCPScenario.with(owner: .app) { kit in
             // Arrange
             let requester = try await kit.connect(as: "claude-asker")
 

@@ -100,6 +100,8 @@ package final class FieldView: NSView, FieldDrawer {
     package let state: FieldState
     /// How many times the field has drawn (a work count, never a time).
     package private(set) var drawCount = 0
+    /// The page over the field's content, told of every view added to the field.
+    weak var cover: FieldCover?
 
     /// A field drawing from `state`.
     package init(state: FieldState, frame: CGRect = .zero) {
@@ -146,6 +148,12 @@ package final class FieldView: NSView, FieldDrawer {
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+    }
+
+    /// A view added while a page covers the field waits under the page (`FieldCover`).
+    override package func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        cover?.added(subview)
     }
 
     /// The painter for the current bounds and conditions.

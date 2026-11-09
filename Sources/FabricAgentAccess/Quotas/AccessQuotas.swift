@@ -66,7 +66,7 @@ package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
         guard !quoted.isEmpty else {
             return .charged(QuotaReceipt(client: client, account: account, classes: [], at: nil))
         }
-        guard case .known(let now) = clock.now(on: account) else {
+        guard case .known(let now) = await clock.now(on: account) else {
             return .refused(retryAfter: .seconds(1))
         }
         let receipt = QuotaReceipt(client: client, account: account, classes: quoted, at: now)
@@ -110,7 +110,7 @@ package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
 
     /// Charges `amount` of `quota` within `limit`.
     private func charge(_ quota: DailyQuota, amount: Int64, limit: Int64, client: ClientKey, account: AccountKey) async -> RateDecision {
-        guard case .known(let now) = clock.now(on: account) else {
+        guard case .known(let now) = await clock.now(on: account) else {
             return .refused(retryAfter: .seconds(1))
         }
         do {

@@ -3,22 +3,29 @@ import FabricAgentAccessFixtures
 import FabricJSON
 import FabricRuntime
 import FabricTestHarness
-import FabricTestScratchTesting
 import Testing
 
-/// AA-G3 `malformedArgumentsAreRefusedWithoutEffect` and AA-G5 `scopeIsEnforcedInEveryLayer` (agent access 17.5) over
-/// every case the scenario files register, on the fixture host. Each malformation is derived from the tool's listed
-/// input schema and the case's bound arguments, so a new tool gets its malformations with no test edit.
-@Suite(.scratchDirectory, .serialized)
-struct ArgumentsGenericTests {
+/// AA-G3 `malformedArgumentsAreRefusedWithoutEffect` and AA-G5 `scopeIsEnforcedInEveryLayer` (agent access 17.5): the
+/// bodies `scripts/generate-tool-case-index.sh` runs in `Generic/Generated/ArgumentsGeneric/`, one suite per scenario
+/// file whose tests take that file's cases in both eras, on the fixture host. Each malformation is derived from the
+/// tool's listed input schema and the case's bound arguments, so a new tool gets its malformations with no test edit.
+///
+/// Every function here takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and
+/// `file` default to the generated test's, which names its tenant and its rig report. Each call builds its own
+/// `ProcessRig`, scratch scope (the generated suite's `.scratchDirectory`) and `ServerFarm` tenant, so the generated
+/// suites run side by side without `.serialized`; each case holds one of the generic cases' slots while it runs (the
+/// generated suite's `.genericCaseSlot`, its reason at `GenericCaseSlots`).
+enum ArgumentsGeneric {
     /// Each required member missing, each bound member of a wrong type, an unknown member, each bounded string one
     /// character too long, each enum member a value it does not list and each patterned identifier malformed: every one
     /// is `invalid_argument` naming the member's path, the refused text is not in the answer, and nothing is sent. The
     /// rate bucket of the tool's class is taken before the arguments are decoded (5.9 steps 5 and 6), so the calls go
     /// out from a fresh approved client every `Malformation.callsPerClient` calls, within every class's burst.
-    @Test(arguments: GenericCases.all, [MCPClientEra.modern, .legacy])
-    func malformedArgumentsAreRefusedWithoutEffect(toolCase: ToolCase, era: MCPClientEra) async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
+    static func malformedArgumentsAreRefusedWithoutEffect(
+        toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
+    ) async throws {
+        try GenericCaseSlots.required()
+        try await MCPScenario.with(catalog: .withFixtures, test: test, file: file) { kit in
             // Arrange
             let lister = try await kit.client(.readAndSend, era: era)
             let tool = try ListedTool.named(toolCase.tool, in: try await lister.listing())
@@ -51,9 +58,11 @@ struct ArgumentsGenericTests {
 
     /// A client approved Read Only lists only the tools whose base scope is Read Only and is refused a send tool with
     /// `scope_insufficient`; an unapproved client is refused every tool with `client_not_approved`; nothing is sent.
-    @Test(arguments: GenericCases.all, [MCPClientEra.modern, .legacy])
-    func scopeIsEnforcedInEveryLayer(toolCase: ToolCase, era: MCPClientEra) async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
+    static func scopeIsEnforcedInEveryLayer(
+        toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
+    ) async throws {
+        try GenericCaseSlots.required()
+        try await MCPScenario.with(catalog: .withFixtures, test: test, file: file) { kit in
             // Arrange
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let sends = try #require(catalog.descriptors.first { $0.name.rawValue == toolCase.tool }).baseScope > .read

@@ -5,7 +5,9 @@ import Foundation
 import Testing
 
 /// The generic tests' cases (agent access 17.5): every `ToolCase` the scenario files register, read through the
-/// generated `ToolCaseIndex`, so a new scenario file adds its cases to every generic test with no test edit.
+/// generated `ToolCaseIndex`, so a new scenario file adds its cases to every generic test with no test edit. The
+/// generated suites of `Generic/Generated/` take them one provider at a time (`<Provider>.toolCases`), which together
+/// are these (`GenericKitTests.generatedSuitesCoverEveryCaseOfEveryBody`).
 enum GenericCases {
     /// Every registered case, in the index's order and each provider's own.
     static var all: [ToolCase] {
@@ -266,7 +268,7 @@ extension MCPScenario {
     /// newest 100 hold at the server as alice reads them; for `.media`, how many attachment events of the room nio's bob
     /// reads whose bytes he downloads (and decrypts) at the size the event states; for `.toDevice`, how many to-device
     /// messages of the type bob's nio device received after one sync; `nil` for the default probe, whose oracle is the
-    /// requests log.
+    /// requests log, and for `.answer`, whose oracle reads the call's answer.
     func reading(of probe: EffectProbe, rooms: BoundRooms) async throws -> Int? {
         switch probe {
         case .proxyLog:
@@ -281,6 +283,15 @@ extension MCPScenario {
             let bob = try await nio(.bob)
             try await bob.syncOnce()
             return bob.toDeviceReceived.filter { $0.type == type }.count
+        case .answer:
+            return nil
+        }
+    }
+
+    /// The scenario's value of `value`, as a case's setup gives it and its probe reads it back.
+    func value(of value: SetupValue) -> String {
+        switch value {
+        case .tenantName(let base): rig.tenant.name(base)
         }
     }
 

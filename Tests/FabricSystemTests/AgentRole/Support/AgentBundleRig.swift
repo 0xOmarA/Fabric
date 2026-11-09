@@ -49,6 +49,20 @@ struct GuiAgentBundle: Sendable {
         return GuiAgentBundle(app: app, build: try build(of: app))
     }
 
+    /// The bundle's `CFBundleIdentifier`, read from disk.
+    var identifier: String {
+        get throws {
+            let outcome = try ToolRun.require(
+                "/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", app.appending(path: "Contents/Info.plist").path(percentEncoded: false)])
+            return outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// The bundled agent-access bridge, `Contents/Helpers/fabric-mcp` (agent access 3.2).
+    var bridge: URL {
+        app.appending(path: "Contents/Helpers/fabric-mcp")
+    }
+
     /// The `FabricBuildID` of the bundle at `app`, read from disk.
     static func build(of app: URL) throws -> BuildStamp {
         let outcome = try ToolRun.run("/usr/bin/plutil", ["-extract", "FabricBuildID", "raw", "-o", "-", app.appending(path: "Contents/Info.plist").path()])
@@ -106,18 +120,24 @@ final class AgentJob: Sendable {
     let plist: URL
 
     /// Renders the job of `bundle` on `root`, Keychain run `keychainRun`, with the template's environment
-    /// (`AgentLaunchEnvironment`, the agent's allocator mode) and `environment` added.
-    init(bundle: GuiAgentBundle, root: URL, keychainRun: String, keepAlive: Bool, environment: [String: String] = [:]) throws {
+    /// (`AgentLaunchEnvironment`, the agent's allocator mode) and `environment` added, declaring `machServices` as the
+    /// bundle's own plist declares its agent-access service (`<bundle id>.mcp`, agent access 3.4).
+    init(
+        bundle: GuiAgentBundle, root: URL, keychainRun: String, keepAlive: Bool, environment: [String: String] = [:], machServices: [String] = []
+    ) throws {
         label = "app.fabric.mac.dev.guitest." + UUID().uuidString.lowercased()
         plist = try TestScratch.newFolder(named: "agent-job").appending(path: "\(label).plist")
         let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
         let variables = try AgentLaunchEnvironment.variables()
             .merging(["FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun]) { _, new in new }
             .merging(environment) { _, new in new }
-        let job: [String: Any] = [
+        var job: [String: Any] = [
             "Label": label, "ProgramArguments": [executable, LaunchRole.agentArgument], "EnvironmentVariables": variables,
             "RunAtLoad": true, "KeepAlive": keepAlive, "ProcessType": "Standard", "LimitLoadToSessionType": "Aqua",
         ]
+        if !machServices.isEmpty {
+            job["MachServices"] = Dictionary(uniqueKeysWithValues: machServices.map { ($0, true) })
+        }
         try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: plist)
     }
 

@@ -71,7 +71,7 @@ package actor AccessServer: MCPHandler {
 
     /// Server info and the constant instructions.
     package func describe(for peer: PeerContext) async -> ServerDescription {
-        ServerDescription(info: info, instructions: ServerInstructions.text, icon: nil)
+        ServerDescription(info: info, instructions: ServerInstructions.text, icon: ServerIconData.icon)
     }
 
     /// The listing (5.6): before approval every tool, ungated; after it, the tools whose scope and classes a grant
