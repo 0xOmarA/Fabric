@@ -2,8 +2,9 @@
 # define, the tests the test targets declare with the suite that runs each, and the rows of the table.
 #
 # A requirement id comes from one of the sources in @SOURCES: a numbered or bulleted item of a section of
-# docs/REQUIREMENTS.md, the first cell of a table row of a named section of an architecture document, a cell of a plan
-# table, or an operation of the checked-in spec manifest. A source whose document is missing from the checked root
+# docs/REQUIREMENTS.md, the first cell of a table row of a named section of an architecture document, the ordinal of a
+# table row of a section whose rows carry no id (a budget, a domain report's mode), a test the design names in a
+# section's text, a cell of a plan table, or an operation of the checked-in spec manifest. A source whose document is missing from the checked root
 # gives no ids (a fixture root holds only the documents its case needs); a document that is present but lacks the
 # section a source names is an error, so a renamed heading never empties the trace silently.
 #
@@ -31,6 +32,7 @@ my %DOC = (
     plan => 'docs/PLAN.md',
     bb => 'docs/architecture/00-backbone.md',
     pn => 'docs/architecture/10-process-and-notifications.md',
+    dc => 'docs/architecture/20-data-core.md',
     ei => 'docs/architecture/30-e2ee-and-identity.md',
     es => 'docs/architecture/40-edge-and-surface.md',
     aa => 'docs/architecture/50-agent-access.md',
@@ -45,6 +47,14 @@ our $MANIFEST = 'Tests/Fixtures/spec/manifest.json';
 # - table: every table row of the section under `heading` (up to the next heading of the same or a higher level)
 #   whose first cell matches `first`; the id is `prefix` and the first capture.
 # - cells: every cell of those rows that matches `cell`; the id is `prefix` and the first capture.
+# - rows: every table row of the section but header rows (a row the separator line follows); the id is `prefix` and
+#   the row's ordinal in the section.
+# - names: every test the section names in backticks (a lowerCamel name of at least 12 characters, or a suite whose
+#   name ends in Tests), once each; the id is `prefix` and the name.
+# A subsystem's own ids carry its document's prefix (DC-, EI-, PN-, ES-) so they never repeat another document's: the
+# subsystem law tables give `<DOC>-LAW-<n>` beside ARCHITECTURE.md's `LAW-<n>`. PLAN 3's failure modes keep their bare
+# `C<n>`; DESIGN.md numbers its shared components C1 to C77 as well, so its rows (section 12 of docs/TRACE.md, after
+# W14.15) will be `DS-C<n>`, never `C<n>`.
 our @SOURCES = (
     { doc => 'req', kind => 'list', heading => qr/^## Owner's requirements\b/, prefix => 'REQ-OWN-' },
     { doc => 'req', kind => 'list', heading => qr/^## Notifications\s*$/, prefix => 'REQ-NOTIFY-' },
@@ -62,8 +72,21 @@ our @SOURCES = (
     { doc => 'bb', kind => 'table', heading => qr/^## 11\. Backbone acceptance tests\s*$/, first => qr/^(BB-A\d+[a-z]?)$/, prefix => '' },
     { doc => 'pn', kind => 'table', heading => qr/^### 0\.1 The decisions in one table\s*$/, first => qr/^(PN-D\d+)$/, prefix => '' },
     { doc => 'pn', kind => 'table', heading => qr/^### 4\.2 Tests\s*$/, first => qr/^(PN-[TSPM]\d+[a-z]?)$/, prefix => '' },
+    { doc => 'pn', kind => 'rows', heading => qr/^### 1\.15 Budgets and agent resource limits\s*$/, prefix => 'PN-B' },
+    { doc => 'pn', kind => 'table', heading => qr/^### 2\.2 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'PN-LAW-' },
+    { doc => 'pn', kind => 'table', heading => qr/^### 2\.3 Major modes of the domain reports\s*$/, first => qr/^(N\d+)\b/, prefix => 'PN-' },
+    { doc => 'dc', kind => 'rows', heading => qr/^## 17\. Performance budgets\s*$/, prefix => 'DC-B' },
+    { doc => 'dc', kind => 'table', heading => qr/^### 18\.2 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'DC-LAW-' },
+    { doc => 'dc', kind => 'rows', heading => qr/^### 18\.3 Major modes of DC's domains\s*$/, prefix => 'DC-M' },
+    { doc => 'dc', kind => 'names', heading => qr/^### 20\.4 Property and model tests\s*$/, prefix => 'DC-PROP-' },
+    { doc => 'dc', kind => 'names', heading => qr/^### 20\.5 Static checks\s*$/, prefix => 'DC-STATIC-' },
     { doc => 'ei', kind => 'table', heading => qr/^### 1\.2 Ground rules for this subsystem\s*$/, first => qr/^(E\d+) /, prefix => 'EI-' },
+    { doc => 'ei', kind => 'rows', heading => qr/^### 1\.33 Performance budgets\s*$/, prefix => 'EI-B' },
+    { doc => 'ei', kind => 'table', heading => qr/^### 2\.1 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'EI-LAW-' },
+    { doc => 'ei', kind => 'rows', heading => qr/^### 2\.3 Major failure modes of EI's domains\s*$/, prefix => 'EI-M' },
     { doc => 'es', kind => 'table', heading => qr/^### 1\.10 Performance budgets\b/, first => qr/^(ES-B\d+[a-z]?)$/, prefix => '' },
+    { doc => 'es', kind => 'table', heading => qr/^### 2\.2 Laws in scope\s*$/, first => qr/^(\d+)\b/, prefix => 'ES-LAW-' },
+    { doc => 'es', kind => 'table', heading => qr/^### 2\.3 Major modes of the ES domains\s*$/, first => qr/^([A-Z][A-Z0-9]*(?:-\d+|\d+))\b/, prefix => 'ES-' },
     { doc => 'es', kind => 'table', heading => qr/^### 4\.3 Bundle and GUI acceptance\b/, first => qr/^(ES-S\d+[a-z]?)$/, prefix => '' },
     { doc => 'aa', kind => 'table', heading => qr/^### 0\.1 The decisions in one table\s*$/, first => qr/^(AA-D\d+)$/, prefix => '' },
     { doc => 'aa', kind => 'table', heading => qr/^### 0\.4 Platform probes\b/, first => qr/^(AA-P\d+[a-z]?)$/, prefix => '' },
@@ -77,6 +100,9 @@ our @SOURCES = (
 # Rows the trace table defines itself, with no source document: the user-visible capabilities of PLAN W15.2, each the
 # work item of one capability test.
 our $OWN_ROWS = qr/^CAP-[a-z0-9-]+$/;
+
+# A table's separator line, `|---|:--:|`.
+my $SEPARATOR = qr/^\s*\|[\s:|-]+$/;
 
 # The ids of trace rows: what a first cell of a trace table must look like.
 my $ROW_ID = qr/^[A-Z][A-Za-z0-9]*(?:[-.][A-Za-z0-9_]+)*$/;
@@ -147,6 +173,16 @@ sub requirements {
             next;
         }
         my ($start, $end) = @range;
+        if ($source->{kind} eq 'names') {
+            my %seen;
+            for my $index ($start + 1 .. $end) {
+                while ($lines->[$index] =~ /`([a-z][A-Za-z0-9]{11,}|[A-Z][A-Za-z0-9]*Tests)`/g) {
+                    next if $seen{$1}++;
+                    push @found, { id => "$source->{prefix}$1", path => $rel, line => $index + 1, text => $1, cells => [] };
+                }
+            }
+            next;
+        }
         if ($source->{kind} eq 'list') {
             my ($ordinal, $current) = (0, undef);
             for my $index ($start + 1 .. $end) {
@@ -165,11 +201,18 @@ sub requirements {
             }
             next;
         }
+        my $ordinal = 0;
         for my $index ($start + 1 .. $end) {
             my $line = $lines->[$index];
             next unless $line =~ /^\s*\|/;
             my @cells = split_cells($line);
             next unless @cells;
+            if ($source->{kind} eq 'rows') {
+                next if $line =~ $SEPARATOR || ($index < $end && $lines->[$index + 1] =~ $SEPARATOR);
+                $ordinal++;
+                push @found, { id => "$source->{prefix}$ordinal", path => $rel, line => $index + 1, text => join(' | ', @cells), cells => \@cells };
+                next;
+            }
             if ($source->{kind} eq 'table') {
                 next unless $cells[0] =~ $source->{first};
                 push @found, { id => "$source->{prefix}$1", path => $rel, line => $index + 1, text => join(' | ', @cells), cells => \@cells };

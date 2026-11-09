@@ -176,6 +176,70 @@ struct TraceTableRuleTests {
         #expect(result.status == 1)
     }
 
+    /// The data-core document's rows without ids (budgets of 17, domain modes of 18.3) are numbered within their
+    /// section, header rows left out, and the tests 20.4 and 20.5 name in their text are requirements by name; each one
+    /// without a row is a finding at its line.
+    @Test func traceRuleNumbersTheRowsAndReadsTheTestNamesOfTheDataCoreDocument() async throws {
+        // Arrange
+        let dataCore = """
+            # Fabric architecture 20: data-core
+
+            ## 17. Performance budgets
+
+            | Operation | Target (reported) | Protected by (gating count) | Reported by |
+            |-----------|-------------------|-----------------------------|-------------|
+            | Parse a 1 MB sync body | 5 ms | *Report only* | `sync.parse` |
+            | Room list first page query | 5 ms | `RoomListVolumeTests` | `store.transaction` |
+
+            ## 18. Failure-mode defenses
+
+            ### 18.2 Laws
+
+            | Law | DC mechanism | Test |
+            |-----|--------------|------|
+            | 1 Acknowledge only what is durably processed | Backbone 2.6. | BB-A4 |
+
+            ### 18.3 Major modes of DC's domains
+
+            | Domain, mode | Mechanism | Test |
+            |--------------|-----------|------|
+            | Sync: state from timeline replay | 6.6. | `oldMemberEventInTimelineDoesNotRevertName` |
+            | Sync: limited sync clears timeline | 7.3. | `limitedSyncKeepsAnchorEchoesAndAddsOneGap` |
+
+            ### 20.4 Property and model tests
+
+            `mergeMatchesReferenceModel` (the merge against a model), `sortKeyIsTotal`, with `liveEnd` merges and the
+            `MergeSweepTool`; `mergeMatchesReferenceModel` once more.
+
+            ### 20.5 Static checks
+
+            `StatementPlanTests` and the `RoomNaming.displayName` check.
+
+            """
+        let root = try TraceFixture.root(
+            requirements: [],
+            rows: [
+                "| DC-B1 | Parse | n/a: a report | |", "| DC-LAW-1 | Acknowledge | n/a: BB-A4's | |",
+                "| DC-M1 | State from replay | none | W15.3: no test |",
+                "| DC-PROP-mergeMatchesReferenceModel | Merge model | none | W15.3: no test |",
+                "| DC-STATIC-StatementPlanTests | Plans | none | W15.3: no test |",
+            ],
+            files: ["docs/architecture/20-data-core.md": dataCore])
+
+        // Act
+        let result = try await root.lint(["--rules", "L41"])
+
+        // Assert
+        #expect(
+            result.standardOutput == """
+                L41 docs/architecture/20-data-core.md:8: DC-B2 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L41 docs/architecture/20-data-core.md:23: DC-M2 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L41 docs/architecture/20-data-core.md:27: DC-PROP-sortKeyIsTotal has no row in docs/TRACE.md (everyRequirementHasARow)
+
+                """)
+        #expect(result.status == 1)
+    }
+
     /// A requirements document whose section heading was renamed is a finding, so the trace never loses its rows
     /// silently; a root without any of the documents has nothing to trace.
     @Test func traceRuleReportsASourceSectionThatIsMissing() async throws {
