@@ -491,7 +491,7 @@ package final class ListHeaderView: NSView {
 
 /// What the list header shows.
 package struct ListHeaderContent: Equatable {
-    /// The scope's or view's name (the account's server, a space's name, "Direct Messages").
+    /// The scope's or view's name (the account's server, a space's name, "Direct messages").
     package let title: String
     /// The first line of a space's topic.
     package let topic: String?

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "5ac1d81833c8db168d25a58e8dbfae0ffac6d4a4f0c4bcae9b373aa1c4c31679"
+    package static let baseDigest = "bd23f7328118ef92aa67bed6518794ee90b082d558d5ec8dcba653981728c59d"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -767,8 +767,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Format menu item that adds a link to the selected text of the composer.
     case menuAddLink
 
-    /// View menu item that shows or hides the sidebar.
+    /// View menu item that shows the sidebar while it is hidden.
     case menuShowSidebar
+
+    /// View menu item that hides the sidebar while it shows.
+    case menuHideSidebar
 
     /// View menu item that opens the details panel of the shown conversation.
     case menuShowDetails
@@ -1247,10 +1250,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The detail line of an image attachment chip pasted without a file name.
     case composerPastedImage
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    case composerFileKindPdf
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    case composerFileKindZip
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    case composerFileKindText
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    case composerFileKindFile
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    case composerMoreTools
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     case composerUploadingOne
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     case composerUploadingMany
 
     /// The formatting row's Bold cell.
@@ -3741,6 +3759,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Show Sidebar"),
             ])
+        case .menuHideSidebar:
+            L10nTemplate(segments: [
+                .literal("Hide Sidebar"),
+            ])
         case .menuShowDetails:
             L10nTemplate(segments: [
                 .literal("Show Details"),
@@ -4411,6 +4433,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerPastedImage:
             L10nTemplate(segments: [
                 .literal("Pasted image"),
+            ])
+        case .composerFileKindPdf:
+            L10nTemplate(segments: [
+                .literal("PDF"),
+            ])
+        case .composerFileKindZip:
+            L10nTemplate(segments: [
+                .literal("Zip"),
+            ])
+        case .composerFileKindText:
+            L10nTemplate(segments: [
+                .literal("Plain Text"),
+            ])
+        case .composerFileKindFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .composerMoreTools:
+            L10nTemplate(segments: [
+                .literal("More"),
             ])
         case .composerUploadingOne:
             L10nTemplate(segments: [
@@ -8640,12 +8682,20 @@ package enum L10n {
         resolver.render(.menuAddLink, arguments: [])
     }
 
-    /// View menu item that shows or hides the sidebar.
+    /// View menu item that shows the sidebar while it is hidden.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuShowSidebar(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuShowSidebar, arguments: [])
+    }
+
+    /// View menu item that hides the sidebar while it shows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHideSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHideSidebar, arguments: [])
     }
 
     /// View menu item that opens the details panel of the shown conversation.
@@ -9948,7 +9998,47 @@ package enum L10n {
         resolver.render(.composerPastedImage, arguments: [])
     }
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindPdf(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindPdf, arguments: [])
+    }
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindZip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindZip, arguments: [])
+    }
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindText, arguments: [])
+    }
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindFile, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMoreTools(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMoreTools, arguments: [])
+    }
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     ///
     /// - Parameters:
     ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
@@ -9957,7 +10047,7 @@ package enum L10n {
         resolver.render(.composerUploadingOne, arguments: [.plain(name)])
     }
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.

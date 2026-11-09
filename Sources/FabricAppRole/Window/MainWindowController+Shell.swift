@@ -15,7 +15,8 @@ internal import FabricVoIP
 internal import os
 
 /// The window shell's state (DESIGN.md 3.3, 3.29, CR-W14-24): the title, the conversation header and the toolbar follow
-/// the shown conversation, and the Conversation and Help menus ask the window, as they open, which gated items to draw.
+/// the shown conversation, and the View, Conversation and Help menus ask the window, as they open, which gated items to
+/// draw and how the items that flip are titled.
 ///
 /// The shown conversation's facts (its name, the account's membership, the room's tags, the placing fact, the
 /// notification setting, the header's facts) are read from the store in one snapshot when a conversation is shown and
@@ -41,7 +42,8 @@ extension MainWindowController: MenuBarFacts {
             capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity,
             connection: session?.health.isOffline == true ? .offline : .online,
             registered: { action in router.isRegistered(action) },
-            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false)
+            callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
+            panes: MenuPanes(listPaneShown: !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil))
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact

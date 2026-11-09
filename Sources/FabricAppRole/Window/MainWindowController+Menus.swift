@@ -1,30 +1,28 @@
 internal import AppKit
 internal import FabricAccount
+internal import FabricCore
+internal import FabricPresentation
 internal import FabricUI
 
 /// The menus the window opens for an account (DESIGN.md 3.19): a context menu (the room list's, a message's, a space
 /// tile's), the hover bar's and the header's menus, and the rail's account and profile menus name the account's
-/// conversations, people and user ID. While one is open, main-actor work goes on, so the account can leave under it:
-/// each menu that begins tracking is registered with the scope of every account it may name, and the account's
-/// departure ends its tracking (`NSMenu.cancelTracking()`) as Escape would, so no menu of an account that left stays
-/// open with its names.
+/// conversations, people and user ID; the Settings window's pop-ups name the account of its pane, and the Dock menu
+/// every account's conversations. While one is open, main-actor work goes on, so an account can leave under it: each
+/// menu that begins tracking is registered with the scope of every account it may name, and the account's departure
+/// ends its tracking (`NSMenu.cancelTracking()`) as Escape would, so no menu of an account that left stays open with
+/// its names, and no other account's departure ends a menu that does not name it.
 extension MainWindowController {
     /// The identifier of the account tile's menu, which names every signed-in account.
     static let accountMenuIdentifier = NSUserInterfaceItemIdentifier("fabric.accountMenu")
 
-    /// `menu` began tracking: unless it belongs to the menu bar, it is registered with the scope of the account the
-    /// window shows; the account tile's menu, which lists every signed-in account, with the scope of each of them.
+    /// `menu` began tracking: unless it belongs to the menu bar, it is registered with the scope of each account it may
+    /// name (`accountsNamed(by:)`).
     func menuBegan(_ menu: NSMenu) {
         openMenus.removeAll { $0.menu == nil || $0.menu === menu }
         guard !isInMenuBar(menu) else {
             return
         }
-        let named: [AccountUIScope] =
-            if menu.identifier == Self.accountMenuIdentifier {
-                signedInAccounts.map { scopes.scope(of: $0.key) }
-            } else {
-                session.map { [$0.ui] } ?? []
-            }
+        let named = accountsNamed(by: menu).map { scopes.scope(of: $0) }
         let registrations = named.compactMap { scope in
             scope.own(.menu) { [weak menu] in
                 menu?.cancelTracking()
@@ -42,6 +40,25 @@ extension MainWindowController {
             open.registrations.forEach { $0.end() }
         }
         openMenus.removeAll { $0.menu == nil || $0.menu === menu }
+    }
+
+    /// The accounts `menu` may name: every signed-in account for the account tile's menu and the Dock menu (and its
+    /// Show All Mentions submenu); for a menu that opened in the Settings window, the account of an account's pane,
+    /// every signed-in account for the panes that list or choose among the accounts (Notifications and Privacy &
+    /// Security with their Account pop-up, Agents, Storage) and none for the panes of the Mac's own settings; otherwise
+    /// the account the window shows.
+    func accountsNamed(by menu: NSMenu) -> [AccountKey] {
+        if menu.identifier == Self.accountMenuIdentifier || menu.identifier == DockMenuBuilder.menuIdentifier {
+            return signedInAccounts.map(\.key)
+        }
+        if let settings, let settingsWindow = settings.window, menuWindow(menu) === settingsWindow {
+            switch settings.model.pane {
+            case .account(let account, _): return [account]
+            case .notifications, .privacyAndSecurity, .agents, .storage: return signedInAccounts.map(\.key)
+            case .appearance, .messagesAndMedia, .calls, .advanced: return []
+            }
+        }
+        return session.map { [$0.surface.key] } ?? []
     }
 
     /// Whether `menu` is the menu bar or one of its menus, which name nothing of an account but the shown conversation's
