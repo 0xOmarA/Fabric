@@ -506,7 +506,6 @@ package final class SettingsPanes {
     package func forget(_ key: AccountKey) {
         accounts[key] = nil
         openedForPanes[key] = nil
-        usage[key] = nil
         retention[key] = nil
         opening.remove(key)
         unopenable.remove(key)
