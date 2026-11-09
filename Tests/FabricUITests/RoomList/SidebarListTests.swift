@@ -661,7 +661,7 @@ struct SidebarListTests {
     @Test func presenceRedrawsOnlyWhenAStateTheRowsDrawChanged() throws {
         // Arrange
         let ava = try UserId("@ava:example.org"), ben = try UserId("@ben:example.org")
-        let now = ContinuousClock.now
+        let now = ManualTimeSource().continuous.continuousInstant
         let report = { (state: String?, status: String?) in
             PresenceReport(state: state, currentlyActive: nil, lastActive: .notReported, statusMessage: status, displayName: nil, avatarURL: nil, received: now)
         }
