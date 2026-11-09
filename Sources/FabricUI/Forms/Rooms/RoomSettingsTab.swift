@@ -144,7 +144,9 @@ package final class SettingsCardView: FormSurfaceView {
             } else {
                 text.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset).isActive = true
             }
+            text.hideTreeFromVoiceOver()
             view.setAccessibilityElement(true)
+            view.setAccessibilityRole(.group)
             view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
         case .toggle(let title, let line, let isOn, let action):
             let titleLabel = FormKit.label(title, font: DetailsType.label, ink: .bodyText)
@@ -173,7 +175,7 @@ package final class SettingsCardView: FormSurfaceView {
                 firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
                 firstLine.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
             ])
-            view.setAccessibilityElement(false)
+            view.hideFromVoiceOver()
         case .action(let symbol, let title, let action):
             let button = LinkButton(title: title, size: 15, weight: .bold, ink: .bodyText)
             button.target = target
@@ -182,6 +184,7 @@ package final class SettingsCardView: FormSurfaceView {
             var leading: CGFloat = inset
             if let symbol {
                 let glyph = FormKit.symbol(symbol, size: 17, ink: .bodyText)
+                glyph.hideFromVoiceOver()
                 view.addSubview(glyph)
                 NSLayoutConstraint.activate([
                     glyph.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: inset + 10.5),
@@ -209,7 +212,7 @@ package final class LinkButton: NSButton {
         translatesAutoresizingMaskIntoConstraints = false
         attributedTitle = NSAttributedString(
             string: title, attributes: [.font: FabricFont.font(size: size, weight: weight, design: .standard), .foregroundColor: FabricColor.color(ink)])
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
     }

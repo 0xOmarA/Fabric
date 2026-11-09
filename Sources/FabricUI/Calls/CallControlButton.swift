@@ -39,7 +39,7 @@ package class CallControlButton: NSButton {
     /// and whether a press does anything.
     func apply(_ state: CallControlState) {
         let label = state.label
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
         toolTip = state.help ?? label
         setAccessibilityHelp(state.help)
         isEnabled = state.isEnabled

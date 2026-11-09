@@ -175,7 +175,7 @@ package final class ListStateView: NSView {
         self.symbol = symbol
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage())
         image.contentTintColor = FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance))
-        image.setAccessibilityElement(false)
+        image.hideFromVoiceOver()
         var targets: [ClosureButtonTarget] = []
         var parts: [(view: NSView, gap: CGFloat)] = [
             (image, 0), (stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1), 10),
@@ -320,7 +320,7 @@ package final class FullPageStateView: NSView {
         contrast = ContrastSetting(appearance)
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(kind.symbol, MetricToken.fullPageSymbol.numbers[0])) ?? NSImage())
         image.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
-        image.setAccessibilityElement(false)
+        image.hideFromVoiceOver()
         symbol = image
         var targets: [ClosureButtonTarget] = []
         func tinted(_ action: StateAction) -> TintedPushButton {

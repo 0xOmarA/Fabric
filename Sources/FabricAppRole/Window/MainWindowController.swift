@@ -956,7 +956,7 @@ package final class SidebarController: NSViewController {
     package func showStatus(_ text: String) {
         remove()
         status.stringValue = text
-        status.setAccessibilityLabel(text)
+        status.setVoiceOverLabel(text)
         status.isHidden = false
         view.needsLayout = true
     }

@@ -111,10 +111,10 @@ package final class NewMessagesCapsule: NSGlassEffectView {
         }
         title.font = font
         title.textColor = FabricColor.color(.glassLabel)
-        title.setAccessibilityElement(false)
+        title.hideFromVoiceOver()
         arrow.contentTintColor = FabricColor.color(.glassLabel)
         arrow.imageScaling = .scaleNone
-        arrow.setAccessibilityElement(false)
+        arrow.hideFromVoiceOver()
         button.isBordered = false
         button.isTransparent = true
         button.refusesFirstResponder = false
@@ -134,7 +134,7 @@ package final class NewMessagesCapsule: NSGlassEffectView {
         self.count = count
         title.stringValue = kind.words(count)
         let label = kind.label(count)
-        button.setAccessibilityLabel(label)
+        button.setVoiceOverLabel(label)
         button.toolTip = kind == .mentionsAbove ? L10n.designJumpToMention() : label
         setFrameSize(intrinsicContentSize)
         content.needsLayout = true

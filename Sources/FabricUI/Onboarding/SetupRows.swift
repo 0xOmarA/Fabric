@@ -338,8 +338,9 @@ struct SetupRowBuilder {
             view = NSView()
             side = 0
         }
-        view.setAccessibilityElement(page.header.isNamed)
+        view.setVoiceOverElement(page.header.isNamed)
         if case .serverTile(let server) = page.header {
+            view.setAccessibilityRole(.image)
             view.setAccessibilityLabel(server.name)
         }
         return SetupRow(kind: .header, height: side, views: [view]) { frame in
@@ -553,7 +554,7 @@ struct SetupRowBuilder {
         button.menu = menu
         button.isEnabled = !page.isBusy
         button.setAccessibilityRole(.popUpButton)
-        button.setAccessibilityLabel(SetupCopy.otherOptions)
+        button.setVoiceOverLabel(SetupCopy.otherOptions)
         host.bindMenu(button, menu: menu)
         button.sizeToFit()
         let size = button.frame.size
@@ -587,7 +588,7 @@ struct SetupRowBuilder {
         let image = NSImageView()
         image.image = QRCodeImage.image(for: Data(payload.utf8))
         image.imageScaling = .scaleProportionallyUpOrDown
-        image.setAccessibilityLabel(SetupCopy.qrLabel)
+        image.setVoiceOverLabel(SetupCopy.qrLabel)
         plate.addSubview(image)
         let side = min(224, width)
         return SetupRow(kind: .qrCode, height: side, views: [plate]) { frame in

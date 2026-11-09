@@ -113,7 +113,7 @@ package final class ContentButton: NSButton {
         title = ""
         image = FabricSymbol.image(symbol)
         imagePosition = .imageOnly
-        setAccessibilityLabel(label)
+        setVoiceOverLabel(label)
         toolTip = label
         configure()
     }

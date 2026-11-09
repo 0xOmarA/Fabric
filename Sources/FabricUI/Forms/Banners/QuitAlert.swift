@@ -244,7 +244,7 @@ package final class QuitReasonRow: NSView {
         checkbox = QuitCheckbox(title: BannerCopy.dontAskAgain)
         let glyph = FormKit.symbol(.exclamationmarkTriangleFill, size: 13, ink: .bodyText)
         glyph.contentTintColor = FabricColor.color(.fixed(.warningGlyph))
-        glyph.setAccessibilityElement(false)
+        glyph.hideFromVoiceOver()
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: 10))
         translatesAutoresizingMaskIntoConstraints = false
         let textX: CGFloat = 22
@@ -311,7 +311,7 @@ package final class QuitCheckbox: NSView {
         box.action = #selector(boxTurned)
         addSubview(box)
         addSubview(words)
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
         NSLayoutConstraint.activate([
             box.leadingAnchor.constraint(equalTo: leadingAnchor),
             box.centerYAnchor.constraint(equalTo: centerYAnchor),

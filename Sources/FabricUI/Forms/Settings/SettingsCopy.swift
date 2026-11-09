@@ -80,9 +80,14 @@ nonisolated package enum SettingsCopy {
         }
     }
 
-    /// What VoiceOver reads for an account row.
+    /// What VoiceOver reads for an account row: its name, its user ID, and that it is an account; an account without a
+    /// display name shows its user ID as its name, which the label reads once.
     package static func accessibilityLabel(_ account: SettingsAccount) -> String {
-        account.isGuest ? "Guest account" : "\(name(of: account)), \(account.userId.rawValue), account"
+        guard !account.isGuest else {
+            return "Guest account"
+        }
+        let name = name(of: account)
+        return name == account.userId.rawValue ? "\(name), account" : "\(name), \(account.userId.rawValue), account"
     }
 
     /// The name an account row shows: its display name, else its user ID.
