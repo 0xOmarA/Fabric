@@ -19,8 +19,9 @@ package protocol CallActions: Sendable {
     func setHold(_ held: Bool, in room: RoomId) async
     /// Turn On Camera: adds the camera to the voice call, or the call placed by sharing, of `room` (3.25.9).
     func turnOnCamera(in room: RoomId) async
-    /// Starts (`true`, through the system's picker) or stops sharing the screen in the call of `room` (3.25.6).
-    func setSharing(_ sharing: Bool, in room: RoomId) async
+    /// Starts (`true`, through the system's picker) or stops sharing the screen in the call of `room` (3.25.6), and
+    /// says how it ended, so the window can show the failure or the System Settings alert.
+    func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange
     /// Call Back in an ended call window: places a call to the person of `room` again.
     func callBack(in room: RoomId) async
 }
@@ -38,14 +39,14 @@ package struct RegistryCallActions: CallActions {
     /// The devices the user chose.
     private let devices: CallDeviceChoice
     /// What starting a share asks of the app: the system's picker, then the share (`CallMediaChange.startSharing`).
-    private let startSharing: @Sendable (RoomId) async -> Void
+    private let startSharing: @Sendable (RoomId) async -> ShareChange
     /// What Call Back asks of the app: a call to the room's other user, placed under the placing fact.
     private let placeCall: @Sendable (RoomId) async -> Void
 
     /// Actions over `registry`; `devices` says which camera a video answer and Turn On Camera use; `startSharing`
     /// presents the picker for Share My Screen and `placeCall` places Call Back's call.
     package init(
-        registry: CallSessionRegistry, devices: CallDeviceChoice, startSharing: @escaping @Sendable (RoomId) async -> Void = { _ in },
+        registry: CallSessionRegistry, devices: CallDeviceChoice, startSharing: @escaping @Sendable (RoomId) async -> ShareChange = { _ in .cancelled },
         placeCall: @escaping @Sendable (RoomId) async -> Void = { _ in }
     ) {
         self.registry = registry
@@ -108,12 +109,12 @@ package struct RegistryCallActions: CallActions {
     /// how: a call placed by sharing mutes its screen (its stream carries the microphone, so the call goes on), any
     /// other call stops the screen track and its capture at once and only then removes the stream through
     /// `m.call.negotiate`, so no screen frame leaves the Mac after Stop Sharing.
-    package func setSharing(_ sharing: Bool, in room: RoomId) async {
+    package func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange {
         guard !sharing else {
-            await startSharing(room)
-            return
+            return await startSharing(room)
         }
         _ = await registry.change(.stopSharing, in: room)
+        return .done
     }
 
     /// Places Call Back's call through the app.
@@ -130,4 +131,18 @@ private enum RingingInvite {
     case video
     /// A call placed by sharing: the microphone and no camera.
     case sharedScreen
+}
+
+/// How a press of the screen share control ended (DESIGN.md 3.25.6).
+nonisolated package enum ShareChange: Sendable, Equatable {
+    /// The share started, or stopped: a stop has no failure, since the share ends on this Mac at once.
+    case done
+    /// The user closed the system's picker without choosing; nothing changed.
+    case cancelled
+    /// ScreenCaptureKit refused the capture with its user-declined error, the system's privacy setting refusing Fabric:
+    /// the System Settings alert.
+    case refusedAccess
+    /// The picker could not be shown, the capture did not start or the negotiation failed: "Couldn't share your screen",
+    /// and the call is as it was.
+    case failed
 }

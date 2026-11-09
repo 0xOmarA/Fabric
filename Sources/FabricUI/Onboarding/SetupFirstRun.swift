@@ -14,12 +14,11 @@ nonisolated package enum FirstRunStep: Sendable, Hashable, CaseIterable {
 
 /// What first run knows about the new account, which decides its pages (3.23): who it is, whether it has an identity
 /// with other devices to verify from, whether it has recovery, and whether it is a guest, whose first run shows only Get
-/// Notified and Done.
+/// Notified and Done. Each page is Slack's onboarding step (`SetupLayout.step`): no header, the kicker, title and lead at
+/// the leading edge, and the buttons on one row under them, the primary first and the skip last.
 nonisolated package struct FirstRunPlan: Sendable, Equatable {
     /// The account's Matrix ID.
     package let user: String
-    /// The account's display name, for the avatar's monogram.
-    package let displayName: String?
     /// Whether the account has a cross-signing identity and other devices.
     package let hasIdentityWithOtherDevices: Bool
     /// Whether the account has recovery (key backup with secret storage).
@@ -28,9 +27,8 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
     package let isGuest: Bool
 
     /// A plan for `user`.
-    package init(user: String, displayName: String? = nil, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false) {
+    package init(user: String, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false) {
         self.user = user
-        self.displayName = displayName
         self.hasIdentityWithOtherDevices = hasIdentityWithOtherDevices
         self.hasRecovery = hasRecovery
         self.isGuest = isGuest
@@ -79,32 +77,32 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
                 parts.append(.method(SetupMethod(SetupCopy.useRecoveryKey, image: .symbol(.keyFill), action: .verifyWithRecoveryKey)))
             }
             return SetupPage(
-                header: .symbol(.checkmarkShield), kicker: kicker, title: SetupCopy.verifyTitle, body: .plain(SetupCopy.verifyBody), parts: parts,
+                layout: .step, header: .none, kicker: kicker, title: SetupCopy.verifyTitle, body: .plain(SetupCopy.verifyBody), parts: parts,
                 footer: SetupFooter(leading: SetupFooterButton(SetupCopy.skipForNow, action: .skipStep)))
         case .keepSafe:
             let lastGroup = recoveryKey.split(separator: " ").last.map(String.init) ?? ""
             let typed = values[.lastGroup] ?? ""
             return SetupPage(
-                header: .symbol(.keyFill), kicker: kicker, title: SetupCopy.keepSafeTitle, body: .plain(SetupCopy.keepSafeBody),
+                layout: .step, header: .none, kicker: kicker, title: SetupCopy.keepSafeTitle, body: .plain(SetupCopy.keepSafeBody),
                 parts: [.recoveryKey(recoveryKey), .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code))],
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.later, action: .skipStep),
                     trailing: SetupFooterButton(SetupCopy.continueButton, action: .keyWasSaved, isEnabled: !lastGroup.isEmpty && typed == lastGroup)))
         case .notify:
             return SetupPage(
-                header: .symbol(.bellBadge), kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.notifyBody),
+                layout: .step, header: .none, kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.notifyBody),
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep),
                     trailing: SetupFooterButton(SetupCopy.turnOnNotifications, action: .turnOnNotifications)))
         case .loginItems:
             return SetupPage(
-                header: .symbol(.bellBadge), kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.loginItemsBody),
+                layout: .step, header: .none, kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.loginItemsBody),
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep),
                     trailing: SetupFooterButton(SetupCopy.continueButton, action: .allowBackgroundItem)))
         case .done:
             return SetupPage(
-                header: .avatar(userID: user, displayName: displayName), title: SetupCopy.doneTitle,
+                layout: .step, header: .none, title: SetupCopy.doneTitle,
                 body: .text(SetupCopy.runs(SetupCopy.doneBody(user), emphasising: user)),
                 footer: SetupFooter(trailing: SetupFooterButton(SetupCopy.done, action: .finish)))
         }

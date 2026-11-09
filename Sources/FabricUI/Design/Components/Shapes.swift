@@ -141,3 +141,56 @@ nonisolated package final class InsideEdgeLayer: CAShapeLayer {
         strokeColor = colour
     }
 }
+
+/// Slack's focus look for its own controls (a focused select, field or people box, `preferences/026`'s Font select,
+/// `gallery-2026-11/03…/02-create-channel/02`'s Name field): a 1 pt `link` edge and, outside it, a 4 pt halo of `link`
+/// at 30% (#B7D0E4 over white). Fabric's own controls draw it; system controls keep the system ring.
+nonisolated package enum SlackFocus {
+    /// The focus edge's width.
+    package static let edge: CGFloat = 1
+    /// The halo's width outside the edge.
+    package static let halo: CGFloat = 4
+    /// The halo's opacity of `link`.
+    package static let haloOpacity: CGFloat = 0.3
+}
+
+/// The halo of `SlackFocus` as a layer: a ring `SlackFocus.halo` wide just outside a rounded rectangle, drawn as a
+/// shape (not a layer shadow), so offscreen captures draw it as the screen does. Its host keeps `masksToBounds` off.
+nonisolated package final class FocusHaloLayer: CAShapeLayer {
+    /// A hidden halo, never animated, drawn under its host's content.
+    override package init() {
+        super.init()
+        fillRule = .evenOdd
+        strokeColor = nil
+        zPosition = -1
+        isHidden = true
+        actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+    }
+
+    /// The copy Core Animation makes for presentation.
+    override package init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    /// Halos are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows the ring around `rect`'s rounded rectangle of `radius` in `link` at the halo's opacity, or hides it.
+    package func place(around rect: CGRect, radius: CGFloat, link: CGColor?, shown: Bool) {
+        guard shown, let link else {
+            isHidden = true
+            return
+        }
+        isHidden = false
+        let halo = SlackFocus.halo
+        let outer = rect.insetBy(dx: -halo, dy: -halo)
+        frame = outer
+        let path = CGMutablePath()
+        path.addPath(Shapes.roundedRect(CGRect(origin: .zero, size: outer.size), radius: radius + halo))
+        path.addPath(Shapes.roundedRect(CGRect(x: halo, y: halo, width: rect.width, height: rect.height), radius: radius))
+        self.path = path
+        fillColor = link.copy(alpha: SlackFocus.haloOpacity)
+    }
+}

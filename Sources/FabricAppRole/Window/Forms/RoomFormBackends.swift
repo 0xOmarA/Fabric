@@ -111,7 +111,7 @@ nonisolated package struct RoomFormBackends: Sendable {
     /// server that will not show a guest its directory says so (ES 1.4.7).
     package func rooms(access: TokenAccess) -> any RoomDirectorySearching {
         DirectoryRooms(
-            directory: directory, commands: commands, access: access, server: user.server,
+            directory: directory, commands: commands, access: access, server: user.server, user: user, readers: readers,
             joins: JoinWatch(readers: readers, feed: feed, own: user, access: access), clock: outcomeClock)
     }
 
@@ -342,6 +342,10 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
     let access: TokenAccess
     /// The account's homeserver, whose directory a guest lists when the query names no server.
     let server: ServerName
+    /// The account's user, whose own membership the rows show.
+    let user: UserId
+    /// The account's store.
+    let readers: ReaderPool
     /// Follows a queued join.
     let joins: JoinWatch
     /// Times `outcomeWait`.
@@ -358,7 +362,8 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
                     rooms: page.rooms.map { room in
                         PublicRoomSummary(
                             id: room.id, name: room.name, topic: room.topic, alias: room.alias, memberCount: Int(clamping: room.joinedMembers),
-                            worldReadable: room.worldReadable, joinRule: room.joinRule, guestAccess: room.guestsCanJoin ? .canJoin : .otherOrUnknown)
+                            worldReadable: room.worldReadable, joinRule: room.joinRule, guestAccess: room.guestsCanJoin ? .canJoin : .otherOrUnknown,
+                            guestsCanJoin: room.guestsCanJoin)
                     }, nextBatch: page.next))
         } catch {
             if case .guest = access, GuestTokenlessRefusal.refusesTokenlessRead(error) {
@@ -393,6 +398,40 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
             }
         case .needsInvitation:
             return .needsInvitation
+        }
+    }
+
+    /// Withdraws the account's pending request to join `room`: a leave of its knock, queued on the room's lane
+    /// (`knocking.md`: a knock is rescinded by leaving the room).
+    func cancelRequest(_ room: PublicRoomSummary) async -> DirectoryJoinAnswer {
+        do {
+            _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room.id, action: .leave), lane: .serial(.room(room.id))))
+            return .queued
+        } catch {
+            Log.ui.error("a request's withdrawal could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+    }
+
+    /// The account's own standing in `rooms` as its store holds it: joined, asked to join, or banned.
+    func standing(in rooms: [RoomId]) async -> [RoomId: DirectoryStanding] {
+        let facts = RoomFacts(account: user)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> [RoomId: DirectoryStanding] in
+                var found: [RoomId: DirectoryStanding] = [:]
+                for room in Set(rooms) {
+                    switch try facts.ownMembership(of: room, in: snapshot) {
+                    case .known(.joined): found[room] = .joined
+                    case .known(.knocked): found[room] = .requestPending
+                    case .known(.banned): found[room] = .banned
+                    default: break
+                    }
+                }
+                return found
+            }.value
+        } catch {
+            Log.ui.error("the account's standing in listed rooms could not be read: \(String(describing: error), privacy: .public)")
+            return [:]
         }
     }
 

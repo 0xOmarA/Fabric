@@ -266,17 +266,20 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case fullPageHeadline
     /// fullPageBody: 15 regular, three lines, line height 22 ([C38]).
     case fullPageBody
-    /// prefsPaneTitle (a Settings pane's name in its header): 22 bold, one line, line height 28 ([C69]; 3.24 pane layout).
+    /// prefsPaneTitle (a Settings pane's name in its header): 22 Black, one line, line height 28, as Slack's Preferences
+    /// title (`preferences/003`; [C69]; 3.24 pane layout).
     case prefsPaneTitle
     /// prefsSectionTitle: 15 bold, one line, line height 20 ([C69]; 3.24 pane layout).
     case prefsSectionTitle
-    /// prefsDescription (section descriptions, status lines, empty list cards): 13 regular, line height 18 ([C69]; 3.24 pane layout).
+    /// prefsDescription (section descriptions, status lines, empty list cards): 15 regular, line height 22, Slack's
+    /// Preferences descriptions (`preferences/003`; [C69]; 3.24 pane layout).
     case prefsDescription
     /// prefsBody (checkbox and radio titles, read-only values): 15 regular, line height 22 ([C69]; 3.24 pane layout).
     case prefsBody
-    /// prefsHelp (help under a control, "Here's an example:"): 12.5 regular, line height 17 ([C69]; 3.24 pane layout).
+    /// prefsHelp (help under a control, "Here's an example:"): 13 regular, line height 18, Slack's "Here's an example:"
+    /// (`preferences/045`; [C69]; 3.24 pane layout).
     case prefsHelp
-    /// prefsLabel (the label line over a pop-up, field or value, a radio group's label): 15 semibold, one line, line height 22 ([C69]; 3.24 pane layout).
+    /// prefsLabel (the label line over a pop-up, field or value, a radio group's label): 15 bold, one line, line height 22, as Slack's "What to notify you about" ([C69]; 3.24 pane layout).
     case prefsLabel
     /// prefsNavRow (pane rows and "Add Account…" in the pane list): 15 regular, one line, line height 19.5; semibold when selected (3.24 pane list).
     case prefsNavRow
@@ -284,9 +287,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case prefsNavAccount
     /// prefsNavAccountDetail (an account row's user ID, or "Guest"): 12 regular, one line, line height 16 (3.24 pane list).
     case prefsNavAccountDetail
-    /// setupTitle (sign-in, first run): 26 bold, two lines (revision 2 [S22]).
+    /// setupTitle (sign-in, first run): 48 black, two lines, Slack's sign-in headline ([S22], `states/002`).
     case setupTitle
-    /// setupBody: 13 regular, centred (revision 2 [S22]).
+    /// setupBody: 18 regular, centred, Slack's sign-in lead ([S22], `states/002`).
     case setupBody
     /// sasEmoji: 40 regular ([Dir 11.4]).
     case sasEmoji
@@ -436,17 +439,17 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .emptyBody: TextStyle(13, .regular, lines: .atMost(2), lineHeight: .exact(18))
         case .fullPageHeadline: TextStyle(22, .bold, lines: .atMost(2))
         case .fullPageBody: TextStyle(15, .regular, lines: .atMost(3), lineHeight: .exact(22))
-        case .prefsPaneTitle: TextStyle(22, .bold, lines: .atMost(1), lineHeight: .exact(28))
+        case .prefsPaneTitle: TextStyle(22, .black, lines: .atMost(1), lineHeight: .exact(28))
         case .prefsSectionTitle: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(20))
-        case .prefsDescription: TextStyle(13, .regular, lineHeight: .exact(18))
+        case .prefsDescription: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsBody: TextStyle(15, .regular, lineHeight: .exact(22))
-        case .prefsHelp: TextStyle(12.5, .regular, lineHeight: .exact(17))
-        case .prefsLabel: TextStyle(15, .semibold, lines: .atMost(1), lineHeight: .exact(22))
+        case .prefsHelp: TextStyle(13, .regular, lineHeight: .exact(18))
+        case .prefsLabel: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(22))
         case .prefsNavRow: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccount: TextStyle(15, .semibold, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccountDetail: TextStyle(12, .regular, lines: .atMost(1), lineHeight: .exact(16))
-        case .setupTitle: TextStyle(26, .bold, lines: .atMost(2))
-        case .setupBody: TextStyle(13, .regular)
+        case .setupTitle: TextStyle(48, .black, lines: .atMost(2), lineHeight: .exact(52))
+        case .setupBody: TextStyle(18, .regular, lineHeight: .exact(26))
         case .sasEmoji: TextStyle(40, .regular)
         case .sasEmojiName: TextStyle(11, .regular, lines: .atMost(1))
         case .sasNumber: TextStyle(28, .semibold, design: .rounded)
@@ -596,11 +599,11 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsBody: .role(.fixed(.bodyText))
         case .prefsHelp: .role(.fixed(.metaText))
         case .prefsLabel: .role(.fixed(.bodyText))
-        case .prefsNavRow: .role(.fixed(.bodyText))
-        case .prefsNavAccount: .role(.fixed(.bodyText))
+        case .prefsNavRow: .role(.fixed(.nameText))
+        case .prefsNavAccount: .role(.fixed(.nameText))
         case .prefsNavAccountDetail: .role(.fixed(.metaText))
         case .setupTitle: .role(.fixed(.bodyText))
-        case .setupBody: .role(.fixed(.metaText))
+        case .setupBody: .role(.fixed(.signInSecondaryText))
         case .sasEmoji: .inherent
         case .sasEmojiName: .role(.fixed(.metaText))
         case .sasNumber: .role(.fixed(.bodyText))

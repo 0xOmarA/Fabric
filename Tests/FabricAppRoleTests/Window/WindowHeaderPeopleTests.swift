@@ -206,7 +206,8 @@ struct WindowHeaderPeopleTests {
         let others = try ["@a:fabric.test", "@b:fabric.test", "@c:fabric.test"].map { try UserId($0) }
         let pair = StoredHeaderFacts(
             topic: "Room topic", access: .restricted, joinedMembers: [AppScene.me, alice], encryption: .encrypted,
-            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: alice, name: "Alice", avatar: picture)])
+            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: alice, name: "Alice", avatar: picture)],
+            soleOther: alice)
         let crowd = StoredHeaderFacts(
             topic: "Room topic", access: .anyone, joinedMembers: [AppScene.me] + others, joinedCount: 4, encryption: .encrypted,
             profiles: [
@@ -250,6 +251,40 @@ struct WindowHeaderPeopleTests {
                     count: 4, asked: 2))
     }
 
+    /// The header names a direct chat's person by the sync's sole-other rule, not by the members the store happens to
+    /// hold: a chat whose partial member list holds the user and Carol while the server counts three joined is a group
+    /// (the facepile, no person), and one whose list holds only the user while the server counts two and `m.heroes`
+    /// names Dave (his member event not stored) is Dave's one-to-one conversation, with his default avatar.
+    @Test func headerPersonFollowsTheSoleOtherRule() throws {
+        // Arrange
+        let room = try RoomId("!trio:fabric.test")
+        let carol = try UserId("@carol:fabric.test")
+        let dave = try UserId("@dave:fabric.test")
+        let trio = StoredHeaderFacts(
+            topic: nil, access: .restricted, joinedMembers: [AppScene.me, carol], joinedCount: 3, encryption: .encrypted,
+            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: carol, name: "Carol", avatar: nil)],
+            soleOther: nil)
+        let unstored = StoredHeaderFacts(
+            topic: nil, access: .restricted, joinedMembers: [AppScene.me], joinedCount: 2, encryption: .encrypted,
+            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil)], soleOther: dave)
+        let joined = MenuConversation.joined(JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .read(.alerting)))
+        func content(_ header: StoredHeaderFacts) -> ConversationHeaderContent {
+            MainWindowController.headerContent(
+                name: "Chat", room: room, me: AppScene.me, facts: ShownConversationFacts(room: room, menu: joined, header: header, name: nil, directness: .direct),
+                capabilities: .member, call: .hidden, peer: nil, images: [:])
+        }
+
+        // Act
+        let group = content(trio)
+        let person = content(unstored)
+
+        // Assert
+        #expect(group.kind == .privateRoom)
+        #expect(group.members?.count == 3)
+        #expect(person.kind == .person(.defaultAvatar(userID: dave.rawValue)))
+        #expect(person.members == nil)
+    }
+
     /// A one-pixel image.
     static func image() throws -> CGImage {
         let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
@@ -264,26 +299,28 @@ struct WindowHeaderPeopleTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         try await open.showHeader(of: open.rooms[0])
-        let field = window.toolbar.searchField
+        let search = try #require(window.search)
+        let field = window.searchField.field
         let accountPlaceholder = field.placeholderString
         window.header.find.performClick(nil)
-        let scoped = window.toolbar.searchScope
+        let scoped = window.searchField.scope
 
         // Act
         open.session.showNoRoom()
-        let afterNone = (window.toolbar.searchScope, field.placeholderString)
+        let afterNone = (window.searchField.scope, field.placeholderString)
         field.stringValue = "message"
-        await open.scene.settled { _ = field.sendAction(field.action, to: field.target) }
-        let pane = try #require(window.inspector.shown as? SearchPaneController)
-        let searched = pane.scope
+        window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        await open.scene.settled { window.searchField.act(on: 0) }
+        await open.scene.settle { search.results.content != nil }
+        let searched = search.results.scope
         await open.close()
 
         // Assert
-        #expect(scoped == .conversation(open.rooms[0].rawValue, name: "Room 0"))
-        #expect(afterNone.0 == .account)
+        #expect(scoped == .conversation(open.rooms[0]))
+        #expect(afterNone.0 == .everywhere)
         #expect(afterNone.1 == accountPlaceholder)
-        #expect(accountPlaceholder == "Search \u{2068}fabric.test\u{2069}")
-        #expect(searched == .account)
+        #expect(accountPlaceholder == "Search all of \u{2068}fabric.test\u{2069}")
+        #expect(searched == .everywhere)
     }
 
     /// The profile menu's presence line and Show When I'm Online follow the choice as read: shown is "Online" and

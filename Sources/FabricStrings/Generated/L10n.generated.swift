@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "2a037f05869934aae67aef5dfb89421babe8326ffe00fdcda5da50f13b3f03a0"
+    package static let baseDigest = "550096f0d1bfd5427302046537589d7cc8312aeed6f73c6e438f4e99c2211099"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -155,7 +155,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The screen share control while no share runs; the wording of the Conversation menu's item.
     case callShareScreen
 
-    /// Tooltip and accessibility label of the control that ends the call.
+    /// Tooltip and accessibility label of the control that ends the call: Slack's red Leave.
     case callHangUp
 
     /// The call window's more control, which opens the hold item and the device menu.
@@ -239,6 +239,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The word on the call window's red End capsule.
     case callEnd
 
+    /// The word on Slack's red Leave button of the call window and the docked call bar, which ends the call.
+    case callLeave
+
+    /// Tooltip and accessibility label of the call window's size button in the large window.
+    case callShowSmallWindow
+
+    /// Tooltip and accessibility label of the call window's size button in the small window.
+    case callShowLargeWindow
+
+    /// The name pill of the user's own tile in the call window when their name is not known.
+    case callYou
+
+    /// Tooltip and accessibility label of the camera control's chevron, which opens the camera menu.
+    case callChooseCamera
+
+    /// The ring mirror's sentence for a video call, as Slack's invitation reads "… is inviting you to a huddle".
+    case ringInvitingVideo
+
+    /// The ring mirror's sentence for a voice call.
+    case ringInvitingVoice
+
+    /// The ring mirror's sentence for a call placed by sharing a screen.
+    case ringInvitingScreen
+
     /// The screen share control while a share runs.
     case callStopSharing
 
@@ -280,6 +304,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
+
+    /// Help text of the call window's screen share control while the share it started is being added to the call.
+    case callShareStarting
+
+    /// Help text of the call window's screen share control while the share it stopped is being removed from the call.
+    case callShareStopping
+
+    /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
+    case callShareFailed
+
+    /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    case callScreenAccessTitle
+
+    /// Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    case callScreenAccessDetail
+
+    /// The default button of the screen recording alert: opens the Screen & System Audio Recording settings.
+    case callOpenSystemSettings
+
+    /// The button that closes the screen recording alert without opening System Settings.
+    case callScreenAccessCancel
+
+    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
+    case callInCallValueCalling
+
+    /// VoiceOver's value of the toolbar's in-call item while the call connects.
+    case callInCallValueConnecting
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.
     case callShowConversation
@@ -2057,6 +2108,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the search results.
     case searchResultsLabel
 
+    /// Tooltip and accessibility label of the close circle of the conversation shown beside the search results.
+    case searchCloseConversation
+
     /// Line above the search results while a search runs.
     case searchSearching
 
@@ -2080,6 +2134,159 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Line shown when a page of the server search failed; the button under the results tries again.
     case searchServerFailed
+
+    /// Placeholder of the toolbar's search field when two signed-in accounts share the window's server: the full user ID.
+    case toolbarSearchPlaceholderUser
+
+    /// Placeholder of the toolbar's search field while the search is scoped to one conversation (Find in Conversation).
+    case searchScopedPlaceholder
+
+    /// Label at the trailing side of the search field while it holds text and the search is scoped to one conversation.
+    case searchScopedLabel
+
+    /// Title of the search results card, as Slack's: the words in regular, the query after them in Bold.
+    case searchResultsTitle
+
+    /// Segment of the results card's scope control that searches every conversation.
+    case searchScopeEverywhere
+
+    /// Segment of the results card's scope control that searches one conversation.
+    case searchScopeIn
+
+    /// Tab of the results card listing every kind of result.
+    case searchTabAll
+
+    /// Tab of the results card listing messages.
+    case searchTabMessages
+
+    /// Tab of the results card listing conversations.
+    case searchTabConversations
+
+    /// Tab of the results card listing photos, videos and files.
+    case searchTabFiles
+
+    /// Coverage note of the search results: encrypted conversations are searched locally.
+    case searchCoverageEncrypted
+
+    /// Coverage note, after the encrypted sentence: one conversation is still being indexed.
+    case searchCoverageIndexingOne
+
+    /// Coverage note, after the encrypted sentence: several conversations are still being indexed.
+    case searchCoverageIndexingMany
+
+    /// Coverage note without the encrypted sentence: one conversation is still being indexed.
+    case searchCoverageConversationIndexingOne
+
+    /// Coverage note without the encrypted sentence: several conversations are still being indexed.
+    case searchCoverageConversationsIndexingMany
+
+    /// Coverage note while offline.
+    case searchCoverageOffline
+
+    /// Link after a cut group of the All tab, choosing that group's tab.
+    case searchShowAll
+
+    /// Second line of a conversation result: its joined member count, one member.
+    case searchMembersOne
+
+    /// Second line of a conversation result: its joined member count.
+    case searchMembersMany
+
+    /// Second line of an unencrypted conversation result, before the member count.
+    case searchNotEncrypted
+
+    /// Second line of a space result: the number of conversations it lists.
+    case searchSpaceConversations
+
+    /// Second line of an invitation result.
+    case searchInvitationFrom
+
+    /// Context line of a message result posted in a thread.
+    case searchThreadIn
+
+    /// Chip of a message result only the server found.
+    case searchOnServerChip
+
+    /// VoiceOver suffix of a message result only the server found.
+    case searchOnServerSpoken
+
+    /// The server search row while a page is on its way.
+    case searchSearchingServer
+
+    /// The server search row when the last page failed.
+    case searchServerFailedRow
+
+    /// Button that tries a failed search again.
+    case searchTryAgain
+
+    /// In place of the server search row when the server found nothing more.
+    case searchNoOlderMessages
+
+    /// Footnote under the server search row.
+    case searchServerFootnote
+
+    /// Footnote when the server answered that it does not search.
+    case searchServerUnsupported
+
+    /// Title of the empty results state.
+    case searchNoResultsTitle
+
+    /// Title of the Messages tab with no results.
+    case searchNoMessages
+
+    /// Title of the Conversations tab with no results.
+    case searchNoConversations
+
+    /// Title of the Files tab with no results.
+    case searchNoFiles
+
+    /// Sentence under every empty results state.
+    case searchNoResultsHint
+
+    /// Shown in place of the results when the local index cannot answer.
+    case searchUnavailable
+
+    /// VoiceOver announcement of the number of results, one result.
+    case searchResultCountOne
+
+    /// VoiceOver announcement of the number of results.
+    case searchResultCountMany
+
+    /// Section header of the search suggestions: recently opened conversations.
+    case searchRecentConversations
+
+    /// Section header of the search suggestions: recent photos.
+    case searchRecentPhotos
+
+    /// Link of the Recent Photos section that grows it.
+    case searchShowMore
+
+    /// VoiceOver label of a Recent Photos thumbnail in the search suggestions.
+    case searchPhotoFrom
+
+    /// Section header of the search suggestions: matching conversations.
+    case searchConversationsHeader
+
+    /// Second part of the suggestions' query row.
+    case searchQueryRowHint
+
+    /// Suggestion that opens a room by its address.
+    case searchOpenAddress
+
+    /// Suggestion that messages a person by their user ID.
+    case searchMessagePerson
+
+    /// Accessibility label of the search suggestions.
+    case searchSuggestionsLabel
+
+    /// Accessibility label of the results card's scope control.
+    case searchScopeLabel
+
+    /// Body of a search result that is a conversation's name change.
+    case searchRoomNamed
+
+    /// Body of a search result that is a conversation's topic change.
+    case searchTopicChanged
 
     /// Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message.
     case designGoUp
@@ -2246,8 +2453,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The switch row for the per-conversation read receipt setting.
     case detailsSendReadReceipts
 
+    /// The sentence beside the Send Read Receipts checkbox, saying what it does.
+    case detailsSendReadReceiptsLine
+
     /// The switch row for showing joins and leaves in the conversation.
     case detailsShowJoinsAndLeaves
+
+    /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
+    case detailsShowJoinsAndLeavesLine
 
     /// The About tab's action that reports the conversation to the server's administrators.
     case detailsReportConversation
@@ -2332,6 +2545,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The person page's first button, which opens the one-to-one conversation.
     case detailsMessage
+
+    /// The profile card's second button, which opens the person's profile in the profile panel.
+    case detailsViewProfile
+
+    /// VoiceOver's name for the profile card a click on a person opens.
+    case detailsProfileCard
 
     /// Accessibility label of the person page's Message button.
     case detailsMessagePerson
@@ -2663,7 +2882,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .callHangUp:
             L10nTemplate(segments: [
-                .literal("End Call"),
+                .literal("Leave Call"),
             ])
         case .callDevices:
             L10nTemplate(segments: [
@@ -2773,6 +2992,41 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("End"),
             ])
+        case .callLeave:
+            L10nTemplate(segments: [
+                .literal("Leave"),
+            ])
+        case .callShowSmallWindow:
+            L10nTemplate(segments: [
+                .literal("Show Small Window"),
+            ])
+        case .callShowLargeWindow:
+            L10nTemplate(segments: [
+                .literal("Show Large Window"),
+            ])
+        case .callYou:
+            L10nTemplate(segments: [
+                .literal("You"),
+            ])
+        case .callChooseCamera:
+            L10nTemplate(segments: [
+                .literal("Choose Camera"),
+            ])
+        case .ringInvitingVideo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is inviting you to a video call"),
+            ])
+        case .ringInvitingVoice:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is inviting you to a voice call"),
+            ])
+        case .ringInvitingScreen:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is inviting you to see their screen"),
+            ])
         case .callStopSharing:
             L10nTemplate(segments: [
                 .literal("Stop Sharing"),
@@ -2833,6 +3087,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callShareStarting:
+            L10nTemplate(segments: [
+                .literal("Starting screen sharing…"),
+            ])
+        case .callShareStopping:
+            L10nTemplate(segments: [
+                .literal("Stopping screen sharing…"),
+            ])
+        case .callShareFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't share your screen"),
+            ])
+        case .callScreenAccessTitle:
+            L10nTemplate(segments: [
+                .literal("Fabric can't share your screen"),
+            ])
+        case .callScreenAccessDetail:
+            L10nTemplate(segments: [
+                .literal("Allow Fabric in System Settings › Privacy & Security › Screen & System Audio Recording."),
+            ])
+        case .callOpenSystemSettings:
+            L10nTemplate(segments: [
+                .literal("Open System Settings"),
+            ])
+        case .callScreenAccessCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .callInCallValueCalling:
+            L10nTemplate(segments: [
+                .literal("Calling"),
+            ])
+        case .callInCallValueConnecting:
+            L10nTemplate(segments: [
+                .literal("Connecting"),
             ])
         case .callShowConversation:
             L10nTemplate(segments: [
@@ -3590,7 +3880,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .toolbarSearchPlaceholder:
             L10nTemplate(segments: [
-                .literal("Search "),
+                .literal("Search all of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .railHome:
@@ -5437,6 +5727,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Search results"),
             ])
+        case .searchCloseConversation:
+            L10nTemplate(segments: [
+                .literal("Close Conversation"),
+            ])
         case .searchSearching:
             L10nTemplate(segments: [
                 .literal("Searching…"),
@@ -5468,6 +5762,235 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchServerFailed:
             L10nTemplate(segments: [
                 .literal("Server search failed"),
+            ])
+        case .toolbarSearchPlaceholderUser:
+            L10nTemplate(segments: [
+                .literal("Search "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchScopedPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Search in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchScopedLabel:
+            L10nTemplate(segments: [
+                .literal("in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchResultsTitle:
+            L10nTemplate(segments: [
+                .literal("Results for: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchScopeEverywhere:
+            L10nTemplate(segments: [
+                .literal("Everywhere"),
+            ])
+        case .searchScopeIn:
+            L10nTemplate(segments: [
+                .literal("In "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchTabAll:
+            L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .searchTabMessages:
+            L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .searchTabConversations:
+            L10nTemplate(segments: [
+                .literal("Conversations"),
+            ])
+        case .searchTabFiles:
+            L10nTemplate(segments: [
+                .literal("Files"),
+            ])
+        case .searchCoverageEncrypted:
+            L10nTemplate(segments: [
+                .literal("Encrypted conversations are searched on this Mac."),
+            ])
+        case .searchCoverageIndexingOne:
+            L10nTemplate(segments: [
+                .literal("1 is still being indexed."),
+            ])
+        case .searchCoverageIndexingMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" are still being indexed."),
+            ])
+        case .searchCoverageConversationIndexingOne:
+            L10nTemplate(segments: [
+                .literal("1 conversation is still being indexed."),
+            ])
+        case .searchCoverageConversationsIndexingMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" conversations are still being indexed."),
+            ])
+        case .searchCoverageOffline:
+            L10nTemplate(segments: [
+                .literal("Server results appear when you're back online."),
+            ])
+        case .searchShowAll:
+            L10nTemplate(segments: [
+                .literal("Show All "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .searchMembersOne:
+            L10nTemplate(segments: [
+                .literal("1 member"),
+            ])
+        case .searchMembersMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" members"),
+            ])
+        case .searchNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
+            ])
+        case .searchSpaceConversations:
+            L10nTemplate(segments: [
+                .literal("Space · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" conversations"),
+            ])
+        case .searchInvitationFrom:
+            L10nTemplate(segments: [
+                .literal("Invitation from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchThreadIn:
+            L10nTemplate(segments: [
+                .literal("Thread in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchOnServerChip:
+            L10nTemplate(segments: [
+                .literal("On Server"),
+            ])
+        case .searchOnServerSpoken:
+            L10nTemplate(segments: [
+                .literal("on server"),
+            ])
+        case .searchSearchingServer:
+            L10nTemplate(segments: [
+                .literal("Searching the Server…"),
+            ])
+        case .searchServerFailedRow:
+            L10nTemplate(segments: [
+                .literal("Couldn't search the server."),
+            ])
+        case .searchTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .searchNoOlderMessages:
+            L10nTemplate(segments: [
+                .literal("No older messages found on the server."),
+            ])
+        case .searchServerFootnote:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" searches the history of unencrypted conversations."),
+            ])
+        case .searchServerUnsupported:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't search older messages."),
+            ])
+        case .searchNoResultsTitle:
+            L10nTemplate(segments: [
+                .literal("No Results"),
+            ])
+        case .searchNoMessages:
+            L10nTemplate(segments: [
+                .literal("No Messages"),
+            ])
+        case .searchNoConversations:
+            L10nTemplate(segments: [
+                .literal("No Conversations"),
+            ])
+        case .searchNoFiles:
+            L10nTemplate(segments: [
+                .literal("No Files"),
+            ])
+        case .searchNoResultsHint:
+            L10nTemplate(segments: [
+                .literal("Check the spelling or try a new search."),
+            ])
+        case .searchUnavailable:
+            L10nTemplate(segments: [
+                .literal("Search isn't available right now."),
+            ])
+        case .searchResultCountOne:
+            L10nTemplate(segments: [
+                .literal("1 result"),
+            ])
+        case .searchResultCountMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" results"),
+            ])
+        case .searchRecentConversations:
+            L10nTemplate(segments: [
+                .literal("Recent Conversations"),
+            ])
+        case .searchRecentPhotos:
+            L10nTemplate(segments: [
+                .literal("Recent Photos"),
+            ])
+        case .searchShowMore:
+            L10nTemplate(segments: [
+                .literal("Show More"),
+            ])
+        case .searchPhotoFrom:
+            L10nTemplate(segments: [
+                .literal("Photo from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchConversationsHeader:
+            L10nTemplate(segments: [
+                .literal("Conversations"),
+            ])
+        case .searchQueryRowHint:
+            L10nTemplate(segments: [
+                .literal("Search messages, conversations and files"),
+            ])
+        case .searchOpenAddress:
+            L10nTemplate(segments: [
+                .literal("Open "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchMessagePerson:
+            L10nTemplate(segments: [
+                .literal("Message "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchSuggestionsLabel:
+            L10nTemplate(segments: [
+                .literal("Search suggestions"),
+            ])
+        case .searchScopeLabel:
+            L10nTemplate(segments: [
+                .literal("Search scope"),
+            ])
+        case .searchRoomNamed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" named the conversation “"),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchTopicChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed the topic to “"),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("”"),
             ])
         case .designGoUp:
             L10nTemplate(segments: [
@@ -5702,9 +6225,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Send Read Receipts"),
             ])
+        case .detailsSendReadReceiptsLine:
+            L10nTemplate(segments: [
+                .literal("Let people here see when you've read their messages and when you're typing."),
+            ])
         case .detailsShowJoinsAndLeaves:
             L10nTemplate(segments: [
                 .literal("Show Joins and Leaves"),
+            ])
+        case .detailsShowJoinsAndLeavesLine:
+            L10nTemplate(segments: [
+                .literal("Show people joining and leaving among this conversation's messages."),
             ])
         case .detailsReportConversation:
             L10nTemplate(segments: [
@@ -5821,6 +6352,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsMessage:
             L10nTemplate(segments: [
                 .literal("Message"),
+            ])
+        case .detailsViewProfile:
+            L10nTemplate(segments: [
+                .literal("View Profile"),
+            ])
+        case .detailsProfileCard:
+            L10nTemplate(segments: [
+                .literal("Profile of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsMessagePerson:
             L10nTemplate(segments: [
@@ -6383,7 +6923,7 @@ package enum L10n {
         resolver.render(.callShareScreen, arguments: [])
     }
 
-    /// Tooltip and accessibility label of the control that ends the call.
+    /// Tooltip and accessibility label of the control that ends the call: Slack's red Leave.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -6607,6 +7147,73 @@ package enum L10n {
         resolver.render(.callEnd, arguments: [])
     }
 
+    /// The word on Slack's red Leave button of the call window and the docked call bar, which ends the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callLeave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callLeave, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the call window's size button in the large window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShowSmallWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShowSmallWindow, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the call window's size button in the small window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShowLargeWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShowLargeWindow, arguments: [])
+    }
+
+    /// The name pill of the user's own tile in the call window when their name is not known.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callYou, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the camera control's chevron, which opens the camera menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callChooseCamera(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callChooseCamera, arguments: [])
+    }
+
+    /// The ring mirror's sentence for a video call, as Slack's invitation reads "… is inviting you to a huddle".
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func ringInvitingVideo(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.ringInvitingVideo, arguments: [.user(person)])
+    }
+
+    /// The ring mirror's sentence for a voice call.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func ringInvitingVoice(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.ringInvitingVoice, arguments: [.user(person)])
+    }
+
+    /// The ring mirror's sentence for a call placed by sharing a screen.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func ringInvitingScreen(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.ringInvitingScreen, arguments: [.user(person)])
+    }
+
     /// The screen share control while a share runs.
     ///
     /// - Parameters:
@@ -6722,6 +7329,78 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Help text of the call window's screen share control while the share it started is being added to the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareStarting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareStarting, arguments: [])
+    }
+
+    /// Help text of the call window's screen share control while the share it stopped is being removed from the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareStopping(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareStopping, arguments: [])
+    }
+
+    /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessTitle, arguments: [])
+    }
+
+    /// Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessDetail, arguments: [])
+    }
+
+    /// The default button of the screen recording alert: opens the Screen & System Audio Recording settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callOpenSystemSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callOpenSystemSettings, arguments: [])
+    }
+
+    /// The button that closes the screen recording alert without opening System Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessCancel, arguments: [])
+    }
+
+    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInCallValueCalling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInCallValueCalling, arguments: [])
+    }
+
+    /// VoiceOver's value of the toolbar's in-call item while the call connects.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInCallValueConnecting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInCallValueConnecting, arguments: [])
     }
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.
@@ -11654,6 +12333,14 @@ package enum L10n {
         resolver.render(.searchResultsLabel, arguments: [])
     }
 
+    /// Tooltip and accessibility label of the close circle of the conversation shown beside the search results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCloseConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCloseConversation, arguments: [])
+    }
+
     /// Line above the search results while a search runs.
     ///
     /// - Parameters:
@@ -11716,6 +12403,436 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchServerFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchServerFailed, arguments: [])
+    }
+
+    /// Placeholder of the toolbar's search field when two signed-in accounts share the window's server: the full user ID.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearchPlaceholderUser(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearchPlaceholderUser, arguments: [.plain(user)])
+    }
+
+    /// Placeholder of the toolbar's search field while the search is scoped to one conversation (Find in Conversation).
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchScopedPlaceholder(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchScopedPlaceholder, arguments: [.user(conversation)])
+    }
+
+    /// Label at the trailing side of the search field while it holds text and the search is scoped to one conversation.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchScopedLabel(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchScopedLabel, arguments: [.user(conversation)])
+    }
+
+    /// Title of the search results card, as Slack's: the words in regular, the query after them in Bold.
+    ///
+    /// - Parameters:
+    ///   - query: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultsTitle(query: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultsTitle, arguments: [.user(query)])
+    }
+
+    /// Segment of the results card's scope control that searches every conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchScopeEverywhere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchScopeEverywhere, arguments: [])
+    }
+
+    /// Segment of the results card's scope control that searches one conversation.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchScopeIn(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchScopeIn, arguments: [.user(conversation)])
+    }
+
+    /// Tab of the results card listing every kind of result.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTabAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTabAll, arguments: [])
+    }
+
+    /// Tab of the results card listing messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTabMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTabMessages, arguments: [])
+    }
+
+    /// Tab of the results card listing conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTabConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTabConversations, arguments: [])
+    }
+
+    /// Tab of the results card listing photos, videos and files.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTabFiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTabFiles, arguments: [])
+    }
+
+    /// Coverage note of the search results: encrypted conversations are searched locally.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCoverageEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCoverageEncrypted, arguments: [])
+    }
+
+    /// Coverage note, after the encrypted sentence: one conversation is still being indexed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCoverageIndexingOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCoverageIndexingOne, arguments: [])
+    }
+
+    /// Coverage note, after the encrypted sentence: several conversations are still being indexed.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCoverageIndexingMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCoverageIndexingMany, arguments: [.integer(count)])
+    }
+
+    /// Coverage note without the encrypted sentence: one conversation is still being indexed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCoverageConversationIndexingOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCoverageConversationIndexingOne, arguments: [])
+    }
+
+    /// Coverage note without the encrypted sentence: several conversations are still being indexed.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCoverageConversationsIndexingMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCoverageConversationsIndexingMany, arguments: [.integer(count)])
+    }
+
+    /// Coverage note while offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchCoverageOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchCoverageOffline, arguments: [])
+    }
+
+    /// Link after a cut group of the All tab, choosing that group's tab.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchShowAll(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchShowAll, arguments: [.integer(count)])
+    }
+
+    /// Second line of a conversation result: its joined member count, one member.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMembersOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMembersOne, arguments: [])
+    }
+
+    /// Second line of a conversation result: its joined member count.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMembersMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMembersMany, arguments: [.integer(count)])
+    }
+
+    /// Second line of an unencrypted conversation result, before the member count.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNotEncrypted, arguments: [])
+    }
+
+    /// Second line of a space result: the number of conversations it lists.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchSpaceConversations(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchSpaceConversations, arguments: [.integer(count)])
+    }
+
+    /// Second line of an invitation result.
+    ///
+    /// - Parameters:
+    ///   - inviter: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchInvitationFrom(inviter: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchInvitationFrom, arguments: [.user(inviter)])
+    }
+
+    /// Context line of a message result posted in a thread.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchThreadIn(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchThreadIn, arguments: [.user(conversation)])
+    }
+
+    /// Chip of a message result only the server found.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchOnServerChip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchOnServerChip, arguments: [])
+    }
+
+    /// VoiceOver suffix of a message result only the server found.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchOnServerSpoken(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchOnServerSpoken, arguments: [])
+    }
+
+    /// The server search row while a page is on its way.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchSearchingServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchSearchingServer, arguments: [])
+    }
+
+    /// The server search row when the last page failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchServerFailedRow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchServerFailedRow, arguments: [])
+    }
+
+    /// Button that tries a failed search again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTryAgain, arguments: [])
+    }
+
+    /// In place of the server search row when the server found nothing more.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoOlderMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoOlderMessages, arguments: [])
+    }
+
+    /// Footnote under the server search row.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchServerFootnote(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchServerFootnote, arguments: [.plain(server)])
+    }
+
+    /// Footnote when the server answered that it does not search.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchServerUnsupported(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchServerUnsupported, arguments: [.plain(server)])
+    }
+
+    /// Title of the empty results state.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoResultsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoResultsTitle, arguments: [])
+    }
+
+    /// Title of the Messages tab with no results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoMessages, arguments: [])
+    }
+
+    /// Title of the Conversations tab with no results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoConversations, arguments: [])
+    }
+
+    /// Title of the Files tab with no results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoFiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoFiles, arguments: [])
+    }
+
+    /// Sentence under every empty results state.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoResultsHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoResultsHint, arguments: [])
+    }
+
+    /// Shown in place of the results when the local index cannot answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchUnavailable, arguments: [])
+    }
+
+    /// VoiceOver announcement of the number of results, one result.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultCountOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultCountOne, arguments: [])
+    }
+
+    /// VoiceOver announcement of the number of results.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultCountMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultCountMany, arguments: [.integer(count)])
+    }
+
+    /// Section header of the search suggestions: recently opened conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRecentConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRecentConversations, arguments: [])
+    }
+
+    /// Section header of the search suggestions: recent photos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRecentPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRecentPhotos, arguments: [])
+    }
+
+    /// Link of the Recent Photos section that grows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchShowMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchShowMore, arguments: [])
+    }
+
+    /// VoiceOver label of a Recent Photos thumbnail in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPhotoFrom(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPhotoFrom, arguments: [.user(sender)])
+    }
+
+    /// Section header of the search suggestions: matching conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchConversationsHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchConversationsHeader, arguments: [])
+    }
+
+    /// Second part of the suggestions' query row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQueryRowHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQueryRowHint, arguments: [])
+    }
+
+    /// Suggestion that opens a room by its address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchOpenAddress(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchOpenAddress, arguments: [.plain(address)])
+    }
+
+    /// Suggestion that messages a person by their user ID.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMessagePerson(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMessagePerson, arguments: [.plain(user)])
+    }
+
+    /// Accessibility label of the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchSuggestionsLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchSuggestionsLabel, arguments: [])
+    }
+
+    /// Accessibility label of the results card's scope control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchScopeLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchScopeLabel, arguments: [])
+    }
+
+    /// Body of a search result that is a conversation's name change.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRoomNamed(sender: UserText, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRoomNamed, arguments: [.user(sender), .user(name)])
+    }
+
+    /// Body of a search result that is a conversation's topic change.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - topic: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTopicChanged(sender: UserText, topic: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTopicChanged, arguments: [.user(sender), .user(topic)])
     }
 
     /// Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message.
@@ -12167,12 +13284,28 @@ package enum L10n {
         resolver.render(.detailsSendReadReceipts, arguments: [])
     }
 
+    /// The sentence beside the Send Read Receipts checkbox, saying what it does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSendReadReceiptsLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSendReadReceiptsLine, arguments: [])
+    }
+
     /// The switch row for showing joins and leaves in the conversation.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsShowJoinsAndLeaves(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsShowJoinsAndLeaves, arguments: [])
+    }
+
+    /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsShowJoinsAndLeavesLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsShowJoinsAndLeavesLine, arguments: [])
     }
 
     /// The About tab's action that reports the conversation to the server's administrators.
@@ -12400,6 +13533,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsMessage, arguments: [])
+    }
+
+    /// The profile card's second button, which opens the person's profile in the profile panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsViewProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsViewProfile, arguments: [])
+    }
+
+    /// VoiceOver's name for the profile card a click on a person opens.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileCard(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileCard, arguments: [.user(name)])
     }
 
     /// Accessibility label of the person page's Message button.

@@ -43,10 +43,13 @@ package struct SetTypingCommand: CommandPayload {
 /// Sets the presence the user chose for the account (DC 12.1 `sync.presence`, `presence.md`): the import keeps the
 /// newest choice, `sync.presence` publishes it, and the app's `/sync` requests carry it as `set_presence`, so a user
 /// who chose to look offline is never made online by syncing. The choice can set or clear the status message
-/// (`status_msg`, "in a meeting") or leave the one the user last chose.
+/// (`status_msg`, "in a meeting") or leave the one the user last chose. A command without a presence changes only the
+/// status message and keeps the presence the outbox holds when the owner imports it, so a status saved while an
+/// earlier presence choice is still in the inbox never undoes that choice (DESIGN 3.24.2).
 ///
 /// ```swift
 /// let command = try Command(SetPresenceCommand(presence: .unavailable, status: .message(try PresenceStatusText("In a meeting"))), lane: .independent, origin: .ui)
+/// let status = try Command(SetPresenceCommand(keepingPresence: .cleared), lane: .independent, origin: .ui)
 /// ```
 package struct SetPresenceCommand: CommandPayload {
     /// `sync.setPresence`.
@@ -54,8 +57,8 @@ package struct SetPresenceCommand: CommandPayload {
     /// One encoding so far: the `status` member is optional, so a command written before it decodes as `unchanged`.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
-    /// The chosen presence.
-    package let presence: OwnPresence
+    /// The chosen presence; nil keeps the one the outbox holds at import (a command that sets only the status).
+    package let presence: OwnPresence?
     /// What the choice does to the status message.
     package let status: PresenceStatusChoice
 
@@ -70,17 +73,26 @@ package struct SetPresenceCommand: CommandPayload {
         self.init(presence: presence, status: .unchanged)
     }
 
-    /// Decodes `{presence, status?}`: no `status` leaves the message, `""` clears it, other text sets it.
+    /// A command that does `status` to the status message and keeps the presence the outbox holds when it is imported.
+    package init(keepingPresence status: PresenceStatusChoice) {
+        presence = nil
+        self.status = status
+    }
+
+    /// Decodes `{presence?, status?}`: no `presence` keeps the stored one; no `status` leaves the message, `""` clears
+    /// it, other text sets it.
     package init(json: JSONView) throws(JSONDecodingError) {
-        presence = try json.decode(OwnPresence.self, at: "presence")
+        presence = try json.decodeIfPresent(OwnPresence.self, at: "presence")
         status = try PresenceStatusChoice(sent: try json.decodeIfPresent(String.self, at: "status"))
     }
 
-    /// Encodes `{presence, status?}`.
+    /// Encodes `{presence?, status?}`.
     package func jsonValue() -> JSONValue {
-        switch status.sent {
-        case .some(let text): ["presence": presence.jsonValue(), "status": .string(text)]
-        case .none: ["presence": presence.jsonValue()]
+        switch (presence, status.sent) {
+        case (.some(let presence), .some(let text)): ["presence": presence.jsonValue(), "status": .string(text)]
+        case (.some(let presence), .none): ["presence": presence.jsonValue()]
+        case (.none, .some(let text)): ["status": .string(text)]
+        case (.none, .none): [:]
         }
     }
 }

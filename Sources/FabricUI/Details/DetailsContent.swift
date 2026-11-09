@@ -137,11 +137,22 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
         }
     }
 
-    /// `bell`, or `bell.slash` while alerts are hidden.
+    /// `bell.and.waves.left.and.right` while every message notifies, `bell` for mentions and keywords, and `bell.slash`
+    /// while alerts are hidden: the menu's symbols. The pill draws Slack's own ringing bell in place of the first
+    /// (`ringsBell`, `DetailsGlyphs.ringingBell()`).
     var symbol: SymbolName {
         switch self {
-        case .defaultLevel, .everyMessage: .bell
+        case .defaultLevel(.everyMessage), .everyMessage: .bellAndWavesLeftAndRight
+        case .defaultLevel(.mentionsAndKeywords): .bell
         case .hidden: .bellSlash
+        }
+    }
+
+    /// Whether every message notifies: the pill shows Slack's "All new posts" bell, two short arcs at its shoulders.
+    var ringsBell: Bool {
+        switch self {
+        case .defaultLevel(.everyMessage), .everyMessage: true
+        case .defaultLevel(.mentionsAndKeywords), .hidden: false
         }
     }
 }
@@ -202,14 +213,41 @@ nonisolated package struct DetailsLabelRow: Sendable, Hashable {
     package let avatar: AvatarContent?
     /// The trailing link ("Edit", "Copy Link").
     package let link: DetailsLink?
+    /// Whether the value's web addresses are links, in `link` and opened by a click (the Topic row, 3.13.2's "links
+    /// active"); every other value is plain text, so an address or a name holding a domain reads as written.
+    package let linksActive: Bool
+    /// The glyph before the value: a room's `#` or padlock before its name, as Slack's "Channel name" sets it.
+    package let valueGlyph: DetailsValueGlyph?
 
     /// A label row.
-    package init(label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil) {
+    package init(
+        label: String, value: String, isPlaceholder: Bool = false, avatar: AvatarContent? = nil, link: DetailsLink? = nil, linksActive: Bool = false,
+        valueGlyph: DetailsValueGlyph? = nil
+    ) {
         self.label = label
         self.value = value
         self.isPlaceholder = isPlaceholder
         self.avatar = avatar
         self.link = link
+        self.linksActive = linksActive
+        self.valueGlyph = valueGlyph
+    }
+}
+
+/// The glyph a label row's value starts with.
+nonisolated package enum DetailsValueGlyph: Sendable, Hashable {
+    /// A room anyone, or anyone in its spaces, may join: `#`.
+    case number
+    /// A room people must be invited to or ask to join: the filled padlock.
+    case lock
+
+    /// The glyph of a room under `rule`, as the sidebar, the header, the composer and the details title draw it
+    /// (`StoredRoomAccess`): `#` for `public` and `restricted`, the padlock for every other rule.
+    package init(joinRule rule: RoomJoinRule) {
+        switch rule {
+        case .publicRoom, .restricted: self = .number
+        case .invite, .knock, .knockRestricted, .unrecognised: self = .lock
+        }
     }
 }
 
@@ -317,6 +355,14 @@ nonisolated package enum DetailsToggle: Sendable, Hashable {
     case readReceipts
     /// Show Joins and Leaves.
     case showJoinsAndLeaves
+
+    /// The sentence beside the switch's checkbox, saying what it does.
+    var line: String {
+        switch self {
+        case .readReceipts: L10n.detailsSendReadReceiptsLine()
+        case .showJoinsAndLeaves: L10n.detailsShowJoinsAndLeavesLine()
+        }
+    }
 }
 
 /// What the notification level menu offers (3.13.4).
@@ -407,4 +453,6 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case showMore
     /// Try Again after the server did not answer.
     case tryAgain
+    /// A link of the topic was clicked: open it as a clicked link of a message opens.
+    case openLink(String)
 }

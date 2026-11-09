@@ -105,13 +105,13 @@ package final class InviteSheetController: FormSheetController {
         }
         var parts: [NSView] = [FormKit.label(FormsCopy.addPeopleTo, font: font, ink: .nameText)]
         if let glyph = roomTitle.glyph {
-            parts.append(FormKit.symbol(glyph, size: 18, weight: .bold, ink: .bodyText))
+            parts.append(FormKit.symbol(glyph == .lock ? .lockFill : glyph, size: 18, weight: .bold, ink: .bodyText))
         }
         parts.append(FormKit.label(roomTitle.name, font: font, ink: .nameText))
         return parts
     }
 
-    /// The field with the chips kept, Cancel and Add.
+    /// The field with the chips kept and Add; the title's close button and Escape cancel, as Slack's dialog has no Cancel.
     private func showEditing(problem: InviteProblem?) {
         let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.setTokens(chosen)
@@ -122,10 +122,7 @@ package final class InviteSheetController: FormSheetController {
         self.box = box
         let hints = FormKit.column([], spacing: 4)
         self.hints = hints
-        let cancel = FormKit.button(FormsCopy.cancel, style: .outlined, height: 32, minimumWidth: 72)
-        cancel.target = self
-        cancel.action = #selector(cancelPressed)
-        let add = FormKit.button(FormsCopy.add, style: .green, height: 32, minimumWidth: 64)
+        let add = FormKit.dialogButton(FormsCopy.add, style: .green)
         add.target = self
         add.action = #selector(addPressed)
         add.keyEquivalent = "\r"
@@ -133,7 +130,7 @@ package final class InviteSheetController: FormSheetController {
         let notice = problem.map { FormWeatherLine(RoomCopy.problem($0)) }
         let sheet = FormSheetView(
             width: 520, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
-            body: [box, picker.panel, hints], spacing: 8, buttons: [cancel, add], notice: notice)
+            body: [box, picker.panel, hints], spacing: 8, buttons: [add], notice: notice)
         show(sheet, firstResponder: box.tokens.input)
         chosenChanged(chosen)
     }
@@ -148,7 +145,7 @@ package final class InviteSheetController: FormSheetController {
         for user in model.invitees.dropFirst(results.count).prefix(remaining) {
             rows.append(InviteResultRow(pending: user, name: name(of: user)))
         }
-        let done = FormKit.button(FormsCopy.done, style: .green, height: 32, minimumWidth: 64)
+        let done = FormKit.dialogButton(FormsCopy.done, style: .green)
         done.target = self
         done.action = #selector(cancelPressed)
         done.keyEquivalent = "\r"

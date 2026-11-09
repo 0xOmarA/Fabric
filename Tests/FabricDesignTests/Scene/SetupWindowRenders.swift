@@ -9,7 +9,7 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The setup window (DESIGN.md 3.22, 3.23; [S22], [S23]) rendered light and dark at its 560 × 720 pt content size:
+/// The setup window (DESIGN.md 3.22, 3.23; [S22], [S23]) rendered light and dark at its 1280 × 800 pt content size:
 /// step 1 and its notices, the method page for each kind of server, the sign-in code, guest, Create Account and device
 /// grant pages, "Setting up your account…", and every first-run page. Each page is the production `SetupPages` or
 /// `FirstRunPlan` value of a sign-in state, drawn by the production `SetupWindowController`; the renders are checked for
@@ -17,8 +17,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SetupWindowRenders {
-    /// The setup window's size.
-    static let size = DesignSize(width: 560, height: 720)
+    /// The setup window's size: the main window's default, where the app shows the page.
+    static let size = DesignSize(width: 1280, height: 800)
 
     /// Every sign-in page renders light and dark at the window's size, with the column inside the space between the
     /// title bar and the footer, no glass in the window, and `inputError` drawn only on the pages that refuse input.
@@ -41,34 +41,30 @@ struct SetupWindowRenders {
         }
     }
 
-    /// The method pages and step 1 as the main window's list pane shows them at its default 260 pt and its least 200
-    /// pt: the column narrows to 220 and 160 pt, and the fields, the region pop-up, the method buttons (an OAuth
-    /// server's "Continue with matrix.example.org" and "Sign In with Another Device…" among them), Create Account… and
-    /// the footer stay inside it.
-    @Test func listPanePagesRender() async throws {
+    /// The method pages and step 1 in the main window at its least size, 760 × 480 pt: the 400 pt column keeps its
+    /// width, the page scrolls under the title bar, and nothing in it is glass.
+    @Test func smallestWindowPagesRender() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "setup")
-        let pages = try SetupRenderPages.listPane()
-        let sizes = [DesignSize(width: 260, height: 640), DesignSize(width: 200, height: 640)]
+        let pages = try SetupRenderPages.smallestWindow()
+        let size = DesignSize(width: 760, height: 480)
 
         // Act
-        let outputs = try sizes.map { size in (size, try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size, into: folder)) }
+        let rendered = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size, into: folder)
 
         // Assert
-        for (size, rendered) in outputs {
-            #expect(rendered.count == pages.count * 2)
-            for output in rendered.map(\.output) {
-                #expect(output.sidecar.render.size == size)
-                #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
-            }
+        #expect(rendered.count == pages.count * 2)
+        for output in rendered.map(\.output) {
+            #expect(output.sidecar.render.size == size)
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
         }
     }
 
-    /// Every first-run page renders light and dark: the kicker over the numbered pages, Done with the avatar.
+    /// Every first-run page renders light and dark as Slack's onboarding step: the kicker over the numbered pages.
     @Test func everyFirstRunPageRenders() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "setup")
-        let plan = FirstRunPlan(user: "@noor:example.org", displayName: "Noor Haddad", hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let pages = plan.steps.map { step in
             (Self.name(of: step), plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd"))
         }
@@ -83,6 +79,52 @@ struct SetupWindowRenders {
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
             #expect(!Self.drawsInputError(output.sidecar))
         }
+    }
+
+    /// The wrong password's shake (3.22.12, 3.22.13), recorded by `MotionRecorder` as the method page turns into its
+    /// refusal: without Reduce Motion the password's box gains its `position` swing and nothing else moves; under Reduce
+    /// Motion the page gains no motion at all, which `MotionAudit` passes. A second refusal of the same sentence (the page
+    /// drawn again unchanged) does not shake again.
+    @Test func wrongPasswordShakesOnlyWithoutReduceMotion() throws {
+        // Arrange
+        let options = SetupRenderPages.legacy([LoginFlow(type: .password)])
+        let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
+        let before = SetupPages.page(for: .choosing(options, nil), context: typed)
+        let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
+        let key = try RenderKey(surface: "s22", state: "methods-wrong-password", appearance: .light, size: Self.size)
+
+        // Act
+        var logs: [MotionSetting: (log: MotionLog, again: MotionStep, passwordShakes: Bool)] = [:]
+        for motion in [MotionSetting.standard, .reduced] {
+            let window = FixtureWindows.make(size: Self.size)
+            let page = SetupPageView(page: before, appIcon: nil)
+            page.motion = motion
+            window.contentView = page
+            page.layoutSubtreeIfNeeded()
+            let step = MotionRecorder.record(step: "wrong password", kind: .moving, expected: ["position"], under: page) {
+                page.show(refused)
+                page.layoutSubtreeIfNeeded()
+            }
+            let again = MotionRecorder.record(step: "drawn again", kind: .moving, expected: [], under: page) {
+                page.needsLayout = true
+                page.layoutSubtreeIfNeeded()
+            }
+            let box = page.box(of: .password)
+            logs[motion] = (MotionLog(render: key, steps: [step]), again, box?.layer?.animation(forKey: SetupPageView.shakeKey) != nil)
+            window.close()
+        }
+
+        // Assert
+        let moving = try #require(logs[.standard])
+        let reduced = try #require(logs[.reduced])
+        #expect(moving.passwordShakes)
+        #expect(!reduced.passwordShakes)
+        #expect(moving.log.steps[0].animations.map(\.keyPath) == ["position"], "\(moving.log.steps[0].animations)")
+        #expect(moving.log.steps[0].animations.allSatisfy { $0.layer.hasPrefix("FabricUI.SetupFieldBox") && $0.key == SetupPageView.shakeKey })
+        #expect(MotionAudit.findings(in: moving.log, reduceMotion: .off).isEmpty)
+        #expect(moving.again.animations.isEmpty, "\(moving.again.animations)")
+        #expect(reduced.log.steps[0].animations.isEmpty, "\(reduced.log.steps[0].animations)")
+        #expect(MotionAudit.findings(in: reduced.log, reduceMotion: .on).isEmpty)
     }
 
     /// The render state's name of a first-run page.
@@ -191,13 +233,13 @@ enum SetupRenderPages {
         "reset-new-password": [.newPassword: "Lantern-41!", .verifyPassword: "Lantern-14!"],
         "reset-open-link-first": [.newPassword: "Lantern-41!", .verifyPassword: "Lantern-41!"],
         "reset-phone": [.resetContact: "07700 900123"],
-        "list-pane-methods": [.account: "07700 900123", .password: "correct horse"],
-        "list-pane-step1": [.server: "example.org"],
+        "smallest-window-methods": [.account: "07700 900123", .password: "correct horse"],
+        "smallest-window-step1": [.server: "example.org"],
     ]
 
-    /// The pages the list pane renders draw: the method page with a number typed and the region pop-up under it, an
-    /// OAuth server's method page under a long name with the device grant, and step 1's callout.
-    static func listPane() throws -> [(String, SetupPage)] {
+    /// The pages the smallest window's renders draw: the method page with a number typed and the region pop-up under it,
+    /// an OAuth server's method page under a long name with the device grant, and step 1's callout.
+    static func smallestWindow() throws -> [(String, SetupPage)] {
         let longName = SetupContext(serverName: "matrix.example.org", values: [.server: "matrix.example.org"])
         let oauth = try oauth(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)])
         var context = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "07700 900123", .password: "x"])
@@ -206,9 +248,9 @@ enum SetupRenderPages {
             .applying(.offered(.email), gaveUp: false)
             .applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
         return [
-            ("list-pane-methods", SetupPages.page(for: .choosing(password, nil), context: context)),
-            ("list-pane-oauth", SetupPages.page(for: .choosing(oauth, nil), context: longName)),
-            ("list-pane-step1", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: context)),
+            ("smallest-window-methods", SetupPages.page(for: .choosing(password, nil), context: context)),
+            ("smallest-window-oauth", SetupPages.page(for: .choosing(oauth, nil), context: longName)),
+            ("smallest-window-step1", SetupPages.page(for: .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))), context: context)),
         ]
     }
 

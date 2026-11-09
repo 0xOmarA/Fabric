@@ -91,6 +91,25 @@ struct OwnEphemeralTests {
             ])
     }
 
+    /// A command that sets only the status message keeps the presence the outbox holds when it is imported: after an
+    /// offline choice, the status goes out with `offline`, and the row still reads offline (DESIGN 3.24.2).
+    @Test func statusOnlyCommandKeepsTheChosenPresence() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        let offline = try await harness.submitImportingIntent(SetPresenceCommand(presence: .offline))
+        _ = try await harness.run(offline)
+
+        // Act
+        let status = try await harness.submitImportingIntent(SetPresenceCommand(keepingPresence: .message(try PresenceStatusText("Lunch"))))
+        let outcome = try await harness.run(status)
+        let chosen = try await harness.fixture.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }
+
+        // Assert
+        #expect(outcome == .succeeded || outcome == .removed)
+        #expect(chosen == .offline)
+        #expect(harness.server.presenceBodies == [#"{"presence":"offline"}"#, #"{"presence":"offline","status_msg":"Lunch"}"#])
+    }
+
     /// A guest's choice that sets a status message is refused whole (the explicit status is not offered to guests),
     /// while a choice without one is still kept for `set_presence`.
     @Test func guestPresenceChoiceWithAStatusIsRefused() async throws {

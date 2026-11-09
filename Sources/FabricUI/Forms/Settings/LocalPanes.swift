@@ -214,7 +214,9 @@ struct ExampleMessage: View {
     /// The row.
     var body: some View {
         HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
-            Image(nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: Self.ava), side: Self.avatar))
+            Image(
+                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: Self.ava), side: Self.avatar)
+            )
             .resizable().frame(width: Self.avatar, height: Self.avatar)
             .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

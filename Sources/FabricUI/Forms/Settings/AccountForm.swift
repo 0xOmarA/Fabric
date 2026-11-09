@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import AppKit
 package import Foundation
@@ -28,6 +28,60 @@ nonisolated package enum AccountFormCopy {
     package static let emailAndPhone = "Email and phone"
     /// The empty card.
     package static let noEmailOrPhone = "No Email or Phone"
+    /// The email and phone card's pull-down (3.24.2).
+    package static let addContact = "Add Email or Phone Number"
+    /// The pull-down's first item.
+    package static let addEmail = "Add Email Address…"
+    /// The pull-down's second item.
+    package static let addPhone = "Add Phone Number…"
+    /// The email sheet's title.
+    package static let addEmailTitle = "Add Email Address"
+    /// The phone sheet's title.
+    package static let addPhoneTitle = "Add Phone Number"
+    /// The email field's label.
+    package static let emailAddress = "Email Address"
+    /// The phone sheet's country pop-up.
+    package static let country = "Country"
+    /// The phone number field's label.
+    package static let phoneNumber = "Phone Number"
+    /// The code field's label.
+    package static let code = "Code"
+    /// The code page's line.
+    package static func codeSent(to address: String) -> String {
+        "Enter the code sent to \(address)."
+    }
+    /// The email link page's title.
+    package static let checkEmail = "Check Your Email"
+    /// The email link page's line.
+    package static func openTheLink(_ server: String) -> String {
+        "Open the link in the email from \(server), then click Continue."
+    }
+    /// The phone confirmation page's line.
+    package static func textConfirms(_ server: String) -> String {
+        "\(server) will confirm this number. Click Continue after you get its text message."
+    }
+    /// Resend Code.
+    package static let resendCode = "Resend Code"
+    /// Resend Email.
+    package static let resendEmail = "Resend Email"
+    /// Resend Text.
+    package static let resendText = "Resend Text"
+    /// Verify.
+    package static let verify = "Verify"
+    /// A code that is not the one sent.
+    package static let wrongCode = "That code isn't right."
+    /// The link was not opened yet.
+    package static let linkNotOpened = "The link in the email hasn't been opened yet."
+    /// The validation session ended.
+    package static let codeExpired = "This code has expired. Send a new one to try again."
+    /// `M_THREEPID_IN_USE`.
+    package static let addressInUse = "This address is already used by another account."
+    /// `M_THREEPID_DENIED`.
+    package static func addressDenied(_ server: String) -> String {
+        "\(server) doesn't accept this address."
+    }
+    /// Any other failure of the add.
+    package static let addressFailed = "Fabric couldn't add this address. Try again."
     /// The card while the list is read.
     package static let contactsLoading = "Reading your email addresses and phone numbers…"
     /// The card when the list could not be read.
@@ -244,6 +298,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var shareTimeZone: Bool?
     /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
     package var contacts: ContactsCard?
+    /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
+    /// here, and Fabric is online); it is drawn under the card in every state.
+    package var addsContacts: Bool
+    /// Whether a guest's Remove Guest Account… is disabled because its upgrade attempt runs ("Creating your account…").
+    package var removalBlocked: Bool
     /// How the password changes (full accounts).
     package var password: PasswordOffer?
     /// Whether Sign Out… (Remove Guest Account… for a guest) is offered.
@@ -263,8 +322,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
-        failure: AccountFormFailure? = nil
+        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false
     ) {
+        self.addsContacts = addsContacts
+        self.removalBlocked = removalBlocked
         self.account = account
         self.server = server
         self.displayName = displayName
@@ -316,6 +377,57 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case createAccount
     /// Try Again on a failed read of the email and phone list.
     case readContacts
+    /// Add Email Address… or Add Phone Number…: opens the add sheet.
+    case addContact(ContactKind)
+    /// The add sheet's Continue on its first page: asks the server to validate the address.
+    case submitContact(ContactEntry)
+    /// Verify on the code page: the typed code.
+    case submitContactCode(String)
+    /// Resend Code, Resend Email or Resend Text.
+    case resendContact
+    /// Continue on the link page: adds the address the server confirmed.
+    case finishContact
+    /// The add sheet's Cancel or close ×.
+    case closeContactSheet
+}
+
+/// Which address the email and phone card's pull-down adds (3.24.2).
+nonisolated package enum ContactKind: Sendable, Hashable {
+    /// An email address.
+    case email
+    /// A phone number.
+    case phone
+}
+
+/// What the add sheet's first page sends: an email address, or a phone number with its country (an ISO 3166 region).
+nonisolated package enum ContactEntry: Sendable, Hashable {
+    /// An email address, as typed.
+    case email(String)
+    /// A phone number in `country`.
+    case phone(country: String, number: String)
+}
+
+/// Where the add-address sheet stands (3.24.2): the address being typed, sent, the code page, the page that waits for
+/// the server's own confirmation (an email link or a text), or the address being added; each page may carry the inline
+/// error line of the last step.
+nonisolated package enum ContactSheetState: Sendable, Hashable {
+    /// The first page, with the last request's problem.
+    case entering(ContactKind, problem: String?)
+    /// The validation is being asked for.
+    case sending(ContactKind)
+    /// The code page for `address`.
+    case enterCode(ContactKind, address: String, problem: String?)
+    /// The page that waits for the server's confirmation of `address`.
+    case confirming(ContactKind, address: String, problem: String?)
+    /// The address is being added.
+    case finishing(ContactKind, address: String)
+
+    /// The kind of address the sheet adds.
+    package var kind: ContactKind {
+        switch self {
+        case .entering(let kind, _), .sending(let kind), .enterCode(let kind, _, _), .confirming(let kind, _, _), .finishing(let kind, _): kind
+        }
+    }
 }
 
 /// An account's form model: the facts the composition read and the action it carries out.
@@ -330,6 +442,8 @@ package final class AccountFormModel: Observable {
     private var storedFacts: AccountFormFacts
     /// The Change Password sheet, while it shows.
     private var storedPasswordSheet: PasswordSheetState?
+    /// The add-address sheet, while it shows.
+    private var storedContactSheet: ContactSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
 
@@ -368,6 +482,22 @@ package final class AccountFormModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.passwordSheet) {
             storedPasswordSheet = state
+        }
+    }
+
+    /// The add-address sheet, while it shows.
+    package var contactSheet: ContactSheetState? {
+        registrar.access(self, keyPath: \.contactSheet)
+        return storedContactSheet
+    }
+
+    /// Shows the add-address sheet in `state`, or closes it.
+    package func showContactSheet(_ state: ContactSheetState?) {
+        guard state != storedContactSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.contactSheet) {
+            storedContactSheet = state
         }
     }
 }
@@ -424,6 +554,7 @@ struct AccountInformationTab: View {
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
                     }
+                    AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
                 }
             }
             if let password = facts.password {
@@ -437,6 +568,9 @@ struct AccountInformationTab: View {
         }
         .sheet(isPresented: Binding(get: { model.passwordSheet != nil }, set: { if !$0 { model.perform(.closePasswordSheet) } })) {
             ChangePasswordSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.contactSheet != nil }, set: { if !$0 { model.perform(.closeContactSheet) } })) {
+            AddContactSheet(model: model, server: facts.server)
         }
     }
 
@@ -501,14 +635,18 @@ struct AccountInformationTab: View {
     private func departures(_ facts: AccountFormFacts) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if facts.signOut {
-                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.controlSize(.large)
+                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.buttonStyle(PrefsButtonStyle())
                     .accessibilityLabel(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut)
+                    .disabled(facts.removalBlocked)
+                if facts.removalBlocked {
+                    PrefsText(GuestCopy.creatingYourAccount, role: .prefsHelp, colour: .fixed(.metaText))
+                }
             }
             if facts.signOutAll {
-                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.controlSize(.large).accessibilityLabel(AccountFormCopy.signOutAll)
+                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.signOutAll)
             }
             if facts.deactivate {
-                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.controlSize(.large).accessibilityLabel(AccountFormCopy.deactivate)
+                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.deactivate)
             }
         }
     }
@@ -544,8 +682,8 @@ private struct StatusFieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large)
-                .frame(width: PreferencesRows.measure).padding(.top, 6).focused($focused)
+            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
+                .frame(width: PreferencesRows.measure).padding(.top, 6)
                 .onSubmit(save)
                 .onExitCommand { draft.revert() }
                 .onChange(of: focused) { _, isFocused in
@@ -576,13 +714,11 @@ private struct StatusFieldRow: View {
         }
     }
 
-    /// Takes the focus a destination asked for (the profile menu's Status…).
+    /// Takes the focus a destination asked for (the profile menu's Status…); a disabled field ends the request instead.
     private func takeFocus() {
-        guard settings?.focus == .statusField, enabled else {
-            return
+        if settings?.claimFocus(.statusField, available: enabled) == true {
+            focused = true
         }
-        focused = true
-        settings?.focusHandled()
     }
 }
 
@@ -590,9 +726,14 @@ private struct StatusFieldRow: View {
 /// the server's own stage then asks), New Password with the strength help, Verify Password,
 /// "Sign out of your other devices" (off by default), Cancel and Continue, enabled once the fields are filled and New
 /// and Verify match; then "Your password was changed." and Done.
-private struct ChangePasswordSheet: View {
+package struct ChangePasswordSheet: View {
     /// The form.
     let model: AccountFormModel
+
+    /// The sheet over `model`.
+    package init(model: AccountFormModel) {
+        self.model = model
+    }
     /// Current Password.
     @State private var current = ""
     /// New Password.
@@ -603,61 +744,60 @@ private struct ChangePasswordSheet: View {
     @State private var signOutOthers = false
 
     /// The sheet.
-    var body: some View {
+    package var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
-        VStack(alignment: .leading, spacing: 12) {
-            PrefsText(AccountFormCopy.changePasswordTitle, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+        let sending = state == .sending
+        PrefsSheet(AccountFormCopy.changePasswordTitle, close: { model.perform(.closePasswordSheet) }) {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
-                HStack {
-                    Spacer()
-                    Button(AccountFormCopy.done) { model.perform(.closePasswordSheet) }.keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
-                }
             } else {
                 fields(state)
             }
+        } footer: {
+            if case .changed = state {
+                Button(AccountFormCopy.done) { model.perform(.closePasswordSheet) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                    .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
+            } else {
+                if sending {
+                    ProgressView().controlSize(.small)
+                }
+                Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(sending)
+                Button(AccountFormCopy.continueTitle) {
+                    model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
+                }
+                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
+                .disabled(sending || new.isEmpty || new != verify)
+            }
         }
-        .padding(20).frame(width: 420)
     }
 
-    /// The fields, the checkbox and the buttons.
+    /// The fields and the checkbox.
     @ViewBuilder private func fields(_ state: PasswordSheetState) -> some View {
         let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
-        secure(AccountFormCopy.currentPassword, $current)
-        secure(AccountFormCopy.newPassword, $new)
+        secure(AccountFormCopy.currentPassword, $current, content: .password)
+        secure(AccountFormCopy.newPassword, $new, content: .newPassword)
         if case .editing(.some(let weak), _) = state {
             PrefsErrorLine(weak)
         }
         PrefsText(AccountFormCopy.passwordHelp, role: .prefsHelp, colour: .fixed(.metaText))
-        secure(AccountFormCopy.verifyPassword, $verify)
+        secure(AccountFormCopy.verifyPassword, $verify, content: .newPassword)
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }
-        Toggle(AccountFormCopy.signOutOthers, isOn: $signOutOthers).toggleStyle(.checkbox).accessibilityLabel(AccountFormCopy.signOutOthers)
+        PrefsCheckbox(AccountFormCopy.signOutOthers, isOn: $signOutOthers).disabled(sending)
         if case .editing(_, .some(let other)) = state {
             PrefsErrorLine(other)
         }
-        HStack {
-            if sending {
-                ProgressView().controlSize(.small)
-            }
-            Spacer()
-            Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
-            Button(AccountFormCopy.continueTitle) {
-                model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
-            }
-            .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
-            .disabled(sending || new.isEmpty || new != verify)
-        }
-        .disabled(sending)
     }
 
-    /// A secure field with its label.
-    private func secure(_ label: String, _ text: Binding<String>) -> some View {
+    /// A secure field with its label; New and Verify are new passwords, so the system offers a strong one (3.24.2).
+    private func secure(_ label: String, _ text: Binding<String>, content: NSTextContentType) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            SecureField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large).accessibilityLabel(label)
+            PrefsSecureInput(label, text: text, content: content)
         }
     }
 }
@@ -678,7 +818,9 @@ private struct ProfilePhoto: View {
 
     /// The photo.
     var body: some View {
-        Image(nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: Self.side))
+        Image(
+            nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: Self.side)
+        )
         .resizable().frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.side), style: .continuous))
         .accessibilityLabel("Profile photo")
@@ -771,12 +913,12 @@ package enum SettingsPaneViews {
     }
 
     /// Storage.
-    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures]) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts))
+    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void) -> AnyView {
+        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).
     package static func line(_ text: String) -> AnyView {
-        AnyView(PrefsText(text, role: .prefsDescription, colour: .fixed(.metaText)))
+        AnyView(PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)))
     }
 }

@@ -159,10 +159,12 @@ struct DetailsFormAndGatesCompositionTests {
         #expect(chevronHidden == true)
     }
 
-    /// The profile panel and the thread card take the right card from each other (DESIGN.md 3.13.3): the panel opened
-    /// over the one-to-one conversation's open thread holds the card's header slot and the thread card lets go of its
-    /// thread; the thread opened again closes the panel's details and holds the slot itself.
-    @Test func profilePanelAndThreadCardTakeTheCardFromEachOther() async throws {
+    /// The profile panel takes the thread card's slot (3.13.3): opened on its own in a window narrower than 1100 pt it
+    /// collapses the list pane, which its close brings back; opened over an open thread it fills the right card and its
+    /// header slot, the thread card lets go of the thread and the list pane stays collapsed; the draft typed in the
+    /// thread's message box is kept, so the thread opened again shows it; opening the thread closes the panel; and the
+    /// panel closes when another conversation is selected.
+    @Test func profilePanelTakesTheThreadSlot() async throws {
         // Arrange
         let threads = ThreadCardCompositionTests.self
         let room = try RoomId("!room0:fabric.test")
@@ -180,28 +182,98 @@ struct DetailsFormAndGatesCompositionTests {
             }
         }
         let window = open.window
+        let shown = try #require(window.window)
+        shown.setFrame(NSRect(x: 0, y: 0, width: 1_000, height: 800), display: false)
+        shown.layoutIfNeeded()
+        try await open.showRoomWithRows(room)
+        let listBefore = window.split.listCollapse
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let alone = (form: window.details.form, thread: threads.cardIsOpen(open), list: window.split.listCollapse)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let listAfterClose = window.split.listCollapse
         try await threads.openFromRepliesBar(open)
         let threadOpen = threads.cardIsOpen(open)
+        let draft = "Meet at the station"
+        try #require(window.threadCard.composer).textView.insertText(draft, replacementRange: NSRange(location: NSNotFound, length: 0))
 
         // Act
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let panel = (
             form: window.details.form, inspector: window.inspector.content,
-            slot: window.sideCard.slots.controller(in: .header) === window.details.panel?.headerController, threadLetGo: window.threadCard.composer == nil
+            slot: window.sideCard.slots.controller(in: .header) === window.details.panel?.headerController, threadLetGo: window.threadCard.composer == nil,
+            list: window.split.listCollapse
         )
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
         try await threads.openFromRepliesBar(open)
-        let reopened = (form: window.details.form, card: threads.cardIsOpen(open))
+        await open.scene.settle { window.threadCard.composer?.textView.string == draft }
+        let reopened = (form: window.details.form, card: threads.cardIsOpen(open), draft: window.threadCard.composer?.textView.string)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let panelAgain = window.details.form
+        await open.openRoom(open.rooms[1])
+        let afterSelection = (form: window.details.form, inspector: window.inspector.content)
         await open.close()
 
         // Assert
+        #expect(listBefore == .shown)
+        #expect(alone.form == .panel)
+        #expect(!alone.thread)
+        #expect(alone.list == .automatic)
+        #expect(listAfterClose == .shown)
         #expect(threadOpen)
         #expect(panel.form == .panel)
         #expect(panel.inspector == .profile(AppScene.alice))
         #expect(panel.slot)
         #expect(panel.threadLetGo)
+        #expect(panel.list == .automatic)
         #expect(reopened.form == DetailsForm.none)
         #expect(reopened.card)
+        #expect(reopened.draft == draft)
+        #expect(panelAgain == .panel)
+        #expect(afterSelection.form == DetailsForm.none)
+        #expect(afterSelection.inspector != .profile(AppScene.alice))
+    }
+
+    /// Switching to another account that shows a conversation of the same ID (both accounts in one room) closes the
+    /// first account's profile panel: the right card and its header slot let go of it, and in the other account the
+    /// header's title opens that account's details with one click.
+    @Test func switchingAccountsClosesTheProfilePanelOfTheSameRoom() async throws {
+        // Arrange
+        let shared = try RoomId("!room0:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+            let second = try await scene.signInSecondAccount()
+            try await scene.join([SceneRoom(room: shared, name: "Room 0")], in: second.key)
+        }
+        let window = open.window
+        let second = AppScene.secondAccount
+        try await WindowAccountSwitchTests.choose(second, in: open)
+        try await open.showHeader(of: shared)
+        try await WindowAccountSwitchTests.choose(open.account.key, in: open)
+        try await open.showHeader(of: shared)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let panelOpened = window.details.form
+
+        // Act
+        try await WindowAccountSwitchTests.choose(second, in: open)
+        await open.scene.settle { open.session.shownRoom == shared && window.headerFacts != nil && window.conversation != .none }
+        let afterSwitch = (form: window.details.form, slot: window.sideCard.slots.controller(in: .header) == nil, inspector: window.inspector.content)
+        window.header.onDetails()
+        await open.commandsSettled()
+        let oneClick = window.details.form
+        await open.close()
+
+        // Assert
+        #expect(panelOpened == .panel)
+        #expect(afterSwitch.form == DetailsForm.none)
+        #expect(afterSwitch.slot)
+        #expect(afterSwitch.inspector != .profile(AppScene.alice))
+        #expect(oneClick == .sheet)
     }
 
     /// Where the account sends private receipts, a conversation never switched sends no typing notification and its

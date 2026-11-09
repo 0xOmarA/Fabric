@@ -125,6 +125,11 @@ struct StillCallLabels: CallLabels {
     func name(of counterpart: CallCounterpart, in room: RoomId) -> UserText {
         UserText("Ava Chen")
     }
+
+    /// The user's own default avatar on their tile.
+    func ownAvatar() -> AvatarContent? {
+        .defaultAvatar(userID: "@noor:example.org")
+    }
 }
 
 /// Call actions a render never presses.
@@ -142,7 +147,7 @@ struct InertCallActions: CallActions {
     /// Nothing.
     func turnOnCamera(in room: RoomId) async {}
     /// Nothing.
-    func setSharing(_ sharing: Bool, in room: RoomId) async {}
+    func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange { .done }
     /// Nothing.
     func callBack(in room: RoomId) async {}
 }

@@ -240,15 +240,12 @@ package struct KeyBackupSlot: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Toggle(isOn: Binding(get: { row.isChecked }, set: { perform(.setKeyBackup($0)) })) {
-                    PrefsText(KeyBackupRowContent.title, role: .prefsBody, colour: .fixed(.bodyText))
-                }
-                .toggleStyle(.checkbox)
+                PrefsCheckbox(KeyBackupRowContent.title, isOn: Binding(get: { row.isChecked }, set: { perform(.setKeyBackup($0)) }))
                 if busy {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                 }
             }
-            PrefsText(row.help, role: .prefsDescription, colour: .fixed(.metaText)).padding(.leading, 20)
+            PrefsText(row.help, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.leading, PrefsChoiceMark.titleIndent)
         }
         .padding(.top, 2)
     }
@@ -276,8 +273,8 @@ package struct MessageKeysSlot: View {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             }
             Spacer(minLength: 12)
-            Button(SecurityRowCopy.exportKeys) { perform(.exportKeys) }.controlSize(.regular).accessibilityLabel(SecurityRowCopy.exportKeys)
-            Button(SecurityRowCopy.importKeys) { perform(.importKeys) }.controlSize(.regular).accessibilityLabel(SecurityRowCopy.importKeys)
+            Button(SecurityRowCopy.exportKeys) { perform(.exportKeys) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityRowCopy.exportKeys)
+            Button(SecurityRowCopy.importKeys) { perform(.importKeys) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityRowCopy.importKeys)
         }
     }
 }
@@ -335,7 +332,7 @@ struct SecurityStatusLine: View {
     /// The sentence and the spinner.
     private var text: some View {
         HStack(spacing: 6) {
-            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
+            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             if busy {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             }
@@ -345,7 +342,7 @@ struct SecurityStatusLine: View {
     /// The button, then the links.
     @ViewBuilder private var controls: some View {
         if let button {
-            Button(button.title, action: button.action).controlSize(.regular).accessibilityLabel(button.title).accessibilityHint(sentence)
+            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(button.title).accessibilityHint(sentence)
         }
         ForEach(links, id: \.title) { link in
             PrefsQuietLink(link.title, action: link.action).fixedSize()

@@ -484,7 +484,7 @@ final class GlassShell: NSObject {
         values["bandRules"] = [ToolbarBandView.sidebarLeading, ToolbarBandView.forwardBeforeSearch, ToolbarBandView.arrowPitch].map { String(Double($0)) }
             .joined(separator: ",")
         values["searchExpected"] = "\(Double(leading)),\(Double(ToolbarBandView.searchWidth(leading: leading, windowWidth: window.frame.width)))"
-        values["inCall"] = toolbar.currentIdentifiers.contains(MainToolbar.inCall) ? frameText(toolbar.inCallButton) : nil
+        values["inCall"] = toolbar.currentIdentifiers.contains(MainToolbar.inCall) ? toolbar.inCallView.map(frameText) : nil
         values["screenFrame"] = Self.screenFrame(of: window).text
         values["zoomed"] = window.isZoomed ? "yes" : "no"
         values["miniaturized"] = window.isMiniaturized ? "yes" : "no"

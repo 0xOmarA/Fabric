@@ -2,90 +2,80 @@ package import AppKit
 package import FabricCore
 package import FabricVoIP
 
-/// The [Call capsule]: Slack's docked huddle bar, rebuilt as a small glass capsule over the conversation card while the
-/// call window is hidden (DESIGN.md 3.25.2).
+/// The [Call capsule]: Slack's docked huddle bar along the foot of the main window while the call window is hidden
+/// (DESIGN.md 3.25.2, `huddles/038` light, `huddles/032` dark).
 ///
-/// One `NSGlassEffectContainerView` holds a 36 pt glass capsule and, 8 pt after it, End. The capsule holds the peer's
-/// 24 pt avatar as a button in a 36 pt cell (it shows the call window) and a 31 pt mute cell; End is a 36 pt glass
-/// circle with `phone.down.fill`, `systemRed` at the secondary prominence, the capsule's one tint.
+/// A 56 pt bar the width of the window, under the rail, the list pane and the cards, in the list pane's opaque colour
+/// as Slack's bar takes its sidebar's. At its leading end, 16 pt in: Slack's headphones glyph and "Call with Ava Chen"
+/// in 17 pt Bold white. At its trailing end, 16 pt in and 8 pt apart: the microphone (a call need Slack's bar leaves to
+/// its window, drawn as Slack's square buttons), Show Call Window (Slack's pop-out: two stacked squares, the front one
+/// holding an arrow), and the red Leave.
 ///
 /// ```swift
-/// let capsule = CallCapsuleView(name: name, face: face, microphone: .unmuted, held: false) { control in … }
-/// card.floatingControls.addSubview(capsule)
+/// let bar = CallCapsuleView(name: name, face: face, microphone: .unmuted, held: false, duration: "1:02") { control in … }
+/// shell.dockBar = bar
 /// ```
 package final class CallCapsuleView: NSView {
-    /// The capsule's height (2.5 `callCapsule`).
-    package static var height: CGFloat { FabricMetric[.callCapsule] }
-    /// The avatar's cell.
-    static let avatarCell: CGFloat = 36
-    /// The avatar's side.
-    static let avatarSide: CGFloat = 24
-    /// The mute cell.
-    static let muteCell: CGFloat = 31
-    /// The space between the capsule and End.
+    /// The bar's height.
+    package static var height: CGFloat { ShellRootController.dockBarHeight }
+    /// The square buttons' side.
+    static let square: CGFloat = 36
+    /// The space between the trailing buttons.
     static let gap: CGFloat = 8
-    /// The space the card's message list keeps under the newest message while the capsule shows: its height and 8 pt.
-    package static var listInset: CGFloat { height + gap }
-    /// The capsule's distance from the card's trailing edge.
-    package static let trailing: CGFloat = 16
-    /// The capsule's distance above the card's bottom accessory, or above the card's bottom edge without one.
-    package static let aboveAccessory: CGFloat = 8
-    /// The capsule's distance above the card's bottom edge when the card shows no bottom accessory.
-    package static let aboveEdge: CGFloat = 16
+    /// The distance of the title and the buttons from the bar's ends.
+    package static let inset: CGFloat = 16
 
-    /// The glass container, the capsule's design region.
-    package let container = NSGlassEffectContainerView()
-    /// The capsule.
-    package let capsule = NSGlassEffectView()
-    /// The peer's avatar.
-    package let avatar = AvatarView(side: CallCapsuleView.avatarSide, surface: .card)
-    /// The avatar's button: it shows the call window.
-    package let avatarButton = NSButton(title: "", target: nil, action: nil)
-    /// The mute cell's glyph.
-    package let muteGlyph = NSImageView()
-    /// The mute cell's button.
+    /// The headphones glyph.
+    package let glyph = NSImageView()
+    /// The title.
+    package let title = NSTextField(labelWithString: "")
+    /// Show Call Window, Slack's pop-out square.
+    package let showWindowButton = NSButton(title: "", target: nil, action: nil)
+    /// The microphone's square.
     package let muteButton = NSButton(title: "", target: nil, action: nil)
-    /// End.
-    package let endButton: CallGlassButton
-    /// What a press asks for: `.more` stands for the avatar (show the call window), `.microphone` for mute, `.hangUp`
-    /// for End.
-    private let onPress: (CallControl) -> Void
+    /// Leave.
+    package let endButton: CallFlatButton
+    /// What a press asks for: `.more` stands for Show Call Window, `.microphone` for mute, `.hangUp` for Leave. The
+    /// window hands the bar the shown account's presses each time it draws it, so after an account switch the bar acts
+    /// on the call it shows.
+    package var onPress: (CallControl) -> Void {
+        didSet {
+            endButton.onPress = onPress
+        }
+    }
 
-    /// A capsule naming the peer `name` with `face`, its microphone `microphone`, mute disabled while `held`; presses go
-    /// to `onPress`.
+    /// A bar naming the peer `name`, its microphone `microphone`, mute disabled while `held`; presses go to `onPress`.
     package init(name: UserText, face: AvatarContent, microphone: MuteState, held: Bool, duration: String, onPress: @escaping (CallControl) -> Void) {
         self.onPress = onPress
-        endButton = CallGlassButton(
-            state: CallControlState(control: .hangUp, availability: .available, reading: .notAToggle), shape: .circle,
-            tint: .secondary(.destructive), glyphRole: .destructive, glyphSize: 15, font: nil, spacing: 0, onPress: onPress)
-        let width = Self.avatarCell + Self.muteCell + Self.gap + Self.height
-        super.init(frame: CGRect(x: 0, y: 0, width: width, height: Self.height))
-        capsule.style = .regular
-        capsule.cornerRadius = Self.height / 2
-        let capsuleContent = NSView()
-        avatarButton.isBordered = false
-        avatarButton.isTransparent = true
-        avatarButton.target = self
-        avatarButton.action = #selector(showCallWindow)
-        avatarButton.toolTip = CallStrings.showCallWindow
-        avatarButton.identifier = NSUserInterfaceItemIdentifier("callCapsule.avatar")
-        muteButton.isBordered = false
-        muteButton.isTransparent = true
-        muteButton.target = self
-        muteButton.action = #selector(toggleMute)
-        muteButton.identifier = NSUserInterfaceItemIdentifier(CallControl.microphone.rawValue)
-        muteGlyph.imageScaling = .scaleNone
-        muteGlyph.setAccessibilityElement(false)
-        [avatar, avatarButton, muteGlyph, muteButton].forEach(capsuleContent.addSubview)
-        capsule.contentView = capsuleContent
-        let content = NSView()
-        content.addSubview(capsule)
-        content.addSubview(endButton)
-        container.spacing = 0
-        container.contentView = content
-        container.identifier = CallRegion.callCapsule
-        addSubview(container)
+        endButton = CallFlatButton(
+            state: CallControlState(control: .hangUp, availability: .available, reading: .notAToggle),
+            look: .leave(radius: CallWindowLayout.controlRadius, fill: .callDockLeave), words: CallStrings.leave, onPress: onPress)
+        super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.height))
+        wantsLayer = true
+        identifier = CallRegion.callCapsule
+        glyph.imageScaling = .scaleNone
+        glyph.image = FabricSymbol.image(SymbolUse(.headphones, 17, .semibold))
+        glyph.setAccessibilityElement(false)
+        title.font = CallType.dockTitle
+        title.lineBreakMode = .byTruncatingTail
+        title.setAccessibilityElement(false)
+        for (button, action, identifier) in [
+            (showWindowButton, #selector(showCallWindow), "callCapsule.showWindow"), (muteButton, #selector(toggleMute), CallControl.microphone.rawValue),
+        ] {
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.wantsLayer = true
+            button.layer?.cornerRadius = CallWindowLayout.controlRadius
+            button.layer?.cornerCurve = .continuous
+            button.target = self
+            button.action = action
+            button.identifier = NSUserInterfaceItemIdentifier(identifier)
+        }
+        showWindowButton.image = Self.popOutImage()
+        showWindowButton.toolTip = CallStrings.showCallWindow
+        [glyph, title, muteButton, showWindowButton, endButton].forEach(addSubview)
         show(name: name, face: face, microphone: microphone, held: held, duration: duration)
+        paint()
     }
 
     /// Views are built in code only.
@@ -93,14 +83,43 @@ package final class CallCapsuleView: NSView {
         nil
     }
 
+    /// The pop-out glyph's point size: its front square's ink 15 pt across, as Slack's (`huddles/038`).
+    static let popOutGlyph: CGFloat = 17.5
+    /// How far the pop-out's back square stands down and leading of its front square.
+    static let popOutOffset: CGFloat = 6
+
+    /// Slack's pop-out (`huddles/038`, Show Call Window): a square holding an arrow up and forward in front of a second
+    /// square behind it, down and leading, the back square's hidden part cut away, its ink 21 pt across. A template, so
+    /// the button's tint colours it.
+    static func popOutImage() -> NSImage? {
+        guard let front = FabricSymbol.image(SymbolUse(.arrowUpForwardSquare, popOutGlyph, .regular)),
+            let back = FabricSymbol.image(SymbolUse(.square, popOutGlyph, .regular))
+        else {
+            return nil
+        }
+        let offset = popOutOffset
+        let size = NSSize(width: front.size.width + offset, height: front.size.height + offset)
+        let image = NSImage(size: size, flipped: false) { _ in
+            back.draw(in: CGRect(origin: .zero, size: back.size))
+            let place = CGRect(x: offset, y: offset, width: front.size.width, height: front.size.height)
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(roundedRect: place.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            front.draw(in: place)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     /// Shows the peer, the microphone's state and whether the call is held.
     package func show(name: UserText, face: AvatarContent, microphone: MuteState, held: Bool, duration: String) {
-        avatar.show(face)
-        avatarButton.setAccessibilityLabel("\(CallStrings.inCallLabel(name)), \(duration)")
+        title.stringValue = CallStrings.windowTitle(with: name)
+        showWindowButton.setAccessibilityLabel("\(CallStrings.inCallLabel(name)), \(duration)")
         let reading = ToggleReading(microphone)
         let state = CallControlState(control: .microphone, availability: held ? .unavailable(.held) : .available, reading: reading)
-        muteGlyph.image = FabricSymbol.image(SymbolUse(CallControl.microphone.symbol(reading: reading), 15, .medium))
-        muteGlyph.contentTintColor = held ? FabricColor.color(.disabledGlyph) : FabricColor.color(.glassLabel)
+        muteButton.image = FabricSymbol.image(SymbolUse(CallControl.microphone.symbol(reading: reading), 15, .medium))
+        muteButton.contentTintColor = held ? FabricColor.color(.disabledGlyph) : FabricColor.color(.onPrimary)
         muteButton.isEnabled = !held
         muteButton.setAccessibilityLabel(state.label)
         muteButton.toolTip = state.help ?? state.label
@@ -108,39 +127,60 @@ package final class CallCapsuleView: NSView {
         needsLayout = true
     }
 
-    /// Lays the capsule and End out.
+    /// Lays the title and the buttons out.
     override package func layout() {
         super.layout()
-        let height = Self.height
-        container.frame = bounds
-        container.contentView?.frame = bounds
-        capsule.frame = CGRect(x: 0, y: 0, width: Self.avatarCell + Self.muteCell, height: height)
-        capsule.contentView?.frame = capsule.bounds
-        let inset = (Self.avatarCell - Self.avatarSide) / 2
-        avatar.frame = CGRect(x: inset + 2, y: (height - Self.avatarSide) / 2, width: Self.avatarSide, height: Self.avatarSide)
-        avatarButton.frame = CGRect(x: 0, y: 0, width: Self.avatarCell, height: height)
-        let glyphSize = muteGlyph.image?.size ?? .zero
-        muteGlyph.frame = CGRect(
-            x: Self.avatarCell + ((Self.muteCell - glyphSize.width) / 2).rounded() - 2, y: ((height - glyphSize.height) / 2).rounded(), width: glyphSize.width,
-            height: glyphSize.height)
-        muteButton.frame = CGRect(x: Self.avatarCell, y: 0, width: Self.muteCell, height: height)
-        endButton.frame = CGRect(x: capsule.frame.maxX + Self.gap, y: 0, width: height, height: height)
+        let height = bounds.height
+        let glyphSize = glyph.image?.size ?? .zero
+        glyph.frame = CGRect(x: Self.inset, y: ((height - glyphSize.height) / 2).rounded(), width: glyphSize.width, height: glyphSize.height)
+        var x = bounds.width - Self.inset
+        let leaveWidth = max(endButton.fittingWidth, 72)
+        x -= leaveWidth
+        endButton.frame = CGRect(x: x, y: ((height - Self.square) / 2).rounded(), width: leaveWidth, height: Self.square)
+        for button in [showWindowButton, muteButton] {
+            x -= Self.gap + Self.square
+            button.frame = CGRect(x: x, y: ((height - Self.square) / 2).rounded(), width: Self.square, height: Self.square)
+        }
+        let titleX = glyph.frame.maxX + 6
+        let titleHeight = ceil(title.fittingSize.height)
+        title.frame = CGRect(x: titleX, y: ((height - titleHeight) / 2).rounded(), width: max(0, x - 16 - titleX), height: titleHeight)
     }
 
-    /// The capsule's size.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(width: Self.avatarCell + Self.muteCell + Self.gap + Self.height, height: Self.height)
+    /// Resolves the colours in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
     }
 
-    /// The capsule's frame on a card of `bounds`, above a bottom accessory whose top is `accessoryTop` (nil without
-    /// one), in the card's unflipped coordinates.
-    package static func frame(in bounds: CGRect, accessoryTop: CGFloat?) -> CGRect {
-        let width = avatarCell + muteCell + gap + height
-        let bottom = accessoryTop.map { $0 + aboveAccessory } ?? bounds.minY + aboveEdge
-        return CGRect(x: bounds.maxX - trailing - width, y: bottom, width: width, height: height)
+    /// The bar's, the squares' and the words' colours.
+    private func paint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = FabricColor.color(.listWashOpaque).cgColor
+            for button in [showWindowButton, muteButton] {
+                button.layer?.backgroundColor = FabricColor.color(.callControlOff).cgColor
+            }
+        }
+        title.textColor = FabricColor.color(.onPrimary)
+        glyph.contentTintColor = FabricColor.color(.onPrimary)
+        showWindowButton.contentTintColor = FabricColor.color(.onPrimary)
     }
 
-    /// The avatar asks for the call window.
+    /// Whether the bar is leaving: it fades out, takes no clicks and hides its controls from VoiceOver.
+    package private(set) var isLeaving = false
+
+    /// The bar leaves: its controls go at once, its fill fades.
+    package func leave() {
+        isLeaving = true
+        alphaValue = 0
+        subviews.forEach { $0.isHidden = true }
+    }
+
+    /// A leaving bar takes no clicks.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        isLeaving ? nil : super.hitTest(point)
+    }
+
+    /// Show Call Window.
     @objc private func showCallWindow() {
         onPress(.more)
     }

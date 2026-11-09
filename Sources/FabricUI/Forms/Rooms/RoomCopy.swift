@@ -59,6 +59,7 @@ nonisolated package enum RoomCopy {
         switch problem {
         case .addressMissing: "A public room needs an address."
         case .addressInvalid: "The address cannot contain spaces, # or :."
+        case .addressTooLong(let maximum): "An address on this server can have at most \(maximum) characters."
         case .inviteeInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
         case .topicTooLong(let maximum): "A topic can have at most \(maximum) characters."
         case .restrictionNotOffered: "This server cannot create a room limited to a space's members."

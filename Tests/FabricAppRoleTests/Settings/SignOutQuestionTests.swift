@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricPresentation
 import Testing
@@ -18,6 +19,7 @@ struct SignOutQuestionTests {
         let unbacked = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 3, trustedBackup: false))
         let waiting = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 1, trustedBackup: true))
         let backedUp = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 0, trustedBackup: true))
+        let noRecovery = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 0, trustedBackup: true, recoverySetUp: false))
         let noKeys = AppCopy.signOutQuestion(user, risk: SignOutRisk(keysAtRisk: 0, trustedBackup: false))
         let unread = AppCopy.signOutQuestion(user, risk: nil)
 
@@ -32,5 +34,28 @@ struct SignOutQuestionTests {
         #expect(noKeys.detail.contains("This Mac holds no message keys"))
         #expect(unread.detail.contains("Fabric couldn't check whether your message keys are backed up."))
         #expect(![unbacked, waiting, noKeys, unread].contains { $0.detail.contains("recovery key") })
+        #expect(noRecovery.detail.contains("no recovery key is set up, so only another signed-in device can unlock the backup"))
+        #expect(noRecovery.detail.contains("set up recovery in Privacy & Security"))
+        #expect([unbacked, waiting, backedUp, noRecovery, noKeys, unread].allSatisfy { $0.destructive })
+    }
+
+    /// The sign-out alert's Sign Out button is marked destructive and does not take Return, so the alert that can delete
+    /// message keys is never confirmed by a stray Return; Cancel keeps Escape. A question that destroys nothing keeps
+    /// Return on its confirming button.
+    @Test func destructiveQuestionsGiveUpReturn() {
+        // Arrange
+        let signOut = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
+        let plain = Confirmation(message: "Leave?", detail: "", confirmTitle: "Leave")
+
+        // Act
+        let destructive = SheetPrompts.alert(asking: signOut)
+        let ordinary = SheetPrompts.alert(asking: plain)
+
+        // Assert
+        #expect(destructive.buttons.map(\.title) == ["Sign Out", "Cancel"])
+        #expect(destructive.buttons[0].hasDestructiveAction)
+        #expect(destructive.buttons[0].keyEquivalent.isEmpty)
+        #expect(destructive.buttons[1].keyEquivalent == "\u{1b}")
+        #expect(ordinary.buttons[0].keyEquivalent == "\r")
     }
 }

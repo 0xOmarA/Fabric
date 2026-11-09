@@ -19,6 +19,22 @@ nonisolated enum CallStrings {
     static var hangUp: String { L10n.callHangUp() }
     /// The word on the End capsule.
     static var end: String { L10n.callEnd() }
+    /// "Leave", the word on Slack's red Leave.
+    static var leave: String { L10n.callLeave() }
+    /// "Show Small Window".
+    static var showSmallWindow: String { L10n.callShowSmallWindow() }
+    /// "Show Large Window".
+    static var showLargeWindow: String { L10n.callShowLargeWindow() }
+    /// "You", the own tile's name when it is not known.
+    static var you: String { L10n.callYou() }
+    /// "Choose Camera", the camera chevron's label.
+    static var chooseCamera: String { L10n.callChooseCamera() }
+    /// "Ava Chen is inviting you to a video call".
+    static func ringInvitingVideo(_ person: UserText) -> String { L10n.ringInvitingVideo(person: person) }
+    /// "Ava Chen is inviting you to a voice call".
+    static func ringInvitingVoice(_ person: UserText) -> String { L10n.ringInvitingVoice(person: person) }
+    /// "Ava Chen is inviting you to see their screen".
+    static func ringInvitingScreen(_ person: UserText) -> String { L10n.ringInvitingScreen(person: person) }
     /// The more control.
     static var more: String { L10n.callDevices() }
     /// The ring mirror's Accept.
@@ -87,6 +103,24 @@ nonisolated enum CallStrings {
     static var availableOnConnect: String { L10n.callAvailableOnConnect() }
     /// The help text of Call Back while another call of the account rings or is under way.
     static var anotherCallReason: String { L10n.callAnotherCallReason() }
+    /// Help text of the screen share control while a share starts.
+    static var shareStarting: String { L10n.callShareStarting() }
+    /// Help text of the screen share control while a share stops.
+    static var shareStopping: String { L10n.callShareStopping() }
+    /// The failure text of a share that could not start.
+    static var shareFailed: String { L10n.callShareFailed() }
+    /// The screen recording alert's title.
+    static var screenAccessTitle: String { L10n.callScreenAccessTitle() }
+    /// The screen recording alert's informative text.
+    static var screenAccessDetail: String { L10n.callScreenAccessDetail() }
+    /// The screen recording alert's default button.
+    static var openSystemSettings: String { L10n.callOpenSystemSettings() }
+    /// The screen recording alert's other button.
+    static var screenAccessCancel: String { L10n.callScreenAccessCancel() }
+    /// The in-call item's VoiceOver value while the call rings for the peer.
+    static var inCallValueCalling: String { L10n.callInCallValueCalling() }
+    /// The in-call item's VoiceOver value while the call connects.
+    static var inCallValueConnecting: String { L10n.callInCallValueConnecting() }
     /// The name capsule's tooltip.
     static var showConversation: String { L10n.callShowConversation() }
     /// The tooltip of what brings the call window back.

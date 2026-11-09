@@ -61,7 +61,7 @@ import Testing
         let before = await call.snapshot().map { CallMediaFacts($0.phase) }
 
         // Act
-        await actions.setSharing(false, in: call.room)
+        _ = await actions.setSharing(false, in: call.room)
         let after = await call.snapshot()
         await call.registry.hangUp(in: call.room)
 
@@ -92,7 +92,7 @@ import Testing
         let before = call.engine.operations.count
 
         // Act
-        let (removing, press) = await call.observe({ await actions.setSharing(false, in: room) }) { snapshot in
+        let (removing, press) = await call.observe({ _ = await actions.setSharing(false, in: room) }) { snapshot in
             if case .removeStream = RegistryCall.purpose(of: snapshot) { true } else { false }
         }
         await call.registry.hangUp(in: room)

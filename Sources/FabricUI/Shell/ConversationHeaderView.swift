@@ -216,9 +216,26 @@ package final class ConversationHeaderView: NSView {
     package static let nameToChevron: CGFloat = 6
     /// The narrowest topic worth showing; a narrower room leaves it out.
     package static let topicMinimum: CGFloat = 40
+    /// The green in-call button's height, as Slack's huddle button (`huddles/038`: y 59 to 90).
+    package static let inCallHeight: CGFloat = 32
+    /// The green in-call button's width with its chevron (`huddles/038`: x 1347 to 1414).
+    package static let inCallWidth: CGFloat = 68
+    /// The in-call button's main segment, before its hairline (`huddles/038`: the hairline at x 1389).
+    package static let inCallMain: CGFloat = 42
+    /// The green button's corner radius.
+    package static let inCallRadius: CGFloat = 8
+    /// The headphones' point size: their ink 20 pt, as Slack's (`huddles/038`: x 1359 to 1378).
+    package static let inCallGlyph: CGFloat = 20
+    /// The green button's chevron point size: its ink 10 x 6 pt, as Slack's.
+    package static let inCallChevron: CGFloat = 11
 
     /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
+    /// The width kept free at the trailing end of the title row, before the buttons: the close circle of the card beside
+    /// the search results (3.6.5) sits there.
+    package var trailingReserve: CGFloat = 0 {
+        didSet { needsLayout = true }
+    }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages
     /// The star's glass.
@@ -265,8 +282,12 @@ package final class ConversationHeaderView: NSView {
     package let callCapsule = NSGlassEffectView()
     /// The call segment: Voice Call, Join, or the call under way.
     package let callButton = NSButton()
-    /// The 1 pt rule between the call segments, as Slack's split button draws it.
-    private let callDivider = NSView()
+    /// Slack's green fill of the call button while the conversation's call rings for the user or is under way
+    /// (`huddles/038`): the glyph, the words and the chevron draw white on it.
+    package let callFill = NSView()
+    /// The 1 pt rule between the call segments, as Slack's split button draws it, and the hairline between the in-call
+    /// button's headphones and its chevron.
+    package let callDivider = NSView()
     /// The chevron segment, which opens the call menu.
     package let callChevron = NSButton()
     /// The bell's glass.
@@ -354,6 +375,11 @@ package final class ConversationHeaderView: NSView {
         callChevron.target = self
         callChevron.action = #selector(callMenuClicked(_:))
         callDivider.wantsLayer = true
+        callDivider.isHidden = true
+        callDivider.setAccessibilityElement(false)
+        callFill.wantsLayer = true
+        callFill.layer?.cornerCurve = .continuous
+        callFill.isHidden = true
         titleHover.wantsLayer = true
         titleHover.layer?.cornerRadius = 6
         titleHover.isHidden = true
@@ -383,6 +409,7 @@ package final class ConversationHeaderView: NSView {
         facepileInner.addSubview(facepileButton)
         facepileCapsule.contentView = facepileInner
         let callInner = NSView()
+        callInner.addSubview(callFill)
         callInner.addSubview(callButton)
         callInner.addSubview(callDivider)
         callInner.addSubview(callChevron)
@@ -523,7 +550,9 @@ package final class ConversationHeaderView: NSView {
             callButton.isEnabled = enablement == .enabled
             callChevron.isEnabled = enablement == .enabled
         case .join(let join):
-            callButton.image = FabricSymbol.image(SymbolUse(.phoneFill, 14.5))
+            // Slack's huddle button draws its headphones while the call rings or runs (`huddles/038`): the glyph the call
+            // window's title, the docked bar and Accept carry, its ink 20 pt.
+            callButton.image = FabricSymbol.image(SymbolUse(.headphones, Self.inCallGlyph))
             switch join.purpose {
             case .answer:
                 callButton.title = L10n.headerJoinCall()
@@ -536,6 +565,7 @@ package final class ConversationHeaderView: NSView {
                 callButton.setAccessibilityLabel(L10n.headerShowCall())
             }
             callButton.isEnabled = join.enablement == .enabled
+            callChevron.isEnabled = join.purpose == .showCall
         }
     }
 
@@ -586,12 +616,16 @@ package final class ConversationHeaderView: NSView {
         let titleStart = kindView.frame.minX
         x = kindView.frame.maxX + nameGap
         let trailingStart = layoutTrailing(width: width, centre: centre)
-        badge.isHidden = !content.notEncrypted
-        let badgeWidth = badge.isHidden ? 0 : badge.fittingWidth + FabricMetric[.headerBadgeGap]
         let offersDetails = content.details == .offered
         name.sizeToFit()
         let chevronRoom = offersDetails ? Self.nameToChevron + chevronInk.width : 0
-        let nameRoom = trailingStart - x - chevronRoom - badgeWidth - 12
+        let room = trailingStart - x - chevronRoom - 12
+        let badgeWidth = badge.fittingWidth + FabricMetric[.headerBadgeGap]
+        // The badge is decided before the name takes its room: it shows only where it leaves the name its whole width or
+        // at least 120 pt, so a narrow header (the thread card open, a result beside the search results) drops the badge
+        // rather than truncating the name for a badge it would then hide.
+        badge.isHidden = !content.notEncrypted || room - badgeWidth < min(name.frame.width, 120)
+        let nameRoom = badge.isHidden ? room : room - badgeWidth
         let nameWidth = max(min(name.frame.width, nameRoom), min(name.frame.width, 120))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
         let nameInkEnd = nameInkEnd()
@@ -673,7 +707,7 @@ package final class ConversationHeaderView: NSView {
         let side = Self.buttonSide
         let gap = FabricMetric[.headerCapsuleGap]
         let top = (centre - side / 2).rounded()
-        more.frame = CGRect(x: width - FabricMetric[.headerTrailing] - side, y: top, width: side, height: side)
+        more.frame = CGRect(x: width - FabricMetric[.headerTrailing] - trailingReserve - side, y: top, width: side, height: side)
         bell.isHidden = bell.image == nil
         bellCapsule.isHidden = bell.isHidden
         find.isHidden = !(content?.find ?? true)
@@ -681,7 +715,7 @@ package final class ConversationHeaderView: NSView {
         let call = content?.call ?? .hidden
         callCapsule.isHidden = call == .hidden
         facepileCapsule.isHidden = facepile == nil
-        var shapes: [(NSView, CGFloat)] = []
+        var shapes: [(NSView, CGFloat, CGFloat)] = []
         if let facepile {
             memberCount.sizeToFit()
             let pile = facepileSize
@@ -690,33 +724,52 @@ package final class ConversationHeaderView: NSView {
             facepile.frame = CGRect(x: 5, y: ((side - pile.height) / 2).rounded(), width: pile.width, height: pile.height)
             memberCount.frame = CGRect(x: 5 + pile.width + 6, y: ((side - memberCount.frame.height) / 2).rounded(), width: countWidth, height: memberCount.frame.height)
             facepileButton.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: side)
-            shapes.append((facepileCapsule, capsuleWidth))
+            shapes.append((facepileCapsule, capsuleWidth, side))
         }
+        callFill.isHidden = true
+        callDivider.isHidden = true
         if !callCapsule.isHidden {
-            let main: CGFloat
             switch call {
-            case .join(let join) where join.purpose == .answer:
-                callButton.sizeToFit()
-                main = (callButton.frame.width + 16).rounded(.up)
-                callChevron.isHidden = true
-            case .join:
-                main = 30
-                callChevron.isHidden = true
+            case .join(let join):
+                // Slack's green huddle button (`huddles/038`): a 32 pt rounded rectangle of radius 8, standing 2 pt past
+                // the capsules above and below on their centre line. In call it is 68 pt wide: the headphones in its
+                // 42 pt main segment, a hairline, the chevron in the 25 pt after it; Join is the headphones and the word.
+                let tall = Self.inCallHeight
+                let buttonWidth: CGFloat
+                if join.purpose == .answer {
+                    callButton.sizeToFit()
+                    buttonWidth = (callButton.frame.width + 24).rounded(.up)
+                    callButton.frame = CGRect(x: 0, y: 0, width: buttonWidth, height: tall)
+                    callChevron.isHidden = true
+                } else {
+                    buttonWidth = Self.inCallWidth
+                    callButton.frame = CGRect(x: 0, y: 0, width: Self.inCallMain, height: tall)
+                    callDivider.frame = CGRect(x: Self.inCallMain, y: 4, width: 1, height: tall - 8)
+                    callDivider.isHidden = false
+                    callChevron.frame = CGRect(x: Self.inCallMain + 1, y: 0, width: buttonWidth - Self.inCallMain - 1, height: tall)
+                    callChevron.isHidden = false
+                }
+                callCapsule.cornerRadius = Self.inCallRadius
+                callFill.isHidden = false
+                callFill.frame = CGRect(x: 0, y: 0, width: buttonWidth, height: tall)
+                callFill.layer?.cornerRadius = Self.inCallRadius
+                shapes.append((callCapsule, buttonWidth, tall))
             case .menu, .hidden:
-                main = 30
+                let main: CGFloat = 30
                 callChevron.isHidden = false
+                callCapsule.cornerRadius = Self.buttonRadius
+                callButton.frame = CGRect(x: 0, y: 0, width: main, height: side)
+                callDivider.isHidden = false
+                callDivider.frame = CGRect(x: main, y: 6, width: 1, height: side - 12)
+                callChevron.frame = CGRect(x: main + 1, y: 0, width: 27, height: side)
+                shapes.append((callCapsule, callChevron.frame.maxX, side))
             }
-            callButton.frame = CGRect(x: 0, y: 0, width: main, height: side)
-            callDivider.isHidden = callChevron.isHidden
-            callDivider.frame = CGRect(x: main, y: 6, width: 1, height: side - 12)
-            callChevron.frame = CGRect(x: main + 1, y: 0, width: 27, height: side)
-            shapes.append((callCapsule, callChevron.isHidden ? main : callChevron.frame.maxX))
         }
         if !bellCapsule.isHidden {
-            shapes.append((bellCapsule, side))
+            shapes.append((bellCapsule, side, side))
         }
         if !findCapsule.isHidden {
-            shapes.append((findCapsule, side))
+            shapes.append((findCapsule, side, side))
         }
         // Only the shapes that show are in the container: a hidden shape left in it still takes part in the
         // container's drawing at its last frame (the previous room's facepile behind a one-to-one conversation's call
@@ -726,8 +779,8 @@ package final class ConversationHeaderView: NSView {
             capsuleContent.subviews = showing
         }
         var x: CGFloat = 0
-        for (index, (shape, shapeWidth)) in shapes.enumerated() {
-            shape.frame = CGRect(x: x, y: 0, width: shapeWidth, height: side)
+        for (index, (shape, shapeWidth, shapeHeight)) in shapes.enumerated() {
+            shape.frame = CGRect(x: x, y: ((side - shapeHeight) / 2).rounded(), width: shapeWidth, height: shapeHeight)
             x += shapeWidth + (index == shapes.count - 1 ? 0 : gap)
         }
         bell.frame = CGRect(x: 0, y: 0, width: side, height: side)
@@ -794,12 +847,20 @@ package final class ConversationHeaderView: NSView {
             callDivider.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
             switch content?.call {
             case .join:
-                callButton.contentTintColor = FabricColor.color(.callActive)
+                // Slack fills its huddle button green with a white glyph and chevron while the call rings or runs, and
+                // parts the two with a darker hairline.
+                let green = FabricColor.color(.callActive)
+                callFill.layer?.backgroundColor = green.cgColor
+                callDivider.layer?.backgroundColor = (green.blended(withFraction: 0.12, of: .black) ?? green).cgColor
+                callButton.contentTintColor = FabricColor.color(.onPrimary)
+                callChevron.contentTintColor = FabricColor.color(.onPrimary)
+                callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, Self.inCallChevron, .semibold))
                 callButton.attributedTitle = NSAttributedString(
                     string: callButton.title,
-                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.glassLabel)])
+                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.onPrimary)])
             case .menu, .hidden, .none:
                 callButton.contentTintColor = FabricColor.color(.headerGlyph)
+                callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10.5, .semibold))
             }
             for (button, tab) in zip(tabs, HeaderTab.allCases) {
                 let selected = tab == selectedTab
@@ -863,6 +924,16 @@ package final class ConversationHeaderView: NSView {
     /// is plain.
     package var glassShapes: [NSGlassEffectView] {
         [starCapsule, facepileCapsule, callCapsule, bellCapsule, findCapsule].filter { !$0.isHidden }
+    }
+
+    /// The name's frame and the width its whole text takes, as last laid out.
+    package var nameFrame: (frame: CGRect, whole: CGFloat) {
+        (name.frame, name.fittingSize.width)
+    }
+
+    /// The "Not encrypted" badge's frame while it shows; nil while it is left out.
+    package var notEncryptedBadgeFrame: CGRect? {
+        badge.isHidden ? nil : badge.frame
     }
 }
 

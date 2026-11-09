@@ -401,7 +401,7 @@ struct SideListsTests {
         // Act
         search.query("budget", scope: .account)
         await frames.run { results.displayed.count == 2 && scheduler.state == .paused }
-        results.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        results.choose(try EventId("$new"))
 
         // Assert
         #expect(results.displayed.map(\.hit.event) == [try EventId("$new"), try EventId("$old")])

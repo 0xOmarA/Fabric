@@ -46,10 +46,11 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package private(set) var displayed: [SpaceRailItem] = []
     /// The chosen space, if one is the list's scope.
     package private(set) var chosen: RoomId?
-    /// Whether the tiles take clicks: false while the window's account is locked (3.3.4).
+    /// Whether the tiles take clicks: false while the window's account is locked (3.3.4), when they are drawn disabled,
+    /// at the opacity of the rail's other disabled tiles.
     package var isEnabled = true {
         didSet {
-            tiles.forEach { $0.isEnabled = isEnabled }
+            tiles.forEach(applyEnabled(to:))
         }
     }
     /// Called after the shown spaces changed (the rail's hairline follows whether there are any).
@@ -232,6 +233,12 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         photoTokens = []
     }
 
+    /// Enables `tile`, or disables it and draws it disabled.
+    private func applyEnabled(to tile: RailTileButton) {
+        tile.isEnabled = isEnabled
+        tile.alphaValue = isEnabled ? 1 : RailView.lockedAlpha
+    }
+
     /// One tile per shown space, in order: the monogram at once, the photo when it is decoded.
     private func rebuildTiles() {
         tiles.forEach { $0.removeFromSuperview() }
@@ -249,7 +256,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
             tile.target = self
             tile.action = #selector(tileClicked(_:))
             tile.menu = spaceMenu(item.id)
-            tile.isEnabled = isEnabled
+            applyEnabled(to: tile)
             document.addSubview(tile)
             return tile
         }

@@ -88,10 +88,6 @@ package final class RoomPaneController: NSViewController {
     private let uploadReads = ModelTasks()
     /// The timeline model whose echoes the upload row follows.
     private weak var uploadsFollowed: TimelineModel?
-    /// The call capsule over the bottom trailing corner of the card while the call window is hidden (DESIGN.md 3.25.2).
-    package private(set) var callCapsule: CallCapsuleView?
-    /// What the call capsule shows.
-    private var capsuleContent: CallCapsuleContent?
     /// The message edited in place in the conversation, if any (DESIGN.md C61).
     package private(set) var inlineEditor: InlineEditor?
 
@@ -173,7 +169,6 @@ package final class RoomPaneController: NSViewController {
             composerSurface.frame = .zero
             status.frame = NSRect(x: 24, y: bounds.height / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
         }
-        callCapsule?.frame = CallCapsuleView.frame(in: bounds, accessoryTop: accessoryTop)
     }
 
     /// Gives the composer's upload row the own uploads sent from this card, and again at their next change (DESIGN.md
@@ -238,43 +233,6 @@ package final class RoomPaneController: NSViewController {
     package func showStatus(_ text: String) {
         timeline.hide()
         apply(.status(text))
-    }
-
-    /// Shows the call capsule for `content`, its presses going to `onPress`, or takes it away with `nil`: 16 pt from the
-    /// card's trailing edge, 8 pt above the composer or the bar in its place (16 pt above the card's bottom edge without
-    /// one), with 44 pt kept free under the newest message while it shows, so no row lies under it.
-    package func showCallCapsule(_ content: CallCapsuleContent?, onPress: @escaping (CallControl) -> Void) {
-        guard content != capsuleContent else {
-            return
-        }
-        capsuleContent = content
-        guard let content else {
-            callCapsule?.removeFromSuperview()
-            callCapsule = nil
-            timeline.bottomInset = 0
-            return
-        }
-        if let callCapsule {
-            callCapsule.show(name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration)
-        } else {
-            let capsule = CallCapsuleView(
-                name: content.name, face: content.face, microphone: content.microphone, held: content.held, duration: content.duration, onPress: onPress)
-            callCapsule = capsule
-            view.addSubview(capsule)
-        }
-        timeline.bottomInset = CallCapsuleView.listInset
-        view.needsLayout = true
-    }
-
-    /// The top of the composer's surface (the composer, or the bar in its place) in the pane's coordinates, once laid
-    /// out; nil while the pane shows a status.
-    private var accessoryTop: CGFloat? {
-        switch content {
-        case .room:
-            return composerSurface.frame.maxY
-        case .status:
-            return nil
-        }
     }
 
     /// Shows `view` as the banner above the timeline, or removes the banner.

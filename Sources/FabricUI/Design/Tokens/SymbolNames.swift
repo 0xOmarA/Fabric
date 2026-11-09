@@ -38,6 +38,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case number = "number"
     /// 2.8: Room people must be invited to or ask to join.
     case lock = "lock"
+    /// 2.8: A dialog title's room glyph for a room people must be invited to.
+    case lockFill = "lock.fill"
     /// 2.8: Degraded federation.
     case exclamationmarkTriangle = "exclamationmark.triangle"
     /// 2.8: Not delivered.
@@ -48,6 +50,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case bellSlash = "bell.slash"
     /// 2.8: Notification level.
     case bell = "bell"
+    /// 2.8: Every message notifies.
+    case bellAndWavesLeftAndRight = "bell.and.waves.left.and.right"
     /// 2.8: Swipe actions.
     case messageBadgeFilledFill = "message.badge.filled.fill"
     /// 2.8: Swipe actions.
@@ -303,6 +307,22 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case rectangleOnRectangle = "rectangle.on.rectangle"
     /// 2.8: Call controls.
     case phoneDownFill = "phone.down.fill"
+    /// 2.8: Call controls.
+    case display = "display"
+    /// 2.8: Call controls.
+    case chevronUp = "chevron.up"
+    /// 2.8: Call window and docked call bar.
+    case headphones = "headphones"
+    /// 2.8: Call window and docked call bar.
+    case paperplane = "paperplane"
+    /// 2.8: Call window and docked call bar.
+    case arrowDownRightAndArrowUpLeftRectangle = "arrow.down.right.and.arrow.up.left.rectangle"
+    /// 2.8: Call window and docked call bar.
+    case arrowUpLeftAndArrowDownRightRectangle = "arrow.up.left.and.arrow.down.right.rectangle"
+    /// 2.8: Call window and docked call bar.
+    case arrowUpForwardSquare = "arrow.up.forward.square"
+    /// 2.8: Call window and docked call bar.
+    case square = "square"
     /// 2.8: Monogram fallback, a person whose name yields no character (C28).
     case personFill = "person.fill"
 

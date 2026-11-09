@@ -66,43 +66,53 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
     }
 }
 
-/// A chip of the people token field, as Slack's (`channel-management/016`): 24 pt tall, radius 4, `mentionOtherFill`,
-/// an 18 pt avatar, the name in 13.5 pt Semibold `mentionOtherText` and a 9 pt `chevron.down`; a chip that finds no
-/// one has no fill, a 1 pt `controlEdge`, no avatar, its text in `metaText` and the help "No one with this ID". A click
-/// opens the chip's menu.
+/// A chip of the people token field, as Slack's (`channel-management/016`, measured at its 1.85x): 32 pt tall, radius 4,
+/// `mentionOtherFill`, the person's 32 pt avatar flush at its leading edge, 8 pt, the name in 18 pt `bodyText`, 8 pt, a
+/// 12 pt `xmark` in `bodyText` that removes the chip, 8 pt; a chip that finds no one has no fill, a 1 pt `controlEdge`,
+/// no avatar, its text in `metaText` and the help "No one with this ID". A click elsewhere opens the chip's menu
+/// (Co-creator, Copy User ID, Remove).
 package final class PersonChipView: FormSurfaceView {
     /// The chip's person.
     package let token: PersonToken
-    /// The chip's height.
-    package static let height: CGFloat = 24
+    /// The chip's height, which its avatar's side matches.
+    package static let height: CGFloat = 32
     /// Called on a click (the field opens the chip's menu).
     package var onClick: (() -> Void)?
+    /// Called when the chip's `xmark` is pressed (the field removes the chip).
+    package var onRemove: (() -> Void)?
+    /// The chip's remove button.
+    package let removeButton: NSButton
 
     /// A chip for `token`.
     package init(_ token: PersonToken) {
         self.token = token
+        removeButton = NSButton(image: FabricSymbol.image(SymbolUse(.xmark, 12, .medium)) ?? NSImage(), target: nil, action: nil)
         super.init(fill: token.isUnknown ? nil : .mentionOtherFill, edge: token.isUnknown ? .controlEdge : nil, radius: 4)
-        let ink: ColourRole = token.isUnknown ? .metaText : .mentionOtherText
-        let name = FormKit.label(token.title, font: FabricFont.font(size: 13.5, weight: .semibold, design: .standard), ink: ink)
-        let chevron = FormKit.symbol(.chevronDown, size: 9, weight: .semibold, ink: ink)
+        let ink: ColourRole = token.isUnknown ? .metaText : .bodyText
+        let name = FormKit.label(token.title, font: FormKit.inputFont, ink: ink)
+        removeButton.isBordered = false
+        removeButton.contentTintColor = FabricColor.color(ink)
+        removeButton.setAccessibilityLabel(FormsCopy.removeChip)
+        removeButton.toolTip = FormsCopy.removeChip
         var views: [NSView] = []
         if let user = token.user {
-            let avatar = AvatarView(side: 18, surface: .card)
+            let avatar = AvatarView(side: Self.height, surface: .card)
             avatar.show(.defaultAvatar(userID: user.rawValue))
             avatar.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 18), avatar.heightAnchor.constraint(equalToConstant: 18)])
+            NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
             views.append(avatar)
         }
-        views += [name, chevron]
-        let row = FormKit.row(views, spacing: 6)
-        row.setCustomSpacing(4, after: name)
+        views += [name, removeButton]
+        let row = FormKit.row(views, spacing: 8)
         addSubview(row)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Self.height),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.isUnknown ? 8 : 3),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.isUnknown ? 8 : 0),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        removeButton.target = self
+        removeButton.action = #selector(removePressed)
         setAccessibilityElement(true)
         setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name)
@@ -120,6 +130,11 @@ package final class PersonChipView: FormSurfaceView {
     /// A click opens the chip's menu.
     override package func mouseDown(with event: NSEvent) {
         onClick?()
+    }
+
+    /// The `xmark` removes the chip.
+    @objc private func removePressed() {
+        onRemove?()
     }
 
     /// VoiceOver's press opens the chip's menu.
@@ -171,7 +186,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         input.isBordered = false
         input.drawsBackground = false
         input.focusRingType = .none
-        input.font = FormKit.bodyFont
+        input.font = FormKit.inputFont
         input.textColor = FabricColor.color(.bodyText)
         input.cell?.isScrollable = true
         input.cell?.usesSingleLineMode = true
@@ -306,6 +321,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
                 }
                 self.menu(forChipAt: index).popUp(positioning: nil, at: CGPoint(x: 0, y: chip.bounds.height + 2), in: chip)
             }
+            chip.onRemove = { [weak self] in self?.remove(at: index) }
             addSubview(chip)
         }
         lastSelected = false
@@ -317,7 +333,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// The placeholder shows only while there are no chips.
     private func applyPlaceholder() {
         input.placeholderAttributedString = NSAttributedString(
-            string: tokens.isEmpty ? placeholder : "", attributes: [.font: FormKit.bodyFont, .foregroundColor: FabricColor.color(.placeholder)])
+            string: tokens.isEmpty ? placeholder : "", attributes: [.font: FormKit.inputFont, .foregroundColor: FabricColor.color(.placeholder)])
     }
 
     /// The frames of the chips and the input for `width`, and the height they take.
@@ -415,7 +431,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
                 remove(at: tokens.count - 1)
             } else {
                 lastSelected = true
-                chips.last?.edge = .focusRing
+                chips.last?.edge = .link
                 chips.last?.edgeWidth = 2
             }
             return true
@@ -425,20 +441,24 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     }
 }
 
-/// The people token field inside its bordered box (3.17.2 step 3, 3.17.3): radius 8, a 1 pt `controlEdge` and the
-/// `focusRing` while editing, at least 36 pt tall and growing a line at a time.
+/// The people token field inside its bordered box (3.17.2 step 3, 3.17.3): radius 8, a 1 pt `controlEdge` and Slack's
+/// focus look while editing (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo), at least 44 pt tall (Slack's dialog
+/// input) and growing a line at a time.
 package final class PeopleFieldBox: FormSurfaceView {
     /// The field.
     package let tokens: PeopleTokenField
+    /// Whether the box draws the editing look.
+    package private(set) var isEditing = false
 
     /// A box around a field with `placeholder`.
     package init(placeholder: String) {
         tokens = PeopleTokenField(placeholder: placeholder)
         super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
+        reserveHaloRoom()
         tokens.translatesAutoresizingMaskIntoConstraints = false
         addSubview(tokens)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            heightAnchor.constraint(greaterThanOrEqualToConstant: FormTextBox.sheetHeight),
             tokens.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             tokens.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             tokens.topAnchor.constraint(equalTo: topAnchor, constant: 6),
@@ -452,17 +472,20 @@ package final class PeopleFieldBox: FormSurfaceView {
         nil
     }
 
-    /// Draws the box as being edited (the `focusRing` edge, 2 pt).
+    /// Draws the box as being edited (the `link` edge in its halo).
     package func showEditingLook(_ editing: Bool) {
-        edge = editing ? .focusRing : .controlEdge
-        edgeWidth = editing ? 2 : 1
+        isEditing = editing
+        edge = editing ? .link : .controlEdge
+        showsHalo = editing
     }
 }
 
-/// The suggestions panel under a people token field ([C63]'s menu-style panel): an opaque card with a 12 pt radius and
-/// a soft shadow, 32 pt rows of a 20 pt avatar, the name in 14 pt Bold and, only where two share a name, the user ID in
-/// 13 pt `metaText`; the highlighted row takes the accent with `onPrimary` text, as Slack's highlight and the system's
-/// menus do. While the server's user directory is read, a 28 pt "Searching example.org…" row ends the list.
+/// The suggestions panel under a people token field, as Slack's autocomplete (`channel-management/015`): attached to the
+/// field's bottom edge and 12 pt wider than it at each side, an opaque card with a 4 pt radius, a 1 pt `hairline` and a
+/// soft shadow, 12 pt above the first row and under the last; 32 pt rows as wide as the panel, square, a 20 pt avatar
+/// at the field's text inset, the name in 15 pt Bold and, only where two share a name, the user ID in 13 pt
+/// `metaText`; the highlighted row takes Slack's selection blue (`prefsNavSelected`) with `onPrimary` text, whatever
+/// the system accent. While the server's user directory is read, a 28 pt "Searching example.org…" row ends the list.
 package final class PeopleSuggestionsView: FormSurfaceView {
     /// The suggestions shown.
     package private(set) var suggestions: [PersonSuggestion] = []
@@ -476,19 +499,31 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     private let column = FormKit.column([], spacing: 0)
     /// The row height.
     package static let rowHeight: CGFloat = 32
+    /// How far the panel reaches past the field at each side.
+    package static let overhang: CGFloat = 12
+    /// The gap the form's column leaves between the field and the panel, which the panel spans to meet the field.
+    package static let attachGap: CGFloat = 8
+    /// The space above the first row and under the last.
+    package static let verticalInset: CGFloat = 12
+    /// The panel's radius.
+    package static let radius: CGFloat = 4
+    /// A row's leading inset: the overhang and the field's 12 pt text inset, so the avatar lines up with the typed text.
+    package static var rowInset: CGFloat { overhang + 12 }
 
     /// An empty panel.
     package init() {
-        super.init(fill: .cardBackground, edge: .hairline, radius: 12)
+        super.init(fill: .cardBackground, edge: .hairline, radius: Self.radius)
         shadow = NSShadow()
         layer?.shadowOpacity = 1
         layer?.masksToBounds = false
         addSubview(column)
+        /* The anchors follow the alignment rectangle, which the overhang and the gap inset from the frame: the rows
+           span the frame's whole width and start the vertical inset under its top. */
         NSLayoutConstraint.activate([
-            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            column.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -Self.overhang),
+            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: Self.overhang),
+            column.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset - Self.attachGap),
+            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalInset),
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
@@ -497,6 +532,12 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     /// Panels are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The panel lines up with the field's column, while its frame reaches up across the column's gap to the field's
+    /// bottom edge and out past the field at both sides.
+    override package var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: Self.attachGap, left: Self.overhang, bottom: 0, right: Self.overhang)
     }
 
     /// Shows `suggestions` with `highlighted` highlighted, and the searching row for `searching` when given.
@@ -551,7 +592,7 @@ package final class PeopleSuggestionsView: FormSurfaceView {
             spinner.isIndeterminate = true
             spinner.translatesAutoresizingMaskIntoConstraints = false
             let row = FormKit.row([spinner, FormKit.label(FormsCopy.searchingServer(searching), font: FormKit.metaFont, ink: .metaText)], spacing: 8)
-            row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+            row.edgeInsets = NSEdgeInsets(top: 0, left: Self.rowInset, bottom: 0, right: Self.rowInset)
             row.heightAnchor.constraint(equalToConstant: 28).isActive = true
             column.addArrangedSubview(row)
         }
@@ -565,14 +606,14 @@ private final class SuggestionRowView: FormSurfaceView {
 
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
-        super.init(fill: isHighlighted ? .accent : nil, edge: nil, radius: 6)
+        super.init(fill: isHighlighted ? .prefsNavSelected : nil, edge: nil, radius: 0)
         let avatar = AvatarView(side: 20, surface: .card)
         avatar.show(.defaultAvatar(userID: suggestion.user.rawValue))
         avatar.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 20), avatar.heightAnchor.constraint(equalToConstant: 20)])
         let nameInk: ColourRole = isHighlighted ? .onPrimary : .bodyText
         let detailInk: ColourRole = isHighlighted ? .onPrimary : .metaText
-        var views: [NSView] = [avatar, FormKit.label(suggestion.name ?? suggestion.user.rawValue, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: nameInk)]
+        var views: [NSView] = [avatar, FormKit.label(suggestion.name ?? suggestion.user.rawValue, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: nameInk)]
         if suggestion.showsUserID, suggestion.name != nil {
             views.append(FormKit.label(suggestion.user.rawValue, font: FormKit.metaFont, ink: detailInk))
         }
@@ -581,8 +622,8 @@ private final class SuggestionRowView: FormSurfaceView {
         addSubview(row)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: PeopleSuggestionsView.rowHeight),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeopleSuggestionsView.rowInset),
+            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -PeopleSuggestionsView.rowInset),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         setAccessibilityElement(true)

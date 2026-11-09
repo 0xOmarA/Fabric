@@ -5,10 +5,10 @@ import CoreText
 /// `assign` properties, which Swift imports as `unowned(unsafe)`, and `NSAttributedString` hands out its attribute
 /// runs only through a block with a stop pointer; strict memory safety refuses both outside an island. The sidecar
 /// records each view's next key view and the runs of text it draws (DESIGN.md 5.4 step 6), so these reads, and the one
-/// write a fixture makes to build a key-view loop, happen here and nowhere else; so do the glass pass's read of a view's
-/// window (`assign` too), the side-by-side's and the menu pictures' bitmap contexts, whose initializer takes a data
-/// pointer, the menu pictures' read of a title's paragraph style, and the one message that asks hosted SwiftUI for its
-/// accessibility elements (`perform(_:with:)` hands back an unmanaged reference).
+/// write a fixture makes to build a key-view loop, happen here and nowhere else; so do the read of a view's `assign`
+/// window, the menu pictures' bitmap contexts, whose initializer takes a data pointer, the menu pictures' read of a
+/// title's paragraph style, and the one message that asks hosted SwiftUI for its accessibility elements
+/// (`perform(_:with:)` hands back an unmanaged reference).
 @MainActor
 enum ViewTreeIsland {
     /// Turns on the application's enhanced user interface, the attribute VoiceOver sets, so hosted SwiftUI builds its
@@ -27,14 +27,14 @@ enum ViewTreeIsland {
         unsafe view.nextKeyView = next
     }
 
+    /// The window `view` is in (`NSView.window` is imported as `unowned(unsafe)`).
+    static func window(of view: NSView) -> NSWindow? {
+        unsafe view.window
+    }
+
     /// `text.textStorage`.
     static func textStorage(of text: NSTextView) -> NSTextStorage? {
         unsafe text.textStorage
-    }
-
-    /// `view.window`, which AppKit declares `assign`.
-    static func window(of view: NSView) -> NSWindow? {
-        unsafe view.window
     }
 
     /// An sRGB bitmap context `width` by `height` pixels that owns its memory: `CGContext`'s initializer takes a data

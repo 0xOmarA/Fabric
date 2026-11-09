@@ -26,8 +26,10 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package var searchField: NSSearchField {
         band.searchField
     }
-    /// The in-call item's button: its glyph and label (3.25.2).
-    package let inCallButton = InCallItemButton()
+    /// What the in-call item shows (3.25.2), while it shows.
+    package private(set) var inCallContent: InCallItemContent?
+    /// The window the toolbar is in, whose title bar holds the view VoiceOver reads for the in-call item.
+    package weak var window: NSWindow?
     /// What the toolbar shows.
     package private(set) var state = ToolbarState.shown(call: .none)
     /// Whether Back and Forward have somewhere to go.
@@ -40,10 +42,12 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package private(set) var searchScope = ToolbarSearchScope.account
     /// The placeholder naming the account [S19].
     private var accountPlaceholder = ""
-    /// While the window's account is locked the search field and Back and Forward are disabled ([S20]).
+    /// While the window's account is locked the search field and Back and Forward are disabled ([S20]), the field drawn
+    /// at the system's disabled opacity.
     package var isLocked = false {
         didSet {
             searchField.isEnabled = !isLocked
+            searchField.alphaValue = isLocked ? RailView.lockedAlpha : 1
             applyNavigation()
         }
     }
@@ -137,9 +141,13 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             }
         }
         if case .shown(.shown(let content)) = state {
-            inCallButton.show(content)
-            item(Self.inCall)?.label = content.title
-            item(Self.inCall)?.toolTip = content.toolTip
+            inCallContent = content
+            if let item = item(Self.inCall) {
+                Self.show(content, in: item)
+                speak(content)
+            }
+        } else {
+            inCallContent = nil
         }
         applyNavigation()
     }
@@ -191,14 +199,80 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             call.isBordered = true
             call.style = .prominent
             call.backgroundTintColor = FabricColor.color(.callActive)
-            inCallButton.target = self
-            inCallButton.action = #selector(callPressed(_:))
-            call.view = inCallButton
+            call.target = self
+            call.action = #selector(callPressed(_:))
             call.autovalidates = false
+            if let content = inCallContent {
+                Self.show(content, in: call)
+            }
             return call
         default:
             return nil
         }
+    }
+
+    /// Shows `content` in the in-call item: the system's prominent item in Slack's huddle green, its glyph and its
+    /// label as the item's image and title, "Call with Ava Chen" as its label for VoiceOver and the overflow menu, its
+    /// tooltip, and whether it can be pressed (Join offline cannot).
+    private static func show(_ content: InCallItemContent, in item: NSToolbarItem) {
+        item.image = FabricSymbol.image(SymbolUse(content.symbol, 14, .semibold))
+        item.title = content.title
+        item.label = content.accessibilityLabel
+        item.toolTip = content.toolTip
+        item.isEnabled = content.isEnabled
+    }
+
+    /// Gives VoiceOver the in-call item's value: "Join", "Calling", "Connecting", the duration in words ("12 minutes, 4
+    /// seconds") or "On hold" (3.25.2). The system draws the prominent item in a view of its own and offers no value for
+    /// it, so the value goes on that view: the accessibility element holding the button that sends the item's action
+    /// here, found under the window's accessibility children (the toolbar's view among them). The view exists once the
+    /// window has laid the item out, so a first showing lays the window out now; the view keeps the value while the
+    /// item's title changes each second, and a new view (the item inserted again) is given it by the next showing.
+    /// Setting the value posts no announcement, so the per-second change is never spoken.
+    private func speak(_ content: InCallItemContent) {
+        guard let window else {
+            return
+        }
+        var element = inCallElement(in: window)
+        if element == nil {
+            window.layoutIfNeeded()
+            element = inCallElement(in: window)
+        }
+        element?.setAccessibilityValue(content.accessibilityValue())
+    }
+
+    /// The view the system draws the in-call item in, once the window has laid it out; nil while the item does not
+    /// show.
+    package var inCallView: NSView? {
+        guard inCallContent != nil, let window else {
+            return nil
+        }
+        return inCallElement(in: window)
+    }
+
+    /// The accessibility element VoiceOver reads for the in-call item in `window`.
+    private func inCallElement(in window: NSWindow) -> NSView? {
+        for case let view as NSView in window.accessibilityChildren() ?? [] {
+            if let found = inCallElement(in: view, nearest: nil) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// The nearest accessibility element at or above the button under `view` whose press reaches `callPressed(_:)`,
+    /// `nearest` being the nearest one above `view`.
+    private func inCallElement(in view: NSView, nearest: NSView?) -> NSView? {
+        let nearest = view.isAccessibilityElement() ? view : nearest
+        if let control = view as? NSControl, control.target === self, control.action == #selector(callPressed(_:)) {
+            return nearest
+        }
+        for sub in view.subviews {
+            if let found = inCallElement(in: sub, nearest: nearest) {
+                return found
+            }
+        }
+        return nil
     }
 
     /// The items the toolbar may hold.
@@ -234,79 +308,6 @@ nonisolated package enum InCallItem: Sendable, Equatable {
     case none
     /// The item follows the call: its glyph, its label and what a press does.
     case shown(InCallItemContent)
-}
-
-/// The in-call item's content (3.25.2): a 14 pt `phone.fill` or `video.fill` and, 6 pt after it, the label in 13 pt
-/// Semibold with tabular digits, 12 pt from each side of the 28 pt capsule the toolbar draws in `callActive` around it.
-/// The label is white, as on the system's prominent items. VoiceOver reads "Call with Ava Chen" and the label as its
-/// value, which changes each second without being announced.
-package final class InCallItemButton: NSButton {
-    /// The capsule's height.
-    package static let height: CGFloat = 28
-    /// The space from each side of the capsule to its glyph and label.
-    package static let padding: CGFloat = 12
-    /// The space between the glyph and the label.
-    package static let spacing: CGFloat = 6
-
-    /// The content shown.
-    package private(set) var content: InCallItemContent?
-
-    /// An empty item.
-    package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 80, height: Self.height))
-        isBordered = false
-        imagePosition = .imageLeading
-        imageHugsTitle = true
-        contentTintColor = FabricColor.color(.onPrimary)
-        identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.inCall.button")
-        setButtonType(.momentaryPushIn)
-    }
-
-    /// Buttons are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `content`'s glyph, label, tooltip and accessibility.
-    package func show(_ content: InCallItemContent) {
-        guard content != self.content else {
-            return
-        }
-        self.content = content
-        image = FabricSymbol.image(SymbolUse(content.symbol, 14, .semibold))
-        attributedTitle = NSAttributedString(
-            string: " " + content.title, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.onPrimary), .kern: 0])
-        toolTip = content.toolTip
-        setAccessibilityLabel(content.accessibilityLabel)
-        setAccessibilityValue(content.title)
-        invalidateIntrinsicContentSize()
-    }
-
-    /// The `callActive` capsule under the glyph and the label: the toolbar draws no platter of its own behind an item
-    /// that holds a view, so the item draws the window's one green tint itself, as high as the toolbar lets it be.
-    override package func draw(_ dirtyRect: NSRect) {
-        let height = min(bounds.height, Self.height)
-        let capsule = NSRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
-        FabricColor.color(.callActive).setFill()
-        NSBezierPath(roundedRect: capsule, xRadius: height / 2, yRadius: height / 2).fill()
-        super.draw(dirtyRect)
-    }
-
-    /// The glyph, the label and the padding, 28 pt high.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(width: width(), height: Self.height)
-    }
-
-    /// The label's font: 13 pt Semibold with tabular digits, so the duration keeps its width as it ticks.
-    private static var font: NSFont {
-        FabricFont.font(size: 13, weight: .semibold, design: .monospacedDigits)
-    }
-
-    /// The width of the padding, the glyph, the space and the label.
-    private func width() -> CGFloat {
-        let label = ((content?.title ?? "") as NSString).size(withAttributes: [.font: Self.font]).width
-        return (Self.padding * 2 + (image?.size.width ?? 14) + Self.spacing + label).rounded(.up)
-    }
 }
 
 /// Whether Back and Forward have somewhere to go.
@@ -348,11 +349,14 @@ nonisolated package struct JoinItem: Sendable, Hashable {
     package let purpose: JoinPurpose
     /// Whether it can be pressed.
     package let enablement: ItemEnablement
+    /// Whether the call under way has negotiated video: the in-call button draws `video.fill`, else `phone.fill`.
+    package let video: Bool
 
-    /// A Join item for `purpose`, `enablement`.
-    package init(purpose: JoinPurpose, enablement: ItemEnablement) {
+    /// A Join item for `purpose`, `enablement`, of a call with video when `video` holds.
+    package init(purpose: JoinPurpose, enablement: ItemEnablement, video: Bool = false) {
         self.purpose = purpose
         self.enablement = enablement
+        self.video = video
     }
 }
 

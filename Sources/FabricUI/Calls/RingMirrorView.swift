@@ -2,53 +2,46 @@ package import AppKit
 package import FabricCore
 internal import FabricVoIP
 
-/// The ring mirror: Slack's incoming call invitation card at the foot of the list pane, rebuilt in Liquid Glass
-/// (DESIGN.md 3.25.3).
+/// The ring mirror: Slack's incoming call invitation card at the foot of the list pane (`huddles/049`), its card in
+/// Liquid Glass where Slack's is blue (DESIGN.md 3.25.3).
 ///
-/// 244 x 100 pt. A 16 pt regular-glass card holds the caller's 36 pt avatar, its name in 14 pt Bold and the kind of
-/// call in 12.5 pt; Decline and Accept sit over the card's bottom row as sibling glass capsules, 106 pt wide and 8 pt
-/// apart, in one `NSGlassEffectContainerView(spacing: 10)`, so they render as one surface and nothing glass sits inside
-/// glass. Accept is the mirror's one tint (`primaryGreen`) and its default button; Decline is untinted with a red
-/// status glyph. Where the room refuses the user `m.call.answer` Decline is drawn alone in its own place.
+/// 244 x 124 pt, radius 8, as Slack's card. One sentence, as Slack's "<name> is inviting you to a huddle": the caller's
+/// 20 pt avatar inline at its start, the name in Bold, "is inviting you to a video call" (a voice call, to see their
+/// screen) in 15 pt, wrapping under the first line's text, past the avatar. Decline and Accept sit right-aligned along the card's bottom, 16 pt in, 8 pt apart:
+/// 34 pt rectangles of radius 6, Decline translucent white with white words (Slack's Not Now), Accept white with Slack's
+/// blue words after the headphones glyph (Slack's Join). Accept is the default button. Where the room refuses the user
+/// `m.call.answer` Decline is drawn alone in Accept's place at the trailing end.
 ///
 /// The mirror is silent: the system notification is the only ringing sound (PN 1.9). It never sets an appearance, so
 /// its glass takes the look of what lies under it.
 package final class RingMirrorView: NSView {
     /// The mirror's size.
-    package static let size = CGSize(width: 244, height: 100)
+    package static let size = CGSize(width: 244, height: 124)
     /// The padding inside the card.
     static let padding: CGFloat = 12
-    /// The avatar's side.
-    static let avatarSide: CGFloat = 36
-    /// The space between the avatar and the words.
-    static let avatarGap: CGFloat = 10
-    /// The buttons' size.
-    static let buttonSize = CGSize(width: 106, height: 28)
+    /// The inline avatar's side.
+    static let avatarSide: CGFloat = 20
+    /// The space between the avatar and the sentence's first line.
+    static let avatarGap: CGFloat = 6
+    /// The buttons' height.
+    static let buttonHeight: CGFloat = 34
+    /// The buttons' inset from the card's trailing and bottom edges.
+    static let buttonInset: CGFloat = 16
     /// The space between the buttons.
     static let buttonGap: CGFloat = 8
-    /// The kind line's colour. Over the list pane the mirror's glass is dark and takes the pane's aubergine, where
-    /// `secondaryLabelColor`'s neutral grey falls under 3:1, so the dark form is Slack's light sidebar grey (white mixed
-    /// a fifth of the way to `callStage`, #D1D2D3), still a step under the name's white; the light form, for the
-    /// screen-corner fallback in a light appearance, is the glass's own secondary label.
-    static let kindInk = NSColor(name: "ringMirrorKind") { appearance in
-        guard appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua else {
-            return FabricColor.color(.glassSecondary)
-        }
-        return FabricColor.color(.callControlOn).blended(withFraction: 0.2, of: FabricColor.color(.callStage)) ?? FabricColor.color(.callControlOn)
-    }
+    /// The card's corner radius: Slack's invitation card's 8 pt.
+    package static let cornerRadius: CGFloat = 8
 
     /// The glass container, the mirror's design region.
     package let container = NSGlassEffectContainerView()
     /// The card.
     package let card = NSGlassEffectView()
-    /// The caller's avatar.
+    /// The caller's avatar, inline at the sentence's start.
     package let avatar = AvatarView(side: RingMirrorView.avatarSide, surface: .card)
-    /// The caller's name.
-    package let nameLabel = NSTextField(labelWithString: "")
-    /// The kind of call.
-    package let kindLabel = NSTextField(labelWithString: "")
+    /// The sentence.
+    package let sentence = NSTextField(wrappingLabelWithString: "")
     /// The buttons, Decline then Accept.
-    private var buttons: [CallControl: CallGlassButton] = [:]
+    private var buttons: [CallControl: CallFlatButton] = [:]
     /// What the mirror shows.
     package private(set) var content: RingMirrorContent
 
@@ -57,34 +50,25 @@ package final class RingMirrorView: NSView {
         self.content = content
         super.init(frame: CGRect(origin: .zero, size: Self.size))
         card.style = .regular
-        card.cornerRadius = 16
+        card.cornerRadius = Self.cornerRadius
         let cardContent = NSView(frame: bounds)
-        nameLabel.font = CallType.mirrorName
-        nameLabel.textColor = FabricColor.color(.glassLabel)
-        nameLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.maximumNumberOfLines = 1
-        kindLabel.font = CallType.mirrorKind
-        kindLabel.textColor = Self.kindInk
-        kindLabel.lineBreakMode = .byTruncatingTail
-        kindLabel.maximumNumberOfLines = 1
-        [nameLabel, kindLabel].forEach { $0.setAccessibilityElement(false) }
-        [avatar, nameLabel, kindLabel].forEach(cardContent.addSubview)
-        card.contentView = cardContent
-        let content = NSView(frame: bounds)
-        content.addSubview(card)
-        let decline = CallGlassButton(
-            state: CallControlState(control: .decline, availability: .available, reading: .notAToggle), shape: .capsule, tint: .none,
-            glyphRole: .destructive, glyphSize: 13, font: CallType.capsuleButton, spacing: 5, onPress: onPress)
-        let accept = CallGlassButton(
-            state: CallControlState(control: .answer, availability: .available, reading: .notAToggle), shape: .capsule, tint: .primary(.primaryGreen),
-            glyphSize: 13, font: CallType.capsuleButton, spacing: 5, onPress: onPress)
+        sentence.maximumNumberOfLines = 2
+        sentence.lineBreakMode = .byTruncatingTail
+        sentence.setAccessibilityElement(false)
+        let decline = CallFlatButton(
+            state: CallControlState(control: .decline, availability: .available, reading: .notAToggle), look: .translucent, onPress: onPress)
+        let accept = CallFlatButton(
+            state: CallControlState(control: .answer, availability: .available, reading: .notAToggle), look: .ringJoin, glyph: .headphones,
+            onPress: onPress)
         accept.keyEquivalent = "\r"
         buttons[.decline] = decline
         buttons[.answer] = accept
-        content.addSubview(decline)
-        content.addSubview(accept)
-        container.spacing = 10
-        container.contentView = content
+        [avatar, sentence, decline, accept].forEach(cardContent.addSubview)
+        card.contentView = cardContent
+        let holder = NSView(frame: bounds)
+        holder.addSubview(card)
+        container.spacing = 0
+        container.contentView = holder
         container.identifier = CallRegion.ringMirror
         addSubview(container)
         setAccessibilityElement(true)
@@ -98,8 +82,8 @@ package final class RingMirrorView: NSView {
     }
 
     /// The button of `control`, when the mirror draws it.
-    package func button(for control: CallControl) -> CallControlButton? {
-        guard let button = buttons[control], let holder = container.contentView, GlassPresence.isShown(button, in: holder) else {
+    package func button(for control: CallControl) -> CallFlatButton? {
+        guard let button = buttons[control], !button.isHidden else {
             return nil
         }
         return button
@@ -110,42 +94,62 @@ package final class RingMirrorView: NSView {
         accessibilityLabel() ?? ""
     }
 
-    /// Shows `content` naming the caller `name` with `face`: the kind line, Accept's glyph, and Accept only where the
-    /// answering fact holds.
+    /// Shows `content` naming the caller `name` with `face`: the sentence with the account when there are two, and
+    /// Accept only where the answering fact holds.
     func show(_ content: RingMirrorContent, name: UserText, face: AvatarContent) {
         self.content = content
         avatar.show(face)
-        nameLabel.stringValue = name.revealForDisplay()
-        kindLabel.stringValue = content.account.map { "\(content.kind.line) \u{00B7} \($0.revealForDisplay())" } ?? content.kind.line
+        sentence.attributedStringValue = Self.sentence(content, name: name)
         let answerable = content.controls.contains { $0.control == .answer }
-        if let accept = buttons[.answer], let holder = container.contentView {
-            GlassPresence.set(accept, shown: answerable, in: holder)
-        }
-        if let accept = buttons[.answer] {
-            accept.apply(accept.controlState, symbol: content.kind.acceptSymbol)
-        }
+        buttons[.answer]?.isHidden = !answerable
+        buttons[.answer]?.show(glyph: content.kind.acceptSymbol)
         setAccessibilityLabel(content.kind.announcement(name))
         needsLayout = true
     }
 
-    /// Lays the card, the top row and the buttons out.
+    /// The sentence of `content`: the caller's name in Bold, then the invitation, then " · " and the called account
+    /// when two or more are signed in; every line indented past the inline avatar, so the second line starts under the
+    /// first line's text and not under the avatar, as Slack's invitation hangs its sentence (`huddles/049`, `huddles/050`).
+    static func sentence(_ content: RingMirrorContent, name: UserText) -> NSAttributedString {
+        let shown = name.revealForDisplay()
+        var words = content.kind.sentence(name)
+        if let account = content.account {
+            words += " \u{00B7} " + account.revealForDisplay()
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.firstLineHeadIndent = avatarSide + avatarGap
+        paragraph.headIndent = avatarSide + avatarGap
+        paragraph.lineBreakMode = .byWordWrapping
+        let ink = FabricColor.color(.glassLabel)
+        let text = NSMutableAttributedString(string: words, attributes: [.font: CallType.mirrorSentence, .foregroundColor: ink, .paragraphStyle: paragraph])
+        if let range = words.range(of: shown) {
+            text.addAttribute(.font, value: CallType.mirrorName, range: NSRange(range, in: words))
+        }
+        return text
+    }
+
+    /// Lays the card, the sentence and the buttons out.
     override package func layout() {
         super.layout()
         container.frame = bounds
         container.contentView?.frame = bounds
         card.frame = bounds
         card.contentView?.frame = card.bounds
+        let width = bounds.width - 2 * Self.padding
+        let height = ceil(sentence.attributedStringValue.boundingRect(with: CGSize(width: width, height: 200), options: [.usesLineFragmentOrigin]).height)
         let top = bounds.height - Self.padding
-        avatar.frame = CGRect(x: Self.padding, y: top - Self.avatarSide, width: Self.avatarSide, height: Self.avatarSide)
-        let textX = avatar.frame.maxX + Self.avatarGap
-        let textWidth = max(0, bounds.width - textX - Self.padding)
-        let nameHeight = ceil(nameLabel.fittingSize.height)
-        let kindHeight = ceil(kindLabel.fittingSize.height)
-        let textTop = avatar.frame.midY + (nameHeight + kindHeight) / 2
-        nameLabel.frame = CGRect(x: textX, y: (textTop - nameHeight).rounded(), width: textWidth, height: nameHeight)
-        kindLabel.frame = CGRect(x: textX, y: (textTop - nameHeight - kindHeight).rounded(), width: textWidth, height: kindHeight)
-        let buttonY = Self.padding
-        buttons[.decline]?.frame = CGRect(origin: CGPoint(x: Self.padding, y: buttonY), size: Self.buttonSize)
-        buttons[.answer]?.frame = CGRect(origin: CGPoint(x: Self.padding + Self.buttonSize.width + Self.buttonGap, y: buttonY), size: Self.buttonSize)
+        sentence.frame = CGRect(x: Self.padding, y: top - height, width: width, height: height)
+        let lineHeight = ceil(CallType.mirrorSentence.ascender - CallType.mirrorSentence.descender + CallType.mirrorSentence.leading)
+        avatar.frame = CGRect(x: Self.padding + 2, y: (top - (lineHeight + Self.avatarSide) / 2).rounded(), width: Self.avatarSide, height: Self.avatarSide)
+        var x = bounds.width - Self.buttonInset
+        for control in [CallControl.answer, .decline] {
+            guard let button = buttons[control], !button.isHidden else {
+                continue
+            }
+            let buttonWidth = max(button.fittingWidth, 72)
+            x -= buttonWidth
+            button.frame = CGRect(x: x, y: Self.buttonInset, width: buttonWidth, height: Self.buttonHeight)
+            x -= Self.buttonGap
+        }
     }
 }

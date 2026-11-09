@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import Foundation
 package import FabricPresentation
 internal import SwiftUI
@@ -29,10 +29,34 @@ nonisolated package enum StorageCopy {
     package static let onThisMac = "On this Mac"
     /// A figure being measured.
     package static let measuring = "Measuring…"
+    /// The checkbox of DC 16's retention.
+    package static let keepAllEncryptedHistory = "Keep all encrypted history on this Mac"
 
-    /// A number of bytes in the system's file style.
+    /// The server part of a user ID ("example.org" of "@ava:example.org").
+    package static func server(of userID: String) -> String {
+        guard let colon = userID.firstIndex(of: ":") else {
+            return userID
+        }
+        return String(userID[userID.index(after: colon)...])
+    }
+
+    /// The encrypted share of an account's space.
+    package static func encryptedShare(_ bytes: Int64) -> String {
+        "Encrypted conversations use \(Self.bytes(bytes)) of it."
+    }
+
+    /// DC 16's rule in the account's words: past `budget`, older messages of conversations not opened for 30 days may
+    /// be removed and load again from `server`.
+    package static func keepAllHelp(budget: Int64, server: String) -> String {
+        "When Fabric's storage passes \(Self.bytes(budget)), it may remove older messages of conversations you haven't opened for 30 days; they load again from \(server) when you scroll back. Turn this on to keep every message of encrypted conversations on this Mac."
+    }
+
+    /// A number of bytes in the system's file style, in figures also when there are none ("0 bytes", never "Zero kB").
     package static func bytes(_ count: Int64) -> String {
-        count.formatted(.byteCount(style: .file))
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: count)
     }
 
     /// What removing the file loses.
@@ -74,11 +98,37 @@ nonisolated package struct StorageAccountFigures: Sendable, Equatable {
     package let account: SettingsAccount
     /// The bytes its store uses.
     package let used: Int64?
+    /// What its store says of encrypted history, once read.
+    package let retention: StorageRetentionFacts?
 
     /// Figures of their parts.
-    package init(account: SettingsAccount, used: Int64?) {
+    package init(account: SettingsAccount, used: Int64?, retention: StorageRetentionFacts? = nil) {
         self.account = account
         self.used = used
+        self.retention = retention
+    }
+}
+
+/// One account store's encrypted history (DC 16, 3.24.11): the bytes its encrypted conversations' events take, whether
+/// "Keep all encrypted history on this Mac" is on, and the budget past which older messages may be removed.
+nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
+    /// The bytes of the encrypted conversations' stored events.
+    package let encryptedBytes: Int64
+    /// Whether every message of encrypted conversations is kept (`keptAll`).
+    package let keepsAll: Bool
+    /// The store budget.
+    package let budgetBytes: Int64
+
+    /// Facts of their parts.
+    package init(encryptedBytes: Int64, keepsAll: Bool, budgetBytes: Int64) {
+        self.encryptedBytes = encryptedBytes
+        self.keepsAll = keepsAll
+        self.budgetBytes = budgetBytes
+    }
+
+    /// The same facts with the checkbox at `keep`.
+    package func keeping(_ keep: Bool) -> StorageRetentionFacts {
+        StorageRetentionFacts(encryptedBytes: encryptedBytes, keepsAll: keep, budgetBytes: budgetBytes)
     }
 }
 
@@ -93,17 +143,19 @@ struct StoragePane: View {
     let model: StorageSettingsModel
     /// The accounts' figures, in the pane list's order.
     let accounts: [StorageAccountFigures]
+    /// Turns "Keep all encrypted history on this Mac" on or off for an account.
+    let keepAll: (AccountKey, Bool) -> Void
 
     /// The pane.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsSection(StorageCopy.onThisMac) {
                 if accounts.isEmpty {
-                    PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.metaText))
+                    PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 } else {
                     PrefsListCard(rows: accounts.map(\.account.key.rawValue), empty: SettingsCopy.signInFirst) { key in
                         if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
-                            StorageAccountRow(figures: figures)
+                            StorageAccountRow(figures: figures) { keep in keepAll(figures.account.key, keep) }
                         }
                     }
                 }
@@ -140,10 +192,10 @@ struct StoragePane: View {
                 if let file = model.state.files.first(where: { $0.name == name }) {
                     HStack(spacing: 8) {
                         PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
-                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.metaText))
+                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         Spacer(minLength: 8)
-                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.accessibilityLabel(StorageCopy.recover)
-                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.accessibilityLabel(StorageCopy.remove)
+                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
+                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
                     }
                 }
             }
@@ -154,21 +206,43 @@ struct StoragePane: View {
     }
 }
 
-/// One account's block: the 28 pt monogram, the name over the user ID, and the space used trailing.
+/// One account's block: the 28 pt monogram, the name over the user ID, and the space used trailing; under them, once
+/// the store was read, the encrypted share and the "Keep all encrypted history on this Mac" checkbox with its help.
 private struct StorageAccountRow: View {
     /// The figures.
     let figures: StorageAccountFigures
+    /// Turns the checkbox on or off.
+    let keepAll: (Bool) -> Void
 
     /// The block.
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading
+            if let retention = figures.retention {
+                VStack(alignment: .leading, spacing: 8) {
+                    PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    PrefsCheckboxRow(
+                        StorageCopy.keepAllEncryptedHistory,
+                        help: StorageCopy.keepAllHelp(budget: retention.budgetBytes, server: StorageCopy.server(of: figures.account.userId.rawValue)),
+                        isOn: Binding(get: { retention.keepsAll }, set: { keepAll($0) }))
+                }
+                .padding(.leading, 38).padding(.bottom, 8)
+            }
+        }
+    }
+
+    /// The monogram, the name over the user ID, and the space used.
+    private var heading: some View {
         let account = figures.account
-        HStack(spacing: 10) {
-            Image(nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: 28))
+        return HStack(spacing: 10) {
+            Image(
+                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: 28)
+            )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(SettingsCopy.name(of: account), role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
-                PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+                PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
             PrefsText(figures.used.map { StorageCopy.bytes($0) } ?? StorageCopy.measuring, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText))

@@ -5,9 +5,11 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricSearch
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -190,6 +192,95 @@ struct RoomFormsCompositionTests {
         #expect(requests == 1)
     }
 
+    /// The space browser over the wire (DESIGN.md 3.16.3): the `/hierarchy` chunks' `join_rule` and `allowed_room_ids`
+    /// reach the rows, a restricted child that allows a room the account is in is marked so, the space's own
+    /// `canonical_alias` is the header's second row when it has no topic, and Ask to Join sends `POST /knock` for the
+    /// child with the person's message as its reason.
+    @Test func spaceBrowserReadsJoinRulesAllowedRoomsAndAddressAndKnocksOverTheWire() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
+        await open.waitUntilOwned()
+        let space = try RoomId("!space:fabric.test")
+        let asking = try RoomId("!asking:fabric.test")
+        let knockPath = "/_matrix/client/v3/knock/!asking:fabric.test"
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
+            body: ##"{"rooms":[{"room_id":"!space:fabric.test","canonical_alias":"#work:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!members:fabric.test","name":"Members","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"restricted","allowed_room_ids":["!room0:fabric.test"],"children_state":[]},{"room_id":"!asking:fabric.test","name":"Asking","num_joined_members":4,"world_readable":false,"guest_can_join":false,"join_rule":"knock","children_state":[]}]}"##)
+        open.scene.transport.answer(.post, knockPath, status: 200, body: #"{"room_id":"!asking:fabric.test"}"#)
+        open.session.show(space, anchor: .liveEnd, thread: .main)
+        open.window.showRoomInfo()
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+        let form = await Self.form(in: open, pressing: { _ in info.explore(nil) })
+        guard case .spaceExplorer(let model) = form else {
+            Issue.record("the space explorer is not shown")
+            await open.close()
+            return
+        }
+        await open.scene.settle { model.state.activity == .idle && (!model.state.children.isEmpty || model.state.notice != nil) }
+        let children = model.state.children
+        let address = model.spaceAddress
+
+        // Act
+        let child = try #require(children.first { $0.id == asking })
+        await open.scene.settled { model.knock(child, message: "I work on this") }
+        await open.scene.settle { open.scene.transport.count(.post, knockPath) == 1 }
+        let knocks = open.scene.transport.requests(.post, knockPath)
+        let reason: JSONValue? = if case .object(let body)? = knocks.first?.json { body["reason"] } else { nil }
+        await open.close()
+
+        // Assert
+        #expect(children.map(\.id) == [try RoomId("!members:fabric.test"), asking])
+        #expect(children.map(\.joinRule) == [.restricted, .knock])
+        #expect(children.map(\.inAllowedRoom) == [true, false])
+        #expect(address == "#work:fabric.test")
+        #expect(knocks.count == 1)
+        #expect(reason == .string("I work on this"))
+    }
+
+    /// File › Join Room's address band opens what it names through the window's link path: the directory closes and
+    /// the conversation the account is in shows (DESIGN.md 3.16.1).
+    @Test func directoryOpenClosesItAndShowsTheRoomItNames() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        await open.waitUntilOwned()
+        await open.openRoom(open.rooms[1])
+        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
+        _ = await Self.form(in: open, pressing: { $0.perform(.joinRoom) })
+        let page = try #require(open.window.form?.window.contentViewController as? DirectoryPageController)
+        let link = RoomLink(room: .room(open.rooms[0]), event: nil, via: [], intent: .open)
+
+        // Act
+        await open.scene.settled { page.openRoom?(link) }
+        await open.scene.settle { open.window.timeline.model?.room == open.rooms[0] }
+        let form = open.window.form
+        let shown = open.window.timeline.model?.room
+        await open.close()
+
+        // Assert
+        #expect(form == nil)
+        #expect(shown == open.rooms[0])
+    }
+
+    /// File › New Group or Room opens the stepped sheet with the people search behind its People step and the account's
+    /// server named (DESIGN.md 3.17.2): suggestions come from DC 14.6's search, not only typed Matrix IDs.
+    @Test func newGroupSheetSuggestsPeopleFromTheAccountsSearch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+
+        // Act
+        _ = await Self.form(in: open, pressing: { $0.perform(.newRoom) })
+        let sheet = open.window.form?.window.contentViewController as? CreateRoomSheetController
+        let suggests = sheet?.suggestsPeople
+        let server = sheet?.context.server
+        await open.close()
+
+        // Assert
+        #expect(suggests == true)
+        #expect(server == open.account.userId.server.rawValue)
+    }
+
     /// Room Info's Report Room whose first answer is lost: the report intent sends it again, and the form reads sent once
     /// the second request is answered.
     @Test func reportWithALostResponseIsSentAgainThroughTheApp() async throws {
@@ -294,8 +385,8 @@ struct RoomFormsCompositionTests {
         #expect(paths.contains("/_matrix/client/v3/profile/@stranger:remote.test"))
     }
 
-    /// A profile opens with the user's ID and then names the user by the display name the profile lookup found, the ID
-    /// under it.
+    /// A user link's person page in the profile panel opens with the user's ID and then names the user by the display name
+    /// the profile lookup found, the ID under it.
     @Test func profileNamesTheUserByTheLookedUpDisplayName() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -304,9 +395,9 @@ struct RoomFormsCompositionTests {
         // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
-        let profile = open.window.inspector.shown as? UserProfileController
-        let name = profile?.nameField.stringValue
-        let id = profile?.idField.stringValue
+        let page = PersonPanelProbe.content(in: open.window)
+        let name = page?.name
+        let id = page?.userID
         await open.close()
 
         // Assert
@@ -314,14 +405,21 @@ struct RoomFormsCompositionTests {
         #expect(id == AppScene.alice.rawValue)
     }
 
-    /// A profile's Report User sends the server's report request for that user and ends `sent` when the server takes it.
+    /// A person page's Report… (on a server known to reach v1.14, which defines reporting a user) sends the server's
+    /// report request for that user and ends `sent` when the server takes it.
     @Test func reportUserSendsTheReportRequest() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
-        let form = await Self.form(in: open) { ($0.inspector.shown as? UserProfileController)?.report(nil) }
+        let form = await Self.form(in: open) { PersonPanelProbe.choose(L10n.detailsReportPerson(), in: $0) }
         guard case .report(let model) = form else {
             Issue.record("the report form is not shown")
             return
