@@ -154,9 +154,9 @@ package struct AgentStoreActivity: ActivityRecorder {
     /// Records `activity` in one write.
     package func record(_ activity: CallActivity) async {
         let account = activity.facts.account
-        let at: ServerInstant? = account.flatMap { key in
-            if case .known(let now) = clock.now(on: key) { return now }
-            return nil
+        var at: ServerInstant?
+        if let account, case .known(let now) = await clock.now(on: account) {
+            at = now
         }
         let record = ActivityRecord(
             client: activity.client, account: account, tool: activity.tool.rawValue, outcome: activity.outcome, operation: activity.facts.operation, at: at)

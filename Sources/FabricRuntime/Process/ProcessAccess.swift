@@ -184,6 +184,44 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         environment.serverClocks
     }
 
+    /// `account`'s homeserver time now (backbone 3.7; agent access 4.7, 11, 12.1; CR-W12-114), for the parts of a
+    /// process that are no account's owner: the process's estimate, which the account's context feeds from every
+    /// response while this process owns the account. While no response this process saw carried the homeserver's
+    /// `Date`, as for an agent that only observes an account the app owns, the `Date` of one unauthenticated
+    /// `GET /_matrix/client/versions` to the account's homeserver, through the running episode's sender, feeds it.
+    /// Unknown while the account is not registered, no episode runs or that request fails (offline it fails at once);
+    /// the next reading asks again.
+    package func serverTime(of account: AccountKey) async -> Knowledge<ServerInstant> {
+        let sender: (any RequestSender)? =
+            switch source {
+            case .running(let episode): episode.sender
+            case .idle: nil
+            }
+        let registry = environment.registry
+        return await environment.serverClocks.now(on: account, time: environment.time) { @Sendable () async -> Knowledge<ServerInstant> in
+            guard let sender else {
+                return .unknown(.notYetLoaded)
+            }
+            let homeserver: HomeserverURL
+            do throws(RegistryFailure) {
+                guard let row = try await registry.accounts().first(where: { $0.key == account }) else {
+                    return .unknown(.notYetLoaded)
+                }
+                homeserver = row.homeserver
+            } catch {
+                Log.agentAccess.error("the registry could not be read for an account's homeserver clock: \(String(describing: error), privacy: .public)")
+                return .unknown(.notYetLoaded)
+            }
+            let options = ReadOptions(base: SendOptions(whenOffline: .failImmediately, trace: TraceID.random()))
+            do throws(NetworkFailure) {
+                return try await sender.read(GetVersions(), scope: .anonymous(homeserver), options: options).serverDate
+            } catch {
+                Log.agentAccess.error("the homeserver's clock could not be read: \(String(describing: error), privacy: .public)")
+                return .unknown(.notYetLoaded)
+            }
+        }
+    }
+
     /// `account`'s sealing key as this process's custodian knows it (agent access 4.3, 4.8): what agent access derives
     /// its MAC, token and step keys from, read the way the account's store reads do, never with a Keychain dialog.
     package nonisolated func sealing(for account: AccountKey) -> any SealingKeyProvider {

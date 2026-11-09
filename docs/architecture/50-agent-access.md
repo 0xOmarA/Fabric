@@ -4241,6 +4241,16 @@ timer), at most 64 entries (a full client's buckets are dropped when the table i
 homeserver clock, charged with the resolved account when a command is submitted or its step stored (the tool's class
 and every extra charge), since step 5 knows no account yet (CR-W12-108).
 
+The homeserver clock of an account (the quotas' day, a step's expiry in 4.7, an activity row's time in 11) is the
+process's estimate of it (`HomeserverClockBook`, fed by the `Date` of every response the account's own sender gets while
+the process owns it, backbone 3.7). A process that does not own the account, the agent while the app runs, sees none
+of those responses, so while its estimate has seen no `Date` a reading asks the account's homeserver for one: one
+unauthenticated `GET /_matrix/client/versions` through the running episode's sender, failing at once offline, whose
+`Date` feeds the estimate, which then runs on the continuous clock (`ProcessAccess.serverTime(of:)`, one request per
+account at a time). While no episode runs or the request fails, the clock stays unknown; after a failed request the
+readings of the next second answer unknown without asking (the quotas' one-second retry), and the first reading after
+it asks again (CR-W12-114).
+
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
 | `read` | burst 60, 600 per minute | store reads, resource reads |
