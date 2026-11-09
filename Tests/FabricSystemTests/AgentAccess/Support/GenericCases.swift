@@ -4,7 +4,9 @@ import FabricTestHarness
 import Testing
 
 /// The generic tests' cases (agent access 17.5): every `ToolCase` the scenario files register, read through the
-/// generated `ToolCaseIndex`, so a new scenario file adds its cases to every generic test with no test edit.
+/// generated `ToolCaseIndex`, so a new scenario file adds its cases to every generic test with no test edit. The
+/// generated suites of `Generic/Generated/` take them one provider at a time (`<Provider>.toolCases`), which together
+/// are these (`GenericKitTests.generatedSuitesCoverEveryCaseOfEveryBody`).
 enum GenericCases {
     /// Every registered case, in the index's order and each provider's own.
     static var all: [ToolCase] {

@@ -22,8 +22,8 @@ internal import Foundation
 /// that dormancy ends without running the runtime. An agent host stops as the agent role does on launchd's `SIGTERM`
 /// (PN 1.2.4, backbone 3.3): on `terminate()` or a switch-off it quits and ends at most `agentStopBound` later on the
 /// host's continuous clock (on a manual clock, once a test advances it that far) even when a lease has not ended by
-/// then (an account standing by on `app.lock` waits in a lock call that only the app's quit ends), with the `exited`
-/// event's `bounded: true`. Responses and receipts reach the accounts through the host's `ProcessAccess` (agent access
+/// then, with the `exited` event's `bounded: true`. An agent host that only observes an account the app owns quits
+/// without that bound: its account's standby on `app.lock` ends at the quit (CR-W12-114). Responses and receipts reach the accounts through the host's `ProcessAccess` (agent access
 /// 2.6), the object the agent role builds: idle over a runtime that is never run until the host's runtime starts, then
 /// switched to it. An app host is activated once its runtime starts, as the UI role is when it launches (PN 1.8.1).
 /// Every task of the host but the lifeline's (the control reader and the `SIGTERM` wait of a process) is a tracked task
