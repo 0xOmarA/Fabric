@@ -24,12 +24,8 @@ extension MainWindowController {
 
     /// The region holding keyboard focus now, if any.
     package var focusedRegion: FocusRegion? {
-        guard let window, let responder = window.firstResponder else {
-            return nil
-        }
-        let focused: NSView? =
-            if let editor = responder as? NSText, editor.isFieldEditor { unsafe editor.delegate as? NSView } else { responder as? NSView }
-        guard let focused else {
+        // A field editor is a subview of the field it edits, so the toolbar's search field reads as no region.
+        guard let focused = window?.firstResponder as? NSView else {
             return nil
         }
         if focused.isDescendant(of: pane.composerSurface) {
@@ -61,7 +57,7 @@ extension MainWindowController {
 
     /// `view` when it is drawn in this window: in it, and neither it nor an ancestor hidden.
     private func drawn(_ view: NSView) -> NSView? {
-        guard let window, unsafe view.window === window, !view.isHiddenOrHasHiddenAncestor else {
+        guard let content = window?.contentView, view.isDescendant(of: content), !view.isHiddenOrHasHiddenAncestor else {
             return nil
         }
         return view

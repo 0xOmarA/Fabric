@@ -80,7 +80,8 @@ struct MenuSweep {
             if next.responds(to: action) {
                 return next
             }
-            current = unsafe next.nextResponder
+            // Read through key-value coding, as AppKit's responder chain holds it unretained.
+            current = next.value(forKey: "nextResponder") as? NSResponder
         }
         let rest: [AnyObject?] = [window.window?.delegate, NSApplication.shared, NSApplication.shared.delegate]
         return target(of: item, chain: rest.compactMap(\.self))

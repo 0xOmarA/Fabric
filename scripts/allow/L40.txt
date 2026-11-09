@@ -18,7 +18,6 @@ Sources/FabricAppRole/Window/AccountUIScope.swift:chooseReaction  # scope: the a
 Sources/FabricAppRole/Window/AccountUIScope.swift:askForPerson  # scope: the account's person prompt, dismissed when it leaves
 Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Calls.swift:showCallConversation  # app: brings the main window forward for the call window's name capsule
-Sources/FabricAppRole/Window/MainWindowController+Commands.swift:perform  # app: Window › Main Window
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:showSettingsWindow  # app: the Settings window, whose account rows follow the registry (SettingsPanes.showAccounts)
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:refuseLeaving  # app: says on the Settings window that an account is not signed in or that the accounts cannot be read, and names no account
