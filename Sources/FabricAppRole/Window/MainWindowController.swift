@@ -235,6 +235,9 @@ package final class MainWindowController: NSWindowController {
     package let moderations = OrderedJobs()
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
+    /// being handled: nil reads that event (the app); a test gives the point its click would have.
+    package var personClick: (@MainActor () -> CGPoint?)?
     /// The unsent messages whose Send as File runs now (DESIGN 3.12.3), by transaction ID (random per item, so unique
     /// across accounts): another Send as File of one is ignored until it ended, when the stored state answers instead.
     var sendingAsFile: Set<TransactionId> = []

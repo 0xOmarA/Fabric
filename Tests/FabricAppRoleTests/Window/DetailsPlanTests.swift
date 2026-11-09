@@ -452,4 +452,41 @@ struct DetailsTopicTextTests {
         #expect(bare.text == "Launch Oct 14 on track runbook")
         #expect(bare.emphasis.isEmpty)
     }
+
+    /// A spoiler in the topic's HTML rendering stays hidden: the About card shows the previews' word for it, never its
+    /// words, and the runs around it keep their places.
+    @Test func topicSpoilerStaysHidden() {
+        // Arrange
+        let rich = RoomTopicContent(
+            topic: "Ending [Spoiler] soon",
+            richTopic: TopicBlock(text: [
+                TextContentBlock(mimeType: "text/html", body: "Ending <span data-mx-spoiler>the butler did it</span> <b>soon</b>"),
+            ]))
+
+        // Act
+        let shown = DetailsTopicText.text(of: rich)
+
+        // Assert
+        #expect(!shown.text.contains("butler"), "\(shown.text)")
+        #expect(shown.text == "Ending \(L10n.a11ySpoiler()) soon")
+        let words = shown.text as NSString
+        #expect(shown.emphasis == [DetailsEmphasis(location: words.range(of: "soon").location, length: 4, bold: true, italic: false)])
+    }
+
+    /// A rendering that starts with whitespace keeps its bold and italic runs, moved to the words once the whitespace is
+    /// cut: " <b>x</b> and <i>y</i>" shows "x and y" with "x" bold and "y" italic.
+    @Test func topicStartingWithWhitespaceKeepsItsRuns() {
+        // Arrange
+        let rich = RoomTopicContent(
+            topic: "x and y", richTopic: TopicBlock(text: [TextContentBlock(mimeType: "text/html", body: " <b>x</b> and <i>y</i>")]))
+
+        // Act
+        let shown = DetailsTopicText.text(of: rich)
+
+        // Assert
+        #expect(shown.text == "x and y")
+        #expect(shown.emphasis == [
+            DetailsEmphasis(location: 0, length: 1, bold: true, italic: false), DetailsEmphasis(location: 6, length: 1, bold: false, italic: true),
+        ])
+    }
 }

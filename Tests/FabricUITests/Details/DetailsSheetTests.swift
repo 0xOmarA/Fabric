@@ -81,11 +81,11 @@ struct DetailsSheetTests {
                     label: "Name", value: "Design Review", avatar: .roomMonogram(roomID: "!r:example.org", name: "Design Review"),
                     link: DetailsLink(title: "Edit", command: .editName))),
             .label(DetailsLabelRow(label: "Topic", value: "Weekly critique")),
-            .toggle(title: "Send Read Receipts", isOn: true, toggle: .readReceipts),
+            .toggle(title: "Send read receipts", isOn: true, toggle: .readReceipts),
             .disclosure(DetailsDisclosureRow(symbol: .checkmarkShield, title: "Encrypted", command: .encryption)),
             .disclosure(DetailsDisclosureRow(symbol: .checkmarkShield, title: "Encrypted", subtitle: "Earlier messages may be shared", command: .encryption)),
             .staticValue(symbol: .shieldSlash, title: "Not encrypted", value: nil),
-            .action(title: "Leave this Conversation", symbol: nil, isDestructive: true, command: .leave),
+            .action(title: "Leave conversation", symbol: nil, isDestructive: true, command: .leave),
             .notificationLevel(title: "Notifications", level: .defaultLevel(.everyMessage), menu: DetailsNotificationMenu(implying: .defaultLevel(.everyMessage))),
         ])
         let view = DetailsCardView(card: card) { _ in }
@@ -113,7 +113,7 @@ struct DetailsSheetTests {
         #expect(abs(checkbox.frame.midY - (16 + 22 + 11)) <= 1)
         let select = try #require(rows[7].select)
         #expect(select.frame == CGRect(x: 20, y: 16 + 22 + 16, width: 224, height: 36))
-        #expect(select.choice == "Every Message")
+        #expect(select.choice == "All new posts")
         #expect(view.frame.height == 1 + rows.reduce(0) { $0 + $1.frame.height })
         let single = DetailsCardView(card: DetailsCard(rows: [.label(DetailsLabelRow(label: "Name", value: "sglab-launch-1007"))])) { _ in }
         #expect(single.height(forWidth: 512) == 78)
@@ -232,7 +232,7 @@ struct DetailsSheetTests {
 
     /// The profile's call split button acts by segment, as the header's does: the call segment sends Call and the
     /// chevron only opens the call menu; disabled, both segments are; ringing, the call segment reads Join and the
-    /// chevron is gone; the split shares the buttons row as Slack's profile buttons do, the square overflow after it.
+    /// chevron is gone; the split takes half the buttons row as Slack's profile buttons do, the square overflow after it.
     @Test func profileCallSplitButtonActsBySegment() throws {
         // Arrange
         var commands: [DetailsCommand] = []
@@ -263,7 +263,7 @@ struct DetailsSheetTests {
         #expect(afterChevron.commands.isEmpty)
         #expect(afterChevron.menus == 1)
         #expect(afterCall == [.call])
-        #expect(width.frame == (width.row - DetailsMetrics.overflowSide - DetailsMetrics.pillGap).rounded(.down))
+        #expect(width.frame == ((width.row - DetailsMetrics.overflowSide - 2 * DetailsMetrics.pillGap) / 2).rounded(.down))
         #expect(width.chevron == DetailsCallSplitButton.chevronWidth)
         #expect(disabled?.call == false)
         #expect(disabled?.chevron == false)
@@ -271,4 +271,96 @@ struct DetailsSheetTests {
         #expect(ringing?.chevronHidden == true)
         #expect(ringing?.symbol == .phoneFill)
     }
+    /// The profile's buttons are Slack's profile pane buttons (`people/027`, the gallery's profile): 30 pt tall with an
+    /// 8 pt radius and their words in 15 pt Bold, side by side, each half the row less the square 30 pt overflow (the
+    /// panel's Call split button and the person page's Message alike), never stretched across the pane.
+    @Test func profileButtonsAreSlacksSize() throws {
+        // Arrange
+        let make = { (buttons: [ProfileButton]) in
+            ProfileContent(
+                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+                userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: [])
+        }
+        let panel = ProfileBodyView(content: make([.call(.menu(.enabled)), .overflow]), inset: 14) { _ in }
+        let page = ProfileBodyView(content: make([.message, .overflow]), inset: 28) { _ in }
+        panel.frame = CGRect(x: 0, y: 0, width: 432, height: 800)
+        page.frame = CGRect(x: 0, y: 0, width: 580, height: 800)
+
+        // Act
+        panel.layoutSubtreeIfNeeded()
+        page.layoutSubtreeIfNeeded()
+        let split = try #require(panel.callSplit)
+        let message = try #require(page.buttons.first)
+        let overflow = try #require(page.buttons.last)
+
+        // Assert
+        let panelRow = 432 - 2 * 14.0
+        let pageRow = 580 - 2 * 28.0
+        #expect(split.frame.width == ((panelRow - 30 - 16) / 2).rounded(.down), "\(split.frame)")
+        #expect(split.frame.width < panelRow * 0.5, "\(split.frame)")
+        #expect(message.frame.width == ((pageRow - 30 - 16) / 2).rounded(.down), "\(message.frame)")
+        #expect(split.frame.height == 30 && message.frame.height == 30 && overflow.frame.size == CGSize(width: 30, height: 30))
+        #expect(split.layer?.cornerRadius == 8 && message.layer?.cornerRadius == 8 && overflow.layer?.cornerRadius == 8)
+        #expect(message.words.font?.pointSize == 15 && split.call.words.font?.pointSize == 15)
+        #expect(overflow.frame.minX - message.frame.maxX == 8)
+    }
+    /// The details panes speak Slack's sentence case and Slack's words (`channel-header/039`, `041`, `043`): "All new
+    /// posts" for the level that notifies for everything, "Leave conversation" (Slack's "Leave channel"), "Add people",
+    /// and every other row, pill, page and choice in sentence case, a name or "ID" aside.
+    @Test func detailsPanesSpeakSlacksSentenceCase() {
+        // Arrange
+        let words: [String] = [
+            L10n.detailsLevelEveryMessage(), L10n.detailsLeave(), L10n.detailsAddPeople(), L10n.detailsSendReadReceipts(),
+            L10n.detailsShowJoinsAndLeaves(), L10n.detailsBrowseConversations(), L10n.detailsInvitePeople(), L10n.detailsLeaveSpace(),
+            L10n.detailsSharedConversations(), L10n.detailsThisConversation(), L10n.detailsLevelMentions(), L10n.detailsHideAlerts(),
+            L10n.detailsGroupAskedToJoin(), L10n.detailsCopyLink(), L10n.detailsViewProfile(), L10n.detailsCopyUserID(),
+            FormsCopy.allowGuests, FormsCopy.joinRuleLabel(.invite, space: nil), FormsCopy.joinRuleLabel(.knock, space: nil),
+            FormsCopy.turnOnEncryption, SettingsWords.history(.invited),
+        ]
+
+        // Act
+        let titleCased = words.filter { text in
+            text.split(separator: " ").dropFirst().contains { word in
+                guard let first = word.first, first.isUppercase else {
+                    return false
+                }
+                return !["ID", "(All"].contains(String(word))
+            }
+        }
+
+        // Assert
+        #expect(titleCased.isEmpty, "\(titleCased)")
+        #expect(L10n.detailsLevelEveryMessage() == "All new posts")
+        #expect(L10n.detailsLeave() == "Leave conversation")
+        #expect(L10n.detailsAddPeople() == "Add people")
+        #expect(FormsCopy.joinRuleLabel(.invite, space: nil) == "Only invited people")
+    }
+    /// The Local Time line says how far the person's zone is from the Mac's (3.13.13): ", 9 hours ahead", ", 3 hours
+    /// behind", one hour in the singular, a half hour as a fraction, nothing when the zones agree; VoiceOver reads "Local
+    /// time, 4:12 PM, 9 hours ahead"; the profile draws the line and that reading.
+    @Test func localTimeLineSaysHowFarAheadOrBehind() {
+        // Arrange
+        let english = Locale(identifier: "en_US")
+        let lines: [(Int, String)] = [
+            (540, "4:12 PM local time, 9 hours ahead"), (-180, "4:12 PM local time, 3 hours behind"), (60, "4:12 PM local time, 1 hour ahead"),
+            (330, "4:12 PM local time, 5.5 hours ahead"), (0, "4:12 PM local time"),
+        ]
+        let content = ProfileContent(
+            context: nil, photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
+            presence: nil, status: nil, localTime: ProfileLocalTime(time: "4:12 PM", minutesAhead: 540), buttons: [], cards: [])
+
+        // Act
+        let shown = lines.map { ProfileLocalTime(time: "4:12 PM", minutesAhead: $0.0).line(locale: english) }
+        let spoken = ProfileLocalTime(time: "4:12 PM", minutesAhead: 540).spoken(locale: english)
+        let body = ProfileBodyView(content: content, inset: 14) { _ in }
+
+        // Assert
+        #expect(shown == lines.map(\.1))
+        #expect(spoken == "Local time, 4:12 PM, 9 hours ahead")
+        #expect(body.localTime.stringValue.hasPrefix("4:12 PM local time, 9 hours ahead") || body.localTime.stringValue.contains("9"))
+        #expect(body.localTime.accessibilityLabel()?.hasPrefix("Local time, 4:12 PM") == true)
+    }
 }
+
+
+

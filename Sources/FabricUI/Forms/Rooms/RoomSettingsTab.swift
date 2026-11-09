@@ -252,10 +252,10 @@ nonisolated package enum SettingsWords {
     /// What new members can read, as 3.18.5 words it.
     package static func history(_ history: RoomHistory) -> String {
         switch history {
-        case .invited: "Since They Were Invited"
-        case .joined: "Since They Joined"
+        case .invited: "Since they were invited"
+        case .joined: "Since they joined"
         case .shared: "Everything"
-        case .worldReadable: "Anyone, Even Without Joining"
+        case .worldReadable: "Anyone, even without joining"
         }
     }
 

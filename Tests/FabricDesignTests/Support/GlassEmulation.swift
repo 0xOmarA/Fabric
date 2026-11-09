@@ -160,9 +160,66 @@ enum GlassEmulation {
                 Platters.draw(part, ink: nil, dark: glassDark)
             }
         }
+        // A view that draws over a glass view on screen (a later sibling of it or of a view holding it, such as the
+        // search suggestions panel over the conversation header's star) was drawn under the painted platter here, so it is
+        // drawn back over it, where it crosses the platter and its shadow: the platters keep the window's z-order.
+        let painted = platters.filter { !$0.inToolbar && !$0.coveredByContent }.map { ($0.glass as NSView, $0.rect) } + bezels.map { ($0.button as NSView, $0.rect) }
+        for (glass, rect) in painted {
+            for overlay in overlays(above: glass, under: contentView, crossing: rect.insetBy(dx: -Self.shadowReach, dy: -Self.shadowReach)) {
+                Platters.redraw(overlay, within: rect.insetBy(dx: -Self.shadowReach, dy: -Self.shadowReach), scale: scale)
+            }
+        }
         WindowControls.paintActive(in: frameView, dark: dark)
         NSGraphicsContext.restoreGraphicsState()
         return RenderPasses(plain: plain, critic: final)
+    }
+
+    /// How far a painted platter's shadow reaches past its rect.
+    static let shadowReach: CGFloat = 12
+
+    /// The views that draw over `glass` on screen and cross `rect` (window coordinates): each shown later sibling of the
+    /// glass view, or of a view holding it up to `root`, in drawing order; one that holds glass of its own (painted as a
+    /// platter of its own) gives its subviews instead.
+    static func overlays(above glass: NSView, under root: NSView, crossing rect: NSRect) -> [NSView] {
+        var found: [NSView] = []
+        func holdsGlass(_ view: NSView) -> Bool {
+            view is NSGlassEffectView || view is NSGlassEffectContainerView || ((view as? NSButton).map { $0.bezelStyle == .glass && $0.isBordered } ?? false)
+                || view.subviews.contains(where: holdsGlass)
+        }
+        func collect(_ view: NSView) {
+            guard !view.isHidden, view.alphaValue > 0, view.bounds.width > 0, view.bounds.height > 0,
+                view.convert(view.visibleRect, to: nil).intersects(rect)
+            else {
+                return
+            }
+            if holdsGlass(view) {
+                view.subviews.forEach(collect)
+            } else {
+                found.append(view)
+            }
+        }
+        // The chain from `root` down to the glass view, found from the root since `superview` is an unsafe reference;
+        // the later siblings along it, nearest first, are what draws over the glass.
+        func chain(from view: NSView) -> [NSView]? {
+            if view === glass {
+                return [view]
+            }
+            for sub in view.subviews {
+                if let below = chain(from: sub) {
+                    return [view] + below
+                }
+            }
+            return nil
+        }
+        guard let path = chain(from: root) else {
+            return []
+        }
+        for (parent, child) in zip(path, path.dropFirst()).reversed() {
+            if let index = parent.subviews.firstIndex(where: { $0 === child }) {
+                parent.subviews.dropFirst(index + 1).forEach(collect)
+            }
+        }
+        return found
     }
 
     /// The glyph and words of a glass bezel button: the whole button, or, when its appearance differs from the window's,
@@ -474,6 +531,22 @@ enum Platters {
         (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.white.withAlphaComponent(0.9)).setFill()
         path.fill()
         rim(rect: rect, radius: radius, dark: dark, tinted: false, in: context)
+        context.restoreGState()
+    }
+
+    /// Draws `view` as it draws itself back over the frame view's pass, inside `clip` (window coordinates) and the part of
+    /// the view its containers show.
+    static func redraw(_ view: NSView, within clip: NSRect, scale: Int) {
+        guard let context = NSGraphicsContext.current?.cgContext, let image = try? WindowRenderer.snapshot(view, scale: scale) else {
+            return
+        }
+        let shown = view.convert(view.visibleRect, to: nil).intersection(clip)
+        guard !shown.isEmpty else {
+            return
+        }
+        context.saveGState()
+        context.clip(to: shown)
+        image.draw(in: view.convert(view.bounds, to: nil), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
         context.restoreGState()
     }
 

@@ -82,6 +82,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case filterChipChosen
     /// 2.6.7; used by C64 the chosen scope chip's words and padlock
     case filterChipChosenText
+    /// 2.6.7; used by the arc spinner of a search that waits on the server (C63's people search, C64's server row):
+    /// Slack's sky-blue arc (`search/030`, `search/031` #1D9BD1), never the system accent (new role, 2.6.15)
+    case spinnerArc
     /// 2.6.7; used by 3.24 the pane list's hover pill in Settings: Slack's Preferences hover grey (new role, 2.6.15)
     case prefsNavHover
     /// 2.6.7; used by 3.24 the pane list's glyphs in Settings: Slack's Preferences glyph grey (new role, 2.6.15)
@@ -349,6 +352,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .prefsNavFocusRing: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .filterChipChosenText: ColourDefinition(.hex(0xFFFFFF), .hex(0x0B0100), .hex(0xFFFFFF), .hex(0x0B0100))
+        case .spinnerArc: ColourDefinition(.hex(0x1D9BD1), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x2B2F32), .hex(0xEBEBEB), .hex(0x33373B))
         case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB4B7BB), .hex(0x404040), .hex(0xCCCFD3))
         case .prefsNavText: ColourDefinition(.hex(0x0F0F0F), .hex(0xFFFFFF), .hex(0x000000), .hex(0xFFFFFF))

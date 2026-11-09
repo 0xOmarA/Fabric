@@ -5,11 +5,14 @@ import FabricCore
 import FabricNet
 import FabricPresentation
 import FabricProtocol
+import FabricRichText
 import FabricRuntime
 import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
+import FabricTextLayout
 import FabricUI
 import Foundation
 import Testing
@@ -734,9 +737,10 @@ struct ProfileCardCompositionTests {
         #expect(page.photos == [second, first, global])
     }
 
-    /// A profile card its transient popover closed (a click outside, Escape) is released at once with its popover and its
+    /// A profile card its popover card closed (a click outside, Escape) is released at once with its popover and its
     /// photo subscription, not kept until the next card or panel opens, through the account scope's one close path: the
-    /// scope forgets the card as it closes, and a second post of the closing finds nothing to close.
+    /// scope forgets the card as it closes, and a second closing finds nothing to close. The card is Slack's own popover
+    /// card, never a system `NSPopover`.
     @Test func aCardItsPopoverClosedIsReleased() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
@@ -750,12 +754,12 @@ struct ProfileCardCompositionTests {
         let before = open.session.ui.presented.filter { $0 == .profileCard }.count
 
         // Act
-        NotificationCenter.default.post(name: NSPopover.didCloseNotification, object: popover)
+        popover.close()
         let afterClose = (
             card: window.details.card, popover: window.profileCardPopover, photos: open.session.profilePhotos.openSubscriptions,
             shown: open.session.ui.presented.filter { $0 == .profileCard }.count
         )
-        NotificationCenter.default.post(name: NSPopover.didCloseNotification, object: popover)
+        popover.close()
         let afterSecond = open.session.ui.presented.filter { $0 == .profileCard }.count
         await open.close()
 
@@ -766,6 +770,31 @@ struct ProfileCardCompositionTests {
         #expect(afterClose.photos == 0)
         #expect(afterClose.shown == 0)
         #expect(afterSecond == 0)
+    }
+
+    /// A click on a person in a timeline (a user pill or a sender, in a thread or a result of another conversation) reaches
+    /// the window through the room pane's person route: the card opens where the click landed and names the person as the
+    /// conversation of that timeline does, not as the shown one, as the generic link route would.
+    @Test func aClickOnAPersonInATimelineOpensTheirCardNamedAsThatConversationDoes() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice One", in: try RoomId("!room0:fabric.test"), of: account.key)
+            try await scene.name(AppScene.alice, "Alice Two", in: try RoomId("!room1:fabric.test"), of: account.key)
+        }
+        let window = open.window
+        try await open.showRoomWithRows(open.rooms[1])
+        window.personClick = { CGPoint(x: 200, y: 300) }
+
+        // Act
+        window.pane.open(.mention(.user(AppScene.alice)), in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
+        await open.scene.settle { window.details.card != nil }
+        let named = window.details.card?.content.name
+        let panel = window.details.panel
+        await open.close()
+
+        // Assert
+        #expect(named == "Alice One")
+        #expect(panel == nil)
     }
 
     /// A person clicked in a conversation other than the shown one (a thread or a result of another room) is named on
@@ -889,7 +918,7 @@ struct ProfileCardCompositionTests {
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel?.content.name == "Alice Liddell" }
         await open.commandsSettled()
-        let shown = window.details.panel?.content.localTime
+        let shown = window.details.panel?.content.localTime?.time
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = tokyo
@@ -899,6 +928,46 @@ struct ProfileCardCompositionTests {
 
         // Assert
         #expect(shown == (shows ? expected : nil), "\(version) \(body)")
+    }
+
+    /// The Local Time line keeps current (3.13.13): with the panel open, a minute on the window's clock draws the line again
+    /// with the person's time then, and it says how far their zone is from the Mac's ("…, 9 hours ahead" or "behind").
+    @Test func localTimeLineKeepsCurrentAndSaysHowFarAhead() async throws {
+        // Arrange
+        let facts = try AccountPolicyCompositionTests.facts(versions: ["v1.16"])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let expected = {
+            MainWindowController.localTime(in: .shared(tokyo), at: TimeFormatter.date(of: window.parts.echoClock.now()), locale: window.parts.locale)
+        }
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel?.content.localTime != nil }
+        await open.commandsSettled()
+        let first = window.details.panel?.content.localTime
+        let firstExpected = expected()
+
+        // Act
+        await open.scene.time.advance(by: .seconds(60))
+        await open.scene.settle { window.details.panel?.content.localTime == expected() }
+        let later = window.details.panel?.content.localTime
+        let laterExpected = expected()
+        await open.close()
+
+        // Assert
+        #expect(first == firstExpected)
+        #expect(later == laterExpected)
+        #expect(later?.time != first?.time)
+        let ahead = (tokyo.secondsFromGMT(for: Date()) - TimeZone.autoupdatingCurrent.secondsFromGMT(for: Date())) / 60
+        #expect(later?.minutesAhead == ahead)
     }
 
     /// A person Matrix reports `offline` reads "Away" on their page, as Slack reads Away for anyone not active; a person

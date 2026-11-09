@@ -230,13 +230,13 @@ extension MainWindowController {
     /// user pill, a sender), the event being handled, opens the profile card where it was; a link or a command opens
     /// the person page in the profile panel.
     func showProfile(_ user: UserId, of account: AccountKey) {
-        showProfile(user, of: account, click: clickPoint(of: NSApp.currentEvent))
+        showProfile(user, of: account, click: personClick?() ?? clickPoint(of: NSApp.currentEvent))
     }
 
     /// Shows `user`'s profile from a row of `room` (a user pill, a sender), as `showProfile(_:of:)` does: the card names
     /// them by `room`'s member event, where they were clicked.
     func showProfile(_ user: UserId, of account: AccountKey, in room: RoomId) {
-        showProfile(user, of: account, click: clickPoint(of: NSApp.currentEvent), in: room)
+        showProfile(user, of: account, click: personClick?() ?? clickPoint(of: NSApp.currentEvent), in: room)
     }
 
     /// Shows `user`'s profile: the profile card at `click`, a point of the window's content, when a click asked, naming

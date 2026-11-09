@@ -195,16 +195,37 @@ struct SearchSurfaceTests {
             window.close()
 
             // Assert
-            let expected = FabricColor.resolved(.railLabel, in: appearance)
+            let expected = BandSearchField.secondaryInk(in: appearance)
             let field = FabricColor.resolved(.bandSearchFill, in: appearance)
             let drawn = words.flatMap { $0.usingColorSpace(.sRGB) }.map {
                 SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent, alpha: $0.alphaComponent)
             }
             #expect(words?.type == .componentBased, "\(appearance): \(String(describing: words))")
-            #expect(words?.cgColor.components == expected.color.cgColor.components, "\(appearance)")
+            #expect(words?.cgColor.components == expected.cgColor.components, "\(appearance)")
             #expect((drawn.map { $0.over(field).contrast(with: field) } ?? 0) >= 4.5, "\(appearance): the words are dark on the band")
             #expect(Self.drawn(label) == "in \u{2068}[lock]Design Review\u{2069}")
         }
+    }
+
+    /// The band field's scope words and clear cross are Slack's slightly translucent light ink on the aubergine field
+    /// (white at 88 percent in light, the gallery's search), never solid #FFFFFF; dark keeps `railLabel`'s #FBEFFF at 90
+    /// percent and Increase Contrast keeps the ink solid.
+    @Test func bandFieldScopeWordsAndCrossAreSlacksTranslucentInk() {
+        // Arrange
+        let field = BandSearchField()
+        field.appearance = NSAppearance(named: .aqua)
+
+        // Act
+        let light = BandSearchField.secondaryInk(in: .light)
+        let dark = BandSearchField.secondaryInk(in: .dark)
+        let contrast = BandSearchField.secondaryInk(in: .highContrastLight)
+        field.viewDidChangeEffectiveAppearance()
+
+        // Assert
+        #expect(abs(light.alphaComponent - 0.88) < 0.001, "\(light)")
+        #expect(abs(dark.alphaComponent - 0.9) < 0.001, "\(dark)")
+        #expect(contrast.alphaComponent == 1)
+        #expect(field.clearInk.cgColor.components == light.cgColor.components)
     }
 
     /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
@@ -358,6 +379,74 @@ struct SearchSurfaceTests {
         #expect(controls.count == 1 + 4)
     }
 
+    /// The suggestions' selected row is Slack's full-bleed blue bar with white words (`search/007`: #1163A2), drawn in
+    /// `prefsNavSelected` whatever accent the person chose, light and dark; the other rows draw no fill.
+    @Test func selectedSuggestionIsSlacksBlueBarNotTheAccent() throws {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let panel = SearchSuggestionsView()
+            panel.appearance = NSAppearance(named: appearance.isDark ? .darkAqua : .aqua)
+            panel.frame = CGRect(x: 0, y: 0, width: 560, height: 120)
+
+            // Act
+            panel.show(.typing([.query("glass"), .messagePerson(try UserId("@ben:example.org"))]), selection: 0)
+            panel.layoutSubtreeIfNeeded()
+            let rows = Self.rows(in: panel)
+            let fills = rows.map { $0.layer?.backgroundColor?.components }
+            let rowWidths = rows.map(\.frame.width)
+
+            // Assert
+            let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).color.cgColor.components
+            #expect(rows.count == 2)
+            #expect(fills[0] == blue, "\(appearance)")
+            #expect(fills[1]?.last == 0, "\(appearance)")
+            #expect(rowWidths.allSatisfy { abs($0 - panel.frame.width) <= 2 }, "\(rowWidths)")
+        }
+    }
+
+    /// A search waiting on the server shows Slack's arc spinner, never the system's (`search/031`): the results card's
+    /// server row while it searches, and the add-people suggestions while the user directory is read; the arc is drawn
+    /// in `spinnerArc` in light and dark, and stops and hides once the row moves on.
+    @Test func serverAndPeopleSearchesSpinSlacksArc() {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let row = SearchServerRowView(target: nil, action: nil)
+            row.appearance = NSAppearance(named: appearance.isDark ? .darkAqua : .aqua)
+            row.frame = CGRect(x: 0, y: 0, width: 532, height: 60)
+            let people = PeopleSuggestionsView()
+            people.appearance = row.appearance
+
+            // Act
+            row.show(.searching)
+            row.layoutSubtreeIfNeeded()
+            let searching = (row.spinner.isSpinning, row.spinner.isHidden, row.spinner.arcColour?.components, row.spinner.frame.size)
+            row.show(.noneFound)
+            let finished = (row.spinner.isSpinning, row.spinner.isHidden)
+            people.show([], searching: "example.org")
+            let peopleSpinner = people.searchSpinner
+
+            // Assert
+            #expect(searching.0 && !searching.1, "\(appearance)")
+            #expect(searching.2 == FabricColor.resolved(.spinnerArc, in: appearance).color.cgColor.components, "\(appearance)")
+            #expect(searching.3 == CGSize(width: 16, height: 16))
+            #expect(!finished.0 && finished.1)
+            #expect(peopleSpinner?.isSpinning == true)
+            #expect(Self.progressIndicators(in: row).isEmpty && Self.progressIndicators(in: people).isEmpty)
+        }
+    }
+
+    /// The system progress indicators under `view`.
+    static func progressIndicators(in view: NSView) -> [NSProgressIndicator] {
+        view.subviews.flatMap { sub in ((sub as? NSProgressIndicator).map { [$0] } ?? []) + progressIndicators(in: sub) }
+    }
+
+    /// The rows under `view` that VoiceOver reads as rows, depth first.
+    static func rows(in view: NSView) -> [NSView] {
+        view.subviews.flatMap { sub -> [NSView] in
+            (sub.isAccessibilityElement() && sub.accessibilityRole() == .row) ? [sub] : rows(in: sub)
+        }
+    }
+
     /// The scope chips are drawn as Slack draws its search filters (`search/021`, `search/023`, `search/024`), light and
     /// dark: 28 pt, radius 6, 8 pt apart, the words in 13 pt Semibold; the chosen chip filled with `filterChipChosen`
     /// and worded in `filterChipChosenText` with no edge; the other on `cardBackground` with `bodyText` words and a 1 pt
@@ -503,10 +592,10 @@ struct SearchSurfaceTests {
         #expect(SearchLayout.arrangement(windowWidth: 960, chosen: true) == .conversationOnly)
     }
 
-    /// The scope chips sit in their own row under the title, from the title's leading inset, as Slack's filter chips sit
-    /// under "Results for:" (the 2026 gallery's search), and above the tabs; the title keeps the row to itself, so a long
-    /// query is cut only by the card's edge, never by the chips.
-    @Test func scopeChipsSitInTheirOwnRowUnderTheTitle() {
+    /// The scope chips sit in their own row under the hard edge, from the title's leading inset, as Slack's filter chips
+    /// sit under its tabs (`search/021`); the tabs sit on the edge under the title; the title keeps its row to itself,
+    /// so a long query is cut only by the card's edge, never by the chips.
+    @Test func scopeChipsSitInTheirOwnRowUnderTheEdge() {
         // Arrange
         let header = SearchResultsHeaderView()
         header.frame = CGRect(x: 0, y: 0, width: 532, height: SearchResultsViewController.headerHeight)
@@ -518,13 +607,75 @@ struct SearchSurfaceTests {
         let title = header.title.frame
         let scope = header.scope.frame
         let tabs = header.tabs.map(\.frame)
+        let edge = header.edgeFrame
 
         // Assert
         #expect(scope.minX == title.minX, "\(scope) against \(title)")
-        #expect(scope.minY >= title.maxY, "\(scope) against \(title)")
-        #expect(abs((scope.midY - title.midY) - 40) <= 1, "\(scope) against \(title)")
-        #expect(tabs.allSatisfy { $0.minY >= scope.maxY }, "\(tabs) against \(scope)")
+        #expect(abs(scope.minY - (edge.maxY + 12)) < 0.01, "\(scope) against \(edge)")
+        #expect(abs(SearchResultsViewController.headerHeight - (scope.maxY + 4)) < 0.01, "\(scope)")
+        #expect(tabs.allSatisfy { $0.minY >= title.maxY && $0.maxY <= edge.minY }, "\(tabs) against \(title) and \(edge)")
         #expect(abs(title.maxX - (532 - 14)) < 0.01, "\(title)")
+    }
+
+    /// With a result open beside the results (`s4-search/results-chosen`), the results header's hard edge and the
+    /// conversation header's tab hairline are one line across the two cards, as the cards' edges meet in Slack's split
+    /// view (`search/021`): both end the same distance under the cards' tops.
+    @Test func resultsEdgeLinesUpWithTheConversationHeadersHairline() throws {
+        // Arrange
+        let results = SearchResultsHeaderView()
+        results.frame = CGRect(x: 0, y: 0, width: 532, height: SearchResultsViewController.headerHeight)
+        let conversation = ConversationHeaderView()
+        conversation.frame = CGRect(x: 0, y: 0, width: 600, height: ConversationHeaderView.height)
+
+        // Act
+        results.layoutSubtreeIfNeeded()
+        conversation.layoutSubtreeIfNeeded()
+        let hairline = try #require(Self.descendant(of: conversation, identifier: ShellIdentifier.headerHairline))
+        let conversationEdge = hairline.convert(hairline.bounds, to: conversation)
+        let resultsEdge = results.edgeFrame
+
+        // Assert
+        #expect(abs(resultsEdge.maxY - conversationEdge.maxY) < 0.01, "\(resultsEdge) against \(conversationEdge)")
+        #expect(resultsEdge.height == conversationEdge.height, "\(resultsEdge) against \(conversationEdge)")
+    }
+
+    /// The first view under `view` with `identifier`, depth first.
+    static func descendant(of view: NSView, identifier: NSUserInterfaceItemIdentifier) -> NSView? {
+        for sub in view.subviews {
+            if sub.identifier == identifier {
+                return sub
+            }
+            if let found = descendant(of: sub, identifier: identifier) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// A search that finds nothing reads Slack's "Nothing turned up" on every tab, with Slack's sentence under it in 15 pt
+    /// on 22 pt lines, wrapped at Slack's 460 pt and centred (`states/070`), and without Slack's "Give feedback".
+    @Test func emptyResultsReadSlacksNothingTurnedUp() {
+        // Arrange
+        let rows = SearchTab.allCases.map(SearchEmptyRowView.init(tab:))
+
+        // Act
+        for row in rows {
+            row.frame = CGRect(x: 0, y: 0, width: 1_200, height: SearchRowMetrics.height(of: .empty(.all), width: 1_200))
+            row.layoutSubtreeIfNeeded()
+        }
+        let row = rows[0]
+
+        // Assert
+        #expect(rows.map(\.title.stringValue) == Array(repeating: "Nothing turned up", count: 4))
+        #expect(row.hint.stringValue == "You may want to try using different keywords, checking for typos, or adjusting filters.")
+        #expect(!row.hint.stringValue.contains("feedback"))
+        #expect(row.title.font?.pointSize == 17)
+        #expect(row.hint.font?.pointSize == 15)
+        #expect(row.hint.frame.width == 460, "\(row.hint.frame)")
+        #expect(abs(row.hint.frame.midX - 600) <= 0.5, "\(row.hint.frame)")
+        #expect(row.hint.frame.height == 44, "\(row.hint.frame)")
+        #expect(row.title.frame.minY == SearchEmptyRowView.titleTop)
+        #expect(row.hint.frame.maxY <= row.frame.height)
     }
 
     /// The results card's title is Slack's "Results for: field notes": the words in Regular, the query in Bold, no quotes.

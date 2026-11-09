@@ -1,7 +1,7 @@
 package import AppKit
 internal import FabricStrings
 
-/// The profile panel's call split button (DESIGN.md 3.13.3, the Person kind): one outlined 28 pt pill, radius 6,
+/// The profile panel's call split button (DESIGN.md 3.13.3, the Person kind): one outlined profile button, 30 pt, radius 8,
 /// `cardBackground` with a 1 pt `controlEdge`, holding the call segment and, while a call can be placed, the chevron
 /// segment after a 1 pt `controlEdge` hairline, 16 pt tall, as the header's call split button holds its two (3.7.2, 3.25.1). It follows
 /// the window's call facts, the header's own state:
@@ -35,10 +35,10 @@ package final class DetailsCallSplitButton: NSView {
     /// A split button drawing `item`.
     package init(item: CallToolbarItem) {
         self.item = item
-        call = DetailsPillButton(symbol: .phone, title: L10n.detailsCall(), outlined: false)
-        super.init(frame: CGRect(x: 0, y: 0, width: 80, height: DetailsMetrics.pillHeight))
+        call = DetailsPillButton(symbol: .phone, title: L10n.detailsCall(), outlined: false, size: .profile)
+        super.init(frame: CGRect(x: 0, y: 0, width: 80, height: DetailsMetrics.profileButtonHeight))
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = DetailsMetrics.profileButtonRadius
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
         layer?.addSublayer(divider)
@@ -114,7 +114,7 @@ package final class DetailsCallSplitButton: NSView {
         divider.isHidden = chevron.isHidden
         divider.frame = CGRect(x: callWidth - 0.5, y: 6, width: 1, height: max(0, bounds.height - 12))
         divider.backgroundColor = FabricColor.resolved(.controlEdge, in: appearance).color.cgColor
-        edge.place(in: bounds, radius: 6, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        edge.place(in: bounds, radius: DetailsMetrics.profileButtonRadius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         CATransaction.commit()
     }
 

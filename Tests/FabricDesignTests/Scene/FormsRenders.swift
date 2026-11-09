@@ -228,8 +228,8 @@ struct FormsRenders {
                 let window = FormsRenderFixtures.sheetWindow(tab)
                 let words =
                     state == "settings-admin"
-                    ? ["Name", "Topic", "Who can join", "Encryption", "Edit", "People Who Ask to Join", "Everything", "Internal ID"]
-                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Since They Joined"]
+                    ? ["Name", "Topic", "Who can join", "Encryption", "Edit", "People who ask to join", "Everything", "Internal ID"]
+                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Since they joined"]
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
             }
@@ -237,8 +237,8 @@ struct FormsRenders {
                 room: room, settings: settings, joinRules: rules, editor: FormsRenderFixtures.Editor(), time: ManualTimeSource().timeSource)
             let sheets: [(String, SettingsEditSheet.Kind, RoomSettings, [String])] = [
                 ("name-and-photo", .name, settings, ["Name and Photo", "Edit", "Save Changes", "Cancel"]),
-                ("who-can-join", .joinRule, settings.with(joinRule: .publicRoom), ["Who Can Join", "Only Invited People", "People Who Ask to Join", "Anyone"]),
-                ("who-can-read-history", .history, settings.with(history: .joined), ["Who Can Read History", "Since They Joined", "New members can't read"]),
+                ("who-can-join", .joinRule, settings.with(joinRule: .publicRoom), ["Who Can Join", "Only invited people", "People who ask to join", "Anyone"]),
+                ("who-can-read-history", .history, settings.with(history: .joined), ["Who Can Read History", "Since they joined", "New members can't read"]),
             ]
             for (state, kind, draft, words) in sheets {
                 let sheet = SettingsEditSheet(model: model, kind: kind)
@@ -350,7 +350,8 @@ struct FormsRenders {
     }
 
     /// Ask to Join's popover on a directory or space row (3.16.2): 300 pt, the request field and Send Request, empty and
-    /// with a message typed, light and dark (the popover's content, drawn in a window of its own).
+    /// with a message typed, light and dark, drawn in its popover card (`CardPopover`: Slack's card with its corners, edge,
+    /// fill and shadow, no arrow) in a window of its own, the card's shadow margin round it.
     @Test func askToJoinPopoverRenders() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
@@ -360,10 +361,12 @@ struct FormsRenders {
         for appearance in RenderSet.a.appearances {
             for (state, message) in [("ask-popover", ""), ("ask-popover-typed", "Hi, I climb on weekends")] {
                 let ask = AskToJoinPopoverController { _ in }
-                let window = FormsRenderFixtures.sheetWindow(ask)
+                let popover = CardPopover(content: ask)
+                let window = FormsRenderFixtures.cardWindow(popover)
                 ask.messageBox.text = message
                 ask.messageBox.showEditingLook(!message.isEmpty)
-                let key = try RenderKey(surface: "s16", state: state, appearance: appearance)
+                let size = DesignSize(width: Int(popover.size.width), height: Int(popover.size.height))
+                let key = try RenderKey(surface: "s16", state: state, appearance: appearance, size: size)
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), message.isEmpty ? ["Add a message", "Send Request"] : ["Hi, I climb", "Send Request"]))
             }
         }
@@ -371,7 +374,7 @@ struct FormsRenders {
         // Assert
         #expect(outputs.count == 4)
         for (output, words) in outputs {
-            #expect(output.sidecar.render.size.width == 300, "\(output.sidecar.render)")
+            #expect(output.sidecar.render.size.width == 300 + 2 * Int(CardPopoverFrame.margin), "\(output.sidecar.render)")
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
                 #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
@@ -386,6 +389,20 @@ enum FormsRenderFixtures {
     /// The room ID `raw`.
     static func room(_ raw: String) -> RoomId {
         try! RoomId(raw)
+    }
+
+    /// A window holding `popover`'s card as the screen shows it, its shadow's margin round it: no titlebar and no window
+    /// controls.
+    static func cardWindow(_ popover: CardPopover) -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: popover.size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.removeFromSuperview()
+        }
+        window.contentView = popover.frame
+        return window
     }
 
     /// A window presenting `controller` as a sheet presents it: no titlebar and no window controls, the sheet's own

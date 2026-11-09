@@ -1858,7 +1858,7 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `tabUnderlineNotKey` | #8F8796 | #8A8B8E | #6E6874 | #A9AAAD | card | L 3.46, D 4.96 m, L IC 5.39, D IC 7.28 | C35 |
 | `favouriteStar` [Design] | #9A6A00 | #F2C94C | #7A5400 | #FFD866 | card | 3:1. L 4.73, D 10.66, L IC 6.78, D IC 12.30 | C35 `star.fill` |
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
-| `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's pane list, on `cardBackground` | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
+| `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's pane list, on `cardBackground` | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15); C63 the search suggestions' selected row, and the add-people suggestions' (Slack's #1163A2, `search/007`) |
 | `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, its keyboard focus ring, and the IC inner edge (new role, 2.6.15) |
 | `prefsNavFocusRing` | #1264A3 | #1D9BD1 | #0B4F84 | #5CC0E6 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | ring 3:1. L 6.22, D 5.37, L IC 8.52, D IC 8.16; on `prefsNavHover` L 5.65, D 4.28, L IC 7.14, D IC 5.79 | 3.24 the keyboard's 2 pt ring round Add Account…'s pill: Slack's focus blue, #1264A3 in light (`channel-management/032`, whose 1 pt focus line measures #2E629E) and #1D9BD1 in dark (`channel-management/010`, `042`, whose 1 pt focus line measures #2A9BC2 on #1A1D21); `prefsNavSelected`'s dark #004E76 gives 1.89:1 on the dark card and D IC #0A5F8C 2.44:1, under a focus ring's 3:1 (new role, 2.6.15) |
 | `prefsNavHover` | #F4F4F4 | #2B2F32 | #EBEBEB | #33373B | the Settings window's pane list, on `cardBackground` | decorative; `nameText` on it L 15.64, D 12.81, L IC 17.62, D IC 12.00; the `prefsNavGlyph` glyphs L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane list's hover pill: Slack's Preferences hover grey, which measures #F4F4F4 and #2B2F32 (`preferences/003`, `004`); `rowHover` is plum-tinted and darker in dark (new role, 2.6.15) |
@@ -1866,6 +1866,7 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `prefsNavText` | #0F0F0F | #FFFFFF | #000000 | #FFFFFF | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | 4.5:1. L 19.17, D 16.91, L IC 21.00, D IC 16.91; on `prefsNavHover` L 17.43, D 13.50, L IC 17.62, D IC 12.00 | 3.24 the pane list's labels (pane names, account names, Add Account…): Slack's Preferences row ink, whose cores measure #0F0F0F in light and #FFFFFF in dark (`preferences/003`, `004`); `nameText` is plum-tinted (#1D1C1D) and greyer in dark (new role, 2.6.15) |
 | `filterChipChosen` | #1264A3 | #499FCD | #0B4F84 | #5CC0E6 | card | its words 4.5:1: L 6.22, D 7.06, L IC 8.52, D IC 10.06 | C64 the results card's chosen scope chip, as Slack fills an active search filter (`search/024` #1264A3, `search/023` #499FCD) |
 | `filterChipChosenText` | #FFFFFF | #0B0100 | #FFFFFF | #0B0100 | `filterChipChosen` | as `filterChipChosen` | C64 the chosen scope chip's words and padlock (`search/023` #0B0100) |
+| `spinnerArc` | #1D9BD1 | #1D9BD1 | #0B4F84 | #5CC0E6 | card | arc 3:1: L 3.15, D 5.37, L IC 8.52, D IC 8.16 | the arc spinner of a search that waits on the server, C63's people search and C64's server row: Slack's sky-blue arc (`search/030`, `search/031` #1D9BD1 and #03A0DD), never the system's spinner or accent (new role, 2.6.15) |
 | `prefsChoiceFill` | #0076FF | #A0C2F6 | #005FCC | #B5D1FA | card | 3:1 for the mark, and `prefsChoiceMark` on it: L 4.17, D 9.92, L IC 5.98, D IC 13.47 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's own choice blue drawn by Fabric, never the system blue (macOS 26 draws `systemBlue` #0088FF): light measures #0076FF (`preferences/005`, `056`, `channel-management/006`; `channel-header/043` #0275FF), dark Slack's pale blue under a dark check (`search/055`: the box's inside #9ABDF5, the radio's dot #A6C8F8); neither the link blue #1264A3 nor the magenta of the older `003`, `040` captures is used |
 | `prefsChoiceEdge` | #767676 | #848589 | #4F4F4F | #A9AAAE | card | 3:1 for the control's edge: L 4.54, D 4.59, L IC 8.19, D IC 7.29 | C69 an unchecked checkbox's and an unchosen radio's 1 pt edge (`preferences/003`, `004`) |
 | `prefsChoiceWell` | #FFFFFF | #3B3B3D | #FFFFFF | #3B3B3D | card | decorative; the edge carries the control | C69 the inside of an unchecked checkbox and an unchosen radio (`preferences/004`) |
@@ -2809,7 +2810,7 @@ scroll view (API §2.7), so every header and composer below is an
 |------|-------|-----|
 | Conversation header: title row and tab row, 78 pt | hard | The tabs are text outside glass. Rows that scroll under it are cut cleanly, never ghosted. |
 | Thread and profile header, 78 pt | hard | Lines up with the conversation's edge. |
-| Search results header and search preview header, 78 pt | hard | Tabs; lines up with its neighbour. |
+| Search results header and search preview header: the edge at 87 pt, the scope chips under it | hard | Tabs; lines up with its neighbour. |
 | Composer or replacement bar, with the 18 pt typing strip under it | automatic | Text outside glass in the bottom accessory. |
 | List pane under its header | automatic | The system default. |
 | Toolbar band | none | Nothing scrolls under it: the list and the cards start below the band (`allowsFullHeightLayout = false`). |
@@ -3957,11 +3958,11 @@ Title row, leading to trailing, vertically centred on y 22:
 Three layouts and one loading rule [D33]:
 
 - Card text state ("No Conversation Selected", "No Threads", "No Pinned Messages", an empty Files tab, and search's
-  "No Results" with "Check the spelling or try a new search.", never repeating the query [S6]): centred in the space
+  "Nothing turned up", never repeating the query [S6]): centred in the space
   the state replaces; the title in 17 pt Bold `metaText`; 8 pt; the body in 13/18 pt `metaText`, two lines at most,
   360 pt wide at most; 16 pt; at most two system push buttons (`controlSize = .small`) side by side, a destructive
-  one with `destructive` text. Text only: no symbol, no illustration. Search's "No Results" (3.6.6) is this state
-  with no `magnifyingglass` above it; symbols belong to the list and full-page states. Where a surface gives only one
+  one with `destructive` text. Text only: no symbol, no illustration. Search's "Nothing turned up" (3.6.6) takes
+  Slack's own sizes and words instead (3.6.6) and has no `magnifyingglass` above it; symbols belong to the list and full-page states. Where a surface gives only one
   sentence (3.24's "Sign in to change these settings."), the state is that sentence alone in 13/18 pt `metaText`.
 - List state, on the pane: top-aligned 24 pt under the list header, centred horizontally, 24 pt from each side. The
   short form is one 13 pt `listMeta` line ("No Unread Conversations", "No Conversations in Climbing Club", "No
@@ -3990,7 +3991,7 @@ Three layouts and one loading rule [D33]:
   shape list), all AppKit; the states replace their area's content view and keep its frame, so nothing moves when
   content arrives.
 - Checks: 3.0's `skeletonsAppearAfter150ms`; `skeletonsNeverAnimate` (no animation keys on skeleton layers);
-  `cardStatesAreTextOnly` (no image view in a card text state, search's No Results included);
+  `cardStatesAreTextOnly` (no image view in a card text state, search's Nothing turned up included);
   `fullPageOnlyForLockedAndStoreFailure` (an audit over the state catalogue of 3.31); 2.8's `SymbolAudit` with
   `encryptionNeverUsesThePadlock` over every gallery render here (the locked list and the locked page show
   `person.crop.circle.badge.exclamationmark` and no padlock); gallery of each layout with each use above, in light and dark.
@@ -6769,8 +6770,11 @@ Additions of CR-W14-22:
   Conversation ⌥⌘F, or the header's Find button): "Search in
   #design-review", written as the composer's placeholder writes the room.
   While the field holds text, its trailing side, before the clear button,
-  names the scope in 12.5 pt `toolbarPlaceholder`: "example.org" or "in
-  #design-review". AppKit's search field has no token API, so the scope is
+  names the scope in 12.5 pt: "example.org" or "in #design-review". The
+  scope words and the clear cross take the band field's secondary ink
+  (`BandSearchField.secondaryInk`): `railLabel`, at 88 percent in light as
+  Slack's are slightly translucent on its aubergine field (the gallery's
+  search), never solid white. AppKit's search field has no token API, so the scope is
   never drawn as a token.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
@@ -6779,8 +6783,9 @@ Additions of CR-W14-22:
   field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
   inside the window, as tall as its rows up to 480 pt, radius 12, no scrim
   and no arrow. Rows are 32 pt with 12 pt horizontal insets; section headers
-  12 pt Semibold `metaText`, 24 pt tall; the selected row takes the system
-  menu highlight. ↑, ↓, Return and Escape reach it through the field's
+  12 pt Semibold `metaText`, 24 pt tall; the selected row is a full-bleed
+  `prefsNavSelected` bar with `prefsNavSelectedText` words (Slack's #1163A2
+  with white, `search/007`), never the system accent. ↑, ↓, Return and Escape reach it through the field's
   `doCommand(by:)`.
   - Focused and empty: "Recent Conversations", up to six rows (a 20 pt
     avatar, or the room's glyph on a 20 pt `tileFill` tile, and the name in
@@ -6813,10 +6818,10 @@ Additions of CR-W14-22:
 
 ```
  ╭───────────────────────────────────────────╮
- │ Results for "glass"                         │  44 pt title row
- │ [Everywhere] [In #d…]                       │  scope chips' row
- │ All 25  Messages 18  Conversations 3  Files │  34 pt tab row, hard edge
+ │ Results for "glass"                         │  50 pt title row
+ │ All 25  Messages 18  Conversations 3  Files │  36 pt tab row, hard edge at 87 pt
  │─────────────────────────────────────────────│
+ │ [Everywhere] [In #d…]                       │  scope chips' row, under the edge
  │ ⛉ Encrypted conversations are searched on   │  coverage note
  │   this Mac.                                  │
  │ [#] glass-experiments                        │  conversation row, 46 pt
@@ -6833,16 +6838,19 @@ Additions of CR-W14-22:
 - The results card sits in the content area as D52 and 3.6.3 place it
   (master-detail; below 980 pt it replaces the conversation and Back
   returns). Content layer; nothing in it is glass.
-- Header, 112 pt with the hard edge: the title row (44 pt, 18 pt leading
-  inset) with 'Results for "glass"' in 16.5 pt Bold `labelColor`
-  (`searchTitle`); under it, from the same inset in a row of their own as
-  Slack's filter row, the scope, two of Slack's filter chips drawn by Fabric (28
-  pt, not glass, the chosen one filled with `filterChipChosen`, 3.6.3)
-  with "Everywhere" and "In #design-review" (the second only when
-  a conversation was open or the search was scoped); the tab row (34 pt,
-  tabs 20 pt apart): All, Messages, Conversations and Files, each a 13 pt
+- Header, 131 pt: the title row (50 pt, 18 pt leading inset) with 'Results
+  for "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`); the tab row (36
+  pt, tabs 20 pt apart): All, Messages, Conversations and Files, each a 13 pt
   Semibold label and its count in 13 pt Medium `metaText`, the selected tab
-  in `labelColor` with the 2 pt `tabUnderline` bar. Tabs never hide; an empty
+  in `labelColor` with the 2 pt `tabUnderline` bar on the hard edge, which
+  ends at 87 pt as the conversation header's does, so the two edges meet in
+  one line when a result opens beside the results; then, 12 pt under the
+  edge from the title's inset in a row of their own as Slack's filter row
+  sits under its tabs (`search/021`), the scope, two of Slack's filter chips
+  drawn by Fabric (28 pt, not glass, the chosen one filled with
+  `filterChipChosen`, 3.6.3) with "Everywhere" and "In #design-review" (the
+  second only when a conversation was open or the search was scoped), with 4
+  pt under them. Tabs never hide; an empty
   one reads "0". The tabs and the scope are the only filters: no from:, in:,
   has: or date chips, no sort menu, no People tab, no recent searches
   (`search/020` shows Slack's; Fabric draws none).
@@ -6900,9 +6908,9 @@ Additions of CR-W14-22:
   `searchMatchFill` until another result is chosen.
 - States (3.6.6): loading (the header at once, then skeleton cards after
   150 ms, no shimmer); no results ([C38]'s symbol state: `magnifyingglass`,
-  "No Results", "Check the spelling or try a new search.", then the server row
-  where offered); a tab with no results ("No Messages", "No Conversations",
-  "No Files"); offline; indexing; error ("Search isn't available right now."
+  "Nothing turned up", "You may want to try using different keywords,
+  checking for typos, or adjusting filters.", then the server row where
+  offered), the same on every tab; offline; indexing; error ("Search isn't available right now."
   in 13 pt `metaText` with an outline `exclamationmark.triangle` and an
   outlined Try Again, never red, never a toast). Increase Contrast: cards gain
   the 1 pt IC `hairline` edge; match and selection roles take their IC
@@ -8961,8 +8969,9 @@ draws it.
 - Placeholder: "Search all of example.org", naming the server of this window's account. When two signed-in accounts
   share that server, it names the full user ID instead: "Search @noor:example.org" (DIR §4.3). These are the words
   3.19 uses. Check: 3.19's `windowTitleAndSearchPlaceholderNameTheAccount`.
-- While the field holds text, its trailing side, before the clear button, says what is searched, in 12.5 pt
-  `toolbarPlaceholder`: the server ("example.org") when the scope is Everywhere, or "in #design-review" when it is one
+- While the field holds text, its trailing side, before the clear button, says what is searched, in 12.5 pt in the
+  band field's secondary ink (`railLabel`, at 88 percent in light, as the clear cross; Slack's words and cross are
+  slightly translucent on its aubergine field): the server ("example.org") when the scope is Everywhere, or "in #design-review" when it is one
   conversation. The conversation is written as the composer's placeholder writes it ([S11]).
 - ⌘F focuses the field from anywhere. The field becomes first responder inside the shortcut handler (ES guarantee,
   DESKTOP-05), so no key typed after ⌘F is lost. Check: `twentyFastKeysAfterCommandFAllReachTheSearchField` (replaces
@@ -8984,8 +8993,9 @@ The panel ([C63], with the field) drops from the field as Slack's does (`search/
 child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
 560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
 layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
-layer 4's menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row takes the
-`accent` fill with white text, as C58's (`search/007`). There is no scrim and no arrow. Rows are 32 pt with 12 pt
+layer 4's menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row is a
+full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with white (`search/007`), never
+the system accent, as the add-people suggestions' (3.17). There is no scrim and no arrow. Rows are 32 pt with 12 pt
 horizontal insets; section headers are 12 pt Semibold `metaText`, 24 pt tall. The panel never becomes key: the field
 keeps focus, and ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)` (the recipe 3.11.9's
 autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSVisualEffectView` in the panel.
@@ -9024,10 +9034,10 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
 ```
  x 340                                       872 880                                                       1432
  ╭───────────────────────────────────────────╮ ╭──────────────────────────────────────────────────────────╮ y 40
- │ Results for “glass”                       │ │ ☆ # glass-experiments ⌄ [Not encrypted] (bell ⌕ ⋯) (×)   │ 44 pt
+ │ Results for “glass”                       │ │ ☆ # glass-experiments ⌄ [Not encrypted] (bell ⌕ ⋯) (×)   │ 50 pt
+ │ All 25  Messages 18  Conversations 3  …   │ │ Messages  Threads •  Pins 2  Files                       │ 36 pt
+ │ ───────────────────────────────────────── │ │ ──────────────────────────────────────────────────────── │ y 127, hard edges in one line
  │ [Everywhere] [In #d…]                     │ │                                                          │
- │ All 25  Messages 18  Conversations 3  …   │ │ Messages  Threads •  Pins 2  Files                       │ 34 pt
- │ ───────────────────────────────────────── │ │ ──────────────────────────────────────────────────────── │ y 118, hard edges
  │ (shield) Encrypted conversations are…     │ │ # glass-experiments                                      │
  │ Conversations                             │ │ Messages here are not encrypted.                         │
  │ [#] glass-experiments                     │ │                                                          │
@@ -9054,10 +9064,13 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   thread card and the profile panel close while the results are open and come back as they were when search closes.
   Below a 980 pt window width the results card replaces the conversation card, a chosen result replaces the results,
   and Back returns to them (DIR §4.4). Check: `searchResultsAreMasterDetailAndNarrowWindowsStack`.
-- Header, 112 pt with the hard edge: the title row, the scope chips' row and the tab row:
-  - Title row (44 pt, 18 pt leading inset): 'Results for “glass”' in 16.5 pt Bold `bodyText`, one line, tail-truncated
-    14 pt before the trailing edge. Under it, in their own row from the title's leading inset (top 48 pt, as Slack's
-    filter row sits under 'Results for:' in the 2026 gallery's search): the scope control, two of Slack's filter chips
+- Header, 131 pt: the title row and the tab row with the hard edge, which ends at 87 pt as the conversation header's
+  does (`ConversationHeaderView.height`), so the two cards' edges meet in one line when a result opens beside the
+  results; then the scope chips' row under the edge:
+  - Title row (50 pt, the conversation header's, 18 pt leading inset): 'Results for “glass”' in 16.5 pt Bold `bodyText`,
+    one line, tail-truncated 14 pt before the trailing edge. Under the hard edge, in their own row from the title's
+    leading inset (top 99 pt, 12 pt under the edge, as Slack's filter row sits under its tabs, `search/020`,
+    `search/021`; 4 pt under the chips): the scope control, two of Slack's filter chips
     drawn by Fabric (Slack draws its own filters, `search/021`, `search/023`, `search/024`; no system control),
     "Everywhere" and "In #design-review", 8 pt apart: each 28 pt tall, radius 6, 10 pt side padding, its words in 13 pt
     Semibold; the unchosen chip on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover `rowHover`),
@@ -9065,7 +9078,7 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
     filter. Together they are a radio group for VoiceOver. The second chip exists only when a conversation was open when
     search started, or the search was scoped; its words are tail-truncated at 160 pt. Changing the scope runs the query
     again.
-  - Tab row (34 pt, 18 pt leading inset, tabs 20 pt apart): All, Messages, Conversations, Files, each a 13 pt Semibold
+  - Tab row (36 pt, 18 pt leading inset, tabs 20 pt apart, between the title row and the edge): All, Messages, Conversations, Files, each a 13 pt Semibold
     label and its count in 13 pt Medium `metaText`; the selected tab in `bodyText` with the 2 pt `tabUnderline`
     underline, as the conversation header's tabs (3.7.3). Tabs never hide; an empty one reads "0" (`search/050`,
     `search/051`). Counts are of the results listed so far and grow as server pages merge.
@@ -9133,7 +9146,7 @@ centred, 7 pt above and below. Both follow `SearchModel`'s server progress:
 | Progress | Row | Footnote |
 |----------|-----|----------|
 | `.offered`, `.more` | "Search Older Messages on the Server"; a click or Return asks for the next page | "example.org searches the history of unencrypted conversations." |
-| `.searching` | a small spinning `NSProgressIndicator` (`.small`) and "Searching the Server…" in `metaText`, in the row's place | the same |
+| `.searching` | Slack's 16 pt arc spinner (`ArcSpinner`, `spinnerArc`, `search/031`), never the system's, and "Searching the Server…" in `metaText`, in the row's place | the same |
 | `.failed` | "Couldn't search the server." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, shown once per query | the same |
 | `.finished` | no row; when the server added no result, "No older messages found on the server." in the row's place, `metaText` | the same |
 | `.unsupported` | no row | "example.org doesn't search older messages." |
@@ -9187,8 +9200,8 @@ of results with a server page.
 | State | Shows |
 |-------|-------|
 | Loading | The header at once; nothing for 150 ms, then [C38 Empty, loading and locked states] cards (a 28 pt rounded block and 8 pt bars at 210 and 420 pt, `skeleton`, no shimmer); tab counts appear as they resolve (`search/029`). |
-| No results | The symbol state of [C38 Empty, loading and locked states] centred under the coverage note: `magnifyingglass` 32 pt in `metaText`, "No Results" in 17 pt Bold, "Check the spelling or try a new search." in 13 pt `metaText` (`states/070`); then the server row and footnote where offered. |
-| A tab with no results | "No Messages", "No Conversations" or "No Files" with the same sentence. |
+| No results | Slack's empty search (`states/070`, the 2026 gallery's search) under the coverage note: no symbol; "Nothing turned up" in 17 pt Bold `nameText`, its top 52 pt under the note, then "You may want to try using different keywords, checking for typos, or adjusting filters." in 15 pt `bodyText` on 22 pt lines, at most 460 pt wide, both centred (Slack's "Give feedback" sentence is Slack's own feature and is left out); then the server row and footnote where offered. |
+| A tab with no results | The same title and sentence, as Slack's every tab. |
 | Offline | Local results only; the note adds "Server results appear when you're back online."; the server row stays, disabled. |
 | Indexing | The note's indexing sentence. |
 | Error | Where the local index cannot answer: "Search isn't available right now." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, in place of the results. Never red, never a toast. |
@@ -11078,10 +11091,10 @@ Where revision 2's parts went:
 | Inspector column, ⌥⌘I, the chip's click | The details sheet (rooms, groups, spaces) or the profile panel (one-to-one); ⌥⌘I and the header's name button |
 | Info tab, Group and Space kinds | The sheet's About tab |
 | Info tab, Person kind | The profile panel |
-| Member grid, Add and Show All | The sheet's Members tab with its Add People row |
+| Member grid, Add and Show All | The sheet's Members tab with its Add people row |
 | Edit capsule, Change Name and Photo… | The Name row's Edit link |
 | Room Settings…, Space Settings… | The sheet's Settings tab |
-| Hide Alerts and Notify for Every Message switches | One notification level menu (3.13.4) |
+| Hide Alerts and Notify for all new posts switches | One notification level menu (3.13.4) |
 | Threads row | The header's Threads tab ([S9]) |
 | Pinned Messages row and page | The header's Pins tab (3.13.7) |
 | Photos and Documents tabs | The header's Files tab (3.13.8) |
@@ -11102,9 +11115,9 @@ temporary state) with no joined or held conversation selected, and over a previe
 details. Check: `detailsOpenInTheirFormPerKind` (replaces `detailsContentPerKind` for placement: a room and a group
 open the sheet, a one-to-one conversation the panel, a space the sheet from its menu, a preview nothing).
 
-In the Person kind, the notification level, Send Read Receipts, Encryption and Leave this Conversation act on the
+In the Person kind, the notification level, Send read receipts, Encryption and Leave conversation act on the
 one-to-one conversation whose details are open, together with that conversation's call split button and Pins and Files
-tabs. They appear only there. Local Time, Verify, Shared Conversations, Block or Unblock, Report… and Server
+tabs. They appear only there. Local Time, Verify, Shared conversations, Block or Unblock, Report… and Server
 Administration act on the person, whatever conversation they were reached from, as does the person page's Message
 button.
 
@@ -11113,7 +11126,7 @@ button.
 ```
  ╭───────────────────────────────────────────╮
  │ # design-review [Not encrypted]      (×)  │ title row 56: 22 pt Bold, close 28
- │ [☆] [bell Mentions and Keywords ⌄]        │ pills row 36: outlined buttons 28
+ │ [☆] [bell Mentions and keywords ⌄]        │ pills row 36: outlined buttons 28
  │ About   Members 24 •   Settings (!)       │ tab row 34: 13 pt Semibold, 2 pt underline
  │ ───────────────────────────────────────── │
  │   ╭─────────────────────────────────────╮ │
@@ -11130,14 +11143,14 @@ button.
  │   │ (shield) Encrypted                › │ │ 44 pt rows
  │   ╰─────────────────────────────────────╯ │
  │   ╭─────────────────────────────────────╮ │
- │   │ Send Read Receipts           (on )  │ │ switch rows
- │   │ Show Joins and Leaves        (off)  │ │
+ │   │ Send read receipts           (on )  │ │ switch rows
+ │   │ Show joins and leaves        (off)  │ │
  │   ╰─────────────────────────────────────╯ │
  │   ╭─────────────────────────────────────╮ │
- │   │ Report Conversation…                │ │ action row, accent
+ │   │ Report conversation…                │ │ action row, accent
  │   ╰─────────────────────────────────────╯ │
  │   ╭─────────────────────────────────────╮ │
- │   │ Leave this Conversation             │ │ destructive, own card
+ │   │ Leave conversation             │ │ destructive, own card
  │   ╰─────────────────────────────────────╯ │
  ╰───────────────────────────────────────────╯
                    560 pt wide
@@ -11180,7 +11193,7 @@ button.
     text as tooltip unless its rule says otherwise. VoiceOver appends it to the label.
   - Action row: 44 pt, the title in 14 pt `link`; destructive actions in `destructive` and in their own card.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
-- Pushed pages (the person page, Encryption, Shared Conversations, Server Administration): the title row shows a 28 pt
+- Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt
   plain back button (`chevron.left` 13 pt semibold), 6 pt, and the page title in 22 pt Bold; the pills and tab rows
   give way to the page's body; close stays (`states/056`). ⌘[ or the back button returns to what pushed the page.
   Pages push and pop with the navigation slide, a fade under Reduce Motion.
@@ -11192,34 +11205,35 @@ About tab, Group kind (`channel-management/021`, `channel-management/030`), top 
      when the user may send `m.room.name` or `m.room.avatar` and opens Change Name and Photo [S18] over the sheet.
      Check: `changeNameHiddenWhenNameStateDenied` (kept).
    - Topic: the label "Topic" and the full topic, links active in `link`, at most eight lines, then "Show More" in
-     `link`. "Edit" shows when `RoomCapabilities.sendState` allows `m.room.topic` and chooses the Settings tab with
+     `link`. A topic's `text/html` rendering keeps its bold and italic runs (also after whitespace at its start), and a
+     spoiler in it stays hidden behind the word the conversation list's previews show ("spoiler"), never its text. "Edit" shows when `RoomCapabilities.sendState` allows `m.room.topic` and chooses the Settings tab with
      the topic field focused (3.13.9). With no topic the row reads "Add a topic" in `metaText` when the user may set
      one, and is absent otherwise.
-   - Address: the label "Address", the canonical alias, and "Copy Link" trailing, which copies what Copy Link to
+   - Address: the label "Address", the canonical alias, and "Copy link" trailing, which copies what Copy Link to
      Conversation copies ([S4]). Absent without a canonical alias.
 2. Encryption card: the Encryption row (3.13.15).
-3. Preferences card: Send Read Receipts (switch row, the per-room override of Settings' "Send read receipts", which
-   also covers typing notifications [D17]; absent for a guest) and Show Joins and Leaves (switch row, a display
+3. Preferences card: Send read receipts (switch row, the per-room override of Settings' "Send read receipts", which
+   also covers typing notifications [D17]; absent for a guest) and Show joins and leaves (switch row, a display
    setting of this Mac).
-4. Report Conversation… (action row in `link`; from v1.13, absent for a guest, 3.13.10).
-5. Leave this Conversation (action row in `destructive`; Forget Conversation… or Remove from List… in a conversation
+4. Report conversation… (action row in `link`; from v1.13, absent for a guest, 3.13.10).
+5. Leave conversation (action row in `destructive`; Forget Conversation… or Remove from List… in a conversation
    the user is no longer in, 3.13.17).
 
 About tab, Space kind:
 
 1. Identity card: Name (with the space's avatar and Edit under the same gate as a room's), Topic, Address, and a
    static value row "Members" with the space's joined member count.
-2. Browse Conversations (disclosure row; absent for a guest, who cannot browse spaces, ES 1.4.7): closes the sheet and
-   opens the space browser [S16]. Invite People… (action row; only when the user's power reaches the space's `invite`
-   level): opens [S17] over the sheet. Add Conversations… (action row; only when the user's power allows
+2. Browse conversations (disclosure row; absent for a guest, who cannot browse spaces, ES 1.4.7): closes the sheet and
+   opens the space browser [S16]. Invite people… (action row; only when the user's power reaches the space's `invite`
+   level): opens [S17] over the sheet. Add conversations… (action row; only when the user's power allows
    `m.space.child` in the space): opens W14.10's sheet of [S16] over the sheet (CR-W14-19).
-3. Leave Space… (action row in `destructive`).
+3. Leave space… (action row in `destructive`).
 
 Members tab: 3.13.5. Settings tab: 3.13.9.
 
 Checks: `membersTabIsSecondAndCountsEveryone` (replaces `memberGridComesBeforeTheSwitches` and
 `memberGridShowsEightThenShowAll`: the tab order, the count including invited people, pending invitations and
-requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Add People row);
+requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Add people row);
 `spaceInvitePeopleNeedsTheInviteLevel` (kept); `browseConversationsAbsentForGuests` (kept);
 `spaceInfoOffersAddConversationsToAdmins` (kept); `groupsShowNoCallButton` (replaces `groupsShowNoCallCircles`).
 
@@ -11239,10 +11253,10 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
  │ In a meeting                         │ status message, two lines at most
  │ (clock) 4:12 PM local time, 9 h…     │ Local Time line
  │ [phone ⌄] [⋯]                        │ call split (where offered), overflow
- │ This Conversation                    │ caption 12 pt Semibold metaText
+ │ This conversation                    │ caption 12 pt Semibold metaText
  │   ╭────────────────────────────────╮ │
- │   │ Notifications Every Message ⌄  │ │
- │   │ Send Read Receipts      (on )  │ │
+ │   │ Notifications All new posts ⌄  │ │
+ │   │ Send read receipts      (on )  │ │
  │   │ (shield) Encrypted          ›  │ │
  │   ╰────────────────────────────────╯ │
  ╰──────────────────────────────────────╯
@@ -11271,26 +11285,29 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
     otherwise; the status message in 13 pt `bodyText`, at most two lines, the full text as tooltip and accessibility
     value; the Local Time line (3.13.13) with `clock` 12 pt in 13 pt `metaText`. Lines are 4 pt apart; a line with
     nothing to say is absent.
-  - Buttons row, 16 pt below, outlined buttons 8 pt apart: Message (person page only, below); the call split button
-    (Person kind only, under 3.7.2's call facts, the same items); and a 28 x 28 pt overflow button (`ellipsis`) with
+  - Buttons row, 16 pt below, Slack's profile buttons (`people/027`, `people/033`, the gallery's profile): outlined, 30
+    pt tall, radius 8, their words in 15 pt Bold, 8 pt apart, side by side from the leading inset, each half the row
+    less the overflow and a gap (about 45 percent of the pane, a lone button too, never stretched across it): Message
+    (person page only, below); the call split button (Person kind only, under 3.7.2's call facts, the same items); and
+    a 30 x 30 pt overflow button (Slack's vertical ⋮) right after them with
     Copy User ID | Block Ava Chen… or Unblock Ava Chen (3.13.14) | Report… (3.13.10), each under its gate. The own
     page has no buttons row.
   - Cards, 20 pt below the buttons, 12 pt apart, as in the sheet (3.13.2).
 - Person kind cards, top to bottom:
-  1. "This Conversation" (a 12 pt Semibold `metaText` caption over the card): Notifications (value row; the
-     notification level menu as its pop-up; absent for a guest), Send Read Receipts (switch; absent for a guest),
+  1. "This conversation" (a 12 pt Semibold `metaText` caption over the card): Notifications (value row; the
+     notification level menu as its pop-up; absent for a guest), Send read receipts (switch; absent for a guest),
      Encryption (3.13.15).
   2. Verify Ava Chen… (action row with `person.badge.shield.checkmark`; it opens [S14]'s verification sheet over the
-     window), or "Verified" with the seal as a static value row; Shared Conversations (disclosure row with the count,
+     window), or "Verified" with the seal as a static value row; Shared conversations (disclosure row with the count,
      3.13.11; absent for a guest).
   3. Server Administration (disclosure row, 3.13.16; only under its gate).
-  4. Leave this Conversation (`destructive`; Forget Conversation… or Remove from List… in a conversation the user is
+  4. Leave conversation (`destructive`; Forget Conversation… or Remove from List… in a conversation the user is
      no longer in, 3.13.17).
-  Notify for Every Message appears in the Person kind's menu only where the room's default is mentions-only, which the
+  Notify for all new posts appears in the Person kind's menu only where the room's default is mentions-only, which the
   default one-to-one rules never make it (3.13.4).
 - Person page. Clicking a member in the Members tab, or Return on a focused member, pushes that person's page inside
   the sheet; View Profile on the profile card opens it in the profile panel. It holds the photo and identity, the
-  Local Time line, the buttons row with Message and the overflow, the card with Verify and Shared Conversations, and
+  Local Time line, the buttons row with Message and the overflow, the card with Verify and Shared conversations, and
   Server Administration, each under the gate the Person kind gives it. It has no tabs and none of the conversation
   rows, since no conversation with that person is open.
   - Message (`bubble.left`, accessibility label "Message Bob") is the page's first button, as Contacts' card and
@@ -11300,7 +11317,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
     nothing until the user sends. It closes the sheet or panel. It is absent on the user's own page, and for a guest
     with no direct conversation with the person (a guest cannot create one: `guest_access.md` does not list
     `createRoom`). The member menu's Message and the profile card's do the same.
-  - The user's own page holds the photo, identity and Local Time only. Shared Conversations is absent for oneself
+  - The user's own page holds the photo, identity and Local Time only. Shared conversations is absent for oneself
     (`mutual_rooms.yaml` refuses the user's own ID with `M_INVALID_PARAM`), as are Block, Report… and Server
     Administration, and the user's own verification is [S14]'s.
   - Presence is asked once when the page opens, as for the Person kind (3.13.12).
@@ -11317,7 +11334,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   opens the person page in the profile panel, which asks. On the user's own card Message is absent. Return presses
   Message where present, else View Profile; Escape closes.
 - Checks: `personPageFromTheMemberListHoldsOnlyPersonRows` (kept: clicking Bob in "Design Review"'s Members tab pushes
-  his page inside the sheet holding the identity with presence and status, Local Time, Verify, Shared Conversations,
+  his page inside the sheet holding the identity with presence and status, Local Time, Verify, Shared conversations,
   Block and Report… in the overflow and Server Administration where each gate holds, and no notification level,
   receipt switch, Encryption, Leave or tab; one button besides the overflow, Message; the user's own page holds the
   identity and Local Time only, with no buttons; ⌘[ returns to the Members tab);
@@ -11329,19 +11346,19 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
 
 #### 3.13.4 Notification level
 
-Hide Alerts and Notify for Every Message are one setting, so revision 3 draws them as one menu with a checkmark on the
+Hide Alerts and Notify for all new posts are one setting, so revision 3 draws them as one menu with a checkmark on the
 current level (`channel-header/021`). The same menu opens from the header's bell (3.7.2), the sheet's Notifications
 pill and the Person kind's Notifications row. Items are two-line `NSMenuItem`s (title and `subtitle`) with a leading
 symbol:
 
 | Item | Present | Subtitle | Writes |
 |------|---------|----------|--------|
-| "Use Default (Every Message)" or "Use Default (Mentions and Keywords)", naming the room's default level | always | "Follows your notification settings" | removes whichever room or override rule exists for the room, or both if both do |
-| Notify for Every Message (`bell.badge`) | only where the room's default level, worked out from the one-to-one, encrypted and message underrides, is mentions-only (`push.md`) | "Notify for every new message" | the room rule with `notify` and the default sound |
+| "Use default (All new posts)" or "Use default (Mentions and keywords)", naming the room's default level | always | "Follows your notification settings" | removes whichever room or override rule exists for the room, or both if both do |
+| Notify for all new posts (`bell.badge`) | only where the room's default level, worked out from the one-to-one, encrypted and message underrides, is mentions-only (`push.md`) | "Notify for every new message" | the room rule with `notify` and the default sound |
 | Hide Alerts (`bell.slash`) | always | "Mentions and keywords still notify", or "Nothing from this conversation notifies" | see below |
 
-The pill and the Person kind's pop-up show the level in effect: the default level's name ("Mentions and Keywords" or
-"Every Message"), "Every Message" when Notify for Every Message is chosen, or "Alerts Hidden". The header's bell turns
+The pill and the Person kind's pop-up show the level in effect: the default level's name ("Mentions and keywords" or
+"All new posts"), "All new posts" when Notify for all new posts is chosen, or "Alerts hidden". The header's bell turns
 to `bell.slash` while Hide Alerts is on. The default item's symbol is `bell`. The rules map to push rules as MAP §13
 says, for every conversation, including one that has no room or override rule yet:
 
@@ -11356,13 +11373,13 @@ says, for every conversation, including one that has no room or override rule ye
   would be a bulk edit of push rules the user did not ask for, and a rule written on another device for its own
   reasons would be lost.
 - In a one-to-one conversation the default `.m.rule.room_one_to_one` and `.m.rule.encrypted_room_one_to_one`
-  underrides notify for every message, so the Person kind offers Notify for Every Message only after the account has
+  underrides notify for every message, so the Person kind offers Notify for all new posts only after the account has
   changed those rules elsewhere; the Person renders do not include it, and
   `notifyForEveryMessageAppearsOnlyInMentionsOnlyRooms` covers that case with scripted rules.
 - The checkmark shows the state read from the room's rules (the W7.2 read, `NotificationSettingsEditor.roomSetting`),
   moves on the echo, and follows a change made on another device.
 - Gating: the menu, the bell and the pill are absent for a guest (per-room notification levels need a full account, ES
-  1.4.7); push rules exist in every spec version, so nothing else gates them. Send Read Receipts is absent for a guest
+  1.4.7); push rules exist in every spec version, so nothing else gates them. Send read receipts is absent for a guest
   too, who never sends receipts (ES 1.4.7). Offline, the edit queues like any account-data edit.
 - Checks: `hideAlertsMapsToPushRules` (kept: from a room with no rule, with "Notify me when my name is mentioned" off
   Hide Alerts sends exactly `PUT /pushrules/global/override/{roomId}` with actions `[]` and an `event_match` condition
@@ -11372,19 +11389,19 @@ says, for every conversation, including one that has no room or override rule ye
   the setting is turned off, its menu shows Hide Alerts checked and Use Default deletes that room rule; a room hidden
   through the override likewise after the setting is turned on; no push rule request is sent when the setting
   changes); `notificationLevelAndReceiptsAbsentForGuests` (replaces `notificationSwitchesAbsentForGuests`: the bell,
-  the pill, the Person kind's row and Send Read Receipts).
+  the pill, the Person kind's row and Send read receipts).
 
 #### 3.13.5 Members and moderation
 
 The Members tab (`channel-management/025`, `channel-header/041`) lists everyone in the room in one AppKit member table
 (view-based `NSTableView`), so thousands of rows scroll.
 
-- First row: Add People, 52 pt: a 36 pt `tileFill` tile (radius 8) with `person.crop.circle.badge.plus` 17 pt in
-  `accent`, then "Add People" in 14 pt Semibold. It shows only when the user's power reaches the room's `invite`
+- First row: Add people, 52 pt: a 36 pt `tileFill` tile (radius 8) with `person.crop.circle.badge.plus` 17 pt in
+  `accent`, then "Add people" in 14 pt Semibold. It shows only when the user's power reaches the room's `invite`
   level, and opens Invite People [S17] over the sheet.
-- While the member list is partial, "Loading all members…" in 12.5 pt `metaText` sits under the Add People row
+- While the member list is partial, "Loading all members…" in 12.5 pt `metaText` sits under the Add people row
   (STARTUP-09).
-- Groups, in order, each under a 28 pt header in 13 pt Semibold `metaText` with its count: Asked to Join (in a room
+- Groups, in order, each under a 28 pt header in 13 pt Semibold `metaText` with its count: Asked to join (in a room
   whose version has knocking, 3.15's version-features rule), Joined, Invited.
 - Member row, 52 pt, 24 pt side insets: a 36 pt [C28 Avatar and monogram] avatar (radius 8) with its presence dot; 12 pt;
   the name in 14 pt Bold, "(you)" after the user's own in `metaText`, the seal (13 pt `accent`) after a verified
@@ -11401,7 +11418,7 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   user ID, starting with the text, ignoring case and diacritics), each group counted by its matches; clearing it
   lists everyone. Check: `findMembersListsOnlyThePeopleItFinds`.
 - A click or Return on a member pushes the person page (3.13.3).
-- Asked to Join (CR-W14-19) lists the members whose membership is `knock`: the 36 pt avatar, the name, the request's
+- Asked to join (CR-W14-19) lists the members whose membership is `knock`: the 36 pt avatar, the name, the request's
   reason in 12.5 pt `metaText` and the time in [C45]'s `RelativeTimeStyle.listTime`, with trailing outlined Decline
   and green Accept buttons (26 pt). Accept, an invite of that person, shows when the user's power reaches `invite`.
   Decline, a `leave` the user sends for that person, shows when the user's power reaches `kick` and is above the
@@ -11487,7 +11504,7 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
 A guest changes a room only through `PUT /rooms/{roomId}/state/{eventType}/{stateKey}`, which `guest_access.md` allows
 guests only from v1.2 ("added in v1.2"); before it a guest may send messages and no state. So for a guest every item
 of the sheet, the panel, the Pins tab and the member menu that writes room state needs the server to advertise v1.2 or
-later, besides its power gate: Accept and Decline in Asked to Join, Remove From Conversation…, Cancel Invitation…,
+later, besides its power gate: Accept and Decline in Asked to join, Remove From Conversation…, Cancel Invitation…,
 Ban…, Role, the Name and Topic rows' Edit links, the Settings tab, and Unpin on the Pins tab. On an older server they
 are absent for a guest. A full account is not affected. Check: `guestStateWritesNeedV12` (kept: a guest whose power
 allows removing, banning, roles, the name and pins on a server advertising v1.1 sees none of these; on v1.2 each is
@@ -11567,11 +11584,11 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 
 (`report_content.yaml`)
 
-- Report Conversation… (Group kind, the About tab) sends `POST /rooms/{roomId}/report` (`reportRoom`) and shows only
+- Report conversation… (Group kind, the About tab) sends `POST /rooms/{roomId}/report` (`reportRoom`) and shows only
   when the server advertises v1.13 or later, the version that added it. Report… on a person (the overflow of the
   Person kind and the person page, and the member menu) sends `POST /users/{userId}/report` (`reportUser`) and shows
   only from v1.14, never for the user's own account. Both are absent for a guest, who cannot report (ES 1.4.7).
-- The Person kind has no Report Conversation…, so a one-to-one conversation on a v1.13 server offers no report in its
+- The Person kind has no Report conversation…, so a one-to-one conversation on a v1.13 server offers no report in its
   details. This is intended: with two people in it, reporting the conversation and reporting the person are one act to
   the user, and the person's report is the one that names who to look at. On v1.13 each of their messages stays
   reportable with the message menu's Report… [S8.5].
@@ -11593,13 +11610,13 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   "example.org couldn't find this conversation." or "example.org couldn't find Alice's account."; a rate limit or
   another refusal, `RoomAdminCopy`'s sentence; no answer within `ReportModel.limit` (30 s on the injected clock),
   "Fabric stopped waiting. The report may still arrive." with Done and Try Again.
-- Checks: `reportConversationNeedsV113` (kept: a server advertising v1.12 shows no Report Conversation…; on v1.13 it
+- Checks: `reportConversationNeedsV113` (kept: a server advertising v1.12 shows no Report conversation…; on v1.13 it
   is offered and sends `POST /rooms/{roomId}/report`; absent for a guest); `reportPersonNeedsV114` (kept, on the
   Person kind's overflow, the person page's and the member menu, where Report… follows Block and Server Administration
   follows it above the destructive group); `reportSheetsWordTheirTarget` (kept); renders of both sheets (form, sent,
   failure).
 
-#### 3.13.11 Shared Conversations
+#### 3.13.11 Shared conversations
 
 (Person kind and person page, `mutual_rooms.md`)
 
@@ -11614,7 +11631,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   added to it. Once the list is complete (no `next_batch`), or the server has stopped answering, it is the number of
   distinct rows the page shows. It falls only when a conversation is left, or when the server's pages end short of its
   own `count`.
-- The disclosure pushes a page titled "Shared Conversations" holding one card of [C34 Sidebar row] compact rows (28 pt: a
+- The disclosure pushes a page titled "Shared conversations" holding one card of [C34 Sidebar row] compact rows (28 pt: a
   20 pt avatar or glyph tile and the name): conversations both sources know first, then those only the store knows,
   then those only the server lists, as `MutualRoomsModel` (W14.10's, used unchanged) orders them. The account is
   joined to every one of them. One the store has no summary for yet is named and pictured from the room summary
@@ -11742,10 +11759,10 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   sent now may be shared with people who join this conversation later, because its history is shared with new
   members."
 - A second card holds the value row "Send message keys to:" (EI 1.18, owner decision 16, answer 15), as Send Read
-  Receipts is the per-room override of its Settings row. Items: "Use Default (Devices Their Owners Verified)", naming
+  Receipts is the per-room override of its Settings row. Items: "Use Default (Devices their owners verified)", naming
   the account's current choice in Settings › Privacy & Security [S24]; a separator; then that row's three items with
-  exactly its labels and policies: "Devices Their Owners Verified" (`crossSignedOnly`), "Also People Who Don't Verify"
-  (`crossSignedOrIdentityless`) and "Only People I've Verified" (`verifiedUsersOnly`). One line of 12.5 pt `metaText`
+  exactly its labels and policies: "Devices their owners verified" (`crossSignedOnly`), "Also people who don't verify"
+  (`crossSignedOrIdentityless`) and "Only people I've verified" (`verifiedUsersOnly`). One line of 12.5 pt `metaText`
   under it names the chosen item's effect: "Devices their owners haven't verified can't read your new messages here.",
   "People who haven't set up verification can read your new messages on any of their devices." or "Only people you've
   verified can read your new messages here." Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
@@ -11769,7 +11786,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   account's own server (the endpoints take only server-local users); and the person is not the account's own user. The
   capability alone is not enough: a server that reports it while advertising a version before v1.18 shows nothing. A
   guest's server never grants it. Then the Person kind and the person page have the disclosure row "Server
-  Administration" in a card of its own after Verify and Shared Conversations, and the member menu has "Server
+  Administration" in a card of its own after Verify and Shared conversations, and the member menu has "Server
   Administration" after Block and Report…, above the destructive group; both push a page titled "Server
   Administration", so neither carries an ellipsis. Slack has no counterpart; the page is built from Slack's card and
   switch parts (`people/029`).
@@ -11831,21 +11848,21 @@ conversation the user was removed from (`leave` sent by another user) or banned 
 whatever was open when it happened; one left from this Mac is held until [S4] lets it go (another conversation
 selected, say); one left on another device (a `leave` the user sent that this Mac did not queue) is not held, so its
 row leaves the list and the sheet or panel closes with the conversation. While a leave from this Mac is queued, the
-details keep their joined rows, with Leave this Conversation disabled, as [S4]'s row keeps its joined menu; a refused
+details keep their joined rows, with Leave conversation disabled, as [S4]'s row keeps its joined menu; a refused
 leave enables it again. Over a held row the details show what the account received and act on nothing in the room:
 
-- Kept: the title; the Members tab, without Add People; the header's Threads, Pins (without Unpin) and Files tabs;
+- Kept: the title; the Members tab, without Add people; the header's Threads, Pins (without Unpin) and Files tabs;
   Encryption, whose page leaves out the "Send message keys to:" card, since nothing more is sent from here; Show Joins
-  and Leaves; Find in the header; and every person row (Local Time, Verify, Shared Conversations, Block or Unblock,
+  and Leaves; Find in the header; and every person row (Local Time, Verify, Shared conversations, Block or Unblock,
   Report…, Server Administration), each under its own gate, since they act on the person and not on the room.
-- Left out: the notification level (bell, pill and row) and Send Read Receipts; the Name and Topic rows' Edit links
-  and the Settings tab; the call split button; the favourite star and pill; Add People; Accept and Decline in Asked to
+- Left out: the notification level (bell, pill and row) and Send read receipts; the Name and Topic rows' Edit links
+  and the Settings tab; the call split button; the favourite star and pill; Add people; Accept and Decline in Asked to
   Join; and in the member menu Mention (there is no composer), Role, Remove From Conversation…, Cancel Invitation… and
   Ban….
-- Report Conversation… stays under its v1.13 gate: `reportRoom` does not need the caller in the room ("The caller is
+- Report conversation… stays under its v1.13 gate: `reportRoom` does not need the caller in the room ("The caller is
   not required to be joined to the room to report it."), and someone removed or banned from a conversation may well
   want to report it.
-- Leave this Conversation becomes whichever of Forget Conversation… and Remove from List… the held row's menu offers,
+- Leave conversation becomes whichever of Forget Conversation… and Remove from List… the held row's menu offers,
   under [S4]'s facts, in `destructive`. Forget Conversation…: a full account (`AccountCapabilities.forget`) on a
   server whose `m.forget_forced_upon_leave` is not `enabled` true; it opens the forget alert [S30] and acts through
   `RoomActions.forget`. Remove from List…: a removed or banned row where Forget is not offered (the server forgot the
@@ -11861,8 +11878,8 @@ leave enables it again. Over a held row the details show what the account receiv
   under its gate.
 - Check: `heldLeftConversationDetailsOfferForgetNotLeave` (kept, now through the production window over
   `MemoryHomeserver`: Sam, a moderator at power 50, has "Design Review" open and is removed by a scripted peer; the
-  sheet keeps the title, the Members tab without Add People, the header tabs with Pins without Unpin, Encryption
-  without the key-sharing card, Report Conversation… on v1.13 and Forget Conversation…, and shows no notification
+  sheet keeps the title, the Members tab without Add people, the header tabs with Pins without Unpin, Encryption
+  without the key-sharing card, Report conversation… on v1.13 and Forget Conversation…, and shows no notification
   level, receipt switch, Edit link, Settings tab, call button, star or Leave, and no Mention, Role, Remove or Ban in
   the member menu; the same after a ban; Forget opens the forget alert and sends `POST /rooms/{roomId}/forget`; with
   `m.forget_forced_upon_leave` `enabled` true, and for a guest, Remove from List… takes Forget's place, opens the
@@ -11877,11 +11894,11 @@ leave enables it again. Over a held row the details show what the account receiv
 | State | Shows |
 |-------|-------|
 | Loading | The title from the room summary at once; cards as skeleton rows of [C38 Empty, loading and locked states] after 150 ms (a 32 pt rounded block and 8 pt bars at 210 and 420 pt, `skeleton`, no shimmer; `states/077`). |
-| Partial members | "Loading all members…" under Add People. |
+| Partial members | "Loading all members…" under Add people. |
 | Offline | Actions that need the server and cannot queue (reports, Server Administration's switches, Try Again on loads) are disabled; one 12.5 pt `metaText` line with `wifi.slash` at the top of the tab or page body says why, in [S20]'s offline words. Account-data and push-rule edits queue. |
 | Error | A card row "Couldn't load members." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again; never red. |
 | Person's server not responding | "Their server isn't responding" in 12.5 pt `metaText` under the user ID; Verify disabled, its tooltip giving the reason. |
-| Pages | Each page (person page, Encryption, Shared Conversations, Server Administration) keeps its own loading, failure and empty states above. |
+| Pages | Each page (person page, Encryption, Shared conversations, Server Administration) keeps its own loading, failure and empty states above. |
 | Increase Contrast | Cards take `hairline`'s IC edge; switches, pills and buttons draw their own contrasting edges; `metaText` and `tabUnderline` take their IC values. |
 | Reduce Transparency | The system draws the sheet and the panel's close circle opaque; cards are already opaque. |
 | Inactive window | The sheet and panel follow the window: tab underline in `metaText`, focus ring hidden. |
@@ -11892,7 +11909,7 @@ leave enables it again. Over a held row the details show what the account receiv
   rows. Full Keyboard Access reaches every control, the hover-only ⋯ of a member row included (it shows on focus).
 - VoiceOver: the sheet is a dialog named "Conversation Details" (or "Space Details"); the profile panel is a landmark
   group named "Profile"; the tab row is a tab group; each page is a group named by its title; the Members table and
-  Shared Conversations are lists; member rows read name, "you" where it applies, verification, presence, status and
+  Shared conversations are lists; member rows read name, "you" where it applies, verification, presence, status and
   role, with the member menu's items as custom actions.
 - Motion: the sheet uses the system presentation; the profile panel slides in over `standard` (0.25 s); tab switches
   crossfade over `quick` (0.15 s); pages push and pop with the navigation slide. Under Reduce Motion, fades.
@@ -11906,8 +11923,8 @@ advertised versions (v1.2 for a guest's state writes, v1.13 and v1.14 for the tw
 for Server Administration, v1.19 for asking the server about shared conversations) and its capabilities
 (`m.account_moderation`). An unsupported item is absent; only a temporary state (offline, loading, a pending
 operation) disables one. Some need no server fact, and say why: Verify… (verification works on every version, and a
-guest verifies by SAS, EI 1.24), the key-sharing pop-up (a policy of this Mac), Show Joins and Leaves (a display
-setting of this Mac) and Leave this Conversation (every account may leave). The account's own membership
+guest verifies by SAS, EI 1.24), the key-sharing pop-up (a policy of this Mac), Show joins and leaves (a display
+setting of this Mac) and Leave conversation (every account may leave). The account's own membership
 (`RoomFacts.ownMembership`) decides the held conversation's details (3.13.17), where Forget Conversation… takes
 Leave's place under [S4]'s fact. Rows and tabs that only open received content (the Members tab, the Threads, Pins and
 Files tabs) are shown whatever the server supports, as are presence, pins, pending invitations and roles. The one
@@ -11922,10 +11939,10 @@ Every check named in 3.13.1 to 3.13.17, plus:
   width and header rows, card radius and row forms, the panel's 78 pt header, photo and identity spacing).
 - Key-view loop and accessibility audit of the sheet, the panel and the card (kept).
 - `alertButtonsFollowTheHIGOrder` for the alerts of 3.13.5, 3.13.14 and 3.13.16 (kept).
-- Renders per kind and tab: the Group sheet's About, Members (with Asked to Join and the Invited group) and Settings
+- Renders per kind and tab: the Group sheet's About, Members (with Asked to join and the Invited group) and Settings
   tabs; the Space sheet; the Person kind with presence, status message and Local Time; Bob's person page pushed from
   "Design Review"'s Members tab with its Message button; the profile card; the Pins and Files tabs; the Encryption
-  page with shared history; Server Administration; Shared Conversations; a held conversation; the Report “Design
+  page with shared history; Server Administration; Shared conversations; a held conversation; the Report “Design
   Review” and Report Alice sheets (form, sent, failure). Each in light, dark and both increased-contrast appearances.
 - Rubric: "details read as Slack's channel details sheet and profile pane; no Slack-only item (huddle pills,
   integrations, tabs editor, channel ID, status emoji, profile fields) appears".
@@ -11948,11 +11965,11 @@ under their old names; each has its replacement named above.
 | Gallery of photos and documents | ES 5.1, ES 1.8.1 | Files tab |
 | Room and space settings, upgrade recommendation | [S18], `m.room_versions`, `m.room.tombstone`, CR-W14-19 | Settings tab |
 | Notification level per conversation | `push.md` room and override rules, `pushrules.yaml`, PN | notification level menu |
-| Per-room read receipt override, which also covers typing notifications | `receipts.md`, `typing_notifications.md`, [D17] | Send Read Receipts |
+| Per-room read receipt override, which also covers typing notifications | `receipts.md`, `typing_notifications.md`, [D17] | Send read receipts |
 | Shared history indication and key sharing per conversation | `end_to_end_encryption.md`, `history_visibility.md`, EI 1.18 and 1.30, owner decision 16 answer 15 | Encryption row and page |
 | Presence and status messages | `presence.md`, `presence.yaml` | presence line; the one-to-one header's presence dot (3.7.1), read again while shown once the report is five minutes old |
 | A person's local time | `profile.yaml` `m.tz`, owner decision 16 answer 7 | Local Time line |
-| Mutual rooms | `mutual_rooms.md` | Shared Conversations |
+| Mutual rooms | `mutual_rooms.md` | Shared conversations |
 | Ignore users | `ignore_users.md` | Block and Unblock |
 | Reports of a conversation and of a person | `report_content.yaml` v1.13 and v1.14 | Report sheets |
 | Account moderation (lock, suspend, sessions) | `admin.md`, `admin.yaml`, `m.account_moderation` | Server Administration |
@@ -13261,7 +13278,8 @@ closes.
   highlighted row takes [C63]'s selection (the system's selected content colour), as Slack's highlight (`people/043`)
   and the system's menus do. Known people come first (people with a direct conversation, then members of shared
   rooms), then directory results (`POST /user_directory/search`, `users.yaml`). While the directory read is out, a 28
-  pt row with a small `NSProgressIndicator` and "Searching example.org…" in 13 pt `metaText` ends the list; its
+  pt row with Slack's 16 pt arc spinner (`ArcSpinner`, `spinnerArc`, `search/031`; never the system's) and
+  "Searching example.org…" in 13 pt `metaText` ends the list; its
   results take its place.
 - The people picker (`plus`): [C66]'s popover list frame (300 pt wide, up to 420 pt tall) with a search field in place
   of its title row and the same rows, known people first, then the directory. Choosing a row adds its chip and keeps
@@ -13596,7 +13614,7 @@ How edits save:
   with the edits and shows the weather line (3.21.1) above its footer with `RoomAdminCopy`'s sentence and Try Again.
   The sheets: Change Name and Photo (3.18.2), Edit Topic and Addresses (3.18.3), Who Can Join (3.18.4), Who Can Read
   History (3.18.5), Permissions (3.18.7), Set Policy Server (3.18.8), the pack editor (3.18.9) and Upgrade (3.18.10).
-- Inline controls (the main address pop-up, the Allow Guests and directory switches, Unban, the lists' + and −, the IP
+- Inline controls (the main address pop-up, the Allow guests and directory switches, Unban, the lists' + and −, the IP
   switch) write one change at once. The control shows the new value immediately and the write queues like any room
   edit (3.0: offline, controls stay enabled and queue). A refused write puts the control back to the room's value and
   shows the weather line (3.21.1) at the foot of its card with `RoomAdminCopy`'s sentence and Try Again.
@@ -13684,7 +13702,7 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   it, and Edit, which opens the Who Can Join sheet (520 pt): 3.17.2's join-rule radio list with the same five choices,
   space chips and requests line, then Cancel and Save Changes. The list holds only the rules of the room's own version
   (`m.room.create` `room_version`, "1" when absent) and the spec versions the server advertises (3.15's version
-  features, so a custom version offers only Only Invited People and Anyone). A current rule is always shown, even one
+  features, so a custom version offers only Only invited people and Anyone). A current rule is always shown, even one
   Fabric does not know, as its own text, read-only, and is never rewritten: saving never turns `knock_restricted` or
   `restricted` into `knock` or `invite`, and never drops the `allow` list (revision 2's
   `RoomFormBackends.swift:105-110` collapsed them). A space-naming rule shows its `allow` list's space chips, with
@@ -13695,7 +13713,7 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   3.18.10's Upgrade sheet. It shows only when Upgrade Room… is itself offered to this user (its row in 3.18.11) and at
   least one version it lists has a rule the room's version lacks; otherwise there is no such line, so the link never
   leads to an absent control or to the explanation.
-- Allow Guests row (`m.room.guest_access` over `RoomSettings.guests`, CR-W12-16): the label "Allow Guests", the line
+- Allow guests row (`m.room.guest_access` over `RoomSettings.guests`, CR-W12-16): the label "Allow guests", the line
   "People using guest accounts can join this conversation.", and a switch, on for `can_join`. A guest turning it off
   is asked first with [C68] "Stop Allowing Guests?", "Everyone using a guest account, including you, will leave this
   room. You'll need a full account to join it again.", Stop Allowing Guests (destructive) and Cancel (default); Cancel
@@ -13704,8 +13722,8 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
 
 #### 3.18.5 History
 
-- New members can read row: the value is one of Since They Were Invited (`invited`), Since They Joined (`joined`),
-  Everything (`shared`) and Anyone, Even Without Joining (`world_readable`); the row's line is the footer below, shown
+- New members can read row: the value is one of Since they were invited (`invited`), Since they joined (`joined`),
+  Everything (`shared`) and Anyone, even without joining (`world_readable`); the row's line is the footer below, shown
   in the read-only state too; Edit opens the Who Can Read History sheet (420 pt): the four choices as radios, the
   footer under them in 12.5 pt `metaText`, following the choice selected in the sheet before it is saved, then Cancel
   and Save Changes.
@@ -13724,7 +13742,7 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
 - An encrypted room: one row with `checkmark.shield` at 14 pt, the label "Encryption", the value "Messages here are
   end-to-end encrypted." and the line "Encryption can't be turned off." No control.
 - An unencrypted room: a row with `shield.slash`, the label "Encryption" and the value "Not encrypted"; for people
-  whose power allows `m.room.encryption`, an action row "Turn On Encryption…" with `checkmark.shield` under it. It
+  whose power allows `m.room.encryption`, an action row "Turn on encryption…" with `checkmark.shield` under it. It
   asks first with [C68] 'Turn On Encryption for "Design Review"?', "Once it's on, encryption can't be turned off. Link
   previews stop for new messages.", Cancel and Turn On (the default, not destructive: nothing is lost), then writes
   `m.room.encryption` with `algorithm` `m.megolm.v1.aes-sha2`. Without that power the row shows its value only, with
@@ -13910,9 +13928,9 @@ For a guest, "explains" is ES 1.4.7's sheet on a control that stays and "absent"
 | Visible in the Room Directory | a full account and the server answering the visibility read; editable with power for `m.room.canonical_alias` (a product choice: the spec leaves the permission to the server, and this is the room power that governs addresses) | without that power: the switch shows the read state, read-only, with the card's line; absent when the read fails or returns an error; a guest: absent |
 | Who can join choices | the room's version and the advertised spec version by 3.15's version features, and a joined space for the space-naming rules | the choice is absent |
 | "Newer join options need a room upgrade." | Upgrade Room… is offered to the user and lists a version with a rule the room's version lacks | absent |
-| Allow Guests switch | power for `m.room.guest_access` | read-only value |
+| Allow guests switch | power for `m.room.guest_access` | read-only value |
 | History Edit | power for `m.room.history_visibility` | read-only value and footer |
-| Turn On Encryption… | an unencrypted room and power for `m.room.encryption` | absent |
+| Turn on encryption… | an unencrypted room and power for `m.room.encryption` | absent |
 | Permissions Edit, its pop-ups and Roles | power for `m.room.power_levels`, capped at the user's level; version 12 creators fixed | read-only card |
 | Unban, per banned person | power at or above both `ban` and `kick`, and the person's power below the user's (auth rules 4.5.3 and 4.5.4, through `RoomCapabilities`) | the button is absent on that row |
 | Blocked Servers + and −, Allowed Servers + and −, IP switch | power for `m.room.server_acl` | read-only |

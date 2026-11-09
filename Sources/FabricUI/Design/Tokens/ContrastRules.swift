@@ -130,6 +130,7 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.prefsNavFocusRing), base: .card, .glyph, "the keyboard's ring on Add Account…"),
             ContrastPair(.fixed(.prefsNavFocusRing), on: [.fixed(.prefsNavHover)], base: .card, .glyph, "the keyboard's ring on Add Account… under the pointer"),
             ContrastPair(.fixed(.favouriteStar), base: .card, .glyph, "the favourite star"),
+            ContrastPair(.fixed(.spinnerArc), base: .card, .glyph, "a search's arc spinner"),
             ContrastPair(.theme(.tabUnderline), base: .card, .glyph, "the selected tab's underline"),
             ContrastPair(.fixed(.tabUnderlineNotKey), base: .card, .glyph, "the underline while the window is not key"),
             ContrastPair(.fixed(.pinnedGlyph), on: [.fixed(.pinnedTint)], base: .card, .glyph, "the pin on a pinned row"),
