@@ -4,7 +4,8 @@ import Synchronization
 
 /// The parallel-writer load of attack X2 (`docs/architecture/attacks/performance-and-resilience.md`): three sequential
 /// writers (`dd`, 4 MiB blocks) on the volume of the scratch folder, under which a one-row power-safe commit took p95
-/// 92 ms on this machine. BB-A23's report runs the echo under it (backbone 9.1, R1-P7).
+/// 92 ms on this machine. BB-A23's reports run the echo (`EchoUnderDiskLoadReportTests`) and the poster
+/// (`PosterUnderDiskLoadReportTests`) under it (backbone 9.1, PN 1.15, R1-P7).
 ///
 /// Each writer rewrites its own 256 MiB file in a loop (`dd` from `/dev/zero`), so the load lasts until `stop()` while
 /// the disk space it holds stays at 768 MiB; the files go when the scratch folder does. Only a report suite starts it:

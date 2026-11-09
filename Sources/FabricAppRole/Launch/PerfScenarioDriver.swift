@@ -2,9 +2,11 @@ package import AppKit
 package import FabricCore
 package import FabricJSON
 package import FabricPresentation
+internal import FabricStore
 internal import FabricSync
-internal import FabricUI
+package import FabricUI
 internal import FabricWork
+package import Foundation
 internal import os
 
 /// Drives the window of a bench bundle through one `app.*` scenario after the first frame (ES 1.10, ES-S4) and returns
@@ -22,7 +24,8 @@ internal import os
 /// Each scenario needs the seeded root its launcher writes (`SeededAppRoot` in the `gui` suite): the rooms it switches
 /// among, a room of 10,000 messages to scroll, a room of 10,000 members to type in beside a second room for the load,
 /// a room of photos and voice messages whose thumbnails are in the account's media cache, and a room whose newest
-/// messages root threads.
+/// messages root threads; `app.firstSyncLargeAccount` instead starts on a root with no account and the sign-in of a
+/// seeded account on a server of its own (`FirstSyncSignIn`).
 ///
 /// ```swift
 /// let result = await PerfScenarioDriver(window: window, meter: meter, time: time, readings: SystemPerfReadings()).run(.roomSwitchWarm)
@@ -42,6 +45,8 @@ package final class PerfScenarioDriver {
     private let pacing: PerfScenarioPacing
     /// Whether windows go on screen (the occluded and minimised phases of `app.idleCPU` need them there).
     private let presentation: SurfacePresentation
+    /// Whether the owner is at the Mac, so `app.idleCPU` may take the focus on screen.
+    private let attendance: PerfAttendance
     /// The window driven.
     private let window: MainWindowController
     /// The display link's timings.
@@ -53,9 +58,10 @@ package final class PerfScenarioDriver {
     /// The instants and CPU times the samples are measured with.
     private let readings: any PerfReadings
     /// A driver of `window` timing refreshes with `meter`, waiting on the continuous clock of `time`, measuring with
-    /// `readings`, taking samples and pausing as `pacing` says.
+    /// `readings`, taking samples and pausing as `pacing` says, with the owner at the Mac as `attendance` says.
     package init(
-        window: MainWindowController, meter: FrameMeter, time: TimeSource, readings: any PerfReadings, pacing: PerfScenarioPacing = .bench
+        window: MainWindowController, meter: FrameMeter, time: TimeSource, readings: any PerfReadings, pacing: PerfScenarioPacing = .bench,
+        attendance: PerfAttendance = .unattended
     ) {
         self.window = window
         self.meter = meter
@@ -63,11 +69,16 @@ package final class PerfScenarioDriver {
         activity = time.activity
         self.readings = readings
         self.pacing = pacing
+        self.attendance = attendance
         presentation = window.parts.presentation
     }
 
-    /// Runs `name` and returns its result's members.
-    package func run(_ name: PerfScenarioName) async -> [String: JSONValue] {
+    /// Runs `name` and returns its result's members; `app.firstSyncLargeAccount` signs in through `signIn`, the sign-in
+    /// form the window shows, with what `root` gives (`FirstSyncSignIn`).
+    package func run(_ name: PerfScenarioName, signIn: SignInModel? = nil, root: URL? = nil) async -> [String: JSONValue] {
+        if name == .firstSyncLargeAccount {
+            return await firstSync(through: signIn, as: root.flatMap(FirstSyncSignIn.read(in:)))
+        }
         guard let session = window.session else {
             return ["error": "no account is shown"]
         }
@@ -93,6 +104,116 @@ package final class PerfScenarioDriver {
             return await scrollMedia(rooms.first, in: session)
         case .threadOpen:
             return await openThreads(in: rooms.first, session: session)
+        case .firstSyncLargeAccount:
+            return ["error": "app.firstSyncLargeAccount starts at the sign-in form"]
+        }
+    }
+
+    /// The rooms of ES-B18's first page: the room list's first page.
+    static let firstRooms = 60
+
+    /// ES-B18: the first sign-in to a large account in the window. The sign-in form, shown on a root with no account, is
+    /// given the server, user and password of `credentials` as the user types them; from the refresh at which the server
+    /// has issued the token (the form creates the account) the scenario times the refresh that shows the room list's
+    /// first 60 rooms, and the store's `initialized` (the skeleton's final segment), read at each commit of the account's
+    /// change feed.
+    private func firstSync(through form: SignInModel?, as credentials: FirstSyncSignIn?) async -> [String: JSONValue] {
+        guard window.session == nil, let form else {
+            return ["error": "app.firstSyncLargeAccount starts on a root with no account, at the sign-in form"]
+        }
+        guard let credentials else {
+            return ["error": "the root holds no sign-in for app.firstSyncLargeAccount"]
+        }
+        form.submitServer(credentials.server)
+        _ = await RowWatch(scheduler: window.scheduler, readings: readings) { Self.serverAnswered(form.state) }.wait()
+        if case .confirmingServer = form.state {
+            form.useServerAnyway()
+            _ = await RowWatch(scheduler: window.scheduler, readings: readings) { Self.serverAnswered(form.state) }.wait()
+        }
+        guard case .choosing = form.state else {
+            return ["error": .string("the server was not usable: \(form.state)")]
+        }
+        form.signIn(user: credentials.user, password: credentials.password)
+        let token = await RowWatch(scheduler: window.scheduler, readings: readings) { [window] in
+            window.session != nil || Self.tokenIssued(form.state) || Self.signInStopped(form.state)
+        }.wait()
+        if Self.signInStopped(form.state), window.session == nil {
+            return ["error": .string("the sign-in stopped: \(form.state)")]
+        }
+        _ = await RowWatch(scheduler: window.scheduler, readings: readings) { [window] in window.session != nil }.wait()
+        guard let session = window.session else {
+            return ["error": "no account is shown after the sign-in"]
+        }
+        let readers = session.surface.readers
+        let commits = session.surface.feed.subscribeToEveryCommit()
+        let readings = readings
+        let timed = await withTrackedTaskGroup(in: activity, of: UptimeInstant?.self, returning: FirstSyncTimes.self) { group in
+            group.addTask("perfScenario.initialized") { await Self.initialized(readers: readers, commits: commits, readings: readings) }
+            var shown = 0
+            let rooms = await RowWatch(scheduler: window.scheduler, readings: readings) { [list = session.list] in
+                shown = list.displayed.count
+                return shown >= Self.firstRooms
+            }.wait()
+            let initialized = await group.next() ?? nil
+            return FirstSyncTimes(rooms: rooms, shown: shown, initialized: initialized)
+        }
+        guard let initialized = timed.initialized else {
+            return ["error": "the store never became initialized"]
+        }
+        return [
+            "tokenUptimeNanoseconds": .string(String(token.nanoseconds)), "roomsShown": .number(JSONNumber(Int64(timed.shown))),
+            "firstRoomsNanoseconds": .string(String(timed.rooms.nanoseconds &- token.nanoseconds)),
+            "initializedNanoseconds": .string(String(initialized.nanoseconds &- min(token.nanoseconds, initialized.nanoseconds))),
+        ]
+    }
+
+    /// Whether discovery of the server has ended: its methods are shown, it asks to confirm the server, or it refused it.
+    private static func serverAnswered(_ state: SignInState) -> Bool {
+        switch state {
+        case .choosing, .confirmingServer, .askingServer(.some): true
+        case .askingServer(.none), .discovering, .working, .showingDeviceGrant, .registrationRequested, .signedIn: false
+        }
+    }
+
+    /// Whether the server has issued the token: the form creates the account, or has created it.
+    private static func tokenIssued(_ state: SignInState) -> Bool {
+        switch state {
+        case .working(_, .creatingAccount), .signedIn: true
+        case .askingServer, .discovering, .confirmingServer, .choosing, .working, .showingDeviceGrant, .registrationRequested: false
+        }
+    }
+
+    /// Whether the sign-in stopped without an account: refused, or back at the server field.
+    private static func signInStopped(_ state: SignInState) -> Bool {
+        switch state {
+        case .choosing(_, .some), .askingServer(.some): true
+        case .askingServer(.none), .discovering, .confirmingServer, .choosing(_, .none), .working, .showingDeviceGrant, .registrationRequested, .signedIn:
+            false
+        }
+    }
+
+    /// The instant the account store is first read as `initialized`: read now and again after each commit `commits`
+    /// wakes for; nil when the feed ends first or the store cannot be read.
+    nonisolated private static func initialized(readers: ReaderPool, commits: ChangeSubscription, readings: any PerfReadings) async -> UptimeInstant? {
+        if await isInitialized(readers) {
+            return readings.uptime()
+        }
+        for await _ in commits.wakeups {
+            _ = commits.drain()
+            if await isInitialized(readers) {
+                return readings.uptime()
+            }
+        }
+        return nil
+    }
+
+    /// Whether `readers` read the store as `initialized`.
+    nonisolated private static func isInitialized(_ readers: ReaderPool) async -> Bool {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try snapshot.storeMeta().lifecycle == .initialized }.value
+        } catch {
+            Log.launch.error("the store's lifecycle could not be read: \(String(describing: error), privacy: .public)")
+            return false
         }
     }
 
@@ -217,15 +338,21 @@ package final class PerfScenarioDriver {
     }
 
     /// ES-B11: the CPU time the process used in each phase of idling with the room list and one room shown: the window
-    /// frontmost and static, occluded by another window, and minimised.
+    /// frontmost and static, occluded by another window, and minimised. On screen the phases bring the app to the front,
+    /// float a window over it and send it to the Dock, which takes the focus: only with the owner at the Mac
+    /// (`IdleFront`), otherwise the scenario refuses before it opens anything.
     private func idle(showing room: RoomId?, session: AccountSession) async -> [String: JSONValue] {
+        let front = IdleFront(presentation: presentation, attendance: attendance)
+        guard front != .refused else {
+            return ["error": .string("app.idleCPU takes the focus on screen and runs only with the owner at the Mac (\(PerfAttendance.ownerPresentArgument))")]
+        }
         if let room {
             _ = await open(room, in: session)
         }
         guard let main = window.window else {
             return ["error": "the window is gone"]
         }
-        let onScreen = presentation == .onScreen
+        let onScreen = front == .broughtForward
         if onScreen {
             NSApplication.shared.activate()
             main.makeKeyAndOrderFront(nil)
@@ -421,6 +548,27 @@ package final class PerfScenarioDriver {
     }
 }
 
+/// What `app.idleCPU` does with the app's place on screen: an offscreen window (the in-process tests) is never brought
+/// forward; on screen the app is brought to the front only with the owner at the Mac, and the scenario is refused
+/// otherwise, so no unattended run takes the owner's focus or sends a window to the Dock.
+nonisolated package enum IdleFront: Sendable, Equatable {
+    /// The window is offscreen: the phases run without activating anything.
+    case offscreen
+    /// On screen with the owner at the Mac: the app comes to the front for the frontmost phase.
+    case broughtForward
+    /// On screen with nobody said to be there: the scenario does not run.
+    case refused
+
+    /// The decision for windows `presentation` puts on screen or not, with the owner at the Mac as `attendance` says.
+    package init(presentation: SurfacePresentation, attendance: PerfAttendance) {
+        switch (presentation, attendance) {
+        case (.onScreen, .ownerPresent): self = .broughtForward
+        case (.onScreen, .unattended): self = .refused
+        case (.offscreen, _): self = .offscreen
+        }
+    }
+}
+
 /// How many samples a scenario takes and how long it waits: the bench's values in a bench bundle, shorter ones in the
 /// in-process tests of the driver.
 nonisolated package struct PerfScenarioPacing: Sendable, Equatable {
@@ -452,6 +600,16 @@ nonisolated struct TypedKeys: Sendable {
     let starts: [UptimeInstant]
     /// How long each insertion took, in nanoseconds.
     let insertions: [UInt64]
+}
+
+/// What ES-B18's run read in the window.
+nonisolated struct FirstSyncTimes: Sendable {
+    /// The refresh that showed the first page of rooms.
+    let rooms: UptimeInstant
+    /// The rooms the list showed then.
+    let shown: Int
+    /// When the store was first read as `initialized`; nil when it never was.
+    let initialized: UptimeInstant?
 }
 
 /// One idle phase's CPU and wall time.

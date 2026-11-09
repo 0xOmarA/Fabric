@@ -3,13 +3,15 @@ import FabricNotify
 import FabricTestDoubles
 import FabricTestScratchTesting
 import FabricTestStore
+import FabricTestTime
 import Testing
 
 /// The poster's work as counts (PN 1.8.3, 1.3.5, 1.15; PLAN W8.1; docs/TESTING.md rule 4), measured with the in-memory
 /// recording presenter: a pass reads the live rows' headers in one snapshot and the planned adds' payloads in another,
 /// gives each planned add to the presenter once and records the pass in one transaction; a pass with nothing to do
-/// records nothing; and a new owner's preparation reads the pending rows alone, never the delivered backlog, since it
-/// prepares before it owns (backbone 9.1 handover).
+/// records nothing; a pass's record commit, held, holds back no later pass's adds (BB-A23); and a new owner's
+/// preparation reads the pending rows alone, never the delivered backlog, since it prepares before it owns (backbone
+/// 9.1 handover).
 @Suite(.scratchDirectory, .scenarioAudit)
 struct ReconcilerWorkTests {
     /// The other member.
@@ -45,6 +47,53 @@ struct ReconcilerWorkTests {
         #expect(snapshots == Array(repeating: 2, count: 40))
         #expect(commits == Array(repeating: 1, count: 40))
         #expect(delivered == 800)
+        await fixture.release()
+    }
+
+    /// BB-A23's held commit (PN 1.15, CR-W13-99): a slow power-safe record commit delays only the record, never the next
+    /// adds. The loop's pass adds a first message and is held in that add while twenty more are committed, then its record
+    /// commit is held at a gate no clock opens. With the commit held, the loop's next pass (after its 50 ms of
+    /// coalescing) adds the twenty, leaves the first, whose record is still to commit, alone, and holds its own record
+    /// behind it: 21 adds, two records held, nothing recorded. Opened, the two records commit in turn and every row is
+    /// delivered, each added once.
+    @Test func nextPassAddsWhileTheRecordCommitOfThePassBeforeIsHeld() async throws {
+        // Arrange
+        let gate = ClockFreeLatch()
+        let fixture = try await PosterFixture.make(recordGate: gate)
+        try await fixture.reconciler.prepare()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        let reconciler = fixture.reconciler
+        let loop = fixture.time.activity.root("notify.reconcile.test") { try? await reconciler.run() }
+        await fixture.time.settle()
+        let addHold = await fixture.presenter.holdNextAdd()
+        try await fixture.sync(Self.room, [.text("$first", from: Self.bob, "first")])
+        await fixture.time.settle()
+        await fixture.time.advance(by: PresentationReconciler.coalescing)
+        await addHold.reached()
+        try await fixture.sync(Self.room, (0..<20).map { .text("$next\($0)", from: Self.bob, "next \($0)") })
+        addHold.release()
+        await gate.untilHeld(atLeast: 1)
+
+        // Act
+        await fixture.time.settle()
+        await fixture.time.advance(by: PresentationReconciler.coalescing)
+        let addedWhileHeld = try fixture.center.state().adds.count
+        let recordsHeld = gate.heldCount
+        let deliveredWhileHeld = try await fixture.presented().filter { $0.row.state == .delivered }.count
+        gate.open()
+        await fixture.time.settle()
+        let adds = try fixture.center.state().adds
+        let delivered = try await fixture.presented().filter { $0.row.state == .delivered }.count
+        loop.cancel()
+        await loop.value
+
+        // Assert
+        #expect(addedWhileHeld == 21)
+        #expect(recordsHeld == 2)
+        #expect(deliveredWhileHeld == 0)
+        #expect(adds.count == 21)
+        #expect(Set(adds.map(\.request.identifier)).count == 21)
+        #expect(delivered == 21)
         await fixture.release()
     }
 

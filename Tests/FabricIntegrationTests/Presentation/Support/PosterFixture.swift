@@ -68,18 +68,19 @@ struct PosterFixture: Sendable {
     /// `reopened` builds, as one process's census is.
     let census: ResourceCensus
 
-    /// A fresh store and center; the reconciler meters its scans in `census`.
+    /// A fresh store and center; the reconciler meters its scans in `census`, and its record commits wait at
+    /// `recordGate` when one is given (a slow power-safe commit, BB-A23).
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
         role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions(),
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), recordGate: ClockFreeLatch? = nil
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
-            time: TestTimeSource(), activity: activity, census: census)
+            time: TestTimeSource(), activity: activity, census: census, recordGate: recordGate)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a successor owner (a crash world's clone).
@@ -114,7 +115,7 @@ struct PosterFixture: Sendable {
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
         health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
-        activity: any ActivityAssertions = NoActivityAssertions(), census: ResourceCensus
+        activity: any ActivityAssertions = NoActivityAssertions(), census: ResourceCensus, recordGate: ClockFreeLatch? = nil
     ) async throws -> PosterFixture {
         let modules = try modules()
         let keys = PosterKeys()
@@ -138,7 +139,8 @@ struct PosterFixture: Sendable {
         let authorization = AuthorizationMonitor(presenter: presenter, role: role, presence: idle, time: time.timeSource, sink: nil)
         let parts = ReconcilerParts(
             account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
-            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity)
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity,
+            records: recordGate.map { HeldRecordCommits(writer: writer, gate: $0) })
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
@@ -262,5 +264,23 @@ final class PosterKeys: SealingKeyProvider {
             return .unavailable(.locked)
         }
         return .available(key)
+    }
+}
+
+/// The reconciler's record commits held at a gate no clock opens before they reach the owner's writer: a power-safe
+/// commit as slow as the test wants (attack X2's 92 ms under parallel writers, BB-A23), while the writer stays free for
+/// the sync's commits.
+struct HeldRecordCommits: PassRecordCommitting {
+    /// The owner's writer.
+    let writer: FencedWriter
+    /// Where each record commit waits.
+    let gate: ClockFreeLatch
+
+    /// Waits at the gate, then commits through the writer.
+    func commitRecord(
+        _ origin: CommitOrigin, context: CommitContext, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Int
+    ) async throws(StoreFailure) -> Int {
+        await gate.pass()
+        return try await writer.commitRecord(origin, context: context, body)
     }
 }

@@ -7,7 +7,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// ES-S4: the `app.*` benchmarks on the bench bundle (ES 1.10; ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14, ES-B20), each launched
+/// ES-S4: the `app.*` benchmarks on the bench bundle (ES 1.10; ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14, ES-B18, ES-B20), each launched
 /// by LaunchServices with `--perf-scenario <name> --perf-root <seeded root>` over a root seeded for it (`SeedPlan`); the
 /// app drives its window through the scenario, writes the samples and quits (ES-B14 too: the media room's thumbnails
 /// are seeded into the account's media cache, as the offline root has no server).
@@ -17,8 +17,10 @@ import Testing
 /// test still fails on what the scenario must do (the first page shows 60 rooms, the media scroll reaches both ends and
 /// holds media interest within five screens). Only `scripts/test.sh report` with `gui --opt-in` runs it, the owner at
 /// the Mac (the windows come on screen and the sealing items go into the login keychain). The app's window goes on the
-/// built-in display when the run asks for it (`FABRIC_WINDOW_SCREEN`); `app.idleCPU` brings the app forward for its
-/// frontmost phase.
+/// built-in display when the run asks for it (`FABRIC_WINDOW_SCREEN`). `app.idleCPU` brings the app forward for its
+/// frontmost phase, floats a window over it and sends it to the Dock, so it runs only when the owner marks by hand that
+/// they are at the Mac (`OwnerAtTheMac`, never in a queue job) and its launch says so (`--perf-owner-present`); without
+/// that the bundle refuses the scenario on screen.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
 struct AppGuiReportTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: five launches, each timed from the launcher's
@@ -127,15 +129,16 @@ struct AppGuiReportTests {
     }
 
     /// ES-B11 `app.idleCPU` with 1,000 rooms: the CPU share of each phase in parts per million (targets 2% frontmost and
-    /// static, 0.5% occluded and minimised), with the run's CPU time `ps -o time=` read around it as a diagnostic.
-    @Test @MainActor func appIdleCPUReport() async throws {
+    /// static, 0.5% occluded and minimised), with the run's CPU time `ps -o time=` read around it as a diagnostic. It takes
+    /// the focus, so it runs only with the owner at the Mac (`OwnerAtTheMac`), and says so to the bundle.
+    @Test(.enabled(if: OwnerAtTheMac.isPresent, OwnerAtTheMac.reason)) @MainActor func appIdleCPUReport() async throws {
         // Arrange
         let bench = try await BenchRun.prepare(SeedPlan(rooms: 1_000, messagesPerRoom: 1))
         defer { bench.cleanUp() }
         let phases = [IdlePhase(name: "frontmost", limit: 20_000), IdlePhase(name: "occluded", limit: 5_000), IdlePhase(name: "minimised", limit: 5_000)]
 
         // Act
-        let observed = try await bench.runMeasuringCPU("app.idleCPU")
+        let observed = try await bench.runMeasuringCPU("app.idleCPU", arguments: ["--perf-owner-present"])
         let shares = try phases.map { phase in
             let member = try observed.line.member(JSONKey(phase.name))
             let cpu = Int64(try member.decode(String.self, at: "cpuNanoseconds")) ?? 0
@@ -211,6 +214,47 @@ struct AppGuiReportTests {
         try ReportRun.record(try ReportFigure(scenario: "app.threadOpen.cold", unit: .nanoseconds, samples: cold, target: FigureTarget(.p95, limit: 60_000_000)))
         try ReportRun.record(try ReportFigure(scenario: "app.threadOpen.warm", unit: .nanoseconds, samples: warm, target: FigureTarget(.p95, limit: 16_000_000)))
     }
+
+    /// ES-B18 `app.firstSyncLargeAccount` in the bundle's window (R2-PERFORMANCE-09, R3-PERFORMANCE-05; the owner's
+    /// sliding-sync evidence): the seeded large account (`LargeAccount`: 3,000 rooms, 200 encrypted rooms of 300 members)
+    /// on a tuwunel of its own on loopback, and the bench bundle on an empty root whose sign-in form signs in to it with
+    /// the account's password (a new device, so the first sync starts from nothing). From the refresh after the server
+    /// issued the token, the time to the refresh that shows the room list's first 60 rooms (target p95 10 s) and to the
+    /// store's `initialized` (target 120 s). A reporting row: the main-thread clause is ES-B16's count, and a miss is the
+    /// owner's sliding-sync trigger, never tuned away. The test fails only when the window never shows 60 rooms or the
+    /// store never becomes `initialized`. The app writes the new account's sealing item under the run's test Keychain
+    /// namespace, so this leg runs once build-W13-2-gui's test-only keychain is on develop (PLAN W13.2 notes).
+    @Test @MainActor func appFirstSyncLargeAccountReport() async throws {
+        // Arrange
+        let large = try await LargeAccount.prepare(suite: "gui")
+        let bundle = try AppBundleRig.assemble(suite: "bench")
+        defer { AppBundleRig.unregister(bundle) }
+        let root = try TestScratch.newFolder(named: "first-sync-root")
+        let instance = try await TuwunelInstance.start(large.variant)
+
+        // Act
+        let line: JSONView
+        do {
+            let main = large.manifest.main
+            let signIn = ["server": instance.baseURL.absoluteString, "user": main.userID.rawValue, "password": main.password]
+            try JSONSerialization.data(withJSONObject: signIn).write(to: root.appending(path: "app.firstSyncLargeAccount.sign-in.json"))
+            line = try await BenchRun.run("app.firstSyncLargeAccount", of: bundle, on: root, keychainRun: "w132-\(UUID().uuidString.prefix(8).lowercased())")
+        } catch {
+            await instance.stop(retaining: .keep)
+            throw error
+        }
+        await instance.stop()
+        let firstRooms = try BenchRun.nanoseconds(line, "firstRoomsNanoseconds")
+        let initialized = try BenchRun.nanoseconds(line, "initializedNanoseconds")
+
+        // Assert
+        #expect(try line.decode(Int64.self, at: "roomsShown") >= 60)
+        try ReportRun.record(
+            try ReportFigure(scenario: "app.firstSyncLargeAccount.firstRooms", unit: .nanoseconds, samples: [firstRooms], target: FigureTarget(.p95, limit: 10_000_000_000)))
+        try ReportRun.record(
+            try ReportFigure(
+                scenario: "app.firstSyncLargeAccount.initialized", unit: .nanoseconds, samples: [initialized], target: FigureTarget(.p95, limit: 120_000_000_000)))
+    }
 }
 
 /// One phase of ES-B11 and its CPU-share target in parts per million.
@@ -247,10 +291,11 @@ struct BenchRun {
         try await launch(name).line
     }
 
-    /// As `run`, with the app's CPU time read by `ps -o time=` once the result is written.
+    /// As `run`, with the scenario's launch given `arguments` too, and the app's CPU time read by `ps -o time=` once the
+    /// result is written.
     @MainActor
-    func runMeasuringCPU(_ name: String) async throws -> CPUObservation {
-        try await launch(name, measuringCPU: true)
+    func runMeasuringCPU(_ name: String, arguments: [String] = []) async throws -> CPUObservation {
+        try await launch(name, arguments: arguments, measuringCPU: true)
     }
 
     /// Unregisters the bundle and deletes the root's keychain item.
@@ -283,15 +328,35 @@ struct BenchRun {
         ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"].map { ["FABRIC_WINDOW_SCREEN": $0] } ?? [:]
     }
 
-    /// One launch of `name`.
+    /// Launches `bundle` on `root`, a data root with no account, with scenario `name` and the test Keychain namespace
+    /// `keychainRun`, waits for its result and for the app to quit, and returns the result (ES-B18, whose app signs in
+    /// itself).
     @MainActor
-    private func launch(_ name: String, measuringCPU: Bool = false) async throws -> CPUObservation {
+    static func run(_ name: String, of bundle: GuiAgentBundle, on root: URL, keychainRun: String) async throws -> JSONView {
+        let result = root.appending(path: "\(name).json")
+        let report = try AppReport.make(named: name)
+        let app = try await AppBundleRig.open(
+            bundle, root: root, keychainRun: keychainRun, report: report.file,
+            arguments: ["--perf-scenario", name, "--perf-root", root.path(percentEncoded: false)], environment: windowScreen)
+        defer { app.forceTerminate() }
+        let line = try await pollResult("the scenario writes its result", timeout: .seconds(900), interval: .milliseconds(50)) {
+            try? JSONDocument.parse(Array(try Data(contentsOf: result))).root
+        }
+        try await pollResult("the app quits after the scenario", timeout: .seconds(60), interval: .milliseconds(100)) {
+            app.isTerminated ? () : nil
+        }
+        return line
+    }
+
+    /// One launch of `name`, with `arguments` added to the scenario's.
+    @MainActor
+    private func launch(_ name: String, arguments: [String] = [], measuringCPU: Bool = false) async throws -> CPUObservation {
         let result = seeded.root.appending(path: "\(name).json")
         try? FileManager.default.removeItem(at: result)
         let report = try AppReport.make(named: name)
         let app = try await AppBundleRig.open(
             bundle, root: seeded.root, keychainRun: seeded.keychainRun, report: report.file,
-            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)], environment: Self.windowScreen)
+            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)] + arguments, environment: Self.windowScreen)
         defer { app.forceTerminate() }
         let line = try await Self.pollResult("the scenario writes its result", timeout: .seconds(600), interval: .milliseconds(50)) {
             try? JSONDocument.parse(Array(try Data(contentsOf: result))).root

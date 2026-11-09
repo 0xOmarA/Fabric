@@ -34,12 +34,16 @@ package struct ReconcilerParts: Sendable {
     package let health: (any PosterHealthSink)?
     /// The assertion held for each pass, so the agent is not napped inside one (PN 1.2.4).
     package let activity: any ActivityAssertions
+    /// Where a pass commits its record: the owner's writer (a test puts a gate in front of it to hold the record commit,
+    /// as a slow power-safe commit holds it, BB-A23).
+    package let records: any PassRecordCommitting
 
-    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions.
+    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
+    /// records are committed through `writer` unless `records` is given.
     package init(
         account: AccountKey, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, ledger: NotificationLedger, writer: FencedWriter,
         readers: ReaderPool, feed: ChangeFeed, renderer: NotificationTextRenderer, build: BuildStamp, list: DeliveredListMode,
-        health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions()
+        health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions(), records: (any PassRecordCommitting)? = nil
     ) {
         self.account = account
         self.presenter = presenter
@@ -53,6 +57,25 @@ package struct ReconcilerParts: Sendable {
         self.list = list
         self.health = health
         self.activity = activity
+        self.records = records ?? writer
+    }
+}
+
+/// Where a reconciler pass commits its record (PN 1.8.3 step 6): one write transaction of the reconciler's job, whose
+/// body returns the adds it recorded. The owner's `FencedWriter` is the one production committer.
+package protocol PassRecordCommitting: Sendable {
+    /// Runs `body` in one write transaction of `origin` stamped with `context`, and returns what it returned.
+    func commitRecord(
+        _ origin: CommitOrigin, context: CommitContext, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Int
+    ) async throws(StoreFailure) -> Int
+}
+
+extension FencedWriter: PassRecordCommitting {
+    /// One fenced write.
+    package func commitRecord(
+        _ origin: CommitOrigin, context: CommitContext, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Int
+    ) throws(StoreFailure) -> Int {
+        try write(origin, context: context, body).value
     }
 }
 

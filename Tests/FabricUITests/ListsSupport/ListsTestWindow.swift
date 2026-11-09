@@ -46,8 +46,11 @@ final class TimelineWindow {
     let pagination = ListsPagination()
     /// The window.
     let window: NSWindow
-    /// The timeline controller.
+    /// The timeline controller: the window's own, or the thread card's.
     let timeline: TimelineViewController
+    /// The thread card the window holds in place of a timeline of its own (`holding: .threadCard`), whose timeline is
+    /// `timeline`; nil for a conversation's window.
+    let card: ThreadCardController?
     /// The measured heights the timeline's text layout caches.
     let heights = HeightCache()
     /// The typeset lines it caches.
@@ -58,11 +61,12 @@ final class TimelineWindow {
     /// A window over `store` whose publisher publishes into `sink`, timed by `time`, with media interest registered
     /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
     /// `reader` when given and the store's readers otherwise, whose text layout counts its work on `meter`, and whose
-    /// timeline counts its tasks in `census`.
+    /// timeline counts its tasks in `census`. With `holding: .threadCard` the window's content is a thread card
+    /// (`ThreadCardController`, as the main window's right card holds it) whose timeline is built over the same services.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
-        today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone()
+        today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone(), holding: TimelineWindowContent = .timeline
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -77,14 +81,30 @@ final class TimelineWindow {
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
         let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
         textLayout = layout
-        let environment = TimelineEnvironment(
-            scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled },
-            census: census, today: today)
-        timeline = TimelineViewController(environment: environment)
+        let publisher = publisher
+        let announcer = announcer
+        let poster = poster
+        let scheduler = scheduler
+        let environment = { (actions: any TimelineActionHandling, typing: @escaping (NSEvent) -> TypingDisposition) in
+            TimelineEnvironment(
+                scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
+                actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: typing,
+                census: census, today: today)
+        }
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentViewController = timeline
+        switch holding {
+        case .timeline:
+            timeline = TimelineViewController(environment: environment(actions) { _ in .notHandled })
+            card = nil
+            window.contentViewController = timeline
+        case .threadCard:
+            let card = ThreadCardController { actions, typing in TimelineViewController(environment: environment(actions, typing)) }
+            timeline = card.timeline
+            self.card = card
+            card.hostWindow = window
+            window.contentViewController = card
+        }
         window.setContentSize(Self.size)
         window.layoutIfNeeded()
     }
@@ -139,7 +159,16 @@ final class TimelineWindow {
 
     /// Closes the window.
     func close() {
+        card?.clear()
         timeline.hide()
         window.close()
     }
+}
+
+/// What a `TimelineWindow` holds.
+enum TimelineWindowContent {
+    /// A timeline of its own, as the conversation card holds one.
+    case timeline
+    /// A thread card, as the main window's right card holds one.
+    case threadCard
 }

@@ -6,8 +6,10 @@ import Foundation
 import Synchronization
 import Testing
 
-/// ES-B18 `app.firstSyncLargeAccount` (ES 1.10, backbone 9.1; attacks R2-PERFORMANCE-09, R3-PERFORMANCE-05; PLAN W13.2):
-/// the first sign-in to a large account, the measurement the owner's sliding-sync decision depends on. A reporting row
+/// ES-B18's headless companion `host.firstSyncLargeAccount` (ES 1.10, backbone 9.1; attacks R2-PERFORMANCE-09,
+/// R3-PERFORMANCE-05; PLAN W13.2): the first sign-in to a large account, the measurement the owner's sliding-sync decision
+/// depends on, without a window. ES-B18 itself, `app.firstSyncLargeAccount`, is the bundle's window on the same account
+/// (`AppGuiReportTests/appFirstSyncLargeAccountReport`, `gui`), which times the room list's rows on screen. A reporting row
 /// (owner decision 18, docs/TESTING.md rule 4): its times go into the release report beside their targets and never
 /// fail a run; a miss is reported to the owner as that decision's trigger, never tuned away. Its main-thread clause is
 /// ES-B16's count, which gates in the normal suites (`CatchUpRoomListTests/catchUpAppliesAtMostOnceToTheUIPerFrame`,
@@ -19,8 +21,8 @@ import Testing
 /// the account store lists 60 rooms in the room list's order (`room_list_entry`, the rows the list's first page reads;
 /// target 10 s), the time until the store is `initialized` (the skeleton's final segment committed; target 120 s), and
 /// the time until the host is at rest, the bootstrap plan's room snapshots included. Weaker than ES 1.10's scenario and
-/// said so: the host draws no window, so "rendered" is read as "in the rows the first page reads"; the bundle's window
-/// on the same account is the final checks' run (PLAN W13.2 notes). The store is read from outside the host with
+/// said so: the host draws no window, so "rendered" is read as "in the rows the first page reads"; it runs without a
+/// bundled app or a keychain item, so it reports while the window's leg waits. The store is read from outside the host with
 /// `sqlite3 -readonly` while the host syncs, every 100 ms until both are seen or the rig is at rest: this report's own
 /// poll, which no gating test uses.
 ///
@@ -48,10 +50,10 @@ struct FirstSyncLargeAccountReportTests {
         let initialized = try #require(run.initialized, "the store never became initialized")
         #expect(run.listedAtRest >= Self.firstPage)
         try ReportRun.record(
-            try ReportFigure(scenario: "app.firstSyncLargeAccount.firstRooms", durations: [firstRooms], target: FigureTarget(.p95, limit: 10_000_000_000)))
+            try ReportFigure(scenario: "host.firstSyncLargeAccount.firstRooms", durations: [firstRooms], target: FigureTarget(.p95, limit: 10_000_000_000)))
         try ReportRun.record(
-            try ReportFigure(scenario: "app.firstSyncLargeAccount.initialized", durations: [initialized], target: FigureTarget(.p95, limit: 120_000_000_000)))
-        try ReportRun.record(try ReportFigure(scenario: "app.firstSyncLargeAccount.atRest", durations: [run.atRest]))
+            try ReportFigure(scenario: "host.firstSyncLargeAccount.initialized", durations: [initialized], target: FigureTarget(.p95, limit: 120_000_000_000)))
+        try ReportRun.record(try ReportFigure(scenario: "host.firstSyncLargeAccount.atRest", durations: [run.atRest]))
     }
 }
 

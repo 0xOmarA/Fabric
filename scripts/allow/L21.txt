@@ -16,6 +16,7 @@ Tests/FabricSystemTests/AgentRole/AgentBundleGuiReportTests.swift:AgentBundleGui
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AgentRole/AgentSoakGuiReportTests.swift:AgentSoakGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:appIdleCPUReport  # ES-B11 takes the focus: runs only with the owner at the Mac (FABRIC_OWNER_AT_THE_MAC=1 by hand, never a queue job)
 Tests/FabricSystemTests/AppRole/AppHardeningGuiTests.swift:AppHardeningGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:AppRoleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/FinalGates/EchoUnderDiskLoadReportTests.swift:EchoUnderDiskLoadReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)

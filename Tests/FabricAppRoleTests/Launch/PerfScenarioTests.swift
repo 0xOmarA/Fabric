@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -119,6 +120,24 @@ struct PerfScenarioTests {
         #expect(try phases.map { UInt64(try $0.decode(String.self, at: "wallNanoseconds")) } == [300_000_000, 300_000_000, 300_000_000])
     }
 
+    /// ES-B11 on screen brings the app to the front, floats a window over it and sends it to the Dock: only with the
+    /// owner at the Mac. Unattended on screen it is refused, before anything is opened or activated, and offscreen (these
+    /// in-process runs) nothing is brought forward whoever is there.
+    @Test func idleCPUTakesTheFocusOnScreenOnlyWithTheOwnerAtTheMac() {
+        // Arrange
+        let offscreen = SurfacePresentation.offscreen(SurfaceRecorder())
+
+        // Act
+        let attended = IdleFront(presentation: .onScreen, attendance: .ownerPresent)
+        let unattended = IdleFront(presentation: .onScreen, attendance: .unattended)
+        let inProcess = [IdleFront(presentation: offscreen, attendance: .unattended), IdleFront(presentation: offscreen, attendance: .ownerPresent)]
+
+        // Assert
+        #expect(attended == .broughtForward)
+        #expect(unattended == .refused)
+        #expect(inProcess == [.offscreen, .offscreen])
+    }
+
     /// `app.mediaScroll` walks a room of 45 portrait photos from its newest row to its oldest and back over refreshes
     /// dated a fixed period apart, and every row of the room is shown on the way. Interest is asked for within two
     /// screens ahead of the viewport and released beyond four behind it (C78), so the most interest the window held at
@@ -182,6 +201,32 @@ struct PerfScenarioTests {
 
     /// The threads of the `app.threadOpen` room.
     static let threads = 4
+
+    /// `app.firstSyncLargeAccount` (ES-B18) on a root with no account: the sign-in form is given the root's server, user
+    /// and password, the server issues a token, the account's first sync brings 61 rooms, and the result says the room
+    /// list showed its first page of 60 rooms in the window (the rooms counted in the list's rows, not in the store) and
+    /// the store became `initialized`, both after the token; the account the window then shows is the one signed in.
+    @Test func firstSyncSignsInAtTheFormAndTimesTheFirstPageOnScreenAndInitialized() async throws {
+        // Arrange
+        let run = try await FirstSyncScenarioRun.start(rooms: 61)
+
+        // Act
+        let result = try await run.result()
+        let shown = run.launch.composition.window?.session?.surface.account.userId
+        let shownRooms = run.launch.composition.window?.session?.list.displayed.count
+        let paths = run.scene.transport.paths
+        await run.quit()
+
+        // Assert
+        #expect(result[JSONKey("error")] == nil, "\(String(describing: try? result.decode(String.self, at: "error")))")
+        #expect(try result.decode(Int64.self, at: "roomsShown") == 60)
+        #expect(try UInt64(result.decode(String.self, at: "tokenUptimeNanoseconds")) != nil)
+        #expect(try UInt64(result.decode(String.self, at: "firstRoomsNanoseconds")) != nil)
+        #expect(try UInt64(result.decode(String.self, at: "initializedNanoseconds")) != nil)
+        #expect(shown == AppScene.me)
+        #expect(shownRooms == 60)
+        #expect(paths.contains("/_matrix/client/v3/login"))
+    }
 
     /// An unknown scenario name is refused as unknown, so a launcher never waits for a run that cannot happen.
     @Test func unknownScenarioNamesAreRefusedAsUnknown() throws {
@@ -309,6 +354,80 @@ struct ScenarioRun {
         if quitting {
             await quit()
         }
+        return try JSONDocument.parse(try Data(contentsOf: launch.recording.result)).root
+    }
+
+    /// Quits the composition and waits for its run to end.
+    func quit() async {
+        _ = await scene.quit(launch.composition, run: run)
+    }
+}
+
+/// A composition driving `app.firstSyncLargeAccount` on a Mac with no account, over the held wire answering as a
+/// homeserver with a password sign-in and a first sync of a number of rooms.
+@MainActor
+struct FirstSyncScenarioRun {
+    /// The scene.
+    let scene: AppScene
+    /// The launch.
+    let launch: ScenarioLaunch
+    /// Its run.
+    let run: Task<AppRunEnd, Never>
+
+    /// Scripts discovery, the password sign-in of `@me:fabric.test` and a first `/sync` of `count` rooms (each with
+    /// Alice and the account joined and one message from Alice) and its joined rooms, writes the scenario's sign-in into
+    /// its root, and starts the composition.
+    static func start(rooms count: Int) async throws -> FirstSyncScenarioRun {
+        let scene = try AppScene()
+        let transport = scene.transport
+        let unrecognized = #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#
+        transport.answer(.get, "/.well-known/matrix/client", status: 404, body: unrecognized)
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.11","v1.12"]}"#)
+        transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: unrecognized)
+        transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
+        transport.answer(
+            .post, "/_matrix/client/v3/login", status: 200, body: #"{"user_id":"@me:fabric.test","access_token":"issued-token","device_id":"NEWDEVICE"}"#)
+        let rooms = (0..<count).map { "!first\($0):fabric.test" }
+        transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: Self.firstSync(rooms))
+        transport.answer(
+            .get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[\#(rooms.map { "\"\($0)\"" }.joined(separator: ","))]}"#)
+        let root = try TestScratch.newFolder(named: "perf-root")
+        let signIn = #"{"server":"https://offline.invalid","user":"me","password":"secret"}"#
+        try Data(signIn.utf8).write(to: root.appending(path: FirstSyncSignIn.fileName))
+        let launch = scene.composition(
+            scenario: .firstSyncLargeAccount, root: root, pacing: PerfScenarioTests.pacing,
+            pace: .fixed(try RefreshPeriod(milliseconds: PerfScenarioTests.refreshMilliseconds)))
+        let run = scene.launch(launch.composition)
+        return FirstSyncScenarioRun(scene: scene, launch: launch, run: run)
+    }
+
+    /// A first `/sync` response joining `rooms`, each with its create event, power levels, both members and one message.
+    static func firstSync(_ rooms: [String]) -> String {
+        let alice = AppScene.alice.rawValue
+        let me = AppScene.me.rawValue
+        let joined = rooms.enumerated().map { index, room in
+            let state = [
+                Self.event("$create\(index)", type: "m.room.create", key: "", sender: alice, content: #"{"room_version":"11"}"#),
+                Self.event("$power\(index)", type: "m.room.power_levels", key: "", sender: alice, content: #"{"users":{"\#(alice)":100}}"#),
+                Self.event("$alice\(index)", type: "m.room.member", key: alice, sender: alice, content: #"{"membership":"join"}"#),
+                Self.event("$me\(index)", type: "m.room.member", key: me, sender: me, content: #"{"membership":"join"}"#),
+            ]
+            let message =
+                #"{"event_id":"$hello\#(index)","type":"m.room.message","sender":"\#(alice)","origin_server_ts":\#(1_700_000_001_000 + index),"content":{"msgtype":"m.text","body":"hello \#(index)"}}"#
+            return #""\#(room)":{"summary":{"m.joined_member_count":2,"m.invited_member_count":0},"state":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(message)],"limited":false,"prev_batch":"p\#(index)"}}"#
+        }
+        return #"{"next_batch":"s1","rooms":{"join":{\#(joined.joined(separator: ","))}}}"#
+    }
+
+    /// A state event at a fixed server time.
+    private static func event(_ id: String, type: String, key: String, sender: String, content: String) -> String {
+        #"{"event_id":"\#(id)","type":"\#(type)","state_key":"\#(key)","sender":"\#(sender)","origin_server_ts":1700000000000,"content":\#(content)}"#
+    }
+
+    /// Runs the scenario until its result is written and returns it.
+    func result() async throws -> JSONView {
+        let path = launch.recording.result.path(percentEncoded: false)
+        await scene.run(until: { FileManager.default.fileExists(atPath: path) }, passingAtMost: ScenarioRun.deadlines)
         return try JSONDocument.parse(try Data(contentsOf: launch.recording.result)).root
     }
 

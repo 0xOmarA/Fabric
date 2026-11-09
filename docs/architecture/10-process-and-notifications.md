@@ -2179,6 +2179,21 @@ serial executor off the main thread. One pass:
    withdrawn, so the next candidate or quarantine starts a new generation
 ```
 
+Steps 1 to 5 of two passes never overlap: a pass that starts while another
+lists, plans or adds waits for it. Step 6, the power-safe record commit, runs
+after its pass has let the next one in (CR-W13-173): the records commit one at
+a time in the order of their passes, and until a record has committed, the
+revisions it records are left out of every later pass's adds, records and
+rejections (the pass that added them records them; a newer revision of the
+same row is a change that add did not show, and stays). So a slow commit, as
+attack X2's parallel writers make one (BB-A23), delays only the record, never
+the next adds. A record that never commits (its task cancelled at a yield, a
+kill) leaves its adds in the delivered list, where the next pass records them
+without a second add (step 5, 1.8.4). The loop commits each record in a
+tracked child while it waits for its next trigger; a pass called directly
+returns once its record has committed; the pass's activity assertion (1.2.4)
+lasts until its record has committed.
+
 A pass keeps decisions, not rows. During a large catch-up `L` and `D` both
 hold tens of thousands of entries (every message of a 30,000-event flood that
 waited less than 120 s is live, 1.3.4), and a pass that held a header per
@@ -3047,7 +3062,7 @@ run-17 package still owes names that package (BB CR-W13-99).
 | Call invite with key present → ring `add` | p95 1 s; key delayed by d: d + 1 s | The ring is added in the pass after its commit, before the batch's earlier messages; a key inside the grace rings at the exact instant of the manual clock (owed by run-17 S-CALLS) | the release report |
 | Ledger work per batch, 200 new events in 50 rooms | p95 3 ms | `LedgerReductionWorkTests`: steps at most linear in the marked rooms, and each marked room's open candidates read exactly once (`LedgerMemory.candidateRowsRead`, CR-W13-69) | FabricBench |
 | Push evaluation per event, spec defaults plus 50 user rules | p95 20 µs | `GlobMatcherWorkTests`: at most 11 position-set operations per character of a glob's value (CR-W13-69) | FabricBench |
-| Reconciler pass with 20 adds (excluding the OS calls) | p95 5 ms: one power-safe commit records them; no commit precedes an add; under the X2 parallel-writer load (BB-A23) the record commit may take p95 92 ms, which delays only the record, never the add | `ReconcilerWorkTests`: two snapshots and one record transaction per pass, 20 adds (CR-W13-69); BB-A23's held commit | FabricBench |
+| Reconciler pass with 20 adds (excluding the OS calls) | p95 5 ms: one power-safe commit records them; no commit precedes an add; under the X2 parallel-writer load (BB-A23) the record commit may take p95 92 ms, which delays only the record, never the add | `ReconcilerWorkTests`: two snapshots and one record transaction per pass, 20 adds (CR-W13-69); BB-A23's held commit (`ReconcilerWorkTests/nextPassAddsWhileTheRecordCommitOfThePassBeforeIsHeld`: with a pass's record commit held, the next pass adds, CR-W13-173) | FabricBench; `notify.posterAdds.diskLoad` (`PosterUnderDiskLoadReportTests`: an agent-role host's notifications under the X2 writers) |
 | Reconciler pass with 500 delivered | p95 20 ms | `ReconcilerWorkTests`: no add, removal, record or transaction, steps at most linear in the live rows (CR-W13-69) | FabricBench |
 | Catch-up ranking at a final segment, 2,000 pending candidates in 300 rooms | p95 10 ms | `FinalSegmentRankerCensusTests`: the ranking's held candidates are metered and back at zero after the segment (CR-W13-70); the ranking equals ranking the whole response at once (`FinalSegmentRankerTests`) | FabricBench |
 | App launch → `owning`, agent responsive | backbone 9.1: p95 300 ms when the agent has no response receiving bytes; otherwise that response's completion plus 300 ms (1.3.3) | The handover's event trace: a request without a byte is cancelled at the yield and the app owns with generation + 1 and no clock advance (BB-A33 (a), `ByteLessYieldSystemTests/yieldCancelsARequestWithoutBytesAndTheAppOwnsWithNoClockAdvance`); a flowing response is delivered once and the app owns only after it (BB-A33 (b), `TakeoverTraceSystemTests/flowingResponseIsFinishedByTheYieldingAgentAndDeliveredOnce`) | `LargeCatchUpReportTests` (BB-A22) |

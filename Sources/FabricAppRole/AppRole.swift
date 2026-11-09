@@ -105,10 +105,10 @@ package enum AppRole {
             Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
             exit(EX_CONFIG)
         }
-        let scenario = scenarioRun(of: recording)
+        let scenario = scenarioRun(of: recording, attendance: options.attendance)
         let frames: any FrameSourceMaking =
             switch scenario {
-            case .drive(_, _, let meter, _, _): meter
+            case .drive(_, _, let meter, _, _, _): meter
             case .none: DisplayLinkFrames()
             }
         let composition = AppComposition(
@@ -166,13 +166,15 @@ package enum AppRole {
     }
 
     /// The scenario the window drives when `recording` runs one the composition drives (every `app.*` scenario but the
-    /// cold launch, which ends at the first frame), with the display link timed for it.
-    private static func scenarioRun(of recording: any LaunchRecording) -> PerfScenarioRun {
+    /// cold launch, which ends at the first frame), with the display link timed for it and the owner at the Mac as
+    /// `attendance` says.
+    private static func scenarioRun(of recording: any LaunchRecording, attendance: PerfAttendance) -> PerfScenarioRun {
         guard let scenario = recording as? PerfScenarioRecording, let name = scenario.scenario, name != .coldLaunch else {
             return .none
         }
         return .drive(
-            name, recording: scenario, meter: FrameMeter(base: DisplayLinkFrames(), pace: .displayLink), pacing: .bench, readings: SystemPerfReadings())
+            name, recording: scenario, meter: FrameMeter(base: DisplayLinkFrames(), pace: .displayLink), pacing: .bench, readings: SystemPerfReadings(),
+            attendance: attendance)
     }
 
     /// Logs which activation request a launch by the relay names (PN 1.8.7 step 2); a malformed argument is a fault and

@@ -17,7 +17,15 @@ internal import os
 ///    only at the revision `L` read (see `PresentedSnapshot`);
 /// 6. one write transaction records the adds, dismissals and rejections.
 ///
-/// Each pass runs under the parts' activity assertion (PN 1.2.4: the agent is never napped inside a pass).
+/// Each pass runs under the parts' activity assertion (PN 1.2.4: the agent is never napped inside a pass), its record
+/// included.
+///
+/// Steps 1 to 5 of one pass never overlap another pass's; step 6, the power-safe record commit, runs after its pass has
+/// let the next one in, so a slow commit (attack X2's parallel writers, BB-A23) delays only the record, never the next
+/// adds (PN 1.15). The records commit one at a time, in the order of their passes, and until a record has committed
+/// the revisions it records are left out of every later pass's adds, records and rejections: the pass that added them
+/// records them. A record that never commits (a cancelled pass, a kill) leaves its adds in the delivered list, where
+/// the next pass records them without a second add.
 ///
 /// Because it lists before it reads and adds only rows that were in `L`, a removal of step 3 can never remove a
 /// notification it just posted (attack R1-IC-04), and a ring re-alert, a decision of the ledger, is added by the
@@ -72,10 +80,18 @@ package actor PresentationReconciler {
     private var lastProgress: Duration = .zero
     /// What was last reported to the health model.
     private var progress = PosterProgress.progressing
-    /// Whether a pass runs.
+    /// Whether a pass lists, plans or adds (steps 1 to 5).
     private var passing = false
     /// Passes waiting for the running one, each a tracked wait (backbone 3.7).
     private var passWaiters: [TrackedResumer<Void, Never>] = []
+    /// Whether a pass commits its record (step 6).
+    private var recording = false
+    /// Records waiting for the one committing, in the order of their passes, each a tracked wait.
+    private var recordWaiters: [TrackedResumer<Void, Never>] = []
+    /// The revisions passes added or found delivered whose record has not committed yet: later passes leave them out.
+    private var unrecorded: Set<PresentedRevision> = []
+    /// A record the loop committed behind its next pass that failed: the loop ends with it at its next turn.
+    private var recordFailure: StoreFailure?
     /// Where the loop of `run()` is: waiting for a signal, or anywhere else.
     private var parking = LoopParking.elsewhere
     /// The store work of this instance's preparation and passes so far (tests and diagnostics; nothing decides on it).
@@ -128,7 +144,9 @@ package actor PresentationReconciler {
     /// yield's last pass adds) waits for this instead of the end of some pass, which an earlier trigger may have
     /// begun while a later one still schedules another.
     package func settlement() -> ReconcilerSettlement {
-        guard case .awaitingSignal(let since, let feed, let timedPass) = parking, !passing, signal.isQuiet(since: since, absorbing: feed) else {
+        guard case .awaitingSignal(let since, let feed, let timedPass) = parking, !passing, !recording, unrecorded.isEmpty,
+            signal.isQuiet(since: since, absorbing: feed)
+        else {
             return .working
         }
         let left = timedPass - awake.elapsed()
@@ -184,7 +202,9 @@ package actor PresentationReconciler {
         }
     }
 
-    /// One pass (PN 1.8.3). Passes never overlap: a pass that starts while another runs waits for it.
+    /// One pass (PN 1.8.3), returning once its record has committed. Passes never overlap up to their adds: a pass that
+    /// starts while another lists, plans or adds waits for it; one that starts while another's record commits goes on,
+    /// leaving that record's revisions alone, and commits its own record after it.
     @discardableResult
     package func pass() async throws(StoreFailure) -> PassOutcome {
         try await pass(kind: .regular)
@@ -195,10 +215,24 @@ package actor PresentationReconciler {
     /// does that work, so a yield waits for one pass, not for the rest of a pass over a backlog and then another
     /// (backbone 9.1 handover budget, PN 1.3.2).
     private func pass(kind: PassKind) async throws(StoreFailure) -> PassOutcome {
+        switch try await planAndAdd(kind: kind) {
+        case .ended(let outcome):
+            return outcome
+        case .recording(let pending):
+            return try await record(pending)
+        }
+    }
+
+    /// Steps 1 to 5 of a pass, under the pass gate: lists, reads, plans, removes and adds; the record it hands back
+    /// commits after the gate let the next pass in (`record(_:)`), its revisions left out of every later pass until then.
+    private func planAndAdd(kind: PassKind) async throws(StoreFailure) -> PassStage {
         await enterPass()
         let held = parts.activity.begin(.reconcilerPass)
+        var handedOn = false
         defer {
-            held.end()
+            if !handedOn {
+                held.end()
+            }
             leavePass()
         }
         try await prepare()
@@ -210,26 +244,27 @@ package actor PresentationReconciler {
                 StepCounted(value: try PresentedSnapshot.hasPending(in: snapshot), steps: snapshot.statementSteps)
             }.value
             work.read(rows.steps)
-            return await presenterFailed(rows.value)
+            return .ended(await presenterFailed(rows.value))
         }
         guard !Task.isCancelled else {
-            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
+            return .ended(PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal))
         }
         let summary = try await scan(DeliveredList(delivered, under: prefix))
         guard !Task.isCancelled else {
-            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
+            return .ended(PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal))
         }
         let now = awake.elapsed()
         sightings.observe(summary.firstPresents, at: now)
         let posting = await posting(summary.needsPermission)
         let observed = sightings
         let plan = try ReconcilerPlan(summary: summary, posting: posting, sightings: { observed.state(of: $0, at: now) }, under: prefix)
+            .leaving(unrecorded)
         let opened = try await open(plan.adds)
         if !plan.removals.isEmpty {
             await parts.presenter.remove(plan.removals)
         }
         if NotifyCrashPoints.afterRemoveBeforePassEnd.reach() == .fail {
-            return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal)
+            return .ended(PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal))
         }
         let adds = await perform(opened.ready, kind: kind)
         var record = ReconcilerRecord()
@@ -237,15 +272,53 @@ package actor PresentationReconciler {
         record.dismissals = plan.dismissals + opened.dismissals
         record.rejections = plan.rejections + opened.rejections + adds.refused
         guard adds.stop != .abandoned, !Task.isCancelled else {
-            return PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: .onSignal)
+            return .ended(PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: .onSignal))
         }
-        let recorded = try await write(record)
+        let next: NextPass
         if case .presenterUnavailable = adds.stop {
-            let failed = await presenterFailed(.pending)
-            return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: failed.next)
+            next = await presenterFailed(.pending).next
+        } else {
+            await progressed()
+            next = self.next(after: plan, opened: opened)
         }
-        await progressed()
-        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, opened: opened))
+        guard !record.isEmpty else {
+            return .ended(PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: next))
+        }
+        let revisions = Set(record.adds.map(\.revision))
+        unrecorded.formUnion(revisions)
+        handedOn = true
+        return .recording(PendingRecord(record: record, revisions: revisions, plan: plan, added: adds.requests, next: next, held: held))
+    }
+
+    /// Step 6 of a pass: commits its record after the records of earlier passes, unless the task was cancelled while it
+    /// waited (the adds then stay unrecorded in the delivered list, which the next pass records without a second add).
+    /// The pass's activity assertion ends with it.
+    private func record(_ pending: PendingRecord) async throws(StoreFailure) -> PassOutcome {
+        await enterRecord()
+        defer {
+            leaveRecord()
+            unrecorded.subtract(pending.revisions)
+            pending.held.end()
+        }
+        guard !Task.isCancelled else {
+            return PassOutcome(plan: pending.plan, added: pending.added, recorded: 0, next: .onSignal)
+        }
+        let recorded = try await write(pending.record)
+        return PassOutcome(plan: pending.plan, added: pending.added, recorded: recorded, next: pending.next)
+    }
+
+    /// The loop's record of a pass, committed while the loop goes on: a failure is kept for the loop, which ends with it
+    /// at its next turn, and wakes the loop's wait.
+    private func recordBehind(_ pending: PendingRecord) async {
+        do {
+            _ = try await record(pending)
+        } catch {
+            Log.notifications.error("a pass's record failed: \(String(describing: error), privacy: .public)")
+            if recordFailure == nil {
+                recordFailure = error
+            }
+            signal.notify()
+        }
     }
 
     /// The account's identifier prefix, under which the pass keys its rows.
@@ -341,9 +414,11 @@ package actor PresentationReconciler {
         let build = parts.build
         let instant = time.continuousNow
         work.recordCommitted()
-        return try await parts.writer.write(.job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)) {
-            txn throws(StoreFailure) in try record.write(ledger: ledger, build: build, in: &txn)
-        }.value
+        return try await parts.records.commitRecord(
+            .job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)
+        ) { txn throws(StoreFailure) in
+            try record.write(ledger: ledger, build: build, in: &txn)
+        }
     }
 
     /// What follows a pass that completed.
@@ -414,25 +489,61 @@ package actor PresentationReconciler {
         passWaiters.removeFirst().resume(returning: ())
     }
 
-    /// Passes and waits until cancelled or the store fails; `feed` is the subscription whose commits signal it.
-    private func loop(feed: ChangeSubscription) async -> LoopEnd {
-        var next = NextPass.immediately
-        var generation = signal.generation
-        while !Task.isCancelled {
-            await wait(for: next, since: generation, feed: feed)
-            guard !Task.isCancelled else {
-                break
-            }
-            do {
-                // Read before the pass so a commit signalled while it runs wakes the next wait.
-                generation = signal.generation
-                next = try await pass().next
-            } catch {
-                Log.notifications.error("reconciler stopped: \(String(describing: error), privacy: .public)")
-                return .failed(error)
-            }
+    /// Waits until no other record commits.
+    private func enterRecord() async {
+        guard recording else {
+            recording = true
+            return
         }
-        return .stopped
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            recordWaiters.append(resumer)
+        }
+    }
+
+    /// Hands the record turn to the next waiter, or ends it.
+    private func leaveRecord() {
+        guard !recordWaiters.isEmpty else {
+            recording = false
+            return
+        }
+        recordWaiters.removeFirst().resume(returning: ())
+    }
+
+    /// Passes and waits until cancelled or the store fails; `feed` is the subscription whose commits signal it. Each
+    /// pass's record commits in a child of the loop while the loop waits for its next trigger and passes again, so a
+    /// slow record commit never holds the next adds back; the children end before the loop returns.
+    private func loop(feed: ChangeSubscription) async -> LoopEnd {
+        await withTrackedDiscardingTaskGroup(in: time.activity, returning: LoopEnd.self) { records in
+            var next = NextPass.immediately
+            var generation = signal.generation
+            while !Task.isCancelled {
+                await wait(for: next, since: generation, feed: feed)
+                guard !Task.isCancelled else {
+                    break
+                }
+                if let failure = recordFailure {
+                    Log.notifications.error("reconciler stopped: \(String(describing: failure), privacy: .public)")
+                    return .failed(failure)
+                }
+                do throws(StoreFailure) {
+                    // Read before the pass so a commit signalled while it runs wakes the next wait.
+                    generation = signal.generation
+                    switch try await planAndAdd(kind: .regular) {
+                    case .ended(let outcome):
+                        next = outcome.next
+                    case .recording(let pending):
+                        next = pending.next
+                        records.addTask("notify.reconcile.record") {
+                            await self.recordBehind(pending)
+                        }
+                    }
+                } catch {
+                    Log.notifications.error("reconciler stopped: \(String(describing: error), privacy: .public)")
+                    return .failed(error)
+                }
+            }
+            return .stopped
+        }
     }
 
     /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait; the timed pass (the safety
@@ -505,6 +616,30 @@ enum PendingRows: Sendable {
     case pending
     /// Nothing is pending.
     case nonePending
+}
+
+/// Where a pass stands after its adds.
+private enum PassStage: Sendable {
+    /// It ended with nothing to record, or stopped before its record.
+    case ended(PassOutcome)
+    /// Its record is still to commit.
+    case recording(PendingRecord)
+}
+
+/// A pass's record still to commit, with what the pass returns once it has.
+private struct PendingRecord: Sendable {
+    /// The record.
+    let record: ReconcilerRecord
+    /// The revisions it records, left out of later passes until it commits.
+    let revisions: Set<PresentedRevision>
+    /// The pass's plan.
+    let plan: ReconcilerPlan
+    /// The requests the presenter accepted.
+    let added: [PresenterRequest]
+    /// When the next pass is due.
+    let next: NextPass
+    /// The pass's activity assertion, ended once the record has committed.
+    let held: any HeldActivity
 }
 
 /// A regular pass or the yielding owner's last.

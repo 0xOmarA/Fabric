@@ -81,6 +81,34 @@ package struct ReconcilerPlan: Sendable, Equatable {
         self.waiting = waiting
         remainder = run.remainder
     }
+
+    /// The plan without the revisions in `recording`, which an earlier pass added (or found delivered) and whose record
+    /// has not committed yet: that pass records them, so this one neither adds nor records them, nor rejects their rows.
+    /// A newer revision of the same row stays: it is a change the earlier add did not show.
+    package func leaving(_ recording: Set<PresentedRevision>) -> ReconcilerPlan {
+        guard !recording.isEmpty else {
+            return self
+        }
+        let identifiers = Set(recording.map(\.identifier))
+        return ReconcilerPlan(
+            removals: removals, dismissals: dismissals, recordedWithoutAdd: recordedWithoutAdd.filter { !recording.contains($0) },
+            adds: adds.filter { !recording.contains($0.revision) }, rejections: rejections.filter { !identifiers.contains($0.identifier) },
+            waiting: waiting, remainder: remainder)
+    }
+
+    /// A plan from its parts.
+    private init(
+        removals: [NotificationIdentifier], dismissals: [NotificationIdentifier], recordedWithoutAdd: [PresentedRevision], adds: [PlannedAdd],
+        rejections: [PresentedRejection], waiting: [NotificationIdentifier], remainder: PlanRemainder
+    ) {
+        self.removals = removals
+        self.dismissals = dismissals
+        self.recordedWithoutAdd = recordedWithoutAdd
+        self.adds = adds
+        self.rejections = rejections
+        self.waiting = waiting
+        self.remainder = remainder
+    }
 }
 
 /// One add the plan decided, before its payload is opened.
