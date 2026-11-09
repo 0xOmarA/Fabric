@@ -55,6 +55,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// A visual chip's thumbnail (a photo's or pasted image's, within 180 pixels, or a video's first frame), read off the
     /// main actor while the chip shows the photo or video glyph.
     package var thumbnail: @Sendable (ComposerAttachment) async -> CGImage? = ComposerSurfaceView.readThumbnail
+    /// A video chip's length in seconds, read off the main actor with its frame; `nil` when it can't be read.
+    package var videoLength: @Sendable (URL) async -> Double? = ComposerSurfaceView.readLength
     /// The byte count of a file chip, as the host reads it; read once when the chip is made, never on a keystroke.
     package var fileSize: @MainActor (URL) -> Int64? = ComposerSurfaceView.defaultSize
     /// Reads a window's key state: `nil` for a window not on screen, which has none to read; tests answer it.
@@ -72,6 +74,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let glass = NSGlassEffectView()
     /// The glass's content.
     private let content = ComposerFlippedView()
+    /// The plain body under everything inside the glass: none in light, Slack's graphite in dark (`composerBody`).
+    package let body = ComposerFillView(fill: .composerBody, radius: ComposerLayout.radius)
     /// The text area.
     private let textScroll = NSScrollView()
     /// The placeholder.
@@ -92,6 +96,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         symbol: SymbolUse(.fabricSlashSquare, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerCommands())
     /// The rule between Mention and Commands, where Slack rules off its next group.
     package let toolRule = ComposerFillView(fill: .composerEdge, radius: 0)
+    /// The overflow cell a narrow box shows after Mention in place of the rule and Commands, Slack's "⋯".
+    package let moreToolsButton = ComposerSymbolButton(
+        symbol: SymbolUse(.ellipsis, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerMoreTools())
     /// The box's edge, over everything inside the glass.
     package let edge = ComposerEdgeView()
     /// The keyboard focus ring round the box, outside the glass.
@@ -114,8 +121,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let sendButton = ComposerSendButton()
     /// The notice row.
     package let noticeRow = ComposerNoticeRow()
-    /// The upload row.
-    package let uploadRow = ComposerUploadRow()
+    /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
+    package let uploadPill = ComposerUploadPill()
+    /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
+    /// added the surface, so the pill lies above the list and the surface.
+    package weak var overlayHost: NSView? {
+        didSet {
+            uploadPill.removeFromSuperview()
+            overlayHost?.addSubview(uploadPill)
+            needsLayout = true
+        }
+    }
     /// The reply row.
     package let replyRow = ComposerReplyRow()
     /// The formatting row.
@@ -132,7 +148,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let typingLine = NSTextField(labelWithString: "")
     /// The new-line hint, Slack's "Shift + Return to add a new line", on the strip's trailing side while there is text.
     package let returnHint = NSTextField(labelWithString: "")
-    /// The card's own uploads running, which the upload row shows.
+    /// The card's own uploads running, which the upload pill shows.
     package var uploads: ComposerUploads? {
         didSet {
             guard uploads != oldValue else {
@@ -170,7 +186,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var typingWidth: CGFloat = 0
 
     /// An empty composer surface following `formatting`, the app's formatting bar choice unless a test gives its own.
-    package init(formatting: ComposerFormattingPreference = .shared) {
+    package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.formatting = formatting
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: 100))
         identifier = NSUserInterfaceItemIdentifier("fabric.design.bottom-accessory")
@@ -226,14 +242,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         mentionButton.action = #selector(insertMention(_:))
         commandsButton.target = self
         commandsButton.action = #selector(insertCommand(_:))
+        moreToolsButton.target = self
+        moreToolsButton.action = #selector(openMoreTools(_:))
         sendButton.target = self
         sendButton.action = #selector(sendClicked(_:))
         sendButton.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-send")
         sendButton.setAccessibilityLabel(L10n.composerSend())
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
-        for view in [noticeRow, uploadRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
-            mentionButton, toolRule, commandsButton, sendButton, edge] as [NSView]
+        body.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-body")
+        for view in [body, noticeRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
+            mentionButton, toolRule, commandsButton, moreToolsButton, sendButton, edge] as [NSView]
         {
             content.addSubview(view)
         }
@@ -374,9 +393,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if composer.notice != nil {
             rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 1))))
         }
-        if uploads != nil {
-            rows.append(.upload)
-        }
         if replyTarget != nil {
             rows.append(.reply)
         }
@@ -446,7 +462,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             noticeRow.show(notice.text)
         }
         if let uploads {
-            uploadRow.show(uploads)
+            uploadPill.show(uploads)
         }
         if let target = replyTarget {
             showReply(target)
@@ -533,9 +549,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 chip = ComposerChipView(content: content, attachment: attachment, image: nil)
                 if content.isVisual {
                     let read = thumbnail
+                    let length = videoLength
                     thumbnailTasks.spawn { [weak chip] in
                         let image = await read(attachment)
+                        var seconds: Double?
+                        if content.isVideo, case .file(let url) = attachment {
+                            seconds = await length(url)
+                        }
                         chip?.showImage(image.map { NSImage(cgImage: $0, size: .zero) })
+                        chip?.showLength(seconds)
                     }
                 }
             }
@@ -617,9 +639,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         edge.ring = !focusRing.isHidden
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
-        let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, sendButton]
+        body.frame = CGRect(origin: .zero, size: glassFrame.size)
+        layoutUploadPill(glassFrame: glassFrame)
+        let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, sendButton]
         if let replacement {
-            (tools + [noticeRow, uploadRow, replyRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
+            (tools + [noticeRow, replyRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
             strip.isHidden = true
@@ -633,19 +657,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// The tool row along the bottom of the box: + 9 pt in, then Aa, Emoji and Mention 4 pt apart, a rule with 8 pt either
-    /// side, Commands; Send 6 pt from the trailing edge.
+    /// side, Commands; in a narrow box Slack's "⋯" right after Mention instead of the rule and Commands; Send 6 pt from the
+    /// trailing edge.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let centre = glassHeight - ComposerLayout.toolRowHeight / 2
-        let places = ComposerLayout.toolCells()
+        let overflowing = ComposerLayout.toolsOverflow(glassWidth: glassWidth)
+        let places = ComposerLayout.toolCells(overflowing: overflowing)
         let side = ComposerLayout.cell
         let plus = CGRect(x: places.cells[0], y: centre - side / 2, width: side, height: side)
         plusDisc.frame = plus
         plusButton.frame = plus
-        for (index, tool) in [formattingButton, emojiButton, mentionButton, commandsButton].enumerated() {
+        for (index, tool) in [formattingButton, emojiButton, mentionButton, overflowing ? moreToolsButton : commandsButton].enumerated() {
             tool.frame = CGRect(x: places.cells[index + 1], y: centre - side / 2, width: side, height: side)
         }
-        toolRule.frame = CGRect(
-            x: places.rules[0], y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
+        toolRule.isHidden = overflowing
+        commandsButton.isHidden = overflowing
+        moreToolsButton.isHidden = !overflowing
+        if let rule = places.rules.first {
+            toolRule.frame = CGRect(x: rule, y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
+        }
         sendButton.frame = CGRect(
             x: ComposerLayout.sendLeading(glassWidth: glassWidth), y: centre - ComposerLayout.sendSize.height / 2, width: ComposerLayout.sendSize.width,
             height: ComposerLayout.sendSize.height)
@@ -655,7 +685,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutText(_ measured: ComposerMeasure, glassWidth: CGFloat, glassHeight: CGFloat) {
         let fills = fillRows
         var y: CGFloat = 0
-        for (row, view) in [(ComposerFillRow.notice(lines: 1), noticeRow as NSView), (.upload, uploadRow), (.reply, replyRow), (.formatting, formattingRow)] {
+        for (row, view) in [(ComposerFillRow.notice(lines: 1), noticeRow as NSView), (.reply, replyRow), (.formatting, formattingRow)] {
             guard let present = fills.first(where: { Self.sameKind($0, row) }) else {
                 view.isHidden = true
                 continue
@@ -701,10 +731,37 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
+    /// Slack's upload pill, centred above the box with its bottom 14 pt above the box's top edge, over the list, while the
+    /// card's own uploads run; it lies in the host's `overlayHost`, above the list and the surface.
+    private func layoutUploadPill(glassFrame: CGRect) {
+        guard let host = overlayHost, uploads != nil, replacement == nil, !isHiddenOrHasHiddenAncestor else {
+            uploadPill.isHidden = true
+            return
+        }
+        uploadPill.isHidden = false
+        let width = uploadPill.width(limit: glassFrame.width)
+        let local = CGRect(
+            x: (glassFrame.midX - width / 2).rounded(), y: glassFrame.minY - ComposerUploadPill.gapAboveBox - ComposerUploadPill.height, width: width,
+            height: ComposerUploadPill.height)
+        uploadPill.frame = host.convert(convert(local, to: nil), from: nil)
+    }
+
+    /// A hidden surface hides its pill.
+    override package func viewDidHide() {
+        super.viewDidHide()
+        uploadPill.isHidden = true
+    }
+
+    /// A surface shown again places its pill again.
+    override package func viewDidUnhide() {
+        super.viewDidUnhide()
+        needsLayout = true
+    }
+
     /// Whether two fill rows are the same row.
     private static func sameKind(_ lhs: ComposerFillRow, _ rhs: ComposerFillRow) -> Bool {
         switch (lhs, rhs) {
-        case (.notice, .notice), (.upload, .upload), (.reply, .reply), (.formatting, .formatting): true
+        case (.notice, .notice), (.reply, .reply), (.formatting, .formatting): true
         default: false
         }
     }
@@ -858,6 +915,23 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         view.insertText(needsSpace ? " @" : "@", replacementRange: view.selectedRange())
     }
 
+    /// The overflow cell's menu: the tools a narrow box folds away, Commands, enabled while Commands would be.
+    package func moreToolsMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let commands = NSMenuItem(title: L10n.composerCommands(), action: #selector(insertCommand(_:)), keyEquivalent: "")
+        commands.target = self
+        commands.image = FabricSymbol.image(SymbolUse(.fabricSlashSquare, 15))
+        commands.isEnabled = commandsButton.isEnabled
+        menu.addItem(commands)
+        return menu
+    }
+
+    /// The overflow cell opens its menu under the cell.
+    @objc private func openMoreTools(_ sender: Any?) {
+        moreToolsMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: moreToolsButton.bounds.height + 4), in: moreToolsButton)
+    }
+
     /// Commands inserts "/" at the message's start, where commands are recognised, which opens the `/` panel.
     @objc private func insertCommand(_ sender: Any?) {
         guard let view = composer?.textView else {
@@ -992,6 +1066,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         case .still(let image): return image.image
         case .animated(let frames): return frames.first.image
         }
+    }
+
+    /// A video's length in seconds, read from its asset off the main actor; `nil` when it can't be read.
+    @concurrent nonisolated private static func readLength(_ url: URL) async -> Double? {
+        guard let duration = try? await AVURLAsset(url: url).load(.duration), duration.isNumeric else {
+            return nil
+        }
+        let seconds = duration.seconds
+        return seconds.isFinite && seconds > 0 ? seconds : nil
     }
 
     /// The key state of `window` on screen, or `nil` while it is not on screen.

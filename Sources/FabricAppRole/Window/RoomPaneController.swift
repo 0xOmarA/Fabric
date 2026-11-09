@@ -28,7 +28,7 @@ package final class RoomPaneController: NSViewController {
     /// The banner shown above the timeline, if any.
     private var banner: NSView?
     /// The composer's surface at the card's foot: the shown room's composer, or the bar in its place ([C55], [C60]).
-    package let composerSurface = ComposerSurfaceView()
+    package let composerSurface: ComposerSurfaceView
     /// The status line shown instead of a room.
     private let status = NSTextField(wrappingLabelWithString: "")
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
@@ -62,8 +62,13 @@ package final class RoomPaneController: NSViewController {
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
-    /// thread or as a reply as the composer's placement says.
-    package var sendFiles: ([FileToSend], MessagePlacement) -> Void = { _, _ in }
+    /// thread or as a reply as the composer's placement says, each with the transaction its send takes; each file whose
+    /// send ends without being recorded (it could not be staged, or its command could not be recorded) is handed to the
+    /// last closure.
+    package var sendFiles: ([PlannedFileSend], MessagePlacement, _ unrecorded: @escaping @MainActor (TransactionId) -> Void) -> Void = { _, _, _ in }
+    /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the card whose uploads
+    /// that composer's files count as.
+    package var threadCardTimeline: (ComposerController) -> TimelineModel? = { _ in nil }
     /// Send as File on a message too long to send as text: the window sends the file where the message was going and
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
     /// 3.12.3).
@@ -86,16 +91,19 @@ package final class RoomPaneController: NSViewController {
     package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
     /// The Copy Link reads still running.
     private let linkReads = ModelTasks()
-    /// The re-reads of the shown timeline's echoes for the composer's upload row.
-    private let uploadReads = ModelTasks()
-    /// The timeline model whose echoes the upload row follows.
-    private weak var uploadsFollowed: TimelineModel?
+    /// Keeps the composer's upload pill on the uploads sent from this card (DESIGN.md 3.11.8).
+    private let uploads: ComposerUploadsFollower
     /// The message edited in place in the conversation, if any (DESIGN.md C61).
     package private(set) var inlineEditor: InlineEditor?
+    /// Edits with typed changes kept while their room is not shown, so a room switch never throws them away.
+    package let parkedEdits = ParkedInlineEdits()
 
-    /// A pane over the window's timeline controller.
-    package init(timeline: TimelineViewController) {
+    /// A pane over the window's timeline controller whose message box and edits follow `formatting`, the window's one
+    /// formatting bar choice.
+    package init(timeline: TimelineViewController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.timeline = timeline
+        composerSurface = ComposerSurfaceView(formatting: formatting)
+        uploads = ComposerUploadsFollower(surface: composerSurface)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -128,15 +136,17 @@ package final class RoomPaneController: NSViewController {
             guard let self else {
                 return
             }
-            if self.uploadsFollowed !== self.timeline.model {
-                self.followUploads()
+            if self.uploads.model !== self.timeline.model {
+                self.uploads.follow(self.timeline.model)
             }
             self.composerSurface.replyPreviewMayHaveChanged()
+            self.inlineEditRowsChanged()
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
         }
         body.addSubview(composerSurface)
+        composerSurface.overlayHost = body
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
@@ -173,32 +183,6 @@ package final class RoomPaneController: NSViewController {
         }
     }
 
-    /// Gives the composer's upload row the own uploads sent from this card, and again at their next change (DESIGN.md
-    /// 3.11.8: the row stays while any upload from the card runs): the shown timeline's uploading echoes and those the
-    /// composer sent into a thread (Reply in Thread). It reads the model's uploads rather than the rows the table shows,
-    /// which leave them out while the window is away from the live end (scrolled far back, a search result, a permalink).
-    private func followUploads() {
-        guard let model = timeline.model else {
-            uploadsFollowed = nil
-            composerSurface.uploads = nil
-            return
-        }
-        uploadsFollowed = model
-        let echoes = withObservationTracking {
-            model.cardUploads
-        } onChange: { [weak self, weak model] in
-            MainActor.assumeIsolated {
-                self?.uploadReads.onNextTurn { [weak self, weak model] in
-                    guard let self, let model, self.uploadsFollowed === model else {
-                        return
-                    }
-                    self.followUploads()
-                }
-            }
-        }
-        composerSurface.uploads = ComposerUploads(items: echoes)
-    }
-
     /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there),
     /// and `bar` for when the account cannot send there, shown once its standing says so.
     package func showRoom(composer: ComposerController, bar: RoomStandingBar) {
@@ -213,7 +197,8 @@ package final class RoomPaneController: NSViewController {
         apply(.room(composer))
     }
 
-    /// Shows the composer or the standing bar of the shown room.
+    /// Shows the composer or the standing bar of the shown room. A bar ends an edit in place of the room, and forgets one
+    /// kept for it: the account can no longer send there, so a save could only fail.
     package func showStanding(_ standing: PaneStanding) {
         self.standing = standing
         let showsBar: Bool
@@ -223,6 +208,10 @@ package final class RoomPaneController: NSViewController {
         case .bar(let content):
             standingBar?.show(content)
             showsBar = true
+            endInlineEdit()
+            if let composer, let key = timeline.model?.key, key.room == composer.model.room {
+                parkedEdits.drop(at: key)
+            }
         }
         standingBar?.isHidden = !showsBar
         composerSurface.showReplacement(showsBar ? standingBar : nil)
@@ -247,9 +236,11 @@ package final class RoomPaneController: NSViewController {
         self.view.needsLayout = true
     }
 
-    /// Puts `content` on screen; an edit in place of the room shown before ends with nothing saved.
+    /// Puts `content` on screen. An edit in place of the room shown before leaves with it: kept for when the room shows
+    /// again when it holds typed changes, ended otherwise; an edit kept for the room shown now comes back once its row
+    /// shows.
     private func apply(_ content: PaneContent) {
-        endInlineEdit()
+        leaveInlineEdit()
         self.content = content
         guard isViewLoaded else {
             return
@@ -274,6 +265,7 @@ package final class RoomPaneController: NSViewController {
             status.isHidden = false
         }
         view.needsLayout = true
+        restoreParkedEdit()
     }
 }
 
@@ -430,13 +422,22 @@ extension RoomPaneController: TimelineActionHandling {
     /// Edits `message` in place in its row (DESIGN.md C61, Slack's `composer/047`), with focus in the editor; the
     /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
-        guard let composer else {
+        guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {
             return
         }
         endInlineEdit()
-        let editor = InlineEditor(message: message, from: composer)
-        guard timeline.showInlineEditor(editor.view, for: message.event) else {
+        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
+        guard install(editor) else {
+            editor.close()
             return
+        }
+        hostWindow?.makeFirstResponder(editor.composer.textView)
+    }
+
+    /// Shows `editor` in its message's row and follows it until it ends; whether the row is shown.
+    private func install(_ editor: InlineEditor) -> Bool {
+        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
+            return false
         }
         inlineEditor = editor
         editor.composer.window = hostWindow
@@ -450,16 +451,56 @@ extension RoomPaneController: TimelineActionHandling {
         editor.onHeightChanged = { [weak self] in
             self?.timeline.inlineEditorHeightChanged()
         }
-        hostWindow?.makeFirstResponder(editor.composer.textView)
+        editor.onDeleteRequested = { [weak self] event in
+            guard let self, let key = self.timeline.model?.key else {
+                return
+            }
+            self.delete(event, key)
+        }
+        return true
     }
 
-    /// Takes the edit in place away, if one is open.
+    /// Takes the edit in place away, if one is open, with its suggestions panel.
     private func endInlineEdit() {
-        guard inlineEditor != nil else {
+        guard let editor = inlineEditor else {
+            return
+        }
+        inlineEditor = nil
+        editor.close()
+        timeline.hideInlineEditor()
+    }
+
+    /// The edit leaves with its room: kept when it holds typed changes, ended otherwise.
+    private func leaveInlineEdit() {
+        guard let editor = inlineEditor, editor.hasChanges else {
+            endInlineEdit()
             return
         }
         inlineEditor = nil
         timeline.hideInlineEditor()
+        parkedEdits.park(editor)
+    }
+
+    /// The rows changed: an edit of a message that went away ends, and an edit kept for the shown room comes back once
+    /// its row shows.
+    private func inlineEditRowsChanged() {
+        if inlineEditor != nil, timeline.inlineEditedMessageIsGone {
+            endInlineEdit()
+        }
+        restoreParkedEdit()
+    }
+
+    /// Shows the edit kept for the shown room again, beside its composer, once its row shows and while the room's
+    /// composer is shown.
+    private func restoreParkedEdit() {
+        guard inlineEditor == nil, isViewLoaded, case .composer = standing, let composer, let key = timeline.model?.key, key.room == composer.model.room,
+            let editor = parkedEdits.take(at: key, for: composer, in: timeline.displayed)
+        else {
+            return
+        }
+        if !install(editor) {
+            editor.close()
+        }
     }
 
     /// Moves keyboard focus into the composer.
@@ -502,7 +543,21 @@ extension RoomPaneController: ComposerHost {
 
     /// Pasted text the user chose to send as a file is sent as a text file, placed as the composer's text would be.
     package func composer(_ composer: ComposerController, sendAsFile text: String) {
-        sendFiles([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)], composer.model.placement)
+        send([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)], from: composer, placement: composer.model.placement)
+    }
+
+    /// Sends `files` from `composer`, placed as `placement` says, each with a transaction of its own. The sends are noted
+    /// first on the timeline of the card the composer belongs to (the conversation's or the thread card's), so each
+    /// card's upload pill shows the uploads sent from that card and no other's (DESIGN.md 3.11.8: "sent from this card"):
+    /// the conversation's shows those it sends into a thread (Reply in Thread), the thread card's never shows them. A
+    /// send that is never recorded has its note dropped again.
+    private func send(_ files: [FileToSend], from composer: ComposerController, placement: MessagePlacement) {
+        let planned = files.map { PlannedFileSend(file: $0, transaction: .generate()) }
+        let card = composer === self.composer ? timeline.model : threadCardTimeline(composer)
+        card?.noteCardUploads(planned.map(\.transaction))
+        sendFiles(planned, placement) { [weak card] transaction in
+            card?.forgetCardUploads([transaction])
+        }
     }
 
     /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.
@@ -513,13 +568,13 @@ extension RoomPaneController: ComposerHost {
     /// The composer was sent with attachment chips: each is sent as a media message placed as the composer's text would
     /// be (its thread, or the reply being written).
     package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
-        sendFiles(
-            attachments.map { attachment in
-                switch attachment {
-                case .file(let url): .file(url)
-                case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
-                }
-            }, placement)
+        let files: [FileToSend] = attachments.map { attachment in
+            switch attachment {
+            case .file(let url): .file(url)
+            case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
+            }
+        }
+        send(files, from: composer, placement: placement)
     }
 
     /// The attachment chips changed: the composer grows or shrinks around them.

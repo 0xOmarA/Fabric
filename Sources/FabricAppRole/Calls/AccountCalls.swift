@@ -95,6 +95,10 @@ package final class AccountCalls {
     /// Whether the account left (`closeSurfaces()`): from then on no call is placed, so nothing is captured or sent with
     /// no call window to show or end it.
     package private(set) var isClosed = false
+    /// Runs once a call's reads of its room ended (the members and power levels a placed call reads, the invite a
+    /// notification's action reads) and before the call is placed, received or answered; nothing in the app. Tests
+    /// remove the account here.
+    package var roomRead: @MainActor (RoomId) async -> Void = { _ in }
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
@@ -219,6 +223,7 @@ package final class AccountCalls {
             case .voice: CapturePlan(audio: .microphone, video: .none)
             case .video: CapturePlan(audio: .microphone, video: .camera(devices.camera))
             }
+        await roomRead(room)
         guard !isClosed else {
             return .accountLeft
         }
@@ -257,6 +262,7 @@ package final class AccountCalls {
             return .belowInviteLevel
         }
         let peer = await peer(in: room)
+        await roomRead(room)
         guard !isClosed else {
             return .accountLeft
         }
@@ -372,8 +378,9 @@ package final class AccountCalls {
     /// process has not presented yet (it arrived before the app started) is read from the store first, while its call is
     /// still only invited. While the account is not offered calls (ES 1.4.7) no invite is read and Answer and Decline
     /// send nothing: the room is shown (the window navigated to it), with no call window; Open still brings forward a
-    /// window that is already open. Once the account left nothing is answered, declined or opened, also when it left
-    /// while the invite was read.
+    /// window that is already open. Once the account left nothing is received, answered, declined or opened, also when
+    /// it left while the invite was read: its calls were hung up as it left, so an invite received after that would ring
+    /// on in the departed account's registry with nothing to end it.
     package func handle(_ action: CallAction, call: CallID, in room: RoomId) async {
         guard !isClosed else {
             return
@@ -386,6 +393,10 @@ package final class AccountCalls {
             return
         }
         if live[room] == nil, case .signal(let invite, let age, let joinRule) = await intake.invite(of: CallKey(room: room, call: call)) {
+            await roomRead(room)
+            guard !isClosed else {
+                return
+            }
             await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
         }
         guard !isClosed else {

@@ -31,7 +31,7 @@ struct SidebarRenders {
     /// The Home list in light and dark: as seeded with design-review shown, with the Unread filter on, with Rooms
     /// collapsed and Low Priority expanded, at 760 x 480 where Trail Planning's mention is below the visible rows (the
     /// capsule shows), with standard rows, in the Fabric Design space's scope (its name in the header), and in the DMs
-    /// view ("Direct Messages", no sections); every render's list pane shows its conversation rows, and the sections
+    /// view ("Direct messages", no sections); every render's list pane shows its conversation rows, and the sections
     /// follow 3.4.3's order.
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange
@@ -117,6 +117,45 @@ struct SidebarRenders {
         #expect(home == home.sorted())
         #expect(home.first == .invitations)
         #expect(home.contains(.favourites) && home.contains(.rooms) && home.contains(.directMessages) && home.contains(.lowPriority))
+    }
+
+    /// The Home list with the group direct conversation (Ava's with Ben and Maya, a favourite) shown, so its row is the
+    /// selected pill, in light and dark at window scale: its group glyph's chip follows the pill as the row's text does
+    /// (C34), the selected text's plum in light and the pill's own colour in dark, never the white or near-black chip
+    /// of the plain row, which would show as a square on the pill.
+    @Test func selectedGroupConversationRendersInLightAndDark() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "sidebar")
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+            await scene.show(try #require(manifest.rooms[.favourite(3)]), in: session)
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s4", state: "home-group-selected", appearance: appearance, size: .standard)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 2)
+        for output in run.value {
+            let sidecar = output.sidecar
+            let row = sidecar.views.first { $0.className == RenderedTranscript.listRowClass && $0.accessibility?.label == DesignCorpus.groupName }
+            let glyph = sidecar.views.first { $0.className == "FabricUI.GroupGlyphView" && $0.parent == row?.id }
+            let chip = glyph?.colours.first { $0.slot == .background }?.colour.hex
+            let appearance = sidecar.render.appearance
+            let expected =
+                appearance == .dark ? FabricColor.resolved(ThemeColourRole.listSelected, in: .dark) : FabricColor.resolved(ThemeColourRole.listSelectedText, in: .light)
+            #expect(row?.row == .selected, "\(appearance): \(String(describing: row))")
+            let digits = String(expected.hex, radix: 16, uppercase: true)
+            let wanted = "#" + String(repeating: "0", count: max(0, 6 - digits.count)) + digits
+            #expect(chip == wanted, "\(appearance): the chip is \(chip ?? "missing")")
+        }
     }
 
     /// Whether `tile` lies whole inside the rail's space region as scrolled.
