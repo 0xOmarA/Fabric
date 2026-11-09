@@ -115,6 +115,7 @@ struct UIAStageView: View {
                 Toggle(isOn: acceptance(of: policy)) {
                     policyLink(policy)
                 }
+                .toggleStyle(PrefsCheckboxToggleStyle(accessibilityTitle: shownTranslation(of: policy).name))
                 .accessibilityLabel(shownTranslation(of: policy).name)
             }
         case .awaitEmailValidation, .completeInBrowser, .submitDummy, .submitTerms, .unsupported, .invalidParameters:

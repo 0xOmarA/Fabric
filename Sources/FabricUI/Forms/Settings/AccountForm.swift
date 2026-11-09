@@ -27,7 +27,7 @@ nonisolated package enum AccountFormCopy {
     /// Email and phone.
     package static let emailAndPhone = "Email and phone"
     /// The empty card.
-    package static let noEmailOrPhone = "No Email or Phone"
+    package static let noEmailOrPhone = "No email or phone"
     /// The email and phone card's pull-down (3.24.2).
     package static let addContact = "Add Email or Phone Number"
     /// The pull-down's first item.
@@ -35,15 +35,15 @@ nonisolated package enum AccountFormCopy {
     /// The pull-down's second item.
     package static let addPhone = "Add Phone Number…"
     /// The email sheet's title.
-    package static let addEmailTitle = "Add Email Address"
+    package static let addEmailTitle = "Add email address"
     /// The phone sheet's title.
-    package static let addPhoneTitle = "Add Phone Number"
+    package static let addPhoneTitle = "Add phone number"
     /// The email field's label.
-    package static let emailAddress = "Email Address"
+    package static let emailAddress = "Email address"
     /// The phone sheet's country pop-up.
     package static let country = "Country"
     /// The phone number field's label.
-    package static let phoneNumber = "Phone Number"
+    package static let phoneNumber = "Phone number"
     /// The code field's label.
     package static let code = "Code"
     /// The code page's line.
@@ -51,7 +51,7 @@ nonisolated package enum AccountFormCopy {
         "Enter the code sent to \(address)."
     }
     /// The email link page's title.
-    package static let checkEmail = "Check Your Email"
+    package static let checkEmail = "Check your email"
     /// The email link page's line.
     package static func openTheLink(_ server: String) -> String {
         "Open the link in the email from \(server), then click Continue."
@@ -115,7 +115,7 @@ nonisolated package enum AccountFormCopy {
     /// Its description.
     package static let identityServerDescription = "Used to find people, and to let people find you, by email address or phone number."
     /// Ask When Needed.
-    package static let askWhenNeeded = "Ask When Needed"
+    package static let askWhenNeeded = "Ask when needed"
     /// None.
     package static let none = "None"
     /// The Account pop-up's label.
@@ -179,13 +179,13 @@ nonisolated package enum AccountFormCopy {
     /// A change that needs a full account.
     package static let needsFullAccount = "This needs a full account."
     /// The Change Password sheet's title.
-    package static let changePasswordTitle = "Change Password"
+    package static let changePasswordTitle = "Change password"
     /// Current Password.
-    package static let currentPassword = "Current Password"
+    package static let currentPassword = "Current password"
     /// New Password.
-    package static let newPassword = "New Password"
+    package static let newPassword = "New password"
     /// Verify Password.
-    package static let verifyPassword = "Verify Password"
+    package static let verifyPassword = "Verify password"
     /// The help line under New Password (client-server `_index.md` "Password management").
     package static let passwordHelp = "Use at least 8 characters with upper- and lower-case letters, a number and a symbol."
     /// The checkbox that signs the other devices out.
@@ -808,7 +808,7 @@ package struct ChangePasswordSheet: View {
                     .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
             } else {
                 if sending {
-                    ProgressView().controlSize(.small)
+                    SlackSpinner()
                 }
                 Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(sending)

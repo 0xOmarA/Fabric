@@ -69,17 +69,6 @@ nonisolated package enum DeviceListCopy {
     }
 }
 
-/// How the selected row's fill follows the window (3.14.13: the system's selected-content fill while the window is key,
-/// the unemphasised fill otherwise).
-nonisolated package enum DeviceSelectionEmphasis: Sendable, Equatable {
-    /// The window's own key state decides.
-    case followWindow
-    /// Drawn as in a key window (renders).
-    case key
-    /// Drawn as in a window that is not key (renders).
-    case notKey
-}
-
 /// What the list shows.
 nonisolated package enum DeviceListCardState: Sendable, Equatable {
     /// The first read runs: two skeleton rows.
@@ -105,8 +94,10 @@ nonisolated package enum DeviceListAction: Sendable, Equatable {
 /// The devices list of Settings › account › Devices (3.14.13, 3.24.3): a bordered card as wide as the measure (12 pt
 /// radius, 1 pt `hairline`), 52 pt rows separated by hairlines inset 56 pt, This Mac first; each row a 32 pt
 /// `glyphTileFill` tile (radius 8) with the device's glyph at 17 pt, 12 pt, the name in 14 pt Semibold over the detail in
-/// 13 pt `metaText`, and the 13 pt seal in `accent` trailing for a cross-signed device. The selected row takes the
-/// system's selected-content fill with white text, as Slack's modal lists do (`preferences/027`). The list takes keyboard
+/// 13 pt `metaText`, and the 13 pt seal in `securityMark` (Slack's own blue, never the system accent) trailing for a
+/// cross-signed device. The selected row takes Slack's `prefsNavSelected` fill with `prefsNavSelectedText` text, as
+/// Slack's modal lists do (`preferences/027`), and keeps it whether or not the window is key: Slack's selections never
+/// turn grey with the window, where a macOS table's do. The list takes keyboard
 /// focus as a list does, by click or Tab, and the Up and Down arrows move the selection, so Rename… and Sign Out… are
 /// reachable without a pointer; VoiceOver selects a row with its press action. Under the card,
 /// Rename… and, for another device, Sign Out…, side by side at their natural width, 8 pt apart; under them, at the
@@ -124,27 +115,21 @@ package struct DeviceListCard: View {
     let offersSignOut: Bool
     /// Whether Get Sign-In Code… is drawn (3.14.14's gate).
     let offersSignInCode: Bool
-    /// How the selection's fill follows the window.
-    let emphasis: DeviceSelectionEmphasis
     /// Carries a button's request out.
     let perform: (DeviceListAction) -> Void
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
-    /// Whether the window is key.
-    @Environment(\.controlActiveState) private var activeState
     /// Whether the list has keyboard focus.
     @FocusState private var focused: Bool
 
     /// A list card.
     package init(
-        state: DeviceListCardState, selection: Binding<String?>, offersSignOut: Bool, offersSignInCode: Bool, emphasis: DeviceSelectionEmphasis = .followWindow,
-        perform: @escaping (DeviceListAction) -> Void
+        state: DeviceListCardState, selection: Binding<String?>, offersSignOut: Bool, offersSignInCode: Bool, perform: @escaping (DeviceListAction) -> Void
     ) {
         self.state = state
         _selection = selection
         self.offersSignOut = offersSignOut
         self.offersSignInCode = offersSignInCode
-        self.emphasis = emphasis
         self.perform = perform
     }
 
@@ -238,24 +223,15 @@ package struct DeviceListCard: View {
         .accessibilityHidden(true)
     }
 
-    /// Whether the selection draws emphasised.
-    private var isEmphasised: Bool {
-        switch emphasis {
-        case .key: true
-        case .notKey: false
-        case .followWindow: activeState == .key || activeState == .active
-        }
-    }
-
     /// One device.
     private func rowView(_ row: DeviceRowContent) -> some View {
         let selected = selection == row.id
-        let onSelection = selected && isEmphasised
-        let text = onSelection ? Self.system(.alternateSelectedControlText) : colour(.bodyText)
-        let detail = onSelection ? Self.system(.alternateSelectedControlText).opacity(0.85) : colour(.metaText)
+        let onSelection = selected
+        let text = onSelection ? colour(.prefsNavSelectedText) : colour(.bodyText)
+        let detail = onSelection ? colour(.prefsNavSelectedText).opacity(0.85) : colour(.metaText)
         return HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(onSelection ? Self.system(.alternateSelectedControlText).opacity(0.18) : colour(.glyphTileFill))
+                .fill(onSelection ? colour(.prefsNavSelectedText).opacity(0.18) : colour(.glyphTileFill))
                 .frame(width: Self.tileSide, height: Self.tileSide)
                 .overlay(deviceGlyph(row.glyph, onSelection: onSelection))
             VStack(alignment: .leading, spacing: 1) {
@@ -265,13 +241,13 @@ package struct DeviceListCard: View {
             }
             Spacer(minLength: 8)
             if row.isVerified {
-                symbol(SymbolUse(.checkmarkSealFill, Self.sealSize), colour: onSelection ? text : colour(.accent)).help(DeviceListCopy.verifiedHelp)
+                symbol(SymbolUse(.checkmarkSealFill, Self.sealSize), colour: onSelection ? text : colour(.securityMark)).help(DeviceListCopy.verifiedHelp)
             }
         }
         .padding(.horizontal, 12)
         .frame(height: Self.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous).fill(selected ? selectionFill : Color.clear)
+            RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous).fill(selected ? colour(.prefsNavSelected) : Color.clear)
                 .padding(.horizontal, Self.selectionInset).padding(.vertical, 2))
         .contentShape(Rectangle())
         .onTapGesture {
@@ -297,19 +273,9 @@ package struct DeviceListCard: View {
     /// The detail's size.
     package static let detailSize: CGFloat = 13
 
-    /// The selection's fill: Slack's `prefsNavSelected` blue in a key window, the unemphasised fill otherwise.
-    private var selectionFill: Color {
-        isEmphasised ? Color(nsColor: FabricColor.color(.fixed(.prefsNavSelected), contrast: contrast)) : Self.system(.unemphasizedSelectedContentBackground)
-    }
-
-    /// A system colour of 2.6.
-    private static func system(_ colour: SystemColour) -> Color {
-        Color(nsColor: colour.color)
-    }
-
-    /// The device's glyph at 17 pt, hierarchical, in `bodyText` (white on an emphasised selection).
+    /// The device's glyph at 17 pt, hierarchical, in `bodyText` (`prefsNavSelectedText` on the selection).
     private func deviceGlyph(_ kind: DeviceGlyph, onSelection: Bool) -> some View {
-        let ink = onSelection ? SystemColour.alternateSelectedControlText.color : FabricColor.color(.fixed(.bodyText), contrast: contrast)
+        let ink = FabricColor.color(.fixed(onSelection ? .prefsNavSelectedText : .bodyText), contrast: contrast)
         let use = SymbolUse(Self.symbolName(kind), Self.glyphSize, rendering: .hierarchical)
         return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }

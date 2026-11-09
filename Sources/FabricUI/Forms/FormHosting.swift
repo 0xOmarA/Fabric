@@ -102,9 +102,9 @@ package enum FormHosting {
         return page
     }
 
-    /// The report form.
+    /// The report form, a Slack dialog in a window titled "Report" whose titlebar shows no second title.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: ReportView(model: model, close: close))
+        SlackDialogHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle)
     }
 }
 

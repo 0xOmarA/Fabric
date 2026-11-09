@@ -1,6 +1,10 @@
+internal import AppKit
 internal import SwiftUI
 
-/// The report form (ES 1.8.1): an optional reason, an honest sentence about what a report does, and the result.
+/// The report form (ES 1.8.1) in Slack's dialog (`PrefsSheet`, C67, 460 pt): the title "Report" with the close ×, an honest
+/// sentence about what a report does in `prefsDescription`, the optional reason in Slack's text area
+/// (`PrefsTextArea`), then Cancel and Send Report in Slack's buttons; while it sends, Slack's spinner with "Working…";
+/// then the result. Never the system's title font, secondary text, bezelled field or push buttons.
 ///
 /// ```swift
 /// ReportView(model: model) { dismiss() }
@@ -13,51 +17,85 @@ struct ReportView: View {
     /// The reason field.
     @State private var reason = ""
 
-    /// One screen per state.
+    /// The reason's fewest and most lines.
+    static let reasonLines = 3...6
+    /// The sheet's width: the Report Message sheet's shape (DESIGN.md 3.13.10, 460 pt).
+    static let width: CGFloat = 460
+
+    /// One page per state.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(RoomCopy.reportTitle)
-                .font(.title2)
+        PrefsSheet(RoomCopy.reportTitle, width: Self.width, close: close) {
             switch model.state {
             case .editing(let problem, let failure):
-                Text(RoomCopy.reportNote)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                TextField(RoomCopy.reasonField, text: $reason, axis: .vertical)
-                    .accessibilityLabel(RoomCopy.reasonField)
-                    .lineLimit(3...6)
+                PrefsText(RoomCopy.reportNote, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                PrefsTextArea(RoomCopy.reasonField, text: $reason, lines: Self.reasonLines.lowerBound, maxLines: Self.reasonLines.upperBound)
                 if let problem {
-                    NoticeRow(text: RoomCopy.problem(problem))
+                    PrefsErrorLine(RoomCopy.problem(problem))
                 }
                 if let failure {
-                    NoticeRow(text: RoomAdminCopy.failure(failure))
-                }
-                HStack {
-                    TextButton(title: RoomCopy.cancel) { close() }
-                    Spacer()
-                    TextButton(title: RoomCopy.sendButton) { model.send(reason: reason) }
-                        .keyboardShortcut(.defaultAction)
+                    PrefsErrorLine(RoomAdminCopy.failure(failure))
                 }
             case .sending:
-                BusyRow(text: RoomCopy.working, cancelLabel: RoomCopy.cancel) { model.reset() }
+                HStack(spacing: 8) {
+                    SlackSpinner()
+                    PrefsText(RoomCopy.working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                }
             case .sent:
-                SuccessRow(text: RoomCopy.reported)
-                HStack {
-                    Spacer()
-                    TextButton(title: RoomCopy.done) { close() }
-                        .keyboardShortcut(.defaultAction)
-                }
+                PrefsText(RoomCopy.reported, role: .prefsBody, colour: .fixed(.bodyText))
             case .timedOut:
-                NoticeRow(text: RoomCopy.timedOut)
-                HStack {
-                    TextButton(title: RoomCopy.done) { close() }
-                    Spacer()
-                    TextButton(title: RoomCopy.tryAgain) { model.reset() }
-                }
+                PrefsErrorLine(RoomCopy.timedOut)
+            }
+        } footer: {
+            switch model.state {
+            case .editing:
+                button(RoomCopy.cancel) { close() }.keyboardShortcut(.cancelAction)
+                button(RoomCopy.sendButton, kind: .primary) { model.send(reason: reason) }.keyboardShortcut(.defaultAction)
+            case .sending:
+                button(RoomCopy.cancel) { model.reset() }.keyboardShortcut(.cancelAction)
+            case .sent:
+                button(RoomCopy.done, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
+            case .timedOut:
+                button(RoomCopy.done) { close() }.keyboardShortcut(.cancelAction)
+                button(RoomCopy.tryAgain, kind: .primary) { model.reset() }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
-        .frame(width: 460)
+    }
+
+    /// One of Slack's footer buttons titled `title`.
+    private func button(_ title: String, kind: PrefsButtonKind = .standard, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(PrefsButtonStyle(kind)).fixedSize().accessibilityLabel(title)
+    }
+}
+
+/// The hosting controller of a Slack dialog shown in a window of its own (the report form): the window takes the
+/// dialog's title, so the Window menu, Mission Control and VoiceOver name it, and hides it from the titlebar, which
+/// takes the dialog's `cardBackground`, so only the dialog's own title shows, as in Slack.
+final class SlackDialogHostingController<Content: View>: NSHostingController<Content> {
+    /// A controller of `content` titled `title`.
+    init(rootView content: Content, title: String) {
+        super.init(rootView: content)
+        self.title = title
+    }
+
+    /// Not used.
+    @available(*, unavailable)
+    @MainActor dynamic required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Dresses the window before it shows.
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        if let window = FormKit.window(of: view) {
+            Self.dress(window, title: title ?? "")
+        }
+    }
+
+    /// `window` titled `title`, the title hidden and the titlebar in the dialog's background.
+    static func dress(_ window: NSWindow, title: String) {
+        window.title = title
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = FabricColor.color(.cardBackground)
     }
 }

@@ -20,7 +20,7 @@ nonisolated package enum PrivacyCopy {
     /// Block Someone….
     package static let blockSomeone = "Block Someone…"
     /// The block sheet's title.
-    package static let blockTitle = "Block Someone"
+    package static let blockTitle = "Block someone"
     /// Its field.
     package static let blockField = "@name:example.org"
     /// Block.
@@ -683,9 +683,11 @@ package enum EncryptionStatus: Sendable, Equatable {
     }
 }
 
-/// The encryption card (3.24.6): This Mac, Recovery, Key backup, Message keys and Send message keys to, each row its
-/// title in `prefsLabel` over its line, button and link; a guest's card holds Message keys and Send message keys to.
-/// The status strip above the card shows the one running action.
+/// The encryption section's groups (3.24.6): This Mac, Recovery, Key backup, Message keys and Send message keys to,
+/// each its title in `prefsLabel` over its line, button and link, as wide as the measure and `groupGap` apart, with no
+/// box, border or rule between them, as Slack runs the groups of one Preferences section (`preferences/003`; Slack's
+/// panes never draw cards); a guest's holds Message keys and Send message keys to. The status strip above them shows
+/// the one running action.
 private struct EncryptionCard: View {
     /// The pane's model.
     let model: PrivacyPaneModel
@@ -693,8 +695,6 @@ private struct EncryptionCard: View {
     let guest: Bool
     /// Opens a key sheet.
     let open: (EncryptionSheet) -> Void
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
 
     /// The strip and the card.
     var body: some View {
@@ -707,23 +707,18 @@ private struct EncryptionCard: View {
         }
     }
 
-    /// The card's rows.
+    /// The groups.
     private var card: some View {
         let read = model.encryptionRead
         let overview = read.overview
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: SecurityEncryptionCard.groupGap) {
             if !guest {
                 if case .failed = read {
-                    PrefsErrorLine(PrivacyCopy.encryptionUnreadable) { model.security?.reread() }
-                        .padding(.vertical, 14).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
-                    divider
+                    PrefsErrorLine(PrivacyCopy.encryptionUnreadable) { model.security?.reread() }.frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     row(PrivacyCopy.thisMac, EncryptionRows.thisMac(overview))
-                    divider
                     row(PrivacyCopy.recovery, EncryptionRows.recovery(overview))
-                    divider
                     row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
-                    divider
                 }
             }
             HStack(alignment: .center, spacing: 8) {
@@ -731,9 +726,7 @@ private struct EncryptionCard: View {
                 Spacer(minLength: 8)
                 ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
             }
-            .padding(.vertical, 14).padding(.horizontal, 16)
             if let policy = model.facts.sharingPolicy {
-                divider
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .center, spacing: 8) {
                         PrefsText(PrivacyCopy.sendKeysTo, role: .prefsLabel, colour: .fixed(.bodyText))
@@ -743,18 +736,14 @@ private struct EncryptionCard: View {
                     }
                     PrefsText(PrivacyCopy.sendKeysHelp, role: .prefsHelp, colour: .fixed(.metaText))
                 }
-                .padding(.vertical, 14).padding(.horizontal, 16)
             }
         }
         .frame(width: PreferencesRows.measure, alignment: .leading)
-        .background(colour(.cardBackground))
-        .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
         .padding(.bottom, 10)
     }
 
-    /// A card row: 14 pt above and below, 16 pt at the sides, the title in `prefsLabel`, 4 pt, the status line with its
-    /// button trailing, then the quiet link and the checkbox.
+    /// A group: the title in `prefsLabel`, 4 pt, the status line with its button trailing, then the quiet link and the
+    /// checkbox.
     private func row(_ title: String, _ content: EncryptionRow) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
@@ -784,7 +773,6 @@ private struct EncryptionCard: View {
                 PrefsQuietLink(link.title) { run(link) }.gated(availability(of: link.accountAction), link.accountAction)
             }
         }
-        .padding(.vertical, 14).padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
@@ -808,19 +796,10 @@ private struct EncryptionCard: View {
         model.capabilities.availability(of: action)
     }
 
-    /// The hairline between rows.
-    private var divider: some View {
-        Rectangle().fill(colour(.hairline)).frame(height: 1)
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
-    }
 }
 
 /// The status strip above the encryption card: the confirmation with what the action loses and Cancel and Continue,
-/// "Working…" with a small spinner, or the result with Done.
+/// "Working…" with Slack's spinner, or the result with Done.
 private struct EncryptionStatusStrip: View {
     /// What the strip says.
     let status: EncryptionStatus
@@ -843,7 +822,7 @@ private struct EncryptionStatusStrip: View {
         case .running:
             HStack(spacing: 8) {
                 PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                ProgressView().controlSize(.small)
+                SlackSpinner()
             }
             .padding(.bottom, 12)
         case .finished(let sentence, let succeeded, let key):
@@ -883,8 +862,11 @@ private struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        PrefsSheet(SecurityCopy.enterRecovery, close: close) {
-            PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
+        PrefsSheet(SecurityPaneCopy.enterRecoveryTitle, close: close) {
+            VStack(alignment: .leading, spacing: 6) {
+                PrefsText(SecurityCopy.recoveryKeyField, role: .prefsLabel, colour: .fixed(.bodyText))
+                PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret, content: .password)
+            }
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)

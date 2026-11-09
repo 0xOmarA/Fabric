@@ -212,8 +212,7 @@ package final class SheetPrompts: WindowPrompting {
             return .gone
         }
         let alert = Self.alert(asking: question)
-        let box = NSButton(checkboxWithTitle: option.title, target: nil, action: nil)
-        box.state = option.isOn ? .on : .off
+        let box = Self.optionBox(option)
         let line = NSTextField(wrappingLabelWithString: option.line)
         line.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         line.textColor = FabricColor.color(.metaText)
@@ -230,6 +229,18 @@ package final class SheetPrompts: WindowPrompting {
             answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled, box.state == .on)
         }
         return shown
+    }
+
+    /// The checkbox of `option` in the alert's accessory: a system checkbox underneath (VoiceOver, Space and the click
+    /// stay AppKit's) that draws Slack's mark (`PrefsChoiceMark`, C69) in place of the system's, as every checkbox
+    /// Fabric shows does.
+    package static func optionBox(_ option: ConfirmationOption) -> NSButton {
+        let box = NSButton(checkboxWithTitle: option.title, target: nil, action: nil)
+        box.image = PrefsChoiceMark.image(.checkbox, on: false, contrast: .standard)
+        box.alternateImage = PrefsChoiceMark.image(.checkbox, on: true, contrast: .standard)
+        box.imagePosition = .imageLeading
+        box.state = option.isOn ? .on : .off
+        return box
     }
 
     /// The alert that asks `question`: the confirming button first, then Cancel. A destructive question's confirming

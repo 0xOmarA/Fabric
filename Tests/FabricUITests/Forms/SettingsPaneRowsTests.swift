@@ -157,11 +157,11 @@ struct SettingsPaneRowsTests {
         #expect(EncryptionStatus(.idle) == .none)
     }
 
-    /// Pasting two keywords adds both, deleting two tokens removes both, and a keyword that arrived from another device
-    /// while the person types is never removed by a keystroke.
+    /// Pasting two keywords adds both, taking two words out removes both, and a keyword that arrived from another device
+    /// while the person types is never removed by a commit.
     @Test func keywordFieldKeepsEveryEdit() {
         // Arrange
-        let coordinator = KeywordTokenField.Coordinator(keywords: ["fabric"], change: { _ in })
+        let coordinator = KeywordEdits(keywords: ["fabric"])
 
         // Act
         let pasted = coordinator.added(["deploy", " outage", "fabric"])
@@ -178,7 +178,7 @@ struct SettingsPaneRowsTests {
     /// before its write landed, removes it, and adding back a keyword just deleted adds it again.
     @Test func keywordFieldKeepsItsEditsInFlightAcrossALaggingRead() {
         // Arrange
-        let coordinator = KeywordTokenField.Coordinator(keywords: ["fabric"], change: { _ in })
+        let coordinator = KeywordEdits(keywords: ["fabric"])
 
         // Act
         let add = coordinator.added(["deploy"])
@@ -196,6 +196,30 @@ struct SettingsPaneRowsTests {
         #expect(remove == [.removeKeyword("fabric")])
         #expect(readd == [.addKeyword("fabric")])
         #expect(known == ["fabric"])
+    }
+
+    /// The keyword area (3.24.5) is Slack's plain text area: it shows the account's keywords separated by commas, and a
+    /// commit of its text removes each word taken out and adds each new word (trimmed, once, split at commas and new
+    /// lines), in that order; a commit that changes nothing writes nothing, and a keyword from another device that the
+    /// area never showed is never removed.
+    @Test func keywordAreaCommitsItsWords() {
+        // Arrange
+        let edits = KeywordEdits(keywords: ["fabric", "deploy"])
+        let shownText = KeywordEdits.text(of: edits.shown)
+
+        // Act
+        let unchanged = edits.commit("fabric,deploy")
+        let changed = edits.commit(" fabric , outage\nrelease, outage ,, ")
+        edits.follow(["fabric", "outage", "release", "synced"], editing: true, settled: false)
+        let afterSync = edits.commit("fabric, outage")
+
+        // Assert
+        #expect(shownText == "fabric, deploy")
+        #expect(KeywordEdits.words(in: " a, b\nc,, a ") == ["a", "b", "c"])
+        #expect(unchanged.isEmpty)
+        #expect(changed == [.removeKeyword("deploy"), .addKeyword("outage"), .addKeyword("release")])
+        #expect(afterSync == [.removeKeyword("release")])
+        #expect(edits.known == ["fabric", "outage", "synced"])
     }
 
     /// Keyword edits made while a change is in flight wait for it and then go out in order, none dropped.

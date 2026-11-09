@@ -1,4 +1,6 @@
 import AppKit
+import FabricE2EE
+import FabricPresentation
 import FabricUI
 import Foundation
 import SwiftUI
@@ -223,23 +225,58 @@ struct IncreaseContrastAndPrefsRowTests {
         return FabricColor.components(of: colour, in: appearance).hex
     }
 
-    /// C69's slider row (3.24, [D36]): an `NSSlider` with seven tick marks that takes tick values only, on the step of
-    /// the bound `TranscriptScale`, labelled for VoiceOver with the step's words, between a small and a large "A".
-    @Test func textSizeSliderHasSevenTickStepsOnTheScale() throws {
+    /// `textSizeIsSlacksSelect` (3.24.9, [D36]): the text size row is Slack's select (`PrefsSelectButton`) over the
+    /// seven steps of `TranscriptScale`, each named by its body size with the default marked, on the bound step; it
+    /// holds no system slider. Choosing an item sets the step.
+    @Test func textSizeIsSlacksSelect() throws {
         // Arrange
-        let row = PrefsSliderRow("Text size", scale: .constant(.size17), valueDescription: { "\(Int($0.bodyPointSize)) points" })
+        var chosen = TranscriptScale.size17
+        let row = PrefsTextSizeRow("Text size", scale: Binding(get: { chosen }, set: { chosen = $0 }), itemTitle: LocalPaneCopy.step)
 
         // Act
         let hosted = Self.host(row, in: .light)
-        let slider = try #require(Self.descendants(of: hosted.view).compactMap { $0 as? NSSlider }.first)
+        let views = Self.descendants(of: hosted.view)
+        let select = try #require(views.compactMap { $0 as? PrefsSelectButton }.first)
+        let titles = select.itemTitles
+        let shown = select.indexOfSelectedItem
+        select.selectItem(at: TranscriptScale.size21.rawValue)
+        select.sendAction(select.action, to: select.target)
         hosted.window.close()
 
         // Assert
-        #expect(slider.numberOfTickMarks == 7 && slider.allowsTickMarkValuesOnly)
-        #expect(slider.minValue == 0 && slider.maxValue == 6)
-        #expect(slider.integerValue == TranscriptScale.size17.rawValue)
-        #expect(slider.accessibilityLabel() == "Text size" && slider.accessibilityValueDescription() == "17 points")
-        #expect(PrefsSliderRow.letterSizes == [11, 17])
+        #expect(!views.contains { $0 is NSSlider })
+        #expect(titles == ["11 pt", "12 pt", "13 pt", "15 pt (default)", "17 pt", "21 pt", "30 pt"])
+        #expect(shown == TranscriptScale.size17.rawValue)
+        #expect(chosen == .size21)
+    }
+
+    /// `settingsSpinnerIsSlacks` (C69, `search/030`): a running row of the encryption section shows Slack's spinner, an
+    /// open `spinnerArc` arc of three fifths of a turn 16 pt across, and never the system's spinner; it turns with a Core
+    /// Animation turn a render never draws, and stands still under Reduce Motion.
+    @Test func settingsSpinnerIsSlacks() throws {
+        // Arrange
+        let content = SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: KeyBackupRowContent(choice: .unset, activity: .notBackingUp))
+        let card = SecurityEncryptionCard(content: content, running: .keyBackup) { _ in }
+
+        // Act
+        let hosted = Self.host(card.frame(width: 496), in: .light)
+        let views = Self.descendants(of: hosted.view)
+        let spinner = try #require(views.compactMap { $0 as? SlackSpinnerView }.first)
+        spinner.layout()
+        let turning = spinner.arc.animation(forKey: SlackSpinnerView.turnKey) != nil
+        spinner.turns = false
+        let stillUnderReduceMotion = spinner.arc.animation(forKey: SlackSpinnerView.turnKey) == nil
+        let box = spinner.arc.path?.boundingBoxOfPath ?? .zero
+        let stroke = spinner.arc.strokeColor.flatMap { NSColor(cgColor: $0) }.map { FabricColor.components(of: $0, in: .light).hex }
+        hosted.window.close()
+
+        // Assert
+        #expect(!views.contains { $0 is NSProgressIndicator })
+        #expect(spinner.intrinsicContentSize == NSSize(width: 16, height: 16))
+        #expect(turning == !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        #expect(stillUnderReduceMotion)
+        #expect(box.width < 12 && abs(box.height - 14) < 0.1, "an open arc, not a ring: \(box)")
+        #expect(stroke == FabricColor.resolved(.spinnerArc, in: .light).hex, "\(String(describing: stroke))")
     }
 
     /// C69's button row: Slack's Preferences buttons (`preferences/045`) at their natural width, 8 pt apart: the row is

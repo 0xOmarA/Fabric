@@ -177,4 +177,16 @@ nonisolated package enum SecurityPaneCopy {
     package static let chooseFile = "Choose File…"
     /// The suggested name of an export.
     package static let exportFileName = "fabric-room-keys.txt"
+    /// The file's label in the key sheets.
+    package static let fileLabel = "File"
+    /// The Set Up Recovery sheet's title.
+    package static let setUpRecoveryTitle = "Set up recovery"
+    /// The Change Recovery Key sheet's title.
+    package static let changeRecoveryKeyTitle = "Change recovery key"
+    /// The Enter Recovery Key sheet's title, also the repair's.
+    package static let enterRecoveryTitle = "Enter recovery key"
+    /// The Export Keys sheet's title.
+    package static let exportKeysTitle = "Export message keys"
+    /// The Import Keys sheet's title.
+    package static let importKeysTitle = "Import message keys"
 }
