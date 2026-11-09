@@ -478,17 +478,20 @@ package final class RoomSettingsTabController: NSViewController {
         }
     }
 
-    /// Opens `sheet` stacked over the tab, the last save's result dismissed.
+    /// Opens `sheet` stacked over the tab, the last save's result dismissed. The sheet is presented only over a window
+    /// that is on screen: a tab in a window nobody sees (an offscreen render or composition, or no window at all) keeps
+    /// the sheet unpresented, since AppKit runs a sheet begun on a hidden window as a modal session of its own, and the
+    /// end of that session stops the main run loop. Closing it dismisses only what was presented.
     private func open(_ sheet: FormSheetController) {
         model.dismiss()
         editSheet = sheet
         sheet.onCancel = { [weak self, weak sheet] in
-            if let sheet {
-                self?.dismiss(sheet)
+            if let self, let sheet, self.presentedViewControllers?.contains(sheet) == true {
+                self.dismiss(sheet)
             }
             self?.editSheet = nil
         }
-        if FormKit.window(of: view) != nil {
+        if let window = FormKit.window(of: view), window.isVisible {
             presentAsSheet(sheet)
         }
     }
