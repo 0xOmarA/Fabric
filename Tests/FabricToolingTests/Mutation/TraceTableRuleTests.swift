@@ -240,6 +240,167 @@ struct TraceTableRuleTests {
         #expect(result.status == 1)
     }
 
+    /// PN 2.3's modes are read as ES 2.3's are: an id with words after it (`U1 server counts`, `DESKTOP-01 ...`) is
+    /// `PN-U1`, a cell that only lists modes (`MP1 to MP3, MP5`, `V7, V8`) is one requirement per mode at its line, a
+    /// range included; and ES 1.10's id with a note after it (`ES-B18 (reporting)`) is `ES-B18`.
+    @Test func traceRuleReadsEachModeOfAGroupedCellAndAnIdWithWordsOrANoteAfterIt() async throws {
+        // Arrange
+        let process = """
+            # Fabric architecture 10: process and notifications
+
+            ### 0.1 The decisions in one table
+
+            | ID | Decision | Why (section) |
+            |----|----------|---------------|
+
+            ### 1.15 Budgets and agent resource limits
+
+            | Metric | Budget | Protected by (gating count) |
+            |--------|--------|-----------------------------|
+
+            ### 2.2 Laws
+
+            | Law | PN mechanism | Test |
+            |-----|--------------|------|
+
+            ### 2.3 Major modes of the domain reports
+
+            | Mode | Mechanism | Test |
+            |------|-----------|------|
+            | N1 transient triggers | C1 | PN-S4 |
+            | U1 server counts | C42 | PN-S31 |
+            | MP1 to MP3, MP5 | C8, C11, C14, C10 | as above |
+            | V7, V8 | ES (capture, TURN) | ES tests |
+            | DESKTOP-01 secret-store failures | C99 | PN-S38 |
+
+            ### 4.2 Tests
+
+            | ID | Test | Scenario |
+            |----|------|----------|
+
+            """
+        let edge = """
+            # Fabric architecture 40: edge and surface
+
+            ### 1.10 Performance budgets and the benchmark harness
+
+            | ID | Metric | Protected by (gating count) |
+            |----|--------|-----------------------------|
+            | ES-B1 | Cold launch | Zero requests before the first frame |
+            | ES-B18 (reporting) | First sign-in to a large account | ES-B16's count |
+
+            ### 2.2 Laws in scope
+
+            | Law | ES mechanism | Test |
+            |-----|--------------|------|
+
+            ### 2.3 Major modes of the ES domains
+
+            | Mode | Mechanism | Test |
+            |------|-----------|------|
+
+            ### 4.3 Bundle and GUI acceptance
+
+            | ID | Check |
+            |----|-------|
+
+            """
+        let root = try TraceFixture.root(
+            requirements: [],
+            rows: [
+                "| PN-N1 | Transient triggers | none | W15.3: no test |", "| PN-MP2 | C11 | none | W15.3: no test |",
+                "| PN-V8 | TURN | none | W15.3: no test |", "| ES-B1 | Cold launch | none | W15.3: no test |",
+            ],
+            files: [
+                "docs/architecture/10-process-and-notifications.md": process, "docs/architecture/40-edge-and-surface.md": edge,
+            ])
+
+        // Act
+        let result = try await root.lint(["--rules", "L43"])
+
+        // Assert
+        #expect(
+            result.standardOutput == """
+                L43 docs/architecture/10-process-and-notifications.md:23: PN-U1 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/10-process-and-notifications.md:24: PN-MP1 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/10-process-and-notifications.md:24: PN-MP3 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/10-process-and-notifications.md:24: PN-MP5 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/10-process-and-notifications.md:25: PN-V7 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/10-process-and-notifications.md:26: PN-DESKTOP-01 has no row in docs/TRACE.md (everyRequirementHasARow)
+                L43 docs/architecture/40-edge-and-surface.md:8: ES-B18 has no row in docs/TRACE.md (everyRequirementHasARow)
+
+                """)
+        #expect(result.status == 1)
+    }
+
+    /// A budget whose test column says its design still owes a count test ("until a count test lands", "not yet
+    /// gated") is never n/a: the row lists its tests or `none` and names the owed test in its Gap. A report-only budget
+    /// stays n/a, and the words in a column that holds no tests (the report's) owe nothing.
+    @Test func traceRuleRefusesNotApplicableWhileACountTestIsOwed() async throws {
+        // Arrange
+        let dataCore = """
+            # Fabric architecture 20: data-core
+
+            ## 17. Performance budgets
+
+            | Operation | Target (reported) | Protected by (gating count) | Reported by |
+            |-----------|-------------------|-----------------------------|-------------|
+            | Room switcher keystroke | 16 ms | *Report only* until a count test lands (CR-W13-123) | `switcher.keystroke` |
+            | Parse a 1 MB sync body | 5 ms | *Report only* | `sync.parse` |
+            | Agent idle work | bounded | Idle wakeups only; an empty response's steps are not yet gated | `agent.idle` |
+            | Decode an image | 15 ms | *Report only* | `media.decode`, report only until a count test exists |
+
+            ## 18. Failure-mode defenses
+
+            ### 18.2 Laws
+
+            | Law | DC mechanism | Test |
+            |-----|--------------|------|
+
+            ### 18.3 Major modes of DC's domains
+
+            | Domain, mode | Mechanism | Test |
+            |--------------|-----------|------|
+
+            ### 20.4 Property and model tests
+
+            ### 20.5 Static checks
+
+            """
+        let files = ["docs/architecture/20-data-core.md": dataCore]
+        let notApplicable = try TraceFixture.root(
+            requirements: [],
+            rows: [
+                "| DC-B1 | Keystroke | n/a: report only | |", "| DC-B2 | Parse | n/a: report only | |",
+                "| DC-B3 | Idle work | n/a: report only | |", "| DC-B4 | Decode | n/a: report only | |",
+            ],
+            files: files)
+        let owed = try TraceFixture.root(
+            requirements: [],
+            rows: [
+                "| DC-B1 | Keystroke | none | W15.3: the count test of a keystroke's rows (CR-W13-123) |",
+                "| DC-B2 | Parse | n/a: report only | |",
+                "| DC-B3 | Idle work | none | W15.3: the count test of an empty response's steps |",
+                "| DC-B4 | Decode | n/a: report only | |",
+            ],
+            files: files)
+
+        // Act
+        let refused = try await notApplicable.lint(["--rules", "L43"])
+        let accepted = try await owed.lint(["--rules", "L43"])
+
+        // Assert
+        #expect(
+            refused.standardOutput == """
+                L43 docs/TRACE.md:5: row DC-B1 is n/a, but its design still owes a count test ("until a count test"); write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)
+                L43 docs/TRACE.md:7: row DC-B3 is n/a, but its design still owes a count test ("not yet gated"); write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)
+
+                """)
+        #expect(refused.status == 1)
+        #expect(accepted.standardOutput == "")
+        #expect(accepted.status == 0)
+    }
+
     /// A requirements document whose section heading was renamed is a finding, so the trace never loses its rows
     /// silently; a root without any of the documents has nothing to trace.
     @Test func traceRuleReportsASourceSectionThatIsMissing() async throws {

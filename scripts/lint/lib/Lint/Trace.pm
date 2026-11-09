@@ -45,14 +45,16 @@ our $MANIFEST = 'Tests/Fixtures/spec/manifest.json';
 # - list: the top-level items (`1. ` or `- ` at the start of a line) of the section under `heading`, up to the next
 #   heading of any level; the id is `prefix` and the item's ordinal.
 # - table: every table row of the section under `heading` (up to the next heading of the same or a higher level)
-#   whose first cell matches `first`; the id is `prefix` and the first capture.
+#   whose first cell matches `first`; the id is `prefix` and the first capture. With `group`, a first cell that is
+#   only a list of ids (`MP1 to MP9, MP11`, `V7, V8, V9`) gives one requirement per id, each with the row's cells.
 # - cells: every cell of those rows that matches `cell`; the id is `prefix` and the first capture.
 # - rows: every table row of the section but header rows (a row the separator line follows); the id is `prefix` and
 #   the row's ordinal in the section.
 # - names: every test the section names in backticks (a lowerCamel name of at least 12 characters, or a suite whose
 #   name ends in Tests), once each; the id is `prefix` and the name.
 # A subsystem's own ids carry its document's prefix (DC-, EI-, PN-, ES-) so they never repeat another document's: the
-# subsystem law tables give `<DOC>-LAW-<n>` beside ARCHITECTURE.md's `LAW-<n>`. PLAN 3's failure modes keep their bare
+# subsystem law tables give `<DOC>-LAW-<n>` beside ARCHITECTURE.md's `LAW-<n>`. PN 1.15's budget rows are `PN-BUD<n>`,
+# because PLAN 0 gives `PN-B1` to `PN-B27` to PN's backbone issues, which code cites. PLAN 3's failure modes keep their bare
 # `C<n>`; DESIGN.md numbers its shared components with C as well (C28 to C70; revision 2's C1 to C27 are retired), so
 # its rows (section 13 of docs/TRACE.md, after W14.15) will be `DS-C<n>`, never `C<n>`.
 our @SOURCES = (
@@ -72,9 +74,9 @@ our @SOURCES = (
     { doc => 'bb', kind => 'table', heading => qr/^## 11\. Backbone acceptance tests\s*$/, first => qr/^(BB-A\d+[a-z]?)$/, prefix => '' },
     { doc => 'pn', kind => 'table', heading => qr/^### 0\.1 The decisions in one table\s*$/, first => qr/^(PN-D\d+)$/, prefix => '' },
     { doc => 'pn', kind => 'table', heading => qr/^### 4\.2 Tests\s*$/, first => qr/^(PN-[TSPM]\d+[a-z]?)$/, prefix => '' },
-    { doc => 'pn', kind => 'rows', heading => qr/^### 1\.15 Budgets and agent resource limits\s*$/, prefix => 'PN-B' },
+    { doc => 'pn', kind => 'rows', heading => qr/^### 1\.15 Budgets and agent resource limits\s*$/, prefix => 'PN-BUD' },
     { doc => 'pn', kind => 'table', heading => qr/^### 2\.2 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'PN-LAW-' },
-    { doc => 'pn', kind => 'table', heading => qr/^### 2\.3 Major modes of the domain reports\s*$/, first => qr/^(N\d+)\b/, prefix => 'PN-' },
+    { doc => 'pn', kind => 'table', heading => qr/^### 2\.3 Major modes of the domain reports\s*$/, first => qr/^([A-Z][A-Z0-9]*(?:-\d+|\d+))\b/, prefix => 'PN-', group => 1 },
     { doc => 'dc', kind => 'rows', heading => qr/^## 17\. Performance budgets\s*$/, prefix => 'DC-B' },
     { doc => 'dc', kind => 'table', heading => qr/^### 18\.2 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'DC-LAW-' },
     { doc => 'dc', kind => 'rows', heading => qr/^### 18\.3 Major modes of DC's domains\s*$/, prefix => 'DC-M' },
@@ -84,7 +86,7 @@ our @SOURCES = (
     { doc => 'ei', kind => 'rows', heading => qr/^### 1\.33 Performance budgets\s*$/, prefix => 'EI-B' },
     { doc => 'ei', kind => 'table', heading => qr/^### 2\.1 Laws\s*$/, first => qr/^(\d+)\b/, prefix => 'EI-LAW-' },
     { doc => 'ei', kind => 'rows', heading => qr/^### 2\.3 Major failure modes of EI's domains\s*$/, prefix => 'EI-M' },
-    { doc => 'es', kind => 'table', heading => qr/^### 1\.10 Performance budgets\b/, first => qr/^(ES-B\d+[a-z]?)$/, prefix => '' },
+    { doc => 'es', kind => 'table', heading => qr/^### 1\.10 Performance budgets\b/, first => qr/^(ES-B\d+[a-z]?)(?:\s+\([^()]*\))?$/, prefix => '' },
     { doc => 'es', kind => 'table', heading => qr/^### 2\.2 Laws in scope\s*$/, first => qr/^(\d+)\b/, prefix => 'ES-LAW-' },
     { doc => 'es', kind => 'table', heading => qr/^### 2\.3 Major modes of the ES domains\s*$/, first => qr/^([A-Z][A-Z0-9]*(?:-\d+|\d+))\b/, prefix => 'ES-' },
     { doc => 'es', kind => 'table', heading => qr/^### 4\.3 Bundle and GUI acceptance\b/, first => qr/^(ES-S\d+[a-z]?)$/, prefix => '' },
@@ -103,6 +105,18 @@ our $OWN_ROWS = qr/^CAP-[a-z0-9-]+$/;
 
 # A table's separator line, `|---|:--:|`.
 my $SEPARATOR = qr/^\s*\|[\s:|-]+$/;
+
+# One id of a grouped first cell: letters and digits ending in a number, the number after a dash or not (`MP11`,
+# `DESKTOP-01`).
+my $GROUP_ITEM = qr/[A-Z][A-Z0-9]*?-?\d+/;
+
+# The header of a table column that holds a row's tests (a budget's "Protected by (gating count)", a rule's "Enforced
+# by", ES 4.3's "Check").
+our $TEST_COLUMN = qr/^(?:Tests?|Regression tests?|Protected by\b.*|Enforced by|Check)$/;
+
+# What a budget's test column says when the design still owes the count test that gates it ("*Report only* until a
+# count test lands", "which no test pins yet", "not yet gated").
+our $OWED = qr/until a count test|no test pins|not yet gated|no gating test\b[^.;]*\byet\b/i;
 
 # The ids of trace rows: what a first cell of a trace table must look like.
 my $ROW_ID = qr/^[A-Z][A-Za-z0-9]*(?:[-.][A-Za-z0-9_]+)*$/;
@@ -134,6 +148,46 @@ sub split_cells {
     return @cells;
 }
 
+# group_ids($cell): the ids of a first cell that is only a list of ids, ranges expanded (`MP1 to MP9, MP11` gives MP1
+# to MP9 and MP11; a number keeps its width, `DESKTOP-01 to DESKTOP-03`), or an empty list for any other cell.
+sub group_ids {
+    my ($cell) = @_;
+    my $part = qr/$GROUP_ITEM(?:\s+to\s+$GROUP_ITEM)?/;
+    return () unless $cell =~ /^$part(?:\s*,\s*$part)*$/ && $cell =~ /,|\sto\s/;
+    my @ids;
+    for my $item (split /\s*,\s*/, $cell) {
+        if ($item =~ /^([A-Z][A-Z0-9]*?-?)(\d+)\s+to\s+([A-Z][A-Z0-9]*?-?)(\d+)$/) {
+            my ($stem, $from, $other, $to) = ($1, $2, $3, $4);
+            return () if $stem ne $other || $to <= $from;
+            push @ids, map { $stem . sprintf('%0*d', length $from, $_) } $from .. $to;
+            next;
+        }
+        push @ids, $item;
+    }
+    return @ids;
+}
+
+# header($lines, $index, $start): the cells of the header row of the table that holds line $index, a table that starts
+# after line $start.
+sub header {
+    my ($lines, $index, $start) = @_;
+    my $top = $index;
+    $top-- while $top - 1 > $start && $lines->[$top - 1] =~ /^\s*\|/;
+    return [split_cells($lines->[$top])];
+}
+
+# owed_count($requirement): the words of a requirement's test column that say its design still owes the count test
+# that gates it, or undef.
+sub owed_count {
+    my ($requirement) = @_;
+    my ($cells, $header) = ($requirement->{cells} || [], $requirement->{header} || []);
+    for my $k (0 .. $#$header) {
+        next unless $header->[$k] =~ $TEST_COLUMN && defined $cells->[$k];
+        return $1 if $cells->[$k] =~ /($OWED)/;
+    }
+    return undef;
+}
+
 # section($lines, $heading, $any): the first and last index (0-based, inclusive) of the lines under the first heading
 # that matches, up to the next heading of the same or a higher level (any level with $any), or an empty list when no
 # heading matches.
@@ -156,8 +210,9 @@ sub section {
 }
 
 # requirements($root): every requirement id of the checked root's documents, as
-# ({ id, path, line, text, cells }, ...), and the errors of the sources whose section is missing, as
-# ({ path, line, message }, ...). `cells` holds a table row's cells, `text` the item or the row.
+# ({ id, path, line, text, cells, header, group }, ...), and the errors of the sources whose section is missing, as
+# ({ path, line, message }, ...). `cells` holds a table row's cells, `header` its table's header cells, `text` the item
+# or the row; `group` lists the ids of a grouped first cell (without the prefix).
 sub requirements {
     my ($root) = @_;
     my (@found, @errors, %lines);
@@ -210,12 +265,19 @@ sub requirements {
             if ($source->{kind} eq 'rows') {
                 next if $line =~ $SEPARATOR || ($index < $end && $lines->[$index + 1] =~ $SEPARATOR);
                 $ordinal++;
-                push @found, { id => "$source->{prefix}$ordinal", path => $rel, line => $index + 1, text => join(' | ', @cells), cells => \@cells };
+                push @found, { id => "$source->{prefix}$ordinal", path => $rel, line => $index + 1, text => join(' | ', @cells),
+                    cells => \@cells, header => header($lines, $index, $start) };
                 next;
             }
             if ($source->{kind} eq 'table') {
-                next unless $cells[0] =~ $source->{first};
-                push @found, { id => "$source->{prefix}$1", path => $rel, line => $index + 1, text => join(' | ', @cells), cells => \@cells };
+                my @ids = $source->{group} ? group_ids($cells[0]) : ();
+                @ids = ($1) if !@ids && $cells[0] =~ $source->{first};
+                next unless @ids;
+                my $header = header($lines, $index, $start);
+                for my $id (@ids) {
+                    push @found, { id => "$source->{prefix}$id", path => $rel, line => $index + 1, text => join(' | ', @cells),
+                        cells => \@cells, header => $header, (@ids > 1 ? (group => \@ids) : ()) };
+                }
                 next;
             }
             for my $cell (@cells) {

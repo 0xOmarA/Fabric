@@ -1,4 +1,4 @@
-"""PN-B17's tests: the three that read the agent's allocator mode pass, then each fails under a mutant of what it
+"""PN-BUD17's tests: the three that read the agent's allocator mode pass, then each fails under a mutant of what it
 guards (M1: the plist template loses MallocSpaceEfficient; M2: bundle.sh's plist check stops comparing
 EnvironmentVariables). Every file is put back byte for byte.
 

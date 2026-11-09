@@ -29,8 +29,20 @@ Third pass (after the second review):
   limits and PN 0.1's decisions name none, so an id their prose mentions gives only suggested ("ref") tests.
 - A budget whose gating cell says a count test is owed ("*Report only* until a count test lands", "no test pins yet",
   "not yet gated") is never n/a: its Gap names the owed test. A row whose only tests are reports carries a gap.
-- PN-B17 names the tests that read the agent's allocator mode (HAND_TESTS); the generated generic suites of AA 17.5
+- PN-BUD17 names the tests that read the agent's allocator mode (HAND_TESTS); the generated generic suites of AA 17.5
   never enter a row by search.
+
+Fourth pass (after the third review):
+- A backticked suite is a row's test only when it stands on its own: in brackets after a named test
+  (`offlineReadsFlushedByTheAgentMemberAfterQuit` (`ReadElsewhereSystemTests`, `HostRig`)) or after "in", it says where
+  that test lives. A whole named suite lists every test (no cap), and a cell lists every test it holds.
+- PN 1.15's budget rows are PN-BUD<n> (PLAN's PN-B<n> are PN's backbone issues). PN 2.3 is read like ES 2.3 (PN-U1,
+  PN-MP10, PN-V1, PN-DESKTOP-01; one row per id of a grouped cell, with its own mechanism when the mechanism cell lists
+  one id per mode); "as above" names the mechanism's rows and "ES tests" the ES 2.3 row of the same mode.
+- A REQUIREMENTS.md row whose tests this trace took from other rows by hand (REQ_MAP) carries a W15.3 gap, since no
+  document maps a requirement to its tests; REQ-LOG-4 takes lint L4's tests.
+- A budget the design measures only in its report ("*Report only*", "never gated") lists its report tests without the
+  report-only gap.
 """
 import json, os, re, sys, collections
 
@@ -44,6 +56,22 @@ REQS = DUMP['requirements']
 REQ_BY_ID = {}
 for r in REQS:
     REQ_BY_ID.setdefault(r['id'], r)
+
+# A grouped first cell (PN 2.3's `MP1 to MP9, MP11`) gives each id the row's cells; each id's row reads as its own: the
+# first cell is the id, and a mechanism cell that lists one id per mode (`C8, C11, ...`) gives the id its own.
+GROUP_MECHANISM = re.compile(r'^(?:C\d+|[A-Z]{2}-[A-Z]+\d+[a-z]?)$')
+for r in REQS:
+    group = r.get('group')
+    if not group or len(group) < 2:
+        continue
+    local = r['id'].split('-', 1)[1]
+    cells = list(r['cells'])
+    mechanisms = [x.strip() for x in cells[1].split(',')] if len(cells) > 1 else []
+    cells[0] = local
+    if len(mechanisms) == len(group) and all(GROUP_MECHANISM.match(x) for x in mechanisms):
+        cells[1] = mechanisms[group.index(local)]
+    r['cells'] = cells
+    r['text'] = ' | '.join(cells)
 TESTS = DUMP['tests']
 
 by_name = collections.defaultdict(list)
@@ -210,12 +238,13 @@ def design_citation(doc, match, target):
     return target in STRONG_UI
 
 
-ID_RE = re.compile(r'\b(BB-A\d+[a-z]?|PN-[TSPMD]\d+[a-z]?|AA-(?:T|I|G|S|P|B|D|L)\d+[a-z]?|ES-[BS]\d+[a-z]?|C\d+)\b')
+ID_RE = re.compile(r'\b(BB-A\d+[a-z]?|PN-[TSPMD]\d+[a-z]?|PN-(?:N|U|MP|V)\d+|PN-DESKTOP-\d+|AA-(?:T|I|G|S|P|B|D|L)\d+[a-z]?|ES-[BS]\d+[a-z]?|C\d+)\b')
 cited = collections.defaultdict(list)
 DESIGN_CITED = collections.Counter()
 for t in TESTS:
-    # The test runner's own tests cite product ids only to name the tests they select.
-    if not t['ref'] or harness(t) or re.match(r'^Tests/FabricToolingTests/Runner\w*Tests\.swift$', t['file']):
+    # The test runner's own tests cite product ids only to name the tests they select, and the trace rule's own tests
+    # only as the ids of their fixture documents.
+    if not t['ref'] or harness(t) or re.match(r'^Tests/FabricToolingTests/(?:Runner\w*Tests|Mutation/TraceTableRuleTests)\.swift$', t['file']):
         continue
     doc = doc_of(t)
     seen = set()
@@ -282,7 +311,10 @@ for rel in DOCS:
             row_texts[m.group(1)].append(line)
             row_test_texts[m.group(1)].append(test_columns_text(rel, index, split_cells(line), skip_first=True))
 
-NAME_RE = re.compile(r'`(?:([A-Z][A-Za-z0-9]+)/)?([a-z][A-Za-z0-9]{11,})(?:\(\))?`')
+# A test the documents name: `name`, `name()`, `Suite/name`, or `SuiteTests.name` with an argument-label list
+# (`NotificationCrashMatrixTests.notificationMatrixPresentsEachMessageOnceAtEveryBoundary(of:)`). A member of another
+# type (`LedgerMemory.candidateRowsRead`) or a call with arguments (`afterIdentityStep(13)`) is no test.
+NAME_RE = re.compile(r'`(?:([A-Z][A-Za-z0-9]+)/|([A-Z][A-Za-z0-9]*Tests)\.)?([a-z][A-Za-z0-9]{11,})(?:\((?:[a-z][A-Za-z0-9]*:)*\))?`')
 
 
 def resolve(suite, name):
@@ -297,18 +329,49 @@ def resolve(suite, name):
 SUITE_RE = re.compile(r'`([A-Z][A-Za-z0-9]*Tests)`')
 
 
-def suite_tests(name, limit=6):
-    return sorted([t for t in TESTS if t['ref'] and name in t['types'] and not harness(t)], key=lambda t: t['name'])[:limit]
+def suite_tests(name):
+    """Every test of a suite the documents name whole."""
+    return sorted([t for t in TESTS if t['ref'] and name in t['types'] and not harness(t)], key=lambda t: t['name'])
+
+
+def locating_spans(text):
+    """The spans of a text that say where a named test lives: the brackets right after a backticked test name
+    (`name` (`SuiteTests`, `HostRig`), `name` [unit, `SuiteTests`: ...]) and the backticked word after `name` in."""
+    spans = []
+    for m in NAME_RE.finditer(text):
+        rest = m.end()
+        after = re.match(r'\s*([(\[])', text[rest:])
+        if after:
+            open_at = rest + after.start(1)
+            close = {'(': ')', '[': ']'}[after.group(1)]
+            depth, k = 0, open_at
+            while k < len(text):
+                if text[k] == after.group(1):
+                    depth += 1
+                elif text[k] == close:
+                    depth -= 1
+                    if depth == 0:
+                        break
+                k += 1
+            spans.append((open_at, k))
+            continue
+        inside = re.match(r'\s+in\s+(`[^`]+`)', text[rest:])
+        if inside:
+            spans.append((rest + inside.start(1), rest + inside.end(1)))
+    return spans
 
 
 def named_tests(text, test_cell=False):
-    """The tests a text names (`name`, `Suite/name`, and a whole `SuiteTests` suite), and the names that resolve to no
-    test. In a cell that holds tests (`test_cell`), every unresolved lowerCamel name is missing; elsewhere only a long
-    one that no file of the repository mentions, so a type or function named in prose is not taken for a test."""
+    """The tests a text names (`name`, `Suite/name`, and a whole `SuiteTests` suite that stands on its own), and the
+    names that resolve to no test. A suite in the brackets after a named test, or after "`name` in", says where that
+    test lives and adds nothing. In a cell that holds tests (`test_cell`), every unresolved lowerCamel name is missing;
+    elsewhere only a long one that no file of the repository mentions, so a type or function named in prose is not
+    taken for a test."""
     found, missing = [], []
     seen = set()
+    spans = locating_spans(text)
     for m in NAME_RE.finditer(text):
-        suite, name = m.group(1), m.group(2)
+        suite, name = m.group(1) or m.group(2), m.group(3)
         if name in seen:
             continue
         seen.add(name)
@@ -320,6 +383,8 @@ def named_tests(text, test_cell=False):
         elif sum(1 for ch in name if ch.isupper()) >= 3 and len(name) >= 20 and name not in KNOWN_WORDS:
             missing.append(name)
     for m in SUITE_RE.finditer(text):
+        if any(start <= m.start() <= end for start, end in spans):
+            continue
         found.extend(suite_tests(m.group(1)))
     return found, missing
 
@@ -425,9 +490,12 @@ def row_tests(rid, depth=0):
     found = Found().merge(direct)
     found.missing = list(direct.missing)
     if len(found.tests) < 2 and depth == 0:
-        # A row the test cell names gives its tests as named; one the prose mentions only suggests them.
+        # A row the test cell names gives its tests as named; one the prose mentions only suggests them. A test cell
+        # that reads "as above" (PN 2.3's MP1 to MP9, MP11) names the rows of the row's mechanism cell.
         test_text = ' '.join(own_test_texts(rid))
         in_test_cell = set(referenced_ids(test_text))
+        if test_cells(rid).strip() == 'as above':
+            in_test_cell |= set(referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]))
         texts = row_texts.get(rid, []) + [own_text(rid)]
         for ref_id in referenced_ids(' '.join(texts)):
             if ref_id != rid:
@@ -510,7 +578,9 @@ GENERIC_OPS = ['FabricAPITests/everySpecExampleRequestAndResponseRoundTrips',
                'FabricAPITests/builtRequestBodiesValidateAgainstTheOpenAPISchemas']
 
 # ---------------------------------------------------------------------------------------------------------------
-# Hand mappings (as in the first pass).
+# Hand mappings (as in the first pass). No document maps a requirement of REQUIREMENTS.md to its tests, so a row whose
+# tests come from rows chosen here ('rows') or from tests named here ('generic') carries a W15.3 gap (HAND_GAP), as one
+# whose tests a name search found ('kw') carries the search gap.
 REQ_MAP = {
     'REQ-OWN-1': ('na', 'the language of every target; SwiftPM builds nothing else (BB 1.1)'),
     'REQ-OWN-2': ('rows', ['BB-G8', 'PN-P1']),
@@ -551,7 +621,7 @@ REQ_MAP = {
     'REQ-LOG-1': ('rows', ['BB-L4', 'BB-A17']),
     'REQ-LOG-2': ('kw', r'^$'),
     'REQ-LOG-3': ('rows', ['BB-A17']),
-    'REQ-LOG-4': ('na', 'a property of `os.Logger` the code relies on; the lint forbids building log strings (L4)'),
+    'REQ-LOG-4': ('rows', ['BB-L4']),
     'REQ-LOG-5': ('kw', r'(?i)signpost'),
     'REQ-LOG-6': ('kw', r'(?i)exportLogs|logExport|exportedLog|ExportLogs'),
     'REQ-LOG-7': ('na', 'how developers read logs; nothing in Fabric to break'),
@@ -573,10 +643,10 @@ REQ_MAP = {
 # Rows whose table names no test (PN 1.15's agent resource limits) and whose tests this trace found by the setting the
 # row states: (refs, provenance, gap text).
 HAND_TESTS = {
-    'PN-B15': ([], 'search',
+    'PN-BUD15': ([], 'search',
                'no test pins the agent\'s pragmas (DC-B21 owes the count test, CR-W13-123); PN 1.15 gives 2 MB per '
                'connection where DC 17 and ConnectionProfile give the agent\'s writer 4 MB'),
-    'PN-B17': (['FabricToolingTests/renderedAgentPlistStartsTheAgentInTheSpaceEfficientAllocatorMode',
+    'PN-BUD17': (['FabricToolingTests/renderedAgentPlistStartsTheAgentInTheSpaceEfficientAllocatorMode',
                 'FabricToolingTests/plistCheckRefusesAnAgentPlistWithoutTheTemplatesEnvironment',
                 'FabricSystemTests/hostsInTheAgentRoleStartInTheAgentsAllocatorMode'], 'setting',
                'PN 1.15 names no test for the row; these were found by the setting\'s name (MallocSpaceEfficient), and '
@@ -665,9 +735,9 @@ def symbol_search(text, limit=3):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-def cell_of(tests, limit=8):
+def cell_of(tests):
     parts = []
-    for t in tests[:limit]:
+    for t in tests:
         gate = '' if t['gate'] == 'default' else f" ({t['gate']})"
         parts.append(f"`{t['ref']}`{gate}")
     return ', '.join(parts)
@@ -723,6 +793,7 @@ for rid, texts in row_texts.items():
                 break
 
 CITED_GAP = 'tests found by a doc comment that cites the id; confirm each fails when it breaks'
+HAND_GAP = 'no document names this requirement\'s tests; this trace took %s by hand; confirm each fails when it breaks'
 REF_GAP = 'tests of a row its text mentions; confirm each fails when it breaks'
 SEARCH_GAP = 'tests found by name or symbol search; confirm each fails when it breaks'
 
@@ -747,8 +818,12 @@ OWED_WORDS = {
     'DC-B13': 'no gating test bounds a keystroke\'s rows yet (the word and trigram tables are not among the plan check\'s large tables)',
     'DC-B21': 'the agent\'s cache_size and mmap_size are the connection pragmas of DC 2.1, which no test pins yet; the footprint is only a report',
     'EI-B5': 'report only for the preparation\'s transactions until a count test pins them',
-    'PN-B11': 'an empty /sync response\'s statement steps, bounded by owned accounts and pending candidates, are not yet gated (no package owns them after CR-W13-129)',
+    'PN-BUD11': 'an empty /sync response\'s statement steps, bounded by owned accounts and pending candidates, are not yet gated (no package owns them after CR-W13-129)',
 }
+
+
+# A budget row: DC 17, EI 1.33, ES 1.10 and AA 14 give their own `<DOC>-B<n>`, PN 1.15's rows are `PN-BUD<n>`.
+BUDGET = re.compile(r'^(?:(?:DC|EI|ES|AA)-B|PN-BUD)\d+$')
 
 
 def owed_count(rid):
@@ -767,15 +842,38 @@ def owed_count(rid):
 
 
 def report_only(rid):
-    """A budget whose design says no count bounds it (its gating cell starts *Report only*) and owes none."""
+    """A budget whose design says no count bounds it (its gating cell starts *Report only*, or ES-B19's "none (the
+    owner's sliding-sync evidence, never gated)") and owes none."""
     text = test_cells(rid)
-    return text.startswith('*Report only*') and not owed_count(rid)
+    return (text.startswith('*Report only*') or bool(re.match(r'^none \([^)]*never gated\)', text))) and not owed_count(rid)
 
 
 def report_gated(found):
     """Whether every test of a row is a report (`.reportRun`), which fails only on its scenario's functional check,
     never on the figure it writes."""
     return bool(found.tests) and all(t['gate'] == 'report' for t in found.tests)
+
+
+# PN 2.3's major modes: `PN-N<n>`, `PN-U<n>`, `PN-MP<n>`, `PN-V<n>`, `PN-DESKTOP-<nn>`.
+PN_MODE = re.compile(r'^PN-(?:N|U|MP|V)\d+$|^PN-DESKTOP-\d+$')
+
+
+def pn_mode_tests(rid, found, extras):
+    """A PN 2.3 mode whose test cell says "ES tests" takes the tests of ES 2.3's row of the same mode (`PN-V4` those of
+    `ES-V4`), as suggested ones; a test cell that names no test and no row ("DC tests", "FabricBench", "backbone") is
+    the gap."""
+    cell = test_cells(rid).strip()
+    local = rid.split('-', 1)[1]
+    if cell == 'as above':
+        # The tests of the mechanism's rows as this trace gives them (section 3's C rows), found as they were.
+        for mechanism in referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]):
+            found.merge(build(mechanism)[0])
+    elif cell == 'ES tests' and ('ES-' + local) in REQ_BY_ID:
+        found.merge(build('ES-' + local)[0], None, 'ref')
+        if not found.tests:
+            extras.append('the design leaves the mode to ES-%s, which has no test' % local)
+    if not found.tests and not extras and cell and not referenced_ids(cell) and '`' not in cell and not cell.startswith('none'):
+        extras.append('the design\'s test cell says "%s", which names no test' % clean(cell, 60))
 
 
 def make_row(rid):
@@ -790,8 +888,11 @@ def make_row(rid):
                 found.merge(build(x)[0] if x.startswith(('LAW-', 'BB-L', 'BB-B', 'BB-G')) else row_tests(x))
             if not found.tests:
                 extras.append('no test found for the rows it rests on')
+            else:
+                extras.append(HAND_GAP % ('those of ' + ', '.join(val)))
         elif kind == 'generic':
             found.add([by_ref(r) for r in val], 'named')
+            extras.append(HAND_GAP % 'the spec manifest\'s tests')
         elif kind == 'kw':
             found.add(rank([t for t in tests_named(val) if t['gate'] == 'default'])[:5], 'search')
             if not found.tests:
@@ -864,7 +965,7 @@ def make_row(rid):
     else:
         if rid in HAND_TESTS:
             # The row's own tests (named or cited) and the hand-found ones; never the tests of an id its prose
-            # mentions (PN-B17's mechanism cites BB-A22's footprint, whose tests read no allocator mode).
+            # mentions (PN-BUD17's mechanism cites BB-A22's footprint, whose tests read no allocator mode).
             refs, prov, why = HAND_TESTS[rid]
             found = Found().merge(direct_tests(rid))
             found.missing = list(direct_tests(rid).missing)
@@ -874,15 +975,17 @@ def make_row(rid):
             found = row_tests(rid)
         if not found.tests and rid.startswith(('PN-D', 'AA-D')):
             found.add(symbol_search(REQ_BY_ID[rid]['text']), 'search')
-        owed = owed_count(rid) if re.match(r'^(?:DC|EI|PN|ES|AA)-B\d+$', rid) else None
+        if PN_MODE.match(rid):
+            pn_mode_tests(rid, found, extras)
+        owed = owed_count(rid) if BUDGET.match(rid) else None
         if owed:
             words, cr = owed
             extras.append('the design owes a count test%s: %s' % (f' ({cr})' if cr else '', words))
-        if not found.tests and re.match(r'^(?:DC|EI|PN|ES|AA)-B\d+$', rid) and report_only(rid):
+        if not found.tests and BUDGET.match(rid) and report_only(rid):
             na = 'report only by the design (no count bounds it); the release report measures it'
-        elif not found.tests and not found.missing and not owed and rid not in HAND_TESTS:
+        elif not found.tests and not found.missing and not owed and rid not in HAND_TESTS and not extras:
             extras.append('no test found')
-        elif report_gated(found) and re.match(r'^(?:DC|EI|PN|ES|AA)-B\d+$', rid) and not owed and not found.missing:
+        elif report_gated(found) and BUDGET.match(rid) and not owed and not found.missing and not report_only(rid):
             # A budget's bound needs a count that fails; ES-S4's report suite is itself the requirement.
             extras.append('only report tests reach the budget, which fail on a scenario\'s functional check but never on its figure')
     flags = found.flags()
@@ -942,6 +1045,10 @@ def render(rid, title=None):
         GAPS['only report tests'] += 1
     if 'names no test for the row; these were found by the setting' in gap:
         GAPS['found by the setting'] += 1
+    if 'no document names this requirement\'s tests' in gap:
+        GAPS['mapped by hand'] += 1
+    if 'which names no test' in gap:
+        GAPS['test cell names no test'] += 1
     if cell.startswith('n/a'):
         GAPS['n/a'] += 1
     return f'| {rid} | {text} | {cell} | {gap} |', cell, gap
@@ -979,7 +1086,7 @@ plan = [
     ('2. Laws (ARCHITECTURE.md 4.1)', 'Each subsystem document also states how it keeps each law; those rows are its own (`PN-LAW-1`, `DC-LAW-1`, `EI-LAW-1`, `ES-LAW-8`) in its section below.', r'^LAW-', None),
     ('3. Critical failure modes (PLAN 3, ARCHITECTURE.md 4.2)', 'The regression tests of each mode, from the subsystem documents\' mode tables and the tests whose doc comment cites the mode. DESIGN.md numbers its shared components C1 to C77 as well; a test that cites one of those ("DESIGN C40", "[C14]", "C40\'s anatomy") is never in these rows, and section 13 will trace them as `DS-C<n>`.', r'^C\d+$', None),
     ('4. Backbone (BB): design rules, graph rules, lint rules, acceptance tests', None, r'^BB-', [r'^BB-B', r'^BB-G', r'^BB-L', r'^BB-A']),
-    ('5. Process and notifications (PN): decisions, budgets, laws, major modes, unit, system, platform and former manual tests', '`PN-B<n>` is the n-th row of PN 1.15 (budgets, then agent resource limits); `PN-N<n>` a major mode of PN 2.3.', r'^PN-', [r'^PN-D', r'^PN-B', r'^PN-LAW-', r'^PN-N', r'^PN-T', r'^PN-S', r'^PN-P', r'^PN-M']),
+    ('5. Process and notifications (PN): decisions, budgets, laws, major modes, unit, system, platform and former manual tests', '`PN-BUD<n>` is the n-th row of PN 1.15 (budgets, then agent resource limits); PLAN 0\'s `PN-B1` to `PN-B27` are PN\'s backbone issues, which the code cites, so no row here takes those ids. PN 2.3\'s major modes keep their own ids with the prefix `PN-` (`PN-N1`, `PN-U1`, `PN-MP10`, `PN-V1`, `PN-DESKTOP-01`); a cell that groups modes (`MP1 to MP9, MP11`, `V7, V8, V9`) gives one row per mode, with the mechanism of its place in the group (`PN-MP1` is C8) and, for "as above", the tests of that mechanism\'s row.', r'^PN-', [r'^PN-D\d', r'^PN-BUD', r'^PN-LAW-', r'^PN-N\d', r'^PN-U\d', r'^PN-MP\d', r'^PN-V\d', r'^PN-DESKTOP-', r'^PN-T', r'^PN-S', r'^PN-P', r'^PN-M\d']),
     ('6. Data core (DC): budgets, laws, major modes, property and static tests', '`DC-B<n>` is the n-th row of DC 17\'s budget table and `DC-M<n>` the n-th mode of DC 18.3 (its rows carry no id); DC 18.1\'s critical modes are the C rows of section 3. `DC-PROP-<test>` and `DC-STATIC-<test>` are the tests DC 20.4 and 20.5 name.', r'^DC-', [r'^DC-B', r'^DC-LAW-', r'^DC-M', r'^DC-PROP-', r'^DC-STATIC-']),
     ('7. E2EE and identity (EI): ground rules, budgets, laws, major modes', '`EI-B<n>` is the n-th row of EI 1.33\'s budget table and `EI-M<n>` the n-th mode of EI 2.3; EI 2.2\'s critical modes are the C rows of section 3.', r'^EI-', [r'^EI-E', r'^EI-B', r'^EI-LAW-', r'^EI-M']),
     ('8. Edge and surface (ES): budgets, laws, major modes, bundle checks', 'ES 2.3\'s modes keep the ids of their domain reports (`ES-N2`, `ES-PERF-04`); ES 2.1\'s critical modes are the C rows of section 3.', r'^ES-', [r'^ES-B', r'^ES-LAW-', r'^ES-(?!S\d)', r'^ES-S']),

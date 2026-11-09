@@ -2,7 +2,8 @@
 # docs/TRACE.md, every row names a requirement (or is one of the table's own capability rows), and every test a row
 # names exists and runs: in a default suite of scripts/test.sh, or in the suite its gate names (scripts/lint/lib/Lint/
 # Trace.pm reads the documents, the tests and the rows). A row without tests says why: `n/a: <reason>` for a rule no
-# test can break, or `none` with the package that owes the test in its Gap cell.
+# test can break, or `none` with the package that owes the test in its Gap cell. A requirement whose test column says
+# its design still owes a count test ("*Report only* until a count test lands", "not yet gated") is never n/a.
 package Lint::Rule::L43;
 
 use strict;
@@ -75,6 +76,9 @@ return {
             }
             if ($cell->{kind} eq 'na') {
                 $add->($Lint::Trace::TRACE, $line, "row $id: n/a needs a reason") if $cell->{reason} !~ /\S/;
+                my $owed = $required{$id} ? Lint::Trace::owed_count($required{$id}) : undef;
+                $add->($Lint::Trace::TRACE, $line, "row $id is n/a, but its design still owes a count test (\"$owed\"); "
+                    . "write its tests or `none`, and the owed test in its Gap (traceRuleRefusesNotApplicableWhileACountTestIsOwed)") if defined $owed;
                 next;
             }
             if (!@{ $cell->{refs} } || $cell->{rest} ne '') {
@@ -121,7 +125,8 @@ return {
                 }
             }
         }
-        for my $requirement (sort { $a->{path} cmp $b->{path} || $a->{line} <=> $b->{line} } values %required) {
+        # A grouped cell (PN 2.3's `MP1 to MP9, MP11`) puts several ids on one line; they print in id order.
+        for my $requirement (sort { $a->{path} cmp $b->{path} || $a->{line} <=> $b->{line} || $a->{id} cmp $b->{id} } values %required) {
             next if $row_of{ $requirement->{id} };
             $add->($requirement->{path}, $requirement->{line}, "$requirement->{id} has no row in $Lint::Trace::TRACE (everyRequirementHasARow)");
         }

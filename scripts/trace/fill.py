@@ -53,6 +53,8 @@ lines.append('The W15.3 gaps by kind (a row can have more than one): '
              f"{g.get('tests found by search or name', 0)} rows with a test a name, symbol or endpoint-type search found; "
              f"{g.get('operation with only generic tests', 0)} operations that only the generic manifest and example tests reach; "
              f"{g.get('only the lint half traced', 0)} rule whose lint half alone is traced; "
+             f"{g.get('mapped by hand', 0)} requirements of REQUIREMENTS.md whose tests this trace took from other rows by hand; "
+             f"{g.get('test cell names no test', 0)} PN 2.3 modes whose test cell names no test (\"DC tests\", \"FabricBench\", \"backbone\"); "
              f"{g.get('owes a count test', 0)} budgets whose design says a count test is still owed"
              + (f"; {g['only report tests']} budgets that only report tests reach" if g.get('only report tests') else '')
              + f"; {g.get('found by the setting', 0)} row whose tests were found by the setting it states.")

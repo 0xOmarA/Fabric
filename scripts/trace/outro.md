@@ -30,7 +30,7 @@ options.
 
 @SURVIVORS@
 
-PN-B17's tests (section 5), checked by hand-made mutants rather than sampled (W15.1, after the second review, on the
+PN-BUD17's tests (section 5), checked by hand-made mutants rather than sampled (W15.1, after the second review, on the
 tree of commit b545b6e3d): the three tests passed unmutated; with the `MallocSpaceEfficient` key and value deleted from
 `Packaging/agent.plist.template`, `renderedAgentPlistStartsTheAgentInTheSpaceEfficientAllocatorMode` and
 `hostsInTheAgentRoleStartInTheAgentsAllocatorMode` failed; with `EnvironmentVariables` dropped from the keys that
