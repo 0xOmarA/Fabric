@@ -219,7 +219,7 @@ package struct CapabilityEvent: Sendable, Equatable {
         self = try CapabilityServer.decoded("an event of /messages") { () throws(JSONDecodingError) in
             CapabilityEvent(
                 event: try json.decode(EventId.self, at: "event_id"), sender: try json.decode(UserId.self, at: "sender"),
-                type: try json.decode(String.self, at: "type"), body: try json["content"]?.decodeIfPresent(String.self, at: "body") ?? nil)
+                type: try json.decode(String.self, at: "type"), body: try json["content"]?.decodeIfPresent(String.self, at: "body"))
         }
     }
 }

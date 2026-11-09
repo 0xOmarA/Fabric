@@ -3,7 +3,9 @@ import FabricAccount
 import FabricAppRole
 import FabricCallMedia
 import FabricCore
+import FabricPlatform
 import FabricPresentation
+import FabricProtocol
 import FabricUI
 import FabricVoIP
 import QuartzCore

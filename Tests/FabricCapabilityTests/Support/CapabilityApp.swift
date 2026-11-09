@@ -6,6 +6,8 @@ import FabricNotify
 import FabricPresentation
 import FabricRichText
 import FabricRuntime
+import FabricStore
+import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
@@ -87,29 +89,31 @@ final class CapabilityApp {
         let paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         let build = BuildStamp(bytes: [15, 2, 1])
         let census = ResourceCensus(activity: time.activity)
-        system = AppSystem(
+        let system = AppSystem(
             paths: paths, namespace: .testRun("w152-\(UUID().uuidString.prefix(8))"), keychain: MemoryKeychain(),
             transport: systemTransport(appVersion: "capability", census: census),
             presenter: RecordingPresenter(center: SharedNotificationCenter(), build: build, label: "app"), platformSignals: LocalOnlySignals(),
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: NoHolderProbe(),
             registration: .skipped, migrations: .current, time: time.timeSource, syncJitter: .none,
             location: FixedLocationSource(.refused(.restricted)), census: census)
+        self.system = system
         let frames = HandFrames()
         self.frames = frames
-        milestones = RecordedMilestones()
-        prompts = ScriptedPrompts()
-        parts = InterfaceParts(
+        let milestones = RecordedMilestones()
+        self.milestones = milestones
+        let prompts = ScriptedPrompts()
+        self.prompts = prompts
+        let parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: NoLogExport(), chooser: NoFileChosen(),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: RecordedBrowser(), prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: RefusingCallMedia(), systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
             appActivity: ActiveApplication(), poster: RecordedAnnouncements(), agentHelperPath: Self.agentHelperPath)
+        self.parts = parts
         let composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         self.composition = composition
-        host = ComposedAppHost(
-            name: "app", root: root, time: time, exchanges: system.census.counter(CensusName("net.inFlight")), frames: frames)
+        host = ComposedAppHost(name: "app", root: root, time: time, exchanges: census.counter(CensusName("net.inFlight")), frames: frames)
         composition.prepareWindow()
-        let system = system
         let operation: @MainActor () async -> AppRunEnd = { await composition.run(system) }
         run = time.activity.root("capability.run", operation: operation)
     }
@@ -173,7 +177,7 @@ final class CapabilityApp {
     func open(_ room: RoomId) async throws {
         let session = try session
         let window = try window
-        try await settle("the room in the list") { session.listModel.items.contains { $0.id == room } }
+        try await settle("the room in the list") { session.listModel.content.items.contains { $0.id == room } }
         await act { session.open(room, origin: .keyboard) }
         try await settle("the room shown with its composer") {
             session.shownRoom == room && window.pane.composer != nil && !window.timeline.displayed.isEmpty
