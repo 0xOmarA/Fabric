@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricCallMediaTests/GateTests.swift:refuses  # the gate refuses it

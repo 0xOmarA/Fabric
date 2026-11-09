@@ -2904,7 +2904,41 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   `permissionDenied(.screen)` (`ScreenCaptureRefusal`); every other start
   failure is `deviceUnavailable(.screen)`. The test host's policy is
   `neverRequest`, which yields `receiveOnly` audio and `none` or `synthetic`
-  video, so no automated test can trigger a TCC prompt (E5).
+  video, so no automated test can trigger a TCC prompt (E5). A suite bundle's
+  is `syntheticMicrophone`, which keeps the microphone (its silent audio
+  device records a tone) and otherwise narrows as `neverRequest` does.
+- Audio devices (`CallAudioDevices`): the app's factory plays and records
+  through WebRTC's default audio device module, the Mac's default output and
+  input (`CallMediaConfiguration.app`). Every test, the test host and a suite
+  bundle (`.automated`, `.suiteBundle`) build it over `SilentAudioDevice`
+  (`RTCPeerConnectionFactory(encoderFactory:decoderFactory:audioDevice:)`;
+  the protocol's header, which the macOS slice leaves out, is declared again
+  in `FabricWebRTCAudio`): WebRTC's module starts and stops playout and
+  recording on it and nothing opens, and while a session's media is connected
+  the engine's `SilentAudioPump`, a tracked tick loop on the engine's clock,
+  calls
+  `tick()` every 10 ms, which pulls the mixed received audio as a speaker's
+  render callback would (so WebRTC decodes it and measures its inbound
+  `audioLevel`) and drops it, and delivers 10 ms of a 440 Hz tone while
+  recording runs. `audioDevices()` reports which devices the factory uses and
+  what the silent one played (samples and the loudest) and recorded, the
+  record the call tests assert instead of a speaker. No test makes a sound.
+- Device gate (`SystemDeviceGate`): an engine whose configuration names the
+  Mac's devices (`.system` audio or `requestWhenNeeded`) opens them only in
+  the shipping app, an application bundle without `FabricTestSuite`; in a
+  test process or a suite bundle `prepare` fails with
+  `deviceUnavailable(.microphone)` before the authoriser asks anything or a
+  factory exists, and `prewarm` creates none. The same gate stands in front
+  of the app's other outputs: outside the shipping app `SystemAlertSounds`
+  records the alert sound it refused instead of beeping, and a media
+  viewer shown on screen (`AVMediaViewers`, whose owners must name a
+  presentation) keeps its player paused and counts the refusal; a suite
+  bundle's notification presenter posts every notification without sound
+  (`NotificationSounds`, read from the bundle). Lint L41 keeps test code off
+  the shipping app's configuration, on-screen media viewers and every sound
+  and capture API. Its one approved exception (docs/TESTING.md section 2
+  "Devices") is the opt-in `GlassScreenCheck` capture of the glass probe
+  shell's window, which no call media test reaches.
 - Cameras: `RTCCameraVideoCapturer` with the system default unless pinned; a
   pinned camera that disappears falls back to the default; device
   connect/disconnect notifications re-evaluate. Audio input and output follow
@@ -2980,11 +3014,12 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
   ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.
 - Surface (CR-W8-1): `CallMediaConfiguration`, `CaptureAccessPolicy`,
-  `CaptureAccessProvider` with `CaptureDevice`, `PickedScreenContent`,
-  `RemoteVideoPurpose`, and the engine's `prewarm`, `registerScreenContent`,
-  `forgetScreenContent`, `holdsScreenContent`, `remoteVideoView` (also per
-  view), `localPreview`, `setStatisticsSampling`, `statistics`,
-  `remoteVideoFrames` (also per view) and `resources` (CR-W14-36).
+  `CallAudioDevices`, `SystemDeviceGate`, `CaptureAccessProvider` with
+  `CaptureDevice`, `PickedScreenContent`, `RemoteVideoPurpose`, and the
+  engine's `prewarm`, `registerScreenContent`, `forgetScreenContent`,
+  `holdsScreenContent`, `remoteVideoView` (also per view), `localPreview`,
+  `setStatisticsSampling`, `statistics`, `remoteVideoFrames` (also per view),
+  `audioDevices` and `resources` (CR-W14-36).
 - Stats: `statistics()` every 2 s only while the call window is visible
   (quality indicator). The engine takes the composition's `TimeSource`
   (`WebRTCCallEngine(configuration:time:)`, CR-W13-42): the quality sampler
@@ -6443,7 +6478,7 @@ from the specification (weaker oracle).
 | HTML rendering into a `RichDocument` | nio and tuwunel do not render | Goldens derived from the spec allowlist and HTML parsing rules, plus fuzzing for totality |
 | Download resume with `Range` | tuwunel has no `Range` support (E11) | The fault proxy's `serve_ranges` from its own buffer |
 | TURN relay | No TURN server among the counterparts | tuwunel issues real TURN credentials; tests assert fetch, TTL refresh, validation and the engine's ICE server configuration; relayed media is not tested |
-| Microphone and camera capture | Automated runs must not trigger TCC prompts (E5) | Opt-in `calls-mic` suite on a machine where the test bundle was granted access once; aiortc verifies received audio energy |
+| Microphone and camera capture | No test may open a real device, make a sound or trigger a TCC prompt (E5) | The silent audio device's tone stands in for the microphone in the suite bundle's calls, and aiortc verifies received audio energy; the real devices are the shipping app's only |
 | `ASWebAuthenticationSession` (ES-S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
 | SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4 in every run; with Xcode, the optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` runs `performAccessibilityAudit()` out of process over every form (1.10.1), which replaces the earlier hand-written `AXUIElement` client |
 | Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
@@ -6463,7 +6498,7 @@ from the specification (weaker oracle).
 | ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
 | ES-S6 | PN-P7 (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited` and the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`) and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle and after a 10,000-event catch-up (PN-P7) and under 60 messages of nio traffic, each awaited in the agent's store (BB-A28); ES adds that the agent owns no window and its activation policy reads `.prohibited`. The censuses run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up, under traffic and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`; `footprint` reads a hardened process), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-134, CR-W13-136); no suite carries a time limit |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
-| ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it in a player until the item is ready and the player's time control reads playing; the voice call of ES-S5 connects and the peer hears Fabric's audio |
+| ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it through an `AVAudioEngine` in offline manual rendering mode, which no audio device backs, every frame rendered and the render's loudest sample above zero (a silent render, from a player that never played or a file never scheduled, fails it); the voice call of ES-S5 connects and the peer hears Fabric's audio |
 
 ### 4.4 Fault-injection tests
 

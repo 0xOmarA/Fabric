@@ -890,10 +890,7 @@ extension MainWindowController: MenuBarFacts {
             case .mentions: .showMentions
             }
         guard router.perform(action, sender: nil) == .delivered else {
-            statistics.beeps += 1
-            if case .onScreen = parts.presentation {
-                NSSound.beep()
-            }
+            parts.sounds.play(.beep)
             return
         }
         followListScope()
@@ -921,10 +918,7 @@ extension MainWindowController: MenuBarFacts {
             session?.ui.inform(L10n.guestAlertsExplanation(), on: window)
             return .handled
         }
-        statistics.beeps += 1
-        if case .onScreen = parts.presentation {
-            NSSound.beep()
-        }
+        parts.sounds.play(.beep)
         return .handled
     }
 

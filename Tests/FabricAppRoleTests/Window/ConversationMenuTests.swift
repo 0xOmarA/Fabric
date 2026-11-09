@@ -73,7 +73,7 @@ struct ConversationMenuTests {
         let informed = open.scene.prompts.informations
         open.session.showNoRoom()
         let silent = open.window.answerHiddenKey(key)
-        let beeps = open.window.statistics.beeps
+        let beeps = open.scene.sounds.played
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
@@ -84,7 +84,7 @@ struct ConversationMenuTests {
         #expect(explained == 1)
         #expect(informed == ["Guest accounts can't change alerts."])
         #expect(silent == .handled)
-        #expect(beeps == 1)
+        #expect(beeps == [.beep])
         #expect(intents.contains("sync.sharedDocumentEdit") == false)
     }
 

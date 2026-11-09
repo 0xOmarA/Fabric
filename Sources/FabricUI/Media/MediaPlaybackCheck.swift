@@ -1,20 +1,27 @@
-package import AVKit
+internal import AVKit
 package import Foundation
-internal import FabricCore
 
 /// The suite's media playback check (`Fabric --self-test media`, CR-W12-88): one local audio file decoded through
-/// AVFoundation's asset reader, the decoders the media viewer's `AVPlayer` uses, and then played in an `AVPlayer` at
-/// volume zero until its item is ready and the player's time control reads playing. A bundle signed with the hardened
-/// runtime and library validation must still load both the decoders and the audio output, which this shows without a
-/// window. `AVPlayer` takes the rate of `play()` at once, even for a file that is no media, so the check waits on the
-/// item's and the player's own state (KVO) instead, and has no bound of its own: the self-test's `SelfTest.bound` ends
-/// a player that never gets there.
+/// AVFoundation's asset reader, the decoders the media viewer's `AVPlayer` uses, and then played through an
+/// `AVAudioEngine` in offline manual rendering mode, whose player node schedules the file and whose mixer renders every
+/// frame of it into memory. A bundle signed with the hardened runtime and library validation must still load both the
+/// decoders and the audio render path, which this shows without a window. The check runs only in tests and suite
+/// bundles, which make no sound and open no device: an engine in manual rendering mode is disconnected from every audio
+/// device, so nothing reaches a speaker, on a server without one as on the Mac.
+///
+/// An offline render succeeds with pure silence when the player node never plays or the file was never scheduled, so
+/// a render that succeeded proves nothing by itself: the check measures every rendered sample
+/// (`RenderedPeakIsland`) and counts the file as played only when the render carried sound, its loudest sample above
+/// zero.
 ///
 /// ```swift
 /// guard case .decoded = await MediaPlaybackCheck.decode(ring) else { ... }
-/// guard case .playing = await MediaPlaybackCheck.startPlaying(ring) else { ... }
+/// guard case .played(_, let peak) = await MediaPlaybackCheck.play(ring), peak > 0 else { ... }
 /// ```
 nonisolated package enum MediaPlaybackCheck {
+    /// The most frames the offline engine renders in one call.
+    private static let renderSlice: AVAudioFrameCount = 4_096
+
     /// Decodes every audio sample of `file` into linear PCM and answers how many frames came out.
     @concurrent package static func decode(_ file: URL) async -> MediaDecodeOutcome {
         let asset = AVURLAsset(url: file)
@@ -35,66 +42,76 @@ nonisolated package enum MediaPlaybackCheck {
         return read(track, of: asset)
     }
 
-    /// Plays `file` in an `AVPlayer` at volume zero until the player plays it or it fails, then pauses it; answers which.
-    /// Every change of the item's status, the player's status and its time control wakes the wait, which reads the
-    /// state again (a `TrackedStream`, so a manual clock sees the wait); cancelling the calling task ends it as refused.
-    @concurrent package static func startPlaying(_ file: URL) async -> MediaPlaybackStart {
-        let item = AVPlayerItem(url: file)
-        let player = AVPlayer(playerItem: item)
-        player.volume = 0
-        let changes = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let continuation = changes.continuation
-        let observations = [
-            item.observe(\.status) { _, _ in continuation.yield(()) },
-            player.observe(\.status) { _, _ in continuation.yield(()) },
-            player.observe(\.timeControlStatus) { _, _ in continuation.yield(()) },
-        ]
-        player.play()
-        continuation.yield(())
-        let outcome = await settled(player, playing: item, wakeups: changes.stream)
-        for observation in observations {
-            observation.invalidate()
-        }
-        player.pause()
-        return outcome
+    /// Plays `file` through an `AVAudioEngine` in offline manual rendering mode, which no audio device backs: the
+    /// engine is put in that mode before any node is touched, a player node schedules the whole file into the main
+    /// mixer, and the engine renders it slice by slice into a buffer that goes nowhere, whose loudest sample each slice
+    /// is measured. Played, with the frames rendered and the loudest sample, when every frame of the file rendered and
+    /// the render carried sound; refused with the reason when the file does not open, the engine refuses a step, a
+    /// render fails or the whole render was silent (a player that never played, a file never scheduled).
+    @concurrent package static func play(_ file: URL) async -> MediaPlaybackStart {
+        playOffline(file)
     }
 
-    /// How `player`, playing `item`, settles: read again at every wake-up; refused when the wake-ups end first, which
-    /// only the calling task's cancellation does.
-    private static func settled(_ player: AVPlayer, playing item: AVPlayerItem, wakeups: TrackedStream<Void>) async -> MediaPlaybackStart {
-        for await _ in wakeups {
-            if case .settled(let outcome) = reading(of: player, playing: item) {
-                return outcome
+    /// `play(_:)`'s work, synchronous, so the player node's completion-handler scheduling is the one called.
+    private static func playOffline(_ file: URL) -> MediaPlaybackStart {
+        let audio: AVAudioFile
+        do {
+            audio = try AVAudioFile(forReading: file)
+        } catch {
+            return .refused(String(describing: error))
+        }
+        let format = audio.processingFormat
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        do {
+            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: renderSlice)
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            try engine.start()
+        } catch {
+            return .refused(String(describing: error))
+        }
+        defer {
+            player.stop()
+            engine.stop()
+        }
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount) else {
+            return .refused("the offline engine has no buffer for its format")
+        }
+        player.scheduleFile(audio, at: nil)
+        player.play()
+        return render(audio.length, of: engine, into: buffer)
+    }
+
+    /// Renders `length` frames of `engine` into `buffer`, one slice at a time, measuring each slice's loudest sample.
+    private static func render(_ length: AVAudioFramePosition, of engine: AVAudioEngine, into buffer: AVAudioPCMBuffer) -> MediaPlaybackStart {
+        var frames = 0
+        var peak: Float = 0
+        while engine.manualRenderingSampleTime < length {
+            let left = AVAudioFrameCount(clamping: length - engine.manualRenderingSampleTime)
+            let status: AVAudioEngineManualRenderingStatus
+            do {
+                status = try engine.renderOffline(min(left, buffer.frameCapacity), to: buffer)
+            } catch {
+                return .refused(String(describing: error))
+            }
+            switch status {
+            case .success:
+                guard let loudest = RenderedPeakIsland.peak(of: buffer) else {
+                    return .refused("the offline render is not in a float format")
+                }
+                frames += Int(buffer.frameLength)
+                peak = max(peak, loudest)
+            case .insufficientDataFromInputNode, .cannotDoInCurrentContext, .error:
+                return .refused("the offline render stopped as \(status.rawValue)")
+            @unknown default:
+                return .refused("the offline render stopped as \(status.rawValue)")
             }
         }
-        return .refused("the wait for the player was cancelled")
-    }
-
-    /// Where `player`, playing `item`, stands: failed with the item's or the player's error, playing, or not there yet.
-    private static func reading(of player: AVPlayer, playing item: AVPlayerItem) -> PlayerReading {
-        switch standing(item: item.status, player: player.status, timeControl: player.timeControlStatus) {
-        case .waiting: .waiting
-        case .playing: .settled(.playing)
-        case .itemFailed: .settled(.refused(item.error.map { String(describing: $0) } ?? "the item failed"))
-        case .playerFailed: .settled(.refused(player.error.map { String(describing: $0) } ?? "the player failed"))
+        guard peak > 0 else {
+            return .refused("the offline render of \(frames) frames was silent")
         }
-    }
-
-    /// Where a player stands, decided from its three statuses alone, so the rule that makes the self-test's proof (an
-    /// item ready to play in a player whose time control reads playing; CR-W12-88) is tested without a player: a failed
-    /// item or player settles it at once, and anything short of both conditions, a ready item whose player still waits
-    /// to play at the rate included, is still waiting.
-    package static func standing(item: AVPlayerItem.Status, player: AVPlayer.Status, timeControl: AVPlayer.TimeControlStatus) -> PlayerStanding {
-        if item == .failed {
-            return .itemFailed
-        }
-        if player == .failed {
-            return .playerFailed
-        }
-        guard item == .readyToPlay, timeControl == .playing else {
-            return .waiting
-        }
-        return .playing
+        return .played(frames: frames, peak: peak)
     }
 
     /// Reads `track` of `asset` to its end as linear PCM.
@@ -152,30 +169,11 @@ nonisolated package enum MediaDecodeFailure: Sendable, Equatable {
     case noFrames
 }
 
-/// Whether a player played the file.
+/// Whether a file played.
 nonisolated package enum MediaPlaybackStart: Sendable, Equatable {
-    /// The item was ready and the player's time control read playing.
-    case playing
-    /// The item or the player failed, for this reason, or the wait was cancelled.
+    /// Every frame of the file rendered through the audio render path, `frames` frames in all, and the render carried
+    /// sound: `peak` is the magnitude of its loudest sample, above zero (1 is full scale).
+    case played(frames: Int, peak: Float)
+    /// The file did not open, the render path refused it or rendered it as silence, for this reason.
     case refused(String)
-}
-
-/// Where a player stands by its statuses (`MediaPlaybackCheck.standing`), before the item's or player's error is read.
-nonisolated package enum PlayerStanding: Sendable, Equatable {
-    /// Neither failed nor playing yet.
-    case waiting
-    /// The item is ready to play and the player's time control reads playing.
-    case playing
-    /// The item failed.
-    case itemFailed
-    /// The player failed.
-    case playerFailed
-}
-
-/// One reading of a player while `MediaPlaybackCheck.startPlaying` waits for it.
-nonisolated private enum PlayerReading {
-    /// Neither playing nor failed yet.
-    case waiting
-    /// Done: playing or refused.
-    case settled(MediaPlaybackStart)
 }

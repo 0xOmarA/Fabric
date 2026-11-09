@@ -139,8 +139,8 @@ private final class SharingRig {
     private(set) var streams: [RecordingCaptureStream] = []
     /// The geometry of each filter by identity; a filter not listed is 640 x 480 points at 1x.
     var geometry: [ObjectIdentifier: ScreenContentGeometry] = [:]
-    /// The factory the video sources come from.
-    private let factory = RTCPeerConnectionFactory()
+    /// The factory the video sources come from: a test engine's, over the silent audio device.
+    private let factory = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource).ensureFactory()
 
     /// A rig with nothing picked.
     init() {

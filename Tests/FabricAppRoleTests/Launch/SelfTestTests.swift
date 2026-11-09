@@ -42,7 +42,7 @@ struct SelfTestTests {
         let played = PlayedFiles()
         let player: @Sendable (URL) async -> MediaPlaybackStart = { file in
             played.add(file)
-            return .playing
+            return .played(frames: 400_000, peak: 0.5)
         }
 
         // Act
@@ -87,7 +87,7 @@ struct SelfTestTests {
         // Act
         let status = await SelfTest.media(recording: recording, sound: Self.ring) { file in
             played.add(file)
-            return .playing
+            return .played(frames: 400_000, peak: 0.5)
         }
 
         // Assert
