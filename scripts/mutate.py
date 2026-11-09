@@ -172,6 +172,23 @@ def statement_end(code, start):
     return None
 
 
+def block_end(code, start):
+    """The line that closes the first brace opened on `start`, or None."""
+    depth, opened = 0, False
+    for index in range(start, min(len(code), start + 60)):
+        for char in code[index]:
+            if char == '{':
+                depth += 1
+                opened = True
+            elif char == '}':
+                depth -= 1
+        if opened and depth == 0:
+            return index
+        if depth < 0:
+            return None
+    return None
+
+
 def next_code(code, index):
     for k in range(index + 1, len(code)):
         if code[k].strip():
@@ -316,12 +333,20 @@ def sites(lines):
         indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
         original = lines[index]
 
-        # skip-cancellation: a cancellation check that goes away, or `Task.isCancelled` read as false.
+        # skip-cancellation: a cancellation check that goes away: `try Task.checkCancellation()`, a `guard
+        # !Task.isCancelled else { ... }` with its else block, or `Task.isCancelled` read as false in an `if` (where the
+        # compiler, which treats warnings as errors here, does not call the branch unreachable).
         if re.match(r'^try\s+(?:Task\.)?checkCancellation\(\)\s*$', stripped):
             add('skip-cancellation', index, [(index, indent)], original.strip(), '')
-        for match in re.finditer(r'\bTask\.isCancelled\b', text):
-            new = original[:match.start()] + 'false' + original[match.end():]
-            add('skip-cancellation', index, [(index, new)], original.strip(), new.strip())
+        if re.match(r'^guard\s+!Task\.isCancelled\s+else\s*\{', stripped):
+            end = block_end(code, index)
+            if end is not None and is_whole_statement(code, index, end):
+                edits = [(k, indent if k == index else '') for k in range(index, end + 1)]
+                add('skip-cancellation', index, edits, original.strip(), '')
+        if re.match(r'^(?:\}\s*else\s+)?if\s', stripped):
+            for match in re.finditer(r'(?<!!)\bTask\.isCancelled\b', text):
+                new = original[:match.start()] + 'false' + original[match.end():]
+                add('skip-cancellation', index, [(index, new)], original.strip(), new.strip())
 
         # drop-write: a write statement on a transaction (`try txn.execute(...)`, or a helper handed `&txn`).
         if re.match(r'^try\s+(?:await\s+)?(?:(?:' + WRITE_RECEIVERS + r'\.|self\.)?execute\(|[A-Za-z_][\w.]*\(.*&' + WRITE_RECEIVERS + r'\b)', stripped):
@@ -364,7 +389,9 @@ def sites(lines):
 
         # return-early-or-default: `return;` first in a function returning nothing, or a plain default returned.
         if index in opens and opens[index] in ('Void', '()'):
-            new = original.rstrip() + ' return;'
+            # `if true { return }`: the compiler, which treats warnings as errors here, calls the code after a plain
+            # `return` unreachable, but not the code after a literal condition.
+            new = original.rstrip() + ' if true { return }'
             add('return-early-or-default', index, [(index, new)], original.strip(), new.strip())
         ret = re.match(r'^(\s*return\s+)(.+?)\s*$', text)
         if ret and scopes[index] and balanced(ret.group(2)) and not OPEN_ENDING.search(text.rstrip()) \

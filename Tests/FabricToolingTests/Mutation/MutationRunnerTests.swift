@@ -68,6 +68,51 @@ enum MutationFixture {
 
         """
 
+    /// A protocol requirement, a multi-line signature returning an optional and comparisons in `where` clauses.
+    static let scopes = """
+        /// A source of values.
+        protocol Source {
+            /// The next value.
+            func next() -> Int
+        }
+
+        /// Finds values.
+        struct Finder<Value> where Value: Equatable {
+            /// The first match, or nil.
+            func first(
+                of value: Value,
+                in values: [Value]
+            ) -> Value? {
+                return values.first { $0 == value }
+            }
+        }
+
+        extension Finder where Value == Int {
+            /// Resets nothing.
+            func reset() {
+                log()
+            }
+        }
+
+        """
+
+    /// A cancellation guard with its else block and a cancellation read in an `if`.
+    static let cancel = """
+        /// Runs until cancelled.
+        struct Loop {
+            /// One pass.
+            func run() async {
+                guard !Task.isCancelled else {
+                    return
+                }
+                if Task.isCancelled || stopped {
+                    stop()
+                }
+            }
+        }
+
+        """
+
     /// A file with one site of each of the seven operators.
     static let ledger = """
         /// One site of each operator.
@@ -176,12 +221,55 @@ struct MutationRunnerTests {
                 Sources/Calc/Ledger.swift:14: delete-statement: `await second()` removed
                 Sources/Calc/Ledger.swift:15: return-early-or-default: `return rows.count >= 1` -> `return false`
                 Sources/Calc/Ledger.swift:15: swap-comparison: `return rows.count >= 1` -> `return rows.count > 1`
-                Sources/Calc/Ledger.swift:19: return-early-or-default: `mutating func clear() {` -> `mutating func clear() { return;`
+                Sources/Calc/Ledger.swift:19: return-early-or-default: `mutating func clear() {` -> `mutating func clear() { if true { return }`
                 Sources/Calc/Ledger.swift:20: delete-statement: `rows = []` removed
 
                 """)
         #expect(try root.bytes("Sources/Calc/Ledger.swift") == Data(MutationFixture.ledger.utf8))
         #expect(result.status == 0)
+    }
+
+    /// A signature over several lines gives its return type to the `return` it holds, a protocol's requirement opens no
+    /// body, and a comparison in a `where` clause is never swapped: those mutants would not compile.
+    @Test func operatorsReadMultiLineSignaturesAndLeaveDeclarationsAlone() async throws {
+        // Arrange
+        let root = try MutationRoot.make(["Sources/Calc/Scopes.swift": MutationFixture.scopes])
+
+        // Act
+        let result = try await root.mutate(["--list", "--per-file", "20", "Sources/Calc/Scopes.swift"])
+
+        // Assert
+        #expect(
+            result.standardOutput == """
+                Sources/Calc/Scopes.swift:14: return-early-or-default: `return values.first { $0 == value }` -> `return nil`
+                Sources/Calc/Scopes.swift:14: swap-comparison: `return values.first { $0 == value }` -> `return values.first { $0 != value }`
+                Sources/Calc/Scopes.swift:20: return-early-or-default: `func reset() {` -> `func reset() { if true { return }`
+                Sources/Calc/Scopes.swift:21: delete-statement: `log()` removed
+
+                """)
+        #expect(result.status == 0)
+    }
+
+    /// Skipping a cancellation guard removes the guard with its whole else block, and a cancellation read in an `if`
+    /// becomes `false` there; each mutant is in place while its tests run.
+    @Test func cancellationMutantsRemoveTheGuardWithItsElseBlock() async throws {
+        // Arrange
+        let root = try MutationRoot.make(["Sources/Calc/Cancel.swift": MutationFixture.cancel])
+
+        // Act
+        let result = try await root.mutate([
+            "--no-baseline", "--per-file", "20", "--operators", "skip-cancellation", "--build-command", "true",
+            "--test-command", "cat \"$MUTATE_FILE\" >> \"$MUTATE_ROOT/seen.txt\"", "Sources/Calc/Cancel.swift",
+        ])
+
+        // Assert
+        let seen = try String(contentsOf: root.url.appending(path: "seen.txt"), encoding: .utf8)
+        let withoutGuard = MutationFixture.cancel.replacingOccurrences(
+            of: "        guard !Task.isCancelled else {\n            return\n        }\n", with: "        \n\n\n")
+        let withoutRead = MutationFixture.cancel.replacingOccurrences(of: "if Task.isCancelled || stopped", with: "if false || stopped")
+        #expect(seen == withoutGuard + withoutRead)
+        #expect(try root.bytes("Sources/Calc/Cancel.swift") == Data(MutationFixture.cancel.utf8))
+        #expect(result.status == 1)
     }
 
     /// One seed picks the same mutants on every run and as many per file as asked, taking the operators in turn; another
