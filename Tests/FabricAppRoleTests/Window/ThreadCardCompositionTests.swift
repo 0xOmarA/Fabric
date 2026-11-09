@@ -138,6 +138,20 @@ struct ThreadCardCompositionTests {
         #expect(whileOther != otherName)
     }
 
+    /// The thread card's header takes its room's kind from the conversation header's: a number sign for a public room,
+    /// the padlock for a private one, and no glyph for a one-to-one conversation (Slack never puts a padlock on a DM) or
+    /// while the room's kind is not known yet.
+    @Test func threadKindFollowsTheConversationHeader() {
+        // Arrange
+        let headers: [HeaderKind?] = [.publicRoom, .privateRoom, .person(.defaultAvatar(userID: "@ava:fabric.test")), nil]
+
+        // Act
+        let kinds = headers.map { MainWindowController.threadKind($0) }
+
+        // Assert
+        #expect(kinds == [.channel, .privateRoom, .directMessage, .unknown])
+    }
+
     /// A thread opened before its room's facts are read names its room once the header reads them: the card opened
     /// while the previous room's header is still up starts unnamed, then takes the name and kind the header shows,
     /// and its header draws them after "Thread".

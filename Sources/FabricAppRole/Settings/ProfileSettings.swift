@@ -28,6 +28,8 @@ internal import os
 ///
 /// Each change refuses with a typed outcome and sends nothing when the policy withholds it, and the profile is read
 /// again after each change and when a commit changes the user's own member events (another device renamed the user).
+/// The reads are the account's shared `OwnProfileReads`, which the account's own name follows too, so a rename sends
+/// one request for both, and Settings shows the profile the account already read rather than asking again.
 ///
 /// ```swift
 /// let profile = settings.profile
@@ -39,28 +41,33 @@ package final class ProfileSettings {
     package var changed: () -> Void = {}
     /// What the backend works with.
     private let parts: ProfileParts
-    /// The background work (the member follower), counted in the account feed's census (backbone 6.4).
+    /// The background work (the first reading and what follows a rename), counted in the account feed's census
+    /// (backbone 6.4).
     private let tasks: ModelTasks
+    /// The account's profile reads and their follower of the own member events.
+    private let reads: OwnProfileReads
+    /// The listening to `reads`, kept while the backend follows.
+    private var listening: OwnProfileRegistration?
     /// The profile as last read.
     private var storedProfile = OwnProfileState.notLoaded
     /// What the server lets the user change, as last read.
     private var storedEditability = ProfileEditability.unknown
-    /// The own display name the stored member events last stated, to tell a rename from elsewhere.
-    private var memberName: StoredMemberName?
     /// Counts for tests and diagnostics.
     package private(set) var statistics = ProfileSettingsStatistics()
 
-    /// The backend over `parts`.
-    package init(parts: ProfileParts) {
+    /// The backend over `parts`, reading through `reads` (the account's shared reads), or through reads of its own.
+    package init(parts: ProfileParts, reads: OwnProfileReads? = nil) {
         self.parts = parts
         tasks = ModelTasks(census: parts.feed.census)
+        self.reads = reads ?? OwnProfileReads(feed: parts.feed, read: { await parts.readProfile() }, storedName: { await parts.storedMemberName() })
     }
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, and the
     /// account's reads, staging folder and stored facts.
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
-        homeserver: HomeserverURL, staging: AccountFolder, zone: @escaping @Sendable () -> TimeZone, opener: any BrowserPageOpener
+        homeserver: HomeserverURL, staging: AccountFolder, zone: @escaping @Sendable () -> TimeZone, opener: any BrowserPageOpener,
+        reads: OwnProfileReads? = nil
     ) -> ProfileSettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return ProfileSettings(
@@ -69,7 +76,8 @@ package final class ProfileSettings {
                 operations: OwnerOperations(
                     owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), limit: facts,
-                staging: ProfilePhotoStaging(staging: staging), readers: readers, feed: feed, access: access, zone: zone))
+                staging: ProfilePhotoStaging(staging: staging), readers: readers, feed: feed, access: access, zone: zone),
+            reads: reads)
     }
 
     /// The user's own profile as the server holds it.
@@ -101,32 +109,36 @@ package final class ProfileSettings {
     /// Reads the policy and the profile again, and keeps a shared time zone current: at most one `m.tz` write, whose
     /// own read-back does not write again, so a server that keeps answering another zone cannot start a loop.
     package func refresh() async {
-        await reload()
+        await reload(.fresh)
         _ = await keepTimeZoneCurrent()
     }
 
-    /// Reads the policy and the profile again.
-    private func reload() async {
+    /// Reads the policy, and the profile: `fresh` from the server, `known` as the account last read it (a read only
+    /// when it has none).
+    private func reload(_ reading: ProfileReading) async {
         let policy = await parts.permissions.policy(trace: TraceID.random())
         storedEditability = ProfileEditability(policy)
-        storedProfile = await parts.readProfile()
+        storedProfile =
+            switch reading {
+            case .fresh: await reads.read(.asked)
+            case .known: await reads.current()
+            }
         changed()
     }
 
-    /// Reads the profile and starts following the account's own member events: a commit that changes the name they
-    /// state reads the profile again. It subscribes, then notes the stored name, then reads the profile, in that order:
-    /// a rename committed before the stored name was noted is in the profile read after it (the server held the new
-    /// name before its member event was synced), and one committed later wakes the follower with a name that differs,
-    /// so neither is missed.
+    /// Shows the profile the account read and follows the account's own member events through the shared reads: a
+    /// commit that changes the name they state reads the profile again, once for every surface that shows it, and the
+    /// backend takes that read. The reads' follower subscribes, then notes the stored name, then reads, so a rename
+    /// committed in between is in the read and a later one wakes it with a name that differs, so neither is missed.
     package func startFollowing() {
-        let subscription = parts.feed.subscribe([.membership])
+        let reads = reads
+        listening = reads.observe { [weak self] state, occasion in
+            self?.profileRead(state, occasion)
+        }
         tasks.spawn { [weak self] in
-            await self?.noteMemberName()
-            await self?.refresh()
-            for await _ in subscription.wakeups {
-                _ = subscription.drain()
-                await self?.memberEventsChanged()
-            }
+            reads.startFollowing()
+            await self?.reload(.known)
+            _ = await self?.keepTimeZoneCurrent()
         }
     }
 
@@ -178,7 +190,7 @@ package final class ProfileSettings {
         case .stillNeeded: break
         }
         if case .ended(.succeeded) = end {
-            await reload()
+            await reload(.fresh)
         }
         return ProfileEditOutcome(end)
     }
@@ -227,7 +239,7 @@ package final class ProfileSettings {
         }
         let end = await parts.operations.run(operation, responder: NoProfileChallenge())
         if case .ended(.succeeded) = end {
-            await reload()
+            await reload(.fresh)
         }
         return ProfileEditOutcome(end)
     }
@@ -245,21 +257,26 @@ package final class ProfileSettings {
         return nil
     }
 
-    /// Records the name the stored member events state now.
-    private func noteMemberName() async {
-        memberName = await parts.storedMemberName()
-    }
-
-    /// A membership commit: the profile is read again when the user's own stored name changed.
-    private func memberEventsChanged() async {
-        let now = await parts.storedMemberName()
-        guard now != memberName else {
+    /// A read of the shared reads ended: the backend shows it, and after a rename keeps a shared time zone current.
+    private func profileRead(_ state: OwnProfileState, _ occasion: OwnProfileOccasion) {
+        storedProfile = state
+        changed()
+        guard occasion == .renamed else {
             return
         }
-        memberName = now
-        await refresh()
-        statistics.renamesFollowed += 1
+        tasks.spawn { [weak self] in
+            _ = await self?.keepTimeZoneCurrent()
+            self?.statistics.renamesFollowed += 1
+        }
     }
+}
+
+/// How `ProfileSettings` takes the profile when it reads the policy.
+private enum ProfileReading {
+    /// From the server now: after a change, or when asked to refresh.
+    case fresh
+    /// As the account last read it; read only when it has not.
+    case known
 }
 
 /// Counts of one account's own profile backend.
@@ -315,15 +332,7 @@ nonisolated package struct ProfileParts: Sendable {
 
     /// `GET /profile/{userId}` of the account's own user.
     func readProfile() async -> OwnProfileState {
-        do throws(NetworkFailure) {
-            let received = try await sender.read(
-                GetUserProfile(userId: user), scope: .account(account),
-                options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random())))
-            let value = received.value
-            return .loaded(OwnProfile(displayName: value.displayname, avatar: value.avatarUrl, timeZone: SharedTimeZone(profileValue: value.mTz)))
-        } catch {
-            return .failed(ConnectionNotice(error))
-        }
+        await OwnProfileReads.profile(of: user, account: account, sender: sender)
     }
 
     /// The display name the user's own stored member events state; none when they cannot be read.

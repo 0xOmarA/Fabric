@@ -225,13 +225,15 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listCollapseWidth
     /// 2.5: the window's `.unifiedCompact` toolbar; the field shows under its transparent band
     case toolbarBand
-    /// 2.5: every control in the band: Show Sidebar, Back, Forward, the search field, the in-call item
+    /// 2.5: every control in the band: Back, Forward, the search field, Help, the in-call item
     case toolbarItem
-    /// 2.5: the plain Show Sidebar button's leading edge from the window's leading edge
-    case showSidebarLeading
+    /// 2.5: Back's leading edge at the least, from the window's leading edge, clear of the traffic lights
+    case bandArrowsFloor
+    /// 2.5: Help's centre before the window's trailing edge
+    case bandHelpTrailing
     /// 2.5: plain 28 pt arrows, their centres 32 apart, Forward's 25 before the search field
     case backForward
-    /// 2.5: the band's search field from the conversation's leading edge: three fifths of the room to the window's trailing edge, within these bounds; 28 high with 6 corners
+    /// 2.5: the band's search field from the conversation's leading edge: half the room to the window's trailing edge, within these bounds; 28 high with 6 corners
     case searchFieldWidth
     /// 2.5: on the field, outside the sidebar split item; every tile centred on x 36
     case railWidth
@@ -525,7 +527,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .listCollapseWidth: [1100]
         case .toolbarBand: [40]
         case .toolbarItem: [28]
-        case .showSidebarLeading: [84]
+        case .bandArrowsFloor: [84]
+        case .bandHelpTrailing: [21]
         case .backForward: [28, 32, 25]
         case .searchFieldWidth: [200, 680]
         case .railWidth: [72]
