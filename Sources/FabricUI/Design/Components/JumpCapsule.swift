@@ -64,7 +64,7 @@ nonisolated package enum JumpPillKind: Sendable, Equatable {
 ///
 /// ```swift
 /// let capsule = NewMessagesCapsule(count: 12)
-/// capsule.button.action = #selector(Controller.jumpToLatest(_:))
+/// capsule.button.action = #selector(Controller.jumpToLatestRows(_:))
 /// ```
 package final class NewMessagesCapsule: NSGlassEffectView {
     /// The button over the capsule's content: it takes the click, focus and VoiceOver.

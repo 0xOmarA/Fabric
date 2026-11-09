@@ -56,8 +56,8 @@ struct ConversationMenuTests {
     }
 
     /// For a guest Pin, Hide Alerts, Move to Low Priority and Tags › are hidden, since they need a full account, and
-    /// Mark as Read and Copy Link to Conversation stay; ⌥⌘M then shows the explanation that guest accounts can't change
-    /// alerts and records nothing, and with no conversation shown it only beeps.
+    /// Mark as Unread (the conversation is read) and Copy Link to Conversation stay; ⌥⌘M then shows the explanation that
+    /// guest accounts can't change alerts and records nothing, and with no conversation shown it only beeps.
     @Test func pinAndAlertItemsFollowTheAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
@@ -79,7 +79,7 @@ struct ConversationMenuTests {
 
         // Assert
         #expect(shown.hidden(["Pin", "Unpin", "Hide Alerts", "Move to Low Priority", "Tags"]))
-        #expect(shown.visible(["Mark as Read", "Copy Link to Conversation"]))
+        #expect(shown.visible(["Mark as Unread", "Copy Link to Conversation"]))
         #expect(answered == .handled)
         #expect(explained == 1)
         #expect(informed == ["Guest accounts can't change alerts."])
@@ -88,8 +88,9 @@ struct ConversationMenuTests {
         #expect(intents.contains("sync.sharedDocumentEdit") == false)
     }
 
-    /// For a member with no conversation, and with an invite selected, Pin, Hide Alerts, Move to Low Priority and
-    /// Tags › are drawn and disabled, Move to Low Priority reading so; the call items are hidden over the invite.
+    /// For a member with no conversation, and with an invite selected, Pin, Hide Alerts, Move to Low Priority, Tags ›
+    /// and Mark as Read are drawn and disabled, Move to Low Priority reading so; the call items are hidden over the
+    /// invite.
     @Test func tagItemsAreDisabledWithoutAJoinedConversation() async throws {
         // Arrange
         let invite = try RoomId("!invite:fabric.test")
@@ -109,6 +110,8 @@ struct ConversationMenuTests {
             #expect(reading.visible(["Pin", "Hide Alerts", "Move to Low Priority", "Tags"]))
             #expect(reading.enabledLowPriority == false)
             #expect(reading.enabled("Pin") == false)
+            #expect(reading.visible(["Mark as Read"]))
+            #expect(reading.enabled("Mark as Read") == false)
         }
         #expect(none.visible(["Start Video Call", "Start Voice Call", "Share My Screen…"]))
         #expect(invited.hidden(["Start Video Call", "Start Voice Call", "Share My Screen…"]))
@@ -131,7 +134,7 @@ struct ConversationMenuTests {
         // Assert
         #expect(
             held.hidden([
-                "Pin", "Unpin", "Mark as Read", "Hide Alerts", "Move to Low Priority", "Tags", "Start Video Call", "Start Voice Call",
+                "Pin", "Unpin", "Mark as Read", "Mark as Unread", "Hide Alerts", "Move to Low Priority", "Tags", "Start Video Call", "Start Voice Call",
                 "Share My Screen…", "Jump to Date…", "Leave Conversation…", "Reply…", "Tapback…",
             ]))
         #expect(held.visible(["Copy Link to Conversation"]))

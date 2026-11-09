@@ -253,6 +253,40 @@ nonisolated package struct OwnDeparture: CommandEffect {
     }
 }
 
+/// The user's own forget of a held room (Forget is offered only over one): `sync.membership` deletes the succeeded
+/// intent in the transaction that records the server's answer, and ends the room's hold there (DC 10.5). So the forget
+/// took effect once the store holds neither its intent nor the room's hold, however late the follower reads: the
+/// import's tombstone, which would tell an imported intent from one still in the inbox, is pruned by a later import
+/// pass. While the intent is stored its state decides, so a hold that ends otherwise (a membership that brings the
+/// room back) does not end a forget the server has not answered; an imported forget gone while the room is still held
+/// was withdrawn.
+nonisolated package struct RoomForgotten: CommandEffect {
+    /// The room forgotten.
+    package let room: RoomId
+    /// The account's user, whose store is read.
+    package let user: UserId
+    /// The forget's intent.
+    package let intent: IntentID
+
+    /// The forget of `room` by the account of `user`, recorded as `intent`.
+    package init(room: RoomId, user: UserId, intent: IntentID) {
+        self.room = room
+        self.user = user
+        self.intent = intent
+    }
+
+    /// Whether the store holds neither the forget's intent nor the room's hold.
+    package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .notHeld = try RoomFacts(account: user).hold(of: room, in: snapshot) else {
+            return false
+        }
+        if case .found = try IntentRecords.header(of: intent, in: snapshot) {
+            return false
+        }
+        return true
+    }
+}
+
 /// An invitation the account sent: the invitee's member event in the store states `invite`, or `join` for an invitee
 /// who already accepted. The inviter answers someone the store shows invited or joined before it submits, so either
 /// appears only after the command.

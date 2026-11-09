@@ -233,7 +233,7 @@ struct SceneSends {
     /// account's messages on their way show.
     func showLatest(in timeline: TimelineViewController) async throws {
         await scene.operate("scene.latest") {
-            timeline.jumpToLatest(nil)
+            timeline.jumpToLatestRows(nil)
         }
         try await scene.settle("the conversation at its live end") { timeline.model?.reachesLiveEnd == true }
     }

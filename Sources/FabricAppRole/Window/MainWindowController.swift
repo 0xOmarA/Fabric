@@ -356,6 +356,9 @@ package final class MainWindowController: NSWindowController {
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
+        window.regionKeys = { [weak self] direction in
+            self?.cycleRegions(direction) ?? .notHandled
+        }
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
@@ -1085,6 +1088,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// Conversation links Copy Link to Conversation put on the pasteboard.
+    package var conversationLinksCopied = 0
     /// Readings of the shown conversation's menu facts that changed what the menu shows.
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).

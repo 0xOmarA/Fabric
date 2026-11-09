@@ -18378,7 +18378,8 @@ Checks: the ES menu test, as CR-W14-6 updated it: key equivalents unique across 
 reserved (⌘\`, ⇧⌘\`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, and ⌘M as Minimize only), the text system's standard equivalents
 bound to their standard actions except ⌘F (Search) and ⌘E (Edit Last Message), and every item reachable in the
 responder chain; 3.3's `shellKeysReachTheirTargets`; 3.4's `listKeysReachTheirTargets`; 3.11's `escapeClosesInOrder`;
-3.0's `f6CyclesTheFiveRegions`.
+3.0's `f6CyclesTheFiveRegions`; `f6LeavesAComposingComposerAlone` (F6 and ⇧F6 go to the input method while the
+composer has marked text, C103).
 
 #### 3.29.9 Keyboard Shortcuts page
 
