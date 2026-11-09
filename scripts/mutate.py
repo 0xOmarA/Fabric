@@ -489,12 +489,30 @@ def plan(root, files, per_file, files_per_target, seed, operators, all_targets):
     return mutants
 
 
-def owning_tests(root, target):
-    """The test targets that own a Sources target: its own `<Target>Tests`, else those under Tests/ named after it."""
+def owning_tests(root, target, cache={}):
+    """The test targets that own a Sources target: its own `<Target>Tests`; for a target without one, the (at most
+    three) test targets with the most files that import it."""
     own = target + 'Tests'
     if os.path.isdir(os.path.join(root, 'Tests', own)):
         return [own]
-    return []
+    key = (root, target)
+    if key not in cache:
+        pattern = re.compile(r'^\s*(?:@testable\s+)?import\s+%s\s*$' % re.escape(target), re.M)
+        counts = {}
+        tests = os.path.join(root, 'Tests')
+        for name in sorted(os.listdir(tests)) if os.path.isdir(tests) else []:
+            folder = os.path.join(tests, name)
+            if not os.path.isdir(folder) or not name.endswith('Tests'):
+                continue
+            for current, names, filenames in os.walk(folder):
+                names[:] = [n for n in names if n != 'Fixtures']
+                for filename in filenames:
+                    if filename.endswith('.swift'):
+                        with open(os.path.join(current, filename), encoding='utf-8', errors='replace') as handle:
+                            if pattern.search(handle.read()):
+                                counts[name] = counts.get(name, 0) + 1
+        cache[key] = [name for name, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:3]]
+    return cache[key]
 
 
 # ---------------------------------------------------------------------------------------------------------------
