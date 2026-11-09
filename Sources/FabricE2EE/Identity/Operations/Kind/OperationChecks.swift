@@ -26,16 +26,15 @@ struct OperationChecks {
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
         case .stillWinning: [.version]
         case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
+        case .backupCopiesWithoutKey: [.document(.secret(.megolmBackupV1))]
         case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1))]
         }
     }
 
     /// Whether the check has nothing to read for `payload` and is skipped: `enableBackup` that found a version before
     /// it created one created nothing, so its read-back after the create has nothing to compare (EI 1.27: it adopts
-    /// that version, whose key step 6 reads); and a backup operation the user started without entering the default key
-    /// wrote no copy of the new backup key to secret storage (step 8 plans no patch without a target), so there is no
-    /// copy to read back: the key stays held on this device, and the configuration verdict offers to store it (EI 1.26
-    /// `backupKeyMissingFromSecretStorage`).
+    /// that version, whose key step 6 reads); and the read of the copies `enableBackup` removes runs only when the user
+    /// started it without the default key (with the key, step 8 writes the new key under it instead).
     static func isSkipped(_ kind: CheckKind, for payload: IdentityOperationPayload) -> Bool {
         switch kind {
         case .winnerKey:
@@ -61,7 +60,12 @@ struct OperationChecks {
             }
             return true
         case .backupKeyStored:
-            if case .some(.ours) = payload.facts.backup.winner, payload.facts.target != nil {
+            if case .some(.ours) = payload.facts.backup.winner {
+                return false
+            }
+            return true
+        case .backupCopiesWithoutKey:
+            if case .some(.ours) = payload.facts.backup.winner, payload.facts.target == nil {
                 return false
             }
             return true
@@ -110,6 +114,12 @@ struct OperationChecks {
             return try stillWinning(version(results, 0), payload, in: &txn)
         case .backupKeyStored:
             return try OperationUnlock(context: context).backupKeyStored(version(results, 0), document(results, 1), payload, in: &txn)
+        case .backupCopiesWithoutKey:
+            let copies = SecretEntries(content: content(document(results, 0))).keyIds
+            if !copies.isEmpty {
+                Log.backup.notice("secret storage holds backup keys that open no version; they are removed (\(copies.count, privacy: .public))")
+            }
+            return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = copies }, in: &txn)
         case .backupKeyStaleSet:
             guard let target = payload.facts.target, DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
                 return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)

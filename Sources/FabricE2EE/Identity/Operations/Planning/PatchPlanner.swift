@@ -98,16 +98,18 @@ enum PatchPlanner {
     }
 
     /// The new backup key under the default, minus the frozen stale set (`enableBackup`, `resetBackup` step 4);
-    /// nothing when no default key was entered or a concurrent version won.
+    /// nothing when a concurrent version won. Without the default key nothing is added: only the frozen stale set is
+    /// removed, which `enableBackup` freezes as every copy it found (none of them opens a version) and `resetBackup`
+    /// never freezes (the old key stays until someone enters the default key).
     private static func storeBackupPatch(for payload: IdentityOperationPayload, material: OperationMaterial) -> PlanResult {
-        guard case .backup(let backupKey, .key(let key)) = material, let target = payload.facts.target else {
-            return .patches([])
-        }
         if case .some(.theirs) = payload.facts.backup.winner {
             return .patches([])
         }
         if case .some(.existing) = payload.facts.backup.winner {
             return .patches([])
+        }
+        guard case .backup(let backupKey, .key(let key)) = material, let target = payload.facts.target else {
+            return removals(of: [.megolmBackupV1], stale: payload.facts.staleSets)
         }
         guard let copy = try? SecretStorageCrypto.encrypt(backupKey, as: .megolmBackupV1, under: target, key: key),
             let change = try? SecretEntryChange(addition: copy, removals: Set(payload.facts.staleSets[.megolmBackupV1] ?? []))

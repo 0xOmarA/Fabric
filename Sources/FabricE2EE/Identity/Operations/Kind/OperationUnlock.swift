@@ -156,12 +156,16 @@ struct OperationUnlock {
     /// with its own key before it read the later version; the key is then stored again (at most five rounds, DC
     /// 13.2's bound), so the version that stays current is the one secret storage opens. A later version current
     /// in place of ours: ours lost late and yields to it.
+    ///
+    /// Started without the default key, step 8 stored no key and removed every copy it found: still current with no
+    /// copy left, it is on (the verdict then offers to store the key, EI 1.26 `backupKeyMissingFromSecretStorage`). A
+    /// copy written since (a late loser's key, which opens no current version) is removed again, in the same rounds.
     func backupKeyStored(_ read: VersionRead, _ copy: DocumentCopy, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
         let flow = OperationFlow(context: context)
-        guard case .some(.ours(let created)) = payload.facts.backup.winner, let ours = payload.facts.backup.publicKey, let target = payload.facts.target,
-            case .backup(_, .key(let key)) = try IdentityJournal.material(of: payload.operation, in: txn)
+        guard case .some(.ours(let created)) = payload.facts.backup.winner, let ours = payload.facts.backup.publicKey,
+            case .backup(_, let access) = try IdentityJournal.material(of: payload.operation, in: txn)
         else {
             return .failed(.localFault)
         }
@@ -173,19 +177,32 @@ struct OperationUnlock {
         guard current.version == created else {
             return try flow.yieldLate(to: current, payload, in: &txn)
         }
-        if case .some(.copy(let entry)) = SecretEntries(content: copy.object).entries[target],
-            let material = try? SecretStorageCrypto.decrypt(entry, as: .megolmBackupV1, key: key),
-            let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, derived.base64 == ours
-        {
-            return try flow.advance(payload, in: &txn)
+        let entries = SecretEntries(content: copy.object)
+        var next = payload
+        switch (payload.facts.target, access) {
+        case (.some(let target), .key(let key)):
+            if case .some(.copy(let entry)) = entries.entries[target],
+                let material = try? SecretStorageCrypto.decrypt(entry, as: .megolmBackupV1, key: key),
+                let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, derived.base64 == ours
+            {
+                return try flow.advance(payload, in: &txn)
+            }
+            Log.backup.notice("the backup key in secret storage was overwritten after ours; storing it again")
+        case (.none, _):
+            guard !entries.entries.isEmpty else {
+                return try flow.advance(payload, in: &txn)
+            }
+            Log.backup.notice("a backup key that opens no version was stored after our removal; removing it again")
+            next = payload.updatingFacts { $0.staleSets[.megolmBackupV1] = entries.keyIds }
+        case (.some, .notEntered):
+            return .failed(.localFault)
         }
         let rounds = payload.facts.overwriteRounds + 1
         guard rounds < PatchSteps.roundLimit, let index = OperationFlow.phaseIndex(.patches(.storeBackupKey, resume: .refetch, onPrecondition: .fault), in: payload.kind)
         else {
             return try flow.end(payload, .concurrentEditing, in: &txn)
         }
-        Log.backup.notice("the backup key in secret storage was overwritten after ours; storing it again")
-        return try flow.jump(to: index, payload.updatingFacts { $0.overwriteRounds = rounds }, in: &txn)
+        return try flow.jump(to: index, next.updatingFacts { $0.overwriteRounds = rounds }, in: &txn)
     }
 
     /// Stores the backup key under `target` when it derives `publicKey` (a version's `auth_data.public_key`); returns

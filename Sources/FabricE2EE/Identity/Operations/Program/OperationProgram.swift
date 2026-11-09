@@ -106,7 +106,9 @@ enum OperationProgram {
     /// `enableBackup` (EI 1.27 "Creating a version"): read, create, read again, yield to a concurrent winner,
     /// read again before adopting our own version and once more after storing its key (a device that read no
     /// version before ours existed may create a later one that wins; ours then yields from step 7 or 9 back to
-    /// step 5), store the key until the read-back after it shows it, enable the preference.
+    /// step 5), store the key until the read-back after it shows it, enable the preference. Started without the
+    /// default key, the operation stores no key: it removes every copy `m.megolm_backup.v1` holds instead (each is
+    /// of a key that opens no version) until the read-back finds none.
     private static let enableBackup: [ProgramStep] = [
         ProgramStep(1, .prepareBackup),
         ProgramStep(1, .check(.seenDefault)),
@@ -117,6 +119,7 @@ enum OperationProgram {
         ProgramStep(6, .check(.winnerKey)),
         ProgramStep(7, .check(.stillWinning)),
         ProgramStep(7, .adoptBackup),
+        ProgramStep(8, .check(.backupCopiesWithoutKey)),
         ProgramStep(8, .patches(.storeBackupKey, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(9, .check(.backupKeyStored)),
         ProgramStep(10, .patches(.enableBackupPreference, resume: .refetch, onPrecondition: .fault)),
@@ -234,8 +237,15 @@ enum CheckKind: Sendable, Equatable {
     /// `enableBackup` whose version won: after its key write, the version and `m.megolm_backup.v1` are read again.
     /// Still current and the key under the default opens it: on. Still current but the key was overwritten (a
     /// device that lost late wrote its own): the key is stored again, at most five rounds. Another version current:
-    /// ours lost late and yields from step 5.
+    /// ours lost late and yields from step 5. Without the default key the write was a removal: still current and no
+    /// copy left: on; a copy written since is removed again, in the same rounds.
     case backupKeyStored
+    /// `enableBackup` whose version won and which the user started without the default key: no version existed
+    /// before ours and our key is stored nowhere, so every copy in `m.megolm_backup.v1` is of a key that opens no
+    /// version. Their key IDs are frozen as the stale set step 8 removes, so the configuration verdict reports
+    /// `backupKeyMissingFromSecretStorage` (whose repair stores the key once the user enters it) and not a copy that
+    /// looks like ours (EI 1.26).
+    case backupCopiesWithoutKey
     /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4).
     case backupKeyStaleSet
     /// The version to replace is still current and this device holds every key it holds, or the server holds no
