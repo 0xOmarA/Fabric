@@ -112,6 +112,46 @@ import Testing
         #expect(await server.requests.map(\.operation) == [.join])
     }
 
+    /// A commit that shows the awaited effect while an observation check is in flight, the check's snapshot taken
+    /// before the commit, is checked once more after that check ends (DC 5.4): the engine reads the commit while the
+    /// first check holds its snapshot, that check answers `notYet`, and a second check sees the effect, so the join
+    /// succeeds with no clock moved. An engine that drops the commit's check because one was running leaves the join
+    /// awaiting observation until its 30 s read-back, which on a clock nobody moves never comes (an invite whose
+    /// history share failed hung there, `InviteHistoryShareRuntimeTests`).
+    @Test func effectCommittedDuringACheckIsCheckedAgain() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        let time = ManualTimeSource()
+        let room = try TestRooms.r()
+        let gate = ObservationGate(effect: TestEffects.joined(room))
+        var kinds = try TestRegistry.kinds(server: server)
+        try kinds.register(HeldCheckJoinKind(join: JoinKind(server: server), gate: gate))
+        let harness = EngineHarness(owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: time.timeSource)
+        let join = newIntent(HeldCheckJoinKind.self, RoomPayload(room: room))
+        _ = try await harness.insert(join)
+        let engine = harness.engine()
+        let started = Task { try await engine.runUntilQuiescent() }
+        await gate.checkHeld()
+
+        // Act
+        try await harness.owner.write { txn throws(StoreFailure) in
+            try TestEffects.record(TestEffects.joined(room), room: room, in: &txn)
+        }
+        await gate.reconciledWithEffect()
+        gate.release()
+        _ = try await started.value
+        await time.settle()
+        let row = try await harness.owner.header(join.id)
+        let checks = gate.checks
+        await engine.stop()
+
+        // Assert
+        #expect(row == .noRow)
+        #expect(checks == 2)
+        #expect(await server.requests.map(\.operation) == [.join])
+    }
+
     /// A definitive rejection that the kind interprets as "already done" records success without waiting for
     /// observation (backbone 4.6 `permanent`).
     @Test func rejectionInterpretedAsAlreadyDoneSucceeds() async throws {
