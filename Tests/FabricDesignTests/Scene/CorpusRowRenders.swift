@@ -15,7 +15,7 @@ import Testing
 /// names (the scratch folder otherwise), with every audit's findings written beside them (5.4 step 7) for the critic
 /// and the cost report. Row 1 renders Design Review beside the list's DM with Alice, whose row draws her photo (today's
 /// transcript draws no sender photos), without the two further accounts only W14.3's account tile shows; row 14's room is only in the directory, so its render is the directory form
-/// (File › Join Room) searched for it, whose SwiftUI rows are read from the picture's pixels (`RenderedWords`); row 24
+/// (File › Join Room) searched for it, whose rows are read from the sidecar's text (`RenderedText`); row 24
 /// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -71,9 +71,9 @@ struct CorpusRowRenders {
     /// messages, that room's own words among them (the list pane and the shell alone pass the other checks, so only
     /// these fail when the room is not shown). Every media read was answered 200, each medium the row's room shows was
     /// read by its own ID, and the row's own content is drawn: what only that row seeds, so a case passes only on its
-    /// own row's data. Row 14's directory form is read from its picture: the room's name and its Ask to Join button are
-    /// words of the render (the button the second "Ask to join" beside the room's topic), so a form drawn empty, stale or
-    /// offering Join fails. Each render's audits are written to
+    /// own row's data. Row 14's directory form is read from its sidecar: the room's name is drawn outside the search field,
+    /// and one button titled Ask to Join (Knock Club's topic is "Ask to join" too, so the button is told apart as a
+    /// control), each with ink in its frame, so a form drawn empty, stale or offering Join fails. Each render's audits are written to
     /// `findings/<surface>-<state>.json`.
     @Test(arguments: CorpusRowRenders.rows)
     func corpusRowRendersInBothAppearances(_ render: CorpusRowRender) async throws {
@@ -118,12 +118,6 @@ struct CorpusRowRenders {
                 outputs: outputs, manifest: manifest, mediaReads: scene.mediaReads(), directoryOffer: offer,
                 findings: folder.url.appending(path: "findings/\(render.surface)-\(render.state).json"))
         }
-        var formWords: [[String]] = []
-        if case .directory = render.presentation {
-            for output in run.value.outputs {
-                formWords.append(try await RenderedWords.lines(in: output.png))
-            }
-        }
 
         // Assert
         #expect(run.value.outputs.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
@@ -132,20 +126,23 @@ struct CorpusRowRenders {
         if case .directory = render.presentation {
             #expect(run.value.directoryOffer == .askToJoin)
         }
-        for (index, output) in run.value.outputs.enumerated() {
+        for output in run.value.outputs {
             let picture = PixelSummary(output.criticPixels)
             #expect(PNGPixels.isSRGB(output.png))
             #expect(picture.distinctColours > 64, "\(output.sidecar.render): \(picture)")
             switch render.presentation {
             case .directory:
-                /* A form on its plain background: the directory's SwiftUI rows leave no text runs in the sidecar, so its
-                   listing and its offer are read from the picture. */
+                /* A form on its plain background: its listing and its offer are read from the sidecar's text; the search
+                   field holds the term the form was searched for, so the name is looked for outside it. */
                 #expect(picture.shareOfMostCommonColour < 0.99, "\(output.sidecar.render): \(picture)")
-                let words = formWords.indices.contains(index) ? formWords[index] : []
                 let name = CorpusRoomText.name(of: render.room)
-                #expect(RenderedWords.contains(name, in: words), "\(output.sidecar.render): \(name) not read in \(words)")
-                /* Knock Club's topic is "Ask to join" too, so the button is the phrase's second reading. */
-                #expect(RenderedWords.occurrences(of: RoomCopy.askToJoinButton, in: words) == 2, "\(output.sidecar.render): no Ask to Join button in \(words)")
+                let listed = RenderedText.frames(of: name, in: output.sidecar).filter { !Self.isSearchField($0, in: output.sidecar) }
+                #expect(!listed.isEmpty, "\(output.sidecar.render): \(name) not drawn in \(RenderedText.texts(in: output.sidecar))")
+                let buttons = RenderedText.buttons(titled: RoomCopy.askToJoinButton, in: output.sidecar)
+                #expect(buttons.count == 1, "\(output.sidecar.render): no Ask to Join button in \(RenderedText.texts(in: output.sidecar))")
+                for frame in listed + buttons {
+                    #expect(InkMeasure.colours(in: frame, of: output.criticPixels) > 2, "\(output.sidecar.render): the text at \(frame) is blank")
+                }
             case .listRow:
                 #expect(picture.shareOfMostCommonColour < 0.95, "\(output.sidecar.render): \(picture)")
                 let name = CorpusRoomText.name(of: render.room)
@@ -158,6 +155,15 @@ struct CorpusRowRenders {
             }
             let own = render.own.problems(in: output.sidecar)
             #expect(own.isEmpty, "\(output.sidecar.render): \(own)")
+        }
+    }
+}
+
+extension CorpusRowRenders {
+    /// Whether `frame` is the frame of an editable text field's text in `sidecar`: the directory's search field.
+    static func isSearchField(_ frame: DesignRect, in sidecar: RenderSidecar) -> Bool {
+        sidecar.views.contains { view in
+            view.control != .notAControl && view.className.contains("Field") && view.textRuns.contains { $0.frame == frame }
         }
     }
 }

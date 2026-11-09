@@ -14,8 +14,8 @@ import Testing
 /// state entered in a scene of its own over the parts it needs, rendered in light and in dark while it holds, with every
 /// audit's findings written beside the renders, then left again. Each case asserts what only its state draws, read from
 /// the render: its words among the text runs, a banner's drawing against a render of the same window taken just before
-/// the state, or a SwiftUI form's notice read from the picture's own pixels (`RenderedWords`), which the picture just
-/// before the state does not hold.
+/// the state, or a form's notice drawn as text in the sidecar (a text run or other drawn text) with ink in its frame
+/// (`RenderedText`), which the render just before the state does not draw.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CorpusStateRenders {
@@ -69,7 +69,6 @@ struct CorpusStateRenders {
             try await entry.withdraw()
             return StateRun(before: before, after: after, rowLines: rowLines, drawn: entry.drawn)
         }
-        let words = try await StateWords.read(run.value)
 
         // Assert
         #expect(run.value.after.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
@@ -77,14 +76,13 @@ struct CorpusStateRenders {
             let picture = PixelSummary(output.criticPixels)
             #expect(PNGPixels.isSRGB(output.png))
             #expect(picture.distinctColours > 16, "\(output.sidecar.render): \(picture)")
-            let problems = Self.problems(of: output, at: index, in: run.value, words: words)
+            let problems = Self.problems(of: output, at: index, in: run.value)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }
     }
 
-    /// What `output`, the render of appearance `index`, fails to draw of the state, against the other renders of `run`
-    /// and the words read from each.
-    static func problems(of output: RenderOutput, at index: Int, in run: StateRun, words: StateWords) -> [String] {
+    /// What `output`, the render of appearance `index`, fails to draw of the state, against the other renders of `run`.
+    static func problems(of output: RenderOutput, at index: Int, in run: StateRun) -> [String] {
         let before = run.before.indices.contains(index) ? run.before[index] : nil
         switch run.drawn {
         case .text(let expected):
@@ -102,46 +100,24 @@ struct CorpusStateRenders {
             let changed = PixelChange.changed(from: before.criticPixels, to: output.criticPixels, in: host.frame)
             return changed >= drawnPixels ? [] : ["the banner's region \(host.frame) changed \(changed) pixels"]
         case .formNotice(let notice):
-            let read = words.after.indices.contains(index) ? words.after[index] : []
-            let earlier = words.before.indices.contains(index) ? words.before[index] : nil
-            guard !notice.isEmpty, let earlier else {
+            guard !notice.isEmpty, let before else {
                 return ["no render of the form before its notice \(notice)"]
             }
             var problems: [String] = []
-            if !RenderedWords.contains(notice, in: read) {
-                problems.append("the notice \(notice) is not read in the form's picture \(read)")
+            let drawn = RenderedText.frames(of: notice, in: output.sidecar)
+            if drawn.isEmpty {
+                problems.append("the notice \(notice) is not drawn in the form \(RenderedText.texts(in: output.sidecar))")
             }
-            if RenderedWords.contains(notice, in: earlier) {
-                problems.append("the notice \(notice) is read in the form's picture before the state \(earlier)")
+            for frame in drawn where InkMeasure.colours(in: frame, of: output.criticPixels) <= 2 {
+                problems.append("the notice \(notice) at \(frame) is blank")
+            }
+            if !RenderedText.frames(of: notice, in: before.sidecar).isEmpty {
+                problems.append("the notice \(notice) is drawn in the form before the state \(RenderedText.texts(in: before.sidecar))")
             }
             return problems
         case .prompt(let expected):
             return ["a prompt is not drawn in a render: \(expected)"]
         }
-    }
-}
-
-/// The words read from a state's renders that draw a form's notice, one list per render; none for other states.
-struct StateWords {
-    /// The words of each render before the state.
-    let before: [[String]]
-    /// The words of each render in the state.
-    let after: [[String]]
-
-    /// The words of `run`'s renders, read only when the state is a form's notice.
-    static func read(_ run: StateRun) async throws(RenderedWordsFailure) -> StateWords {
-        guard case .formNotice = run.drawn else {
-            return StateWords(before: [], after: [])
-        }
-        var before: [[String]] = []
-        for output in run.before {
-            before.append(try await RenderedWords.lines(in: output.png))
-        }
-        var after: [[String]] = []
-        for output in run.after {
-            after.append(try await RenderedWords.lines(in: output.png))
-        }
-        return StateWords(before: before, after: after)
     }
 }
 

@@ -60,6 +60,7 @@ enum WindowRenderer {
             throw .conversion
         }
         let snapshot = ViewSnapshotter.snapshot(of: window)
+        let drawnText = DrawnTextReader.texts(of: window)
         let accessibility = RenderAccessibility.findings(of: window, render: key)
         let edges = liveEdges.map { edge in
             let index = snapshot.index(of: edge.view)
@@ -70,7 +71,8 @@ enum WindowRenderer {
         let sidecar = RenderSidecar(
             render: key, set: request.set, scale: scale, displayOptions: request.displayOptions, transcriptTextSize: request.transcriptTextSize,
             media: request.media, views: snapshot.views, menus: ViewSnapshotter.menus(request.menus), initialKeyView: snapshot.initialKeyView,
-            keyState: request.keyState, scrollEdges: edges, field: WindowFacts.field(of: window), toolbarTints: WindowFacts.toolbarTints(of: window))
+            keyState: request.keyState, scrollEdges: edges, field: WindowFacts.field(of: window), toolbarTints: WindowFacts.toolbarTints(of: window),
+            drawnText: drawnText)
         let png = key.pngURL(in: run.url)
         let sidecarURL = key.sidecarURL(in: run.url)
         guard let data = srgb.representation(using: .png, properties: [:]) else {
@@ -252,6 +254,7 @@ enum RenderProcess {
             NSTimeZone.default = utc
         }
         Typeface.registerBundledFaces()
+        DrawnTextReader.enable()
         prepared = .done
     }
 

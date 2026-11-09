@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -64,22 +65,22 @@ struct SecuritySettingsRenders {
                 try SecurityRender.render(view, surface: "s14-settings", state: "encryption-unverified", appearance: appearance, contrast: .high, into: folder))
         }
         _ = try DesignAudits.write(outputs, surface: "s14-settings", context: .other, into: folder)
-        let words = try await RenderedWords.lines(in: outputs[0].png)
-        let light = { (state: String) in outputs[(states.firstIndex { $0.0 == state } ?? 0) * RenderSet.a.appearances.count].png }
-        let everyWay = try await RenderedWords.lines(in: light("encryption-unverified-every-way"))
-        let offElsewhere = try await RenderedWords.lines(in: light("encryption-backup-off-elsewhere"))
+        let words = RenderedText.texts(in: outputs[0].sidecar)
+        let light = { (state: String) in RenderedText.texts(in: outputs[(states.firstIndex { $0.0 == state } ?? 0) * RenderSet.a.appearances.count].sidecar) }
+        let everyWay = light("encryption-unverified-every-way")
+        let offElsewhere = light("encryption-backup-off-elsewhere")
 
         // Assert
         #expect(outputs.count == states.count * 2 + 2)
-        #expect(RenderedWords.contains(SecurityRowCopy.backupAwaitsThisMac, in: everyWay), "\(everyWay)")
-        #expect(!RenderedWords.contains("Reset Key Backup", in: everyWay), "\(everyWay)")
-        #expect(RenderedWords.contains(SecurityRowCopy.backupOffElsewhere, in: offElsewhere), "\(offElsewhere)")
+        #expect(RenderedText.contains(SecurityRowCopy.backupAwaitsThisMac, in: everyWay), "\(everyWay)")
+        #expect(!RenderedText.contains("Reset Key Backup", in: everyWay), "\(everyWay)")
+        #expect(RenderedText.contains(SecurityRowCopy.backupOffElsewhere, in: offElsewhere), "\(offElsewhere)")
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
-        #expect(RenderedWords.contains(SecurityRowCopy.thisMacUnverified, in: words), "\(words)")
-        #expect(RenderedWords.contains(SecurityRowCopy.recoveryMissing, in: words), "\(words)")
-        #expect(RenderedWords.contains("Set Up Recovery", in: words), "\(words)")
+        #expect(RenderedText.contains(SecurityRowCopy.thisMacUnverified, in: words), "\(words)")
+        #expect(RenderedText.contains(SecurityRowCopy.recoveryMissing, in: words), "\(words)")
+        #expect(RenderedText.contains("Set Up Recovery", in: words), "\(words)")
     }
 
     /// Every key storage verdict's line, fix and link (3.14.12), one Recovery row each in one card, light and dark.
@@ -96,12 +97,12 @@ struct SecuritySettingsRenders {
             }
             outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: "key-storage-verdicts", appearance: appearance, into: folder))
         }
-        let words = try await RenderedWords.lines(in: outputs[0].png)
+        let words = RenderedText.texts(in: outputs[0].sidecar)
 
         // Assert
         #expect(outputs.count == 2)
         for line in Set(lines.map(\.sentence)) {
-            #expect(RenderedWords.contains(line, in: words), "\(line) not read in \(words)")
+            #expect(RenderedText.contains(line, in: words), "\(line) not drawn in \(words)")
         }
     }
 
@@ -130,16 +131,17 @@ struct SecuritySettingsRenders {
             }
         }
         _ = try DesignAudits.write(outputs, surface: "s14-devices", context: .other, into: folder)
-        let words = try await RenderedWords.lines(in: outputs[0].png)
+        let words = RenderedText.texts(in: outputs[0].sidecar)
 
         // Assert
         #expect(outputs.count == 6)
-        #expect(RenderedWords.contains("This Mac", in: words), "\(words)")
-        #expect(RenderedWords.contains("Last seen 2 days ago", in: words), "\(words)")
+        #expect(RenderedText.contains("This Mac", in: words), "\(words)")
+        #expect(RenderedText.contains("Last seen 2 days ago", in: words), "\(words)")
     }
 
     /// `ownDeviceRequestLineKeepsItsVerb` (3.14.8): at the 200 pt minimum list width with a 40-character device name the
-    /// line still ends with "wants to verify." and its button reads whole, light and dark; in every form and width,
+    /// line still draws "Wants to verify." whole (its ink spans exactly that sentence's glyphs) and its button Verify…,
+    /// light and dark; in every form and width,
     /// down to the unsupported form at 200 pt, the button ends 16 pt from the pane's edge (its focus ring's frame in the
     /// sidecar).
     @Test func ownDeviceRequestLineKeepsItsVerb() async throws {
@@ -165,11 +167,6 @@ struct SecuritySettingsRenders {
                 outputs.append(try SecurityRender.render(view, surface: "s14-line", state: state, appearance: appearance, into: folder))
             }
         }
-        var longWords: [[String]] = []
-        for output in outputs.prefix(2) {
-            longWords.append(try await RenderedWords.lines(in: output.png))
-        }
-
         let buttons = outputs.map { output in
             output.sidecar.views.filter { $0.className.contains("FocusRingView") }.map { $0.frame.x + $0.frame.width }
         }
@@ -180,10 +177,40 @@ struct SecuritySettingsRenders {
             let (state, _, width) = states[index / RenderSet.a.appearances.count]
             #expect(ends == [Double(width - OwnDeviceRequestLineView.buttonTrailing)], "\(state) at \(width) pt: the button ends at \(ends)")
         }
-        for words in longWords {
-            #expect(RenderedWords.contains("wants to verify.", in: words), "\(words)")
-            #expect(RenderedWords.contains("Verify", in: words.filter { !$0.contains("wants") }), "\(words)")
+        for output in outputs.prefix(2) {
+            /* The sidecar holds the line's whole sentence (its label) and its button; the sentence itself is hidden
+               from accessibility, so its ink is measured: from the text's leading edge to the button it spans exactly
+               the glyphs of "Wants to verify.", the verb whole, as Core Text sets them in the line's type. */
+            let drawnText = output.sidecar.drawnText
+            #expect(drawnText.contains { $0.role == "AXGroup" && $0.text == long.sentence }, "\(drawnText)")
+            #expect(RenderedText.hosted(long.action.title, role: "AXButton", in: output.sidecar).count == 1, "\(drawnText)")
+            let button = output.sidecar.views.first { $0.className.contains("FocusRingView") }
+            let sentence = button.flatMap { InkMeasure.span(in: Self.lineBand(of: output, before: $0.frame.x - OwnDeviceRequestLineView.buttonGap), of: output.criticPixels) }
+            let drawn = try #require(sentence, "\(output.sidecar.render): no ink before the button")
+            let wanted = Self.inkWidth(of: long.restWithoutName)
+            #expect(abs(drawn.width - wanted) <= 1, "\(output.sidecar.render): the sentence's ink spans \(drawn), \(long.restWithoutName) spans \(wanted) pt")
+            #expect(
+                drawn.x - OwnDeviceRequestLineView.glyphLeading <= 1 || abs(drawn.x - OwnDeviceRequestLineView.textLeading) <= 1,
+                "\(output.sidecar.render): the sentence starts at \(drawn.x)")
         }
+    }
+
+    /// The band of an own-device line render that holds the sentence: the line's 28 pt row, 8 pt above the strip's
+    /// bottom, from the glyph column's leading edge to `end`, past the glyph column when the row draws its glyph (no
+    /// ink between the glyph column and the text's leading edge).
+    static func lineBand(of output: RenderOutput, before end: Double) -> DesignRect {
+        let height = Double(output.sidecar.render.size.height)
+        let row = DesignRect(x: 0, y: height - 8 - OwnDeviceRequestLineView.height, width: end, height: OwnDeviceRequestLineView.height)
+        let column = OwnDeviceRequestLineView.glyphLeading + OwnDeviceRequestLineView.glyphColumn
+        let gap = DesignRect(x: column + 1, y: row.y, width: OwnDeviceRequestLineView.textLeading - column - 2, height: row.height)
+        let leading = InkMeasure.span(in: gap, of: output.criticPixels) == nil ? OwnDeviceRequestLineView.textLeading - 1 : OwnDeviceRequestLineView.glyphLeading - 1
+        return DesignRect(x: leading, y: row.y, width: end - leading, height: row.height)
+    }
+
+    /// The width of the ink of `text` in the line's type: the bounds of its glyph paths as Core Text sets them.
+    static func inkWidth(of text: String) -> Double {
+        let attributed = NSAttributedString(string: text, attributes: [.font: FabricFont.font(.healthLine)])
+        return Double(CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(attributed), .useGlyphPathBounds).width)
     }
 
     /// Verification choices of an unverified Mac.

@@ -16,7 +16,7 @@ import Testing
 
 /// The room forms of DESIGN.md 3.17 rendered light and dark: New Group or Room's three steps and space mode, and Add
 /// People with suggestions, chips and results. Each sheet is drawn in its own window the way the window presents it,
-/// and the words each render must show are read from its picture.
+/// and the words each render must show are read from its sidecar: the text runs and the other text it drew.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FormsRenders {
@@ -77,9 +77,9 @@ struct FormsRenders {
         #expect(outputs.count == cases.count * 2)
         for (output, words) in outputs {
             #expect(output.sidecar.render.size.width == 520, "\(output.sidecar.render)")
-            let lines = try await RenderedWords.lines(in: output.png)
+            let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -126,9 +126,9 @@ struct FormsRenders {
         // Assert
         #expect(outputs.count == 6)
         for (output, words) in outputs {
-            let lines = try await RenderedWords.lines(in: output.png)
+            let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -193,9 +193,9 @@ struct FormsRenders {
         // Assert
         #expect(run.value.count == cases.count * 2)
         for (output, words) in run.value {
-            let lines = try await RenderedWords.lines(in: output.png)
+            let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -247,9 +247,9 @@ struct FormsRenders {
         // Assert
         #expect(outputs.count == 10)
         for (output, words) in outputs {
-            let lines = try await RenderedWords.lines(in: output.png)
+            let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -298,9 +298,9 @@ struct FormsRenders {
         // Assert
         #expect(run.value.count == cases.count * 2)
         for (output, words) in run.value {
-            let lines = try await RenderedWords.lines(in: output.png)
+            let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -335,12 +335,12 @@ struct FormsRenders {
         #expect(outputs.count == 6)
         for (output, words, absent) in outputs {
             #expect(output.sidecar.render.size.width == 440, "\(output.sidecar.render)")
-            let lines = try await RenderedWords.lines(in: output.png)
+            let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
             for word in absent {
-                #expect(!RenderedWords.contains(word, in: lines), "\(word) read in \(output.png.lastPathComponent): \(lines)")
+                #expect(!RenderedText.contains(word, in: lines), "\(word) drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -368,9 +368,9 @@ struct FormsRenders {
         #expect(outputs.count == 4)
         for (output, words) in outputs {
             #expect(output.sidecar.render.size.width == 300, "\(output.sidecar.render)")
-            let lines = try await RenderedWords.lines(in: output.png)
+            let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
