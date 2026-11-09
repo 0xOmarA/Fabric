@@ -113,6 +113,8 @@ package final class TimelineModel: Observable {
     private var dateJumps: UInt64 = 0
     /// Whether this thread view asked DC to seed and fill its thread's order.
     private var threadStart = ThreadStartRequest.notAsked
+    /// Whether `retryOlder()` asked the window's failed read again and its answer is not applied yet.
+    private var failedReadRetry = FailedReadRetry.notAsked
     /// The formatter, whose calendar turns a day into the instant a jump to date asks for and in which the rows' times,
     /// and the Seen by list's, are written.
     package let formatter: TimeFormatter
@@ -400,12 +402,21 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Asks again for the older rows a failed request left out, when the user asks for them (Show Original): the history
-    /// fill at the window's top whose last request failed, or a thread's first open that failed. Nothing else is asked;
-    /// the answer, a commit or another failure, reads the window again.
+    /// Asks again for the older rows a failed request left out, when the user asks for them (Show Original): the
+    /// window's own read of the store that failed, the history fill at the window's top whose last request failed, or a
+    /// thread's first open that failed. Nothing else is asked; the answer, a commit or another failure, reads the window
+    /// again, and until a failed read's answer is applied `olderRows` says the rows are coming.
     package func retryOlder() {
-        guard case .loaded(let loaded) = storedContent else {
+        let loaded: LoadedTimeline
+        switch storedContent {
+        case .loading:
             return
+        case .failed, .failedKeeping:
+            failedReadRetry = .asked
+            refresh()
+            return
+        case .loaded(let window):
+            loaded = window
         }
         switch loaded.output.older {
         case .gap(let gap):
@@ -420,11 +431,12 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Whether `loadOlder()` can still bring older rows into the window: while the first read runs, or the window has a
-    /// gap to fill, room to grow, or a main-timeline row to move back from. False once it holds the timeline's first row,
-    /// after a failed read, and for a thread window that already holds as many rows as a window holds (a thread reads its
-    /// newest rows only), so whatever waits for an older row knows it will not come. A thread the store holds no order
-    /// for shows nothing stored until its first open (DC 8.5) is answered and read, so it stays true until then.
+    /// Whether `loadOlder()` can still bring older rows into the window: while the first read runs or a failed read is
+    /// asked again, or the window has a gap to fill, room to grow, or a main-timeline row to move back from. False once
+    /// it holds the timeline's first row, after a failed read, and for a thread window that already holds as many rows
+    /// as a window holds (a thread reads its newest rows only), so whatever waits for an older row knows it will not
+    /// come. A thread the store holds no order for shows nothing stored until its first open (DC 8.5) is answered and
+    /// read, so it stays true until then.
     package var canLoadOlder: Bool {
         olderRows == .coming
     }
@@ -441,12 +453,13 @@ package final class TimelineModel: Observable {
     /// the timeline's first row (or a thread window as many rows as a window holds and nothing to move back from), or
     /// the request that would bring them failed: a failed read, a history fill at the window's top whose last request
     /// failed, a thread's first open that failed (DESIGN 3.8.6 keeps a message not found apart from one that could not be
-    /// loaded). A failed request is asked again by `retryOlder()`.
+    /// loaded). A failed request is asked again by `retryOlder()`; a failed read it asked again is coming until its
+    /// answer is applied.
     package var olderRows: OlderRows {
         let loaded: LoadedTimeline
         switch storedContent {
         case .loading: return .coming
-        case .failed, .failedKeeping: return .failed
+        case .failed, .failedKeeping: return failedReadRetry == .asked ? .coming : .failed
         case .loaded(let window): loaded = window
         }
         switch loaded.output.older {
@@ -808,6 +821,7 @@ package final class TimelineModel: Observable {
         if case .answered = threadStart {
             threadStart = .settled
         }
+        failedReadRetry = .notAsked
         let next: TimelineContent =
             switch (application, storedContent) {
             case (.output(let output, let version), _): .loaded(LoadedTimeline(output: output, version: version))
@@ -1226,6 +1240,14 @@ package enum OlderRows: Sendable, Equatable {
     case none
     /// The request that would bring them failed; `retryOlder()` asks again.
     case failed
+}
+
+/// Whether `TimelineModel.retryOlder()` asked the window's failed read again (Show Original).
+private enum FailedReadRetry: Equatable {
+    /// Not asked, or its answer was applied.
+    case notAsked
+    /// Asked; the read's answer is not applied yet.
+    case asked
 }
 
 /// Whether a thread view asked DC to seed and fill its thread's order (DC 8.5 "First open").

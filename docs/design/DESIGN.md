@@ -10008,8 +10008,9 @@ Rich replies:
   not loaded is reached through 3.8.6's focus, whose failures apply; an original inside a thread opens the thread card
   at it, which moves its window back through the thread's stored order (past its newest 400 rows) and fills its gaps
   until it holds the original. When the card's history fill or the thread's first open failed (offline, a server
-  error, refused), Show Original asks once more and, when that fails too, says "Fabric couldn't load this part of
-  the thread…", never that the message could not be found, which it says only once the thread's start is reached.
+  error, refused), or the card's own read of the store failed, Show Original asks once more and, when that fails too,
+  says "Fabric couldn't load this part of the thread…", never that the message could not be found, which it says only
+  once the thread's start is reached.
   VoiceOver reads the reply context [C52] and offers Show Original, which does the same; a reply to someone the
   account blocked has neither the click nor the action.
 
