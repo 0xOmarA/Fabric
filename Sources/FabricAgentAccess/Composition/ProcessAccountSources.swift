@@ -370,5 +370,16 @@ package struct ProcessStagingFolders: StagingFolders {
     }
 }
 
-/// The process's homeserver clocks answer agent access's (agent access 4.7, 11, 12.1).
-extension HomeserverClockBook: AccessServerClock {}
+/// Each account's homeserver clock as agent access reads it (agent access 4.7, 11, 12.1; CR-W12-114): the process's
+/// estimate through `ProcessAccess.serverTime(of:)`, which reads the homeserver's `Date` itself while this process has
+/// seen none for the account, so an agent that only observes an account the app owns (production's default) still
+/// charges daily quotas, dates step expiries and stamps activity rows on the homeserver's clock.
+struct ProcessServerClocks: AccessServerClock {
+    /// The process's access.
+    let access: ProcessAccess
+
+    /// `account`'s homeserver time now.
+    func now(on account: AccountKey) async -> Knowledge<ServerInstant> {
+        await access.serverTime(of: account)
+    }
+}
