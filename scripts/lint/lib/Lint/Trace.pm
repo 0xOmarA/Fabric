@@ -339,7 +339,7 @@ sub scan_tests {
 # The test targets that no default suite runs, by module, and the gate their tests carry in the table.
 my %MODULE_GATE = (FabricDesignTests => 'design', FabricPlatformChecks => 'platform');
 # The targets a default suite other than `unit` runs whole (scripts/test.sh run_suite).
-my %WHOLE = map { $_ => 1 } qw(FabricIntegrationTests FabricInteropTests FabricSystemTests FabricUITests FabricAppRoleTests);
+my %WHOLE = map { $_ => 1 } qw(FabricIntegrationTests FabricCapabilityTests FabricInteropTests FabricSystemTests FabricUITests FabricAppRoleTests);
 
 # module_of($target): the module of a folder under Tests/.
 sub module_of { return $_[0] eq 'Platform' ? 'FabricPlatformChecks' : $_[0] }
