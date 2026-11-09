@@ -253,39 +253,37 @@ nonisolated package struct OwnDeparture: CommandEffect {
     }
 }
 
-/// The user's own forget of a held room: `sync.membership` deletes the succeeded intent in the transaction that records
-/// the server's answer, and ends the room's hold there (DC 10.5), so the intent's row says how it stands while it is
-/// stored, and once an imported forget is gone the room's hold tells a success (no longer held) from a withdrawal
-/// (still held). Forget is offered only over a held room.
+/// The user's own forget of a held room (Forget is offered only over one): `sync.membership` deletes the succeeded
+/// intent in the transaction that records the server's answer, and ends the room's hold there (DC 10.5). So the forget
+/// took effect once the store holds neither its intent nor the room's hold, however late the follower reads: the
+/// import's tombstone, which would tell an imported intent from one still in the inbox, is pruned by a later import
+/// pass. While the intent is stored its state decides, so a hold that ends otherwise (a membership that brings the
+/// room back) does not end a forget the server has not answered; an imported forget gone while the room is still held
+/// was withdrawn.
 nonisolated package struct RoomForgotten: CommandEffect {
     /// The room forgotten.
     package let room: RoomId
     /// The account's user, whose store is read.
     package let user: UserId
+    /// The forget's intent.
+    package let intent: IntentID
 
-    /// The forget of `room` by the account of `user`.
-    package init(room: RoomId, user: UserId) {
+    /// The forget of `room` by the account of `user`, recorded as `intent`.
+    package init(room: RoomId, user: UserId, intent: IntentID) {
         self.room = room
         self.user = user
+        self.intent = intent
     }
 
-    /// Never while the intent is stored: its state decides, since the hold may end otherwise (a membership that brings
-    /// the room back) before the forget is answered.
+    /// Whether the store holds neither the forget's intent nor the room's hold.
     package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        false
-    }
-
-    /// Settled once imported and the room is no longer held, withdrawn while it still is; not ended while not known to
-    /// be imported.
-    package func endWithoutRow(_ reading: ImportReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
-        switch reading {
-        case .notYetImported: return .notEnded
-        case .imported: break
+        guard case .notHeld = try RoomFacts(account: user).hold(of: room, in: snapshot) else {
+            return false
         }
-        switch try RoomFacts(account: user).hold(of: room, in: snapshot) {
-        case .notHeld: return .settled
-        case .held: return .withdrawn
+        if case .found = try IntentRecords.header(of: intent, in: snapshot) {
+            return false
         }
+        return true
     }
 }
 
