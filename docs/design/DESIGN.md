@@ -19541,6 +19541,25 @@ final admission's serial pass (1107-195107-0fd2, a load of about 5 to 30) put it
 row 19's full disk and soft logout at 3.7 and 3.8 s, row 22 at 2.8 s, row 19's server notice at 2.6 s and Design
 Review's main window at 8.1 s (one of its three runs 16.7 s, a slow item the report names). The matrix is not
 narrowed.
+Measured again by W14.17b on 2026-11-09 with every scene but row 21's sign-ins and row 23's call a clone of a template
+(`scripts/test.sh cost design --shard scene` and `--shard corpus`, jobs 1109-201302-00a6 and 1109-201302-4b1d, serial,
+debug build, under the machine queue). A suite builds the templates its tests clone before them (`.designTemplates`)
+or its first test builds one on first use; each template is built once per process, each well under the 30 s target:
+the large account's and the catch-up's together 18.7 s, the twenty row renders' 115.4 s together (about 5.8 s each), the
+state renders' two 3.4 s. `designCorpusSeedsTheLargeAccountInItsOwnScene` is a clone read as soon as the window shows the
+account: 0.4 s, against 16.8 s when it built the account itself. Row 20's renders at scale take 21.2 s, over the 10 s
+target: the clone's launch is 0.3 s, but the app takes 15.8 s of real time to come to rest once the first long poll after
+the launch over 3,200 rooms is answered (a finding for the list's owners, not the harness's). The `scene` shard is 18
+tests in 106 s with 18.7 s of templates (`designCorpusSeedsEveryListedState`'s 21 cases 70.5 s, each case building its
+own parts' template and cloning it; 46 s before, when each signed in and seeded), the rest under 6 s each. The `corpus`
+shard, which now also holds `CorpusSceneRenders` and `ShellRenders`, is 13 tests in 364 s, 137.5 s of it templates:
+`CorpusRowRenders` 77 s after its 115 s of templates (84 s for 19 cases before, signing in and seeding in each),
+`CorpusStateRenders` 19.6 s after 3.4 s (39 s before), `MainWindowRenders` 29.6 s, `CorpusSceneRenders` 48.8 s and
+`ShellRenders` 51.1 s, whose first test builds the shell's template its other tests and `FormsRenders` clone. So a
+template saves where scenes share what they seed (the state renders, the shell and its forms, the large account) and
+costs a clone more where each scene seeds a slice of its own (the row renders, the corpus groups): about 1 s of launch
+and settle per scene, as 5.1's estimate said, and a template build a little dearer than the seeding it replaces, since
+it ends its app and checks that end. The matrix is not narrowed.
 The earlier figures (about 4,400 renders) counted about 900 set A states, which revision 3's tables no longer hold.
 
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
