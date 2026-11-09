@@ -10,8 +10,8 @@ import Testing
 
 /// The revision 3 shell (DESIGN.md 3.3, C30, C31, C35) rendered over the design corpus through `DesignScene`: the
 /// window with nothing selected, with design-review shown at set B's window sizes, with the right card open, with the
-/// list pane collapsed, in Increase Contrast and right to left, each in light and dark, with the shell's audits and
-/// critic packet.
+/// list pane collapsed and in Increase Contrast, each in light and dark, with the shell's audits and critic packet (right
+/// to left is `ShellRightToLeftRenders`', in a process of its own).
 /// Each render draws the field, the rail, the list pane and the conversation card; a shown conversation draws its
 /// header.
 @MainActor
@@ -118,68 +118,6 @@ struct ShellRenders {
             #expect(Self.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card, .conversationHeader]), "\(output.sidecar.render)")
         }
         #expect(Set(run.value.packet.renders.map(\.png.lastPathComponent)).isSuperset(of: outputs.map(\.png.lastPathComponent)))
-    }
-
-    /// design-review shown at 1440 x 900 in a right-to-left language, light and dark, every view of the window taking
-    /// the right-to-left direction as such a language gives each one (DESIGN.md 3.0, 3.3.2, 3.3.3,
-    /// `rightToLeftMirrorsTheShell`): the corpus account has spaces, so their column runs along the window's right edge
-    /// and the rail just inside it, the list pane meets the rail on its left,
-    /// the conversation card fills the rest to 4 pt before the left edge, and the band's search field ends where the
-    /// conversation card does, read back from the render's sidecar.
-    @Test func shellRendersRightToLeft() async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "shell")
-
-        // Act
-        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
-            let session = corpus.session
-            let manifest = corpus.manifest
-            await scene.show(try #require(manifest.rooms[.designReview]), in: session)
-            let window = try #require(scene.window)
-            await scene.operate("scene.rightToLeft") {
-                if let frame = FrameView.of(window) {
-                    Self.give(.rightToLeft, to: frame)
-                }
-                window.layoutIfNeeded()
-            }
-            var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
-                try await Self.appear(appearance, in: scene)
-                let key = try RenderKey(surface: "s3", state: "shell-right-to-left", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
-            }
-            return outputs
-        }
-
-        // Assert
-        #expect(run.value.count == 2)
-        for output in run.value {
-            let views = output.sidecar.views.filter { $0.visibility == .shown }
-            func frame(_ identifier: NSUserInterfaceItemIdentifier) -> DesignRect? {
-                views.first { $0.identifier == identifier.rawValue }?.frame
-            }
-            let column = try #require(frame(ShellIdentifier.spaceColumn))
-            let rail = try #require(frame(ShellIdentifier.rail))
-            let list = try #require(frame(ShellIdentifier.listPane))
-            let card = try #require(frame(ShellIdentifier.conversationCard))
-            let search = try #require(views.first { $0.identifier == "fabric.toolbar.search" }?.frame)
-            #expect(abs(column.x - 1376) < 0.5 && abs(column.x + column.width - 1440) < 0.5, "\(column)")
-            #expect(abs(rail.x - 1304) < 0.5 && abs(rail.x + rail.width - 1376) < 0.5, "\(rail)")
-            #expect(abs(list.x + list.width - 1304) < 0.5 && abs(list.x - 1044) < 0.5, "\(list)")
-            #expect(abs(card.x - 4) < 0.5 && abs(card.x + card.width - list.x) < 0.5, "\(card)")
-            #expect(abs(search.x + search.width - (card.x + card.width)) < 0.5, "\(search) \(card)")
-        }
-    }
-
-    /// Gives `view` and every view under it `direction`, as a language read in that direction gives every view, and
-    /// marks each for layout and display.
-    static func give(_ direction: NSUserInterfaceLayoutDirection, to view: NSView) {
-        view.userInterfaceLayoutDirection = direction
-        view.needsLayout = true
-        view.needsDisplay = true
-        for subview in view.subviews {
-            give(direction, to: subview)
-        }
     }
 
     /// Gives the window `appearance` at `contrast` inside a scene operation before a render, so what follows the

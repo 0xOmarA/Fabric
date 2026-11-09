@@ -108,6 +108,34 @@ struct SetupSlackPartsTests {
         signInWindow.close()
     }
 
+    /// Keep Your Messages Safe opened again with Last Group of the Key already typed gives the focus to that field:
+    /// Copy and Save to File… are drawn as step buttons but belong to the recovery key, not to the page's methods, so the
+    /// page's first-method rule passes them by. A page whose only controls are methods (Verify This Mac) still starts on
+    /// its first method button.
+    @Test func keepSafeWithTheLastGroupTypedFocusesTheField() throws {
+        // Arrange
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let typed = String(Self.recoveryKey.split(separator: " ").last ?? "")
+        let keepSafe = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey, values: [.lastGroup: typed]), appIcon: nil)
+        let verify = SetupPageView(page: plan.page(.verify), appIcon: nil)
+        let keepSafeWindow = SetupFlowHarness.window(showing: keepSafe)
+        let verifyWindow = SetupFlowHarness.window(showing: verify)
+
+        // Act
+        keepSafe.apply([.lastGroup: typed])
+        keepSafe.layoutSubtreeIfNeeded()
+        let focus = keepSafe.initialFocus
+        let stepButtons = keepSafe.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.method.title)
+        let verifyFocus = verify.initialFocus as? SetupMethodButton
+        keepSafeWindow.close()
+        verifyWindow.close()
+
+        // Assert
+        #expect(stepButtons == [SetupCopy.copyKey, SetupCopy.saveKey], "\(stepButtons)")
+        #expect(focus != nil && focus === keepSafe.field(.lastGroup), "the focus goes to \(String(describing: focus))")
+        #expect(verifyFocus?.method.title == SetupCopy.useAnotherDevice, "\(String(describing: verifyFocus?.method.title))")
+    }
+
     /// The unticked checkbox's edge is Slack's #767676 (`states/030` at 2x), read from the drawn square.
     @Test func untickedCheckboxEdgeIsSlacks() throws {
         // Arrange
@@ -131,9 +159,10 @@ struct SetupSlackPartsTests {
         #expect(SetupPagesTests.near(ink, 0x767676), "\(String(ink, radix: 16))")
     }
 
-    /// The triangle before a refusal is Slack's (`states/030` at 2x): its ink 12 pt wide, read from the glyph's view as
-    /// the window draws it at 2x.
-    @Test func refusalTriangleIsSlacksWidth() throws {
+    /// The triangle before a refusal is Slack's (`states/030` at 2x: 24 × 20 px): its ink 12 pt wide and 10 pt tall,
+    /// read from the glyph's view as the window draws it at 2x (the view as large as its image, so nothing of the image
+    /// is cut off the reading), and standing on the sentence's first baseline.
+    @Test func refusalTriangleIsSlacksSize() throws {
         // Arrange
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
@@ -146,13 +175,24 @@ struct SetupSlackPartsTests {
         let bitmap = try #require(glyph.bitmapImageRepForCachingDisplay(in: glyph.bounds))
         glyph.cacheDisplay(in: glyph.bounds, to: bitmap)
         let scale = CGFloat(bitmap.pixelsWide) / glyph.bounds.width
-        let inked = (0..<bitmap.pixelsWide).filter { x in (0..<bitmap.pixelsHigh).contains { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.12 } }
-        let width = CGFloat((inked.max() ?? 0) - (inked.min() ?? 0) + 1) / scale
+        let inked = (0..<bitmap.pixelsWide).flatMap { x in
+            (0..<bitmap.pixelsHigh).compactMap { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.12 ? (x, y) : nil }
+        }
+        let columns = inked.map(\.0)
+        let rows = inked.map(\.1)
+        let width = CGFloat((columns.max() ?? 0) - (columns.min() ?? 0) + 1) / scale
+        let height = CGFloat((rows.max() ?? 0) - (rows.min() ?? 0) + 1) / scale
+        let sentence = try #require(view.column.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == SetupCopy.wrongAccountOrPassword })
+        let baseline = sentence.frame.minY + SetupNoticeRow.baseline(of: SetupText.fieldLineFont, lineHeight: SetupText.fieldLineHeight)
+        let inkBottom = glyph.frame.minY + CGFloat((rows.max() ?? 0) + 1) / scale
         window.close()
 
         // Assert
         #expect(scale == 2, "drawn at \(scale)x")
+        #expect(glyph.image?.size == glyph.frame.size, "a \(String(describing: glyph.image?.size)) image in a \(glyph.frame.size) frame")
         #expect(abs(width - 12) <= 0.25, "the triangle's ink is \(width) pt wide")
+        #expect(abs(height - 10) <= 0.25, "the triangle's ink is \(height) pt tall")
+        #expect(abs(inkBottom - baseline) <= 0.5, "the triangle's ink ends at \(inkBottom), the baseline is at \(baseline)")
     }
 
     /// A long server name keeps Create Account's user name usable: the suffix takes at most half the box's text room,

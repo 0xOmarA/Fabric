@@ -79,6 +79,9 @@ package final class ToolbarBandView: NSView {
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.controlHeight))
         identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.band")
+        back.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.back")
+        forward.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.forward")
+        help.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.help")
         setAccessibilityElement(false)
         back.action = FabricMenuAction.goBack.selector
         forward.action = FabricMenuAction.goForward.selector

@@ -1,0 +1,30 @@
+# Lint L42 (capability subjects, PLAN W15.2): the production types the capability tests may build themselves, each
+# because it is none of their subjects. `Tests/FabricCapabilityTests/:Type  # tag: reason`; the tags are root:,
+# boundary: and value: (scripts/lint/rules/L42.pm).
+Tests/FabricCapabilityTests/:AppComposition  # root: the app role's composition root, built as AppRole.run() builds it
+Tests/FabricCapabilityTests/:AppSystem  # root: the operating-system parts AppRole.run() fills with AppSystem.production, filled from its test column
+Tests/FabricCapabilityTests/:InterfaceParts  # root: the AppKit parts AppRole.run() fills with InterfaceParts.production, filled from its test column
+Tests/FabricCapabilityTests/:FabricPaths  # boundary: the data root, a scratch folder instead of the user's Application Support
+Tests/FabricCapabilityTests/:BuildStamp  # boundary: the running build's identity, which a test process has no bundle for
+Tests/FabricCapabilityTests/:ResourceCensus  # boundary: the process census AppSystem.production makes over the role's activity, so the transport counts in it
+Tests/FabricCapabilityTests/:LocalOnlySignals  # boundary: the process signals kept in the process instead of DistributedProcessSignals
+Tests/FabricCapabilityTests/:NoSystemEvents  # boundary: no sleep, wake or path change unless a test posts one
+Tests/FabricCapabilityTests/:NoHolderProbe  # boundary: the escalation probe, which never signals a process of the test machine
+Tests/FabricCapabilityTests/:FixedLocationSource  # boundary: location refused, so no test asks Core Location
+Tests/FabricCapabilityTests/:SurfaceRecorder  # boundary: the recorder of the offscreen presentation
+Tests/FabricCapabilityTests/:TimeSourceInstantClock  # boundary: the window's instant clock over the composition's manual clock
+Tests/FabricCapabilityTests/:MemoryWindowPreferences  # boundary: the window's own settings in memory instead of the user's defaults
+Tests/FabricCapabilityTests/:SystemTimeZone  # boundary: the Mac's time zone, fixed at GMT with a centre of the test's own
+Tests/FabricCapabilityTests/:CallMediaParts  # boundary: the engine and pictures a call media double hands the calls, as WebRTCMedia does
+Tests/FabricCapabilityTests/:ActivityObservation  # boundary: the observation an activity double returns for a change that never comes
+Tests/FabricCapabilityTests/:CensusName  # value: the name of the census counter the composed host reads
+Tests/FabricCapabilityTests/:RichDocument  # value: the document the user types into the composer
+Tests/FabricCapabilityTests/:UserText  # value: the text the user types
+Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call media double returns
+Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
+Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
+Tests/FabricCapabilityTests/:BootSessionUUID  # value: the fixed boot session of the host double
+Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answering call media double hands out, as WebRTCCallEngine numbers its sessions
+Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
+Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
+Sources/FabricTestHarness/Capability/:JSONNumber  # value: a number of the content a counterpart sends (a call's lifetime, a file's size)

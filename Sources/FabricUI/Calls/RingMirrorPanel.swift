@@ -3,18 +3,23 @@ package import FabricCore
 
 /// Where the ring mirror sits (DESIGN.md 3.25.3).
 package enum RingMirrorAnchor {
-    /// Over the main window's list pane: a child panel of `window` whose bottom leading corner is `origin` in the
-    /// window's coordinates (8 pt after the rail, 8 pt above the list pane's footer lines or its bottom edge), so it
-    /// moves with the window.
+    /// Over the main window's list pane: a child panel of `window` whose frame origin (its bottom left corner) is
+    /// `origin` in the window's coordinates (its leading edge 8 pt after the rail, its bottom 8 pt above the list
+    /// pane's footer lines or its bottom edge), so it moves with the window.
     case window(NSWindow, origin: CGPoint)
     /// The bottom trailing corner of the active screen's visible frame, 16 pt in, while no main window is open, shown
     /// and on the active Space; never under the system's ring banner at the top trailing corner.
     case screen
 
-    /// The mirror's bottom leading corner over a main window whose rail ends at `railTrailing` and whose list pane's
-    /// footer lines (or bottom edge) start at `footerTop`, both in the window's coordinates.
-    package static func listPaneFoot(railTrailing: CGFloat, footerTop: CGFloat) -> CGPoint {
-        CGPoint(x: railTrailing + 8, y: footerTop + 8)
+    /// The mirror's frame origin over a main window whose rail spans `rail` and whose list pane's footer lines (or
+    /// bottom edge) start at `footerTop`, both in the window's coordinates, laid out in `direction`: the mirror's
+    /// leading edge 8 pt after the rail, toward the list pane. In a right-to-left language the rail runs along the
+    /// window's right edge and the list pane lies to its left, so the mirror's right edge is 8 pt before the rail's left
+    /// edge; measured from the rail's right edge, the window's own, it would fall off the window.
+    package static func listPaneFoot(rail: CGRect, footerTop: CGFloat, direction: NSUserInterfaceLayoutDirection) -> CGPoint {
+        let gap: CGFloat = 8
+        let x = direction == .rightToLeft ? rail.minX - gap - RingMirrorView.size.width : rail.maxX + gap
+        return CGPoint(x: x, y: footerTop + gap)
     }
 }
 
