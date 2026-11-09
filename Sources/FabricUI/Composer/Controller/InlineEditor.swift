@@ -76,6 +76,11 @@ package final class InlineEditor {
         isEditing && composer.textView.document != composer.loadedEdit
     }
 
+    /// Whether a save is being built or recorded now, so whether its text lands is not known yet.
+    package var isSaving: Bool {
+        composer.model.phase != .editing
+    }
+
     /// Whether the edit composer still edits the message: false once a save was recorded or the edit was cancelled, even
     /// while the editor was kept away from its row.
     package var isEditing: Bool {

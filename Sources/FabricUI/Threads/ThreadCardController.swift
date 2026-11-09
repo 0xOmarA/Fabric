@@ -53,6 +53,9 @@ package final class ThreadCardController: NSViewController {
     /// Edits with typed changes kept while their thread is not shown, so opening another thread or closing the card
     /// never throws them away.
     package let parkedEdits = ParkedInlineEdits()
+    /// Keeps the box's upload pill on the uploads sent from this card (DESIGN.md 3.11.8): its composer's files and Send
+    /// as File on its rows, never the files the conversation's box sends into the thread.
+    private let uploads: ComposerUploadsFollower
 
     /// A card whose timeline `makeTimeline` builds over the action handler and the typing handler it is given: keys
     /// typed while the card's timeline has focus go to the card's composer, never the conversation's. Its box and edits
@@ -64,6 +67,7 @@ package final class ThreadCardController: NSViewController {
         let relay = ThreadActionRelay()
         self.relay = relay
         composerSurface = ComposerSurfaceView(formatting: formatting)
+        uploads = ComposerUploadsFollower(surface: composerSurface)
         timeline = makeTimeline(relay) { [weak relay] event in
             relay?.card?.forwardTyping(event) ?? .notHandled
         }
@@ -166,6 +170,7 @@ package final class ThreadCardController: NSViewController {
         composer.window = hostWindow
         composerSurface.bind(composer)
         composerSurface.show(subject: content.composerSubject)
+        uploads.follow(model)
         view.setAccessibilityLabel(L10n.threadCardLabel(replies: content.repliesWords))
         view.needsLayout = true
         restoreParkedEdit()
@@ -290,6 +295,7 @@ package final class ThreadCardController: NSViewController {
         leaveInlineEdit()
         timeline.threadRoot = nil
         timeline.hide()
+        uploads.follow(nil)
         composerSurface.bind(nil)
         composer = nil
         content = nil
