@@ -18,6 +18,7 @@ import FabricTestStore
 import FabricTestTime
 import FabricUI
 import Foundation
+import Testing
 
 /// The production app role over the corpus's in-process worlds (DESIGN.md 5.2, 5.4; W14.17): the app's
 /// `AppComposition`, `AppProcess`, runtime, stores, launch path and window, composed as U-APP-SCENE's deterministic
@@ -27,10 +28,16 @@ import Foundation
 /// and fails at quiescence; `InterfaceParts(presentation: .offscreen, ...)`; a Keychain in memory; the quiet presenter
 /// or row 19's denied one. The scene starts no process and opens no socket.
 ///
+/// Every settle and rest holds the rest rule (BB 3.7, CR-W13-168): once the composition is at rest and the main queue
+/// drained, the exchanges FabricNet has on the wire (the census's `net.inFlight`) must equal the requests the worlds hold
+/// (`DesignWire.heldByWorlds`). A wait that finds them differing ends there, naming both counts, without moving the clock:
+/// something is on its way between FabricNet and the worlds that no tracked task waits for.
+///
 /// Noor Haddad signs in through the window's sign-in form with her password (`signIn()`), so every message a render
 /// shows came through Fabric's sign-in, sync, decryption and send paths. A scene is used through
-/// `DesignScene.run(presenter:_:)`, which quits the app and shuts the worlds down whatever the body does and returns how
-/// the scene ended (`DesignSceneEnd`), which `designSceneEndsQuiescent` reads.
+/// `DesignScene.run(presenter:_:)`, which quits the app and shuts the worlds down whatever the body does, and fails the
+/// scene unless it ended quiescent (`DesignSceneEnd.problems`): its app quit, no sleeper on its clock, no tracked task
+/// alive and no file the app opened still open, so every design scene checks its end as `designSceneEndsQuiescent` does.
 @MainActor
 final class DesignScene {
     /// Fabric's account.
@@ -44,6 +51,8 @@ final class DesignScene {
     let worlds: DesignWorlds
     /// Fabric's wire to the worlds.
     let wire: DesignWire
+    /// The exchanges FabricNet has on the wire (`net.inFlight` of `system.census`).
+    private let inFlight: LiveCounter
     /// The data root.
     let paths: FabricPaths
     /// The Keychain.
@@ -97,8 +106,10 @@ final class DesignScene {
 
     /// The scene's parts, composed but not launched, on a fresh clock whose worlds start at the corpus's first instant
     /// (`MemoryHomeserver.defaultEpoch`, Monday 2026-10-26 09:00 UTC), posting through `presenter`, with the account
-    /// stores on the test file system when `storage` asks for it.
-    private init(presenter: DesignScenePresenter, storage kind: DesignSceneStorage) throws {
+    /// stores on the test file system when `storage` asks for it. The process reaches the wire through what `handOff`
+    /// makes of it: the wire itself, unless a test of the rest rule puts a gate of its own in between, which stands for a
+    /// hand-off FabricNet's activity does not track.
+    private init(presenter: DesignScenePresenter, storage kind: DesignSceneStorage, handOff: DesignHandOff) throws {
         RenderProcess.prepare()
         let time = ManualTimeSource()
         self.time = time
@@ -120,10 +131,11 @@ final class DesignScene {
             case .denied: DeniedPresenter()
             }
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: wire, presenter: notifications,
+            paths: paths, namespace: namespace, keychain: keychain, transport: handOff(wire), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
             build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
             syncJitter: .none)
+        inFlight = system.census.counter(CensusName("net.inFlight"))
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
@@ -149,15 +161,19 @@ final class DesignScene {
     static let agentHelperPath = "/Applications/Fabric.app/Contents/Helpers/fabric-mcp"
 
     /// Composes a scene with `presenter`, runs `body`, then quits the app and shuts the worlds down whatever `body` did;
-    /// the body's value and how the scene ended.
+    /// the body's value and how the scene ended. The body's error is thrown first; a scene whose body returned and that
+    /// did not end quiescent (`DesignSceneEnd.problems`: the app not quit, a sleeper left on the clock, a tracked task
+    /// alive, a file the app opened still open) throws `DesignSceneFailure.notQuiescentAtEnd`, so every design scene
+    /// checks its end as `designSceneEndsQuiescent` does.
     static func run<Value>(
-        presenter: DesignScenePresenter = .quiet, storage: DesignSceneStorage = .plain, _ body: (DesignScene) async throws -> Value
+        presenter: DesignScenePresenter = .quiet, storage: DesignSceneStorage = .plain, handOff: @escaping DesignHandOff = { $0 },
+        _ body: (DesignScene) async throws -> Value
     ) async throws -> DesignRun<Value> {
         let outcome: Result<Value, any Error>
         let ending: DesignSceneEnding
         do {
             /* The scene's scope ends with this block, so nothing of this function keeps its app alive past it. */
-            let scene = try DesignScene(presenter: presenter, storage: storage)
+            let scene = try DesignScene(presenter: presenter, storage: storage, handOff: handOff)
             do {
                 outcome = .success(try await body(scene))
             } catch {
@@ -166,7 +182,12 @@ final class DesignScene {
             ending = await scene.finish()
         }
         _ = await ending.time.activity.quiescent(waitingOnlyOn: Self.endWaits)
-        return DesignRun(value: try outcome.get(), end: ending.end())
+        let value = try outcome.get()
+        let end = ending.end()
+        guard end.problems.isEmpty else {
+            throw DesignSceneFailure.notQuiescentAtEnd(end.problems, report: end.report)
+        }
+        return DesignRun(value: value, end: end)
     }
 
     /// Launches the app role as `applicationWillFinishLaunching` does, its run a tracked task of the scene's clock.
@@ -289,6 +310,8 @@ final class DesignScene {
                 throw CancellationError()
             case .framingAtRest(let frames):
                 throw DesignSceneFailure.framingAtRest(what, frames: frames)
+            case .exchangesUnmatched(let exchanges):
+                throw DesignSceneFailure.exchangesUnmatched(what, exchanges)
             case .resting:
                 break
             }
@@ -338,7 +361,7 @@ final class DesignScene {
         let added = addedSignIns.enumerated().map { index, surface in "added \(index + 1): \(SceneReport.state(of: surface.model))" }
         return """
             \(time.report)
-               parked requests: \(parked), exchanges tracked tasks wait on: \(exchangeWaits)
+               parked requests: \(parked), exchanges tracked tasks wait on: \(exchangeWaits), \(exchanges)
                accounts: \(accounts)
                shown list: \(list)
                sign-in surfaces: \(windowSignIn + added)
@@ -378,9 +401,31 @@ final class DesignScene {
         }
     }
 
-    /// Settles until the composition is at rest with no deadline within the patience; never fails.
+    /// Settles until the composition is at rest with no deadline within the patience. A rest that breaks the rest rule
+    /// (`restEnd()`'s `exchangesUnmatched`) records an issue naming both counts; it fails no other way.
     func rest() async {
-        try? await settle("rest") { false }
+        if case .exchangesUnmatched(let exchanges) = await restEnd() {
+            Issue.record("the scene came to rest with \(exchanges): \(await restReport())")
+        }
+    }
+
+    /// Settles until the composition is at rest with no deadline within the patience, and says how the rest ended: at
+    /// rest, or with FabricNet's exchanges on the wire and the requests the worlds hold differing, where the wait ended
+    /// without moving the clock (the rest rule, CR-W13-168).
+    func restEnd() async -> DesignRestEnd {
+        do {
+            try await settle("rest") { false }
+            return .rested
+        } catch DesignSceneFailure.exchangesUnmatched(_, let exchanges) {
+            return .exchangesUnmatched(exchanges)
+        } catch {
+            return .rested
+        }
+    }
+
+    /// The process's exchanges now: what FabricNet has on the wire and how many requests the worlds hold.
+    var exchanges: DesignExchanges {
+        DesignExchanges(onTheWire: inFlight.current, heldByWorlds: wire.heldByWorlds)
     }
 
     /// Moves the scene's clock by `duration` (the corpus's time between two events), then lets the composition come to
@@ -436,7 +481,14 @@ final class DesignScene {
                 guard await mainActorWorkEnded(since: generation) else {
                     continue
                 }
-                return await plain() ? .held : .resting
+                if await plain() {
+                    return .held
+                }
+                let exchanges = self.exchanges
+                guard exchanges.matched else {
+                    return .exchangesUnmatched(exchanges)
+                }
+                return .resting
             }
         }
         return .cancelled
@@ -567,6 +619,15 @@ final class DesignScene {
     /// device's syncs (row 19's catch-up holds and releases them within one step).
     @discardableResult
     func answerParkedLongPolls() async -> Int {
+        let answered = answerParkedLongPollsNow()
+        await rest()
+        return answered
+    }
+
+    /// Answers every long poll Fabric left parked on the worlds as `answerParkedLongPolls()` does, without resting
+    /// after; how many it answered.
+    @discardableResult
+    func answerParkedLongPollsNow() -> Int {
         var answered = 0
         for world in worlds.all {
             world.server.update { context in
@@ -581,7 +642,6 @@ final class DesignScene {
                 }
             }
         }
-        await rest()
         return answered
     }
 
@@ -819,6 +879,25 @@ struct DesignSceneEnd: Sendable, Equatable {
     let openFiles: [String]
     /// The clock's report at the end, for a failure's message.
     let report: String
+
+    /// What the end leaves short of quiescent, as `designSceneEndsQuiescent` reads it: a launched app that did not end,
+    /// sleepers on the clock, tracked tasks busy or alive, files the app opened still open. Empty for a quiescent end.
+    var problems: [String] {
+        var problems: [String] = []
+        if launched && phase != "ended" {
+            problems.append("the app's phase is \(phase)")
+        }
+        if !sleepers.isEmpty {
+            problems.append("sleepers \(sleepers)")
+        }
+        if busyTasks != 0 || liveTasks != 0 {
+            problems.append("\(busyTasks) tracked tasks busy, \(liveTasks) alive")
+        }
+        if !openFiles.isEmpty {
+            problems.append("open files \(openFiles)")
+        }
+        return problems
+    }
 }
 
 /// A finished scene: the body's value and how the scene ended.
@@ -864,6 +943,42 @@ enum DesignSceneFailure: Error, Equatable {
     case rested(String, report: String)
     /// The named wait ran `frames` frames in a row at rest without its condition holding.
     case framingAtRest(String, frames: Int)
+    /// The named wait found the composition at rest with FabricNet's exchanges on the wire and the requests the worlds
+    /// hold differing, and ended there without moving the clock (the rest rule, CR-W13-168).
+    case exchangesUnmatched(String, DesignExchanges)
+    /// The scene's body returned and the scene did not end quiescent: what was left, and the clock's report.
+    case notQuiescentAtEnd([String], report: String)
+}
+
+/// What the scene's process reaches the wire through: the wire itself, or a gate a test of the rest rule puts between.
+typealias DesignHandOff = @Sendable (any HTTPTransport) -> any HTTPTransport
+
+/// How `DesignScene.restEnd()` ended.
+enum DesignRestEnd: Sendable, Equatable {
+    /// At rest.
+    case rested
+    /// At rest but for the rest rule: FabricNet's exchanges on the wire and the requests the worlds hold differ.
+    case exchangesUnmatched(DesignExchanges)
+}
+
+/// The process's exchanges at a moment: what FabricNet has on the wire (`net.inFlight` of the scene's census) and how
+/// many requests the worlds hold unanswered (`DesignWire.heldByWorlds`). Both sides of the wire act on the thread that
+/// hands a request over or answers it, so at rest they are equal.
+struct DesignExchanges: Sendable, Equatable, CustomStringConvertible {
+    /// The exchanges FabricNet has on the wire.
+    let onTheWire: Int
+    /// The requests the worlds received whose reply FabricNet's observer has not heard yet.
+    let heldByWorlds: Int
+
+    /// Whether every exchange on the wire is a request the worlds hold, and the other way round.
+    var matched: Bool {
+        onTheWire == heldByWorlds
+    }
+
+    /// `2 on the wire, 1 held by the worlds`, for a failure's message.
+    var description: String {
+        "\(onTheWire) on the wire, \(heldByWorlds) held by the worlds"
+    }
 }
 
 /// Why `waitForEvents` stopped.
@@ -874,6 +989,8 @@ private enum DesignWaitEnd {
     case resting
     /// A frame source kept asking for frames at rest.
     case framingAtRest(frames: Int)
+    /// The composition looked at rest with its exchanges on the wire and the requests the worlds hold differing.
+    case exchangesUnmatched(DesignExchanges)
     /// The test was cancelled.
     case cancelled
 }

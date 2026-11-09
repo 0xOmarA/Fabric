@@ -13,6 +13,7 @@ import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
+import Synchronization
 import Testing
 
 /// `DesignScene` (DESIGN.md 5.2, 5.4; W14.17): the production app role over the corpus's in-process worlds on one manual
@@ -43,6 +44,72 @@ struct DesignSceneTests {
         #expect(run.end.sleepers.isEmpty, "\(run.end)")
         #expect(run.end.busyTasks == 0 && run.end.liveTasks == 0, "\(run.end)")
         #expect(run.end.openFiles.isEmpty, "\(run.end)")
+    }
+
+    /// A scene whose body leaves a tracked task alive (parked at a wait nothing ends) fails at its end: `DesignScene.run`
+    /// checks every scene's end as `designSceneEndsQuiescent` does and throws, naming the task left alive, even though
+    /// the body returned. Without that check the scene's run returns and every other design scene could leave a task
+    /// alive unseen (the timeline's controller cycle of CR-W14-63 (12)).
+    @Test
+    func aSceneThatLeavesATrackedTaskAliveFailsAtItsEnd() async throws {
+        // Arrange
+        let release = WakeSignal()
+        let left = LeftTask()
+
+        // Act
+        let failure = await #expect(throws: DesignSceneFailure.self) {
+            _ = try await DesignScene.run { scene in
+                _ = try await scene.signIn()
+                let generation = release.generation
+                left.task = scene.time.activity.root("test.leftAlive") { await release.wait(since: generation) }
+                await scene.rest()
+            }
+        }
+        release.notify()
+        await left.task?.value
+
+        // Assert
+        guard case .notQuiescentAtEnd(let problems, _) = failure else {
+            Issue.record("the scene ended without failing: \(String(describing: failure))")
+            return
+        }
+        #expect(problems == ["0 tracked tasks busy, 1 alive"], "\(problems)")
+    }
+
+    /// A request FabricNet started that a gate no activity tracks holds back from the worlds makes the scene's rest end
+    /// with one exchange more on the wire than the worlds hold, without moving the clock (the rest rule, BB 3.7,
+    /// CR-W13-168): Noor's next long poll, asked for once the worlds answer the parked one, is held at the gate. Once
+    /// the gate lets it through, the world parks it and the scene rests.
+    @Test
+    func aRequestHeldBetweenFabricNetAndTheWorldsFailsTheScenesRest() async throws {
+        // Arrange
+        let gate = DesignHandOffGate()
+
+        // Act
+        let run = try await DesignScene.run(handOff: { gate.transport(over: $0) }) { scene in
+            _ = try await scene.signIn()
+            await scene.rest()
+            gate.close(holding: "/_matrix/client/v3/sync")
+            let answered = scene.answerParkedLongPollsNow()
+            let before = scene.time.continuous.now.offset
+            let held = await scene.restEnd()
+            let heldByWorlds = scene.wire.heldByWorlds
+            let atTheEnd = scene.time.continuous.now.offset
+            let atTheGate = gate.heldCount
+            let released = gate.open()
+            let after = await scene.restEnd()
+            return LateHandOff(
+                answered: answered, held: held, heldByWorlds: heldByWorlds, clockMoved: atTheEnd - before, atTheGate: atTheGate, released: released,
+                after: after)
+        }
+
+        // Assert
+        #expect(run.value.answered == 1, "\(run.value)")
+        #expect(run.value.held == .exchangesUnmatched(DesignExchanges(onTheWire: run.value.heldByWorlds + 1, heldByWorlds: run.value.heldByWorlds)), "\(run.value)")
+        #expect(run.value.clockMoved == .zero, "\(run.value)")
+        #expect(run.value.atTheGate == 1, "\(run.value)")
+        #expect(run.value.released == 1, "\(run.value)")
+        #expect(run.value.after == .rested, "\(run.value)")
     }
 
     /// A sign-in the corpus adds over the scene's process (row 1's further accounts) and the directory form File › Join
@@ -283,6 +350,44 @@ struct DesignSceneTests {
 
         // Assert
         #expect(run.value == .none, "\(run.value)")
+    }
+}
+
+/// The task a scene's body left alive, kept so the test can end it after the scene's run failed.
+final class LeftTask: Sendable {
+    /// The task, once started.
+    private let state = Mutex<Task<Void, Never>?>(nil)
+
+    /// The task, once started.
+    var task: Task<Void, Never>? {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+}
+
+/// A late hand-off's rests: how many long polls the worlds answered, how the rest ended with the next one held at the
+/// gate, the requests the worlds held then, how far the clock moved during that rest, how many requests the gate held
+/// and let through, and how the rest ended after.
+struct LateHandOff: Sendable, CustomStringConvertible {
+    /// The long polls answered.
+    let answered: Int
+    /// The rest with the request held at the gate.
+    let held: DesignRestEnd
+    /// The requests the worlds held then.
+    let heldByWorlds: Int
+    /// How far the clock moved during that rest.
+    let clockMoved: Duration
+    /// The requests the gate held.
+    let atTheGate: Int
+    /// The requests it let through.
+    let released: Int
+    /// The rest after.
+    let after: DesignRestEnd
+
+    /// Every field, for a failure's message.
+    var description: String {
+        "answered \(answered), held \(held) with \(heldByWorlds) held by the worlds, clock moved \(clockMoved), gate held \(atTheGate), "
+            + "released \(released), after \(after)"
     }
 }
 
