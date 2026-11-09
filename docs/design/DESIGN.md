@@ -1960,7 +1960,7 @@ exemption for code.
 | `placeholder` (also `placeholderText`) [Sys] | `secondaryLabelColor` | same | same | same | composer glass | system; stand-in L ink 46%, D white 52%, 4.58:1 m | C55; 2.2 `composerText` placeholder |
 | `disabledGlyph` [Sys] | `tertiaryLabelColor` | same | same | same | glass | system | C55 Send without content, C56 |
 | `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
-| `composerEdge` | #1D1C1D 13%, renders #E2E2E2 | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus | C55 message box edge |
+| `composerEdge` | #1D1C1D 13%, renders #E2E2E2 | #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus; opaque in dark, so the glass's rim, brightest at the top, never shows through and all four sides read Slack's #4A4C50 (owner/02) | C55 message box edge |
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
 | `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
@@ -1976,7 +1976,7 @@ exemption for code.
 | `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
 | `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
 | `composerEditButtonEdge` | #1D1C1D 24%, renders #C9C9C9 | #E8E8E8 30% | #1D1C1D 50% | #E8E8E8 55% | the card | decorative; Slack's small outlined button (`composer/047`: #C5C4C3 to #CAC9C7) | C61 Cancel's outline |
-| `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) while the glass keeps its rim | C55 message box body |
+| `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) | C55 message box body |
 | `uploadPill` | #2E639E | #2E639E | #1E4D80 | #1E4D80 | the list under it | `onPrimary` L 6.19, L IC 8.65 | C56 upload toast: Slack's blue pill above the box (`composer/020`) |
 | `fileTilePDF` | #E12861 | #E12861 | #B8134A | #B8134A | the chip's `card` | glyph 3:1. `onPrimary` on it 4.49 | C56 attachment chip tile of a PDF (`composer/009`) |
 | `fileTileGeneric` | #4A99CC | #4A99CC | #2B76A8 | #2B76A8 | the chip's `card` | glyph 3:1. `onPrimary` on it 3.12 | C56 attachment chip tile of any other file (`composer/020`) |
@@ -5820,8 +5820,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 
 #### C56 Composer fill rows and chips (owner W14.7; replaces C13's previews and notice line and C27's reply use)
 
-- Top to bottom inside the composer's glass: the notice row, the upload row,
-  the reply row, the formatting row, the text, the chip band, the tool row.
+- Top to bottom inside the composer's glass: the notice row, the reply row,
+  the formatting row, the text, the chip band, the tool row. Uploads show in
+  the upload pill above the glass, not in a row of it.
   Each is present only in the state that needs it. Fill rows sit 6 pt from
   the glass's top and sides, 6 pt apart, radius 8 (14 minus the 6 pt inset,
   so concentric), in `glassFill`; text and symbols on them use `glassLabel`
@@ -5839,14 +5840,26 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   [C60]. It goes when its cause goes, when the user edits the text it refers
   to, or after the next send. Never red, never a banner outside the
   composer, never a toast.
-- Upload row: while any upload sent from this card is running
-  (`OutgoingPhase.uploading`, [S12]), 28 pt: "Uploading design.pdf" or
-  "Uploading 3 files" in 12.5 pt `glassLabel`, the combined percentage on the
-  trailing side in 12 pt `glassSecondary` tabular figures, and a 2 pt `accent`
-  progress bar along the row's bottom edge inside its radius. Clicking it
-  scrolls to the oldest uploading message and flashes it [C40]. It goes when
-  the last upload finishes or fails (a failure then shows in that message's
-  failure line, [C48]). It has no cancel: Fabric has none.
+- Upload pill (Slack's upload toast, `composer/020`; it replaces revision 3's
+  upload row, the band inside the glass): while any upload sent from this
+  card is running (`OutgoingPhase.uploading`, [S12]), a 28 pt `uploadPill`
+  capsule centred 14 pt above the box, over the list, reads "Uploading
+  design.pdf" or "Uploading 3 files" in white 15 pt bold with the combined
+  percentage at its trailing end in tabular figures. It is not part of the
+  box, so the box keeps its height while files upload. Each card has its own:
+  the conversation's shows every upload of the main timeline and the files
+  its box sends into a thread (Reply in Thread); the thread card's shows the
+  files its own box sends, never those the conversation's box sends into the
+  thread. A file Send as File sends [S12] is an upload of the card whose row
+  it was chosen on, so a message of a thread sends its file in the thread
+  card's pill. It goes when the last upload finishes or fails (a failure then
+  shows in that message's failure line, [C48]). It has no cancel: Fabric has
+  none. Slack also spins a small ring on a file chip while it uploads,
+  because Slack uploads a file as soon as it is attached; Fabric uploads on
+  send, when the chips leave the box, so there is no chip to carry one and
+  the pill and the message's own bar [C42] show the progress. Fabric does not
+  upload on attach: the Matrix client API has no way to delete an upload, so
+  a file removed before sending would stay on the server.
 - Reply row (rich replies, D10; replaces the reply overlay for Reply,
   `composer/036`): 44 pt. `arrowshape.turn.up.left` at 13 pt, 10 pt from the
   row's leading edge; 8 pt after it "Replying to Ava Chen" in 12.5 pt
@@ -6657,6 +6670,20 @@ Additions of CR-W14-22:
   The edit has a composer of its own (`ComposerController.makeEditor(for:)`, a draft
   store that keeps nothing): the conversation's box stays live and keeps its draft,
   as Slack's does. Nothing else dims.
+- How long an edit lives: it ends on Save once the save is recorded, on Cancel or
+  Escape, when another message is edited, when its message is removed (or a
+  removal of it is on its way), and when a bar takes the composer's place. Leaving
+  its conversation or thread (a room switch, another thread, the thread card closed)
+  ends an untouched edit and keeps one with typed changes (`ParkedInlineEdits`,
+  one per conversation or thread, in memory only): it comes back, beside the box
+  that conversation or thread has then, once its message's row shows again in the
+  same account's timeline. A kept edit whose message went away meanwhile, or whose
+  save was recorded while it was away, is dropped when its place shows again; one
+  whose save failed comes back with its text. Each card keeps at most 10 edits
+  (`ParkedInlineEdits.capacity`): keeping one more lets go of the one kept longest,
+  unsaved, but never one whose save is being recorded. An account that leaves
+  (signed out or removed, 3.19) takes its kept edits with it, in both cards, so none
+  keeps its session alive or comes back to a later sign-in of the same user.
 - Return or Save saves (`m.replace`); Escape or Cancel cancels. An unchanged
   text saves nothing. Focus starts in the editor and returns to the composer
   field after saving or cancelling.
@@ -10242,10 +10269,11 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   (`composerSwitchesToTwoRowsWhenNeeded`, `composerLayoutDoesNotOscillate`, `narrowCardComposerAlwaysTwoRows`).
   Heights: 80 pt with one line and no bar, 118 pt with the formatting bar, plus 22 pt per further line (15/22 text),
   plus the context bands; capped at 40 percent of the card as before.
-- Top to bottom: the context bands (notice 36 pt or 52 pt, upload 36 pt, reply 48 pt), each Slack's attached band
+- Top to bottom: the context bands (notice 36 pt or 52 pt, reply 48 pt), each Slack's attached band
   (`composerBand`, none in dark) with a 1 pt `composerEdge` rule under it; the formatting bar (39 pt from the box's top,
   Slack's 38 pt band, no rule under it); the text, 13 pt from the sides, 9 pt under the box's top or 8 pt under a band,
-  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt.
+  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt. Uploads show in Slack's upload pill
+  above the box (C56), not in a band.
 - Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
   4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
   Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
@@ -10253,7 +10281,10 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
   apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
-  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent.
+  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent. A box narrower than
+  520 pt (`ComposerLayout.toolOverflowWidth`: the thread card's, and the conversation's in a narrow window) folds the rule
+  and Commands into a "⋯" cell right after Mention, as Slack's narrow boxes draw `+ Aa ☺ @ ⋯`; the cell opens a menu
+  holding Commands, enabled as the Commands cell would be.
 - Send: Slack's send half, 32 x 28 pt, radius 4, 6 pt from the trailing edge, its paper plane pointing right;
   `primaryGreen` with a white glyph when Return would send, otherwise the glyph in `composerGlyphIdle` on no fill. Fabric
   schedules nothing, so Slack's chevron is not drawn.
@@ -10546,11 +10577,11 @@ Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNot
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
 goes, the notice row shows; ES rule 9's test unchanged); `noticeRowIsNeverRed` (`ColourAudit`).
 
-**Upload row.** While any own upload sent from this card is running (`OutgoingPhase.uploading`), a 28 pt row reads
-"Uploading design.pdf" or "Uploading 3 files" in 12.5 pt `glassLabel`, with the combined percentage on the trailing
-side (12 pt `glassSecondary`, tabular figures) and a 2 pt `accent` progress bar along the row's bottom edge inside its
-radius. Clicking it scrolls to the oldest uploading message and flashes it ([S8.6]). It goes when the last upload
-finishes or fails (a failure then shows in the message's failure line, 3.12). It has no cancel (Appendix C, C.6.1). Check:
+**Upload pill** (it replaces the upload row; C56 gives its look and which card's uploads it shows). While any own
+upload sent from this card is running (`OutgoingPhase.uploading`), Slack's blue pill above the box reads "Uploading
+design.pdf" or "Uploading 3 files" with the combined percentage at its trailing end in tabular figures. It goes when the
+last upload finishes or fails (a failure then shows in the message's failure line, 3.12). It has no cancel (Appendix C,
+C.6.1). Check:
 `uploadRowFollowsTransfers` (two files from the fault proxy's slowed upload: the label, a percentage that only rises,
 the row gone after both finish, and gone at once when one fails and the other has finished).
 

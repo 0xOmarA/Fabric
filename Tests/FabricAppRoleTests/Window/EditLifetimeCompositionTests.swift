@@ -359,8 +359,8 @@ struct EditLifetimeCompositionTests {
 
     /// The formatting bar is one choice for the window's boxes, the conversation's and the thread's, kept in the window's
     /// preferences: Aa in the conversation's box hides the bar in the thread's too and stores the choice, and a window
-    /// built again over the same preferences (a relaunch) starts with the bar hidden. The preferences in the app's user
-    /// defaults keep it across a new reading of them, shown until hidden.
+    /// built again over new parts with the same preferences (a relaunch) starts with the bar hidden. The preferences in
+    /// the app's user defaults keep it across a new reading of them, shown until hidden.
     @Test func formattingBarChoiceIsTheWindowsAndOutlivesIt() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
@@ -375,7 +375,7 @@ struct EditLifetimeCompositionTests {
         // Act
         conversation.formattingButton.performClick(nil)
         let hidden = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
-        let relaunched = MainWindowController(parts: window.parts)
+        let relaunched = MainWindowController(parts: Self.relaunchedParts(window.parts))
         let afterRelaunch = relaunched.pane.composerSurface.formattingShown
         let stored = DefaultsWindowPreferences(defaults: defaults)
         let fresh = stored.formattingBarShown
@@ -391,5 +391,36 @@ struct EditLifetimeCompositionTests {
         #expect(hidden == (false, false, false))
         #expect(!afterRelaunch)
         #expect(fresh && !reread)
+    }
+    /// Every window of the app follows the one formatting bar choice at once: Aa in one window's box hides the bar in a
+    /// second window's boxes too, the conversation's and the thread's, without either window being built again.
+    @Test func formattingBarChoiceIsSharedByEveryWindowOfTheApp() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, messages: 1)
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let second = MainWindowController(parts: window.parts)
+        let before = (second.pane.composerSurface.formattingShown, second.threadCard.composerSurface.formattingShown)
+
+        // Act
+        window.pane.composerSurface.formattingButton.performClick(nil)
+        let after = (second.pane.composerSurface.formattingShown, second.threadCard.composerSurface.formattingShown)
+        second.close()
+        await bench.close()
+
+        // Assert
+        #expect(before == (true, true))
+        #expect(after == (false, false))
+    }
+
+    /// Parts as a relaunch builds them: every part as `parts` has it, the formatting bar choice read again from the same
+    /// preferences.
+    static func relaunchedParts(_ parts: InterfaceParts) -> InterfaceParts {
+        InterfaceParts(
+            frames: parts.frames, presentation: parts.presentation, exporter: parts.exporter, chooser: parts.chooser, activator: parts.activator,
+            recording: parts.recording, time: parts.time, clock: parts.clock, locale: parts.locale, webSessions: parts.webSessions,
+            prompts: parts.prompts, preferences: parts.preferences, calls: parts.calls, systemSettings: parts.systemSettings,
+            timeZone: parts.timeZone, conversations: parts.conversations, appActivity: parts.appActivity, poster: parts.poster,
+            agentHelperPath: parts.agentHelperPath, echoClock: parts.echoClock, displayOptions: parts.displayOptions)
     }
 }

@@ -131,6 +131,76 @@ struct ComposerPaneCompositionTests {
         #expect(conversation.pill == nil && conversation.uploads == 0)
     }
 
+    /// Send as File on a message the conversation's box sent into a thread (Reply in Thread) that the server refused is
+    /// chosen on its row in the thread card, the only place it shows: the file uploads in the thread card's pill, where
+    /// the user acted, and never in the conversation's, and the pill goes once the upload is over. Every send into the
+    /// room is refused, so the file's own message fails after its upload.
+    @Test func sendAsFileOnAThreadMessageUploadsInTheThreadCardsPill() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in Self.scriptRefusingServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let root = try EventId("$m0-0:fabric.test")
+        let composer = try #require(open.window.pane.composer)
+        _ = composer.beginThread(root: root, rooting: .mayRoot)
+        composer.textView.insertText("too long for a message", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.send()
+        open.window.openThread(root, in: open.timelineKey)
+        let card = open.window.threadCard
+        var refused: TimelineItem?
+        await open.scene.settle {
+            refused = card.timeline.displayed.first {
+                if case .outgoing(let echo) = $0.content, case .failed = echo.phase { true } else { false }
+            }
+            return refused != nil
+        }
+        let threadKey = try #require(card.timeline.model?.key)
+
+        // Act
+        open.window.pane.perform(.sendAsFile, on: try #require(refused), in: threadKey)
+        _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
+        await open.scene.settle { card.composerSurface.uploads != nil }
+        let uploading = (thread: card.composerSurface.uploads, conversation: open.window.pane.composerSurface.uploads)
+        open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
+        await open.scene.settle { card.composerSurface.uploads == nil }
+        await open.close()
+
+        // Assert
+        #expect(uploading.thread?.label.contains(MediaSends.pastedTextName) == true)
+        #expect(uploading.conversation == nil)
+    }
+
+    /// A file the conversation's box sends that is never recorded (it cannot be read, so it is never staged) leaves no
+    /// note of the card's uploads behind once the user was told: a note waits for its send's record, which never comes.
+    @Test func fileThatIsNeverRecordedLeavesNoNoteOnTheCard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let composer = try #require(open.window.pane.composer)
+        let missing = URL(filePath: NSTemporaryDirectory()).appending(path: "fabric-missing-\(UUID().uuidString).pdf")
+        composer.composer(composer.textView, didPasteAttachments: [.file(missing)], changeCount: 1)
+
+        // Act
+        composer.send()
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let notes = open.window.timeline.model?.notedCardUploads
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.informations.count == 1)
+        #expect(notes == 0)
+    }
+
+    /// The server `scriptServer` scripts, refusing every send into the room as forbidden.
+    static func scriptRefusingServer(_ transport: CountingTransport) {
+        transport.answer(.get, UploadProgressCompositionTests.configPath, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"no"}"#)
+        transport.answer(.post, UploadProgressCompositionTests.createPath, status: 200, body: #"{"content_uri":"mxc://fabric.test/plan"}"#)
+        transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/!room0:fabric.test/send/", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
+    }
+
     /// Whether the window's timeline shows `far` placed, in a window that does not reach the live end.
     static func showsIslandOfFar(_ open: OpenWindow) -> Bool {
         guard let model = open.window.timeline.model, model.focus == .placed(far), case .loaded(let loaded) = model.content else {
