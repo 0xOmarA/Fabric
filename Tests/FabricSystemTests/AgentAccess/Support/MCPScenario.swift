@@ -5,6 +5,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
+import FabricWork
 import Foundation
 import Synchronization
 
@@ -89,18 +90,18 @@ final class MCPScenario: Sendable {
             let built: WorldParts
             switch start {
             case .appSignedIn:
-                let signingIn = try await rig.launch(.app)
+                let signingIn = try await rig.launch(.app, arguments: HostSeededFault.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
-                running = try await rig.launch(.app)
+                running = try await rig.launch(.app, arguments: HostSeededFault.arguments)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
             case .agentSignedInThenApp:
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
                 try await rig.settle()
-                running = try await rig.launch(.app)
+                running = try await rig.launch(.app, arguments: HostSeededFault.arguments)
             case .agentOwns:
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
@@ -140,10 +141,12 @@ final class MCPScenario: Sendable {
     /// gets its own identity.
     ///
     /// With `profile`, the client connects in the profile's era with its declarations (17.3's `ClientProfile`), and
-    /// `era` is not read.
+    /// `era` is not read. With `consented`, the grant consents to those classes only, each one `scope` admits, as an
+    /// older release whose catalog offered fewer classes left it (4.2's "No silent widening"; W12.7i); without it, to
+    /// every class `scope` admits, as the approval sheet's sentence does.
     func client(
         _ scope: GrantScope, era: MCPClientEra = .modern, profile: ClientProfile? = nil, encrypted: EncryptedConversations = .included,
-        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk
+        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk, consented: Set<ActionClass>? = nil
     ) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
@@ -163,7 +166,11 @@ final class MCPScenario: Sendable {
             let options: JSONObject = [
                 "encrypted": .string(encrypted.rawValue), "newPeople": .string(newPeople.rawValue), "joining": .string(joining.rawValue),
             ]
-            _ = try await app.command("approveAgentClient", ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)])
+            var approval: JSONObject = ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)]
+            if let consented {
+                approval["consented"] = .array(consented.map(\.rawValue).sorted().map(JSONValue.string))
+            }
+            _ = try await app.command("approveAgentClient", .object(approval))
         }
         try await rig.settle()
         return try await connect(as: identity, era: era, declaring: declaration)
@@ -414,7 +421,7 @@ final class MCPScenario: Sendable {
     private func answerStepWithoutRunningApp(_ step: String) async throws {
         try await rig.settle()
         let mark = try await requestMark()
-        let launched = try await rig.launch(.app)
+        let launched = try await rig.launch(.app, arguments: HostSeededFault.arguments)
         try await rig.settle()
         let appMark = try await launched.listener.logMark()
         let agentMark = try await agent.listener.logMark()
@@ -439,7 +446,7 @@ final class MCPScenario: Sendable {
             try await body(running)
             return
         }
-        let launched = try await rig.launch(.app)
+        let launched = try await rig.launch(.app, arguments: HostSeededFault.arguments)
         try await body(launched)
         try await launched.quit()
     }
@@ -510,14 +517,14 @@ enum ServedCatalog: Sendable {
     /// Production's tools, then `FabricAgentAccessFixtures`'.
     case withFixtures
 
-    /// The agent host's options.
+    /// The agent host's options, with the seeded fault switched on in this task (`HostSeededFault`).
     var arguments: [String] {
         let access =
             switch self {
             case .production: "on"
             case .withFixtures: "fixtures"
             }
-        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"]
+        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"] + HostSeededFault.arguments
     }
 }
 

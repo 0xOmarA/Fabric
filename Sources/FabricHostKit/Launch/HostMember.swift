@@ -272,9 +272,10 @@ final class HostMember: Sendable {
                 let demand = demand
                 let output = output
                 let serving = serving
+                let entries = SeededFault.served(catalog.entries, under: options.seededFault)
                 group.addTask("host.agentAccess") {
                     await HostAgentAccessServer.run(
-                        port: port, listening: environment.platform.accessListening, rates: rates, catalog: catalog.entries,
+                        port: port, listening: environment.platform.accessListening, rates: rates, catalog: entries,
                         listPageSize: catalog.listPageSize, environment: environment, access: access, demand: demand, serving: serving, output: output)
                     return .helper
                 }

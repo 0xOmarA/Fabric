@@ -18,7 +18,7 @@ internal import Foundation
 ///            --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds> --homeserver <url>
 ///            --signals relay|platform --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
 ///            --runtime immediate|held --registrations current|next --ignore-yields true|false
-///            --machine-slept <milliseconds>
+///            --machine-slept <milliseconds> --seeded-fault <name>
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
@@ -70,6 +70,9 @@ struct HostOptions: Sendable {
     /// Whether the host serves agent access through the production composition, and on which loopback port (agent
     /// access 17.3, W12.7e's part).
     let agentAccess: HostAgentAccess
+    /// The mistake a generic test is shown failing on, `nil` (the default) for none (`--seeded-fault`, agent access
+    /// 17.5; its cases in `SeededFaults.swift`).
+    let seededFault: SeededFault?
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -98,7 +101,8 @@ struct HostOptions: Sendable {
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            agentAccess: try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits")))
+            agentAccess: try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits")),
+            seededFault: try values.take("seeded-fault").map(SeededFault.init(parsing:)))
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
