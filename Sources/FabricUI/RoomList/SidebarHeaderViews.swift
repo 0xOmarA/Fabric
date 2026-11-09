@@ -658,6 +658,9 @@ package final class ListSwitch: NSControl {
             setAccessibilityValue(state == .on ? 1 : 0)
         }
     }
+    /// Whether Keyboard Navigation (System Settings > Keyboard) is on, read each time AppKit asks whether the switch
+    /// takes keyboard focus.
+    package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
 
     /// An off switch.
     package init() {
@@ -713,10 +716,12 @@ package final class ListSwitch: NSControl {
         flip()
     }
 
-    /// Takes keyboard focus from Tab and the key-view loop while enabled, as the system switch it stands in for and the
-    /// header's other controls do (3.4.10): a control with no cell answers false by default.
+    /// Takes keyboard focus while enabled and Keyboard Navigation is on, as the system switch it stands in for and the
+    /// header's other controls do (3.4.10): Tab and the key-view loop then stop on it. With Keyboard Navigation off it
+    /// refuses, so a click flips it and leaves keyboard focus where it was (the room list keeps its arrow keys): the
+    /// window makes a clicked view first responder whenever the view accepts.
     package override var acceptsFirstResponder: Bool {
-        isEnabled
+        isEnabled && keyboardNavigation()
     }
 
     /// Space flips the switch while it has keyboard focus.

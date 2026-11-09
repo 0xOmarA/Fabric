@@ -670,9 +670,8 @@ struct SidebarListControllerTests {
         #expect(shown)
     }
 
-    /// The DMs view's Unread switch takes keyboard focus, from Tab whenever the system's keyboard navigation lets
-    /// controls take it, as the system switch does; it draws the focus ring on its capsule, and Space flips it, turning
-    /// the Unread filter on.
+    /// The DMs view's Unread switch takes keyboard focus only while Keyboard Navigation is on, as the system switch
+    /// does; with it on, the switch draws the focus ring on its capsule and Space flips it, turning the Unread filter on.
     @Test func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -690,8 +689,10 @@ struct SidebarListControllerTests {
             isARepeat: false, keyCode: 49)!
 
         // Act
-        let accepts = toggle.acceptsFirstResponder
-        let tabStop = toggle.canBecomeKeyView == NSApplication.shared.isFullKeyboardAccessEnabled
+        toggle.keyboardNavigation = { false }
+        let acceptsWithout = toggle.acceptsFirstResponder
+        toggle.keyboardNavigation = { true }
+        let acceptsWith = toggle.acceptsFirstResponder
         let focused = window.window.makeFirstResponder(toggle)
         let ring = toggle.focusRingMaskBounds
         toggle.keyDown(with: space)
@@ -700,9 +701,71 @@ struct SidebarListControllerTests {
         await store.release()
 
         // Assert
-        #expect(accepts && tabStop && focused && window.window.firstResponder === toggle)
+        #expect(!acceptsWithout && acceptsWith)
+        #expect(focused && window.window.firstResponder === toggle)
         #expect(ring == toggle.bounds && toggle.focusRingType != .none)
         #expect(filter.unread && toggle.state == .on)
+    }
+
+    /// A click on the DMs view's Unread switch flips it without taking keyboard focus from the list while Keyboard
+    /// Navigation is off, as a click on the system switch does: the table stays first responder, so Down, sent through
+    /// the window, still moves the selection on through the unread conversations. The click takes the route NSWindow gives a click in
+    /// its key window (the view under the pointer becomes first responder when it accepts, then gets the mouse-down),
+    /// applied here because AppKit hands a click sent through `sendEvent` to no view of a window the window server
+    /// does not hold, and a test window is never ordered in (docs/TESTING.md 2, lint L26).
+    @Test func clickOnTheUnreadSwitchLeavesKeyboardFocusOnTheList() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let ava = Self.id("ava"), ben = Self.id("ben")
+        try await store.joinAll([
+            ListsRoom(room: ava, name: "Ava", members: [ListsStore.alice]), ListsRoom(room: ben, name: "Ben", members: [ListsStore.bob]),
+        ])
+        try await store.syncGlobalAccountData(
+            type: "m.direct", content: #"{"@alice:example.org":["!ava:example.org"],"@bob:example.org":["!ben:example.org"]}"#)
+        try await store.sync([
+            ListsMessage("$a", in: ava, from: ListsStore.alice, body: "hi", at: 1_700_000_100_000),
+            ListsMessage("$b", in: ben, from: ListsStore.bob, body: "hi", at: 1_700_000_200_000),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && list.displayed.allSatisfy { $0.badge != .none } && window.scheduler.state == .paused }
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && list.header.unreadSwitchShown && window.scheduler.state == .paused }
+        let toggle = list.header.unreadSwitch
+        toggle.keyboardNavigation = { false }
+        let firstRow = try #require(list.rows.indices.first { list.room(atRow: $0) != nil })
+        let first = list.room(atRow: firstRow)
+        list.table.selectRowIndexes(IndexSet(integer: firstRow), byExtendingSelection: false)
+        let tableFocused = window.window.makeFirstResponder(list.table)
+        let centre = toggle.convert(NSPoint(x: toggle.bounds.midX, y: toggle.bounds.midY), to: nil)
+        let down = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: centre, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+        let arrow = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: window.window.windowNumber,
+                context: nil, characters: String(UnicodeScalar(NSDownArrowFunctionKey)!),
+                charactersIgnoringModifiers: String(UnicodeScalar(NSDownArrowFunctionKey)!), isARepeat: false, keyCode: 125))
+
+        // Act
+        let hit = window.window.contentView?.hitTest(down.locationInWindow)
+        if let hit, hit.acceptsFirstResponder {
+            _ = window.window.makeFirstResponder(hit)
+        }
+        hit?.mouseDown(with: down)
+        let responder = window.window.firstResponder
+        let state = toggle.state
+        window.window.sendEvent(arrow)
+        let selected = list.room(atRow: list.table.selectedRow)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(tableFocused && hit === toggle)
+        #expect(state == .on)
+        #expect(responder === list.table)
+        #expect(selected != nil && selected != first)
     }
 
     /// A room with no name counts the other members its title lists (the count tile's number, C34): two for a room of
