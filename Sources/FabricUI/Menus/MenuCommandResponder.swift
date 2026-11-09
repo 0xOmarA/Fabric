@@ -23,8 +23,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     /// The actions the shell answers until a surface package registers its own. Share My Screen… is not among them until
     /// the A105 repair's screen-share entry point lands, so it stays a disabled stub.
     package static let answered: Set<FabricMenuAction> = [
-        .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleDetails,
-        .showSpace, .showMessagesScope, .showPeople, .toggleCompactRows,
+        .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleListPane,
+        .toggleDetails, .showSpace, .showMessagesScope, .showPeople, .toggleCompactRows,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
@@ -43,6 +43,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .findInConversation: return .findInConversation
         case .showMessagesScope: return .home
         case .showPeople: return .directMessages
+        case .toggleListPane: return .toggleSidebar
         case .toggleDetails: return .toggleInspector
         case .toggleCompactRows: return .toggleCompactRows
         case .showSpace:
@@ -123,6 +124,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func showMessagesScope(_ sender: Any?) { run(.showMessagesScope, sender) }
     /// View › Direct Messages.
     @objc package func showPeople(_ sender: Any?) { run(.showPeople, sender) }
+    /// View › Show Sidebar.
+    @objc package func toggleListPane(_ sender: Any?) { run(.toggleListPane, sender) }
     /// View › Show Details.
     @objc package func toggleDetails(_ sender: Any?) { run(.toggleDetails, sender) }
     /// View › Use Compact Rows.

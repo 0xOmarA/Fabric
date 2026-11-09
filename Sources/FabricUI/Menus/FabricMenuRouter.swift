@@ -170,6 +170,8 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func searchConversations(_ sender: Any?) { deliver(.searchConversations, sender) }
     /// Edit › Find › Find in Conversation ⌥⌘F: the search field scoped to the shown conversation. Hands it to its registered responder.
     @objc package func findInConversation(_ sender: Any?) { deliver(.findInConversation, sender) }
+    /// View › Show Sidebar ⌃⌘S. Hands it to its registered responder.
+    @objc package func toggleListPane(_ sender: Any?) { deliver(.toggleListPane, sender) }
     /// View › Show Details ⌥⌘I (or Hide Details). Hands it to its registered responder.
     @objc package func toggleDetails(_ sender: Any?) { deliver(.toggleDetails, sender) }
     /// View › Messages ⌃⌘1: the Filter menu's Messages scope. Hands it to its registered responder.

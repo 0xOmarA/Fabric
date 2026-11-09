@@ -29,7 +29,9 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
 ///
 /// Every item is a plain split item, the list pane included: Slack's list pane is its own panel, so it is never the
 /// system's sidebar item, which AppKit wraps in Liquid Glass with a titlebar separator (2.9.3: no glass on the list
-/// pane). Show Sidebar collapses it as the system's would.
+/// pane). With no sidebar item AppKit answers no `toggleSidebar(_:)` anywhere in the window, so View › Show Sidebar is
+/// Fabric's own `toggleListPane(_:)` action, which the shell's menu responder carries to `toggleListPane()` whatever
+/// has focus.
 ///
 /// The list pane is 260 pt by default in the Home list and 380 pt in the DMs view, as Slack's DMs list is about half as
 /// wide again as its Home sidebar (sidebar/008 and 009); each view keeps the width it was last dragged to. Either is
@@ -240,11 +242,6 @@ package final class MainSplitViewController: NSSplitViewController {
         let collapse = !listItem.isCollapsed
         listCollapse = collapse ? .byPerson : .shown
         listItem.isCollapsed = collapse
-    }
-
-    /// The window's own Show Sidebar item reaches the same toggle.
-    override package func toggleSidebar(_ sender: Any?) {
-        toggleListPane()
     }
 }
 

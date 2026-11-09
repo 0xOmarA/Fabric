@@ -30,6 +30,9 @@ package import AppKit
     @objc optional func searchConversations(_ sender: Any?)
     /// Edit › Find › Find in Conversation ⌥⌘F: the search field scoped to the shown conversation.
     @objc optional func findInConversation(_ sender: Any?)
+    /// View › Show Sidebar ⌃⌘S: the list pane collapses or comes back. Fabric's own action, as the list pane is not
+    /// the system's sidebar item, so AppKit answers no `toggleSidebar(_:)` for it.
+    @objc optional func toggleListPane(_ sender: Any?)
     /// View › Show Details ⌥⌘I (or Hide Details).
     @objc optional func toggleDetails(_ sender: Any?)
     /// View › Messages ⌃⌘1: the Filter menu's Messages scope.
@@ -160,6 +163,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case searchConversations
     /// `findInConversation(_:)`.
     case findInConversation
+    /// `toggleListPane(_:)`.
+    case toggleListPane
     /// `toggleDetails(_:)`.
     case toggleDetails
     /// `showMessagesScope(_:)`.

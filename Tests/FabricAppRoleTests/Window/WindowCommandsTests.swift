@@ -650,6 +650,51 @@ struct WindowCommandsTests {
         #expect(lines.contains { $0.hasSuffix("⌥⌘F") })
     }
 
+    /// View › Show Sidebar ⌃⌘S works with focus in the list. AppKit sends the item's action up the responder chain from
+    /// the focused room list, then to the window's delegate, and validates the item by the object that answers it:
+    /// that object is the window's menu router, which enables the item, and the item collapses the list pane as the
+    /// person's own collapse, then brings it back. The list pane is a plain split item, so nothing in the window
+    /// answers the standard `toggleSidebar:` for it, and an item sending that action was drawn disabled.
+    @Test func showSidebarTogglesTheListPaneWithFocusInTheList() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        let window = try #require(open.window.window)
+        let split = open.window.split
+        let router = open.window.router
+        let item = try #require(
+            ExportLogsMenuTests.items(of: open.window.menuBar.menu).first { MenuKeyEquivalent(of: $0) == MenuKeyEquivalent("s", [.command, .control]) })
+        let action = try #require(item.action)
+        let list = open.session.list.table
+        window.makeFirstResponder(list)
+        let focused = window.firstResponder === list
+        let shownBefore = split.listItem.isCollapsed == false
+        let forwardedBefore = router.statistics.forwarded
+
+        // Act
+        let enabled = router.validateMenuItem(item)
+        let answered = list.tryToPerform(action, with: item)
+        let collapsed = (pane: split.listItem.isCollapsed, by: split.listCollapse, forwarded: router.statistics.forwarded - forwardedBefore)
+        let enabledWhileCollapsed = router.validateMenuItem(item)
+        let answeredAgain = list.tryToPerform(action, with: item)
+        let reopened = (pane: split.listItem.isCollapsed, by: split.listCollapse, forwarded: router.statistics.forwarded - forwardedBefore)
+        await open.close()
+
+        // Assert
+        #expect(item.title == "Show Sidebar")
+        #expect(focused)
+        #expect(shownBefore)
+        #expect(answered)
+        #expect(collapsed.forwarded == 1)
+        #expect(enabled)
+        #expect(collapsed.pane)
+        #expect(collapsed.by == .byPerson)
+        #expect(answeredAgain)
+        #expect(enabledWhileCollapsed)
+        #expect(reopened.forwarded == 2)
+        #expect(reopened.pane == false)
+        #expect(reopened.by == .shown)
+    }
+
     /// Without an account (the sign-in shows) the commands that act on an account are disabled.
     @Test func accountCommandsAreDisabledWithoutAnAccount() async throws {
         // Arrange
