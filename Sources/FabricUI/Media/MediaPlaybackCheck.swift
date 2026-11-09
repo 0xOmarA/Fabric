@@ -9,9 +9,14 @@ package import Foundation
 /// bundles, which make no sound and open no device: an engine in manual rendering mode is disconnected from every audio
 /// device, so nothing reaches a speaker, on a server without one as on the Mac.
 ///
+/// An offline render succeeds with pure silence when the player node never plays or the file was never scheduled, so
+/// a render that succeeded proves nothing by itself: the check measures every rendered sample
+/// (`RenderedPeakIsland`) and counts the file as played only when the render carried sound, its loudest sample above
+/// zero.
+///
 /// ```swift
 /// guard case .decoded = await MediaPlaybackCheck.decode(ring) else { ... }
-/// guard case .playing = await MediaPlaybackCheck.play(ring) else { ... }
+/// guard case .played(_, let peak) = await MediaPlaybackCheck.play(ring), peak > 0 else { ... }
 /// ```
 nonisolated package enum MediaPlaybackCheck {
     /// The most frames the offline engine renders in one call.
@@ -39,8 +44,10 @@ nonisolated package enum MediaPlaybackCheck {
 
     /// Plays `file` through an `AVAudioEngine` in offline manual rendering mode, which no audio device backs: the
     /// engine is put in that mode before any node is touched, a player node schedules the whole file into the main
-    /// mixer, and the engine renders it slice by slice into a buffer that goes nowhere. Played when every frame of the
-    /// file rendered; refused with the reason when the file does not open, the engine refuses a step or a render fails.
+    /// mixer, and the engine renders it slice by slice into a buffer that goes nowhere, whose loudest sample each slice
+    /// is measured. Played, with the frames rendered and the loudest sample, when every frame of the file rendered and
+    /// the render carried sound; refused with the reason when the file does not open, the engine refuses a step, a
+    /// render fails or the whole render was silent (a player that never played, a file never scheduled).
     @concurrent package static func play(_ file: URL) async -> MediaPlaybackStart {
         playOffline(file)
     }
@@ -76,8 +83,10 @@ nonisolated package enum MediaPlaybackCheck {
         return render(audio.length, of: engine, into: buffer)
     }
 
-    /// Renders `length` frames of `engine` into `buffer`, one slice at a time.
+    /// Renders `length` frames of `engine` into `buffer`, one slice at a time, measuring each slice's loudest sample.
     private static func render(_ length: AVAudioFramePosition, of engine: AVAudioEngine, into buffer: AVAudioPCMBuffer) -> MediaPlaybackStart {
+        var frames = 0
+        var peak: Float = 0
         while engine.manualRenderingSampleTime < length {
             let left = AVAudioFrameCount(clamping: length - engine.manualRenderingSampleTime)
             let status: AVAudioEngineManualRenderingStatus
@@ -88,14 +97,21 @@ nonisolated package enum MediaPlaybackCheck {
             }
             switch status {
             case .success:
-                continue
+                guard let loudest = RenderedPeakIsland.peak(of: buffer) else {
+                    return .refused("the offline render is not in a float format")
+                }
+                frames += Int(buffer.frameLength)
+                peak = max(peak, loudest)
             case .insufficientDataFromInputNode, .cannotDoInCurrentContext, .error:
                 return .refused("the offline render stopped as \(status.rawValue)")
             @unknown default:
                 return .refused("the offline render stopped as \(status.rawValue)")
             }
         }
-        return .playing
+        guard peak > 0 else {
+            return .refused("the offline render of \(frames) frames was silent")
+        }
+        return .played(frames: frames, peak: peak)
     }
 
     /// Reads `track` of `asset` to its end as linear PCM.
@@ -155,8 +171,9 @@ nonisolated package enum MediaDecodeFailure: Sendable, Equatable {
 
 /// Whether a file played.
 nonisolated package enum MediaPlaybackStart: Sendable, Equatable {
-    /// Every frame of the file rendered through the audio render path.
-    case playing
-    /// The file did not open or the render path refused it, for this reason.
+    /// Every frame of the file rendered through the audio render path, `frames` frames in all, and the render carried
+    /// sound: `peak` is the magnitude of its loudest sample, above zero (1 is full scale).
+    case played(frames: Int, peak: Float)
+    /// The file did not open, the render path refused it or rendered it as silence, for this reason.
     case refused(String)
 }

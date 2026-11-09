@@ -2928,8 +2928,15 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   the shipping app, an application bundle without `FabricTestSuite`; in a
   test process or a suite bundle `prepare` fails with
   `deviceUnavailable(.microphone)` before the authoriser asks anything or a
-  factory exists, and `prewarm` creates none. Lint L41 keeps test code off
-  the shipping app's configuration and every sound and capture API.
+  factory exists, and `prewarm` creates none. The same gate stands in front
+  of the app's other outputs: outside the shipping app `SystemAlertSounds`
+  records the alert sound it refused instead of beeping, and a media
+  viewer shown on screen (`AVMediaViewers`, whose owners must name a
+  presentation) keeps its player paused and counts the refusal; a suite
+  bundle's notification presenter posts every notification without sound
+  (`NotificationSounds`, read from the bundle). Lint L41 keeps test code off
+  the shipping app's configuration, on-screen media viewers and every sound
+  and capture API.
 - Cameras: `RTCCameraVideoCapturer` with the system default unless pinned; a
   pinned camera that disappears falls back to the default; device
   connect/disconnect notifications re-evaluate. Audio input and output follow
@@ -6489,7 +6496,7 @@ from the specification (weaker oracle).
 | ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
 | ES-S6 | PN-P7 (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited` and the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`) and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle and after a 10,000-event catch-up (PN-P7) and under 60 messages of nio traffic, each awaited in the agent's store (BB-A28); ES adds that the agent owns no window and its activation policy reads `.prohibited`. The censuses run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up, under traffic and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`; `footprint` reads a hardened process), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-134, CR-W13-136); no suite carries a time limit |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
-| ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it in a player until the item is ready and the player's time control reads playing; the voice call of ES-S5 connects and the peer hears Fabric's audio |
+| ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it through an `AVAudioEngine` in offline manual rendering mode, which no audio device backs, every frame rendered and the render's loudest sample above zero (a silent render, from a player that never played or a file never scheduled, fails it); the voice call of ES-S5 connects and the peer hears Fabric's audio |
 
 ### 4.4 Fault-injection tests
 

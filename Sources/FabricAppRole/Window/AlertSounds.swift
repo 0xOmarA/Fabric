@@ -1,4 +1,7 @@
 internal import AppKit
+package import FabricCallMedia
+internal import FabricCore
+internal import os
 
 /// A sound the window plays to answer the user.
 package enum AlertSound: Sendable, Equatable {
@@ -14,16 +17,41 @@ package protocol AlertSounding: AnyObject {
     func play(_ sound: AlertSound)
 }
 
-/// The shipping app's alert sounds, through `NSSound`.
+/// The shipping app's alert sounds, through `NSSound`, behind the process's device gate (`SystemDeviceGate`, ES 1.6.6,
+/// E5): only the shipping app plays them. Built in a test process or a suite bundle (a composition handed the shipping
+/// app's `AppDevices.system`, say through `AppLaunchOptions.production`), it plays nothing, records each sound it
+/// refused and logs a fault, so no test reaches the Mac's speakers whichever devices it was given.
 package final class SystemAlertSounds: AlertSounding {
-    /// The Mac's alert sounds.
-    package init() {}
+    /// Whether this process may play to the Mac's output device, read once from the process's main bundle.
+    package let devices: SystemDeviceGate
+    /// The sounds refused because this process is not the shipping app, in order.
+    package private(set) var refused: [AlertSound] = []
+    /// Where an allowed sound goes: `NSSound`'s system alert sound.
+    private let output: (AlertSound) -> Void
 
-    /// Plays `sound` on the Mac's output device.
-    package func play(_ sound: AlertSound) {
-        switch sound {
-        case .beep: NSSound.beep()
+    /// The Mac's alert sounds, if this process is the shipping app.
+    package convenience init() {
+        self.init { sound in
+            switch sound {
+            case .beep: NSSound.beep()
+            }
         }
+    }
+
+    /// Alert sounds that go to `output` once the gate allows them; a test hands a recording output to watch the gate.
+    init(output: @escaping (AlertSound) -> Void) {
+        devices = SystemDeviceGate.standing(of: .main)
+        self.output = output
+    }
+
+    /// Plays `sound` on the Mac's output device in the shipping app; anywhere else records it as refused.
+    package func play(_ sound: AlertSound) {
+        guard devices == .allowed else {
+            refused.append(sound)
+            Log.ui.fault("an alert sound for the Mac's speakers was refused: this process is not the shipping app")
+            return
+        }
+        output(sound)
     }
 }
 

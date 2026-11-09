@@ -6,7 +6,10 @@
 # scripts/allow/L41.txt:
 #
 # - the shipping app's choices: `CallMediaConfiguration.app` or `configuration: .app`, `CallAudioDevices.system` or
-#   `audio: .system`, `AppDevices.system` or `devices: .system`, and `SystemAlertSounds(`;
+#   `audio: .system`, `AppDevices.system` or `devices: .system`, `AppLaunchOptions.production.devices`, and
+#   `SystemAlertSounds(` (or `.init(`, or with a trailing closure);
+# - a media viewer on screen, whose player plays to the Mac's output: `MediaViewing(`, `AVMediaViewers(` or
+#   `QuickLookPresenter(` with `.onScreen` among its arguments (none has a default presentation);
 # - a WebRTC factory of its own, `RTCPeerConnectionFactory(` (`.init(` included), which plays and records through
 #   WebRTC's default audio device module, the Mac's speakers and microphone; a test takes a test engine's;
 # - sound output: `NSSound`, `NSBeep(`, `AVAudioPlayer`, `AVPlayer(`, `AVQueuePlayer`, `AVAudioEngine(`,
@@ -17,8 +20,10 @@
 #   `ScreenShareCapturer(` (whose default stream is a real `SCStream`);
 # - real notifications, whose sounds the system plays: `UNUserNotificationCenter`, `UserNotificationPresenter(`.
 #
-# The runtime half of the guard is the call engine's `SystemDeviceGate`: whatever configuration a test builds, an engine
-# for the Mac's devices refuses every call outside the shipping app. Matched on the code view (comments gone, string
+# The runtime half of the guard is `SystemDeviceGate`: whatever a test builds, outside the shipping app an engine for the
+# Mac's devices refuses every call, `SystemAlertSounds` records the sound it refused instead of beeping, a media viewer
+# shown on screen keeps its player paused, and a suite bundle's notifications carry no sound (`NotificationSounds`).
+# Matched on the code view (comments gone, string
 # contents blanked). Each finding's symbol is the function, initialiser or computed property it stands in, so an
 # allowlist entry `path:function  # tag: reason` lifts the names of one function.
 #
@@ -49,15 +54,19 @@ my $FACTORY = 'a WebRTC factory of its own plays and records through the Mac\'s 
 my $SOUND = 'plays to the Mac\'s output device; inject a silent player and assert what it recorded';
 my $CAPTURE = 'captures from a real camera, microphone or screen or asks for access; use the synthetic source or a recording stand-in';
 my $NOTIFY = 'posts real notifications, whose sounds the system plays; use RecordingPresenter';
+my $VIEWER = 'a media viewer on screen plays through the Mac\'s speakers and shows a window; pass .offscreen(SurfaceRecorder())';
 
 # The names: pattern (its first group locates the finding and fills the `%s` of the name a finding gives it), the name,
-# the fix.
+# the fix, and optionally a pattern the second group (a call's balanced argument list) must match for a finding.
 my @CHECKS = (
     [qr/(?<![A-Za-z0-9_])CallMediaConfiguration\s*\.\s*(app)(?![A-Za-z0-9_])/a, 'CallMediaConfiguration.%s', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(AppLaunchOptions)\s*\.\s*production\s*\.\s*devices(?![A-Za-z0-9_])/a, '%s.production.devices', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(MediaViewing|AVMediaViewers|QuickLookPresenter)\s*(\((?:[^()]++|(?2))*\))/a, '%s on screen', $VIEWER,
+        qr/\.\s*onScreen(?![A-Za-z0-9_])/a],
     [qr/(?<![A-Za-z0-9_])(configuration)\s*:\s*\.\s*app(?![A-Za-z0-9_])/a, '%s: .app', $CONFIGURATION],
     [qr/(?<![A-Za-z0-9_])(CallAudioDevices|AppDevices)\s*\.\s*system(?![A-Za-z0-9_])/a, '%s.system', $CONFIGURATION],
     [qr/(?<![A-Za-z0-9_])(audio|devices)\s*:\s*\.\s*system(?![A-Za-z0-9_])/a, '%s: .system', $CONFIGURATION],
-    [qr/(?<![A-Za-z0-9_])(SystemAlertSounds)\s*\(/a, '%s', $CONFIGURATION],
+    [qr/(?<![A-Za-z0-9_])(SystemAlertSounds)\s*(?:\.\s*init\s*)?[({]/a, '%s', $CONFIGURATION],
     [qr/(?<![A-Za-z0-9_])(RTCPeerConnectionFactory)\s*(?:\.\s*init\s*)?\(/a, '%s', $FACTORY],
     [qr/(?<![A-Za-z0-9_])(NSSound|AVAudioPlayer|AVQueuePlayer|AVSpeechSynthesizer|NSSpeechSynthesizer)(?![A-Za-z0-9_])/a, '%s', $SOUND],
     [qr/(?<![A-Za-z0-9_])(NSBeep|AVPlayer|AVAudioEngine|AudioServicesPlaySystemSound|AudioServicesPlayAlertSound)\s*\(/a, '%s', $SOUND],
@@ -82,9 +91,10 @@ return {
         my $string = $text->{text};
         my @findings;
         for my $check (@CHECKS) {
-            my ($pattern, $label, $message) = @$check;
+            my ($pattern, $label, $message, $arguments) = @$check;
             while ($string =~ /$pattern/g) {
-                my ($at, $name) = ($-[1], sprintf($label, $1));
+                my ($at, $name, $call) = ($-[1], sprintf($label, $1), $2);
+                next if $arguments && $call !~ $arguments;
                 my $function = Lint::SwiftText::function_before($string, $at);
                 my $line = Lint::SwiftText::line_of($text, $at);
                 push @findings, {

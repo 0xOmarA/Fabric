@@ -15,7 +15,8 @@ internal import os
 /// so it makes no sound and shows no permission prompt. `media` (CR-W12-88) decodes the bundled ring
 /// sound through AVFoundation and plays it through an `AVAudioEngine` in offline manual rendering mode
 /// (`MediaPlaybackCheck.play`), which proves that the decoders and the audio render path load under the hardened
-/// runtime without opening the Mac's output device; a render that never ends runs into `bound`. AA-P5's
+/// runtime without opening the Mac's output device: it passes only when the render carried the ring's sound, never a
+/// render of silence; a render that never ends runs into `bound`. AA-P5's
 /// main-executable leg and `bundledAppIsHardenedAndCallsStillWork` run both.
 ///
 /// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by

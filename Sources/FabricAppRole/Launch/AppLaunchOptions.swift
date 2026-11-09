@@ -15,7 +15,7 @@ package import Foundation
 /// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
 /// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
-/// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and start it in a player, report and exit |
+/// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 ///
@@ -231,6 +231,7 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
     case none
     /// Create an `RTCPeerConnectionFactory` and a peer connection, report, exit.
     case webrtc
-    /// Decode the bundled ring sound and start it in an `AVPlayer`, report, exit: media playback in the hardened bundle.
+    /// Decode the bundled ring sound and render it through an offline `AVAudioEngine`, report, exit: media playback in
+    /// the hardened bundle, with no device opened.
     case media
 }

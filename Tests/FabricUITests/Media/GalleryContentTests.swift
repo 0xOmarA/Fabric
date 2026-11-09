@@ -202,10 +202,10 @@ struct GalleryContentTests {
         // Act
         let texts = try await GalleryMediaHarness.with { media in
             let first = GalleryViewController(
-                model: gappyModel, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository)),
+                model: gappyModel, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository), presentation: .offscreen(SurfaceRecorder())),
                 onOpenFailure: { _ in })
             let second = GalleryViewController(
-                model: emptyModel, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository)),
+                model: emptyModel, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository), presentation: .offscreen(SurfaceRecorder())),
                 onOpenFailure: { _ in })
             first.loadViewIfNeeded()
             second.loadViewIfNeeded()
@@ -272,7 +272,7 @@ struct GalleryContentTests {
         // Act
         let shown = try await GalleryMediaHarness.with { media in
             let controller = GalleryViewController(
-                model: model, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository)),
+                model: model, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository), presentation: .offscreen(SurfaceRecorder())),
                 onOpenFailure: { _ in })
             controller.loadViewIfNeeded()
             await gallery.run("both files are listed") { model.content.entries.count == 2 }

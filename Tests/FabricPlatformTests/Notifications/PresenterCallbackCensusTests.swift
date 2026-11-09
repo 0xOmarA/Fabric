@@ -25,7 +25,7 @@ struct PresenterCallbackCensusTests {
         var entries = 0
         let aliveBeforeThePoolDrains = autoreleasepool {
             for _ in 0..<callbacks {
-                let built = UserNotificationPresenter.notificationRequest(for: request)
+                let built = UserNotificationPresenter.notificationRequest(for: request, sounds: .played)
                 census.track(built)
                 entries += UserNotificationPresenter.fabricEntries(of: [built]).count
             }

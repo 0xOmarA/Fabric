@@ -12,6 +12,10 @@ struct PlaybackTests {
         let start = await MediaPlaybackCheck.play(file)
 
         // Assert
-        #expect(start == .playing)
+        guard case .played(_, let peak) = start else {
+            Issue.record("not played: \(start)")
+            return
+        }
+        #expect(peak > 0)
     }
 }
