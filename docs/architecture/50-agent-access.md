@@ -1270,6 +1270,11 @@ redirection knob. The tests swap only what is below the pump and above the liste
 - The real bridge, Mach service, requirements and parent measurement run in the opt-in `platform` suite (AA-P1 to
   AA-P5, AA-P7, AA-P10 to AA-P14, AA-P16 to AA-P19), and the shipped launchd agent with the shipped bridge in the `gui`
   suite (AA-GUI1).
+- The capability tests (PLAN W15.2) compose the agent role itself in process: `AgentComposition` over `AgentSystem`,
+  the operating-system parts `AgentRole.run()` fills with `AgentSystem.production` (the bundle's builds and presenter,
+  the channel's signals, the login Keychain, the URL loading system, Service Management, the Mach service and
+  `_exit`), filled there from their test column with `HostAccessListener` as `AgentSystem.access`. So the same
+  `AgentMain.run` composes the lifecycle, the episodes and `AgentAccessComposition` in the bundle and in the tests.
 
 ### 3.11 Not built
 

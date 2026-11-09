@@ -153,16 +153,18 @@ struct MessageActionsTests {
     /// The message menu's groups follow Slack's order (C65), destructive last, and every item has its symbol.
     @Test func messageMenuOrderAndSymbols() throws {
         // Arrange
-        let actions: [TimelineRowAction] = [.delete, .copyLink, .viewSource, .copy, .edit, .replyInThread, .reply, .react]
+        let actions: [TimelineRowAction] = [.delete, .unpin, .copyLink, .viewSource, .forward, .copy, .edit, .replyInThread, .reply, .react]
 
         // Act
         let groups = MessageMenu.groups(of: actions)
         let menu = try #require(MessageMenu.menu(of: actions, target: NSObject(), selector: #selector(NSObject.copy)) { $0 })
 
         // Assert
-        #expect(groups.map { $0.map(\.action) } == [[.react], [.reply, .replyInThread], [.edit], [.copy, .copyLink], [.viewSource], [.delete]])
+        #expect(groups.map { $0.map(\.action) } == [[.react], [.reply, .replyInThread], [.edit], [.copy, .copyLink, .forward], [.unpin], [.viewSource], [.delete]])
+        #expect(groups.flatMap { $0.map(\.title) }.contains("Forward…"))
+        #expect(groups.flatMap { $0.map(\.title) }.contains("Unpin from Conversation"))
         #expect(groups.last?.last?.destructive == true)
-        #expect(menu.items.filter(\.isSeparatorItem).count == 5)
+        #expect(menu.items.filter(\.isSeparatorItem).count == 6)
         #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.image != nil })
         #expect(menu.items.first?.keyEquivalent == "t")
     }
