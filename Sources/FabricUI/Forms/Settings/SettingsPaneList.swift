@@ -539,7 +539,8 @@ final class SettingsPaneRowView: NSTableRowView {
     }
 
     /// Hover draws `prefsNavHover` behind an unselected row; the keyboard resting on Add Account… draws a 2 pt
-    /// `prefsNavSelected` ring on its pill, the selection's blue, since the row is never filled.
+    /// `prefsNavFocusRing` ring on its pill, Slack's focus blue, since the row is never filled: the selection's dark
+    /// blue would be under 3:1 on the dark card.
     override func drawBackground(in dirtyRect: NSRect) {
         let radius = SettingsListMetrics.selectionRadius
         if hovering, !isSelected, row != .separator {
@@ -551,7 +552,7 @@ final class SettingsPaneRowView: NSTableRowView {
             let ring = NSBezierPath(
                 roundedRect: pill.insetBy(dx: width / 2, dy: width / 2), xRadius: max(radius - width / 2, 1), yRadius: max(radius - width / 2, 1))
             ring.lineWidth = width
-            FabricColor.color(.prefsNavSelected).setStroke()
+            FabricColor.color(.prefsNavFocusRing).setStroke()
             ring.stroke()
         }
     }

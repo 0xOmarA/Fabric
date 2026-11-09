@@ -8,8 +8,8 @@ import Testing
 /// The Settings pane list drawn as Slack's Preferences draws its list (DESIGN.md 3.24, `preferences/003`, `004`): flat
 /// on the content's own surface with no system sidebar, material, vibrancy or divider; Slack's blue selection and grey
 /// hover from 16 to 221 pt with its radius; labels in Slack's ink, glyphs and avatars on Slack's lines; Up and Down
-/// choosing rows past the hairline and resting on Add Account…, with a ring once the keyboard moves; VoiceOver's list of every
-/// account and pane. Each test draws the production columns in a borderless window that is never shown.
+/// choosing rows past the hairline and resting on Add Account…, with a ring once the keyboard moves that stands 3:1 off
+/// the card in light and dark; VoiceOver's list of every account and pane. Each test draws the production columns in a borderless window that is never shown.
 @MainActor
 @Suite
 struct SettingsPaneListLookTests {
@@ -163,19 +163,23 @@ struct SettingsPaneListLookTests {
     }
 
     /// Up and Down choose the next or previous account or pane row at once, passing over the hairline and stopping on
-    /// Add Account…, which takes the keyboard's ring in the selection's blue and leaves the selection as it was; they stay
-    /// at either end. The keyboard's move draws a white ring inside the chosen pill, which a list not moved by the
-    /// keyboard and a window that is not key never draw.
-    @Test func upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing() throws {
+    /// Add Account…, which takes the keyboard's ring in `prefsNavFocusRing` and leaves the selection as it was; they
+    /// stay at either end. The ring as drawn stands at least 3:1 off the card, in dark as in light, where the
+    /// selection's dark blue would not. The keyboard's move draws a white ring inside the chosen pill, which a list not
+    /// moved by the keyboard and a window that is not key never draw.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing(in appearance: DesignAppearance) throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
-        let hosted = Hosted(model: model, appearance: .light)
+        let hosted = Hosted(model: model, appearance: appearance)
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
         let ringPoint = { (row: Int) in CGPoint(x: 18.5, y: hosted.top(of: row) + 16) }
         let commandRingPoint = { (row: Int) in CGPoint(x: 17, y: hosted.top(of: row) + 16) }
         let addAccount = try hosted.row(.addAccount)
-        let blue = FabricColor.resolved(.prefsNavSelected, in: .light).hex
+        let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
+        let focusBlue = FabricColor.resolved(.prefsNavFocusRing, in: appearance).hex
+        let card = FabricColor.resolved(.cardBackground, in: appearance)
         let before = try hosted.snapshot().colour(at: ringPoint(0))
 
         // Act
@@ -203,7 +207,8 @@ struct SettingsPaneListLookTests {
         // Assert
         #expect(onAddAccount.pane == .account(ava.key))
         #expect(onAddAccount.rested == addAccount)
-        #expect(Self.near(commandRing, blue, within: 24), "\(String(commandRing, radix: 16))")
+        #expect(Self.near(commandRing, focusBlue, within: 24), "\(String(commandRing, radix: 16))")
+        #expect(SRGBValue(hex: commandRing).contrast(with: card) >= 3, "\(String(commandRing, radix: 16))")
         #expect(Self.near(chosenRingWhileResting, blue))
         #expect(afterDown == .pane(.notifications))
         #expect(backOnAddAccount.pane == .pane(.notifications))
@@ -256,17 +261,18 @@ struct SettingsPaneListLookTests {
     /// The keyboard resting on Add Account… stays on Add Account… when an account signs in or out above it: the ring
     /// draws on Add Account… in its new place and never on the account that took its old one, Up from there chooses the
     /// account just above it and Return on that account does not open sign-in, and after a sign-out the keyboard is
-    /// on Add Account…, not the hairline.
-    @Test func keyboardOnAddAccountFollowsItWhenAccountsChange() throws {
+    /// on Add Account…, not the hairline. The moved ring stands at least 3:1 off the card in light and dark.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func keyboardOnAddAccountFollowsItWhenAccountsChange(in appearance: DesignAppearance) throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
         var added = 0
-        let hosted = Hosted(model: model, appearance: .light) { added += 1 }
+        let hosted = Hosted(model: model, appearance: appearance) { added += 1 }
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
         let ringPoint = { (row: Int) in CGPoint(x: 17, y: hosted.top(of: row) + 16) }
-        let blue = FabricColor.resolved(.prefsNavSelected, in: .light).hex
-        let card = FabricColor.resolved(.cardBackground, in: .light).hex
+        let focusBlue = FabricColor.resolved(.prefsNavFocusRing, in: appearance).hex
+        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
         table.keyDown(with: try Self.arrow(.downArrow))
         let restedAlone = table.keyboardCommandRow
 
@@ -290,7 +296,8 @@ struct SettingsPaneListLookTests {
         #expect(restedAlone == 1)
         #expect(afterSignIn.addAccount == 2)
         #expect(afterSignIn.rested == afterSignIn.addAccount)
-        #expect(Self.near(ringOnAddAccount, blue, within: 24), "\(String(ringOnAddAccount, radix: 16))")
+        #expect(Self.near(ringOnAddAccount, focusBlue, within: 24), "\(String(ringOnAddAccount, radix: 16))")
+        #expect(SRGBValue(hex: ringOnAddAccount).contrast(with: SRGBValue(hex: card)) >= 3, "\(String(ringOnAddAccount, radix: 16))")
         #expect(Self.near(ringOnBen, card), "\(String(ringOnBen, radix: 16))")
         #expect(afterUp.pane == .account(ben.key))
         #expect(afterUp.rested == nil)

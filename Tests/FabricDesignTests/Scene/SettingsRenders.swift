@@ -149,6 +149,44 @@ struct SettingsRenders {
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
     }
 
+    /// The keyboard resting on Add Account… (3.24's Keyboard): Down from Noor's account row moves the keyboard onto Add
+    /// Account…, which draws its 2 pt `prefsNavFocusRing` ring round its pill while the selection stays on the account;
+    /// the render shows the ring, light and dark.
+    @Test func keyboardRestsOnAddAccount() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+        let down = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{F701}",
+            charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125))
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let key = session.surface.key
+            await Self.answerAccountReads(of: session, in: scene)
+            let pane = SettingsPane.account(key, tab: .accountInformation)
+            let window = try await Self.open(pane, in: scene)
+            let settings = try #require(scene.composition.window?.settings)
+            _ = settings.panes.view(for: pane)
+            await Self.answerAccountReads(of: session, in: scene)
+            try await scene.settle("the email and phone list") { settings.panes.accountModels(key)?.form.facts.contacts != .loading }
+            let list = settings.columns.list
+            await scene.operate("scene.downOntoAddAccount") { list.table.keyDown(with: down) }
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let renderKey = try RenderKey(surface: "s24", state: "add-account-keyboard", appearance: appearance, size: Self.size)
+                outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window, into: folder))
+            }
+            return (rested: list.table.keyboardCommandRow, addAccount: list.rows.firstIndex(of: .addAccount), stayed: settings.model.pane == pane, outputs: outputs)
+        }
+
+        // Assert
+        #expect(run.value.rested != nil)
+        #expect(run.value.rested == run.value.addAccount)
+        #expect(run.value.stayed)
+        #expect(run.value.outputs.count == 2)
+    }
+
     /// Opens Settings on `pane` through the window inside a scene operation, and waits until the pane list names every
     /// account by its display name (the own profile read, whichever pane is open), so every scene shows the account the
     /// same way; the Settings window, never shown.
