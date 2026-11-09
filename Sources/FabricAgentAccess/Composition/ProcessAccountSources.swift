@@ -114,18 +114,20 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
     }
 
-    /// The homeserver reads of `grant`'s account (6.2): the registry's device and the running episode's request
-    /// sender; an account the registry no longer holds is `account_not_found`.
+    /// The homeserver reads of `grant`'s account (6.2): the registry's device, and for each read the newest episode's
+    /// request sender, waited for inside the read's deadline on the process's clock; an account the registry no longer
+    /// holds is `account_not_found`.
     package func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads {
         guard let registered = try await registration(of: grant.account) else {
             throw .accountNotFound
         }
-        let readers = try await readers(of: grant.account)
-        guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
-            throw .waitingForOwner
-        }
-        await access.attachCredentialsForReads(of: grant.account)
-        return DirectoryReads(account: grant.account, user: registered.userId, device: registered.deviceId, sender: sender, readers: readers)
+        return DirectoryReads(account: grant.account, user: registered.userId, device: registered.deviceId, source: access, time: access.time)
+    }
+
+    /// Whether a read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): a homeserver read
+    /// whose call deadline passes meanwhile answers `waiting_for_owner`.
+    package func awaitsOwner(under grant: AccessGrant) async -> Bool {
+        await access.awaitsOwner(of: grant.account)
     }
 
     /// `grant`'s account's standing (15.1): `signed_out` for a row the server signed out, `needs_attention` for a stage
@@ -181,36 +183,16 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
     }
 
-    /// `person`'s profile (6.2) through the people directory's own lookup: found, `M_NOT_FOUND`, or no answer.
+    /// `person`'s profile (6.2) through the people directory's own lookup, a directory read: found, `M_NOT_FOUND`, or
+    /// no answer.
     package func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
-        guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
-            throw .waitingForOwner
-        }
-        return await ServerPeopleDirectory(account: grant.account, user: grant.user, sender: sender).profile(of: person)
+        try await directory(under: grant).profile(of: person)
     }
 
-    /// The room an alias names and the servers it names for joining, as `grant`'s homeserver answers (6.2); an alias it
-    /// does not know is `conversation_not_found`, an unreachable server `server_unreachable`.
+    /// The room an alias names and the servers it names for joining, as `grant`'s homeserver answers (6.2), a directory
+    /// read; an alias it does not know is `conversation_not_found`, an unreachable server `server_unreachable`.
     package func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
-        let registered: RegisteredAccount?
-        do {
-            registered = try await access.registry.accounts().first { $0.key == grant.account }
-        } catch {
-            throw .accountUnavailable(.storage)
-        }
-        guard let registered else {
-            throw .accountNotFound
-        }
-        guard case .sender(let sender) = await access.requestSender(for: grant.account) else {
-            throw .waitingForOwner
-        }
-        await access.attachCredentialsForReads(of: grant.account)
-        let reader = DirectoryReader(device: OwnDevice(user: registered.userId, device: registered.deviceId, account: grant.account), sender: sender)
-        do throws(NetworkFailure) {
-            return try await reader.resolve(alias)
-        } catch {
-            throw ToolError(directory: error, server: alias.server, notFound: .conversationNotFound)
-        }
+        try await directory(under: grant).resolve(alias)
     }
 }
 
