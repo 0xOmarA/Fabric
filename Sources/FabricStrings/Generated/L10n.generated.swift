@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "bce2a50da2e37d3603a784efe3f3324e2e388d5d5b75e4dd5b00c70bc56219db"
+    package static let baseDigest = "0330a22f4deb035c3e66e10b3cb1e7fc54009f0e039eca03468c816828a7ff98"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1343,7 +1343,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A folded run of membership changes: the people whose membership changed in a way Fabric does not name.
     case timelineRunOther
 
-    /// Timeline row of a message that was deleted.
+    /// Timeline row of a message that was deleted (Slack's tombstone), also the preview of one.
     case timelineRedacted
 
     /// Timeline row of an encrypted message whose key has not arrived yet.
@@ -4602,7 +4602,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineRedacted:
             L10nTemplate(segments: [
-                .literal("Message deleted"),
+                .literal("This message was deleted."),
             ])
         case .timelineAwaitingDecryption:
             L10nTemplate(segments: [
@@ -10311,7 +10311,7 @@ package enum L10n {
         resolver.render(.timelineRunOther, arguments: [.plain(names)])
     }
 
-    /// Timeline row of a message that was deleted.
+    /// Timeline row of a message that was deleted (Slack's tombstone), also the preview of one.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.

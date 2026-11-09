@@ -533,7 +533,7 @@ exclusions of 1.4, is a defect for the rubric.
 | Recent emoji (`recent_emoji.md`) | The hover bar's three one-click reactions and the picker's Frequently Used come from `m.recent_emoji` [C51 Hover bar], [C50 Reaction picker]. | Slack keeps its own recents and lets people choose the one-click set (1.4). |
 | Location, spoilers, maths (DC 12.x `m.location`; `instant_messaging.md`; owner decision 16, answers 9 and 19) | Location as an unfurl-style card with Open in Maps; spoilers as an opaque rounded fill a click reveals; maths typeset, display maths in the code-block box, the LaTeX source in the tooltip [C41 Message text], [C42 Media and cards]. | Slack has none of these [Inv]. |
 | Edits with history (`event_replacements.md`) | "(edited)" after the last word; a click expands earlier versions as indented grey rows with "Hide edits" [C61 Edit in place]. | Slack shows "(edited)" but keeps no history [Inv]. |
-| Redactions (`redaction.yaml`) | Every removal leaves a row with a 36 pt grey `trash` tile: "You unsent a message", "Ben Ortiz removed a message: "spam"" [C46 System row]. | Moderators remove other people's messages and Matrix keeps a reason; Slack's single tombstone cannot say who or why. |
+| Redactions (`redaction.yaml`) | Every removal leaves Slack's tombstone: a 36 pt grey `trash` tile and "This message was deleted.", with no name and no time [C46 System row] (`states/076`, `messages/020`). | Slack's tombstone, word for word; who removed it and why stay in View Source. |
 | Notices from bots (`m.notice`, ES 1.8.5) | An ordinary row whose body is in `metaText`, with no APP badge [C40 Message row]. | Matrix has no app products (1.4); `m.notice` is a message kind. |
 | Room details and people (`docs/design/surface-map.md` §13) | Room details are Slack's channel details sheet with About, Members and Settings, Room Settings merged into Settings [S13]. A person opens in the right card; a click on a name opens the profile card with Message and Call [D7], [S13]. | Fabric has more room settings than Slack (server ACL, policy server, image packs, versions), all in the Settings tab. |
 | Power levels and roles (`_index.md` Permissions, `rooms/v12.md`) | Role text (Creator, Admin, Moderator, "Custom (75)") as Slack's grey pill on member rows [S13]. | Matrix power is numeric and per room. |
@@ -4850,10 +4850,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `envelope`, shared history `clock.arrow.circlepath` (to be added to 2.8).
 - Strings: "Alice named the conversation "Climbing"", "Bob left the
   conversation".
-- Removal: "You unsent a message" when you redacted your own message;
-  "Alice unsent a message" when Alice redacted hers; "Bob removed a message"
-  when a moderator redacted someone else's (the redaction's sender differs
-  from the event's). The removed message leaves no row of its own. When it
+- Removal: Slack's tombstone (`states/076`, `messages/020`), "This message
+  was deleted." beside the trash tile, with no name and no time, whoever
+  redacted it. The removed message leaves no row of its own. When it
   was a thread root, the removal row takes its place and keeps the replies
   bar [C53] under it, so the thread stays reachable (`messages/022`).
 - A collapsed run is Slack's quiet row in words (`messages/013`, `034`):
@@ -9611,7 +9610,7 @@ edit history; [C46] draws the removal row.
 | Edited | "(edited)" after the last word, on every sender's edited messages [C61]; a click expands the earlier versions inline, oldest first, each with its time, and the word becomes "(hide edits)". Any message edited by anyone can show its history; only the sender can edit, with no time limit (`event_replacements.md`) |
 | Edit not decrypted | the text so far and "(edited · waiting for the edit)" until the edit decrypts |
 | Editing | the inline editor in place of the name row and body [C61], Cancel and Save Changes under it; Return or Save Changes sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays live with its draft, as Slack's does [S11] |
-| Removed | the removal row [C46] in place of the message: "You unsent a message", "Alice unsent a message" or "Bob removed a message", with the redaction's `reason` on its reason line when the redaction carries one; the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
+| Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |

@@ -499,35 +499,25 @@ nonisolated package enum TimelineRowLines {
     /// run names who did what ("Ava Chen and 2 others joined.", `RunSentence`) with its first change's time. A sentence
     /// longer than the column wraps at its spaces onto further 20 pt lines, as Slack's quiet rows do, the time after its
     /// last word (`systemLines`), so nothing is cut off in a narrow window. A removed message is Slack's tombstone
-    /// (`messages/020`): a 36 pt `tileFill` tile with the trash glyph where the avatar goes and the sentence in the body's
-    /// size, on the name row's line.
+    /// (`messages/020`, `states/076`): a 36 pt `tileFill` tile with the trash glyph where the avatar goes and "This message
+    /// was deleted." in the body's size on the name row's line, with no name and no time.
     private static func systemRow(of item: TimelineItem, textWidth: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         let leading = TimelineRowMetrics.textLeading
         let summary = TimelineText.summary(of: item.content, context: context)
-        let time = systemTime(of: item)
-        let timeFont = RowLineStyle.secondary.font
         if case .redacted = item.content {
             let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide)
             drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 6, fill: .tileFill, edge: nil)))
             drawing.marks.append(RowMark(frame: tile, shape: .symbol(.trash, size: 15, weight: .regular, colour: .metaText)))
+            // Slack's tombstone names no one and shows no time: "This message was deleted." alone beside the tile.
             let font = RowLineStyle.tombstone.font
-            let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
-            let summaryWidth = min(ceil(measure(summary, font: font)) + 1, max(textWidth - timeWidth - nameToTime, 0))
+            let summaryWidth = min(ceil(measure(summary, font: font)) + 1, max(textWidth, 0))
             let lineHeight = ceil(font.ascender - font.descender) + 1
             drawing.lines.append(
                 RowLine(text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: nameBaseline), width: summaryWidth, height: lineHeight), style: .tombstone))
-            if !time.isEmpty {
-                drawing.lines.append(
-                    RowLine(
-                        text: time,
-                        frame: NSRect(
-                            x: leading + summaryWidth + nameToTime, y: top(of: timeFont, onBaseline: nameBaseline), width: timeWidth,
-                            height: ceil(timeFont.ascender - timeFont.descender) + 1),
-                        style: .secondary))
-            }
             return drawing
         }
+        let time = systemTime(of: item)
         let column = NSRect(x: TimelineRowMetrics.leadingInset, y: 0, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.compactHeight)
         if case .call = item.content {
             // A call's later events take Slack's outlined headphones, as every call surface does.

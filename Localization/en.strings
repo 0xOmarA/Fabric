@@ -1427,8 +1427,8 @@
 /* @args names:text */
 "timelineRunOther" = "%1$@ changed their membership.";
 
-/* Timeline row of a message that was deleted. */
-"timelineRedacted" = "Message deleted";
+/* Timeline row of a message that was deleted (Slack's tombstone), also the preview of one. */
+"timelineRedacted" = "This message was deleted.";
 
 /* Timeline row of an encrypted message whose key has not arrived yet. */
 "timelineAwaitingDecryption" = "Waiting for this message";
