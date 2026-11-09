@@ -59,6 +59,10 @@ package enum DockMenuBuilder {
             return item
         case .separator:
             return .separator()
+        case .accountsUnreadable:
+            let item = NSMenuItem(title: AppCopy.dockAccountsUnreadable, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            return item
         case .newMessage(let enabled):
             let item = DockMenuTarget.item(title: L10n.menuNewMessage()) {
                 actions.newMessage()

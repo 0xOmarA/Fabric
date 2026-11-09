@@ -110,7 +110,9 @@ final class MemoryKeychain: KeychainBackend {
 /// rests and a wait lasts as long as the machine takes to find a gap between two batches).
 ///
 /// An answer is handed to the process on the wire's own serial queue after `start` returns, in the order the wire
-/// decided the answers; until then it counts as in flight (`answersInFlight`), and the scene is not at rest.
+/// decided the answers; until then it counts as in flight (`answersInFlight`), and the scene is not at rest. A
+/// download's 2xx answer is written to the download's file, as URL loading writes it, so the scripted bytes become the
+/// downloaded file.
 final class HeldTransport: HTTPTransport {
     /// The requests started, in order.
     private let started = Mutex<[StartedRequest]>([])
@@ -250,7 +252,8 @@ final class HeldTransport: HTTPTransport {
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
         let key = "\(request.method) \(path)"
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
-        let waiting = HeldRequest(key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, observer: observer)
+        let waiting = HeldRequest(
+            key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, destination: request.destination, observer: observer)
         let start = state.withLock { $0.start(waiting) }
         arrived.notify()
         deliver(start.deliveries)
@@ -321,6 +324,22 @@ final class HeldTransport: HTTPTransport {
         return requests.count
     }
 
+    /// The response `answer` makes: a JSON body in memory, except a download's whole 2xx body, which is written to the
+    /// download's file as URL loading writes it, its head recorded, and handed over as that file (a download answered
+    /// this way completes with the answer's bytes as the file).
+    private static func response(to answer: ScriptedAnswer, into destination: BodyDestination) -> TransportResponse {
+        let json = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
+        guard case .file(let plan) = destination, case .wholeBody = plan.start, (200..<300).contains(answer.status) else {
+            return TransportResponse(status: answer.status, headers: json, body: .memory(answer.body))
+        }
+        let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/octet-stream")])
+        plan.head.record(ResponseHead(status: answer.status, headers: headers))
+        guard (try? Data(answer.body).write(to: plan.url)) != nil, let file = try? FileByteSource(url: plan.url) else {
+            return TransportResponse(status: answer.status, headers: json, body: .memory(answer.body))
+        }
+        return TransportResponse(status: answer.status, headers: headers, body: .source(file))
+    }
+
     /// Hands each outcome to its observer on another thread, counted in flight until handed over.
     private func deliver(_ deliveries: [Delivery]) {
         guard !deliveries.isEmpty else {
@@ -340,8 +359,7 @@ final class HeldTransport: HTTPTransport {
                 case .answered(let answer):
                     observer.transportReceivedHead()
                     observer.transportReceived(byteCount: answer.body.count)
-                    let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
-                    observer.transportFinished(.response(TransportResponse(status: answer.status, headers: headers, body: .memory(answer.body))))
+                    observer.transportFinished(.response(Self.response(to: answer, into: delivery.destination)))
                 }
             }
         }
@@ -540,8 +558,8 @@ private struct WireState {
         var deliveries: [Delivery] = []
         var ticket: Int?
         switch scripts.decide(for: request) {
-        case .lose: deliveries.append(Delivery(observer: request.observer, outcome: .lost))
-        case .answer(let answer): deliveries.append(Delivery(observer: request.observer, outcome: .answered(answer)))
+        case .lose: deliveries.append(Delivery(observer: request.observer, destination: request.destination, outcome: .lost))
+        case .answer(let answer): deliveries.append(Delivery(observer: request.observer, destination: request.destination, outcome: .answered(answer)))
         case .hold: ticket = held.hold(request)
         }
         if released {
@@ -589,6 +607,8 @@ private enum WireOutcome {
 private struct Delivery {
     /// The exchange's observer.
     let observer: any TransportObserver
+    /// Where the exchange's body goes.
+    let destination: BodyDestination
     /// How the exchange ends.
     let outcome: WireOutcome
 }
@@ -603,6 +623,8 @@ private struct HeldRequest {
     let since: String?
     /// Its body bytes: what a write to account data the wire keeps stores.
     let body: [UInt8]
+    /// Where its response body goes.
+    let destination: BodyDestination
     /// Its exchange's observer.
     let observer: any TransportObserver
 }
@@ -661,7 +683,7 @@ private struct HeldRequests {
                 continue
             }
             requests[ticket] = nil
-            answered.append(Delivery(observer: request.observer, outcome: .answered(reply)))
+            answered.append(Delivery(observer: request.observer, destination: request.destination, outcome: .answered(reply)))
         }
         order.removeAll { requests[$0] == nil }
         return answered
@@ -947,7 +969,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 }
 
 /// The questions of the window's commands as a test answers them: each answer is set before the command runs, and every
-/// question asked is recorded, so a command's effect is checked without a sheet.
+/// question asked is recorded, so a command's effect is checked without a sheet. With `holds`, each question and
+/// message stays open as a sheet would, until the test answers it or the window dismisses it (an account leaving).
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
@@ -955,6 +978,8 @@ final class ScriptedPrompts: WindowPrompting {
     var reaction = ReactionChoice.cancelled
     /// The answer to the person prompt.
     var person = PersonAnswer.cancelled
+    /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
+    var holds = false
     /// The confirmations asked, in order.
     private(set) var confirmations: [FabricAppRole.Confirmation] = []
     /// The reaction lists offered, in order.
@@ -963,14 +988,20 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var personPrompts = 0
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The questions and messages that stayed open (`holds`), in the order they were shown.
+    private(set) var held: [HeldPrompt] = []
 
     /// Prompts answering cancel to everything until told otherwise.
     init() {}
 
-    /// Records the question and answers it.
-    func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+    /// Records the question and answers it, or holds it open.
+    func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
-        answer(confirmation)
+        guard holds else {
+            answer(confirmation)
+            return .gone
+        }
+        return hold(question.message) { answer($0) }
     }
 
     /// The answer to a question's checkbox; nil answers its default.
@@ -978,28 +1009,99 @@ final class ScriptedPrompts: WindowPrompting {
     /// The checkboxes offered with questions, in order.
     private(set) var options: [ConfirmationOption] = []
 
-    /// Records the question and its checkbox and answers both.
-    func confirm(_ question: FabricAppRole.Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void) {
+    /// Records the question and its checkbox and answers both, or holds it open.
+    func confirm(
+        _ question: FabricAppRole.Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
+    ) -> ShownPrompt {
         confirmations.append(question)
         options.append(option)
-        answer(confirmation, optionAnswer ?? option.isOn)
+        let checked = optionAnswer ?? option.isOn
+        guard holds else {
+            answer(confirmation, checked)
+            return .gone
+        }
+        return hold(question.message) { answer($0, checked) }
     }
 
-    /// Records the offer and answers it.
-    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+    /// Records the offer and answers it, or holds it open.
+    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         reactionChoices.append(choices)
-        answer(reaction)
+        guard holds else {
+            answer(reaction)
+            return .gone
+        }
+        let reaction = reaction
+        return hold(choices.joined(separator: " ")) { _ in answer(reaction) }
     }
 
-    /// Records the prompt and answers it.
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+    /// Records the prompt and answers it, or holds it open.
+    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         personPrompts += 1
-        answer(person)
+        guard holds else {
+            answer(person)
+            return .gone
+        }
+        let person = person
+        return hold("person") { _ in answer(person) }
     }
 
-    /// Records the message.
-    func inform(_ message: String, on window: NSWindow?) {
+    /// Records the message, held open while `holds`.
+    func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)
+        guard holds else {
+            return .gone
+        }
+        return hold(message) { _ in }
+    }
+
+    /// The open prompts naming `message`.
+    func open(_ message: String) -> [HeldPrompt] {
+        held.filter { $0.message == message && $0.isOpen }
+    }
+
+    /// Holds a prompt showing `message` open; `reply` hears the test's answer.
+    private func hold(_ message: String, reply: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        let prompt = HeldPrompt(message: message, reply: reply)
+        held.append(prompt)
+        let shown = ShownPrompt { [weak prompt] in prompt?.dismissed = true }
+        prompt.shown = shown
+        return shown
+    }
+}
+
+/// A question or message `ScriptedPrompts` held open: the test answers it, or the window dismisses it.
+@MainActor
+final class HeldPrompt {
+    /// What it says.
+    let message: String
+    /// Whether the window dismissed it.
+    fileprivate(set) var dismissed = false
+    /// Whether the test answered it.
+    private(set) var answered = false
+    /// Hears the answer.
+    private let reply: @MainActor (PromptAnswer) -> Void
+    /// The prompt as the window holds it.
+    fileprivate weak var shown: ShownPrompt?
+
+    /// A prompt saying `message`, answered through `reply`.
+    fileprivate init(message: String, reply: @escaping @MainActor (PromptAnswer) -> Void) {
+        self.message = message
+        self.reply = reply
+    }
+
+    /// Whether it still shows.
+    var isOpen: Bool {
+        !dismissed && !answered
+    }
+
+    /// Answers it as the user's click would.
+    func answer(_ answer: PromptAnswer) {
+        guard isOpen else {
+            return
+        }
+        answered = true
+        shown?.answered()
+        reply(answer)
     }
 }
 

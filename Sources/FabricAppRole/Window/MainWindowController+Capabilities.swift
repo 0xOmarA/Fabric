@@ -27,6 +27,6 @@ extension MainWindowController {
     /// Says that `action` needs a full account.
     func explainNeedsFullAccount(_ action: AccountAction) {
         statistics.fullAccountExplanations += 1
-        parts.prompts.inform(GuestCopy.needsFullAccount(action), on: window)
+        session?.ui.inform(GuestCopy.needsFullAccount(action), on: window)
     }
 }

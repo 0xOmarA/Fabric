@@ -96,6 +96,44 @@ struct WindowAccountSwitchTests {
         #expect(window.statistics.accountSwitches == 3)
     }
 
+    /// A draft typed in one account and saved after the window switched to another (within the composer's 2 s save
+    /// delay, the other account showing a conversation whose draft was read meanwhile) is sealed with its own account's
+    /// key: back in the first account, its composer shows the draft again.
+    @Test func aDraftSavedAfterASwitchComesBackInItsOwnAccount() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let first = open.account.key
+        let second = AppScene.secondAccount
+        let process = try #require(open.composition.process)
+        let custodian = process.environment.custodian
+        let drafts = DraftStore(database: process.uiState.database, keys: DraftSealingKeys { custodian.sealingKey(for: $0) })
+        let key = DraftKey(account: first, room: open.rooms[0], thread: .main)
+        window.navigate(to: .room(second, .room(Self.others[0]), via: []))
+        await open.scene.settle { window.session?.surface.key == second && window.header.content?.conversation == Self.others[0].rawValue }
+        try await Self.choose(first, in: open)
+        await open.openRoom(open.rooms[0])
+        _ = await open.scene.rest()
+        let composer = try #require(window.pane.composer)
+        composer.textView.insertText("typed before the switch", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Act
+        try await Self.choose(second, in: open)
+        _ = await open.scene.rest()
+        let beforeTheSave = try await drafts.draft(for: key)
+        await open.scene.time.advance(by: .seconds(2))
+        _ = await open.scene.rest()
+        try await Self.choose(first, in: open)
+        _ = await open.scene.rest()
+        let restored = (window.session?.shownRoom, window.pane.composer?.textView.string)
+        await open.close()
+
+        // Assert
+        #expect(beforeTheSave == DraftRead.none)
+        #expect(restored.0 == open.rooms[0])
+        #expect(restored.1 == "typed before the switch")
+    }
+
     /// The account tile's menu titles each account by its display name with its user ID as the subtitle, and an account
     /// whose display name is not known by its user ID alone, so no item names the user ID twice; the window's account
     /// is checked, and Add Account… and Settings… follow a separator. The profile both accounts share names the user

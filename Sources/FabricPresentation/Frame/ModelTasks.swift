@@ -69,6 +69,12 @@ package final class ModelTasks {
     /// Starts `operation` as a task owned by this root; it is cancelled with the root. On a tracked activity (a
     /// composition on a manual clock) the task is a root of it, busy until it reaches a tracked wait or returns.
     package func spawn(_ operation: sending @escaping @MainActor () async -> Void) {
+        _ = spawnCancellable(operation)
+    }
+
+    /// `spawn(_:)`, returning a handle that cancels this task alone (an account's presentation work when the account
+    /// leaves); the task stays counted until its operation returns.
+    package func spawnCancellable(_ operation: sending @escaping @MainActor () async -> Void) -> ModelTask {
         lastNumber &+= 1
         let number = lastNumber
         let live = live
@@ -78,17 +84,20 @@ package final class ModelTasks {
             live.closed()
             self?.finished(number)
         }
+        let task: Task<Void, Never>
         switch activity {
         case .untracked:
             // Production: a plain task inherits the main actor, so the model's tasks start in the order it spawned them. It
             // clears the tracked mark it would inherit from a tracked spawner (a composition on a manual clock building
             // the window), so its waits never park the spawner's slot.
-            running[number] = Task { @MainActor in
+            task = Task { @MainActor in
                 await Activity.outsideTracking { await body() }
             }
         case .tracked:
-            running[number] = activity.root("model", operation: body)
+            task = activity.root("model", operation: body)
         }
+        running[number] = task
+        return ModelTask(task: task)
     }
 
     /// Runs `body` on a later turn of the main actor, as a task of this root: what an observation's `onChange` re-arms
@@ -174,6 +183,17 @@ package final class ModelTasks {
     /// Cancels whatever still runs when the owning model goes away.
     isolated deinit {
         cancelAll()
+    }
+}
+
+/// One task of a `ModelTasks` root, which its spawner may cancel alone.
+nonisolated package struct ModelTask: Sendable {
+    /// The task.
+    fileprivate let task: Task<Void, Never>
+
+    /// Asks the task to stop; its root counts it until its operation returns.
+    package func cancel() {
+        task.cancel()
     }
 }
 

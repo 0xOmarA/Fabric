@@ -202,7 +202,7 @@ extension MainWindowController {
     /// conversation leaves the window.
     private func confirmForget(_ room: RoomId, named name: String, in session: AccountSession) {
         let question = Confirmation(message: L10n.detailsForgetQuestion(name: name), detail: L10n.detailsForgetDetail(), confirmTitle: L10n.detailsForgetConfirm())
-        parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
+        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
                 return
             }
@@ -210,13 +210,13 @@ extension MainWindowController {
             // conversation held with the account's settings, which is said with the refusal.
             self?.parts.conversations.forget(room, account: session.surface.key)
             let actions = session.actions
-            self?.tasks.spawn { [weak self, weak session] in
+            session.ui.spawn { [weak self, weak session] ui in
                 let end: CommandEnd
                 do {
                     end = try await actions.forget(room)
                 } catch {
                     Log.ui.error("a forget could not be recorded: \(String(describing: error), privacy: .public)")
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
                 switch end {
@@ -225,7 +225,7 @@ extension MainWindowController {
                         session.showNoRoom()
                     }
                 case .failed(let failure):
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(failure), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(failure), on: self?.window)
                 case .withdrawn, .stoppedWaiting:
                     break
                 }
@@ -295,10 +295,13 @@ extension MainWindowController {
     /// Block…: asks once over the open details, then adds `user` to the account's ignored users (`ignore_users.md`); the
     /// menu reads Unblock once the list comes back through sync.
     private func confirmBlock(_ user: UserId, name: String) {
+        guard let asking = session else {
+            return
+        }
         let question = Confirmation(
             message: L10n.detailsBlockQuestion(name: UserText(name)), detail: L10n.detailsBlockDetail(), confirmTitle: L10n.detailsBlockConfirm())
-        parts.prompts.confirm(question, on: details.sheetWindow ?? window) { [weak self] answer in
-            guard case .confirmed = answer, let session = self?.session else {
+        asking.ui.confirm(question, on: details.sheetWindow ?? window) { [weak self, weak asking] answer in
+            guard case .confirmed = answer, let session = asking, self?.session === session else {
                 return
             }
             let ignored = session.surface.ignoredUsers
@@ -367,7 +370,7 @@ extension MainWindowController {
     /// Places `child` in `space` (`SpacePlacement`); once queued, its row leaves the page; a refusal says why.
     private func addConversation(_ child: RoomId, to space: RoomId, in session: AccountSession) {
         let placement = session.surface.admin.spacePlacement
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             let outcome = await placement.place(child, in: space)
             guard let self else {
                 return
@@ -380,9 +383,9 @@ extension MainWindowController {
                 self.details.addable.removeAll { $0.room == child }
                 self.details.addPage?.show(DetailsPlan.addConversationsCards(self.details.addable))
             case .refused(let refusal):
-                self.parts.prompts.inform(RoomCopy.placement(refusal), on: self.details.sheetWindow ?? self.window)
+                ui.inform(RoomCopy.placement(refusal), on: self.details.sheetWindow ?? self.window)
             case .failed(let failure):
-                self.parts.prompts.inform(RoomAdminCopy.failure(failure), on: self.details.sheetWindow ?? self.window)
+                ui.inform(RoomAdminCopy.failure(failure), on: self.details.sheetWindow ?? self.window)
             }
         }
     }

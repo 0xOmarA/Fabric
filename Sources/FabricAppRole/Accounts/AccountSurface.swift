@@ -9,6 +9,7 @@ package import FabricStore
 package import FabricSync
 package import FabricWork
 internal import os
+internal import Synchronization
 
 /// One account as the window reads and writes it (backbone 3.4: any process reads the stores and submits commands):
 /// the UI's reader pool and change feed, which outlive every handover, the relay that keeps the feed moving, history
@@ -95,6 +96,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let time: TimeSource
     /// Where a one-off location message reads this Mac's position (`AppSystem.location`).
     package let location: any LocationSource
+    /// Closes what the surface opened for itself, once (`close()`).
+    let closing: SurfaceClosing
 
     /// The account's key.
     package var key: AccountKey {
@@ -165,7 +168,7 @@ nonisolated package struct AccountSurface: Sendable {
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
             owner: owner, time: environment.time, searches: searches, directory: directory)
         let submissions = OutgoingSubmissions()
-        let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
+        let (echoes, inbox) = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
@@ -184,7 +187,20 @@ nonisolated package struct AccountSurface: Sendable {
                 ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, commands: commands),
                 packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator),
                 identity: AccountIdentity(owner: owner, commands: commands), pushers: PusherSettings(directory: directory, commands: commands),
-                time: environment.time, location: process.system.location))
+                time: environment.time, location: process.system.location,
+                closing: SurfaceClosing(inbox: inbox, live: environment.resources.counter(Self.liveSurfaces))))
+    }
+
+    /// The surfaces opened and not closed (`app.accountSurfaces`, backbone 6.4): a surface counts from its open to its
+    /// `close()`.
+    package static let liveSurfaces = CensusName("app.accountSurfaces")
+
+    /// Closes the surface for good, once (later calls do nothing): the inbox its echoes read is closed, and the surface no
+    /// longer counts in `app.accountSurfaces`. The composition closes a surface it opened and did not keep (the account
+    /// left during the open, or another open of it finished first) and the surface of an account that left, once its
+    /// helpers stopped; its echoes then read only the submissions and the store.
+    package func close() async {
+        await closing.close()
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already
@@ -203,17 +219,43 @@ nonisolated package struct AccountSurface: Sendable {
     /// (it cannot be opened now) submissions and the store still render.
     private static func echoes(
         of account: AccountKey, readers: ReaderPool, submissions: OutgoingSubmissions, environment: RuntimeEnvironment
-    ) async -> OutgoingRepository {
+    ) async -> (OutgoingRepository, InboxWriter?) {
         let store = StoreLocation(root: environment.paths, account: account)
         do {
             let modules = try SchemaModuleSet.inbox
             let inbox = try await InboxWriter.open(
                 store.paths, profile: .app, sealing: environment.custodian.sealingKey(for: account), modules: modules)
-            return OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox))
+            return (OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox)), inbox)
         } catch {
             Log.ui.error("the inbox could not be opened for echoes: \(String(describing: error), privacy: .public)")
-            return OutgoingRepository(readers: readers, submissions: submissions, inbox: .none)
+            return (OutgoingRepository(readers: readers, submissions: submissions, inbox: .none), nil)
         }
+    }
+}
+
+/// What an account surface opened for itself and closes once: the inbox its echoes read, and its count in the census.
+nonisolated final class SurfaceClosing: Sendable {
+    /// The inbox, when it could be opened.
+    private let inbox: InboxWriter?
+    /// `app.accountSurfaces`.
+    private let live: LiveCounter
+    /// Whether `close()` ran.
+    private let closed = Atomic<Bool>(false)
+
+    /// Counts one more open surface in `live`, which owns `inbox`.
+    init(inbox: InboxWriter?, live: LiveCounter) {
+        self.inbox = inbox
+        self.live = live
+        live.opened()
+    }
+
+    /// Closes the inbox and stops counting the surface; only the first call does anything.
+    func close() async {
+        guard !closed.exchange(true, ordering: .acquiringAndReleasing) else {
+            return
+        }
+        await inbox?.database.close()
+        live.closed()
     }
 }
 

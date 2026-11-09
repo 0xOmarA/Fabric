@@ -108,7 +108,7 @@ final class AppSurfaceScenario {
         do {
             let account = try await signIn(user, at: try HomeserverURL(validating: proxy.url.absoluteString), environment: process.environment)
             try await untilOwned(account, by: process, changes: changes)
-            guard let row = await process.ownableAccounts().first(where: { $0.key == account }),
+            guard let row = await process.listedAccounts().accounts?.first(where: { $0.key == account }),
                 case .opened(let surface) = await AccountSurface.open(row, process: process)
             else {
                 throw AppSurfaceScenarioError.surfaceUnavailable

@@ -4,8 +4,8 @@ internal import os
 
 /// Settings › Storage's "Recover drafts" (ES 1.8.14): a draft read out of a damaged `ui.sqlite` goes back into the live
 /// file under the same account, room and thread. Its document is sealed with the account's key under the same row key,
-/// so it is checked to open with the key the file is sealed with now and then stored as it is, never as plaintext. A
-/// draft the user wrote since the file was recreated is newer and stays; the salvaged one is not stored over it.
+/// so it is checked to open with that account's key now and then stored as it is, never as plaintext. A draft the user
+/// wrote since the file was recreated is newer and stays; the salvaged one is not stored over it.
 extension DraftStore: DraftRestoring {
     /// Restores `draft` and says how it went.
     package func restore(_ draft: SalvagedDraft) async -> DraftRestoreOutcome {
@@ -14,9 +14,10 @@ extension DraftStore: DraftRestoring {
         }
         let row = key.row
         let sealed = SealedBlob(bytes: draft.sealedDocument)
+        let sealing = keys.key(for: key.account)
         do {
             _ = try await database.read { txn throws(StoreFailure) in
-                try txn.unseal(sealed, column: DraftModule.documentColumn, rowKey: row.sealingKey)
+                try txn.unseal(sealed, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
             }
         } catch {
             Log.ui.notice("a salvaged draft does not open with the account's key: \(String(describing: error), privacy: .public)")

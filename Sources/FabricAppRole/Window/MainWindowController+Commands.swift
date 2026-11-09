@@ -1,7 +1,7 @@
 package import AppKit
 internal import FabricAPI
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
 internal import FabricRuntime
@@ -190,15 +190,16 @@ extension MainWindowController: MenuCommandHandling {
         show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))
     }
 
-    /// Go › Jump to First Unread: the shown room at its first event after the read position.
+    /// Go › Jump to First Unread: the shown room at its first event after the read position, work of the account's
+    /// scope: a read that ends after the account left, or after the window moved to another account, shows nothing.
     private func jumpToFirstUnread() {
         guard let session, let room = session.shownRoom else {
             return
         }
         let actions = session.actions
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] _ in
             let first = await actions.firstUnread(in: room)
-            guard case .event(let event) = first, let session, session.shownRoom == room else {
+            guard case .event(let event) = first, let session, session.drawsInWindow, session.shownRoom == room else {
                 return
             }
             session.show(room, anchor: .around(event), thread: .main)
@@ -238,7 +239,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let actions = session.actions
-        parts.prompts.chooseReaction(from: Self.quickReactions, on: window) { [weak self] choice in
+        session.ui.chooseReaction(from: Self.quickReactions, on: window) { [weak self] choice in
             guard case .chosen(let key) = choice else {
                 return
             }
@@ -283,18 +284,18 @@ extension MainWindowController: MenuCommandHandling {
     /// and a sheet says why.
     func confirmLeave(_ room: RoomId, of session: AccountSession) {
         let question = Confirmation(message: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
-        parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
+        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
                 return
             }
             let actions = session.actions
-            self?.tasks.spawn { [weak self, weak session] in
+            session.ui.spawn { [weak self, weak session] ui in
                 let end: DepartureEnd
                 do {
                     end = try await actions.leave(room)
                 } catch {
                     Log.ui.error("a leave could not be recorded: \(String(describing: error), privacy: .public)")
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
                 switch end {
@@ -302,11 +303,11 @@ extension MainWindowController: MenuCommandHandling {
                     if let session, session.shownRoom == room {
                         session.showNoRoom()
                     }
-                    if self?.inspector.content.room == room {
+                    if self?.session === session, self?.inspector.content.room == room {
                         self?.clearInspector()
                     }
                 case .refused(let refusal):
-                    self?.parts.prompts.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
+                    ui.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
                 case .stoppedWaiting:
                     break
                 }
@@ -319,7 +320,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session, offered(.startDirectChat, in: session) else {
             return
         }
-        parts.prompts.askForPerson(on: window) { [weak self, weak session] answer in
+        session.ui.askForPerson(on: window) { [weak self, weak session] answer in
             guard case .person(let user) = answer, let session else {
                 return
             }
@@ -328,7 +329,8 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Records `sync.openDM` with `user` and shows the chat once the server made it, unless the user moved to another room
-    /// meanwhile (File › New Message, a profile's Send Message).
+    /// meanwhile (File › New Message, a profile's Send Message). The wait is work of the account's scope: an answer that
+    /// comes after the account left, or after the window moved to another account, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
         guard offered(.startDirectChat, in: session) else {
             return
@@ -336,7 +338,7 @@ extension MainWindowController: MenuCommandHandling {
         let shownBefore = session.shownRoom
         let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
         let actions = session.actions
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] _ in
             let intent: IntentID
             do {
                 intent = try await actions.openDirectMessage(with: user)
@@ -344,7 +346,7 @@ extension MainWindowController: MenuCommandHandling {
                 Log.ui.error("a direct chat could not be recorded: \(String(describing: error), privacy: .public)")
                 return
             }
-            guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.shownRoom == shownBefore else {
+            guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.drawsInWindow, session.shownRoom == shownBefore else {
                 return
             }
             session.show(room, anchor: .liveEnd, thread: .main)
@@ -507,7 +509,9 @@ extension MainWindowController: MenuCommandHandling {
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
         let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
-        present(.createRoom(model), controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
+        present(
+            .createRoom(model), in: session.ui,
+            controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
         follow(model, of: session)
     }
 
@@ -534,21 +538,26 @@ extension MainWindowController: MenuCommandHandling {
                     } : nil
             },
             close: { [weak self] in self?.closeForm() })
-        present(.directory(model), controller: controller)
+        present(.directory(model), in: session.ui, controller: controller)
     }
 
-    /// Shows `controller` as the window of the form `kind`, replacing the form shown before.
-    func present(_ kind: PresentedFormKind, controller: NSViewController) {
-        form?.window.close()
+    /// Shows `controller` as the window of the form `kind`, built for the session of `ui`'s account, replacing the form
+    /// shown before; one of the account's windows, which closes when it leaves. Once the account left nothing opens.
+    func present(_ kind: PresentedFormKind, in ui: AccountUIScope, controller: NSViewController) {
         let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .resizable]
         window.isReleasedWhenClosed = false
-        form = PresentedForm(kind: kind, window: window)
-        statistics.formsPresented += 1
-        if case .onScreen = parts.presentation {
-            window.center()
-            window.makeKeyAndOrderFront(nil)
+        let presentation = ui.open(window, as: .form) { [weak self, weak window] in
+            if let window, self?.form?.window === window {
+                self?.form = nil
+            }
         }
+        guard let presentation else {
+            return
+        }
+        closeForm()
+        form = PresentedForm(kind: kind, window: window, account: ui.account, presentation: presentation)
+        statistics.formsPresented += 1
     }
 
     /// Shows the room `model` created once it reaches `created`, and closes its window.
@@ -571,8 +580,7 @@ extension MainWindowController: MenuCommandHandling {
         guard case .created(let room) = state, case .createRoom(let shown) = form?.kind, shown === model else {
             return
         }
-        form?.window.close()
-        form = nil
+        closeForm()
         session.show(room, anchor: .liveEnd, thread: .main)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }
@@ -637,6 +645,10 @@ package struct PresentedForm {
     package let kind: PresentedFormKind
     /// Its window.
     package let window: NSWindow
+    /// The account whose session the form acts through: the form closes when that account leaves (3.19).
+    package let account: AccountKey
+    /// Its registration with the account's scope, which closes it when the account leaves.
+    let presentation: AccountPresentation
 }
 
 /// The forms the window presents.

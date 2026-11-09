@@ -15,14 +15,27 @@ internal import FabricUI
 extension MainWindowController {
     /// The person page of `user` in the profile panel, beside the shown conversation (if any), which the panel belongs
     /// to and closes with: it opens at once under the user's ID, names the person once the profile lookup answers, and
-    /// offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate.
+    /// offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate. The panel is one of the
+    /// account's: its scope closes it when the account leaves, and its lookup shows nothing after that.
     func openPersonPanel(of user: UserId, in session: AccountSession) {
         closeProfileCard()
         closeDetails()
+        let slot = PresentationSlot()
+        slot.presentation = session.ui.own(.profilePanel) { [weak self] in
+            guard let self, let shown = slot.presentation, self.details.presentation === shown else {
+                return
+            }
+            self.closeDetails()
+        }
+        guard let presentation = slot.presentation else {
+            return
+        }
         let room = session.shownRoom
         let me = session.surface.account.userId
         details.room = room
+        details.account = session.surface.key
         details.owner = session
+        details.presentation = presentation
         details.panelPerson = PanelPerson(user: user, name: user.rawValue, photo: nil)
         let panel = ProfilePanelController(content: personPanelContent(of: user, name: user.rawValue, in: session), embedsHeader: false) {
             [weak self, weak session] command in
@@ -41,7 +54,7 @@ extension MainWindowController {
         split.showRightCard(true)
         let ticket = details.ticket
         let readers = session.surface.readers
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] _ in
             guard let session else {
                 return
             }
@@ -104,7 +117,8 @@ extension MainWindowController {
     /// The profile card of `user` at `point` of the window's content (3.13.3, Slack's `people/023`): the name the
     /// stored member events give, the presence and status the runtime holds, Message and View Profile; it asks the
     /// server nothing. Message opens the one-to-one conversation (or New Message), View Profile the person page in the
-    /// profile panel; either closes the card.
+    /// profile panel; either closes the card. The card is one of the account's: its scope closes it when the account
+    /// leaves, and a read that ends after that shows none.
     package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint) {
         closeProfileCard()
         let me = session.surface.account.userId
@@ -112,7 +126,7 @@ extension MainWindowController {
         let report = session.surface.ephemeral.snapshot().presence[user]
         let readers = session.surface.readers
         let guest = account.tokenAccess == .guest
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] ui in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
             let photo = (try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value)?.uri
             guard let self, let session, self.session === session else {
@@ -137,26 +151,40 @@ extension MainWindowController {
                 case .viewProfile: self.openPersonPanel(of: user, in: session)
                 }
             }
-            self.details.card = card
-            self.statistics.profileCards.append(user)
-            if let photo {
-                self.showCardPhoto(photo, on: card, in: session)
-            }
-            guard case .onScreen = self.parts.presentation, let host = self.window?.contentView else {
-                _ = card.view
-                return
-            }
             let popover = NSPopover()
             popover.behavior = .transient
             popover.contentViewController = card
             popover.contentSize = card.preferredContentSize
+            let slot = PresentationSlot()
+            let host = self.window?.contentView
+            if host == nil || self.parts.presentation != .onScreen {
+                _ = card.view
+            }
+            slot.presentation = ui.show(
+                popover, relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, edge: .maxX, as: .profileCard
+            ) { [weak self] in
+                guard let self, let shown = slot.presentation, self.details.cardPresentation === shown else {
+                    return
+                }
+                self.closeProfileCard()
+            }
+            guard let presentation = slot.presentation else {
+                return
+            }
+            self.details.card = card
             self.details.cardPopover = popover
-            popover.show(relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, preferredEdge: .maxX)
+            self.details.cardPresentation = presentation
+            self.statistics.profileCards.append(user)
+            if let photo {
+                self.showCardPhoto(photo, on: card, in: session)
+            }
         }
     }
 
     /// Closes the profile card, if one is open.
     package func closeProfileCard() {
+        details.cardPresentation?.end()
+        details.cardPresentation = nil
         details.cardPopover?.close()
         details.cardPopover = nil
         details.card = nil

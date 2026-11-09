@@ -91,9 +91,11 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's facts as last read (the header and the title change only once they are read).
     package internal(set) var shownFacts: ShownConversationFacts?
-    /// The signed-in accounts in Settings > Accounts' order, which the account tile's menu lists (3.19).
+    /// The signed-in accounts in Settings > Accounts' order, which the account tile's menu lists (3.19); only these (and
+    /// an account whose session opened after the registry listed it) have a live UI scope (`AccountScopes.list(_:)`).
     package var signedInAccounts: [RegisteredAccount] = [] {
         didSet {
+            scopes.list(Set(signedInAccounts.map(\.key)))
             followSignedInAccounts()
         }
     }
@@ -116,6 +118,9 @@ package final class MainWindowController: NSWindowController {
     package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
+    /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
+    /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
+    package private(set) var departedShownAccount: AccountKey?
     /// The sign-in, while no account is shown: Slack's sign-in page over the window's whole content (3.22).
     package private(set) var signInPage: NSViewController?
     /// The timeline's text layout, restyled by the text size commands.
@@ -178,13 +183,17 @@ package final class MainWindowController: NSWindowController {
     /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
     package var openedSessions: () -> [AccountSession] = { [] }
     /// The users of every account signed in on this Mac (the registry's ownable accounts), opened or not, which the
-    /// search field's placeholder reads (3.6.1): one entry per account, so two accounts of one user count twice.
-    package var signedInUsers: () async -> [UserId] = { [] }
+    /// search field's placeholder reads (3.6.1): one entry per account, so two accounts of one user count twice; nil
+    /// while the registry cannot be read.
+    package var signedInUsers: () async -> [UserId]? = { [] }
     /// Where the window is, as the ring mirror's placement reads it (DESIGN.md 3.25.3): the window's own state unless a
     /// test stands in for the window server, which an off-screen window never reaches.
     package var presence: () -> MainWindowPresence = { .unknown }
     /// Opens the session of another account for a navigation, or says why there is none.
     package var openAccount: (AccountKey) async -> AccountOpening = { _ in .unreadable }
+    /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
+    /// read. Opening a session, or refusing one, changes nothing.
+    package var accountShown: (AccountKey) -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -197,18 +206,31 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
+    /// through for an account whose session is not open. Departure tears it down.
+    package let scopes: AccountScopes
     /// The composer's moderation commands, recorded in the order they were typed; tests read whether any is still
     /// running.
     package let moderations = OrderedJobs()
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
-    /// The unsent messages whose Send as File runs or whose file was sent (DESIGN 3.12.3), by transaction ID (random per
-    /// item, so unique across accounts): their Send as File does nothing again, so one message never becomes two files.
+    /// The unsent messages whose Send as File runs now (DESIGN 3.12.3), by transaction ID (random per item, so unique
+    /// across accounts): another Send as File of one is ignored until it ended, when the stored state answers instead.
     var sendingAsFile: Set<TransactionId> = []
     /// Drops the unsent message a file replaced (Send as File): the account's `discardOutgoing`. Tests make it fail, as
     /// an inbox that cannot be written would.
     package var dropReplacedMessage: @MainActor (AccountSession, TransactionId, RoomId) async throws -> Void = { session, transaction, room in
         try await session.actions.discardOutgoing(transaction, in: room)
+    }
+    /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
+    /// account can leave while it reads.
+    package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
+        await actions.source(of: event)
+    }
+    /// Prepares the re-authentication sheet's model of an account: its registry row, device keys and homeserver read
+    /// (`prepareReauthentication`). Tests hold it, so the account can leave while it is prepared.
+    package var reauthenticationPreparation: @MainActor (AccountSurface, ReauthenticationParts) async -> ReauthenticationPreparation = { surface, parts in
+        await MainWindowController.prepareReauthentication(of: surface, with: parts)
     }
 
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
@@ -216,6 +238,7 @@ package final class MainWindowController: NSWindowController {
         self.parts = parts
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
+        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
@@ -269,6 +292,7 @@ package final class MainWindowController: NSWindowController {
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
+        pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
@@ -369,8 +393,8 @@ package final class MainWindowController: NSWindowController {
         pane.reviewDevices = { [weak self] transaction, timeline in
             self?.reviewHeldDevices(of: transaction, in: timeline)
         }
-        pane.sendAnyway = { [weak self] transaction, timeline in
-            self?.sendHeldAnyway(transaction, in: timeline)
+        pane.sendAnyway = { [weak self] transaction, people, timeline in
+            self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
@@ -416,17 +440,28 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
-            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) }, conversations: parts.conversations,
-            echoClock: parts.echoClock)
+            scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
     /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
     /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19);
     /// a search result the account showed beside its results is not restored, as it was never a visit.
-    package func show(session: AccountSession, restoring: Bool = true) {
+    ///
+    /// A session whose account left (its UI scope is dead, `AccountUIScope.isLive`) is refused: nothing of it is drawn
+    /// (its room list, rail, search or health), the window stays as it is, and false is returned; a session handed back
+    /// after a wait its account left during cannot reach the window.
+    @discardableResult
+    package func show(session: AccountSession, restoring: Bool = true) -> Bool {
+        guard session.ui.isLive else {
+            statistics.departedSessionsRefused += 1
+            Log.ui.notice("a session whose account left was not shown")
+            return false
+        }
         leaveShownAccount(for: session)
+        accountShown(session.surface.key)
         self.session = session
+        departedShownAccount = nil
         dismissStorePage()
         dismissSignInPage()
         if case .hidden = toolbar.state {
@@ -479,6 +514,7 @@ package final class MainWindowController: NSWindowController {
         presentVerifications(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
+        return true
     }
 
     /// The window is about to show `next` (another account, or none) in place of the account it shows: the composers of
@@ -501,10 +537,13 @@ package final class MainWindowController: NSWindowController {
         accounts.forEach { $0.composing.releaseAll() }
     }
 
-    /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
+    /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
+    /// of accounts); a store page that was up goes, and so does the search of the account shown before (`dropSearch()`).
     package func showStatus(_ text: String) {
         leaveShownAccount(for: nil)
+        dismissStorePage()
         session = nil
+        dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
         settings?.showAccounts()
@@ -522,6 +561,7 @@ package final class MainWindowController: NSWindowController {
     /// VoiceOver label) and the account menu checks it. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String, of account: RegisteredAccount? = nil) {
         showStatus(text)
+        departedShownAccount = nil
         storePageAccount = account?.key
         if let account {
             shell.rail.show(
@@ -563,11 +603,14 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `controller` (the sign-in) in place of an account, as Slack shows its sign-in page: over the window's whole
     /// content, under the transparent title bar, with the toolbar hidden, so nothing of an account's window shows
-    /// around it. Showing an account takes it down.
+    /// around it; nothing of the account shown before stays in the inspector. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
+        dropSearch()
+        departedShownAccount = nil
         settings?.showAccounts()
+        clearInspector()
         sidebar.showStatus("")
         pane.showStatus("")
         dismissSignInPage()
@@ -687,6 +730,51 @@ extension MainWindowController: DestinationNavigating {
         parts.prompts.inform(AppCopy.accountNotSignedIn, on: window)
     }
 
+    /// Refuses a destination whose account the registry could not be read for: nothing opens, the window stays as it was
+    /// and keeps every account it shows, and it says that the accounts cannot be read now, not that one was signed out.
+    func refuseUnreadableAccounts() {
+        statistics.unreadableAccountRefusals += 1
+        Log.ui.notice("a destination's account could not be checked: the registry cannot be read")
+        parts.prompts.inform(AppCopy.accountsUnreadable, on: window)
+    }
+
+    /// `session`'s account is no longer signed in (signed out or removed, 3.19): its scope is torn down
+    /// (`AccountUIScope.tearDown()`), so everything the window showed for it goes at once, its View Source windows, its
+    /// form (New Room, Join Room, Invite People, Report, Explore Space, an authentication stage, re-authentication), its
+    /// verification window, its details sheet or profile panel, its galleries, media viewers and call surfaces, the right
+    /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
+    /// anything it would still show is refused. Its Back and Forward history goes, so no Go › Back reaches its
+    /// conversations. When the window shows it, its search goes with it (`dropSearch()`, as `showStatus(_:)` drops it):
+    /// the results card closes and the toolbar's field forgets its query, recents and photos. Another account's windows,
+    /// sheets and prompts stay.
+    package func forget(_ session: AccountSession) {
+        let account = session.surface.key
+        session.ui.tearDown()
+        scopes.depart(account)
+        settings?.departing.remove(account)
+        sources.removeAll { $0.account == account }
+        histories[account] = nil
+        guard self.session === session else {
+            return
+        }
+        showStatus(AppCopy.loadingRooms)
+        departedShownAccount = account
+    }
+
+    /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it
+    /// leaves (Settings' Sign Out… of an account whose session is not open asks through it); a dead one, which shows
+    /// nothing, for an account the window does not list as signed in (`AccountScopes.scope(of:)`).
+    package func accountScope(of account: AccountKey) -> AccountUIScope {
+        scopes.scope(of: account)
+    }
+
+    /// The registry lists `remaining` as the signed-in accounts: the UI scope of every other account tears down, its
+    /// session open or not, so nothing it asked or showed outside a session (a departure question in Settings) stays.
+    package func accountsLeft(keeping remaining: Set<AccountKey>) {
+        scopes.keep(only: remaining)
+        settings?.departing.formIntersection(remaining)
+    }
+
     /// Shows the store page of `account`, a signed-in account whose store cannot be opened (3.19, [S31]).
     func showStorePage(of account: AccountKey) {
         guard let row = signedInAccounts.first(where: { $0.key == account }) else {
@@ -728,15 +816,21 @@ extension MainWindowController: DestinationNavigating {
             case .notSignedIn:
                 self?.refuseSignedOut(account)
                 return
+            case .accountsUnreadable:
+                self?.refuseUnreadableAccounts()
+                return
             case .unreadable:
                 Log.ui.notice("a destination named an account whose store cannot be read")
                 self?.showStorePage(of: account)
                 self?.showLastState()
                 return
             }
-            self?.show(session: opened, restoring: false)
+            guard let self, self.show(session: opened, restoring: false) else {
+                self?.refuseSignedOut(account)
+                return
+            }
             opened.show(room, anchor: anchor, thread: thread)
-            self?.parts.recording.record(.navigated(record))
+            self.parts.recording.record(.navigated(record))
             then(opened)
         }
     }
@@ -903,7 +997,7 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var galleriesShown = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
-    /// Send as File asked again for a message whose file is on its way or sent, and ignored.
+    /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
     /// View Source windows opened.
     package var sourcesShown = 0
@@ -923,10 +1017,16 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).
     package var signedOutRefusals = 0
+    /// Sessions `show(session:)` refused because their account had left (their UI scope is dead).
+    package var departedSessionsRefused = 0
+    /// Destinations refused because the registry could not be read to check their account.
+    package var unreadableAccountRefusals = 0
     /// Review Devices… that showed a person holding a message back (DESIGN 3.12.2).
     package var heldDeviceReviews = 0
     /// Send Anyway recorded for a message the trust policy held back (DESIGN 3.12.2).
     package var heldSendsReleased = 0
+    /// Send Anyway that the user cancelled at the warning for a verified person's changed identity (DESIGN 3.12.2).
+    package var heldSendsKept = 0
     /// The locked or active window states the shell showed, in order, each change once (CR-W14-25, [S20]).
     package var lockStatesShown: [LockedAccountState] = []
     /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
@@ -944,6 +1044,8 @@ package enum AccountOpening {
     case notSignedIn
     /// The account is signed in, but its store cannot be read now (its store page shows why).
     case unreadable
+    /// The registry cannot be read now, so whether the account is signed in is not known: nothing is dropped or shown.
+    case accountsUnreadable
 }
 
 /// How one question to join a room a link named ended (ES 1.8.2).
