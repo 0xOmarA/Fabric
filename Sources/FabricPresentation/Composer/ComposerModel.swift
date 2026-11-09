@@ -148,9 +148,13 @@ package final class ComposerModel: Observable {
     }
 
     /// Sends `draft`, reading its slash command first: a room command the account's capabilities or the room's rules
-    /// already refuse is kept (ES 1.8.6 rule 10), every other one goes to the window.
+    /// already refuse is kept (ES 1.8.6 rule 10), every other one goes to the window. An edit is never a command: its
+    /// text replaces the message's exactly as typed, so editing a message into "/leave" says "/leave" and leaves nothing.
     package func send(_ draft: RichDocument) async -> ComposerOutcome {
-        switch SlashCommandParser.intent(of: draft) {
+        if case .edit = storedMode {
+            return await submit(draft, as: .text, restoring: draft)
+        }
+        return switch SlashCommandParser.intent(of: draft) {
         case .message(let msgtype, let document): await submit(document, as: msgtype, restoring: draft)
         case .action(let action): gated(action)
         case .unknownCommand(let name): .confirmSendAsText(name)

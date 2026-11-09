@@ -199,6 +199,9 @@ package final class ComposerFormattingRow: ComposerBandView {
     package private(set) var focused = true
     /// The rules between groups.
     private var separators: [ComposerFillView] = []
+    /// The rule before the "More Formatting" cell in a row with rules, which Slack keeps when it cuts its bar
+    /// (`B I U S | link ol ul | ⋯`).
+    package let moreRule = ComposerFillView(fill: .composerEdge, radius: 0)
     /// The cell holding the items that don't fit.
     package let more: ComposerSymbolButton
     /// The cells' action and target, which the overflow menu's items share.
@@ -251,6 +254,8 @@ package final class ComposerFormattingRow: ComposerBandView {
         more.target = self
         more.action = #selector(openMore(_:))
         more.isHidden = true
+        moreRule.isHidden = true
+        addSubview(moreRule)
         addSubview(more)
     }
 
@@ -275,8 +280,14 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// The cells shown in the row; the rest wait in the "More Formatting" menu.
     package private(set) var shownCount: Int
 
+    /// What stands between the last shown cell and the "More Formatting" cell: in a row with rules, a rule with its gap
+    /// either side, as Slack sets its "⋯" apart; in a row without, the cells' gap.
+    private var moreLead: CGFloat {
+        style.groupStarts.isEmpty ? style.gap : 2 * style.ruleGap + ComposerLayout.rule.width
+    }
+
     /// The style's cells from its leading edge, a rule with its gap either side between groups; the cells past the row's
-    /// width give way to the "More Formatting" cell.
+    /// width give way to the "More Formatting" cell, set apart by a rule in a row with rules.
     override package func layout() {
         super.layout()
         let size = style.cell
@@ -285,7 +296,8 @@ package final class ComposerFormattingRow: ComposerBandView {
         let limit = bounds.width - style.leading
         var shown = cells.count
         if let last = places.cells.last, last + size.width > limit {
-            shown = places.cells.firstIndex { $0 + size.width > limit - size.width - style.gap } ?? cells.count
+            let fits = places.cells.lastIndex { $0 + size.width + moreLead + size.width <= limit }
+            shown = fits.map { $0 + 1 } ?? 0
         }
         shownCount = shown
         let centre = bounds.height / 2 + (style.band == nil ? 0 : 0.5)
@@ -299,19 +311,24 @@ package final class ComposerFormattingRow: ComposerBandView {
             separator.frame = CGRect(
                 x: places.rules[index], y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
         }
-        more.isHidden = shown == cells.count
-        let moreX = shown < cells.count ? (shown > 0 ? places.cells[shown - 1] + size.width + style.gap : style.leading) : 0
-        more.frame = CGRect(x: moreX, y: centre - size.height / 2, width: size.width, height: size.height)
+        let cut = shown < cells.count
+        more.isHidden = !cut
+        moreRule.isHidden = !cut || style.groupStarts.isEmpty || shown == 0
+        let lastEnd = shown > 0 ? places.cells[shown - 1] + size.width : style.leading - moreLead
+        moreRule.frame = CGRect(
+            x: lastEnd + style.ruleGap, y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
+        more.frame = CGRect(x: cut ? lastEnd + moreLead : 0, y: centre - size.height / 2, width: size.width, height: size.height)
     }
 
-    /// The menu of the items that don't fit, each doing what its cell does.
+    /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
         for index in shownCount..<cells.count {
-            let item = NSMenuItem(title: style.formats[index].label, action: action, keyEquivalent: "")
+            let format = style.formats[index]
+            let item = NSMenuItem(title: format.label, action: action, keyEquivalent: "")
             item.target = target
             item.tag = index
-            item.image = FabricSymbol.image(SymbolUse(style.formats[index].symbol, 15))
+            item.image = ComposerFormatGlyph.image(for: format) ?? FabricSymbol.image(SymbolUse(format.symbol, 15))
             menu.addItem(item)
         }
         return menu

@@ -56,7 +56,7 @@ struct ComposerSurfaceWorkTests {
         #expect(keystrokes.allSatisfy { $0.work.chipReads == 0 && $0.fileReads == 0 && $0.carets == 0 })
         #expect(keystrokes.filter(\.grew).count >= 3)
         #expect(reads.count == 1)
-        #expect(surface.chips.map(\.content.detail) == ["PDF · 2.4 MB"])
+        #expect(surface.chips.map(\.content.detail) == ["PDF"] && surface.chips.map(\.content.byteCount) == ["2.4 MB"])
     }
 
     /// A photo's chip shows the photo glyph as soon as it is attached, its picture not decoded on the main actor while

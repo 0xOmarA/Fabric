@@ -63,6 +63,9 @@ package protocol WindowPreferences: AnyObject {
     /// Whether the conversation list's rows are compact (View › Use Compact Rows, DESIGN.md 3.4.4), the default; the
     /// standard rows otherwise.
     var compactRows: Bool { get set }
+    /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7), shown until the person hides it, as
+    /// Slack's is; one choice for every box, kept across launches.
+    var formattingBarShown: Bool { get set }
 
     /// The camera every account's next call uses (Settings › Calls, ES 1.6.6): the pinned camera's `uniqueID`, or nil for
     /// the system's default. It is kept beside the text size and applies to every account, also one opened later.
@@ -87,6 +90,18 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     private static let downloadLimitKey = "FabricAutomaticDownloadLimit"
     /// The key of the row density: true for compact rows.
     private static let compactRowsKey = "FabricCompactRows"
+    /// The key of the formatting bar's choice: true while the bar shows.
+    private static let formattingBarKey = "FabricFormattingBarShown"
+
+    /// The stored formatting bar choice, shown when none is stored.
+    package var formattingBarShown: Bool {
+        get {
+            defaults.object(forKey: Self.formattingBarKey) == nil ? true : defaults.bool(forKey: Self.formattingBarKey)
+        }
+        set {
+            defaults.set(newValue, forKey: Self.formattingBarKey)
+        }
+    }
 
     /// The stored density, compact when none is stored.
     package var compactRows: Bool {
@@ -159,6 +174,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether rows are compact.
     package var compactRows = true
+    /// Whether the formatting bar shows.
+    package var formattingBarShown = true
 
     /// The pinned camera.
     package var pinnedCamera: String?

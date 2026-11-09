@@ -59,7 +59,7 @@ struct EditInPlaceCompositionTests {
 
         // Assert
         #expect(editing.text == "see you at nine" && editing.focused)
-        #expect(editing.editor.minX == TimelineRowMetrics.textLeading && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop - 2)
+        #expect(editing.editor.minX == TimelineRowMetrics.textLeading - InlineEditorView.textInset && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop - 2)
         #expect(editing.row.height == TimelineRowMetrics.runTop - 2 + editing.height + 10)
         #expect(editing.draft == "half a thought" && editing.mode == .new && editing.tinted)
         #expect(after.editor == nil && after.drawn == nil && after.row == restingHeight)

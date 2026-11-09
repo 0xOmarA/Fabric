@@ -84,8 +84,11 @@ package final class TimelineModel: Observable {
     /// The echoes as the last echo read gave them, each with the phase its row records.
     private var recordedEchoes: [OutgoingEchoItem] = []
     /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
-    /// card (Reply in Thread), they show in no row of this timeline but in its card's upload row.
+    /// card (Reply in Thread), they show in no row of this timeline but in its card's upload pill.
     private var recordedThreadUploads: [OutgoingEchoItem] = []
+    /// The transactions the conversation card's own composer sent (`noteCardUploads`), which tell its uploads into a
+    /// thread from those the thread card sent into the same room.
+    private var cardSends: Set<TransactionId> = []
     /// The uploading echoes sent from this timeline's card, each with its live figure.
     private var storedCardUploads: [TimelineItem] = []
     /// The echoes uploading now, by transaction: the live counts of each one's files and the followers that keep them.
@@ -201,11 +204,17 @@ package final class TimelineModel: Observable {
     }
 
     /// The echoes uploading now that were sent from this timeline's card, each with its live figure, for the composer's
-    /// upload row (DESIGN.md 3.11.8): this timeline's own and, for the main timeline, those sent into the room's
-    /// threads, whose rows show in no timeline of this card.
+    /// upload pill (DESIGN.md 3.11.8): this timeline's own and, for the main timeline, those its card's composer sent
+    /// into the room's threads (`noteCardUploads`), whose rows show in no timeline of this card; never the thread card's.
     package var cardUploads: [TimelineItem] {
         registrar.access(self, keyPath: \.cardUploads)
         return storedCardUploads
+    }
+
+    /// The conversation card's composer is about to send files under `transactions`: those that go into a thread count
+    /// as this card's uploads. Noted before the send is recorded, so the first echo read already knows them.
+    package func noteCardUploads(_ transactions: some Sequence<TransactionId>) {
+        cardSends.formUnion(transactions)
     }
 
     /// The rows the table shows: the window, then the echoes when the window holds the newest rows (a main window that
@@ -827,13 +836,22 @@ package final class TimelineModel: Observable {
             return
         }
         let records = items.filter(isInThisTimeline).compactMap(Self.echo)
-        let threadUploads = thread == .main ? items.filter { $0.thread != .main }.compactMap(Self.echo).filter { Self.isUploading($0.phase) } : []
+        let threadUploads =
+            thread == .main
+            ? items.filter { $0.thread != .main && cardSends.contains($0.transaction) }.compactMap(Self.echo).filter { Self.isUploading($0.phase) } : []
         let held = records.contains { $0.phase == .blocked(.trustPolicy) } ? await HeldSendNames(room: room, account: ownUser, reader: reader).current() : []
         guard number > shownEchoRead else {
             return
         }
         shownEchoRead = number
         recordedEchoes = records
+        // A noted send stays while it is not recorded yet or goes into a thread on its way; a main one, or one done, leaves.
+        cardSends = cardSends.filter { transaction in
+            guard let item = items.first(where: { $0.transaction == transaction }) else {
+                return true
+            }
+            return item.thread != .main && Self.isOnItsWay(item.phase)
+        }
         recordedThreadUploads = threadUploads
         heldBy = held
         stampEchoes()

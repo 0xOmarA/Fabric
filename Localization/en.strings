@@ -1308,11 +1308,26 @@
 /* The detail line of an image attachment chip pasted without a file name. */
 "composerPastedImage" = "Pasted image";
 
-/* The composer's upload row while one own file uploads; the argument is the file's name. */
+/* The type line of a PDF attachment chip, under its name, as Slack writes it. */
+"composerFileKindPdf" = "PDF";
+
+/* The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it. */
+"composerFileKindZip" = "Zip";
+
+/* The type line of a plain text attachment chip, under its name, as Slack writes it. */
+"composerFileKindText" = "Plain Text";
+
+/* The type line of any other file's attachment chip, under its name, as Slack writes it. */
+"composerFileKindFile" = "File";
+
+/* Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit. */
+"composerMoreTools" = "More";
+
+/* The composer's upload pill while one own file uploads; the argument is the file's name. */
 /* @args name:text */
 "composerUploadingOne" = "Uploading %1$@";
 
-/* The composer's upload row while several own files upload; the argument is how many. */
+/* The composer's upload pill while several own files upload; the argument is how many. */
 /* @args count:int */
 "composerUploadingMany" = "Uploading %1$d files";
 

@@ -4,8 +4,10 @@ import FabricJSON
 import FabricPresentation
 import FabricRichText
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricUI
+import FabricWork
 import Testing
 
 /// Slack's edit in place (DESIGN.md C61, `composer/047`): the message is edited by a composer of its own in its row, the
@@ -87,9 +89,10 @@ struct InlineEditorTests {
         #expect(ends == ["unchanged", "escaped"])
     }
 
-    /// Slack's box (`composer/047`): the text 9 pt from the top and 9 pt in, over the 33 pt band, Aa and Emoji at the
-    /// band's trailing end 8 pt apart; Cancel 12 pt under the box just after the text's leading edge, Save Changes 10 pt
-    /// after it, both 28 pt tall; Save Changes is disabled while the text is empty.
+    /// Slack's box (`composer/047`): the text 9 pt from the top and 8 pt in (the box's edge stands that far left of the
+    /// text column), 16.5 pt under the last line to the 33 pt band, Aa and Emoji at the band's trailing end 8 pt apart;
+    /// Cancel 12 pt under the box on the text column, Save Changes 10 pt after it, both 28 pt tall, Cancel outlined in
+    /// Slack's lighter grey; Save Changes is disabled while the text is empty.
     @Test func editorDrawsSlacksBoxAndButtons() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -107,15 +110,16 @@ struct InlineEditorTests {
 
         // Assert
         let box = view.boxHeight(cardHeight: 700)
-        #expect(abs(box - 73) < 0.001, "\(box)")
-        #expect(abs(view.frame.height - 113) < 0.001, "\(view.frame.height)")
-        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 73) && view.edge.radius == 6 && view.box.radius == 6)
-        #expect(text?.minX == 9 && text?.minY == 9 && text?.width == 482)
-        #expect(view.band.frame == CGRect(x: 0, y: 40, width: 500, height: 33))
+        #expect(abs(box - 80.5) < 0.001, "\(box)")
+        #expect(abs(view.frame.height - 120.5) < 0.001, "\(view.frame.height)")
+        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 80.5) && view.edge.radius == 6 && view.box.radius == 6)
+        #expect(text?.minX == 8 && text?.minY == 9 && text?.width == 484)
+        #expect(view.band.frame == CGRect(x: 0, y: 47.5, width: 500, height: 33))
         #expect(view.emojiButton.frame.maxX == 500 - 8 && view.formattingButton.frame.maxX == view.emojiButton.frame.minX - 8)
         #expect(view.emojiButton.frame.size == CGSize(width: 26, height: 24) && view.formattingButton.frame.size == CGSize(width: 26, height: 24))
-        #expect(view.cancelButton.frame.minX == 10 && view.cancelButton.frame.minY == 85 && view.cancelButton.frame.height == 28)
-        #expect(view.saveButton.frame.minX == view.cancelButton.frame.maxX + 10 && view.saveButton.frame.minY == 85)
+        #expect(view.cancelButton.frame.minX == 8 && view.cancelButton.frame.minY == 92.5 && view.cancelButton.frame.height == 28)
+        #expect(view.saveButton.frame.minX == view.cancelButton.frame.maxX + 10 && view.saveButton.frame.minY == 92.5)
+        #expect(FabricColor.resolved(.composerEditButtonEdge, in: .light).over(SRGBValue(red: 1, green: 1, blue: 1)).hex == 0xC9C9C9)
         #expect(view.cancelButton.title == "Cancel" && view.saveButton.title == "Save Changes")
         #expect(filled && !emptied)
     }
@@ -182,5 +186,192 @@ struct InlineEditorTests {
         // Assert
         #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .composerEditEdge, "\(focused)")
         #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .composerEditEdge, "\(unfocused)")
+    }
+
+    /// A save the inbox can't record keeps the editor open with the text back in it and says why under the box, above
+    /// Cancel and Save Changes, as the message box's notice row would; the view grows by the reason's line, and the
+    /// reason goes once the text changes.
+    @Test func failedSaveShowsItsReasonUnderTheBox() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture(failing: .diskFull)
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let view = editor.view
+        var ends = 0
+        editor.onEnd = { ends += 1 }
+        let text = editor.composer.textView
+        text.insertText(" sharp", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+        view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
+        view.layoutSubtreeIfNeeded()
+        let before = (height: view.frame.height, cancel: view.cancelButton.frame.minY)
+
+        // Act
+        view.saveButton.performClick(nil)
+        await editor.composer.sendsSettled()
+        view.frame.size.height = view.height(cardHeight: 700)
+        view.layoutSubtreeIfNeeded()
+        let failed = (
+            shown: !view.notice.isHidden && !view.noticeGlyph.isHidden, reason: view.notice.stringValue, height: view.frame.height,
+            cancel: view.cancelButton.frame.minY, top: view.notice.frame.minY, text: text.string
+        )
+        text.insertText("!", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+        view.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(failed.shown && failed.reason == L10n.composerSendFailedDiskFull())
+        #expect(failed.text == "see you at nine sharp" && ends == 0)
+        #expect(failed.top == view.box.frame.maxY + InlineEditorView.noticeGap)
+        #expect(failed.height > before.height && failed.cancel - before.cancel == failed.height - before.height)
+        #expect(view.notice.isHidden)
+    }
+
+    /// An edit is never a slash command: editing a message into "/leave" records one `m.replace` whose text is "/leave",
+    /// and nothing leaves the room.
+    @Test func editTypedIntoACommandIsSentAsItsText() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        var ends = 0
+        editor.onEnd = { ends += 1 }
+        editor.composer.textView.selectAll(nil)
+        editor.composer.textView.insertText("/leave", replacementRange: editor.composer.textView.selectedRange())
+
+        // Act
+        editor.save()
+        await editor.composer.sendsSettled()
+
+        // Assert
+        #expect(fixture.sender.sent.count == 1)
+        #expect(fixture.sender.sent.first?.kind == .edit && fixture.sender.sent.first?.content["body"] == "* /leave")
+        #expect(fixture.host.actions.isEmpty)
+        #expect(ends == 1)
+    }
+
+    /// Return on an edit whose text was emptied sends nothing and asks the host to delete the message, as Slack asks; the
+    /// edit stays open until the host's question is answered.
+    @Test func emptiedEditAsksToDeleteTheMessage() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let message = try Self.message()
+        let editor = InlineEditor(message: message, from: fixture.controller, formatting: ComposerFormattingPreference())
+        var asked: [EventId] = []
+        var ends = 0
+        editor.onDeleteRequested = { asked.append($0) }
+        editor.onEnd = { ends += 1 }
+        editor.composer.textView.selectAll(nil)
+        editor.composer.textView.deleteBackward(nil)
+
+        // Act
+        editor.composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await editor.composer.sendsSettled()
+
+        // Assert
+        #expect(asked == [message.event])
+        #expect(fixture.sender.sent.isEmpty)
+        #expect(ends == 0 && editor.composer.model.mode == .edit(message.event, mentions: message.mentions))
+    }
+
+    /// Save Changes on a formatted message left as it was records nothing, whatever form the shown revision's document
+    /// took (text split into several runs, formats nested inside each other, a list and a code block): the edit compares
+    /// against the message as the editor reads it back, and ends as Cancel does.
+    @Test func unchangedFormattedEditRecordsNothing() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let document = RichDocument(blocks: [
+            .paragraph([.text("see "), .text("you "), .styled(.bold, [.styled(.italic, [.text("at")])]), .text(" nine")]),
+            .list(.bulleted, items: [[.paragraph([.text("one")])], [.paragraph([.styled(.code, [.text("two")])])]]),
+            .codeBlock(.unspecified, UserText("let x = 1")),
+        ])
+        let message = EditableMessage(event: try EventId("$own"), document: document, mentions: DocumentMentions(users: [], room: .absent))
+        let editor = InlineEditor(message: message, from: fixture.controller, formatting: ComposerFormattingPreference())
+        var ends = 0
+        editor.onEnd = { ends += 1 }
+
+        // Act
+        let changed = editor.hasChanges
+        editor.view.saveButton.performClick(nil)
+        await editor.composer.sendsSettled()
+
+        // Assert
+        #expect(!changed)
+        #expect(fixture.sender.sent.isEmpty)
+        #expect(ends == 1)
+    }
+
+    /// Cancel ends the edit with nothing recorded and takes its suggestions panel with it; a host taking the editor away
+    /// (`close()`: another edit, a room switch) closes the panel too and never ends the edit as a save or cancel would.
+    @Test func cancelAndCloseTakeTheSuggestionsPanelAway() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        let cancelled = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let closed = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        var ends: [String] = []
+        cancelled.onEnd = { ends.append("cancelled") }
+        closed.onEnd = { ends.append("closed") }
+        for editor in [cancelled, closed] {
+            let text = editor.composer.textView
+            text.insertText(" @al", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+            await editor.composer.autocompleteSettled()
+        }
+        let opened = [cancelled, closed].map(\.composer.popupVisibility)
+
+        // Act
+        cancelled.view.cancelButton.performClick(nil)
+        closed.close()
+        closed.composer.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+
+        // Assert
+        #expect(opened == [.visible, .visible])
+        #expect(cancelled.composer.popupVisibility == .hidden && closed.composer.popupVisibility == .hidden)
+        #expect(fixture.sender.sent.isEmpty)
+        #expect(ends == ["cancelled"])
+    }
+
+    /// The box measures its text at the width it is about to take, laid out by the text view itself: a line that fits a
+    /// 600 pt box wraps in a 300 pt one before the view is narrowed (a live resize), and a list, a quote and a code block
+    /// are never cut, the text area as tall as the laid-out text.
+    @Test func editorMeasuresItsTextAtTheWidthItIsGiven() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let long = RichDocument(blocks: [.paragraph([.text("The Find button needs one more point of padding.")])])
+        let wraps = InlineEditor(
+            message: EditableMessage(event: try EventId("$long"), document: long, mentions: DocumentMentions(users: [], room: .absent)), from: fixture.controller,
+            formatting: ComposerFormattingPreference())
+        let blocks = RichDocument(blocks: [
+            .list(.bulleted, items: [[.paragraph([.text("one")])], [.paragraph([.text("two")])], [.paragraph([.text("three")])]]),
+            .quote([.paragraph([.text("quoted")])]), .codeBlock(.unspecified, UserText("let x = 1\nlet y = 2")),
+        ])
+        let rich = InlineEditor(
+            message: EditableMessage(event: try EventId("$rich"), document: blocks, mentions: DocumentMentions(users: [], room: .absent)), from: fixture.controller,
+            formatting: ComposerFormattingPreference())
+        wraps.view.frame = CGRect(x: 0, y: 0, width: 600, height: 200)
+        rich.view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
+
+        // Act
+        let wide = wraps.view.height(cardHeight: 2_000, width: 600)
+        let narrow = wraps.view.height(cardHeight: 2_000, width: 300)
+        rich.view.frame.size.height = rich.view.height(cardHeight: 2_000)
+        rich.view.layoutSubtreeIfNeeded()
+        let area = rich.composer.textView.enclosingScrollView?.frame.height ?? 0
+        let laidOut = rich.composer.textView.laidOutHeight(width: 500 - 2 * InlineEditorView.textInset)
+
+        // Assert
+        #expect(narrow - wide == ComposerLayout.lineHeight, "\(wide) at 600, \(narrow) at 300")
+        #expect(area >= laidOut, "the text area \(area) under the laid-out text \(laidOut)")
+        #expect(area < laidOut + ComposerLayout.lineHeight)
+    }
+
+    /// VoiceOver reads the editor as one group named "Edit message", whose children are its text, its cells and its two
+    /// buttons.
+    @Test func editorIsOneNamedGroupForVoiceOver() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+
+        // Act
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+
+        // Assert
+        #expect(editor.view.isAccessibilityElement())
+        #expect(editor.view.accessibilityRole() == .group)
+        #expect(editor.view.accessibilityLabel() == L10n.composerEditLabel())
     }
 }

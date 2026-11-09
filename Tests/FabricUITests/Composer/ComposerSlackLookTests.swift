@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricRichText
+import FabricStrings
 import FabricUI
 import Testing
 
@@ -140,13 +141,14 @@ struct ComposerSlackLookTests {
         [16, 8, 0].allSatisfy { abs(((lhs >> $0) & 0xFF) - ((rhs >> $0) & 0xFF)) <= 3 }
     }
 
-    /// In the narrowest thread card's box (280 pt) the bar shows Bold to Bulleted List and a More cell, as Slack's thread
-    /// box does; the More menu holds Quote, Inline Code and Code Block, and its items do what their cells do. A wide box
-    /// shows every cell and no More cell.
+    /// In the thread card's box (316 pt) the bar shows Bold to Bulleted List, then a rule and a More cell, as Slack's thread
+    /// box reads `B I U S | link ol ul | ⋯` (`composer/017`, the 2026 gallery's thread); the More menu holds Quote, Inline
+    /// Code and Code Block with the glyphs their cells draw, and its items do what their cells do. A wide box shows every
+    /// cell and neither the More cell nor its rule.
     @Test func formattingBarGivesWayToMoreInANarrowBox() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let narrow = ComposerSurfaceTests.surface(fixture, width: 320)
+        let narrow = ComposerSurfaceTests.surface(fixture, width: 356)
         let wide = ComposerSurfaceTests.surface(ComposerControllerFixture())
         fixture.type("word")
         fixture.controller.textView.setSelectedRange(NSRange(location: 0, length: 4))
@@ -155,16 +157,72 @@ struct ComposerSlackLookTests {
         let bar = narrow.formattingRow
         let menu = bar.moreMenu()
         let quote = try #require(menu.items.first)
+        let images = menu.items.map { $0.image?.size }
         menu.performActionForItem(at: 0)
 
         // Assert
         #expect(bar.shownCount == 7)
         #expect(bar.cells.map(\.isHidden) == Array(repeating: false, count: 7) + Array(repeating: true, count: 3))
-        #expect(!bar.more.isHidden && bar.more.frame.minX == 241 && bar.more.frame.maxX <= 280 - 8)
+        #expect(!bar.moreRule.isHidden && bar.moreRule.frame.minX == 237 + 6 && bar.moreRule.frame.size == CGSize(width: 1, height: 20))
+        #expect(!bar.more.isHidden && bar.more.frame.minX == 250 && bar.more.frame.maxX <= 316 - 8)
         #expect(menu.items.map(\.title) == [ComposerFormat.quote, .inlineCode, .codeBlock].map(\.label))
+        let side = CGSize(width: 16, height: 16)
+        #expect(images[0] == side && images[2] == side && images[1] != side, "\(images)")
         #expect(quote.action == bar.cells[7].action && quote.tag == 7)
         #expect(fixture.controller.textView.formatsCoveringSelection().contains(.quote))
-        #expect(wide.formattingRow.shownCount == 10 && wide.formattingRow.more.isHidden)
+        #expect(wide.formattingRow.shownCount == 10 && wide.formattingRow.more.isHidden && wide.formattingRow.moreRule.isHidden)
+    }
+
+    /// A narrow box folds Commands into Slack's "⋯" right after Mention, with no rule (`+ Aa ☺ @ ⋯`: the thread's box and a
+    /// narrow channel's, `composer/017`, `018`); its menu holds Commands, which starts the message with "/" while the box is
+    /// empty and is disabled once it holds text, as the Commands cell is. A box 520 pt wide or wider keeps the rule and
+    /// Commands and no "⋯".
+    @Test func narrowBoxFoldsCommandsIntoTheOverflowCell() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let narrow = ComposerSurfaceTests.surface(fixture, width: 356)
+        let edge = ComposerSurfaceTests.surface(ComposerControllerFixture(), width: 40 + 520)
+        let wide = ComposerSurfaceTests.surface(ComposerControllerFixture())
+
+        // Act
+        let emptyMenu = narrow.moreToolsMenu()
+        let emptyItem = try #require(emptyMenu.items.first)
+        emptyMenu.performActionForItem(at: 0)
+        let started = fixture.controller.textView.string
+        fixture.type("waves")
+        let textItem = try #require(narrow.moreToolsMenu().items.first)
+
+        // Assert
+        #expect(!narrow.moreToolsButton.isHidden && narrow.moreToolsButton.frame.minX == narrow.mentionButton.frame.maxX + 4)
+        #expect(narrow.toolRule.isHidden && narrow.commandsButton.isHidden)
+        #expect(emptyMenu.items.count == 1 && emptyItem.title == L10n.composerCommands() && emptyItem.isEnabled)
+        #expect(started == "/")
+        #expect(!textItem.isEnabled)
+        #expect(narrow.moreToolsButton.accessibilityLabel() == L10n.composerMoreTools())
+        for box in [edge, wide] {
+            #expect(box.moreToolsButton.isHidden && !box.toolRule.isHidden && !box.commandsButton.isHidden)
+            #expect(box.commandsButton.frame.minX == 150)
+        }
+    }
+
+    /// In dark the box's glass holds Slack's graphite body under everything else in it, spanning the box at its radius
+    /// (owner/02: Slack's #222224 box over its #1A1D21 pane), so the glass keeps its rim but reads as Slack's box; in light
+    /// the body is clear and the glass over the white card is Slack's white.
+    @Test func boxBodyIsSlacksGraphiteInDarkAndClearInLight() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+
+        // Act
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let dark = FabricColor.resolved(.composerBody, in: .dark)
+        let light = FabricColor.resolved(.composerBody, in: .light)
+
+        // Assert
+        #expect(surface.glass.contentView?.subviews.first === surface.body)
+        #expect(surface.body.frame == CGRect(origin: .zero, size: surface.glassContainer.frame.size))
+        #expect(surface.body.fill == .composerBody && surface.body.radius == ComposerLayout.radius)
+        #expect(dark.hex == 0x1A1D21 && abs(dark.alpha - 0.6) < 0.001, "\(dark)")
+        #expect(light.alpha == 0)
     }
 
     /// Aa in one box hides the bar in every box that follows the same choice (the conversation's and the thread's), and

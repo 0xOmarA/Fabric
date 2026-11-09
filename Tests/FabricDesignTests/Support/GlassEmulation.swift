@@ -99,6 +99,13 @@ enum GlassEmulation {
         let preference = toolbar == .preferencePanes
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
+        // Offscreen, a glass view's fallback shape strokes a hairline just outside its rect (near black in dark, #B4B4B4
+        // in light round the message box), which glass on screen never draws: its edge is the rim light inside its shape
+        // (the HIG's dark glass, `glass/002`, `010`, `018`). The backdrop goes back under every content platter first,
+        // before any is painted, so no platter's paint is drawn over by its neighbour's.
+        for platter in platters where !platter.inToolbar && !platter.coveredByContent {
+            Platters.restore(rect: platter.rect.insetBy(dx: -1, dy: -1), from: backdrop, contentView: contentView, scale: scale)
+        }
         for platter in platters {
             let backdropRect = contentView.convert(platter.rect, from: nil)
             let pixels = CGRect(

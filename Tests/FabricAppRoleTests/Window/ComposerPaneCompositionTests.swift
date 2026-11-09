@@ -70,7 +70,7 @@ struct ComposerPaneCompositionTests {
         #expect(afterSent == nil)
     }
 
-    /// A file the conversation card's composer sends into a thread after Reply in Thread shows in the card's upload row
+    /// A file the conversation card's composer sends into a thread after Reply in Thread shows in the card's upload pill
     /// while it uploads, though its echo is no row of the main timeline, and the row goes once the server took the file.
     @Test func uploadRowShowsAFileSentIntoAThreadFromTheCard() async throws {
         // Arrange
@@ -99,6 +99,36 @@ struct ComposerPaneCompositionTests {
         #expect(uploading != nil)
         #expect(mainEchoes == 0)
         #expect(afterSent == nil)
+    }
+
+    /// A file the thread card's own box sends into its thread never shows in the conversation's upload pill, while the
+    /// thread's timeline counts it as its card's upload: the conversation's pill shows only what its own box sent (DESIGN.md
+    /// 3.11.8, "sent from this card").
+    @Test func uploadFromTheThreadCardNeverShowsInTheConversationsPill() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        open.window.openThread(try EventId("$m0-0:fabric.test"), in: open.timelineKey)
+        let card = open.window.threadCard
+        await open.scene.settle { card.composer != nil }
+        let composer = try #require(card.composer)
+        composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
+
+        // Act
+        composer.send()
+        _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
+        await open.scene.settle { card.timeline.model?.cardUploads.isEmpty == false }
+        let threadUploads = card.timeline.model?.cardUploads.count
+        let conversation = (pill: open.window.pane.composerSurface.uploads, uploads: open.window.timeline.model?.cardUploads.count)
+        open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
+        await open.scene.settle { card.timeline.model?.cardUploads.isEmpty == true }
+        await open.close()
+
+        // Assert
+        #expect(threadUploads == 1)
+        #expect(conversation.pill == nil && conversation.uploads == 0)
     }
 
     /// Whether the window's timeline shows `far` placed, in a window that does not reach the live end.

@@ -244,13 +244,19 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock)))
-        pane = RoomPaneController(timeline: timeline)
+        // One formatting bar choice for the window's every box, the conversation's, the thread's and every edit's, kept in
+        // the window's preferences so it comes back after a relaunch.
+        let preferences = parts.preferences
+        let formatting = ComposerFormattingPreference(shown: preferences.formattingBarShown) { shown in
+            preferences.formattingBarShown = shown
+        }
+        pane = RoomPaneController(timeline: timeline, formatting: formatting)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
         let pictures = inlineImages
         // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
         // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
-        threadCard = ThreadCardController { threadActions, threadTyping in
+        threadCard = ThreadCardController(formatting: formatting) { threadActions, threadTyping in
             TimelineViewController(
                 environment: TimelineEnvironment(
                     scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,

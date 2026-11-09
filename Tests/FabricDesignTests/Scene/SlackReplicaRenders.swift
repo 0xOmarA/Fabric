@@ -88,7 +88,8 @@ struct SlackReplicaRenders {
         #expect(render.introPerson == arcadio)
     }
 
-    /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
+    /// The owner's dark capture of a direct conversation with its message box at rest, as the capture shows it (its
+    /// formatting glyphs dim and its placeholder showing: the field doesn't have the focus); the list row and the intro show
     /// the person's default avatar though they have sent nothing, and the row and the header ring them, as Slack rings
     /// someone who is not active (the server reports them away). Slack drew The colleague's default avatar in its
     /// purple pair (ava_0019); the user ID `colleague8` picks the same pair.
@@ -111,14 +112,14 @@ struct SlackReplicaRenders {
             _ = try await world.ownSays("hey, i'm testing the trello app for slack", in: direct)
             try await world.at(CorpusTime.wednesday(hour: 10, minute: 0) + .seconds(86_400))
             try await world.settle()
-            return (try await world.render(capture, showing: direct, appearance: .dark, focusing: true, into: folder), colleague.account.userId)
+            return (try await world.render(capture, showing: direct, appearance: .dark, focusing: false, into: folder), colleague.account.userId)
         }
 
         // Assert
         let (render, colleague) = run.value
         let problems = render.problems(expecting: capture.words)
         #expect(problems.isEmpty, "\(problems)")
-        #expect(render.composerFocused, "the first responder is \(render.firstResponder), not the message box")
+        #expect(!render.composerFocused, "the first responder is \(render.firstResponder), the message box, which the capture shows at rest")
         #expect(render.directRowAvatar == .defaultAvatar(userID: colleague.rawValue), "the list row shows \(String(describing: render.directRowAvatar))")
         #expect(render.introPerson == colleague)
     }
@@ -415,8 +416,6 @@ final class ReplicaWorld {
         }
         await scene.operate("scene.formatting") { window.pane.composerSurface.setFormattingShown(formatting) }
         let output = try await scene.render(RenderRequest(key: key, set: .r), into: folder)
-        // The formatting bar is one choice for the whole process; the next scene starts with Slack's default.
-        await scene.operate("scene.formattingDefault") { window.pane.composerSurface.setFormattingShown(true) }
         _ = try DesignAudits.write([output], surface: "replica-\(capture.state)", context: .other, into: folder)
         let reference = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(capture.reference)")
         let sideBySide = output.png.deletingLastPathComponent().appending(path: "\(capture.state).side-by-side.png")

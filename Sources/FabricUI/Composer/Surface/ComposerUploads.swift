@@ -4,8 +4,8 @@ internal import FabricCore
 internal import FabricStrings
 internal import FabricSync
 
-/// What the composer's upload row says (DESIGN.md 3.11.8): while any own upload of the card is running, "Uploading
-/// design.pdf" or "Uploading 3 files" with the combined share of bytes sent.
+/// What the composer's upload pill says (DESIGN.md 3.11.8, Slack's `composer/020`): while any own upload of the card is
+/// running, "Uploading design.pdf" or "Uploading 3 files" with the combined share of bytes sent.
 ///
 /// ```swift
 /// let uploads = ComposerUploads(items: timeline.displayed) // nil when nothing uploads
@@ -48,31 +48,41 @@ nonisolated package struct ComposerUploads: Sendable, Equatable {
     }
 }
 
-/// The upload row (DESIGN.md 3.11.8): a context band at the top of the message box with the label in 13 pt
-/// `composerText`, the percentage on the trailing side in `composerPlaceholder` with tabular figures, and a 2 pt `accent`
-/// bar along the band's rule.
-package final class ComposerUploadRow: ComposerBandView {
+/// Slack's upload toast (`composer/020`): a pill centred above the message box, over the list, in `uploadPill` with
+/// "Uploading design.pdf" in white 15 pt bold and the combined percentage at its trailing end, while any own upload sent
+/// from the card runs. It is not part of the box, so the box keeps its height while files upload.
+package final class ComposerUploadPill: ComposerFillView {
+    /// The pill's height, Slack's 28 pt.
+    package static let height: CGFloat = 28
+    /// The pill's bottom edge above the box's top edge.
+    package static let gapAboveBox: CGFloat = 14
+    /// The label's inset from the pill's leading edge.
+    package static let leadingPadding: CGFloat = 24
+    /// The percentage's inset from the pill's trailing edge.
+    package static let trailingPadding: CGFloat = 16
+    /// Between the label and the percentage.
+    package static let labelGap: CGFloat = 40
     /// The label.
-    private let label = NSTextField(labelWithString: "")
+    package let label = NSTextField(labelWithString: "")
     /// The percentage.
-    private let percentage = NSTextField(labelWithString: "")
-    /// The progress bar.
-    private let bar = ComposerFillView(fill: .accent, radius: 1)
+    package let percentage = NSTextField(labelWithString: "")
     /// The share shown.
     package private(set) var fraction = 0.0
 
-    /// An empty upload row.
+    /// An empty pill.
     package init() {
-        super.init(ruled: true)
-        label.font = FabricFont.font(.composerFillQuote)
-        label.textColor = FabricColor.color(.composerText)
+        super.init(fill: .uploadPill, radius: Self.height / 2)
+        let font = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        for field in [label, percentage] {
+            field.font = font
+            field.textColor = FabricColor.color(.onPrimary)
+            field.maximumNumberOfLines = 1
+            addSubview(field)
+        }
         label.lineBreakMode = .byTruncatingMiddle
-        percentage.font = FabricFont.font(.messageTime)
-        percentage.textColor = FabricColor.color(.composerPlaceholder)
         percentage.alignment = .right
-        addSubview(label)
-        addSubview(percentage)
-        addSubview(bar)
+        percentage.font = NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .bold)
+        identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-upload")
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)
     }
@@ -92,14 +102,25 @@ package final class ComposerUploadRow: ComposerBandView {
         needsLayout = true
     }
 
-    /// The label at the text's inset, the percentage at the trailing inset, the bar along the rule.
+    /// The pill's width for what it shows, at most `limit`: the label and the percentage with Slack's padding.
+    package func width(limit: CGFloat) -> CGFloat {
+        let label = self.label.attributedStringValue.size().width.rounded(.up) + 4
+        let percent = Self.percentWidth(percentage.font)
+        return min(Self.leadingPadding + label + Self.labelGap + percent + Self.trailingPadding, max(limit, 0))
+    }
+
+    /// The width "100%" takes in `font`, so the label stays put while the share counts up.
+    private static func percentWidth(_ font: NSFont?) -> CGFloat {
+        ("100%" as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 15)]).width.rounded(.up) + 4
+    }
+
+    /// The label from the leading padding, the percentage against the trailing padding, both centred in the pill.
     override package func layout() {
         super.layout()
-        let percentWidth: CGFloat = 44
-        let inner = bounds.height - 1
-        let inset = ComposerLayout.textInset
-        percentage.frame = CGRect(x: bounds.width - inset - percentWidth, y: ((inner - 17) / 2).rounded(), width: percentWidth, height: 17)
-        label.frame = CGRect(x: inset, y: ((inner - 17) / 2).rounded(), width: max(percentage.frame.minX - inset - 8, 0), height: 17)
-        bar.frame = CGRect(x: 0, y: bounds.height - 2, width: (bounds.width * fraction).rounded(), height: 2)
+        let percent = Self.percentWidth(percentage.font)
+        let lineHeight: CGFloat = 20
+        let top = ((bounds.height - lineHeight) / 2).rounded()
+        percentage.frame = CGRect(x: bounds.width - Self.trailingPadding - percent, y: top, width: percent, height: lineHeight)
+        label.frame = CGRect(x: Self.leadingPadding, y: top, width: max(percentage.frame.minX - Self.labelGap - Self.leadingPadding, 0), height: lineHeight)
     }
 }

@@ -1,28 +1,34 @@
 package import AppKit
 internal import FabricStrings
 
-/// Slack's edit in place (DESIGN.md C61, `composer/047`): a small message box in the edited row, running across the
-/// message's text column to the pane's trailing margin, holding the message's text, with its formatting cells, Aa and
-/// Emoji in a band along the box's bottom; under the box, in line with the text, Cancel and Save Changes. The
-/// conversation's box stays live under the list.
+/// Slack's edit in place (DESIGN.md C61, `composer/047`): a small message box in the edited row whose edge stands just
+/// left of the message's text column, so the edited text stays on the column, running to Slack's 24 pt trailing margin,
+/// holding the message's text, with its formatting cells, Aa and Emoji in a band along the box's bottom; under the box,
+/// on the text column, Cancel and Save Changes. The conversation's box stays live under the list.
 ///
 /// The box is Slack's: `composerEditFill` with a light `composerEditEdge` that stays light while the box has the focus,
-/// a 6 pt radius, the text 9 pt in, and a 33 pt `composerEditBand` holding the cells in Slack's order there (no rules,
-/// code before the lists) with Aa pressed while they show. The cells' glyphs are dark while the text has the focus and
-/// grey without it, as the message box's bar is.
+/// a 6 pt radius, the text 8 pt in with 16.5 pt under its last line, and a 33 pt `composerEditBand` holding the cells in
+/// Slack's order there (no rules, code before the lists) with Aa pressed while they show. The cells' glyphs are dark
+/// while the text has the focus and grey without it, as the message box's bar is. A save that fails shows its reason
+/// between the box and the buttons, as the message box's notice row would.
 ///
 /// The view draws an edit composer (`ComposerController.makeEditor(for:)`) and asks `InlineEditor` to save or cancel; it
-/// sizes itself with `height(cardHeight:)`, growing a line at a time up to 40 percent of the card and then scrolling.
+/// sizes itself with `height(cardHeight:width:)`, growing a line at a time up to 40 percent of the card and then
+/// scrolling, its lines measured by the text view's own layout at the width it is about to take.
 ///
 /// ```swift
 /// let view = InlineEditorView(composer: editor)
-/// view.frame.size = CGSize(width: column, height: view.height(cardHeight: card.height))
+/// view.frame.size = CGSize(width: column, height: view.height(cardHeight: card.height, width: column))
 /// ```
 package final class InlineEditorView: ComposerFlippedView {
-    /// The text from the box's top edge, and the last line above the band.
+    /// The text from the box's top edge.
     package static let textTop: CGFloat = 9
-    /// The text from the box's leading and trailing edges.
-    package static let textInset: CGFloat = 9
+    /// The last line above the band, Slack's.
+    package static let textBottom: CGFloat = 16.5
+    /// The text from the box's leading and trailing edges: the box's edge stands this far left of the text column.
+    package static let textInset: CGFloat = 8
+    /// The box's trailing edge from the pane's trailing edge, Slack's.
+    package static let trailingMargin: CGFloat = 24
     /// The box's corner radius, Slack's 6 pt.
     package static let radius: CGFloat = 6
     /// The band along the box's bottom: formatting cells, Aa and Emoji (Slack's 33 pt).
@@ -33,8 +39,12 @@ package final class InlineEditorView: ComposerFlippedView {
     package static let toolGap: CGFloat = 8
     /// The box's bottom to the buttons' top.
     package static let buttonsGap: CGFloat = 12
-    /// The buttons' leading edge, just after the text's, as Slack places Cancel.
-    package static let buttonsLeading: CGFloat = 10
+    /// The buttons' leading edge, on the text column, as Slack places Cancel.
+    package static let buttonsLeading: CGFloat = textInset
+    /// The box's bottom to a failed save's reason.
+    package static let noticeGap: CGFloat = 8
+    /// One line of a failed save's reason.
+    package static let noticeLine: CGFloat = 18
     /// The buttons' height, Slack's small button.
     package static let buttonHeight: CGFloat = 28
     /// Between Cancel and Save Changes.
@@ -66,6 +76,11 @@ package final class InlineEditorView: ComposerFlippedView {
     package let cancelButton = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
     /// Save Changes: sends the edit, as Return does.
     package let saveButton = InlineEditorButton(title: L10n.composerEditSave(), style: .primary)
+    /// Why the last save failed, between the box and the buttons: `exclamationmark.triangle.fill` in `warningGlyph` and
+    /// the sentence in `composerText`, as the message box's notice row says it.
+    package let noticeGlyph = NSImageView()
+    /// The failed save's sentence.
+    package let notice = NSTextField(wrappingLabelWithString: "")
     /// The app's formatting choice, which shows or hides the cells in every box.
     package let formatting: ComposerFormattingPreference
     /// Called when Save Changes is pressed.
@@ -82,11 +97,14 @@ package final class InlineEditorView: ComposerFlippedView {
     package private(set) var textFocused = false
 
     /// A view drawing `composer`, following `formatting`.
-    package init(composer: ComposerController, formatting: ComposerFormattingPreference = .shared) {
+    package init(composer: ComposerController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.composer = composer
         self.formatting = formatting
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 120))
         identifier = NSUserInterfaceItemIdentifier("fabric.part.inline-editor")
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(L10n.composerEditLabel())
         build()
         formatting.observe(self) { [weak self] in
             self?.refresh()
@@ -137,6 +155,17 @@ package final class InlineEditorView: ComposerFlippedView {
         saveButton.action = #selector(saveClicked(_:))
         addSubview(cancelButton)
         addSubview(saveButton)
+        noticeGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13))
+        noticeGlyph.contentTintColor = FabricColor.color(.warningGlyph)
+        notice.font = FabricFont.font(.composerFillQuote)
+        notice.textColor = FabricColor.color(.composerText)
+        notice.maximumNumberOfLines = 2
+        notice.lineBreakMode = .byTruncatingTail
+        notice.setAccessibilityRole(.staticText)
+        noticeGlyph.isHidden = true
+        notice.isHidden = true
+        addSubview(noticeGlyph)
+        addSubview(notice)
         view.focusChanged = { [weak self] focused in
             self?.textFocused = focused
             self?.refresh()
@@ -146,44 +175,68 @@ package final class InlineEditorView: ComposerFlippedView {
         }
     }
 
-    /// The text's lines at the box's width, at least one.
-    private var lines: Int {
-        guard let text = composer.textView.storage, text.length > 0 else {
+    /// The text's lines in a box `width` wide, at least one, as the text view lays them out at that width.
+    private func lines(width: CGFloat) -> Int {
+        guard composer.textView.string.isEmpty == false else {
             return 1
         }
-        let width = max(bounds.width - 2 * Self.textInset, 1)
-        let height = text.boundingRect(with: CGSize(width: width, height: 100_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        let trailingBreak = text.string.last?.isNewline == true ? 1 : 0
-        return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)) + trailingBreak, 1)
+        let height = composer.textView.laidOutHeight(width: max(width - 2 * Self.textInset, 1))
+        return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)), 1)
     }
 
-    /// The text lines the box shows before its text scrolls, for a card `cardHeight` tall: every line, up to 40 percent of
-    /// the card for the whole box, never fewer than one.
-    private func visibleLines(cardHeight: CGFloat) -> Int {
-        let fixed = 2 * Self.textTop + Self.bandHeight
+    /// The text lines a box `width` wide shows before its text scrolls, for a card `cardHeight` tall: every line, up to
+    /// 40 percent of the card for the whole box, never fewer than one.
+    private func visibleLines(cardHeight: CGFloat, width: CGFloat) -> Int {
+        let fixed = Self.textTop + Self.textBottom + Self.bandHeight
         let fitting = Int(((cardHeight * ComposerLayout.capShare - fixed) / ComposerLayout.lineHeight).rounded(.down))
-        return min(lines, max(fitting, 1))
+        return min(lines(width: width), max(fitting, 1))
     }
 
-    /// The box's height for a card `cardHeight` tall.
+    /// The box's height for a card `cardHeight` tall, at the view's width.
     package func boxHeight(cardHeight: CGFloat) -> CGFloat {
-        2 * Self.textTop + CGFloat(visibleLines(cardHeight: cardHeight)) * ComposerLayout.lineHeight + Self.bandHeight
+        boxHeight(cardHeight: cardHeight, width: bounds.width)
     }
 
-    /// The view's height, the box and the buttons under it, for a card `cardHeight` tall.
+    /// The box's height for a card `cardHeight` tall in a view `width` wide.
+    package func boxHeight(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
+        Self.textTop + CGFloat(visibleLines(cardHeight: cardHeight, width: width)) * ComposerLayout.lineHeight + Self.textBottom + Self.bandHeight
+    }
+
+    /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.
+    private func noticeHeight(width: CGFloat) -> CGFloat {
+        guard let text = composer.notice?.text else {
+            return 0
+        }
+        let textWidth = max(width - Self.noticeTextLeading - Self.textInset, 1)
+        let measured = NSAttributedString(string: text, attributes: [.font: notice.font as Any])
+            .boundingRect(with: CGSize(width: textWidth, height: 1_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        let lines = measured > Self.noticeLine + 2 ? 2 : 1
+        return Self.noticeGap + CGFloat(lines) * Self.noticeLine
+    }
+
+    /// The reason's text after the triangle.
+    private static let noticeTextLeading: CGFloat = textInset + 16 + 6
+
+    /// The view's height, the box, a failed save's reason and the buttons under them, for a card `cardHeight` tall, at
+    /// the view's width.
     package func height(cardHeight: CGFloat) -> CGFloat {
-        self.cardHeight = cardHeight
-        return boxHeight(cardHeight: cardHeight) + Self.buttonsGap + Self.buttonHeight
+        height(cardHeight: cardHeight, width: bounds.width)
     }
 
-    /// Places the box, the text, the band's cells and the buttons.
+    /// The view's height in a view `width` wide (the width the host is about to give it), for a card `cardHeight` tall.
+    package func height(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
+        self.cardHeight = cardHeight
+        return boxHeight(cardHeight: cardHeight, width: width) + noticeHeight(width: width) + Self.buttonsGap + Self.buttonHeight
+    }
+
+    /// Places the box, the text, the band's cells, a failed save's reason and the buttons.
     override package func layout() {
         super.layout()
         let width = bounds.width
         let boxHeight = boxHeight(cardHeight: cardHeight)
         box.frame = CGRect(x: 0, y: 0, width: width, height: boxHeight)
         edge.frame = box.frame
-        let textHeight = boxHeight - 2 * Self.textTop - Self.bandHeight
+        let textHeight = boxHeight - Self.textTop - Self.textBottom - Self.bandHeight
         textScroll.frame = CGRect(x: Self.textInset, y: Self.textTop, width: max(width - 2 * Self.textInset, 0), height: textHeight)
         let view = composer.textView
         if view.frame.width != textScroll.contentSize.width {
@@ -200,15 +253,31 @@ package final class InlineEditorView: ComposerFlippedView {
         formattingButton.frame = CGRect(x: emojiButton.frame.minX - Self.toolGap - cell.width, y: centre, width: cell.width, height: cell.height)
         formattingRow.frame = CGRect(x: 0, y: 0, width: max(formattingButton.frame.minX - Self.toolGap, 0), height: Self.bandHeight)
         formattingRow.isHidden = !formatting.shown
-        let buttonsTop = boxHeight + Self.buttonsGap
+        let noticeHeight = noticeHeight(width: width)
+        notice.isHidden = noticeHeight == 0
+        noticeGlyph.isHidden = notice.isHidden
+        if noticeHeight > 0 {
+            let top = boxHeight + Self.noticeGap
+            noticeGlyph.frame = CGRect(x: Self.textInset, y: top + 1, width: 16, height: 16)
+            notice.frame = CGRect(x: Self.noticeTextLeading, y: top, width: max(width - Self.noticeTextLeading - Self.textInset, 0), height: noticeHeight - Self.noticeGap)
+        }
+        let buttonsTop = boxHeight + noticeHeight + Self.buttonsGap
         let cancel = cancelButton.fittingWidth
         cancelButton.frame = CGRect(x: Self.buttonsLeading, y: buttonsTop, width: cancel, height: Self.buttonHeight)
         saveButton.frame = CGRect(x: cancelButton.frame.maxX + Self.buttonSpacing, y: buttonsTop, width: saveButton.fittingWidth, height: Self.buttonHeight)
     }
 
-    /// Redraws the cells for the focus and the selection, Aa's pressed fill and Save Changes' state.
+    /// Redraws the cells for the focus and the selection, Aa's pressed fill, Save Changes' state and a failed save's reason.
     package func refresh() {
         edge.focused = textFocused
+        let reason = composer.notice?.text ?? ""
+        if notice.stringValue != reason {
+            notice.stringValue = reason
+            notice.setAccessibilityLabel(reason)
+            if !reason.isEmpty {
+                SystemAccessibilityPoster().announce(reason, from: notice)
+            }
+        }
         formattingButton.isOn = formatting.shown
         formattingButton.setAccessibilityValue(formatting.shown ? "shown" : "hidden")
         formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
@@ -308,7 +377,7 @@ package final class InlineEditorButton: NSButton {
         case .outlined:
             FabricColor.color(.cardBackground).setFill()
             shape.fill()
-            FabricColor.color(.composerEdgeFocused).setStroke()
+            FabricColor.color(.composerEditButtonEdge).setStroke()
             shape.lineWidth = 1
             shape.stroke()
             ink = FabricColor.color(.composerText)

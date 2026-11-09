@@ -38,6 +38,9 @@ package final class ComposerController: NSObject {
     package weak var window: NSWindow?
     /// The notice shown, if any.
     package private(set) var notice: ComposerNotice?
+    /// Called when Return or Save would send an edit whose text was emptied: the edit's owner asks whether to delete the
+    /// message, as Slack does, instead of sending an empty replacement.
+    package var emptiedEdit: @MainActor () -> Void = {}
     /// The attachment chips waiting to be sent.
     package private(set) var attachments: [ComposerAttachment] = [] {
         didSet { attachmentsRevision &+= 1 }
@@ -64,8 +67,13 @@ package final class ComposerController: NSObject {
     let suggestionSource: any AutocompleteSource
     /// Whether the autocomplete popup goes on screen, which an edit in place shares.
     let presentation: SurfacePresentation
-    /// The message as it was loaded for editing, which an unchanged edit leaves alone.
+    /// The message as it was loaded for editing, read back from the text view, which an unchanged edit leaves alone.
     private var editOriginal: RichDocument?
+
+    /// The edited message's text as it was loaded, as the text view reads it; `nil` outside an edit.
+    var loadedEdit: RichDocument? {
+        editOriginal
+    }
     /// The composer's own undo stack.
     private let undo = UndoManager()
     /// Pasteboard change counts already pasted as attachments.
@@ -125,7 +133,9 @@ package final class ComposerController: NSObject {
     package func beginEdit(of message: EditableMessage) {
         model.setMode(.edit(message.event, mentions: message.mentions))
         textView.setDocument(message.document)
-        editOriginal = message.document
+        // The message as the text view reads it back, so an untouched edit compares equal whatever form the shown
+        // revision's document took (formats nested another way, text split into several runs).
+        editOriginal = textView.document
         stateChanged()
     }
 
@@ -280,9 +290,11 @@ extension ComposerController: ComposerTextViewActions {
         host?.composer(self, editInPlace: message)
     }
 
-    /// Escape: cancels a reply or an edit; an edit's text leaves the composer with it.
+    /// Escape: cancels a reply or an edit; an edit's text leaves the composer with it, and its suggestions panel with
+    /// the text.
     package func composerShouldCancelReplyOrEdit(_ view: ComposerTextView) {
         if case .edit = model.mode {
+            autocomplete.dismiss()
             textView.clear()
         }
         model.cancelReplyOrEdit()

@@ -2,12 +2,11 @@ internal import AppKit
 package import Foundation
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
-/// to its box (a notice, an upload, the message replied to) and the formatting bar.
+/// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
+/// above the box (`ComposerUploadPill`, `composer/020`).
 nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The notice row: one line, or two when its sentence wraps.
     case notice(lines: Int)
-    /// The upload row.
-    case upload
     /// The reply row: "Replying to Ava Chen" over a one-line quote.
     case reply
     /// The formatting bar, Slack's toolbar band (Aa on).
@@ -17,7 +16,6 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     package var height: CGFloat {
         switch self {
         case .notice(let lines): lines > 1 ? 52 : 36
-        case .upload: 36
         case .reply: 48
         case .formatting: ComposerLayout.formattingBarHeight
         }
@@ -29,13 +27,12 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         self != .formatting
     }
 
-    /// Where the band stacks: notice, upload, reply, formatting.
+    /// Where the band stacks: notice, reply, formatting.
     private var order: Int {
         switch self {
         case .notice: 0
-        case .upload: 1
-        case .reply: 2
-        case .formatting: 3
+        case .reply: 1
+        case .formatting: 2
         }
     }
 
@@ -140,10 +137,21 @@ nonisolated package enum ComposerLayout {
         glassWidth - sendTrailing - sendSize.width
     }
 
-    /// The leading edges of the tool row's cells and rules: +, Aa, Emoji, Mention, a rule, Commands. `rules` holds the rules'
-    /// leading edges.
-    package static func toolCells() -> (cells: [CGFloat], rules: [CGFloat]) {
-        cells(count: 5, groupStarts: [4], leading: plusLeading, ruleGap: toolRuleGap)
+    /// The box's width under which the tool row folds Commands into an overflow "⋯" cell, as Slack's narrow boxes do (the
+    /// thread pane's and a narrow channel's, `composer/017`, `018` and the 2026 gallery's channel at about 450 pt), while a
+    /// box about 580 pt wide keeps its full row.
+    package static let toolOverflowWidth: CGFloat = 520
+
+    /// Whether a box `glassWidth` wide folds Commands into the overflow cell.
+    package static func toolsOverflow(glassWidth: CGFloat) -> Bool {
+        glassWidth < toolOverflowWidth
+    }
+
+    /// The leading edges of the tool row's cells and rules: +, Aa, Emoji, Mention, then a rule and Commands; or, in a box
+    /// that `overflowing` folds them, the "⋯" cell right after Mention with no rule, as Slack draws `+ Aa ☺ @ ⋯`. `rules`
+    /// holds the rules' leading edges.
+    package static func toolCells(overflowing: Bool = false) -> (cells: [CGFloat], rules: [CGFloat]) {
+        cells(count: 5, groupStarts: overflowing ? [] : [4], leading: plusLeading, ruleGap: toolRuleGap)
     }
 
     /// The leading edges of `count` cells `width` wide starting at `leading`, `gap` apart, with a rule `ruleGap` either

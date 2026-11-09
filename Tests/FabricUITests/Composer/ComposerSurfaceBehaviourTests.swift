@@ -144,29 +144,33 @@ struct ComposerSurfaceBehaviourTests {
         #expect(fixture.controller.textView.string == "kept")
     }
 
-    /// A video chip shows the video glyph at once (never a blank square) and its first frame with a play badge once
-    /// read; a video whose frame can't be read keeps its glyph. Photos and videos are both visual, only videos are
-    /// videos.
-    @Test func videoChipShowsItsGlyphThenItsFirstFrame() async throws {
+    /// A video chip shows the video glyph at once (never a blank square), then its first frame with its length bottom
+    /// leading once both are read, as Slack's clip chip does (`composer/059`: a play glyph and "1:32"); a video whose frame
+    /// can't be read keeps its glyph and shows no length. Photos and videos are both visual, only videos are videos.
+    @Test func videoChipShowsItsGlyphThenItsFrameWithItsLength() async throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let frame = try #require(Self.frameImage())
         let readable = URL(fileURLWithPath: "/Volumes/Design/clip.mov")
         surface.thumbnail = { attachment in attachment == .file(readable) ? frame : nil }
+        surface.videoLength = { url in url == readable ? 92 : nil }
 
         // Act
         fixture.controller.attach([.file(readable), .file(URL(fileURLWithPath: "/Volumes/Design/broken.mp4"))])
         let chips = surface.chips
-        let before = chips.map { (glyph: $0.showsGlyph, thumbnail: $0.thumbnail == nil, badge: $0.showsPlayBadge) }
+        let before = chips.map { (glyph: $0.showsGlyph, thumbnail: $0.thumbnail == nil, length: $0.showsLength) }
         await surface.thumbnailsSettled()
+        chips.forEach { $0.layoutSubtreeIfNeeded() }
 
         // Assert
         #expect(chips.count == 2)
         #expect(chips.allSatisfy { $0.content.isVideo && $0.content.isVisual })
-        #expect(before.allSatisfy { $0.glyph && $0.thumbnail && !$0.badge })
-        #expect(!chips[0].showsGlyph && chips[0].thumbnail != nil && chips[0].showsPlayBadge)
-        #expect(chips[1].showsGlyph && chips[1].thumbnail == nil && !chips[1].showsPlayBadge)
+        #expect(before.allSatisfy { $0.glyph && $0.thumbnail && !$0.length })
+        #expect(!chips[0].showsGlyph && chips[0].thumbnail != nil && chips[0].showsLength && chips[0].length.stringValue == "1:32")
+        #expect(chips[0].lengthBadge.frame.minX == 4 && chips[0].lengthBadge.frame.maxY == chips[0].bounds.height - 4)
+        #expect(chips[1].showsGlyph && chips[1].thumbnail == nil && !chips[1].showsLength)
+        #expect(ComposerChipView.lengthText(5) == "0:05" && ComposerChipView.lengthText(3725) == "1:02:05")
         #expect(ComposerChipContent.isVideo(URL(fileURLWithPath: "/Volumes/Design/shot.png")) == false)
         #expect(ComposerChipContent.isVisual(URL(fileURLWithPath: "/Volumes/Design/shot.png")))
     }
@@ -517,8 +521,8 @@ struct ComposerUploadsTests {
     }
 
     /// One upload is named with its share; three read "Uploading 3 files" with the share of all their bytes; queued
-    /// echoes and other rows count for nothing, and with no upload running there is no row.
-    @Test func uploadRowNamesOneFileOrCountsSeveralWithTheirCombinedShare() throws {
+    /// echoes and other rows count for nothing, and with no upload running there is no pill.
+    @Test func uploadPillNamesOneFileOrCountsSeveralWithTheirCombinedShare() throws {
         // Arrange
         let one = [try Self.echo("t1", "design.pdf", done: 40, total: 100)]
         let three = [

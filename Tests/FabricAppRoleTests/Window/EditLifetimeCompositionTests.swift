@@ -1,0 +1,326 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Foundation
+import Testing
+
+/// How long an edit in place lives, through the production composition (DESIGN.md C61): Cancel ends it with nothing
+/// recorded; a room switch keeps an edit with typed changes and brings it back, and ends an untouched one; a bar in the
+/// composer's place ends it; a message removed by the server ends it; Return on an emptied edit asks to delete the
+/// message; the thread card's Up and Edit edit its own replies in the card; opening another thread keeps a typed edit
+/// of the first and ends an untouched one. The box's own typing notices are left out of the commands compared.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct EditLifetimeCompositionTests {
+    /// The own message the conversation edits.
+    static let own = try! EventId("$own:fabric.test")
+
+    /// The shown own message's row.
+    static func ownRow(in bench: WindowBench) throws -> TimelineItem {
+        try #require(bench.window.timeline.displayed.first { $0.id == .item(.event(own)) })
+    }
+
+    /// Cancel under the box ends the edit with nothing recorded: the editor goes from the row and from the table's
+    /// accessibility children, the box keeps its draft and takes the focus back. While the edit is open VoiceOver finds the
+    /// editor right after its row among the table's children, though it floats over the row outside the table.
+    @Test func cancelEndsTheEditAndVoiceOverFindsTheEditorBesideItsRow() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let pane = window.pane
+        let composer = try #require(pane.composer)
+        composer.textView.insertText("half a thought", replacementRange: NSRange(location: 0, length: 0))
+        let table = window.timeline.table
+        let index = try #require(window.timeline.displayed.firstIndex { $0.id == .item(.event(Self.own)) })
+        let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        editor.composer.textView.insertText(" maybe", replacementRange: NSRange(location: 0, length: 0))
+        table.layoutSubtreeIfNeeded()
+        let children = table.accessibilityChildren() ?? []
+        let rowView = table.rowView(atRow: index, makeIfNecessary: false)
+        let editorPosition = children.firstIndex { ($0 as AnyObject) === editor.view }
+        let rowPosition = children.firstIndex { ($0 as AnyObject) === rowView }
+        let parent = editor.view.accessibilityParent() as AnyObject?
+
+        // Act
+        editor.view.cancelButton.performClick(nil)
+        let rest = await bench.scene.rest()
+        let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        let after = (
+            editor: pane.inlineEditor, drawn: window.timeline.inlineEditor, listed: (table.accessibilityChildren() ?? []).contains { ($0 as AnyObject) === editor.view },
+            focused: window.window?.firstResponder === composer.textView, draft: composer.textView.string
+        )
+        await bench.close()
+
+        // Assert
+        #expect(editorPosition != nil && rowPosition != nil && editorPosition == rowPosition.map { $0 + 1 }, "\(children)")
+        #expect(parent === table)
+        #expect(after.editor == nil && after.drawn == nil && !after.listed)
+        #expect(after.focused && after.draft == "half a thought")
+        #expect(rest == .resting)
+        #expect(kinds == before)
+    }
+
+    /// Leaving the room with typed changes in an edit keeps the edit: it goes from the list while the other room shows and
+    /// comes back with its text in its row once the room shows again. An untouched edit ends with the room switch and
+    /// does not come back. Nothing is recorded either way.
+    @Test func roomSwitchKeepsATypedEditAndEndsAnUntouchedOne() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 2, messages: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        let rooms = bench.open.rooms
+        try await bench.open.showRoomWithRows(rooms[0])
+        let pane = bench.window.pane
+        let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
+        let typed = try #require(pane.inlineEditor)
+        typed.composer.textView.insertText(" sharp", replacementRange: NSRange(location: typed.composer.textView.string.utf16.count, length: 0))
+
+        // Act
+        try await bench.open.showRoomWithRows(rooms[1])
+        let away = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.composer.map(pane.parkedEdits.holds(for:)))
+        try await bench.open.showRoomWithRows(rooms[0])
+        await bench.scene.settle { pane.inlineEditor != nil }
+        let back = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, text: pane.inlineEditor?.composer.textView.string)
+        back.editor?.cancel()
+        pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
+        try await bench.open.showRoomWithRows(rooms[1])
+        try await bench.open.showRoomWithRows(rooms[0])
+        let untouched = (editor: pane.inlineEditor, kept: pane.composer.map(pane.parkedEdits.holds(for:)))
+        let rest = await bench.scene.rest()
+        let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        await bench.close()
+
+        // Assert
+        #expect(away.editor == nil && away.drawn == nil)
+        #expect(back.editor === typed && back.drawn === typed.view && back.text == "see you at nine sharp")
+        #expect(untouched.editor == nil && untouched.kept == false)
+        #expect(rest == .resting)
+        #expect(kinds == before)
+    }
+
+    /// A bar taking the composer's place (the account left, was removed, or was invited back) ends the edit: the account
+    /// can't send there, so a save could only fail.
+    @Test func aBarInTheComposersPlaceEndsTheEdit() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let pane = bench.window.pane
+        pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
+
+        // Act
+        pane.showStanding(RoomStandingBar.content(of: .invited(.open)))
+        let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.composer.map(pane.parkedEdits.holds(for:)))
+        await bench.close()
+
+        // Assert
+        #expect(ended.editor == nil && ended.drawn == nil && ended.kept == false)
+    }
+
+    /// Return on an edit whose text was emptied asks the window's Delete question about the message, as Slack does, and
+    /// records no empty replacement; declined, the edit stays open.
+    @Test func emptiedEditAsksTheWindowToDeleteTheMessage() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let pane = bench.window.pane
+        bench.scene.prompts.confirmation = .cancelled
+        let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        editor.composer.textView.selectAll(nil)
+        editor.composer.textView.deleteBackward(nil)
+
+        // Act
+        editor.composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let rest = await bench.scene.rest()
+        let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
+        let open = pane.inlineEditor
+        await bench.close()
+
+        // Assert
+        #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.deleteConfirm])
+        #expect(rest == .resting)
+        #expect(kinds == before)
+        #expect(open === editor)
+    }
+
+    /// The server removing the edited message ends the edit, so Save can never send an `m.replace` of a removed event.
+    @Test func removedMessageEndsTheEdit() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")]) { scene, _ in
+            scene.transport.answer(.get, TimelineActionsTests.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { open.scene.transport.requests(.get, TimelineActionsTests.syncPath).contains { $0.query("since") == "s1" } }
+        let pane = open.window.pane
+        let row = try #require(open.window.timeline.displayed.first { $0.id == .item(.event(Self.own)) })
+        pane.perform(.edit, on: row, in: open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
+
+        // Act
+        open.scene.transport.answer(.get, TimelineActionsTests.syncPath, status: 200, body: Self.redactionResponse(of: Self.own, in: open.rooms[0]))
+        await open.scene.settle { Self.isRemoved(Self.own, in: open.window.timeline.displayed) }
+        let removed = Self.isRemoved(Self.own, in: open.window.timeline.displayed)
+        let after = (editor: pane.inlineEditor, drawn: open.window.timeline.inlineEditor)
+        await open.close()
+
+        // Assert
+        #expect(removed)
+        #expect(after.editor == nil && after.drawn == nil)
+    }
+
+    /// Whether the row of `event` among `displayed` shows a removed message.
+    static func isRemoved(_ event: EventId, in displayed: [TimelineItem]) -> Bool {
+        guard let item = displayed.first(where: { $0.id == .item(.event(event)) }), case .redacted = item.content else {
+            return false
+        }
+        return true
+    }
+
+    /// A `/sync` answer whose `room` timeline holds the account's own removal of `event`.
+    static func redactionResponse(of event: EventId, in room: RoomId) -> String {
+        let redaction =
+            #"{"event_id":"$redaction:fabric.test","type":"m.room.redaction","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500000,"redacts":"\#(event.rawValue)","content":{"redacts":"\#(event.rawValue)"}}"#
+        return #"{"next_batch":"s2","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(redaction)],"limited":false}}}}}"#
+    }
+
+    /// Two threads in the first room, each Alice's root with one reply of the account's own.
+    static let roots = [try! EventId("$rootA:fabric.test"), try! EventId("$rootB:fabric.test")]
+    /// The account's reply in each thread.
+    static let mine = [try! EventId("$mineA:fabric.test"), try! EventId("$mineB:fabric.test")]
+
+    /// Launches over one room holding the two threads, placed in their threads' order as the sync engine places live
+    /// replies, and shows the room.
+    static func launchThreads() async throws -> OpenWindow {
+        let room = try RoomId("!room0:fabric.test")
+        var messages = roots.enumerated().map { index, root in
+            SceneMessage.text(root.rawValue, in: room, body: "topic \(index)", at: 1_700_000_100_000 + Int64(index) * 1_000)
+        }
+        for (index, (root, reply)) in zip(roots, mine).enumerated() {
+            messages.append(
+                SceneMessage(
+                    room: room, id: reply.rawValue, type: "m.room.message",
+                    content: #"{"msgtype":"m.text","body":"my reply \#(index)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
+                    timestamp: 1_700_000_200_000 + Int64(index) * 1_000, sender: AppScene.me))
+        }
+        let open = try await OpenWindow.launch(rooms: 1, extra: messages) { scene, account in
+            let live = zip(mine, roots).map { ThreadLiveReply(event: $0, root: $1) }
+            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive(live, batch: batch, in: &txn)
+            }
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        return open
+    }
+
+    /// Opens the thread of `roots[index]` in the card and waits for the account's reply in it.
+    static func openThread(_ index: Int, in open: OpenWindow) async {
+        open.window.openThread(roots[index], in: open.timelineKey)
+        await open.scene.settle { open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(mine[index])) } }
+    }
+
+    /// In the thread card, Up in the empty box edits the account's newest reply of the thread in the card, never in the
+    /// conversation; after Cancel, the card's Edit on that reply's row edits it in the card too.
+    @Test func threadCardUpAndEditEditTheCardsOwnReply() async throws {
+        // Arrange
+        let open = try await Self.launchThreads()
+        await Self.openThread(0, in: open)
+        let card = open.window.threadCard
+        let composer = try #require(card.composer)
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        let fromUp = (card: card.inlineEditor?.message.event, pane: open.window.pane.inlineEditor, drawn: card.timeline.inlineEditor != nil)
+        card.inlineEditor?.cancel()
+        let row = try #require(card.timeline.displayed.first { $0.id == .item(.event(Self.mine[0])) })
+        card.timeline.perform(.edit, on: row)
+        let fromEdit = (card: card.inlineEditor?.message.event, pane: open.window.pane.inlineEditor, drawn: card.timeline.inlineEditor != nil)
+        await open.close()
+
+        // Assert
+        #expect(fromUp.card == Self.mine[0] && fromUp.pane == nil && fromUp.drawn)
+        #expect(fromEdit.card == Self.mine[0] && fromEdit.pane == nil && fromEdit.drawn)
+    }
+
+    /// Opening another thread in the card ends an untouched edit of the first thread's reply (none comes back when the
+    /// first thread opens again), and keeps an edit with typed changes, which comes back with its text, beside the card's
+    /// new composer, when the first thread opens again.
+    @Test func anotherThreadEndsAnUntouchedEditAndKeepsATypedOne() async throws {
+        // Arrange
+        let open = try await Self.launchThreads()
+        let card = open.window.threadCard
+        await Self.openThread(0, in: open)
+        let row = try #require(card.timeline.displayed.first { $0.id == .item(.event(Self.mine[0])) })
+        card.timeline.perform(.edit, on: row)
+
+        // Act
+        await Self.openThread(1, in: open)
+        let untouchedAway = (editor: card.inlineEditor, drawn: card.timeline.inlineEditor)
+        await Self.openThread(0, in: open)
+        let untouchedBack = card.inlineEditor
+        let again = try #require(card.timeline.displayed.first { $0.id == .item(.event(Self.mine[0])) })
+        card.timeline.perform(.edit, on: again)
+        let typed = try #require(card.inlineEditor)
+        typed.composer.textView.insertText(" sharp", replacementRange: NSRange(location: typed.composer.textView.string.utf16.count, length: 0))
+        await Self.openThread(1, in: open)
+        let typedAway = (editor: card.inlineEditor, drawn: card.timeline.inlineEditor)
+        await Self.openThread(0, in: open)
+        await open.scene.settle { card.inlineEditor != nil }
+        let typedBack = (editor: card.inlineEditor, drawn: card.timeline.inlineEditor, text: card.inlineEditor?.composer.textView.string)
+        await open.close()
+
+        // Assert
+        #expect(untouchedAway.editor == nil && untouchedAway.drawn == nil && untouchedBack == nil)
+        #expect(typedAway.editor == nil && typedAway.drawn == nil)
+        #expect(typedBack.editor === typed && typedBack.drawn === typed.view && typedBack.text == "my reply 0 sharp")
+    }
+
+    /// The formatting bar is one choice for the window's boxes, the conversation's and the thread's, kept in the window's
+    /// preferences: Aa in the conversation's box hides the bar in the thread's too and stores the choice, and a window
+    /// built again over the same preferences (a relaunch) starts with the bar hidden. The preferences in the app's user
+    /// defaults keep it across a new reading of them, shown until hidden.
+    @Test func formattingBarChoiceIsTheWindowsAndOutlivesIt() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, messages: 1)
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let conversation = window.pane.composerSurface
+        let thread = window.threadCard.composerSurface
+        let started = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
+        let suite = "fabric.tests.formatting.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+
+        // Act
+        conversation.formattingButton.performClick(nil)
+        let hidden = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
+        let relaunched = MainWindowController(parts: window.parts)
+        let afterRelaunch = relaunched.pane.composerSurface.formattingShown
+        let stored = DefaultsWindowPreferences(defaults: defaults)
+        let fresh = stored.formattingBarShown
+        stored.formattingBarShown = false
+        let reread = DefaultsWindowPreferences(defaults: defaults).formattingBarShown
+        defaults.removePersistentDomain(forName: suite)
+        relaunched.close()
+        await bench.close()
+
+        // Assert
+        #expect(conversation.formatting === thread.formatting)
+        #expect(started == (true, true, true))
+        #expect(hidden == (false, false, false))
+        #expect(!afterRelaunch)
+        #expect(fresh && !reread)
+    }
+}
