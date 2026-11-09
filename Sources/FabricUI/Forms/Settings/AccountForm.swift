@@ -3,6 +3,7 @@ package import FabricPresentation
 internal import AppKit
 package import Foundation
 package import SwiftUI
+internal import UniformTypeIdentifiers
 
 /// The sentences of an account's form (3.24.2 to 3.24.4).
 nonisolated package enum AccountFormCopy {
@@ -126,6 +127,25 @@ nonisolated package enum AccountFormCopy {
         "\(server) manages your name."
     }
 
+    /// The photo menu's first item (3.24.2).
+    package static let choosePhoto = "Choose Photo…"
+    /// The photo menu's item while the account has a photo.
+    package static let removePhoto = "Remove Photo"
+    /// The help line of a server-managed photo.
+    package static func photoManaged(_ server: String) -> String {
+        "\(server) manages your photo."
+    }
+
+    /// A chosen photo whose file is larger than the server's upload limit.
+    package static func photoTooLarge(_ server: String) -> String {
+        "This photo is larger than \(server) accepts."
+    }
+
+    /// A chosen file that is not a picture Fabric reads.
+    package static let photoUnreadable = "Fabric can't read this picture."
+    /// A photo that could not be changed.
+    package static let photoFailed = "Fabric couldn't change your photo."
+
     /// The line of a server that lets no app change the password.
     package static func passwordManaged(_ server: String) -> String {
         "\(server) doesn't allow changing your password here."
@@ -201,6 +221,8 @@ nonisolated package enum AccountFormCopy {
 nonisolated package enum AccountFormRow: Sendable, Hashable {
     /// The Name field.
     case name
+    /// The profile photo.
+    case photo
     /// Show when I'm online.
     case showOnline
     /// The Status field.
@@ -292,6 +314,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var displayName: String
     /// Whether the server lets the name be changed.
     package var nameEditable: Bool
+    /// Whether the photo's menu offers Choose Photo… (a full account whose server lets the photo be changed).
+    package var photoEditable: Bool
+    /// Whether the menu offers Remove Photo: the account has a photo and its server removes profile fields (v1.16 or
+    /// later, `deleteProfileField`).
+    package var hasPhoto: Bool
     /// Show when I'm online, once read.
     package var showOnline: Bool?
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
@@ -325,8 +352,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
-        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true
+        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
+        photoEditable: Bool = false, hasPhoto: Bool = false
     ) {
+        self.photoEditable = photoEditable
+        self.hasPhoto = hasPhoto
         self.asksCurrentPassword = asksCurrentPassword
         self.addsContacts = addsContacts
         self.removalBlocked = removalBlocked
@@ -356,6 +386,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
 nonisolated package enum AccountFormAction: Sendable, Hashable {
     /// Set the display name.
     case setName(String)
+    /// Choose Photo…: the picture file the open panel gave, which becomes the profile photo.
+    case choosePhoto(URL)
+    /// Remove Photo.
+    case removePhoto
     /// Set the status message; empty clears it.
     case setStatus(String)
     /// Show when I'm online.
@@ -605,7 +639,13 @@ struct AccountInformationTab: View {
                 }
                 .frame(width: AccountFormLayout.fields, alignment: .leading)
                 if !facts.account.isGuest {
-                    ProfilePhoto(account: facts.account)
+                    VStack(alignment: .leading, spacing: 6) {
+                        ProfilePhoto(model: model, facts: facts)
+                        if !facts.photoEditable {
+                            PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
+                        }
+                        failureLine(facts, .photo)
+                    }
                 }
             }
             .frame(width: PreferencesRows.measure, alignment: .leading)
@@ -816,22 +856,59 @@ nonisolated enum AccountFormLayout {
     static let fields: CGFloat = 496 - 64 - 16
 }
 
-/// The 64 pt profile photo (3.24.2): the account's monogram on a rounded square.
+/// The 64 pt profile photo (3.24.2): the account's monogram on a rounded square. Where the server lets the photo be
+/// changed, a click opens its menu: Choose Photo…, which opens the system's open panel for one picture, and Remove
+/// Photo while the account has a photo.
 private struct ProfilePhoto: View {
-    /// The account.
-    let account: SettingsAccount
+    /// The form.
+    let model: AccountFormModel
+    /// The facts shown.
+    let facts: AccountFormFacts
 
     /// The photo's side.
     private static let side: CGFloat = 64
 
-    /// The photo.
+    /// The photo, with its menu where it can be changed.
     var body: some View {
+        if facts.photoEditable {
+            Menu {
+                Button(AccountFormCopy.choosePhoto) {
+                    if let file = Self.pictureFromPanel() {
+                        model.perform(.choosePhoto(file))
+                    }
+                }
+                if facts.hasPhoto {
+                    Button(AccountFormCopy.removePhoto) { model.perform(.removePhoto) }
+                }
+            } label: {
+                picture
+            }
+            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+            .accessibilityLabel("Profile photo")
+        } else {
+            picture.accessibilityLabel("Profile photo")
+        }
+    }
+
+    /// The monogram on its rounded square.
+    private var picture: some View {
         Image(
-            nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: Self.side)
+            nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: facts.account.userId.rawValue), side: Self.side)
         )
         .resizable().frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.side), style: .continuous))
-        .accessibilityLabel("Profile photo")
+    }
+
+    /// The picture file the system's open panel gives for one image, nil when cancelled.
+    private static func pictureFromPanel() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK else {
+            return nil
+        }
+        return panel.url
     }
 }
 

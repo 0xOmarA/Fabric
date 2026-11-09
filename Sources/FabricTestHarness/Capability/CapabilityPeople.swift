@@ -91,6 +91,20 @@ extension CapabilityServer {
         return try Self.decoded("the upload answer") { () throws(JSONDecodingError) in try root.decode(String.self, at: "content_uri") }
     }
 
+    /// The media `uri` (an `mxc://` URI) names, as tuwunel serves it to `reader` (`GET /_matrix/client/v1/media/download`):
+    /// the response, whatever its status.
+    package func download(_ uri: String, as reader: TestAccount) async throws(HarnessFailure) -> RawJSONResponse {
+        guard uri.hasPrefix("mxc://") else {
+            throw .malformed(what: "a media URI", reason: uri)
+        }
+        let parts = uri.dropFirst("mxc://".count).split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else {
+            throw .malformed(what: "a media URI", reason: uri)
+        }
+        let path = "/_matrix/client/v1/media/download/\(parts[0])/\(parts[1])"
+        return try await tenant.request(RawAdminRequest(method: .get, path: path), as: reader)
+    }
+
     /// The devices tuwunel lists to `account` (`GET /devices` with the account's own token).
     package func devices(of account: TestAccount) async throws(HarnessFailure) -> Set<DeviceId> {
         let path = "/_matrix/client/v3/devices"

@@ -251,6 +251,9 @@ package final class SettingsAccountModels {
         let account = self.account
         let name = SettingsCopy.name(of: account)
         let editable: Bool = if case .editable = settings.profile.editability.displayName { true } else { false }
+        let photoEditable: Bool = if !guest, case .editable = settings.profile.editability.avatar { true } else { false }
+        let removable: Bool = if case .editable(.offered) = settings.profile.editability.avatar { true } else { false }
+        let hasPhoto: Bool = if removable, case .loaded(let profile) = settings.profile.profile { profile.avatar != nil } else { false }
         let online: Bool? =
             switch settings.presence.showOnline {
             case .shown: true
@@ -283,7 +286,7 @@ package final class SettingsAccountModels {
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
-            asksCurrentPassword: session.signIn != .withoutPassword)
+            asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photoEditable, hasPhoto: hasPhoto)
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -325,16 +328,29 @@ package final class SettingsAccountModels {
 
     /// The failure line of a profile write's `outcome` on `row`, or none when it was applied.
     static func failure(of outcome: ProfileEditOutcome, row: AccountFormRow, retry: AccountFormAction, server: String, attempt: Int) -> AccountFormFailure? {
-        let sentence = row == .name ? AccountFormCopy.nameFailed : AccountFormCopy.timeZoneFailed
+        let sentence =
+            switch row {
+            case .name: AccountFormCopy.nameFailed
+            case .photo: AccountFormCopy.photoFailed
+            case .timeZone, .showOnline, .status: AccountFormCopy.timeZoneFailed
+            }
         switch outcome {
         case .done:
             return nil
         case .notPermittedByServer:
-            return AccountFormFailure(row: row, sentence: row == .name ? AccountFormCopy.nameManaged(server) : sentence, retry: nil, attempt: attempt)
+            let managed =
+                switch row {
+                case .name: AccountFormCopy.nameManaged(server)
+                case .photo: AccountFormCopy.photoManaged(server)
+                case .timeZone, .showOnline, .status: sentence
+                }
+            return AccountFormFailure(row: row, sentence: managed, retry: nil, attempt: attempt)
         case .needsFullAccount:
             return AccountFormFailure(row: row, sentence: AccountFormCopy.needsFullAccount, retry: nil, attempt: attempt)
-        case .tooLarge, .unreadableImage:
-            return AccountFormFailure(row: row, sentence: sentence, retry: nil, attempt: attempt)
+        case .tooLarge:
+            return AccountFormFailure(row: row, sentence: row == .photo ? AccountFormCopy.photoTooLarge(server) : sentence, retry: nil, attempt: attempt)
+        case .unreadableImage:
+            return AccountFormFailure(row: row, sentence: row == .photo ? AccountFormCopy.photoUnreadable : sentence, retry: nil, attempt: attempt)
         case .failed(let notice):
             return AccountFormFailure(row: row, sentence: sentence + " " + AuthCopy.connection(notice), retry: retry, attempt: attempt)
         }
@@ -382,6 +398,16 @@ package final class SettingsAccountModels {
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.setDisplayName(name)
                 self?.ended { Self.failure(of: outcome, row: .name, retry: action, server: server, attempt: $0) }
+            }
+        case .choosePhoto(let file):
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.setPhoto(file)
+                self?.ended { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
+            }
+        case .removePhoto:
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.removePhoto()
+                self?.ended { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
             }
         case .setStatus(let text):
             tasks.spawn { [weak self] in
