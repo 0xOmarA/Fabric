@@ -555,6 +555,26 @@ struct RunnerAdmissionTests {
         #expect(plan.refused.map(\.what) == route.expectedRefused)
         #expect(plan.notRun.map(\.what) == route.expectedNotRun)
     }
+
+    /// A declared edge of scripts/admit-edges.txt adds the generated suites a changed file runs through: a changed body
+    /// file selects every suite generated from it and no other body's, a changed scenario file only the suites generated
+    /// over its own cases (not those of a provider whose name starts with its own), and a new scenario file its new
+    /// generated suites, in the serial pass too. Each case names the one edge that applied, so it fails when that
+    /// edge's line is deleted from the repository's scripts/admit-edges.txt, which the fixture copies.
+    @Test(arguments: AdmissionEdge.allCases)
+    func declaredEdgeSelectsTheGeneratedSuitesOfAChangedFile(edge: AdmissionEdge) async throws {
+        // Arrange
+        let fixture = try await AdmissionFixture.make(changing: edge.files, base: AdmissionEdge.baseFiles)
+
+        // Act
+        let plan = try await fixture.plan()
+
+        // Assert
+        #expect(plan.runs == edge.expectedRuns)
+        #expect(plan.tests.map { "\($0.fileID) \($0.name) \($0.new)" } == edge.expectedTests)
+        #expect(plan.edges.map { "\($0.from) -> \($0.selected.joined(separator: " "))" } == edge.expectedEdges)
+        #expect(plan.refused.isEmpty && plan.notRun.isEmpty)
+    }
 }
 
 /// The changed test's one run in a stand-in pass's stream: each pass runs a test once.
@@ -814,6 +834,135 @@ enum AdmissionRoute: String, CaseIterable, Sendable, CustomTestStringConvertible
     }
 }
 
+/// A change of the agent-access generic tests' files, with the generated suites a declared edge of
+/// scripts/admit-edges.txt selects for it. The base holds two body files, scenario files of `Alpha` and `AlphaWide`
+/// (Tools/) and `FixtureBeta` (Framework/), and the suite generated from each body over each provider's cases.
+enum AdmissionEdge: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// `Generic/ArgumentsGeneric.swift` changes.
+    case changedBody
+    /// `Tools/AlphaToolTests.swift` changes.
+    case changedScenarioFile
+    /// `Framework/FixtureGammaToolTests.swift` appears with its two generated suites.
+    case newScenarioFile
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The agent-access system tests' folder.
+    static let folder = "Tests/FabricSystemTests/AgentAccess"
+
+    /// The body files and their one function each.
+    static let bodies = [("AnnotationsGeneric", "truthful"), ("ArgumentsGeneric", "malformed")]
+
+    /// The base: the body files, the scenario files and every generated suite.
+    static let baseFiles: [String: String] = {
+        var files: [String: String] = [:]
+        for (body, function) in bodies {
+            files["\(folder)/Generic/\(body).swift"] = Self.body(body, function: function, statement: "")
+            for provider in ["AlphaToolTests", "AlphaWideToolTests", "FixtureBetaToolTests"] {
+                files[generated(body, provider)] = suite("\(provider)\(body)Tests", test: function)
+            }
+        }
+        files["\(folder)/Tools/AlphaToolTests.swift"] = suite("AlphaToolTests", test: "alphaAnswers")
+        files["\(folder)/Tools/AlphaWideToolTests.swift"] = suite("AlphaWideToolTests", test: "alphaWideAnswers")
+        files["\(folder)/Framework/FixtureBetaToolTests.swift"] = suite("FixtureBetaToolTests", test: "betaAnswers")
+        return files
+    }()
+
+    /// The changed files.
+    var files: [String: String] {
+        switch self {
+        case .changedBody:
+            ["\(Self.folder)/Generic/ArgumentsGeneric.swift": Self.body("ArgumentsGeneric", function: "malformed", statement: " _ = era ")]
+        case .changedScenarioFile:
+            ["\(Self.folder)/Tools/AlphaToolTests.swift": "struct AlphaToolTests {\n    @Test func alphaAnswers() { _ = 1 }\n}\n"]
+        case .newScenarioFile:
+            [
+                "\(Self.folder)/Framework/FixtureGammaToolTests.swift": Self.suite("FixtureGammaToolTests", test: "gammaAnswers"),
+                Self.generated("AnnotationsGeneric", "FixtureGammaToolTests"): Self.suite("FixtureGammaToolTestsAnnotationsGenericTests", test: "truthful"),
+                Self.generated("ArgumentsGeneric", "FixtureGammaToolTests"): Self.suite("FixtureGammaToolTestsArgumentsGenericTests", test: "malformed"),
+            ]
+        }
+    }
+
+    /// The plan's one run, of `system`.
+    var expectedRuns: [AdmissionPlan.Run] {
+        switch self {
+        case .changedBody:
+            [Self.run(["AlphaToolTestsArgumentsGenericTests", "AlphaWideToolTestsArgumentsGenericTests", "FixtureBetaToolTestsArgumentsGenericTests"])]
+        case .changedScenarioFile:
+            [Self.run(["AlphaToolTests", "AlphaToolTestsAnnotationsGenericTests", "AlphaToolTestsArgumentsGenericTests"])]
+        case .newScenarioFile:
+            [
+                Self.run(
+                    ["FixtureGammaToolTests", "FixtureGammaToolTestsAnnotationsGenericTests", "FixtureGammaToolTestsArgumentsGenericTests"],
+                    new: [("FixtureGammaToolTests", "gammaAnswers"), ("FixtureGammaToolTestsAnnotationsGenericTests", "truthful"),
+                        ("FixtureGammaToolTestsArgumentsGenericTests", "malformed")]),
+            ]
+        }
+    }
+
+    /// The plan's tests: file, name and whether it is new.
+    var expectedTests: [String] {
+        switch self {
+        case .changedBody:
+            ["AlphaToolTests", "AlphaWideToolTests", "FixtureBetaToolTests"].map { "FabricSystemTests/\($0)ArgumentsGenericTests.swift malformed false" }
+        case .changedScenarioFile:
+            [
+                "FabricSystemTests/AlphaToolTests.swift alphaAnswers false",
+                "FabricSystemTests/AlphaToolTestsAnnotationsGenericTests.swift truthful false",
+                "FabricSystemTests/AlphaToolTestsArgumentsGenericTests.swift malformed false",
+            ]
+        case .newScenarioFile:
+            [
+                "FabricSystemTests/FixtureGammaToolTests.swift gammaAnswers true",
+                "FabricSystemTests/FixtureGammaToolTestsAnnotationsGenericTests.swift truthful true",
+                "FabricSystemTests/FixtureGammaToolTestsArgumentsGenericTests.swift malformed true",
+            ]
+        }
+    }
+
+    /// The edges that applied: the changed file, then what its edge selected.
+    var expectedEdges: [String] {
+        switch self {
+        case .changedBody:
+            ["\(Self.folder)/Generic/ArgumentsGeneric.swift -> "
+                + ["AlphaToolTests", "AlphaWideToolTests", "FixtureBetaToolTests"].map { Self.generated("ArgumentsGeneric", $0) }.joined(separator: " ")]
+        case .changedScenarioFile:
+            ["\(Self.folder)/Tools/AlphaToolTests.swift -> "
+                + Self.bodies.map { Self.generated($0.0, "AlphaToolTests") }.joined(separator: " ")]
+        case .newScenarioFile:
+            ["\(Self.folder)/Framework/FixtureGammaToolTests.swift -> "
+                + Self.bodies.map { Self.generated($0.0, "FixtureGammaToolTests") }.joined(separator: " ")]
+        }
+    }
+
+    /// The suite generated from `body` over `provider`'s cases.
+    static func generated(_ body: String, _ provider: String) -> String {
+        "\(folder)/Generic/Generated/\(body)/\(provider)\(body)Tests.swift"
+    }
+
+    /// A body file declaring `function`, whose body holds `statement`.
+    private static func body(_ name: String, function: String, statement: String) -> String {
+        "enum \(name) {\n    static func \(function)(toolCase: ToolCase, era: MCPClientEra) async throws {\(statement)}\n}\n"
+    }
+
+    /// A file declaring the suite `name` with the one test `test`.
+    private static func suite(_ name: String, test: String) -> String {
+        "struct \(name) {\n    @Test func \(test)() {}\n}\n"
+    }
+
+    /// The `system` run of the suites `types` of FabricSystemTests, whose `new` tests (suite and function) the serial pass
+    /// runs alone, each declared in the file named after its suite.
+    private static func run(_ types: [String], new: [(String, String)] = []) -> AdmissionPlan.Run {
+        AdmissionPlan.Run(
+            suite: "system", parallel: "^(?:" + types.map { "FabricSystemTests\\.\($0)(?:[/.]|$)" }.joined(separator: "|") + ")",
+            serial: new.isEmpty
+                ? nil
+                : "^(?:" + new.map { "FabricSystemTests\\.\($0.0)/(?:[^/]+/)*\($0.1)\\([^/]*\\)/\($0.0)\\.swift:" }.joined(separator: "|") + ")")
+    }
+}
+
 /// The step a gate run fails at.
 enum GateStop: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// `lint.sh --gate` fails.
@@ -873,7 +1022,8 @@ enum AdmissionChange {
 /// self-tests file, committed on `develop`, and a change in the work tree. The graph holds three test-support modules,
 /// FabricTestTime (whose self-tests are `ClockSelfTests`), FabricTestOrphan and FabricOrphanTesting (both undeclared),
 /// and the test targets FabricCoreTests (`ClockSelfTests`, and `ImporterTests`, which uses the clock),
-/// RecorderBetaTests (whose `Fixtures` folder the manifest excludes) and FabricIntegrationTests (run by `integration`).
+/// RecorderBetaTests (whose `Fixtures` folder the manifest excludes), FabricIntegrationTests (run by `integration`) and
+/// FabricSystemTests (run by `system`). The repository's scripts/admit-edges.txt is copied in, so its edges apply.
 struct AdmissionFixture {
     /// The stand-ins and their repository.
     let standIns: RunnerStandIns
@@ -893,7 +1043,8 @@ struct AdmissionFixture {
           {"name": "FabricCoreTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null},
           {"name": "RecorderBetaTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null,
            "exclude": ["Fixtures"]},
-          {"name": "FabricIntegrationTests", "type": "test", "dependencies": [], "path": null}
+          {"name": "FabricIntegrationTests", "type": "test", "dependencies": [], "path": null},
+          {"name": "FabricSystemTests", "type": "test", "dependencies": [], "path": null}
         ]}
         """
 
@@ -929,6 +1080,7 @@ struct AdmissionFixture {
         let base = baseFiles.merging(["Package.swift": manifest]) { first, _ in first }.merging(extra) { _, new in new }
         try write(base, under: root)
         try FileManager.default.copyItem(at: Tooling.script("affected.py"), to: root.appending(path: "scripts/affected.py"))
+        try FileManager.default.copyItem(at: Tooling.script("admit-edges.txt"), to: root.appending(path: "scripts/admit-edges.txt"))
         try standIns.classify("RecorderBetaTests", as: "unit")
         try await standIns.git(["add", "-A"])
         try await standIns.git(["commit", "-q", "-m", "Admission fixture"])
@@ -1082,10 +1234,20 @@ struct AdmissionPlan: Decodable {
 
     /// One test of a changed file.
     struct Test: Decodable {
+        /// Its file, `Target/File.swift`.
+        let fileID: String
         /// The function's name.
         let name: String
         /// Whether the merge base does not declare it.
         let new: Bool
+    }
+
+    /// A declared edge of scripts/admit-edges.txt that applied.
+    struct Edge: Decodable {
+        /// The changed file it applied to.
+        let from: String
+        /// The test files it selected.
+        let selected: [String]
     }
 
     /// Something refused or not run, with why.
@@ -1106,6 +1268,8 @@ struct AdmissionPlan: Decodable {
     let notRun: [Item]
     /// Notes on changed files that select nothing.
     let notes: [String]
+    /// The declared edges that applied.
+    let edges: [Edge]
 
     /// The plan of `paths` in this repository, mapped through the package graph SwiftPM evaluated.
     static func ofRepository(_ paths: [String]) async throws -> AdmissionPlan {
