@@ -14,7 +14,9 @@ import Synchronization
 /// A settle returns once no tracked task of the composition is busy, every external wait it parks at is one only
 /// something outside the process ends (`outsideWaits`), the window's scheduler wants no frame (the host runs each one it
 /// asks for, as a tracked task, up to `framesAtRest` in a row), the main queue ran what was queued on it without moving
-/// anything, and the coordinator's exchanges on the wire were read while all of that held. The timeline then compares
+/// anything, and the coordinator's exchanges on the wire were read while all of that held. A main queue that keeps
+/// moving the composition (work that queues more work at every turn) fails the settle after `churnAtRest` hops, as a
+/// window that keeps asking for frames does. The timeline then compares
 /// those exchanges with the requests the listener holds (the rest rule, CR-W13-168) and settles again until they
 /// match, so a request or an answer still in a socket is never mistaken for rest.
 ///
@@ -42,6 +44,9 @@ final class ComposedAppHost: TimelineHost {
     /// The most frames a settle runs in a row: a client that asks for a frame at every frame (a layout that never
     /// completes, an animation on a clock that does not move) fails the settle there.
     static let framesAtRest = 1_000
+    /// The most main-queue hops or exchange reads a settle repeats because the composition moved meanwhile: main-queue
+    /// work that re-queues itself at every turn fails the settle there instead of keeping it for ever.
+    static let churnAtRest = 1_000
 
     /// The external waits of the app's composition that only something outside the process ends: a request on the wire
     /// (only the server's answer ends it), a lease acquisition blocked on another holder's lock, the agent's standby,
@@ -80,6 +85,7 @@ final class ComposedAppHost: TimelineHost {
     /// Returns once the composition is settled (see the type's documentation), with its reading then.
     func settle() async throws(HarnessFailure) -> HostClockReading {
         var frames = 0
+        var churn = 0
         while true {
             guard case .reached = await time.activity.quiescent(waitingOnlyOn: outsideWaits) else {
                 throw .cancelled(what: "\(name) settle")
@@ -92,10 +98,11 @@ final class ComposedAppHost: TimelineHost {
                 await runFrame()
                 continue
             }
-            guard await mainQueueRanQuietly() else {
-                continue
-            }
-            guard case .read(let count) = steadyCount() else {
+            guard await mainQueueRanQuietly(), case .read(let count) = steadyCount() else {
+                churn += 1
+                guard churn <= Self.churnAtRest else {
+                    throw .malformed(what: "\(name) settle", reason: "the main queue moved the composition \(Self.churnAtRest) times in a row at rest: \(time.report)")
+                }
                 continue
             }
             return reading(exchanges: count)

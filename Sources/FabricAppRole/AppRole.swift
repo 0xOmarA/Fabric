@@ -1,6 +1,6 @@
-internal import AppKit
+package import AppKit
 internal import FabricCore
-internal import FabricPlatform
+package import FabricPlatform
 internal import FabricRuntime
 internal import Synchronization
 internal import os
@@ -115,10 +115,9 @@ package enum AppRole {
             parts: .production(recording: recording, frames: frames, time: time, devices: options.devices), interval: interval, signIn: options.signIn,
             call: options.call,
             scenario: scenario)
-        let events = AppEvents()
-        let delegate = AppDelegate(composition: composition, events: events)
-        application.delegate = delegate
-        let responses = NotificationResponseDelegate(router: composition.router)
+        let interface = AppInterface(composition: composition)
+        application.delegate = interface.delegate
+        let responses = interface.responses
         BlockingWait.value(within: delegateWait, on: bound, orElse: ()) {
             await presenter.registerCategories(vocabulary: .base)
             await presenter.install(responses)
@@ -130,17 +129,15 @@ package enum AppRole {
             composition.failBeforeComposing(error)
             Task { await composition.deferred.fail() }
             application.run()
-            withExtendedLifetime(delegate) {}
-            withExtendedLifetime(responses) {}
+            withExtendedLifetime(interface) {}
             exit(EX_CONFIG)
         }
         Task {
-            await AppMain.run(composition: composition, system: system, events: events, application: application)
+            await interface.run(system, replying: application)
             withExtendedLifetime(lock) {}
         }
         application.run()
-        withExtendedLifetime(delegate) {}
-        withExtendedLifetime(responses) {}
+        withExtendedLifetime(interface) {}
         exit(EXIT_SUCCESS)
     }
 
@@ -194,11 +191,61 @@ struct InterfaceLaunch {
     let lock: HeldRoleLock
 }
 
+/// The app role's interface as `runInterface` wires it once the process holds `app.lock` (PN 1.8.7; ES 1.9): the
+/// application delegate and the event stream it hands the role's task, the notification response delegate over the
+/// composition's router, and the role's one task (`AppMain`), which runs the composition beside the delegate's events.
+/// The role installs `delegate` as `NSApplication`'s and `responses` as the notification center's, and runs
+/// `run(_:replying:)` on its task, replying to AppKit's termination through the application; the capability tests run
+/// the same seam over the composition they build, standing where AppKit and the notification center call in.
+///
+/// ```swift
+/// let interface = AppInterface(composition: composition)
+/// application.delegate = interface.delegate          // AppKit holds it weakly: the role keeps `interface`
+/// await presenter.install(interface.responses)
+/// Task { await interface.run(system, replying: application) }
+/// ```
+package struct AppInterface {
+    /// The composition root.
+    package let composition: AppComposition
+    /// The delegate's events, which the role's task reads.
+    package let events: AppEvents
+    /// The application delegate.
+    package let delegate: AppDelegate
+    /// The notification center's delegate, which hands each response to the composition's router.
+    package let responses: NotificationResponseDelegate
+
+    /// The interface of `composition`: its delegate reporting to a new event stream, and its response delegate.
+    package init(composition: AppComposition) {
+        self.composition = composition
+        let events = AppEvents()
+        self.events = events
+        delegate = AppDelegate(composition: composition, events: events)
+        responses = NotificationResponseDelegate(router: composition.router)
+    }
+
+    /// The role's one task: runs the composition over `system` beside the delegate's events, answering AppKit's
+    /// termination requests through `application`, until the process ends.
+    package func run(_ system: AppSystem, replying application: any TerminationReplying) async {
+        await AppMain.run(composition: composition, system: system, events: events, application: application)
+    }
+}
+
+/// Where the role's task answers AppKit's `applicationShouldTerminate` once it decided (`.terminateLater`): the
+/// application in the app, a recorder in the capability tests, which stand where AppKit ends the process.
+@MainActor
+package protocol TerminationReplying: AnyObject, Sendable {
+    /// Lets AppKit terminate (`true`) or keeps the app running (`false`).
+    func reply(toApplicationShouldTerminate shouldTerminate: Bool)
+}
+
+/// AppKit's application answers its own termination requests.
+extension NSApplication: TerminationReplying {}
+
 /// The app role's one task: the composition's run beside the delegate's events, until the app terminates.
 enum AppMain {
     /// Runs the composition and handles the delegate's events.
     @MainActor
-    static func run(composition: AppComposition, system: AppSystem, events: AppEvents, application: NSApplication) async {
+    static func run(composition: AppComposition, system: AppSystem, events: AppEvents, application: any TerminationReplying) async {
         await withTrackedTaskGroup(in: system.time.activity, of: Void.self) { group in
             group.addTask("app.composition") { await runComposition(composition, system: system, application: application) }
             group.addTask("app.events") { await handleEvents(events, composition: composition, application: application) }
@@ -208,7 +255,7 @@ enum AppMain {
 
     /// Runs the composition; after a quit, lets AppKit terminate.
     @MainActor
-    private static func runComposition(_ composition: AppComposition, system: AppSystem, application: NSApplication) async {
+    private static func runComposition(_ composition: AppComposition, system: AppSystem, application: any TerminationReplying) async {
         switch await composition.run(system) {
         case .quit: application.reply(toApplicationShouldTerminate: true)
         case .notComposed: break
@@ -217,7 +264,7 @@ enum AppMain {
 
     /// Handles the delegate's events in order.
     @MainActor
-    private static func handleEvents(_ events: AppEvents, composition: AppComposition, application: NSApplication) async {
+    private static func handleEvents(_ events: AppEvents, composition: AppComposition, application: any TerminationReplying) async {
         for await event in events.stream {
             await handle(event, composition: composition, application: application)
         }
@@ -225,7 +272,7 @@ enum AppMain {
 
     /// Handles one event of the delegate.
     @MainActor
-    private static func handle(_ event: AppEvent, composition: AppComposition, application: NSApplication) async {
+    private static func handle(_ event: AppEvent, composition: AppComposition, application: any TerminationReplying) async {
         switch event {
         case .open(let urls):
             await composition.queue.open(urls: composition.takeSignInCallbacks(urls))

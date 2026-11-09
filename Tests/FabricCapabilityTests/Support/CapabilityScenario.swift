@@ -1,10 +1,12 @@
 import FabricAppRole
 import FabricTestHarness
+import FabricUI
 import Foundation
 
-/// One capability test's world (PLAN W15.2): the capability server (a tenant of the shared tuwunel, its listener and
-/// time line, the nio counterparts) and every app the test launched on it. `run` ends them all whatever the body did:
-/// it quits each app, then closes the server, and rethrows the body's error first.
+/// One capability test's world (PLAN W15.2): the capability server (a tenant of the shared tuwunel, its time line, the
+/// nio counterparts) and every app the test launched on it, each with a listener of its own, so a test may launch
+/// several (two devices of one user, two people). `run` ends them all whatever the body did: it quits each app, then
+/// closes the server, and rethrows the body's error first, then the first teardown failure.
 ///
 /// ```swift
 /// @Test func sendFromTheComposerReachesNioAndTuwunel() async throws {
@@ -52,8 +54,15 @@ final class CapabilityScenario {
                 stopped = .failure(error)
             }
         }
+        var quit: Result<Void, any Error> = .success(())
         for app in scenario.apps {
-            await app.quit()
+            do {
+                try await app.quit()
+            } catch {
+                if case .success = quit {
+                    quit = .failure(error)
+                }
+            }
         }
         let closed: Result<Void, CapabilityServerFailure>
         do throws(CapabilityServerFailure) {
@@ -64,13 +73,17 @@ final class CapabilityScenario {
         }
         try outcome.get()
         try stopped.get()
+        try quit.get()
         try closed.get()
     }
 
-    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:calls:)`), its calls over `calls`'
-    /// media.
-    func launchApp(calls: any CallMediaMaking = RefusingCallMedia()) async throws -> CapabilityApp {
-        let app = try await CapabilityApp.launch(on: server, calls: calls)
+    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:mac:calls:display:)`), on `mac`
+    /// (a Mac of its own by default), its calls over `calls`' media, drawing with the accessibility display settings
+    /// `display`.
+    func launchApp(
+        on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
+    ) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display)
         apps.append(app)
         return app
     }
@@ -78,7 +91,7 @@ final class CapabilityScenario {
     /// Launches the app as it ships on a Mac of its own whose launchd starts the agent as it ships when the app
     /// registers it (`CapabilityMac(withAgent:)`, `CapabilityAgent`), and settles until the agent runs: the app and
     /// the agent share the Mac's clock, data root, Keychain, signals and notification centre, and the agent's
-    /// requests go through the same listener as the app's.
+    /// requests go through the app's listener, the homeserver the account was signed in to.
     func launchAppWithAgent() async throws -> (app: CapabilityApp, agent: CapabilityAgent) {
         let mac = try CapabilityMac(withAgent: true)
         let agent = try await CapabilityAgent.prepare(on: mac)

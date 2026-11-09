@@ -53,7 +53,7 @@ struct StorageCleanupCapabilityTests {
             // Assert
             let kept = try await app.storedEvents(of: room)
             let leftAfter = try await scenario.server.leftRooms(of: alice)
-            let forgets = try await scenario.server.listener.finishedLog { $0.method == "POST" && $0.path.hasSuffix("/forget") }
+            let forgets = try await app.listener.finishedLog { $0.method == "POST" && $0.path.hasSuffix("/forget") }
             #expect(stored.messages == 2)
             #expect(leftBefore.contains(room.rawValue))
             #expect(app.prompts.confirmations.count == 1)
