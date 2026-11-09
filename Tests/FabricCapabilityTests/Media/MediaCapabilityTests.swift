@@ -16,6 +16,10 @@ import Testing
 /// What Alice uploads is read where another client sees it: tuwunel's `/messages` as Bob, nio's own sync, and the bytes
 /// nio downloads through the authenticated media endpoint. What Bob sends is read where Alice sees it: the media row of
 /// her timeline, the original her app fetched through the listener, and the viewer it opened.
+///
+/// Breakage (recorded 2026-11-09): with the composer's file sends unwired (`MainWindowController.sendFiles` sends none of
+/// its files) the upload test fails before Alice's image is placed; with the account's media helper unwired from the
+/// composition root (`AccountHelpers.run()` no longer runs `media.run`) the download test fails before Quick Look opens.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MediaCapabilityTests {
