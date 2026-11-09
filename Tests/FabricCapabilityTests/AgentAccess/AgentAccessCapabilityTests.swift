@@ -22,6 +22,10 @@ import Testing
 /// where another user sees it (nio's own sync, tuwunel as Bob) or, for what reaches the agent, compared with what nio
 /// sent and tuwunel holds. A command tool is called with `wait_seconds: 0`, the app and agent are settled with the
 /// server's listener, and the operation is read with `get_operation`, so nothing waits on time.
+///
+/// Breakage (recorded 2026-11-09): with agent access unwired from the agent's composition root (`AgentRole.run` no
+/// longer runs the `agent.access` companion), every test here fails: the client's first call is never answered and
+/// the SDK gives up on it.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AgentAccessCapabilityTests {
