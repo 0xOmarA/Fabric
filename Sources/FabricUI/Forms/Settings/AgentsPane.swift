@@ -1,6 +1,5 @@
 internal import AppKit
 package import SwiftUI
-internal import UniformTypeIdentifiers
 
 /// The sentences of Settings › Agents (3.24.13).
 nonisolated package enum AgentsCopy {
@@ -247,13 +246,16 @@ nonisolated package enum AgentAppIcon: Sendable, Hashable {
     /// The generic executable icon.
     case genericExecutable
 
+    /// A program with no bundle, whose icon is the generic executable icon Finder draws for any such program.
+    static let plainExecutable = "/bin/sh"
+
     /// The image at `side` points.
     @MainActor
     func image(side: CGFloat) -> NSImage {
         let image: NSImage =
             switch self {
             case .bundle(let path): NSWorkspace.shared.icon(forFile: path)
-            case .genericExecutable: NSWorkspace.shared.icon(for: .unixExecutable)
+            case .genericExecutable: NSWorkspace.shared.icon(forFile: Self.plainExecutable)
             }
         image.size = NSSize(width: side, height: side)
         return image

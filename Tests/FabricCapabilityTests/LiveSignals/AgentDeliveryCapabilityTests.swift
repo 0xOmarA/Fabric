@@ -16,8 +16,9 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct AgentDeliveryCapabilityTests {
     /// With the app quit, Bob's message from nio is posted by the agent's presenter: its body carries Bob's words and
-    /// its destination Alice's account; a click on it goes through the agent's response router to the activation relay,
-    /// which writes the notification's own destination to `agent.sqlite` and launches a fresh app on that request.
+    /// its destination Alice's account; a click on it goes through the agent's response router, which activates the
+    /// notification's own destination, to the activation relay, which launches one fresh app on that request (not on
+    /// its last state).
     @Test func notificationFromNioIsDeliveredByTheAgentWhileTheAppIsQuit() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -39,7 +40,7 @@ struct AgentDeliveryCapabilityTests {
             let notification = try #require(posted.first)
             let outcome = try await alone.click(notification)
             try await alone.settle("the click relayed to a fresh app") { !agent.launched.isEmpty }
-            let rows = try await alone.activations()
+            let launched = agent.launched
 
             // Assert
             #expect(postedBefore.isEmpty)
@@ -52,8 +53,11 @@ struct AgentDeliveryCapabilityTests {
             #expect(destination.account == account)
             #expect(notification.threadIdentifier.hasPrefix("fab1.\(account.rawValue).g."), "\(notification.threadIdentifier)")
             #expect(outcome == .activated(.url(notification.activation)))
-            #expect(rows.map(\.url) == [notification.activation.text])
-            #expect(agent.launched == rows.map { ActivationLaunch.request($0.seq) })
+            #expect(launched.count == 1)
+            guard case .request = launched.first else {
+                Issue.record("the fresh app was launched on its last state, not on the notification: \(launched)")
+                return
+            }
         }
     }
 

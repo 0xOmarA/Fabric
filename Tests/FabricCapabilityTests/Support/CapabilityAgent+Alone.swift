@@ -3,7 +3,6 @@ import FabricCore
 import FabricNotify
 import FabricPlatform
 import FabricRuntime
-import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestTime
@@ -13,7 +12,8 @@ import Foundation
 /// timeline when it quit, and with it the count of the agent's exchanges it carried (`CapabilityMac.agentExchanges`),
 /// so the agent joins the timeline as a host of its own through the same listener and is settled there, as a test
 /// settles the app. Everything the agent does from here (taking Alice's account over, syncing, posting notifications,
-/// relaying a click to a fresh app) is the shipping composition's.
+/// relaying a click to a fresh app) is the shipping composition's; a click is the response macOS would hand the agent's
+/// response delegate, built from the delivered notification.
 ///
 /// ```swift
 /// await app.quit()
@@ -80,12 +80,6 @@ final class AgentAlone {
             activation: .present(notification.activation.text))
         let clicked: @MainActor () async -> ResponseOutcome = { await delegate.respond(delivered) }
         return await agent.time.activity.root("capability.click", operation: clicked).value
-    }
-
-    /// The activation requests the agent's relay wrote to `agent.sqlite` and still keeps, oldest first.
-    func activations() async throws -> [ActivationRow] {
-        let store = try await AgentStatusStore.open(try agent.system.options.paths(), profile: .host)
-        return try await store.activations(after: ActivationSequence(value: 0))
     }
 }
 

@@ -40,3 +40,4 @@ Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answ
 Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
 Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
 Sources/FabricTestHarness/Capability/:JSONNumber  # value: a power level the harness sets, and a number of the content a counterpart sends (a call's lifetime, a file's size)
+Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification
