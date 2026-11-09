@@ -148,14 +148,7 @@ extension MainWindowController {
     /// showing anything again, and the field forgets the old account's text and scope: nothing of the old account's
     /// search reaches the new one (its room, its history or its selection).
     func configureSearch(for session: AccountSession) {
-        if search != nil {
-            closeSearch(restore: false)
-        }
-        search?.besideClose.removeFromSuperview()
-        header.trailingReserve = 0
-        search = nil
-        searchField.clear()
-        searchField.forgetAccount()
+        dropSearch()
         let surface = session.surface
         let locale = parts.locale
         let census = ResourceCensus(activity: parts.time.activity)
@@ -256,6 +249,23 @@ extension MainWindowController {
         followServerSearch(of: session, census: census)
     }
 
+    /// Takes the search of the account shown down (another account is shown, or none: the account left, a status or the
+    /// sign-in shows in its place): its results card closes without showing anything again, its parked results and its
+    /// close circle go, and the toolbar's field forgets the query, scope, placeholder and everything it read of the
+    /// account (its describer, recents, recent photos and thumbnails, and any read still on its way). Nothing of the
+    /// account's search stays on screen or answers the field.
+    func dropSearch() {
+        if search != nil {
+            closeSearch(restore: false)
+        }
+        search?.besideClose.removeFromSuperview()
+        header.trailingReserve = 0
+        search = nil
+        searchNamings += 1
+        searchField.clear()
+        searchField.forgetAccount()
+    }
+
     /// The search model of `session` for its server search `availability`, and how the results card names the server:
     /// a full account searches its server's history (unless the server does not), a guest never does (DC 9.10).
     private func searchModel(of session: AccountSession, availability: ActionAvailability, census: ResourceCensus) -> (SearchModel, SearchServerReach) {
@@ -314,7 +324,7 @@ extension MainWindowController {
     /// holds (the registry's rows, which the composition sets before it shows an account and again whenever the registry
     /// changes), then by the registry's signed-in accounts as read now, not by the sessions opened so far (at launch only
     /// the shown account's is). Only the latest naming's read may name it, so a read that a later change overtook never
-    /// puts back an older list's name. The composition names it again whenever the registry changes (`accountsChanged()`).
+    /// puts back an older list's name, and a registry that cannot be read keeps the name given by the accounts held. The composition names it again whenever the registry changes (`accountsChanged()`).
     func nameSearchField(for session: AccountSession) {
         let user = session.surface.account.userId
         let key = session.surface.key
@@ -325,7 +335,7 @@ extension MainWindowController {
         let signedIn = signedInUsers
         tasks.spawn { [weak self] in
             let users = await signedIn()
-            guard let self, self.session?.surface.key == key, self.searchNamings == naming else {
+            guard let users, let self, self.session?.surface.key == key, self.searchNamings == naming else {
                 return
             }
             let shared = SearchPlaceholderRule.sharesServer(user, among: users)

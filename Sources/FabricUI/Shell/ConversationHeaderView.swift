@@ -14,8 +14,8 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package let star: HeaderStar
     /// Whether the "Not encrypted" badge shows (3.14.3's settling rule: only where the room has no encryption).
     package let notEncrypted: Bool
-    /// The topic, shown while the card is at least 600 pt wide: the room's topic, or a one-to-one conversation's
-    /// person's status message (3.7.1 item 6).
+    /// The topic, shown on one line while the card is at least 600 pt wide: the room's topic; none in a one-to-one
+    /// conversation, as Slack's DM header (3.7.1 item 6).
     package let topic: String?
     /// The joined members' facepile and count; absent in a one-to-one conversation and a preview.
     package let members: HeaderMembers?
@@ -170,7 +170,7 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// The title row holds, from the leading edge, the star (rooms only) as a 28 pt button, the kind (a room's "#" in the
 /// title's face or Slack's filled 13 x 15 pt padlock 5 pt before the name's ink, a person's 24 pt avatar with
 /// presence 6 pt before it, as owner/01), the name in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, the
-/// badge slot, and the topic (a room's topic or a person's status) in 13 pt `headerSecondary` 12 pt after them on the
+/// badge slot, and a room's topic on one line in 13 pt `headerSecondary` 12 pt after them on the
 /// name's baseline, truncated 12 pt before the buttons (channel-header/004, /005). Trailing, Slack's buttons: the facepile
 /// (rooms), the call split button (where a call can be placed), the bell and Find, each its own 28 pt glass shape with
 /// 8 pt corners, 10 pt apart, in one `NSGlassEffectContainerView` with `spacing = 0`, then More as a plain vertical
@@ -208,8 +208,11 @@ package final class ConversationHeaderView: NSView {
     package static let tabPitchGap: CGFloat = 22
     /// The padlock's trailing edge to the name's ink.
     package static let padlockToName: CGFloat = 5
-    /// The tab labels' centre above the hairline.
-    package static let tabCentreAboveHairline: CGFloat = 17
+    /// The tab labels' centre above the hairline: their baseline 12 pt above the underline's top, as Slack's (owner/02,
+    /// channel-header/001).
+    package static let tabCentreAboveHairline: CGFloat = 18
+    /// The selected tab's underline: 2 pt, drawn over the hairline so their bottom edges meet, as Slack's.
+    package static let underlineHeight = FabricMetric[.tabUnderline]
     /// A person's avatar to the name's ink (owner/01 5.8 pt, channel-header/008 7 pt).
     package static let avatarToName: CGFloat = 6
     /// The name's ink to the chevron's (owner/01).
@@ -302,8 +305,8 @@ package final class ConversationHeaderView: NSView {
     package let more = NSButton()
     /// The tab buttons, in `HeaderTab`'s order.
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
-    /// The selected tab's underline.
-    package let underline = CALayer()
+    /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
+    package let underline = HeaderUnderline()
     /// The hairline.
     private let hairline = NSView()
     /// The header menu `more` opens: the window gives it, mirroring the Conversation menu ([D54]).
@@ -430,11 +433,11 @@ package final class ConversationHeaderView: NSView {
             button.action = #selector(tabClicked(_:))
             addSubview(button)
         }
-        underline.cornerRadius = 1
-        layer?.addSublayer(underline)
         hairline.wantsLayer = true
         hairline.identifier = ShellIdentifier.headerHairline
         addSubview(hairline)
+        // Over the hairline, which it covers where the tab is selected.
+        addSubview(underline)
     }
 
     /// Headers are built in code only.
@@ -483,7 +486,7 @@ package final class ConversationHeaderView: NSView {
             selectedTab = .messages
         }
         name.stringValue = content.name
-        topic.stringValue = content.topic ?? ""
+        topic.stringValue = content.topic.map(Self.oneLine) ?? ""
         topic.toolTip = content.topic
         setAccessibilityValue(content.name)
         titleButton.setAccessibilityLabel(content.name)
@@ -681,6 +684,15 @@ package final class ConversationHeaderView: NSView {
         return min(name.frame.minX + 2 + ink.start + ink.width, name.frame.maxX - 2)
     }
 
+    /// `text` on one line, as Slack's header shows a topic: each run of line breaks and the spaces around it becomes one
+    /// space (a topic's text may hold line breaks, `m.room.topic`); the tooltip keeps the text as written.
+    package static func oneLine(_ text: String) -> String {
+        guard text.contains(where: \.isNewline) else {
+            return text
+        }
+        return text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     /// The topic (3.7.1 item 6) as Slack's channel-header/004 and /005 place it: its ink `headerTopicGap` after `start`
     /// (the chevron's ink or the badge), on the name's baseline, truncated `headerTopicGap` before `end` (the trailing
     /// buttons); left out while the card is under 600 pt, the conversation has no topic, or less than `topicMinimum`
@@ -794,9 +806,10 @@ package final class ConversationHeaderView: NSView {
     }
 
     /// Lays the tab row out as Slack's (channel-header/009): the first symbol's ink 25 pt from the leading edge, its
-    /// label's ink 6 pt after it, 22 pt from one label's ink to the next symbol's, the labels centred 17 pt above the
-    /// hairline, and the selected tab's 2 pt underline on the hairline, reaching 8.5 pt past its symbol's ink and its
-    /// label's. Each tab button is exactly as wide as its ink.
+    /// label's ink 6 pt after it, 22 pt from one label's ink to the next symbol's, the labels centred 18 pt above the
+    /// hairline, and the selected tab's 2 pt underline over the hairline, their bottom edges meeting, its top 12 pt
+    /// under the labels' baseline (owner/02), reaching 8.5 pt past its symbol's ink and its label's. Each tab button is
+    /// exactly as wide as its ink.
     private func layoutTabs(content: ConversationHeaderContent, width: CGFloat) {
         var x = Self.firstTabInk
         let labelCentre = Self.height - 1 - Self.tabCentreAboveHairline
@@ -814,11 +827,9 @@ package final class ConversationHeaderView: NSView {
             button.setAccessibilityValue(selected)
             if selected {
                 underlined = true
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
                 underline.frame = CGRect(
-                    x: button.frame.minX - Self.underlineOverhang, y: Self.height - 1 - 2, width: button.frame.width + Self.underlineOverhang * 2, height: 2)
-                CATransaction.commit()
+                    x: button.frame.minX - Self.underlineOverhang, y: Self.height - Self.underlineHeight, width: button.frame.width + Self.underlineOverhang * 2,
+                    height: Self.underlineHeight)
             }
             x = button.frame.maxX + Self.tabPitchGap
         }
@@ -869,7 +880,7 @@ package final class ConversationHeaderView: NSView {
                 button.contentTintColor = colour
                 button.attributedTitle = NSAttributedString(string: tab.label, attributes: [.font: font, .foregroundColor: colour])
             }
-            underline.backgroundColor = FabricColor.color(.tabUnderline).cgColor
+            underline.layer?.backgroundColor = FabricColor.color(.tabUnderline).cgColor
             hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
             titleHover.layer?.backgroundColor = FabricColor.color(.rowHover).cgColor
         }
@@ -1134,5 +1145,27 @@ final class HeaderTabCell: NSButtonCell {
             BandSearchField.tinted(image, tint).draw(in: imageRect(forBounds: cellFrame), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
         attributedTitle.draw(in: titleRect(forBounds: cellFrame))
+    }
+}
+
+/// The selected tab's underline: a 2 pt bar with 1 pt corners in `tabUnderline` that takes no clicks, so a click on it
+/// reaches what lies under it.
+package final class HeaderUnderline: NSView {
+    /// An underline.
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = MetricToken.tabUnderlineRadius.numbers[0]
+        setAccessibilityElement(false)
+    }
+
+    /// Underlines are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Clicks pass through.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
     }
 }

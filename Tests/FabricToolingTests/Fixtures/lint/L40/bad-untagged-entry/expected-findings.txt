@@ -1,0 +1,1 @@
+L40 scripts/allow/L40.txt:2: allowlist entry Sources/FabricAppRole/Window/Help.swift:open carries no tag of L40; start its reason with one of app:, files:, owned:, scope:, unshown: (docs/TESTING.md section 3)

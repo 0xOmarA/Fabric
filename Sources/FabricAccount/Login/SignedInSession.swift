@@ -23,14 +23,17 @@ package struct SignedInSession: Sendable, Equatable {
     package let api: CredentialAPI
     /// The tokens.
     package let tokens: IssuedTokens
+    /// How the user signed in: with a password (a password login or a registration), or without one (DESIGN 3.24.2).
+    package let signIn: SignInMethod
 
     /// A session of the given parts.
-    package init(homeserver: HomeserverURL, userId: UserId, deviceId: DeviceId, api: CredentialAPI, tokens: IssuedTokens) {
+    package init(homeserver: HomeserverURL, userId: UserId, deviceId: DeviceId, api: CredentialAPI, tokens: IssuedTokens, signIn: SignInMethod) {
         self.homeserver = homeserver
         self.userId = userId
         self.deviceId = deviceId
         self.api = api
         self.tokens = tokens
+        self.signIn = signIn
     }
 
     /// What the creation transaction stores in `credentials`.

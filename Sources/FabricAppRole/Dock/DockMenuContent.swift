@@ -11,6 +11,9 @@ internal import FabricPresentation
 /// | Show All Mentions | an account is signed in; a submenu of the accounts when there are several |
 /// | separator, New Message | always; New Message enabled exactly when File › New Message is |
 ///
+/// While the list of accounts cannot be read, the menu lists the accounts last read and starts with a line that says
+/// the list can't be read; an unreadable list is never read as no account signed in.
+///
 /// An account whose store cannot be read or which is locked lists none of its conversations, and its Show All Mentions
 /// entry is disabled, not removed (owner decision 15). With several accounts each conversation carries its account's
 /// name as a subtitle. Each section merges the accounts' lists by recency; equal recencies take each account's list
@@ -28,6 +31,12 @@ nonisolated package enum DockMenuContent {
 
     /// The entries of the menu for `facts`.
     package static func entries(_ facts: DockMenuFacts) -> [DockMenuEntry] {
+        let notice: [DockMenuEntry] = facts.accountsReadable ? [] : [.accountsUnreadable, .separator]
+        return notice + accountEntries(facts)
+    }
+
+    /// The entries of `facts`' accounts and New Message.
+    private static func accountEntries(_ facts: DockMenuFacts) -> [DockMenuEntry] {
         guard !facts.accounts.isEmpty else {
             return [.newMessage(enabled: facts.newMessageEnabled)]
         }
@@ -79,11 +88,14 @@ nonisolated package struct DockMenuFacts: Sendable, Equatable {
     package let accounts: [DockAccount]
     /// Whether File › New Message is enabled now (3.29).
     package let newMessageEnabled: Bool
+    /// Whether the list of accounts could be read the last time: while it cannot, `accounts` are the ones read last.
+    package let accountsReadable: Bool
 
     /// Facts from their parts.
-    package init(accounts: [DockAccount], newMessageEnabled: Bool) {
+    package init(accounts: [DockAccount], newMessageEnabled: Bool, accountsReadable: Bool = true) {
         self.accounts = accounts
         self.newMessageEnabled = newMessageEnabled
+        self.accountsReadable = accountsReadable
     }
 }
 
@@ -158,6 +170,8 @@ nonisolated package enum DockMenuEntry: Sendable, Equatable {
     case separator
     /// New Message.
     case newMessage(enabled: Bool)
+    /// The line that says the list of accounts can't be read now, which the user cannot choose.
+    case accountsUnreadable
 }
 
 /// The Dock menu's sections.

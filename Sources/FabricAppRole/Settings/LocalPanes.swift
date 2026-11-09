@@ -67,6 +67,14 @@ package final class SettingsAccountModels {
         return made
     }
 
+    /// Closes every sheet the account's panes show (Change Password, the add-address sheet, Privacy & Security's key and
+    /// Block Someone sheets): the account left.
+    package func closeSheets() {
+        builtForm?.showPasswordSheet(nil)
+        builtForm?.showContactSheet(nil)
+        builtPrivacy?.showSheet(nil)
+    }
+
     /// The access the account has now, from its live capabilities: a guest's upgrade (W12.4) changes it while the session
     /// stays open, where the surface's registry row does not.
     package static func access(of session: AccountSession) -> AccountAccess {
@@ -148,7 +156,9 @@ package final class SettingsAccountModels {
     }
 
     /// Follows the account's capabilities: when its access changes (a guest's upgrade), the form, Privacy & Security and
-    /// the pane list draw a member's rows at once, and the blocked people are read.
+    /// the pane list draw a member's rows at once, and the blocked people are read. The form's redraw runs after the
+    /// change, so it reads the sign-in method the same registry row brought (`AccountSession.signIn`): the upgrade's
+    /// password makes Change Password ask for it.
     private func followAccess(renamed: @escaping @MainActor () -> Void) {
         let capabilities = session.capabilities
         let access = withObservationTracking {
@@ -272,7 +282,8 @@ package final class SettingsAccountModels {
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
-            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning)
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
+            asksCurrentPassword: session.signIn != .withoutPassword)
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -726,8 +737,9 @@ nonisolated package struct BlockedList: Sendable, Equatable {
 package struct SettingsWindowParts {
     /// The sessions the composition opened.
     package let sessions: () -> [AccountSession]
-    /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order.
-    package let accounts: () async -> [RegisteredAccount]
+    /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
+    /// cannot be read now.
+    package let accounts: () async -> AccountsReading
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// The app-wide rows' values now.
@@ -737,8 +749,6 @@ package struct SettingsWindowParts {
     package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
     /// The media caches of the opened accounts.
     package let mediaCaches: () -> [DiskMediaCache]
-    /// An account's folder on this Mac, when the process knows it.
-    package let accountFolder: (AccountKey) -> URL?
     /// The connected cameras.
     package let cameras: any CameraListing
     /// The capture permissions.

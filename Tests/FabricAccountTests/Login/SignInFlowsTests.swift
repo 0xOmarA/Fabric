@@ -72,6 +72,32 @@ struct SignInFlowsTests {
         #expect(session.tokens.lifetime == TokenLifetime(milliseconds: 120_000))
     }
 
+    /// A legacy sign-in records whether it used a password (DESIGN 3.24.2): a password login does, and a login token, from
+    /// another device or single sign-on, does not, so Change Password asks only the first for its current password.
+    @Test(arguments: LegacyLogin.allCases)
+    func everyLegacyLoginRecordsWhetherItUsedAPassword(_ login: LegacyLogin) async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, Self.renewableLogin(device: "LEGACYDEVICE"))
+        let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "sso-token"))) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let session: SignedInSession
+        switch login {
+        case .password:
+            session = try await flows.signIn(user: .user("alice"), password: Passphrase("secret"), on: Self.homeserver)
+        case .loginToken:
+            session = try await flows.signIn(loginToken: "generated-token", on: Self.homeserver)
+        case .singleSignOn:
+            session = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        }
+
+        // Assert
+        #expect(session.signIn == (login == .password ? .password : .withoutPassword))
+        #expect(AccountGrant.member(session).signIn == session.signIn)
+    }
+
     /// Same-device re-login of a soft-logged-out account (password, or single sign-on's login token) asks for a
     /// refresh token for the account's device; the refresher adopts the issued one with the pair, and the next
     /// renewal spends it (`POST /refresh`), so the resumed session renews silently (owner decision 11, EI 1.11).

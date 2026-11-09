@@ -3,9 +3,9 @@ internal import Foundation
 internal import FabricStrings
 internal import FabricCore
 
-/// The main window's compact toolbar (DESIGN.md 3.3.2): the band's controls as Slack's title bar draws them (Show
-/// Sidebar, plain Back and Forward arrows, and the search field from the conversation's leading edge), and the
-/// in-call item at the trailing end only while a call runs. No history clock or help button; the title is the
+/// The main window's compact toolbar (DESIGN.md 3.3.2): the band's controls as Slack's title bar draws them (plain
+/// Back and Forward arrows, the search field from the conversation's leading edge, and Help at the trailing end), and
+/// the in-call item after the band only while a call runs. No Show Sidebar and no history clock; the title is the
 /// conversation header's and calls are the header's call split button.
 ///
 /// The controls are one toolbar item, `ToolbarBandView`, that fills the toolbar and places its parts by the window's
@@ -52,7 +52,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         }
     }
 
-    /// The band: Show Sidebar, Back and Forward, and the search field.
+    /// The band: Back and Forward, the search field and Help.
     package static let bandItem = NSToolbarItem.Identifier("fabric.toolbar.band")
     /// The in-call item.
     package static let inCall = NSToolbarItem.Identifier("fabric.toolbar.inCall")

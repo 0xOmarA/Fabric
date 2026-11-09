@@ -26,7 +26,7 @@ struct AppCensusCompositionTests {
         let scene = try AppScene()
         let account = try await scene.signIn()
         let process = try await AppProcess.open(scene.system)
-        let row = try #require(await process.ownableAccounts().first { $0.key == account.key })
+        let row = try #require(await process.listedAccounts().accounts?.first { $0.key == account.key })
 
         // Act
         let opening = await AccountSurface.open(row, process: process)
@@ -150,7 +150,7 @@ private struct OpenedSurface {
     /// Opens the process of `scene` and the surface of `account`; fails when the surface does not open.
     static func open(_ account: RegisteredAccount, in scene: AppScene) async throws -> OpenedSurface {
         let process = try await AppProcess.open(scene.system)
-        let row = try #require(await process.ownableAccounts().first { $0.key == account.key })
+        let row = try #require(await process.listedAccounts().accounts?.first { $0.key == account.key })
         let opening = await AccountSurface.open(row, process: process)
         guard case .opened(let surface) = opening else {
             throw SurfaceFailure.notOpened

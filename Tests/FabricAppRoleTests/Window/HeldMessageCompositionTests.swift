@@ -4,7 +4,6 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
-import FabricPresentation
 import FabricProtocol
 import FabricStore
 import FabricSync
@@ -13,6 +12,7 @@ import FabricUI
 import FabricWork
 import Foundation
 import Testing
+@testable import FabricPresentation
 
 /// A message the trust policy holds back (DESIGN 3.12.2 `blocked(.trustPolicy)`, C69; EI 1.18) through the production
 /// composition: Alice, a member of the encrypted room, published a new master key since the account pinned hers, so the
@@ -86,23 +86,164 @@ struct HeldMessageCompositionTests {
         #expect(pin == .changedUnacknowledged)
     }
 
+    /// With Alice's verified identity changed and Carol's pinned one changed, the row names both, Alice first, and Send
+    /// Anyway first warns that Alice's verification goes (the spec's "more aggressive warning" for a verified user's
+    /// change), naming only her; once confirmed it accepts both, which releases the message in one step.
+    @Test func sendAnywayWarnsForAVerifiedPersonAndAcceptsEveryoneItsRowNames() async throws {
+        // Arrange
+        let (open, send, row) = try await Self.heldMessage(verifiedAlice: true, carol: true)
+        let shown = Self.echo(of: row)?.heldPeople ?? []
+
+        // Act
+        open.window.pane.perform(.sendAnyway, on: row, in: Self.key(open))
+        let released = await SendQueueCompositionTests.settledItem(send.transaction, in: open) { $0.phase != .blocked(.trustPolicy) }
+        await open.commandsSettled()
+        let pins = [try await Self.pin(of: AppScene.alice, in: open), try await Self.pin(of: Self.carol, in: open)]
+        await open.close()
+
+        // Assert
+        #expect(shown.map(\.user) == [AppScene.alice, Self.carol])
+        #expect(shown.map(\.verified) == [true, false])
+        #expect(open.scene.prompts.confirmations.map(\.message) == [MainWindowController.verifiedChangeQuestion(shown.prefix(1).map(\.name))])
+        #expect(pins == [.pinned, .pinned])
+        #expect(released != nil && released != .gone)
+        #expect(open.window.statistics.heldSendsReleased == 1)
+    }
+
+    /// Cancelling the warning for a verified person's changed identity accepts no one: the message stays held, both pins
+    /// stay changed, and nothing is recorded.
+    @Test func cancellingTheVerifiedWarningAcceptsNoOne() async throws {
+        // Arrange
+        let (open, send, row) = try await Self.heldMessage(verifiedAlice: true, carol: true)
+        open.scene.prompts.confirmation = .cancelled
+
+        // Act
+        open.window.pane.perform(.sendAnyway, on: row, in: Self.key(open))
+        await open.commandsSettled()
+        let pins = [try await Self.pin(of: AppScene.alice, in: open), try await Self.pin(of: Self.carol, in: open)]
+        let item = try await Self.item(send.transaction, in: open)
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.count == 1)
+        #expect(open.window.statistics.heldSendsKept == 1)
+        #expect(open.window.statistics.heldSendsReleased == 0)
+        #expect(pins == [.verifiedThenChanged, .changedUnacknowledged])
+        #expect(item?.phase == .blocked(.trustPolicy))
+    }
+
+    /// Send Anyway accepts exactly the people its row named, not those the store holds when it is clicked: a row drawn
+    /// before Alice's verified identity changed names only Carol, so Send Anyway on it accepts Carol alone, with no
+    /// warning, and Alice keeps her changed verified pin. The message stays held, and its row then names Alice.
+    @Test func sendAnywayAcceptsOnlyThePeopleItsRowNamed() async throws {
+        // Arrange
+        let (open, send, row) = try await Self.heldMessage(verifiedAlice: true, carol: true)
+        let drawnEarlier = try #require(Self.row(row, naming: [Self.carol]))
+
+        // Act
+        open.window.pane.perform(.sendAnyway, on: drawnEarlier, in: Self.key(open))
+        await open.commandsSettled()
+        var named: [HeldPerson] = []
+        await open.scene.settle {
+            named = Self.heldPeople(of: send.transaction, in: open)
+            return named.map(\.user) == [AppScene.alice]
+        }
+        let pins = [try await Self.pin(of: AppScene.alice, in: open), try await Self.pin(of: Self.carol, in: open)]
+        let item = try await Self.item(send.transaction, in: open)
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(pins == [.verifiedThenChanged, .pinned])
+        #expect(item?.phase == .blocked(.trustPolicy))
+        #expect(named.map(\.verified) == [true])
+    }
+
+    /// Send Anyway on a held row that names no one (drawn while the people holding it were not known) runs the message
+    /// again (`sync.retryOutgoing`) and accepts no one; on a row naming Alice it records her acceptance alone. The lease
+    /// is held elsewhere, so both commands stay in the inbox to be read.
+    @Test func sendAnywayWithNobodyNamedRunsTheMessageAgain() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, messages: 1)
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let transaction = try TransactionId("held-1")
+        var echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("hi"), phase: .blocked(.trustPolicy), queue: .waiting)
+        let unnamed = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
+        echo.heldPeople = [HeldPerson(user: AppScene.alice, name: UserText("Alice"), verified: false)]
+        echo.heldBy = [UserText("Alice")]
+        let named = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
+        let before = try await bench.commandKinds()
+
+        // Act
+        bench.window.pane.perform(.sendAnyway, on: unnamed, in: bench.open.timelineKey)
+        let restAfterUnnamed = await bench.scene.rest()
+        let afterUnnamed = try await bench.commandKinds()
+        bench.window.pane.perform(.sendAnyway, on: named, in: bench.open.timelineKey)
+        let restAfterNamed = await bench.scene.rest()
+        let after = try await bench.commandKinds()
+        let retries = try await bench.commands(of: RetryOutgoingCommand.self)
+        let pins = try await bench.commands(of: PinCommand.self)
+        await bench.close()
+
+        // Assert
+        #expect(restAfterUnnamed == .resting && restAfterNamed == .resting)
+        #expect(afterUnnamed == before + [RetryOutgoingCommand.kind.rawValue])
+        #expect(after == afterUnnamed + [PinCommand.kind.rawValue])
+        #expect(retries.map(\.item) == [transaction])
+        #expect(pins.map(\.user) == [AppScene.alice])
+        #expect(pins.map(\.action) == [.acknowledgeChange])
+        #expect(bench.scene.prompts.confirmations.isEmpty)
+    }
+
+    /// Carol, the third member of the room when `heldMessage` adds her.
+    static let carol = try! UserId("@carol:fabric.test")
+
+    /// The echo of `row`, an outgoing row.
+    static func echo(of row: TimelineItem) -> OutgoingEchoItem? {
+        guard case .outgoing(let echo) = row.content else {
+            return nil
+        }
+        return echo
+    }
+
+    /// `row` as it was drawn while only `users` held its message back.
+    static func row(_ row: TimelineItem, naming users: [UserId]) -> TimelineItem? {
+        guard var echo = echo(of: row) else {
+            return nil
+        }
+        echo.heldPeople = echo.heldPeople.filter { users.contains($0.user) }
+        echo.heldBy = echo.heldPeople.map(\.name)
+        return TimelineItem(id: row.id, content: .outgoing(echo), placement: row.placement)
+    }
+
+    /// The people the shown row of `transaction` names now.
+    static func heldPeople(of transaction: TransactionId, in open: OpenWindow) -> [HeldPerson] {
+        open.window.timeline.displayed.lazy.compactMap(echo(of:)).first { $0.transaction == transaction }?.heldPeople ?? []
+    }
+
     /// The main timeline of the room.
     static func key(_ open: OpenWindow) -> TimelineKey {
         TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main)
     }
 
-    /// Launches over the encrypted room 0 of the account and Alice, Alice's master key pinned and then replaced by a new
-    /// one the account has not accepted, submits a message and returns it with its row once the row shows it held.
-    static func heldMessage() async throws -> (OpenWindow, SendRoomEventCommand, TimelineItem) {
+    /// Launches over the encrypted room 0 of the account and Alice (and Carol with `carol`), each one's master key pinned
+    /// (Alice's then verified with `verifiedAlice`) and then replaced by a new one the account has not accepted, submits
+    /// a message and returns it with its row once the row shows it held by everyone changed.
+    static func heldMessage(verifiedAlice: Bool = false, carol: Bool = false) async throws -> (OpenWindow, SendRoomEventCommand, TimelineItem) {
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
-        let first = try masterKey(of: AppScene.alice)
-        let second = try masterKey(of: AppScene.alice)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
+        let people = carol ? [AppScene.alice, Self.carol] : [AppScene.alice]
+        let keys = try people.map { user in (user, try masterKey(of: user), try masterKey(of: user)) }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: carol ? [0] : [], state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                let nid = try txn.intern(AppScene.alice)
-                for master in [first, second] {
-                    try CrossSigningKeys.store(ListedCrossSigningKeys(master: master, selfSigning: nil, userSigning: nil), of: AppScene.alice, nid: nid, in: &txn)
-                    _ = try IdentityPins.observe(AppScene.alice, nid: nid, in: &txn)
+                for (user, first, second) in keys {
+                    let nid = try txn.intern(user)
+                    try CrossSigningKeys.store(ListedCrossSigningKeys(master: first, selfSigning: nil, userSigning: nil), of: user, nid: nid, in: &txn)
+                    _ = try IdentityPins.observe(user, nid: nid, in: &txn)
+                    if verifiedAlice, user == AppScene.alice, case .found(let pin) = try IdentityPins.pin(of: nid, in: txn) {
+                        _ = try IdentityPins.adoptVerified(user, master: pin.masterKey, in: &txn)
+                    }
+                    try CrossSigningKeys.store(ListedCrossSigningKeys(master: second, selfSigning: nil, userSigning: nil), of: user, nid: nid, in: &txn)
+                    _ = try IdentityPins.observe(user, nid: nid, in: &txn)
                 }
             }
         }
@@ -113,7 +254,9 @@ struct HeldMessageCompositionTests {
         var row: TimelineItem?
         await open.scene.settle {
             row = open.window.timeline.displayed.first {
-                if case .outgoing(let echo) = $0.content, echo.transaction == send.transaction, echo.phase == .blocked(.trustPolicy), !echo.heldBy.isEmpty {
+                if case .outgoing(let echo) = $0.content, echo.transaction == send.transaction, echo.phase == .blocked(.trustPolicy),
+                    echo.heldPeople.count == people.count
+                {
                     true
                 } else {
                     false
@@ -133,8 +276,13 @@ struct HeldMessageCompositionTests {
 
     /// Alice's pin in the account's store.
     static func alicesPin(in open: OpenWindow) async throws -> PinState? {
+        try await pin(of: AppScene.alice, in: open)
+    }
+
+    /// The pin of `user` in the account's store.
+    static func pin(of user: UserId, in open: OpenWindow) async throws -> PinState? {
         try await open.session.surface.readers.read { snapshot throws(StoreFailure) -> PinState? in
-            guard case .interned(let nid) = try snapshot.lookup(AppScene.alice), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
+            guard case .interned(let nid) = try snapshot.lookup(user), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
                 return nil
             }
             return pin.state
