@@ -135,6 +135,7 @@ enum FixtureUpload: CommandTool {
     }
 }
 
+/// The facts of a prepared attachment that `fixture.access.stage` records.
 extension PreparedAttachment {
     /// An image's width.
     fileprivate var width: Int64? {
