@@ -2926,15 +2926,23 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 - Device gate (`SystemDeviceGate`): an engine whose configuration names the
   Mac's devices (`.system` audio or `requestWhenNeeded`) opens them only in
   the shipping app, an application bundle without `FabricTestSuite`; in a
-  test process or a suite bundle `prepare` fails with
-  `deviceUnavailable(.microphone)` before the authoriser asks anything or a
-  factory exists, and `prewarm` creates none. The same gate stands in front
-  of the app's other outputs: outside the shipping app `SystemAlertSounds`
-  records the alert sound it refused instead of beeping, and a media
-  viewer shown on screen (`AVMediaViewers`, whose owners must name a
-  presentation) keeps its player paused and counts the refusal; a suite
-  bundle's notification presenter posts every notification without sound
-  (`NotificationSounds`, read from the bundle). Lint L41 keeps test code off
+  test process, a suite bundle or an unbundled `swift run Fabric`, `prepare`
+  fails with `outsideTheBundledApp` (logged "devices are available only in
+  the bundled app", never a microphone fault) before the authoriser asks
+  anything or a factory exists, and `prewarm` creates none. A test engine
+  asks nothing (`NoCaptureAccess`) and its screen picker is
+  `SilentContentSharingPicker`, which never shows a window. The same gate
+  stands in front of the app's other outputs: outside the shipping app
+  `SystemAlertSounds` records the alert sound it refused instead of beeping,
+  the capture prompt answers `denied` without asking, the system's screen
+  picker never presents, the verification camera (`SystemQRCodeCameras`)
+  refuses before it reads access, and a media viewer shown on screen
+  (`AVMediaViewers`, whose owners must name a presentation) keeps its player
+  paused and counts the refusal; a suite bundle's notification presenter
+  posts every notification without sound and never asks for the permission
+  (`NotificationSounds`, read from the bundle). The windows read cameras,
+  capture permissions and the verification camera from
+  `InterfaceParts.capture`, the Mac's only in the shipping app. Lint L41 keeps test code off
   the shipping app's configuration, on-screen media viewers and every sound
   and capture API. Its one approved exception (docs/TESTING.md section 2
   "Devices") is the opt-in `GlassScreenCheck` capture of the glass probe
