@@ -121,7 +121,8 @@ struct ToolErrorTests {
     /// A throw that leaves a slot unfilled answers `internal_fault`, never a sentence with a hole.
     @Test func domainFailureFillsEverySlotOrIsAnInternalFault() throws {
         // Arrange
-        let alice = try #require(OwnIdentifier(try #require(CheckedIdentifier("@alice:example.org")), among: OwnAccounts([try UserId("@alice:example.org")])))
+        let checked = try #require(CheckedIdentifier("@alice:example.org"))
+        let alice = try #require(OwnIdentifier(checked, among: OwnAccounts([try UserId("@alice:example.org")])))
         let values = FailureValues(account: alice, number: 3, fact: GateFact(text: "spec:v1.16"))
         let partial = FailureValues(account: alice)
 

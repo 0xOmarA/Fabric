@@ -155,6 +155,12 @@ package struct ChannelAttribute: Sendable, Hashable {
     package let key: String
     /// Its value.
     package let value: String
+
+    /// An attribute.
+    package init(key: String, value: String) {
+        self.key = key
+        self.value = value
+    }
 }
 
 /// One derived event before the common fields are added: the payload as JSON, what it changes and how it folds.

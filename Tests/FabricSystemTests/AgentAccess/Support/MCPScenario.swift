@@ -376,6 +376,15 @@ final class MCPScenario: Sendable {
         return running
     }
 
+    /// The running app host, so a test can put a rule on its listener before the app acts on an answer. Only under
+    /// `.app`.
+    func runningApp() throws -> ProcessRigHost {
+        guard let running = app.withLock({ $0 }) else {
+            throw MCPScenarioFailure.noRunningApp
+        }
+        return running
+    }
+
     /// The `answerAgentStep` line.
     private static func answer(_ step: String, allow: Bool, on account: AccountKey, through app: ProcessRigHost) async throws {
         _ = try await app.command("answerAgentStep", ["step": .string(step), "account": .string(account.rawValue), "allow": .bool(allow)])
