@@ -73,6 +73,16 @@ extension CapabilityServer {
     }
 }
 
+extension CapabilityServer {
+    /// The `formatted_body` of `event` in `room` as `reader` reads the event at tuwunel, `nil` when it has none.
+    func formattedBody(of event: EventId, in room: RoomId, as reader: TestAccount) async throws -> String? {
+        let segment = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? text }
+        let path = "/_matrix/client/v3/rooms/\(segment(room.rawValue))/event/\(segment(event.rawValue))"
+        let response = try await tenant.request(RawAdminRequest(method: .get, path: path), as: reader).requiring(status: 200..<300, path: path)
+        return try? response.document().root.member("content").decode(String.self, at: "formatted_body")
+    }
+}
+
 extension CapabilityCounterpart {
     /// Syncs once and returns every membership nio has received for `user` in `room`, oldest first.
     func memberships(of user: UserId, in room: RoomId) async throws -> [String] {

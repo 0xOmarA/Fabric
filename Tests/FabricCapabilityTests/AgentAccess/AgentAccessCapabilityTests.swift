@@ -152,7 +152,8 @@ struct AgentAccessCapabilityTests {
     }
 
     /// An approved client sends Markdown into the room: the operation succeeds with the event tuwunel holds as Alice's
-    /// message with that text, nio delivers the same event to Bob, and Alice's own timeline shows it.
+    /// message, its plain body the text without the markup and its formatted body the HTML, nio delivers the same event
+    /// to Bob, and Alice's own timeline shows it.
     @Test func sendingFromTheAgentReachesNioAndTuwunelAsAlicesMessage() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -173,7 +174,8 @@ struct AgentAccessCapabilityTests {
             try await app.settle(
                 "Alice's message at tuwunel and placed in her timeline",
                 untilAsync: {
-                    guard let sent = try? await scenario.server.history(of: room, as: bob.account).first(where: { $0.sender == alice.userID }) else {
+                    let history = (try? await scenario.server.history(of: room, as: bob.account)) ?? []
+                    guard let sent = history.first(where: { $0.type == "m.room.message" && $0.sender == alice.userID }) else {
                         return false
                     }
                     return (try? app.shownMessages().contains { $0.event == sent.event }) == true
@@ -182,14 +184,17 @@ struct AgentAccessCapabilityTests {
             let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
             let atNio = try await bob.messages(in: room).filter { $0.sender == alice.userID }
             let shown = try app.shownMessages().filter { $0.sender == alice.userID }
+            let event = try report.member("outcome").decode(EventId.self, at: "event_id")
+            let formatted = try await scenario.server.formattedBody(of: event, in: room, as: bob.account)
 
             // Assert
-            let event = try report.member("outcome").decode(EventId.self, at: "event_id")
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(atTuwunel.map(\.event) == [event])
             #expect(atTuwunel.map(\.sender) == [alice.userID])
-            #expect(atTuwunel.map(\.body) == ["On my **way**"])
+            #expect(atTuwunel.map(\.body) == ["On my way"])
+            #expect(formatted == "On my <strong>way</strong>")
             #expect(atNio.map(\.event) == [event])
+            #expect(atNio.map(\.body) == ["On my way"])
             #expect(shown.map(\.event) == [event])
         }
     }
@@ -222,8 +227,9 @@ struct AgentAccessCapabilityTests {
 
             // Assert
             #expect(before == "invite")
-            #expect(try report.decode(String.self, at: "state") == "succeeded")
-            #expect(try report.member("outcome").decode(String.self, at: "membership") == "join")
+            let shown = String(decoding: try report.value().encoded(), as: UTF8.self)
+            #expect(try report.decode(String.self, at: "state") == "succeeded", "\(shown)")
+            #expect(try report.member("outcome").decode(String.self, at: "membership") == "joined", "\(shown)")
             #expect(after == "join")
             #expect(atNio.last == "join")
         }
