@@ -8,9 +8,19 @@ check, reorder two awaits. The runner applies one mutant at a time in the workin
 file's target and puts the file back byte for byte. A mutant that does not build is not viable; one the tests pass is
 a survivor, the work list of W15.3.
 
-Every file it changes is copied into `.build/mutate/journal/` (with fsync) before the change, and the copy goes only
-once the file is back. SIGINT, SIGTERM and SIGHUP restore before the runner exits; a run killed with SIGKILL leaves the
-journal, and the next run (or `--restore`) restores first. Everything the runner writes stays in the repository it
+The tests that own a file are its target's own test target (`<Target>Tests`), run in the suite of scripts/test.sh
+that runs that target; a target without one (an executable, a test-support module) gets the tests a change of the
+file selects, as `scripts/affected.py --paths <file>` maps it (the package graph, the run-time edges, the area map
+and the self-tests of test-support modules). `unit` selections run as one `swift test --filter` call; the other
+suites through `scripts/test.sh <suite> -- --filter <pattern>`, which gives them their servers, peers and
+environment.
+
+Every file it changes is copied into `.build/mutate/journal/` (with fsync) before the change, with the digest of the
+mutant that is about to replace it, and the copy goes only once the file is back. SIGINT, SIGTERM and SIGHUP restore
+before the runner exits; a run killed with SIGKILL leaves the journal, and the next run (or `--restore`) restores
+first. A file is put back only while it still holds the runner's mutant: one that changed since (edited, checked out,
+merged or deleted) is left as it is and named, its journal entry kept, and the runner stops with status 3. `--list`
+changes nothing and refuses while the journal holds a file. Everything the runner writes stays in the repository it
 runs on: the journal, the report, the run lock and the commands' TMPDIR are under `.build/mutate/`, and it refuses a
 path that resolves outside `Sources/` of that repository.
 
@@ -37,12 +47,36 @@ OPERATORS = [
 
 EXIT_SURVIVORS = 1
 EXIT_BASELINE = 2
+EXIT_JOURNAL = 3
 EXIT_USAGE = 64
 EXIT_INTERNAL = 70
+
+# The suites of scripts/test.sh that run a test target whole (`run_suite`); every other test target runs in `unit`.
+SUITE_OF = {'FabricUITests': 'ui', 'FabricAppRoleTests': 'ui', 'FabricIntegrationTests': 'integration',
+            'FabricInteropTests': 'interop', 'FabricSystemTests': 'system'}
+# Test targets that no default suite runs (scripts/test.sh design, platform): never a mutant's owner.
+GATED = {'FabricDesignTests', 'FabricPlatformChecks'}
 
 
 class UsageError(Exception):
     """A bad argument or a path the runner refuses; exit 64."""
+
+
+class JournalError(Exception):
+    """The journal holds files the runner will not touch now; exit 3."""
+
+
+class JournalConflict(JournalError):
+    """Journalled files that no longer hold the runner's mutant (edited, checked out, merged or deleted since), so
+    the runner leaves them and their journal entries as they are rather than write its originals over them."""
+
+    def __init__(self, journal, refused, restored=()):
+        self.restored = list(restored)
+        folder = os.path.relpath(journal.folder, journal.root)
+        lines = ['%s no longer holds the mutant the runner put in it, so it is left as it is; its original before '
+                 'the mutant is %s' % (rel, os.path.join(folder, entry['original'])) for rel, entry in refused]
+        lines.append('keep what %s should hold, then delete %s' % ('it' if len(refused) == 1 else 'they', folder))
+        super().__init__('\nmutate: '.join(lines))
 
 
 class Interrupted(Exception):
@@ -493,8 +527,10 @@ def plan(root, files, per_file, files_per_target, seed, operators, all_targets):
     mutants = []
     for target in sorted(by_target):
         candidates = []
+        source = {}
         for rel in by_target[target]:
-            _, lines = read_lines(root, rel)
+            data, lines = read_lines(root, rel)
+            source[rel] = digest_of(data)
             found = [s for s in sites(lines) if s['operator'] in operators]
             if found:
                 candidates.append((rel, found))
@@ -518,50 +554,105 @@ def plan(root, files, per_file, files_per_target, seed, operators, all_targets):
                 site = groups[operator].pop(rng.randrange(len(groups[operator])))
                 picked.append(site)
             for site in sorted(picked, key=lambda s: (s['line'], s['operator'], s['after'])):
-                mutants.append(dict(site, file=rel, target=target))
+                mutants.append(dict(site, file=rel, target=target, source=source[rel]))
     return mutants
 
 
-def owning_tests(root, target, cache={}):
-    """The test targets that own a Sources target: its own `<Target>Tests`; for a target without one, the (at most
-    three) test targets with the most files that import it."""
-    own = target + 'Tests'
-    if os.path.isdir(os.path.join(root, 'Tests', own)):
-        return [own]
-    key = (root, target)
+SUITE_ORDER = ['unit', 'integration', 'interop', 'calls', 'system', 'ui', 'locale']
+
+
+def owning_tests(root, rel, temporary, cache={}):
+    """The tests that own a Sources file, as (selection, notes): the selection is [(suite, pattern)] in the order
+    `scripts/test.sh all` runs the suites, the notes say why a file has none. A target with its own `<Target>Tests`
+    is owned by that target in the suite that runs it; any other file by what `scripts/affected.py --paths <file>`
+    selects for a change of it (its JSON `suites`; a test target that only an opt-in suite runs is a note)."""
+    target = target_of(rel)
+    own = '%sTests' % target
+    if os.path.isdir(os.path.join(root, 'Tests', own)) and own not in GATED:
+        return [(SUITE_OF.get(own, 'unit'), '^(%s)\\.' % re.escape(own))], []
+    key = (root, rel)
     if key not in cache:
-        pattern = re.compile(r'^\s*(?:@testable\s+)?import\s+%s\s*$' % re.escape(target), re.M)
-        counts = {}
-        tests = os.path.join(root, 'Tests')
-        for name in sorted(os.listdir(tests)) if os.path.isdir(tests) else []:
-            folder = os.path.join(tests, name)
-            if not os.path.isdir(folder) or not name.endswith('Tests'):
-                continue
-            for current, names, filenames in os.walk(folder):
-                names[:] = [n for n in names if n != 'Fixtures']
-                for filename in filenames:
-                    if filename.endswith('.swift'):
-                        with open(os.path.join(current, filename), encoding='utf-8', errors='replace') as handle:
-                            if pattern.search(handle.read()):
-                                counts[name] = counts.get(name, 0) + 1
-        cache[key] = [name for name, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:3]]
+        script = os.path.join(root, 'scripts', 'affected.py')
+        if not os.path.isfile(script):
+            cache[key] = ([], ['no test target of its own, and no scripts/affected.py to map it'])
+            return cache[key]
+        os.makedirs(temporary, exist_ok=True)
+        run = subprocess.run([sys.executable, '-I', script, '--repo', root, '--paths', rel, '--format', 'json'],
+                             cwd=root, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                             env=dict(os.environ, TMPDIR=temporary + os.sep))
+        if run.returncode != 0:
+            raise RuntimeError('scripts/affected.py could not map %s: %s' % (rel, run.stderr.strip()))
+        mapped = json.loads(run.stdout)
+        if mapped.get('everything'):
+            cache[key] = ([], ['scripts/affected.py maps it to every test; sample it with --test-command'])
+            return cache[key]
+        suites = mapped.get('suites') or {}
+        selection = [(suite, suites[suite]) for suite in SUITE_ORDER if suites.get(suite)]
+        notes = ['%s: %s' % (item['what'], item['reason']) for item in mapped.get('notRun') or []]
+        if not selection and not notes:
+            notes = ['scripts/affected.py selects no test for it']
+        cache[key] = (selection, notes)
     return cache[key]
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # The journal: originals saved before every change, restored after it or by the next run.
 
+def digest_of(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def write_atomically(path, data, staging):
+    """Replaces the file at `path` with `data` in one rename, so a kill leaves it whole, old or new: the bytes are
+    written and synced in `staging` (on the same volume, outside Sources/), take the file's mode and replace it."""
+    os.makedirs(staging, exist_ok=True)
+    temporary = os.path.join(staging, 'replacement')
+    with open(temporary, 'wb') as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    if os.path.exists(path):
+        os.chmod(temporary, os.stat(path).st_mode & 0o7777)
+    os.replace(temporary, path)
+    directory = os.open(os.path.dirname(path), os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+class SignalsHeld:
+    """Holds SIGINT, SIGTERM and SIGHUP while a file and its journal entry change together; a signal that arrives
+    meanwhile is delivered once they agree."""
+    HELD = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}
+
+    def __enter__(self):
+        self.before = signal.pthread_sigmask(signal.SIG_BLOCK, self.HELD)
+
+    def __exit__(self, *problem):
+        signal.pthread_sigmask(signal.SIG_SETMASK, self.before)
+        return False
+
+
 class Journal:
-    def __init__(self, folder):
+    """The originals of the files a mutant is in, each with the digest of that mutant: index.json maps a
+    repository-relative path to { original, mutant } (digests), and the original's bytes are the file named by its
+    digest."""
+
+    def __init__(self, folder, root):
         self.folder = os.path.join(folder, 'journal')
         self.index = os.path.join(self.folder, 'index.json')
+        self.root = root
 
     def entries(self):
+        """The journal's entries; one a runner before the mutant digests wrote (a bare digest) has no mutant."""
         try:
             with open(self.index, encoding='utf-8') as handle:
-                return json.load(handle)
+                entries = json.load(handle)
         except FileNotFoundError:
             return {}
+        return {rel: entry if isinstance(entry, dict) else {'original': entry, 'mutant': None}
+                for rel, entry in entries.items()}
 
     def _write(self, entries):
         os.makedirs(self.folder, exist_ok=True)
@@ -577,39 +668,80 @@ class Journal:
         finally:
             os.close(directory)
 
-    def save(self, root, rel, data):
-        """Copies a file's bytes into the journal before the file changes."""
+    def save(self, rel, original, mutant):
+        """Copies a file's bytes into the journal, with the digest of the mutant about to replace them, before the
+        file changes."""
         os.makedirs(self.folder, exist_ok=True)
-        digest = hashlib.sha256(data).hexdigest()
+        digest = digest_of(original)
         copy = os.path.join(self.folder, digest)
         with open(copy, 'wb') as handle:
-            handle.write(data)
+            handle.write(original)
             handle.flush()
             os.fsync(handle.fileno())
         entries = self.entries()
-        entries[rel] = digest
+        entries[rel] = {'original': digest, 'mutant': digest_of(mutant)}
         self._write(entries)
 
-    def restore(self, root):
-        """Writes every journalled file back and empties the journal; returns the paths restored."""
+    def _put_back(self, rel, entry):
+        """Writes one journalled original back while its file holds the journalled mutant. Returns 'restored',
+        'unchanged' when the file already holds its original (a run stopped before the mutant was written), or
+        'refused' when it holds anything else or is gone: someone changed it since, and only they know which bytes
+        to keep."""
+        with open(os.path.join(self.folder, entry['original']), 'rb') as handle:
+            data = handle.read()
+        if digest_of(data) != entry['original']:
+            raise RuntimeError('the journal copy of %s is damaged; restore it from git' % rel)
+        target = os.path.join(self.root, rel)
+        try:
+            with open(target, 'rb') as handle:
+                current = handle.read()
+        except FileNotFoundError:
+            return 'refused'
+        if current == data:
+            return 'unchanged'
+        if entry.get('mutant') is None or digest_of(current) != entry['mutant']:
+            return 'refused'
+        write_atomically(target, data, os.path.join(os.path.dirname(self.folder), 'staging'))
+        with open(target, 'rb') as handle:
+            if handle.read() != data:
+                raise RuntimeError('%s did not read back as it was' % rel)
+        return 'restored'
+
+    def put_back(self, rel):
+        """Puts one file of the running mutant back and drops it from the journal; raises JournalConflict, leaving
+        the file and its journal entry, when the file no longer holds the mutant."""
+        with SignalsHeld():
+            entry = self.entries().get(rel)
+            if entry is None:
+                raise RuntimeError('%s is not in the journal' % rel)
+            if self._put_back(rel, entry) == 'refused':
+                raise JournalConflict(self, [(rel, entry)])
+            self.forget(rel)
+
+    def restore(self):
+        """Puts back every journalled file that still holds its mutant and empties the journal; returns the paths
+        rewritten. A file that changed since is left as it is with its journal entry, and JournalConflict names it
+        once the others are back."""
+        with SignalsHeld():
+            return self._restore()
+
+    def _restore(self):
         entries = self.entries()
-        restored = []
-        for rel, digest in sorted(entries.items()):
-            with open(os.path.join(self.folder, digest), 'rb') as handle:
-                data = handle.read()
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise RuntimeError('the journal copy of %s is damaged; restore it from git' % rel)
-            target = os.path.join(root, rel)
-            current = None
-            if os.path.exists(target):
-                with open(target, 'rb') as handle:
-                    current = handle.read()
-            if current != data:
-                with open(target, 'wb') as handle:
-                    handle.write(data)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-            restored.append(rel)
+        restored, refused = [], []
+        for rel, entry in sorted(entries.items()):
+            outcome = self._put_back(rel, entry)
+            if outcome == 'refused':
+                refused.append((rel, entry))
+            elif outcome == 'restored':
+                restored.append(rel)
+        if refused:
+            kept = dict(refused)
+            self._write(kept)
+            needed = {entry['original'] for entry in kept.values()} | {'index.json'}
+            for name in os.listdir(self.folder):
+                if name not in needed:
+                    os.remove(os.path.join(self.folder, name))
+            raise JournalConflict(self, refused, restored)
         for name in os.listdir(self.folder) if os.path.isdir(self.folder) else []:
             os.remove(os.path.join(self.folder, name))
         return restored
@@ -617,7 +749,7 @@ class Journal:
     def forget(self, rel):
         """Drops a file from the journal once it is back; an empty journal leaves no index behind."""
         entries = self.entries()
-        digest = entries.pop(rel, None)
+        entry = entries.pop(rel, None)
         if entries:
             self._write(entries)
         else:
@@ -625,9 +757,9 @@ class Journal:
                 os.remove(self.index)
             except FileNotFoundError:
                 pass
-        if digest and digest not in entries.values():
+        if entry and entry['original'] not in {other['original'] for other in entries.values()}:
             try:
-                os.remove(os.path.join(self.folder, digest))
+                os.remove(os.path.join(self.folder, entry['original']))
             except FileNotFoundError:
                 pass
 
@@ -640,42 +772,60 @@ class Runner:
         self.root = root
         self.options = options
         self.work = os.path.join(root, '.build', 'mutate')
-        self.journal = Journal(self.work)
+        self.temporary = os.path.join(self.work, 'tmp')
+        self.journal = Journal(self.work, root)
         self.child = None
 
-    def environment(self, mutant, owners):
+    def owners(self, mutant):
+        """The mutant's test selection and notes (owning_tests); none is computed for a given test command."""
+        if self.options.test_command is not None:
+            return [], []
+        return owning_tests(self.root, mutant['file'], self.temporary)
+
+    def environment(self, mutant, selection):
         env = dict(os.environ)
-        tmp = os.path.join(self.work, 'tmp')
-        os.makedirs(tmp, exist_ok=True)
+        os.makedirs(self.temporary, exist_ok=True)
         env.update({
-            'TMPDIR': tmp + os.sep,
+            'TMPDIR': self.temporary + os.sep,
             'MUTATE_ROOT': self.root,
             'MUTATE_RUNNER_PID': str(os.getpid()),
             'MUTATE_FILE': mutant['file'] if mutant else '',
             'MUTATE_TARGET': mutant['target'] if mutant else '',
-            'MUTATE_TEST_TARGETS': ' '.join(owners),
+            'MUTATE_SELECTION': ' '.join('%s:%s' % pair for pair in selection),
         })
         return env
 
-    def command(self, kind, owners):
+    def command(self, kind, selection):
+        """The build command, or the test command of a selection: `swift test --filter` for a `unit` pattern, and
+        `scripts/test.sh <suite> -- --filter <pattern>` for the other suites, whose servers, peers and environment
+        the runner script sets up; the commands of several suites run one after another while they pass."""
         given = self.options.build_command if kind == 'build' else self.options.test_command
         if given is not None:
             return given
         flags = '--cache-path %s' % shlex.quote(os.path.join(self.root, '.tools', 'swiftpm-cache'))
+        scratch = ''
         if self.options.scratch_path:
-            flags += ' --scratch-path %s' % shlex.quote(self.options.scratch_path)
+            scratch = os.path.join(self.root, self.options.scratch_path)
+            flags += ' --scratch-path %s' % shlex.quote(scratch)
         if kind == 'build':
             return 'swift build --build-tests %s' % flags
-        pattern = '^(%s)\\.' % '|'.join(re.escape(o) for o in owners)
-        return 'swift test --skip-build %s --filter %s' % (flags, shlex.quote(pattern))
+        calls = []
+        for suite, pattern in selection:
+            if suite == 'unit':
+                calls.append('swift test --skip-build %s --filter %s' % (flags, shlex.quote(pattern)))
+            else:
+                calls.append('/bin/bash %s %s%s -- --filter %s' % (
+                    shlex.quote(os.path.join(self.root, 'scripts', 'test.sh')), suite,
+                    ' --scratch-path %s' % shlex.quote(scratch) if scratch else '', shlex.quote(pattern)))
+        return ' && '.join(calls)
 
-    def run(self, kind, mutant, owners, timeout):
+    def run(self, kind, mutant, selection, timeout):
         """Runs the build or test command in its own process group; returns 'passed', 'failed' or 'timeout'."""
         log = os.path.join(self.work, 'last-%s.log' % kind)
         with open(log, 'wb') as output:
-            self.child = subprocess.Popen(self.command(kind, owners), shell=True, cwd=self.root, stdout=output,
+            self.child = subprocess.Popen(self.command(kind, selection), shell=True, cwd=self.root, stdout=output,
                                           stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                          env=self.environment(mutant, owners), start_new_session=True)
+                                          env=self.environment(mutant, selection), start_new_session=True)
             try:
                 status = self.child.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -698,28 +848,20 @@ class Runner:
             child.wait()
 
     def apply(self, mutant):
+        """Journals the file with the mutant's digest, then writes the mutant."""
         data, lines = read_lines(self.root, mutant['file'])
-        self.journal.save(self.root, mutant['file'], data)
+        if digest_of(data) != mutant['source']:
+            raise RuntimeError('%s changed after the run sampled its mutants' % mutant['file'])
         changed = list(lines)
         for index, text in mutant['edits']:
             changed[index] = text
-        path = os.path.join(self.root, mutant['file'])
-        with open(path, 'wb') as handle:
-            handle.write('\n'.join(changed).encode('utf-8'))
-            handle.flush()
-            os.fsync(handle.fileno())
-        return data
+        mutated = '\n'.join(changed).encode('utf-8')
+        with SignalsHeld():
+            self.journal.save(mutant['file'], data, mutated)
+            write_atomically(os.path.join(self.root, mutant['file']), mutated, os.path.join(self.work, 'staging'))
 
-    def put_back(self, mutant, data):
-        path = os.path.join(self.root, mutant['file'])
-        with open(path, 'wb') as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        with open(path, 'rb') as handle:
-            if handle.read() != data:
-                raise RuntimeError('%s did not read back as it was' % mutant['file'])
-        self.journal.forget(mutant['file'])
+    def put_back(self, mutant):
+        self.journal.put_back(mutant['file'])
 
 
 def describe(mutant):
@@ -802,83 +944,91 @@ def main(argv):
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, interrupt)
 
-    restored = runner.journal.restore(root)
-    for rel in restored:
-        say('restored %s, which a killed run left changed' % rel)
+    if options.list:
+        # --list changes nothing, so it never puts a journalled original back either.
+        pending = runner.journal.entries()
+        if pending:
+            raise JournalError('the journal holds %s, which a stopped run left with a mutant in it; --list changes '
+                               'nothing, so run --restore first' % ', '.join(sorted(pending)))
+        for mutant in plan(root, files, options.per_file, options.files_per_target, options.seed,
+                           options.operator_list, sampled(root, options)):
+            print(describe(mutant))
+        return 0
+
+    restore_journal(runner, 'restored %s, which a killed run left changed')
     if options.restore:
         return 0
 
     mutants = plan(root, files, options.per_file, options.files_per_target, options.seed, options.operator_list,
-                   options.all_targets or bool(options.target) or any(os.path.isdir(os.path.join(root, p)) for p in options.paths))
-    if options.list:
-        for mutant in mutants:
-            print(describe(mutant))
-        return 0
-
+                   sampled(root, options))
     say('%d mutants in %d files of %d targets (seed %s)' % (len(mutants), len({m['file'] for m in mutants}),
                                                             len({m['target'] for m in mutants}), options.seed))
     results = []
     baselines = {}
     status = 0
     try:
-        # The baselines first: one build of the unmutated tree, then each target's owning tests once, which also sets
-        # the time limit of that target's mutant runs.
+        # The baselines first: one build of the unmutated tree, then each selection's tests once, which also sets
+        # the time limit of the mutant runs of that selection.
+        owners = {m['file']: runner.owners(m) for m in mutants}
         first_of = {}
         for mutant in mutants:
-            if owning_tests(root, mutant['target']) or options.test_command is not None:
-                first_of.setdefault(mutant['target'], mutant)
+            selection = tuple(owners[mutant['file']][0])
+            if selection or options.test_command is not None:
+                first_of.setdefault((mutant['target'], selection), mutant)
         if options.no_baseline:
-            baselines = {target: (True, options.timeout) for target in first_of}
+            baselines = {key: (True, options.timeout) for key in first_of}
         elif first_of:
-            some = next(iter(first_of.values()))
-            built = runner.run('build', some, owning_tests(root, some['target']), options.timeout)
-            for target, mutant in first_of.items():
-                owners = owning_tests(root, target)
+            built = runner.run('build', next(iter(first_of.values())), [], options.timeout)
+            for key, mutant in first_of.items():
+                selection = key[1]
                 started = time.monotonic()
-                tested = runner.run('test', mutant, owners, options.timeout) if built == 'passed' else 'skipped'
+                tested = runner.run('test', mutant, selection, options.timeout) if built == 'passed' else 'skipped'
                 took = time.monotonic() - started
                 good = built == 'passed' and tested == 'passed'
-                baselines[target] = (good, min(options.timeout, max(120, int(took * 3) + 60)))
-                say('%s: baseline %s (build %s, tests %s in %d s)' % (target, 'passed' if good else 'FAILED', built, tested, took))
+                baselines[key] = (good, min(options.timeout, max(120, int(took * 3) + 60)))
+                say('%s: baseline %s (build %s, tests %s in %d s)' % (mutant['target'], 'passed' if good else 'FAILED',
+                                                                      built, tested, took))
                 if not good:
-                    kept = os.path.join(runner.work, 'baseline-%s.log' % target)
+                    kept = os.path.join(runner.work, 'baseline-%s.log' % mutant['target'])
                     os.replace(os.path.join(runner.work, 'last-%s.log' % ('test' if built == 'passed' else 'build')), kept)
-                    say('%s: its log is %s' % (target, os.path.relpath(kept, root)))
+                    say('%s: its log is %s' % (mutant['target'], os.path.relpath(kept, root)))
         for number, mutant in enumerate(mutants, 1):
-            target = mutant['target']
-            owners = owning_tests(root, target)
-            if target not in baselines:
-                results.append(dict(mutant, outcome='no-tests', seconds=0))
-                say('[%d/%d] %s: no owning test target' % (number, len(mutants), describe(mutant)))
+            selection, notes = owners[mutant['file']]
+            selection = tuple(selection)
+            key = (mutant['target'], selection)
+            if key not in baselines:
+                note = '; '.join(notes) or 'no owning tests'
+                results.append(dict(mutant, outcome='no-tests', seconds=0, note=note))
+                say('[%d/%d] %s: not run: %s' % (number, len(mutants), describe(mutant), note))
                 continue
-            good, timeout = baselines[target]
+            good, timeout = baselines[key]
             if not good:
                 results.append(dict(mutant, outcome='baseline-failed', seconds=0))
                 status = max(status, EXIT_BASELINE)
                 continue
             started = time.monotonic()
-            data = runner.apply(mutant)
+            runner.apply(mutant)
             try:
-                built = runner.run('build', mutant, owners, options.timeout)
+                built = runner.run('build', mutant, selection, options.timeout)
                 if built != 'passed':
                     outcome = 'not-viable'
                 else:
-                    tested = runner.run('test', mutant, owners, timeout)
+                    tested = runner.run('test', mutant, selection, timeout)
                     outcome = {'passed': 'survived', 'failed': 'killed', 'timeout': 'hang'}[tested]
             finally:
-                runner.put_back(mutant, data)
-            results.append(dict(mutant, outcome=outcome, seconds=int(time.monotonic() - started)))
+                runner.stop_child()
+                runner.put_back(mutant)
+            results.append(dict(mutant, outcome=outcome, seconds=int(time.monotonic() - started),
+                                selection=['%s:%s' % pair for pair in selection]))
             say('[%d/%d] %s: %s' % (number, len(mutants), describe(mutant), outcome))
     except Interrupted as stop:
         runner.stop_child()
-        for rel in runner.journal.restore(root):
-            say('restored %s' % rel)
+        restore_journal(runner, 'restored %s')
         say('stopped by signal %d' % stop.number)
         return 128 + stop.number
     except Exception:
         runner.stop_child()
-        for rel in runner.journal.restore(root):
-            say('restored %s' % rel)
+        restore_journal(runner, 'restored %s')
         raise
     finally:
         runner.stop_child()
@@ -890,7 +1040,8 @@ def main(argv):
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
     with open(report_path, 'w', encoding='utf-8') as handle:
         json.dump({'seed': options.seed, 'perFile': options.per_file, 'filesPerTarget': options.files_per_target,
-                   'mutants': [{k: v for k, v in r.items() if k != 'edits'} for r in results]}, handle, indent=1)
+                   'mutants': [{k: v for k, v in r.items() if k not in ('edits', 'source')} for r in results]}, handle,
+                  indent=1)
     print('survivors:')
     for survivor in survivors:
         print(describe(survivor))
@@ -907,12 +1058,33 @@ def main(argv):
     return status
 
 
+def sampled(root, options):
+    """Whether the run samples files per target (targets or folders named) rather than taking every named file."""
+    return options.all_targets or bool(options.target) or any(os.path.isdir(os.path.join(root, p)) for p in options.paths)
+
+
+def restore_journal(runner, message):
+    """Puts back what the journal holds (Journal.restore), saying so for each file rewritten, also when a file it
+    must leave stops it."""
+    try:
+        restored = runner.journal.restore()
+    except JournalConflict as conflict:
+        for rel in conflict.restored:
+            say(message % rel)
+        raise
+    for rel in restored:
+        say(message % rel)
+
+
 if __name__ == '__main__':
     try:
         sys.exit(main(sys.argv[1:]))
     except UsageError as problem:
         sys.stderr.write('mutate: %s\n' % problem)
         sys.exit(EXIT_USAGE)
+    except JournalError as problem:
+        sys.stderr.write('mutate: %s\n' % problem)
+        sys.exit(EXIT_JOURNAL)
     except Interrupted as stop:
         sys.exit(128 + stop.number)
     except Exception as problem:  # an internal error never reads as a run without survivors

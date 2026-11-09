@@ -343,6 +343,37 @@ struct MutationRunnerTests {
         #expect(restored.status == 0)
     }
 
+    /// A file that changed after a killed run left its mutant in it (an edit, a checkout, a merge) is never overwritten
+    /// with the journalled original: `--list` and `--restore` refuse with status 3 and name the file, which keeps its
+    /// new bytes, and the journal keeps its entry.
+    @Test func mutationRunnerLeavesAFileThatChangedAfterAKilledRun() async throws {
+        // Arrange
+        let root = try MutationRoot.make(["Sources/Calc/Calc.swift": MutationFixture.calc])
+        let killed = try await root.mutate([
+            "--operators", "swap-comparison", "--no-baseline", "--build-command", "true",
+            "--test-command", "kill -KILL \"$MUTATE_RUNNER_PID\"", "Sources/Calc/Calc.swift",
+        ])
+        try root.write("Sources/Calc/Calc.swift", MutationFixture.rate)
+
+        // Act
+        let listed = try await root.mutate(["--list", "Sources/Calc/Calc.swift"])
+        let restored = try await root.mutate(["--restore"])
+
+        // Assert
+        #expect(killed.status == 9)
+        #expect(
+            listed.standardError
+                == "mutate: the journal holds Sources/Calc/Calc.swift, which a stopped run left with a mutant in it; --list changes nothing, so run --restore first\n"
+        )
+        #expect(listed.status == 3)
+        #expect(
+            restored.standardError.hasPrefix(
+                "mutate: Sources/Calc/Calc.swift no longer holds the mutant the runner put in it, so it is left as it is"))
+        #expect(restored.status == 3)
+        #expect(try root.bytes("Sources/Calc/Calc.swift") == Data(MutationFixture.rate.utf8))
+        #expect(root.exists(".build/mutate/journal/index.json"))
+    }
+
     /// SIGTERM while a mutant's tests run ends the run with 143 after the file is back.
     @Test func mutationRunnerStoppedBySignalRestoresBeforeItExits() async throws {
         // Arrange
