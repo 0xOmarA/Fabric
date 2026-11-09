@@ -179,7 +179,9 @@ struct VoiceOverSweepTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         try await CallShellCompositionTests.connect(in: open)
-        let call = open.session.calls.coordinator.window(for: open.rooms[0])?.window
+        let coordinator = open.session.calls.coordinator
+        await open.scene.settle { coordinator.window(for: open.rooms[0]) != nil }
+        let call = coordinator.window(for: open.rooms[0])?.window
 
         // Act
         call?.layoutIfNeeded()

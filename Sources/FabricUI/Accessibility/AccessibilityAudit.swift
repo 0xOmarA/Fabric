@@ -257,7 +257,8 @@ private struct AuditWalk {
         guard let button = control as? NSButton else {
             return
         }
-        let title = AccessibilityAudit.normalised(button.title)
+        // A button that shows only its image shows no title, whatever its title holds (AppKit's default "Button").
+        let title = button.imagePosition == .imageOnly ? "" : AccessibilityAudit.normalised(button.title)
         // A title of no letters or digits (an emoji's) is no name Voice Control can say: the control reads as
         // symbol-only, its label the action and its tooltip starting with it.
         let named = title.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
