@@ -345,6 +345,85 @@ struct WindowShellTests {
         #expect(helpOpened == 1)
     }
 
+    /// In a right-to-left language the shell mirrors with the band over it (DESIGN.md 3.0, 3.3.2, 3.3.3), every view of
+    /// the window taking the right-to-left direction as a right-to-left language gives each one. At 1440 x 900 the rail
+    /// runs along the window's right edge, the list pane meets it on its left, rounded at its right-hand corners, the
+    /// conversation card runs from the list pane to 4 pt before the window's left edge, and the field's glows mirror.
+    /// The band, placing its parts from what the shell tells it, starts the search field where the conversation starts:
+    /// the field's right edge is the card's right edge, and Back and Forward sit over the list pane, not the
+    /// conversation. With the right card open it takes the left end, 4 pt from the edge; with the list pane collapsed
+    /// the card starts at the rail. Toolbar items do not lay out offscreen (3.3.2), so a band of the window's width,
+    /// right to left, places what the window's band heard.
+    @Test func rightToLeftMirrorsTheShell() throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        let field = try #require(window.contentView)
+        Self.give(.rightToLeft, to: field)
+        controller.present()
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        Self.give(.rightToLeft, to: field)
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let shell = controller.shell
+        func inWindow(_ view: NSView) -> CGRect {
+            view.convert(view.bounds, to: nil)
+        }
+
+        // Act
+        let rail = shell.rail.frame
+        let splitFrame = controller.split.view.frame
+        let list = inWindow(controller.split.listItem.viewController.view)
+        let card = inWindow(shell.conversationCard.card)
+        let heard = (leading: controller.toolbar.band.contentLeading, width: controller.toolbar.band.windowWidth)
+        let bandWindow = NSWindow(contentRect: CGRect(x: 0, y: 0, width: heard.width, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
+        let band = ToolbarBandView()
+        band.userInterfaceLayoutDirection = .rightToLeft
+        band.frame = CGRect(x: 0, y: 0, width: heard.width, height: 28)
+        bandWindow.contentView?.addSubview(band)
+        band.contentLeading = heard.leading
+        band.windowWidth = heard.width
+        band.layoutSubtreeIfNeeded()
+        controller.split.showRightCard(true)
+        Self.give(.rightToLeft, to: field)
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let openCard = inWindow(shell.conversationCard.card)
+        let rightCard = inWindow(shell.rightCard.card)
+        controller.split.showRightCard(false)
+        controller.split.toggleListPane()
+        window.layoutIfNeeded()
+        controller.split.view.layoutSubtreeIfNeeded()
+        let collapsedCard = inWindow(shell.conversationCard.card)
+
+        // Assert
+        #expect(rail == CGRect(x: 1368, y: 40, width: 72, height: 860))
+        #expect(splitFrame == CGRect(x: 0, y: 40, width: 1368, height: 856))
+        #expect(abs(list.maxX - 1368) < 0.5 && abs(list.minX - 1108) < 0.5, "\(list)")
+        #expect(abs(card.maxX - list.minX) < 0.5 && abs(card.minX - 4) < 0.5, "\(card)")
+        #expect(shell.listPane.clip.layer?.maskedCorners == [.layerMaxXMaxYCorner, .layerMaxXMinYCorner])
+        #expect(shell.fieldState.direction == .rightToLeft)
+        #expect(heard.leading == 332 && heard.width == 1440)
+        #expect(abs(band.searchField.frame.maxX - card.maxX) < 0.5, "\(band.searchField.frame) \(card)")
+        #expect(band.forward.frame.minX >= card.maxX && band.back.frame.maxX <= list.maxX, "\(band.forward.frame) \(band.back.frame)")
+        #expect(abs(rightCard.minX - 4) < 0.5 && abs(openCard.minX - rightCard.maxX) < 0.5, "\(openCard) \(rightCard)")
+        #expect(abs(collapsedCard.maxX - rail.minX) < 0.5, "\(collapsedCard)")
+        withExtendedLifetime(bandWindow) {}
+    }
+
+    /// Gives `view` and every view under it `direction`, as a language read in that direction gives every view from its
+    /// making, and marks each for layout and display. A view the window makes later (the right card's, when it first
+    /// opens) needs it given again.
+    static func give(_ direction: NSUserInterfaceLayoutDirection, to view: NSView) {
+        view.userInterfaceLayoutDirection = direction
+        view.needsLayout = true
+        view.needsDisplay = true
+        for subview in view.subviews {
+            give(direction, to: subview)
+        }
+    }
+
     /// Stand-in controllers registered in the conversation card's slots appear in the card: the header at the top, 87
     /// pt tall while a conversation shows (Slack's two rows); the composer at the bottom; the overlay from the header's
     /// foot down.

@@ -7373,7 +7373,7 @@ only what is specific to it.
 | Keyboard | Every control is in the key-view loop and works with Full Keyboard Access. Arrows move in lists, Return opens, Space opens Quick Look on media, and Escape closes the innermost transient surface (ES 1.8.7). F6 and ⇧F6 move focus between the rail, the list, the conversation card, the right card and the composer. Controls that appear on hover (the hover bar) also appear on keyboard focus. No keyDown handler takes a key a menu owns (ES 1.8.8). Slack's single-key message shortcuts are not added. | `keyViewLoopReachesEveryControl`; `f6CyclesTheFiveRegions`; ES 1.8.8's menu-key audit; `hoverControlsAppearOnFocus` |
 | VoiceOver | One element per row or message. Every control is labelled, and every symbol-only control also has a tooltip. Decorative avatars are hidden. States are in labels, never only visual. Announcements are capped (ES 1.8.9). The field, the gutters and the list pane's background are not exposed. | `everyControlHasALabelAndTooltip` (accessibility audit of the production window); `fieldAndGuttersAreNotExposed` |
 | Text scale | Message rows, the composer and the right card follow `TranscriptScale` (Fabric's seven text-size steps; View > Bigger, Smaller, Actual Size). The list follows the system's sidebar size (System Settings > Appearance > Sidebar icon size, the global default `NSTableViewDefaultSizeMode`: 1, 2 or 3; probe in W14.4): small is 13 pt text on a 24 pt pitch, medium 14 on 28 (the default), large 16 on 32. The outline is `.plain` (2.9.5), so it reads the setting itself and re-reads it when the global defaults change. Glass controls keep their 28 and 36 pt heights. At the largest step nothing clips: the name row wraps its reply context, reactions wrap, media shrink to the card's width, and the avatar column stays 36 pt. | `largestTextStepNeverClips` (render at the largest step: no text frame is clipped); `listFollowsTheSidebarSize` (renders at the three row size styles) |
-| Right to left | Layouts use leading and trailing. In a right-to-left language the rail, the list pane, the cards and the band's items mirror; messages have no own side, so each row mirrors as a whole. Symbols with direction use the system's mirrored variants. | `rightToLeftMirrorsTheShell` (render with the right-to-left layout direction) |
+| Right to left | Layouts use leading and trailing. In a right-to-left language the rail, the list pane, the cards and the band's items mirror; messages have no own side, so each row mirrors as a whole. Symbols with direction use the system's mirrored variants. | `rightToLeftMirrorsTheShell` (the production window with the right-to-left layout direction: the rail, the list pane, the cards and the band's search field mirrored, the field starting where the conversation starts); the render `shellRendersRightToLeft` |
 | Symbols and assets | SF Symbols only, plus Fabric's two custom symbols (Add Reaction; slash commands) drawn in the SF Symbols app (2.8). SF Pro and SF Mono only. No Slack logo, icon, illustration, sound or font. A padlock (`lock`) means a room people must be invited to or ask to join. Encryption uses shields only: `checkmark.shield`, `shield.slash`, and `checkmark.seal.fill` for verified people (product owner, 2026-10-28). | `imagesAreSystemSymbolsOrContent` (audit: every image in the window is a system symbol, one of the two custom symbols, or user content); `padlockNeverMeansEncryption` (audit: views that show encryption state use shield symbols only; `lock` appears only where a join rule is shown) |
 | Avatars and monograms | Avatars are rounded squares everywhere (2.4). A person without a photo gets a coloured rounded-square monogram whose hue comes from their Matrix ID; a room or space without a photo gets one from its room ID [C28 Avatar and monogram] (owner, 2026-10-28). | [C28 Avatar and monogram]'s `monogramHueFollowsTheId` |
 | Words | Fabric's names, never Slack's: conversation, room, Rooms, Favourites, Direct Messages, Low Priority, Invitations, Mentions, space. Never Channel, Starred, Workspace, Huddle, Slackbot, or Activity for mentions. Menu items, buttons and section names in title case (HIG); sentences in sentence case. | `localizedStringsUseFabricWords` (string-catalog audit for the excluded words; "Activity" is allowed only in Settings > Agents' activity log) |
@@ -7501,7 +7501,8 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 > takes half the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`), as Slack's on owner/02 (406
 > of the 803 pt from x 323). A drag on the band's empty part moves the window and a double click acts as the title
 > bar's. No history clock (Fabric has none). In a right-to-left language every part takes the mirrored place,
-> measured from the window's right edge, and Back points right (`bandMirrorsForRightToLeft`). Check:
+> measured from the window's right edge, and Back points right (`bandMirrorsForRightToLeft`); the shell under the band
+> mirrors with it, so the field still starts where the conversation does (3.3.3, `rightToLeftMirrorsTheShell`). Check:
 > `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Should the
 > toolbar give the band less room than its window positions need, Help keeps the band's trailing end and the field
 > keeps what there is up to its 200 pt minimum, ending 8 pt before Help, and the arrows move with it, so search never
@@ -7566,11 +7567,21 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 #### 3.3.3 Split view and cards
 
 - The window's content view controller is a container whose view is the
-  field. It holds two children: the rail, a layer-backed `NSView` from x 0 to
-  72 and from the band to the window bottom, and the split view controller's
-  view from x 72 to the trailing edge. The rail is outside the sidebar split
-  item, so collapsing the list pane leaves the rail, as in Slack
-  (`shell/040`). Check: `railStaysWhenListPaneCollapses`.
+  field. It holds two children: the rail, a layer-backed `NSView` 72 pt wide
+  along the window's leading edge (x 0 to 72) and from the band to the window
+  bottom, and the split view controller's view from the rail to the trailing
+  edge. The rail is outside the sidebar split item, so collapsing the list pane
+  leaves the rail, as in Slack (`shell/040`). Check:
+  `railStaysWhenListPaneCollapses`. In a right-to-left language the shell
+  mirrors under the band: the rail runs along the window's right edge (x 1368
+  to 1440 at 1440 pt), the split view, which lays its items out from its right
+  edge, fills the rest, the list pane's rounded corners and rim take its right
+  side, each card's window gutter is on the left, and the field's glows mirror
+  (2.9.4). The conversation's leading edge, which the shell gives the band, is
+  then measured from the window's right edge, so the search field ends where
+  the conversation card ends (x 1108 at 1440 pt). Check:
+  `rightToLeftMirrorsTheShell` (the production window with every view right to
+  left) and the render `shellRendersRightToLeft`.
 - `NSSplitViewController` subclass with three items:
   `NSSplitViewItem(sidebarWithViewController:)` for the list pane (260 pt,
   `allowsFullHeightLayout = false`, `canCollapseFromWindowResize = true`),
