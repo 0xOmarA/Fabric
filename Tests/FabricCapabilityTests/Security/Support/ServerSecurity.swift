@@ -29,7 +29,7 @@ extension CapabilityServer {
     }
 
     /// The devices `GET /devices` lists for `account`'s user, with their names.
-    func devices(of account: TestAccount) async throws -> [ServerDevice] {
+    func namedDevices(of account: TestAccount) async throws -> [ServerDevice] {
         let path = "/_matrix/client/v3/devices"
         let response = try await tenant.request(RawAdminRequest(method: .get, path: path), as: account).requiring(status: 200..<300, path: path)
         let root = try response.document().root

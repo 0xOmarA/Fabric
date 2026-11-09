@@ -24,12 +24,12 @@ struct DevicesCapabilityTests {
             let mac = try app.device
             let pane = try await app.devicesPane()
             let listed = app.listedDevices(pane)
-            let atTuwunel = try await scenario.server.devices(of: alice)
+            let atTuwunel = try await scenario.server.namedDevices(of: alice)
 
             // Act
             await app.act { pane.rename(phone.device, to: "Alice's phone") }
             try await app.settle("the rename read back") { pane.state.notice == .renamed }
-            let renamedAtTuwunel = try await scenario.server.devices(of: alice).first { $0.id == phone.device }
+            let renamedAtTuwunel = try await scenario.server.namedDevices(of: alice).first { $0.id == phone.device }
             let renamedInCard = app.listedDevices(pane).first { $0.id == phone.device }
             await app.act { pane.requestSignOut(of: [phone.device]) }
             await app.act { pane.confirmSignOut() }
@@ -37,7 +37,7 @@ struct DevicesCapabilityTests {
             try await app.settle("the sign-out ended and the list read again") {
                 if pane.state.notice == .signedOut(count: 1), case .listed = pane.state.listing { true } else { false }
             }
-            let afterAtTuwunel = try await scenario.server.devices(of: alice).map(\.id)
+            let afterAtTuwunel = try await scenario.server.namedDevices(of: alice).map(\.id)
             let refusal = await phone.syncRefusal()
 
             // Assert
