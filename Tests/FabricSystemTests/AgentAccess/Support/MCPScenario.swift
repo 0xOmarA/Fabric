@@ -79,7 +79,7 @@ final class MCPScenario: Sendable {
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 world = try await StandardWorld.build(on: rig, through: agent)
                 try await rig.settle()
-                running = try await rig.launch(.app)
+                running = try await rig.launch(.app, arguments: catalog.registrations)
             case (.throughAgent, .agent):
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
                 world = try await StandardWorld.build(on: rig, through: signingIn)
@@ -88,7 +88,7 @@ final class MCPScenario: Sendable {
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 running = nil
             case (.throughApp, _):
-                let app = try await rig.launch(.app)
+                let app = try await rig.launch(.app, arguments: catalog.registrations)
                 world = try await StandardWorld.build(on: rig, through: app)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
@@ -131,6 +131,16 @@ final class MCPScenario: Sendable {
         }
         try await rig.settle()
         return try await connect(as: identity, era: era)
+    }
+
+    /// Review for the client `client(_:era:)` approved last (agent access 4.2), through the app's writer as the "New
+    /// abilities to review" sheet does: each of its grants consents to every class its scope admits.
+    func reviewLastClient() async throws {
+        let identity = lastApprovedIdentity
+        try await withApp { app in
+            _ = try await app.command("reviewAgentClient", ["client": .string(identity)])
+        }
+        try await rig.settle()
     }
 
     /// The identity of the client `client(_:era:)` approved last, for a second connection of the same client.
@@ -186,16 +196,39 @@ final class MCPScenario: Sendable {
     /// listens. Clients connected before are cut off; connect again. The app quits first because an agent host that
     /// only observes an account another process owns does not exit on `quit` (reported by W12.7f); a quit, not a kill,
     /// since crash safety is checked by in-process fault injection (docs/TESTING.md rule 5).
-    func restartAgentAlone() async throws {
+    ///
+    /// With `recreatingAgentStore`, `agent.sqlite` and its journal files are removed while no host runs, so the new
+    /// agent starts with an empty status store, as a damaged one is recreated (agent access 11).
+    func restartAgentAlone(recreatingAgentStore: Bool = false) async throws {
         if let running = app.withLock({ $0 }) {
             try await running.quit()
             app.withLock { $0 = nil }
             try await rig.settle()
         }
         try await agent.quit()
+        if recreatingAgentStore {
+            let store = FabricPaths(root: rig.root).agentStore
+            for suffix in ["", "-wal", "-shm"] {
+                let file = URL(filePath: store.path(percentEncoded: false) + suffix)
+                if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
+                    try FileManager.default.removeItem(at: file)
+                }
+            }
+        }
         let restarted = try await rig.launch(.agent, arguments: catalog.arguments)
         let port = try await AccessServerStart.of(restarted).port
         serving.withLock { $0 = AgentServing(host: restarted, port: port) }
+        try await rig.settle()
+    }
+
+    /// Quits the running app host and leaves the agent host serving, which then owns alice's account while agent work
+    /// demands it (agent access 2.4); settles once the app is gone. Under `.agent` nothing runs to quit.
+    func quitApp() async throws {
+        guard let running = app.withLock({ $0 }) else {
+            return
+        }
+        try await running.quit()
+        app.withLock { $0 = nil }
         try await rig.settle()
     }
 
@@ -371,7 +404,7 @@ final class MCPScenario: Sendable {
             try await body(running)
             return
         }
-        let launched = try await rig.launch(.app)
+        let launched = try await rig.launch(.app, arguments: catalog.registrations)
         try await body(launched)
         try await launched.quit()
     }
@@ -417,14 +450,24 @@ enum ServedCatalog: Sendable {
     /// Production's tools, then `FabricAgentAccessFixtures`'.
     case withFixtures
 
-    /// The agent host's options.
+    /// The agent host's options: the catalog it serves, and the kinds every host of the scenario registers.
     var arguments: [String] {
         let access =
             switch self {
             case .production: "on"
             case .withFixtures: "fixtures"
             }
-        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"]
+        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"] + registrations
+    }
+
+    /// The kinds every host of the scenario registers, the app host's too: this build's, and with the fixture catalog
+    /// the fixture kinds after them (`--registrations fixtures`, CR-W12-113), so whichever host owns the account runs a
+    /// fixture's commands.
+    var registrations: [String] {
+        switch self {
+        case .production: []
+        case .withFixtures: ["--registrations", "fixtures"]
+        }
     }
 }
 

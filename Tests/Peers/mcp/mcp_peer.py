@@ -12,7 +12,8 @@ revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violati
 schema_report, which tests read at teardown.
 
 Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, status,
-schema_report, disconnect.
+schema_report, disconnect; start_call, call_progress, cancel_call and finish_call drive one call in the background with a
+progress token, so a test moves the server's clock while the call runs and reads the progress the server wrote for it.
 """
 
 import argparse
@@ -154,6 +155,26 @@ def note_listing(line):
         LISTING_LINES.append(text.rstrip("\n"))
 
 
+PROGRESS = []
+PROGRESS_ARRIVED = None
+
+
+def note_progress(line):
+    """Keeps every `notifications/progress` the server writes, in arrival order, whatever the SDK does with it after."""
+    try:
+        message = json.loads(line)
+    except ValueError:
+        return
+    if isinstance(message, dict) and message.get("method") == "notifications/progress":
+        PROGRESS.append(message.get("params", {}))
+        if PROGRESS_ARRIVED is not None:
+            PROGRESS_ARRIVED.set()
+
+
+def progress_for(token):
+    return [entry.get("progress") for entry in PROGRESS if entry.get("progressToken") == token]
+
+
 def tap_transport():
     """Sees every raw line the server writes and every message the client sends."""
     original_parse = stdio_module._parse_line
@@ -161,6 +182,7 @@ def tap_transport():
     def tapped_parse(line):
         ORACLE.note_line(line)
         note_listing(line)
+        note_progress(line)
         return original_parse(line)
 
     stdio_module._parse_line = tapped_parse
@@ -192,6 +214,7 @@ class Peer:
         self.stack = None
         self.client = None
         self.errlog = None
+        self.calls = []
 
     async def call(self, name, args):
         handler = getattr(self, "cmd_" + name, None)
@@ -270,6 +293,58 @@ class Peer:
             "structured": result.structured_content,
             "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
             "meta": result.meta,
+        }
+
+    async def cmd_start_call(self, args):
+        """Starts a tools/call with a progress token in the background; answers once the request is written, with the
+        call's number and its progress token."""
+        global PROGRESS_ARRIVED
+        if PROGRESS_ARRIVED is None:
+            PROGRESS_ARRIVED = asyncio.Event()
+        written = asyncio.Event()
+        token = {}
+
+        def capture(message):
+            if message.get("method") == "tools/call" and "value" not in token:
+                token["value"] = message.get("params", {}).get("_meta", {}).get("progressToken")
+                written.set()
+                WRITE_HOOKS.remove(capture)
+
+        async def ignore(progress, total, message):
+            return None
+
+        WRITE_HOOKS.append(capture)
+        task = asyncio.create_task(self.client.call_tool(args["name"], args.get("arguments", {}), progress_callback=ignore))
+        await written.wait()
+        self.calls.append({"task": task, "token": token["value"]})
+        return {"call": len(self.calls), "token": token["value"]}
+
+    async def cmd_call_progress(self, args):
+        """The progress values the server wrote for a background call, once at least `count` of them arrived."""
+        call = self.calls[int(args["call"]) - 1]
+        while len(progress_for(call["token"])) < int(args.get("count", 0)):
+            PROGRESS_ARRIVED.clear()
+            await PROGRESS_ARRIVED.wait()
+        return {"progress": progress_for(call["token"])}
+
+    async def cmd_cancel_call(self, args):
+        """Abandons a background call; the SDK sends notifications/cancelled for it."""
+        call = self.calls[int(args["call"]) - 1]
+        call["task"].cancel()
+        try:
+            await call["task"]
+        except BaseException:  # noqa: BLE001 - an abandoned call ends with its cancellation
+            pass
+        return {"cancelled": True}
+
+    async def cmd_finish_call(self, args):
+        """Waits for a background call's result, with the progress the server wrote for it before the result."""
+        call = self.calls[int(args["call"]) - 1]
+        result = await call["task"]
+        return {
+            "is_error": bool(result.is_error),
+            "structured": result.structured_content,
+            "progress": progress_for(call["token"]),
         }
 
     async def cmd_list_resources(self, args):

@@ -7,12 +7,15 @@ enum ToolCaseIndex {
     /// The types that register a tool's `ToolCase`.
     static let providers: [any ToolCaseProvider.Type] = [
         CancelOperationToolTests.self,
+        FixtureCommandToolTests.self,
         FixtureDevicePreferenceToolTests.self,
         FixtureFailToolTests.self,
         FixtureGatedToolTests.self,
+        FixtureLongToolTests.self,
         FixtureMisclassedToolTests.self,
         FixtureModerateToolTests.self,
         FixtureNumbersToolTests.self,
+        FixtureRaiseToolTests.self,
         FixtureRoomGatedToolTests.self,
         FixtureStepToolTests.self,
         FixtureTallyToolTests.self,
