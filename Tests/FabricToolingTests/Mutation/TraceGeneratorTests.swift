@@ -524,13 +524,13 @@ struct TraceGeneratorTests {
     @Test func traceGeneratorListsTheCapabilityTestsOfEachCapability() async throws {
         // Arrange
         let files = [
-            "Tests/FabricCapabilityTests/Messages/SendReceiveCapabilityTests.swift": TraceGeneration.suite(
+            "Tests/FabricCapabilityTests/Sample/SendReceiveCapabilityTests.swift": TraceGeneration.suite(
                 "SendReceiveCapabilityTests", doc: "Send and receive through the app as it ships (trace rows CAP-send and CAP-receive).",
                 [
                     TraceGeneration.test("sendFromTheComposerReachesNioAndTuwunel", doc: "Alice sends from the composer."),
                     TraceGeneration.test("receiveFromNioShowsInTheOpenTimeline", doc: "Bob sends from nio."),
                 ]),
-            "Tests/FabricCapabilityTests/Messages/EditCapabilityTests.swift": TraceGeneration.suite(
+            "Tests/FabricCapabilityTests/Sample/EditCapabilityTests.swift": TraceGeneration.suite(
                 "EditCapabilityTests", doc: "Edits through the app as it ships (trace row CAP-edit).",
                 [
                     TraceGeneration.test("editInPlaceReachesNioAndTuwunel", doc: "Alice edits her message."),
@@ -540,7 +540,7 @@ struct TraceGeneratorTests {
                 "SendPathTests", [TraceGeneration.test("sendsTheMessageThroughTheRuntime", doc: "The runtime sends.")]),
         ]
         var unknown = files
-        unknown["Tests/FabricCapabilityTests/Teleport/TeleportCapabilityTests.swift"] = TraceGeneration.suite(
+        unknown["Tests/FabricCapabilityTests/Sample/TeleportCapabilityTests.swift"] = TraceGeneration.suite(
             "TeleportCapabilityTests", doc: "Teleporting (trace row CAP-teleport).",
             [TraceGeneration.test("teleportFromTheMenuReachesNio", doc: "Alice teleports.")])
 
