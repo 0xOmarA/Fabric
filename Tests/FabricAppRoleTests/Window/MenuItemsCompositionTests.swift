@@ -88,12 +88,18 @@ struct MenuItemsCompositionTests {
 
         // Assert
         #expect(unreadItem.enabled && joinsItem.enabled)
-        #expect(initially.unread == false && initially.joins == nil)
-        #expect(initially.unreadMark == .off && initially.joinsMark == .on)
-        #expect(turned.unread && turned.joins == false)
-        #expect(turned.unreadMark == .on && turned.joinsMark == .off)
-        #expect(back.unread == false && back.joins == true)
-        #expect(back.unreadMark == .off && back.joinsMark == .on)
+        #expect(initially.unread == false)
+        #expect(initially.joins == nil)
+        #expect(initially.unreadMark == .off)
+        #expect(initially.joinsMark == .on)
+        #expect(turned.unread)
+        #expect(turned.joins == false)
+        #expect(turned.unreadMark == .on)
+        #expect(turned.joinsMark == .off)
+        #expect(back.unread == false)
+        #expect(back.joins == true)
+        #expect(back.unreadMark == .off)
+        #expect(back.joinsMark == .on)
     }
 
     /// Copy Link to Conversation puts the conversation's `matrix.to` link on the window's pasteboard: by its canonical
