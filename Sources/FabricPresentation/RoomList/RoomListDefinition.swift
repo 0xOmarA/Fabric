@@ -407,7 +407,7 @@ nonisolated package struct SubspaceSection: Sendable, Equatable {
 nonisolated package enum ListScopeTitle: Sendable, Equatable {
     /// The whole account: "Home".
     case account
-    /// The DMs view: "Direct Messages" (DESIGN.md 3.5.5).
+    /// The DMs view: "Direct messages" (DESIGN.md 3.5.5).
     case directMessages
     /// A space: its title when known, and the first line of its topic.
     case space(RoomId, name: RoomTitle?, topic: String?)

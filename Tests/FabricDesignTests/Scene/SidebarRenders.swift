@@ -31,7 +31,7 @@ struct SidebarRenders {
     /// The Home list in light and dark: as seeded with design-review shown, with the Unread filter on, with Rooms
     /// collapsed and Low Priority expanded, at 760 x 480 where Trail Planning's mention is below the visible rows (the
     /// capsule shows), with standard rows, in the Fabric Design space's scope (its name in the header), and in the DMs
-    /// view ("Direct Messages", no sections); every render's list pane shows its conversation rows, and the sections
+    /// view ("Direct messages", no sections); every render's list pane shows its conversation rows, and the sections
     /// follow 3.4.3's order.
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange

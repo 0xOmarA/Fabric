@@ -3508,7 +3508,7 @@ with a 2 pt cut-out. Five kinds:
   second line and 50 pt without (3.4.2). The list scrolls under it with the `.automatic` edge (2.9.8).
 - Title: 18 pt Heavy, -0.35 tracking, `listTextUnread`, from x 20, its baseline 31 pt below the header's top in both
   heights; one line, tail-truncated 8 pt before the buttons. What it says: "Home" in the whole-account Home view;
-  the space's name in a space scope; "Direct Messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
+  the space's name in a space scope; "Direct messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
 - In a space scope `chevron.down` at 11 pt Semibold follows the name 6 pt later, and name and chevron are one button
   (4 pt padding, `listHover` on hover, radius 6) that opens the space menu (3.5.2). Elsewhere the title is plain text.
 - Second line, space scope only: the first line of the space's topic in 12.5 pt `listMeta`, its baseline 20 pt
@@ -7881,7 +7881,7 @@ specified here; the DMs and Mentions views and the scope are [S5].
   chevron; the name and chevron are one button that opens the account menu
   (3.19), as Slack's opens its workspace menu. In a space scope the space's
   name with the same chevron opens the space menu [S5]. In the DMs and
-  Mentions views it reads "Direct Messages" or "Mentions" [S5], with no
+  Mentions views it reads "Direct messages" or "Mentions" [S5], with no
   chevron and no menu. Check: `scopeNameOpensTheScopesMenu`;
   `listHeadersScopeNameOpensTheAccountMenu` through the composition.
 - Topic row (space scope only): the first line of the space's topic in
@@ -8661,7 +8661,7 @@ subspaces, one holding a third; a room in two subspaces);
 
 #### 3.5.5 DMs view
 
-- Header [C32 List header] "Direct Messages", 46 pt, with an "Unread" switch
+- Header [C32 List header] "Direct messages", 46 pt, with an "Unread" switch
   (Slack's own, `ListSwitch`, never the system's glass switch: a 27 x 17 pt
   capsule; off, a 1 pt `listText` outline with an 11 pt `listText` knob 3 pt
   in from the leading end; on, filled `listSelected` with the knob in
@@ -8828,7 +8828,7 @@ across the menu bar).
 
 VoiceOver: space tiles read "Climbing Club, chosen, 2 mentions" or
 "Climbing Club, unread"; the scope is announced when it changes ("Climbing
-Club", "All conversations"), and so are the views ("Direct Messages",
+Club", "All conversations"), and so are the views ("Direct messages",
 "Mentions") and the filters ("Unread only", "Tagged Work"). The Mentions
 list is a list named "Mentions" whose rows read like search results:
 "Climbing Club, Sam, @Omar can you sign off on the plan, 9:12 AM". Check:
