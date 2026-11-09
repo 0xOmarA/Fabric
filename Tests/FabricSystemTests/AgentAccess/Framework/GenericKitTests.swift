@@ -147,6 +147,48 @@ struct GenericKitTests {
         }
     }
 
+    /// Every part of the world, asked for before the owner first syncs, is at the server as recorded: the encrypted
+    /// room and the encrypted direct chat with bob (alice's `m.direct` naming the chat), bob's 30 seeded messages in the
+    /// plain and the encrypted room (the mention, reply, thread reply, edit, reaction, image and long message among
+    /// them, nio decrypting the encrypted room's), the pending invitation, the public room under its alias and in the
+    /// directory with the directory entries, the knock-only room alice is not in, the room alice left and the room she
+    /// muted.
+    @Test func everyWorldPartIsAtTheServerAsRecorded() async throws {
+        try await MCPScenario.with(world: Set(WorldPart.allCases)) { kit in
+            // Arrange
+            let alice = kit.world.alice.user
+            let parts = kit.parts
+
+            // Act
+            let encrypted = try await parts.room(.encryptedRoom)
+            let direct = try await parts.room(.encryptedDirectChat)
+            let alias = try await parts.publicAlias()
+            let directory = try await kit.publicRoomIDs()
+            let aliased = try await kit.roomID(ofAlias: alias)
+            let bob = try await kit.nio(.bob)
+            let decrypted = try await bob.roomEvents(in: encrypted).filter { $0.decrypted }.count
+
+            // Assert
+            #expect(try await kit.roomEvents(in: encrypted).contains { $0.type == "m.room.encryption" && $0.isState })
+            #expect(try await kit.roomEvents(in: direct).contains { $0.type == "m.room.encryption" && $0.isState })
+            #expect(try await kit.directChats() == [kit.world.bob.userID.rawValue: [direct.rawValue]])
+            for room in [kit.world.plainRoom, encrypted] {
+                let seeded = await parts.seededMessages(in: room)
+                #expect(seeded.count == 30)
+                #expect(Set(seeded.map(\.kind)) == [.text, .mention, .reply, .threadReply, .edit, .reaction, .image, .long])
+                #expect(try await kit.latestEvent(in: room) == seeded.last?.eventID)
+            }
+            #expect(decrypted >= 29)
+            #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.pendingInvitation)) == "invite")
+            #expect(aliased == (try await parts.room(.publicRoom)))
+            #expect(directory.isSuperset(of: [try await parts.room(.publicRoom)] + (try await parts.directoryEntries()).map(\.room)))
+            #expect(try await kit.joinRule(of: parts.room(.knockOnlyRoom)) == "knock")
+            #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.knockOnlyRoom)) == nil)
+            #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.leftRoom)) == "leave")
+            #expect(try await kit.roomPushRuleActions(parts.room(.mutedRoom)) == [])
+        }
+    }
+
     /// Every registered case binds to the world with no `CaseRunFailure`, and so does every served tool with nothing
     /// registered, its required members all synthesised: a room or a user ID no case registers is the world's, never
     /// `noSynthesisRule`. The scratch pool grows when cases take more rooms than it holds.
@@ -395,6 +437,61 @@ struct GenericKitTests {
 }
 
 extension MCPScenario {
+    /// The rooms of the server's public directory (its first 500), as alice reads it.
+    func publicRoomIDs() async throws -> Set<RoomId> {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/publicRooms", body: ["limit": 500]), as: world.alice.user
+        ).requiring(status: 200..<300, path: "publicRooms")
+        return Set(try response.document().root.member("chunk").elements().map { try $0.decode(RoomId.self, at: "room_id") })
+    }
+
+    /// The room `alias` names at the server.
+    func roomID(ofAlias alias: String) async throws -> RoomId {
+        let encoded = alias.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? alias
+        let response = try await rig.tenant.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/directory/room/\(encoded)"), as: world.alice.user)
+            .requiring(status: 200..<300, path: "directory")
+        return try response.document().root.decode(RoomId.self, at: "room_id")
+    }
+
+    /// alice's `m.direct` account data at the server, by person.
+    func directChats() async throws -> [String: [String]] {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(world.alice.user.userID.rawValue)/account_data/m.direct"), as: world.alice.user
+        ).requiring(status: 200..<300, path: "m.direct")
+        var chats: [String: [String]] = [:]
+        for member in try response.document().root.members() {
+            chats[member.key.rawValue] = try member.value.decode([String].self)
+        }
+        return chats
+    }
+
+    /// `user`'s membership in `room` as bob, who created it, reads it at the server; `nil` when the room has no member
+    /// event of the user.
+    func membershipAsBobReadsIt(of user: UserId, in room: RoomId) async throws -> String? {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(user.rawValue)"), as: world.bob)
+        guard response.status != 404 else {
+            return nil
+        }
+        return try response.requiring(status: 200..<300, path: "m.room.member").document().root.decode(String.self, at: "membership")
+    }
+
+    /// The join rule of `room` as bob reads it at the server.
+    func joinRule(of room: RoomId) async throws -> String {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.join_rules/"), as: world.bob
+        ).requiring(status: 200..<300, path: "join_rules")
+        return try response.document().root.decode(String.self, at: "join_rule")
+    }
+
+    /// The actions of alice's `room` push rule for `room` at the server.
+    func roomPushRuleActions(_ room: RoomId) async throws -> [String] {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/global/room/\(room.rawValue)/actions"), as: world.alice.user
+        ).requiring(status: 200..<300, path: "pushrules")
+        return try response.document().root.member("actions").elements().map { (try? $0.decode(String.self)) ?? "?" }
+    }
+
     /// alice's devices as she reads them at the server.
     func aliceDevices() async throws -> [String] {
         let response = try await rig.tenant.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), as: world.alice.user)
