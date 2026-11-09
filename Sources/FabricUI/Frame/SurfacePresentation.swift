@@ -39,6 +39,8 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case composerPrompt
     /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock menu.
     case mainWindow
+    /// A Quick Look or player window showing a file.
+    case mediaViewer
 }
 
 extension SurfacePresentation {

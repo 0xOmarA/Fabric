@@ -3,6 +3,7 @@ package import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
 internal import FabricWork
@@ -21,7 +22,7 @@ extension MainWindowController {
         }
         let actions = session.actions
         let question = Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm)
-        parts.prompts.confirm(question, on: window) { [weak self] answer in
+        session.ui.confirm(question, on: window) { [weak self] answer in
             guard case .confirmed = answer else {
                 return
             }
@@ -75,13 +76,16 @@ extension MainWindowController {
             return
         }
         let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
-        tasks.spawn { [weak self] in
+        session.ui.spawn { [weak self] ui in
             let people: [UserId]
             do throws(StoreFailure) {
                 people = try await held.people()
             } catch {
                 Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
-                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                return
+            }
+            guard ui.isLive else {
                 return
             }
             guard let first = people.first else {
@@ -93,45 +97,76 @@ extension MainWindowController {
         }
     }
 
-    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, EI 1.18): the changed identities of the
-    /// people holding it are accepted, which sends it and the messages queued behind it in order; one that cannot be
-    /// recorded is said, and the message stays held with its fixes.
-    func sendHeldAnyway(_ transaction: TransactionId, in timeline: TimelineKey) {
+    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, EI 1.18): the changed identities of `people`,
+    /// exactly the people its row names, are accepted, which sends it and the messages queued behind it in order once no
+    /// one else holds it; anyone whose identity changed after the row was drawn is not accepted, so the message stays
+    /// held and its row names them. When one of them had been verified, the user is warned first that accepting removes
+    /// that verification (`end_to_end_encryption.md`: a client "may display a more aggressive warning" for a verified
+    /// user's changed keys), and cancelling accepts no one. With no one named, the message runs again and decides afresh
+    /// (`RoomActions.sendAnyway`). A change that cannot be recorded is said, and the message stays held with its fixes.
+    func sendHeldAnyway(_ transaction: TransactionId, accepting people: [HeldPerson], in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
-        let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
-        let actions = session.actions
-        tasks.spawn { [weak self] in
-            do throws(StoreFailure) {
-                let people = try await held.people()
-                do throws(CommandSubmitFailure) {
-                    try await actions.sendAnyway(transaction, in: timeline.room, accepting: people)
-                    self?.statistics.heldSendsReleased += 1
-                } catch {
-                    Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
-                }
-            } catch {
-                Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
-                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+        let verified = people.filter(\.verified).map(\.name)
+        guard !verified.isEmpty else {
+            acceptHeld(transaction, accepting: people, in: timeline, of: session)
+            return
+        }
+        let question = Confirmation(
+            message: Self.verifiedChangeQuestion(verified), detail: L10n.timelineSendAnywayVerifiedDetail(), confirmTitle: L10n.timelineFixSendAnyway())
+        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
+            guard let self, let session else {
+                return
+            }
+            switch answer {
+            case .confirmed:
+                self.acceptHeld(transaction, accepting: people, in: timeline, of: session)
+            case .cancelled:
+                self.statistics.heldSendsKept += 1
             }
         }
     }
 
-    /// A row's View Source: the event's stored JSON in a window of its own.
+    /// The question Send Anyway asks before accepting the changed identities of `verified`, people the user had verified.
+    package static func verifiedChangeQuestion(_ verified: [UserText]) -> String {
+        switch verified.count {
+        case 1: L10n.timelineSendAnywayVerifiedOne(person: verified[0])
+        case 2: L10n.timelineSendAnywayVerifiedTwo(first: verified[0], second: verified[1])
+        default: L10n.timelineSendAnywayVerifiedMany(count: verified.count)
+        }
+    }
+
+    /// Records the acceptance of `people`'s changed identities for the held message `transaction` of `session`'s account.
+    private func acceptHeld(_ transaction: TransactionId, accepting people: [HeldPerson], in timeline: TimelineKey, of session: AccountSession) {
+        let actions = session.actions
+        let users = people.map(\.user)
+        session.ui.spawn { [weak self] ui in
+            do throws(CommandSubmitFailure) {
+                try await actions.sendAnyway(transaction, in: timeline.room, accepting: users)
+                self?.statistics.heldSendsReleased += 1
+            } catch {
+                Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+            }
+        }
+    }
+
+    /// A row's View Source: the event's stored JSON in a window of its own, one of the account's windows. A read that
+    /// ends after the account left opens nothing (`AccountUIScope`).
     func showSource(of event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let actions = session.actions
-        tasks.spawn { [weak self] in
+        let read = sourceRead
+        session.ui.spawn { [weak self] ui in
             let text: String
-            switch await actions.source(of: event) {
+            switch await read(actions, event) {
             case .source(let json): text = json
             case .notStored, .unreadable: text = AppCopy.sourceUnavailable
             }
-            self?.presentSource(SourceWindowController(event: event.rawValue, text: text))
+            self?.presentSource(SourceWindowController(event: event.rawValue, text: text, account: timeline.account), in: ui)
         }
     }
 
@@ -158,7 +193,7 @@ extension MainWindowController {
                 self.askToJoin(room, of: session, via: via, event: link.event)
             case .unresolved:
                 self.statistics.unresolvedLinks += 1
-                self.parts.prompts.inform(AppCopy.aliasUnknown, on: self.window)
+                session.ui.inform(AppCopy.aliasUnknown, on: self.window)
             }
         }
     }
@@ -180,7 +215,7 @@ extension MainWindowController {
                     return
                 }
                 let question = Confirmation(message: AppCopy.chatQuestion(user), detail: AppCopy.chatDetail, confirmTitle: AppCopy.newMessageConfirm)
-                self.parts.prompts.confirm(question, on: self.window) { [weak self, weak session] answer in
+                session.ui.confirm(question, on: self.window) { [weak self, weak session] answer in
                     guard case .confirmed = answer, let session else {
                         return
                     }
@@ -201,12 +236,12 @@ extension MainWindowController {
     /// person page in the profile panel when none did.
     package func showProfile(_ user: UserId, of account: AccountKey, click: CGPoint?) {
         tasks.spawn { [weak self] in
-            guard let self, let session = await self.session(of: account) else {
+            guard let self, let session = await self.session(of: account), session.ui.isLive else {
                 Log.ui.notice("a user link named an account whose store cannot be read")
                 return
             }
-            if self.session !== session {
-                self.show(session: session)
+            if self.session !== session, !self.show(session: session) {
+                return
             }
             self.parts.recording.record(.navigated(.profile(account, user)))
             if let click {
@@ -237,12 +272,13 @@ extension MainWindowController {
         let account = session.surface.key
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
         let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
-        parts.prompts.confirm(question, on: window) { [weak self] answer in
+        let ui = session.ui
+        ui.confirm(question, on: window) { [weak self, weak ui] answer in
             guard case .confirmed = answer else {
                 self?.statistics.linkJoinAnswers.append(.declined)
                 return
             }
-            self?.tasks.spawn { [weak self] in
+            ui?.spawn { [weak self] ui in
                 let end = await links.join(room, via: via, access: access)
                 switch end {
                 case .joined:
@@ -252,9 +288,9 @@ extension MainWindowController {
                         self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: record)
                     }
                 case .refused(let refusal):
-                    self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                    ui.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
                 case .notRecorded:
-                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                 case .stoppedWaiting:
                     break
                 }
@@ -279,17 +315,24 @@ extension MainWindowController {
         case .notSignedIn:
             refuseSignedOut(account)
             return nil
+        case .accountsUnreadable:
+            refuseUnreadableAccounts()
+            return nil
         case .unreadable:
             return nil
         }
     }
 
-    /// Puts a View Source window on screen and keeps it until it closes.
-    private func presentSource(_ controller: SourceWindowController) {
+    /// Puts a View Source window on screen through the account's scope and keeps it until its account leaves; once the
+    /// account left nothing opens.
+    private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
+        let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
+            self?.sources.removeAll { $0 === controller }
+        }
+        guard shown != nil else {
+            return
+        }
         sources.append(controller)
         statistics.sourcesShown += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
     }
 }

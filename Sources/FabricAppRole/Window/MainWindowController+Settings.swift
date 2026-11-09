@@ -1,7 +1,7 @@
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
-package import FabricAccount
+internal import FabricAccount
 package import FabricCore
 internal import FabricMedia
 internal import FabricVoIP
@@ -51,7 +51,9 @@ extension MainWindowController {
     /// says so on the Settings window (3.24.2, 3.22.11). Sign Out… first reads from the account's store the message keys
     /// the sign-out loses, which the question names (EI 1.11): the wipe deletes every key this Mac holds.
     package func askToLeave(_ account: AccountKey, guest: Bool) {
-        guard let process = processParts else {
+        // An account the window no longer lists as signed in has a dead scope: nothing is asked for it.
+        let ui = accountScope(of: account)
+        guard let process = processParts, ui.isLive else {
             return
         }
         if let settings {
@@ -62,19 +64,19 @@ extension MainWindowController {
         let user = (signedInAccounts.first { $0.key == account }?.userId ?? settings?.model.accounts.first { $0.key == account }?.userId)?.rawValue ?? account.rawValue
         guard !guest else {
             let removal = process.guestRemoval
-            tasks.spawn { [weak self] in
+            ui.spawn { [weak self] ui in
                 let confirmation = await removal(account)
-                self?.askToRemoveGuest(account, confirmation: confirmation, user: user, process: process)
+                self?.askToRemoveGuest(account, confirmation: confirmation, user: user, process: process, in: ui)
             }
             return
         }
         let readers = openedSessions().first { $0.surface.key == account }?.surface.readers
-        tasks.spawn { [weak self] in
+        ui.spawn { [weak self] ui in
             var risk: SignOutRisk?
             if let readers {
                 risk = await SignOutRisk.read(from: readers)
             }
-            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, as: .signOut, user: user, process: process)
+            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, as: .signOut, user: user, process: process, in: ui)
         }
     }
 
@@ -82,44 +84,53 @@ extension MainWindowController {
     /// "Leave conversations" checkbox, on by default; a guest whose upgrade is unresolved with the sentence that says how
     /// to sign in to an account that may already exist, and no checkbox; nothing while its upgrade is still running
     /// (Remove Guest Account… is disabled then).
-    private func askToRemoveGuest(_ account: AccountKey, confirmation: GuestRemovalConfirmation, user: String, process: WindowProcessParts) {
+    private func askToRemoveGuest(
+        _ account: AccountKey, confirmation: GuestRemovalConfirmation, user: String, process: WindowProcessParts, in ui: AccountUIScope
+    ) {
         let server = user.firstIndex(of: ":").map { String(user[user.index(after: $0)...]) } ?? user
         switch confirmation {
         case .unavailable:
             settings?.departing.remove(account)
         case .guest:
             let shown = settings
-            parts.prompts.confirm(AppCopy.removeGuestQuestion, option: AppCopy.leaveConversationsOption, on: shown?.window) { [weak self] answer, leave in
-                guard let self else {
+            ui.confirm(AppCopy.removeGuestQuestion, option: AppCopy.leaveConversationsOption, on: shown?.window) { [weak self, weak ui] answer, leave in
+                guard let self, let ui else {
                     shown?.departing.remove(account)
                     return
                 }
-                answered(answer, toLeave: account, as: .removeGuest(leaveConversations: leave), user: user, process: process, shown: shown)
+                answered(answer, toLeave: account, as: .removeGuest(leaveConversations: leave), user: user, process: process, shown: shown, in: ui)
             }
         case .interruptedUpgrade:
-            ask(AppCopy.removeInterruptedGuestQuestion(user: user, server: server), toLeave: account, as: .removeGuest(leaveConversations: false), user: user, process: process)
+            ask(
+                AppCopy.removeInterruptedGuestQuestion(user: user, server: server), toLeave: account, as: .removeGuest(leaveConversations: false),
+                user: user, process: process, in: ui)
         case .oldSession, .endedGuest, .notAGuest:
-            ask(AppCopy.removeGuestQuestion, toLeave: account, as: .removeGuest(leaveConversations: false), user: user, process: process)
+            ask(AppCopy.removeGuestQuestion, toLeave: account, as: .removeGuest(leaveConversations: false), user: user, process: process, in: ui)
         }
     }
 
-    /// Asks `question` on the Settings window and, once confirmed, has the process take `account` off this Mac as
-    /// `departure` says; the account can be asked about again once the question is cancelled or the departure has run.
-    private func ask(_ question: Confirmation, toLeave account: AccountKey, as departure: LeaveKind, user: String, process: WindowProcessParts) {
+    /// Asks `question` on the Settings window for the account of `ui` and, once confirmed, has the process take `account`
+    /// off this Mac as `departure` says; the account can be asked about again once the question is cancelled or the
+    /// departure has run, and the question goes if the account leaves another way first.
+    private func ask(
+        _ question: Confirmation, toLeave account: AccountKey, as departure: LeaveKind, user: String, process: WindowProcessParts,
+        in ui: AccountUIScope
+    ) {
         let shown = settings
-        parts.prompts.confirm(question, on: shown?.window) { [weak self] answer in
-            guard let self else {
+        ui.confirm(question, on: shown?.window) { [weak self, weak ui] answer in
+            guard let self, let ui else {
                 shown?.departing.remove(account)
                 return
             }
-            answered(answer, toLeave: account, as: departure, user: user, process: process, shown: shown)
+            answered(answer, toLeave: account, as: departure, user: user, process: process, shown: shown, in: ui)
         }
     }
 
-    /// The person answered the departure question of `account`: once confirmed, the process takes it off this Mac.
+    /// The person answered the departure question of `account`: once confirmed, the process takes it off this Mac, and a
+    /// departure that could not start is said for the account of `ui`.
     private func answered(
         _ answer: PromptAnswer, toLeave account: AccountKey, as departure: LeaveKind, user: String, process: WindowProcessParts,
-        shown: SettingsWindowController?
+        shown: SettingsWindowController?, in ui: AccountUIScope
     ) {
         guard case .confirmed = answer else {
             shown?.departing.remove(account)
@@ -127,14 +138,14 @@ extension MainWindowController {
         }
         statistics.departuresConfirmed += 1
         let leave = process.leaveAccount
-        tasks.spawn { [weak self] in
+        tasks.spawn { [weak self, weak ui] in
             let left = await leave(account, departure)
             shown?.departing.remove(account)
             guard !left else {
                 return
             }
             let failed = if case .removeGuest = departure { AppCopy.removeGuestFailed } else { AppCopy.signOutFailed(user) }
-            self?.parts.prompts.inform(failed, on: self?.settings?.window)
+            ui?.inform(failed, on: self?.settings?.window)
         }
     }
 
@@ -237,9 +248,12 @@ extension MainWindowController {
         session.settings.openPage = { [weak self] url in
             self?.openExternal(url)
         }
-        session.settings.presentStage = { [weak self] stages in
-            self?.statistics.authenticationSheets += 1
-            self?.present(.authentication(stages), controller: FormHosting.authenticationStage(stages))
+        session.settings.presentStage = { [weak self, weak session] stages in
+            guard let self, let session, session.ui.isLive else {
+                return
+            }
+            self.statistics.authenticationSheets += 1
+            self.present(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages))
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {
@@ -287,8 +301,8 @@ package struct WindowProcessParts {
     package let devicePreferences: DevicePreferences?
     /// The apps that use Fabric, when the process can read them (Settings › Agents).
     package let agentApps: AgentAppsReader?
-    /// The registry's signed-in accounts, in its order.
-    package let accounts: () async -> [RegisteredAccount]
+    /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
+    package let accounts: () async -> AccountsReading
     /// Opens an account's session without showing it (Settings' panes of an account the window has not shown).
     package let openSession: (AccountKey) async -> AccountSession?
     /// Opens the sign-in for another account (Settings' Add Account…).
@@ -310,7 +324,7 @@ package struct WindowProcessParts {
     /// Parts of their values.
     package init(
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
-        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> [RegisteredAccount] = { [] },
+        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
         guestRemoval: @escaping (AccountKey) async -> GuestRemovalConfirmation = { _ in .guest(leaveConversations: .offered) },

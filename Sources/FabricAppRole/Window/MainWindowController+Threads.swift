@@ -29,7 +29,7 @@ extension MainWindowController {
             self?.showThreadRootMenu(from: anchor)
         }
         threadCard.timeline.onOriginalUnreachable = { [weak self] _ in
-            self?.parts.prompts.inform(AppCopy.originalUnreachable, on: self?.window)
+            self?.session?.ui.inform(AppCopy.originalUnreachable, on: self?.window)
         }
     }
 

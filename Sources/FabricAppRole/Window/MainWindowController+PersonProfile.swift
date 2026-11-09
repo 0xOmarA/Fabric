@@ -16,14 +16,27 @@ extension MainWindowController {
     /// The person page of `user` in the profile panel, beside the shown conversation (if any), which the panel belongs
     /// to and closes with: it opens at once under the user's ID, names and pictures the person from the one profile
     /// lookup once it answers, shows the presence and status message the runtime holds (following them while it is
-    /// open), and offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate.
+    /// open), and offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate. The panel is one of the
+    /// account's: its scope closes it when the account leaves, and its lookup shows nothing after that.
     func openPersonPanel(of user: UserId, in session: AccountSession) {
         closeProfileCard()
         closeDetails()
+        let slot = PresentationSlot()
+        slot.presentation = session.ui.own(.profilePanel) { [weak self] in
+            guard let self, let shown = slot.presentation, self.details.presentation === shown else {
+                return
+            }
+            self.closeDetails()
+        }
+        guard let presentation = slot.presentation else {
+            return
+        }
         let room = session.shownRoom
         let me = session.surface.account.userId
         details.room = room
+        details.account = session.surface.key
         details.owner = session
+        details.presentation = presentation
         details.panelPerson = PanelPerson(user: user, name: user.rawValue, photo: nil)
         let panel = ProfilePanelController(content: personPanelContent(of: user, name: user.rawValue, in: session), embedsHeader: false) {
             [weak self, weak session] command in
@@ -43,7 +56,7 @@ extension MainWindowController {
         followPanelPresence(of: user, in: session)
         let ticket = details.ticket
         let readers = session.surface.readers
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] _ in
             guard let session else {
                 return
             }
@@ -124,7 +137,8 @@ extension MainWindowController {
     /// of one stored member event (the shown conversation's, where the person was clicked, when it holds one), "(you)"
     /// on the user's own, the presence and status the runtime holds, Message and View Profile; it asks the server
     /// nothing. Message opens the one-to-one conversation (or New Message), View Profile the person page in the profile
-    /// panel; either closes the card, and so does the popover closing itself (a click outside, Escape).
+    /// panel; either closes the card. The card is one of the account's: its scope closes it when the account leaves, and
+    /// a read that ends after that shows none.
     package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint) {
         closeProfileCard()
         let me = session.surface.account.userId
@@ -133,7 +147,7 @@ extension MainWindowController {
         let readers = session.surface.readers
         let guest = account.tokenAccess == .guest
         let room = session.shownRoom
-        tasks.spawn { [weak self, weak session] in
+        session.ui.spawn { [weak self, weak session] ui in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.profile(of: user, preferring: room, in: snapshot) }.value
             guard let self, let session, self.session === session else {
                 return
@@ -158,45 +172,47 @@ extension MainWindowController {
                 case .viewProfile: self.openPersonPanel(of: user, in: session)
                 }
             }
-            self.details.card = card
-            self.statistics.profileCards.append(user)
-            if let photo {
-                self.showCardPhoto(photo, on: card, in: session)
-            }
             let popover = NSPopover()
             popover.behavior = .transient
             popover.contentViewController = card
-            self.details.cardPopover = popover
-            // The transient popover closes itself on a click outside or Escape; the card, its popover and its photo go
-            // with it then, not only when the next card or panel opens.
-            self.details.cardClosing = NotificationObservation(
-                center: .default, names: [NSPopover.didCloseNotification], object: popover, delivery: .duringPost
-            ) { [weak self, weak popover] in
-                guard let self, let popover, self.details.cardPopover === popover else {
+            popover.contentSize = card.preferredContentSize
+            let slot = PresentationSlot()
+            let host = self.window?.contentView
+            if host == nil || self.parts.presentation != .onScreen {
+                _ = card.view
+            }
+            slot.presentation = ui.show(
+                popover, relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, edge: .maxX, as: .profileCard
+            ) { [weak self] in
+                guard let self, let shown = slot.presentation, self.details.cardPresentation === shown else {
                     return
                 }
                 self.closeProfileCard()
             }
-            guard case .onScreen = self.parts.presentation, let host = self.window?.contentView else {
-                _ = card.view
+            guard let presentation = slot.presentation else {
                 return
             }
-            popover.contentSize = card.preferredContentSize
-            popover.show(relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, preferredEdge: .maxX)
+            self.details.card = card
+            self.details.cardPopover = popover
+            self.details.cardPresentation = presentation
+            self.statistics.profileCards.append(user)
+            if let photo {
+                self.showCardPhoto(photo, on: card, in: session)
+            }
         }
     }
 
     /// Closes the profile card, if one is open, and releases it, its popover and its photo.
     package func closeProfileCard() {
-        details.cardClosing = nil
-        let popover = details.cardPopover
+        details.cardPresentation?.end()
+        details.cardPresentation = nil
+        details.cardPopover?.close()
         details.cardPopover = nil
         details.card = nil
         if let (source, token) = details.cardPhoto {
             source.release(token)
         }
         details.cardPhoto = nil
-        popover?.close()
     }
 
     /// The popover holding the profile card, while one is open (tests post its closing, as the system does).

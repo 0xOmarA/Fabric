@@ -67,6 +67,14 @@ package final class SettingsAccountModels {
         return made
     }
 
+    /// Closes every sheet the account's panes show (Change Password, the add-address sheet, Privacy & Security's key and
+    /// Block Someone sheets): the account left.
+    package func closeSheets() {
+        builtForm?.showPasswordSheet(nil)
+        builtForm?.showContactSheet(nil)
+        builtPrivacy?.showSheet(nil)
+    }
+
     /// The access the account has now, from its live capabilities: a guest's upgrade (W12.4) changes it while the session
     /// stays open, where the surface's registry row does not.
     package static func access(of session: AccountSession) -> AccountAccess {
@@ -726,8 +734,9 @@ nonisolated package struct BlockedList: Sendable, Equatable {
 package struct SettingsWindowParts {
     /// The sessions the composition opened.
     package let sessions: () -> [AccountSession]
-    /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order.
-    package let accounts: () async -> [RegisteredAccount]
+    /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
+    /// cannot be read now.
+    package let accounts: () async -> AccountsReading
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// The app-wide rows' values now.

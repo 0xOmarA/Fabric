@@ -1295,8 +1295,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsHelp` (help under a control, "Here's an example:") | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
 | `prefsLabel` (the label line over a pop-up, field or value, a radio group's label) | 15 bold, one line, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout; Slack's "What to notify you about" (`preferences/003`) |
 | `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list; Slack's dark labels measure #F8F8F8 (`preferences/004`) |
-| `prefsNavAccount` (an account row's display name) | 15 semibold, one line, line height 19.5 | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list |
-| `prefsNavAccountDetail` (an account row's user ID, or "Guest") | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
+| `prefsNavAccount` (an account row's display name) | 15 regular, one line, line height 19.5 | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list, as Slack's sidebar person rows set names |
+| `prefsNavAccountDetail` (an account row's user ID, or "Guest", after the name on its baseline) | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
 | `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
@@ -1863,8 +1863,10 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `tabUnderlineNotKey` | #8F8796 | #8A8B8E | #6E6874 | #A9AAAD | card | L 3.46, D 4.96 m, L IC 5.39, D IC 7.28 | C35 |
 | `favouriteStar` [Design] | #9A6A00 | #F2C94C | #7A5400 | #FFD866 | card | 3:1. L 4.73, D 10.66, L IC 6.78, D IC 12.30 | C35 `star.fill` |
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
-| `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's sidebar | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
-| `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, and the IC inner edge (new role, 2.6.15) |
+| `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's pane list, on `cardBackground` | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
+| `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, its keyboard focus ring, and the IC inner edge (new role, 2.6.15) |
+| `prefsNavHover` | #F4F4F4 | #2B2F32 | #EBEBEB | #33373B | the Settings window's pane list, on `cardBackground` | decorative; `nameText` on it L 15.64, D 12.81, L IC 17.62, D IC 12.00; the `prefsNavGlyph` glyphs L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane list's hover pill: Slack's Preferences hover grey, which measures #F4F4F4 and #2B2F32 (`preferences/003`, `004`); `rowHover` is plum-tinted and darker in dark (new role, 2.6.15) |
+| `prefsNavGlyph` | #575757 | #B4B7BB | #404040 | #CCCFD3 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | glyph 3:1. L 7.23, D 8.40, L IC 10.37, D IC 10.82; on `prefsNavHover` L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane rows' symbols: Slack's Preferences glyph grey, a neutral grey whose stroke cores measure #545454 to #5A5A5A in light (`preferences/003`, `026`, `028`, `040`) and #B1B5B8 to #B6B7BB in dark (`004`, `027`); `metaText` is plum-tinted, lighter in light and darker in dark (new role, 2.6.15) |
 | `filterChipChosen` | #1264A3 | #499FCD | #0B4F84 | #5CC0E6 | card | its words 4.5:1: L 6.22, D 7.06, L IC 8.52, D IC 10.06 | C64 the results card's chosen scope chip, as Slack fills an active search filter (`search/024` #1264A3, `search/023` #499FCD) |
 | `filterChipChosenText` | #FFFFFF | #0B0100 | #FFFFFF | #0B0100 | `filterChipChosen` | as `filterChipChosen` | C64 the chosen scope chip's words and padlock (`search/023` #0B0100) |
 | `prefsChoiceFill` [Sys] | `systemBlue` [#007AFF] | `systemBlue` [#0A84FF] | same | same | card | system; white check and dot 3:1 on the stand-ins: L 4.01, D 3.65 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices, which are the system blue as `checkboxOn` is (`preferences/005`, `056` and `channel-management/006` measure #0076FF, `channel-header/043` #0275FF); neither the link blue #1264A3 nor the magenta of the older `003`, `040` captures is used |
@@ -10798,8 +10800,8 @@ What changed from revision 2:
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered" (accepted by your server), then 3.10's readers | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | after 2 s "Unsending…", only on the newest own message, where [C48] reserves the line; no line on any other message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
-| `blocked(.contentTooLarge / .fileTooLarge)` | normal | (the failure line) | "Not sent · Too large"; inline Send as File (text only) | first item "This message is longer than example.org accepts." or "This file is larger than example.org accepts (100 MB)." (without the size when the limit is unknown); Send as File (text), Delete Message, Copy |
-| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen has a new device" ("Ava Chen and Ben Ortiz have new devices", "3 people have new devices"); inline Review Devices… | first item "Ava Chen has a new device, so Fabric paused this message until you review their devices."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state) |
+| `blocked(.contentTooLarge / .fileTooLarge)` | normal | (the failure line) | "Not sent · Too large"; inline Send as File (text only) | first item "This message is longer than example.org accepts." or "This file is larger than example.org accepts (100 MB)." (without the size when the limit is unknown); Send as File (text), Delete Message, Copy. Send as File sends one file per message, also across a relaunch: the file's send carries a transaction ID made from the message's, so once it is recorded Send as File only removes the message again |
+| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen has a new device" ("Ava Chen and Ben Ortiz have new devices", "3 people have new devices"); inline Review Devices… | first item "Ava Chen has a new device, so Fabric paused this message until you review their devices."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state). The line names everyone holding the message, people whose verified identity changed first. Send Anyway accepts the changed identities of exactly the people the row names (someone whose identity changed after the row was drawn is not accepted, and the row then names them); when one of them was verified it first asks "You verified Ava Chen, but their identity has changed." with Send Anyway and Cancel, and Cancel accepts no one (`end_to_end_encryption.md`'s more aggressive warning for a verified user). With no one named it runs the message again |
 | `failed(.rejected(code))` | normal | (the failure line) | "Not delivered"; inline Try Again | first item the sentence from the RoomAdminCopy-style table; Try Again, Delete Message, Copy |
 | `failed(.rejected(M_USER_LIMIT_EXCEEDED))` (v1.18, `_index.md` 151 to 176) | normal | (the failure line) | "Not delivered · Limit reached"; inline Try Again | disabled "You've reached a limit on your account at example.org.", a second disabled line "Your server says this limit can be raised." only when `can_upgrade` is true, Learn More (opens `info_uri` in the default browser; present only when `info_uri` is an `http` or `https` URL), Try Again, Delete Message, Copy |
 | `failed(.rejected(M_RESOURCE_LIMIT_EXCEEDED))` (`_index.md` 120 to 130; the `adminContact` the W6.1 repair keeps) | normal | (the failure line) | "Not delivered"; inline Try Again | disabled "example.org has reached a usage limit.", then the contact by W14.13's rule for its resource-limit card [S20], with the same labels: Contact Administrator… (opens `admin_contact` through `NSWorkspace.open` when it is a `mailto:` or `https:` URI); any other value as a second disabled line "Administrator: …" with no item; with no `admin_contact` and a support document that lists a contact or page, Contact Server Support… (opens [S30]'s sheet); then Try Again, Delete Message, Copy |
@@ -13908,8 +13910,58 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   locked views [S20] or the store page [S31], and its tile and menu item
   still switch. When the shown account is signed out or removed, the window
   switches to the next account in the menu's order, or to the sign-in window
-  [S22] when none is left. Check: `lockedAccountStillSwitches`;
-  `removingTheShownAccountSwitchesToTheNext`.
+  [S22] when none is left, with an empty inspector. Whenever an account
+  leaves, everything of it goes at once. Everything the window shows or
+  asks for an account belongs to that account's UI scope, and leaving tears
+  the scope down: its View Source windows, galleries, Quick Look and player
+  windows (a file of it still downloading opens none), call window and ring
+  mirror close, so do the form opened for it (New Room, Join Room, Invite
+  People, Report, Explore Space, an authentication or re-authentication
+  sheet), its verification window, its details sheet (a space's included,
+  and one still queued behind another sheet of the window, which never shows
+  later), profile panel or a person's profile card, its composer's
+  suggestions, Settings' panes of it with their sheets (Change Password,
+  the add-address sheet, Enter Recovery Key and the other key sheets, Block
+  Someone), whose row leaves the pane list at once, and every alert or
+  question it put on a window (Send Anyway's warning about a verified person
+  and Sign Out…'s question among them); the quit alert, while it names the
+  account, is taken down and asked again about the accounts that remain.
+  The shown account's search goes with it: its results card closes and the
+  toolbar's field drops its query, recents and recent photos. Only an
+  account the window lists as signed in has a live scope, so an alert,
+  question or session prepared while the account left (the quit alert read
+  before it left, a session handed back after a wait) shows nothing.
+  What it was still preparing (a View Source read, a re-authentication, a
+  details read, a verification its relay hands over, Jump to First Unread,
+  a New Message chat being made) opens nothing, and nothing of an account
+  the window no longer shows ever replaces the conversation shown. The
+  window stops showing it at once. Its calls are hung up, its Back and
+  Forward history is forgotten, and its background work stops; every other
+  account keeps all of its own. Settings' content is drawn per account, so
+  a pane that moves to another account starts with no sheet of the one
+  before. Lint L40 refuses a window, sheet, popover or prompt shown past a
+  scope, SwiftUI's sheets, alerts, popovers and dialogs included. Switching
+  to another account closes the details of the account left behind, even of
+  a room both accounts share.
+  A registry that cannot be read signs no one out: every account stays, and a
+  destination that needs the registry says "Fabric can't read the list of
+  accounts on this Mac right now". When the window has nothing it may show
+  without the registry (at launch, after a sign-in, or when the shown
+  account left), it says so in place of an account, never the sign-in, and
+  shows the accounts once the registry reads again (at its next change or
+  the app's next activation). Settings, the Dock and the quit sheet keep the
+  accounts they read last and say the list can't be read, never that no
+  account is signed in: Settings keeps its account rows and the chosen one
+  with a line under them, the Dock keeps its badge and menu with a first line
+  that says so, and the quit sheet still asks about the accounts read last.
+  Each draft is sealed with its own account's
+  key, whichever account the window shows when it is saved, so a draft
+  typed just before switching accounts is there on coming back. Check:
+  `lockedAccountStillSwitches`; `removingTheShownAccountSwitchesToTheNext`;
+  `aDraftSavedAfterASwitchComesBackInItsOwnAccount`;
+  `everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays`;
+  `SignedOutAccountCompositionTests`; `AccountUIScopeCompositionTests`;
+  `AccountSheetEndingTests`.
 - Guest accounts: the same shell. Actions that need a full account are
   absent from menus and bars (owner decision 13); where a fixed control
   needs one, the sheet explains it and offers "Create Account…" (3.22).
@@ -15110,9 +15162,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
  ┌────────────────────┬──────────────────────────────────────────────────────────────────┐ y 0
  │ ● ● ●              │   Notifications                                             (?)  │ header 52 pt, title 22/28 Bold
  │                    │──────────────────────────────────────────────────────────────────│ y 52, 1 pt hairline, hard edge
- │  (AC) Ava Chen     │   On this Mac                                                    │ section title 15/20 Bold
- │       @ava:exam…   │   [x] Receive messages while Fabric is closed                    │ checkbox row 14/20
- │  +  Add Account…   │       Fabric keeps a small helper running …                      │ help 12.5/17 metaText
+ │  (A) Ava Chen @a…  │   On this Mac                                                    │ section title 15/20 Bold
+ │  [+] Add Account…  │   [x] Receive messages while Fabric is closed                    │ checkbox row 14/20
+ │                    │       Fabric keeps a small helper running …                      │ help 12.5/17 metaText
  │  ────────────────  │   ──────────────────────────────────────────────────────────     │ section break
  │ [o  Notifications ]│   Account  [ (AC) Ava Chen        v ]                            │ two or more accounts only
  │  o  Appearance     │   How to notify you                                              │
@@ -15124,9 +15176,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
  │  o  Advanced       │                                                                  │
  │                    │                                                                  │
  └────────────────────┴──────────────────────────────────────────────────────────────────┘ y 640
-   pane list: the system      content column: opaque cardBackground, 32 pt insets, 496 pt measure
-   sidebar; [ ] is the        o: the pane's SF Symbol
-   selected row
+   pane list: 221 pt, flat    content column: opaque cardBackground, 32 pt insets, 496 pt measure
+   on the same surface, no    o: the pane's SF Symbol
+   divider; [ ] the selection
 ```
 
 - An `NSWindow` titled, closable and resizable in height only, with `.fullSizeContentView`,
@@ -15160,28 +15212,39 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 
 ##### Pane list
 
-- The leading split item: `NSSplitViewItem(sidebarWithViewController:)`, 220 pt (minimum and maximum thickness 220),
-  `canCollapse = false`, `allowsFullHeightLayout = true`, so the system draws its sidebar material, Liquid Glass on
-  macOS 27, under the traffic lights. This is layer 2 (2.9): the rows on it use fills and vibrancy, never glass. The
-  list is a view-based `NSTableView` with Fabric's own `NSTableRowView` for the selection, in a scroll view whose top
-  edge is automatic. Check: `GlassAudit` rule `settingsWindowCarriesNoFabricGlass` (no `NSGlassEffectView` and no
-  glass bezel anywhere in the window; the sidebar material is the system's).
-- The first row starts 52 pt below the window's top edge, clear of the traffic lights. Rows sit 10 pt from the
-  sidebar's sides (the selection's inset), contents 9 pt inside the selection, as Slack's glyphs are (`preferences/003`).
+- The list is a plain view on the window's one opaque `cardBackground` surface, the same surface the content column
+  draws, as Slack's Preferences draws its list (`preferences/003`, `004`, `026`, `027`, `040`): no system sidebar
+  (`NSSplitViewItem(sidebarWithViewController:)` is not used), no material, no vibrancy, no border, rounded inner corner
+  or shadow, and no divider between list and column, since Slack's captures show none. Labels, glyphs, avatars and the
+  selection draw flat (`allowsVibrancy` is false throughout). The list is 221 pt wide, a view-based `NSTableView` with
+  Fabric's own `NSTableRowView` for the selection, in a scroll view. Check: `paneListSitsFlatOnTheContentsSurface` (no
+  `NSVisualEffectView` or `NSSplitView` in the columns, no view of the list allowing vibrancy, the band between the
+  selections and the column the surface's colour from top to bottom, light and dark); `GlassAudit` rule
+  `settingsWindowCarriesNoFabricGlass`.
+- Slack's measures at 2x: the first row's selection starts 16 pt under the header's hairline; every row but the hairline
+  is 32 pt, its selection 28 pt tall (2 pt inside the row) from 16 pt in to the list's trailing edge at 221 pt, radius
+  4; glyphs centre 16.5 pt inside the selection, labels start 32 pt inside it on a baseline 19 pt under its top.
+  Check: `rowsSitOnSlacksLines`, `chosenRowIsSlacksBluePillAndHoverIsSlacksGrey`.
 - Account rows come first: one per signed-in account, in the order the accounts were added (the account menu's order,
-  [S19]). Each is 44 pt: [C28 Avatar and monogram] at 28 pt (the account's photo, or its monogram), 10 pt, the display name in
-  `prefsNavAccount` (14/18 Semibold, `bodyText`) over the user ID in `prefsNavAccountDetail` (12/16 Regular,
-  `metaText`), the name truncated at its tail and the user ID in the middle. A guest account's second line reads
-  "Guest". Choosing a row shows that account's form (3.24.2 to 3.24.4) and makes it the window's chosen account (below).
-  Check: `settingsAccountRowsFollowTheRegistry` (one row per account in the registry's order, rows appear and go with
-  sign-in and sign-out, a guest's second line, two accounts with one display name told apart by their user IDs).
-- "Add Account…" follows, a 32 pt row with `plus.circle` at 16 pt and the label in `prefsNavRow` (14/18 Regular,
-  `bodyText`). It is a command row, never selected: a click or Return opens the sign-in window [S22] and the list keeps
-  its selection. Check: `addAccountRowOpensSignIn`.
-- A 1 pt `hairline` across the list, inset 16 pt at each end, 8 pt above and below.
-- Pane rows, 32 pt each: a 14 pt SF Symbol (Slack's glyphs are 13 to 14 pt across) in `metaText` (monochrome, as
-  Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4), 8 pt, the pane's name in `prefsNavRow`, which
-  starts 31 pt inside the selection as Slack's does. In order:
+  [S19]). Slack has one account per window and no such rows, so they take its sidebar person-row language with the
+  pane rows' metrics: a 32 pt row, [C28 Avatar and monogram] at 20 pt (`listRowAvatar`) centred on the glyph column,
+  then the display name in `prefsNavAccount` (15 Regular, `nameText`) and, 6 pt after it on the same baseline, the user
+  ID in `prefsNavAccountDetail` (12 Regular, `metaText`), so two accounts with one display name read apart. The name
+  keeps its width first and truncates at its tail; the user ID keeps at least 56 pt and truncates in the middle, and
+  its tooltip is the whole user ID. A guest account's detail reads "Guest"; an account with no display name shows its
+  user ID once, as the name, truncated in the middle. Choosing a row shows that account's form (3.24.2 to 3.24.4) and
+  makes it the window's chosen account (below). Check: `settingsAccountRowsFollowTheRegistry` (one row per account in
+  the registry's order, rows appear and go with sign-in and sign-out, a guest's detail, two accounts with one display
+  name told apart by their user IDs).
+- "Add Account…" follows, a 32 pt row in Slack's "Add channels" language: a 20 pt rounded tile in `tileFill` at the
+  avatars' radius holding an 11 pt `plus` in `metaText`, on the glyph column, then the label in `prefsNavRow`. It is a
+  command row, never selected: a click or VoiceOver's press opens the sign-in window [S22] and the list keeps its
+  selection. Check: `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`.
+- A 1 pt `hairline` along the selections' span (16 pt to the list's trailing edge), 8 pt above and below, as Slack's
+  sidebar separates its groups.
+- Pane rows, 32 pt each: a 13 pt SF Symbol (Slack's glyphs are 13 to 14 pt across and 13 pt tall) in `prefsNavGlyph`,
+  Slack's neutral glyph grey (monochrome, as Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4),
+  then the pane's name in `prefsNavRow`. Check: `paneGlyphsAreSlacksGrey`. In order:
 
   | Row | Symbol | `SettingsPane` | Section |
   |-----|--------|----------------|---------|
@@ -15200,10 +15263,13 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   Agents symbol is revision 2's, confirmed by the render audit (AA 16). Agents sits right after Privacy & Security
   because approving apps is a privacy decision (owner decision 17, CR-W14-28). Check: `SymbolAudit` (each symbol is in
   2.8's table and exists on this Mac); `settingsPaneListOrderIsFixed`.
-- Selection: the chosen row is a rounded rectangle (radius 6) in `prefsNavSelected` (Slack's blue
+- Selection: the chosen row is a rounded rectangle (radius 4) in `prefsNavSelected` (Slack's blue
   Preferences selection, `preferences/003` and `preferences/004`), never the theme's plum; its symbol and text turn
   `prefsNavSelectedText` and the label keeps its regular weight, as Slack's does. While the window is not key the fill is the system's
-  `unemphasizedSelectedContentBackgroundColor` with `labelColor` text. Hover is `rowHover` with the same radius. The
+  `unemphasizedSelectedContentBackgroundColor` with `labelColor` text. Hover is `prefsNavHover`, Slack's grey, with the
+  same radius. Keyboard focus that the keyboard brought (Tab into the list, or ↑ and ↓) draws a 2 pt
+  `prefsNavSelectedText` ring 2 pt inside the chosen row's fill while the window is key; focus a click brought draws
+  none. The
   selection keeps Slack's blue whatever system accent the person picks (2.6). Check: `ColourAudit` (the selection
   resolves to `prefsNavSelected` in a key window and to the unemphasised fill in a non-key one, in all four
   appearances); rubric 3.24.b.
@@ -15212,10 +15278,13 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   Mac is unverified (3.14's Settings badge). On the selected row the pill and dot turn `prefsNavSelectedText`. Nothing
   else carries a badge. Check: `settingsNavBadgesFollowTheirFacts` (the pill counts pending requests and goes at
   zero; the dot shows exactly while an account's `SecurityOverview` reports this Mac unverified).
-- Keyboard: ↑ and ↓ move the selection and choose the pane at once; type-select works on names; Return on Add
-  Account… opens sign-in; Tab leaves the list. VoiceOver: the list reads "Settings sections"; rows read "Ava Chen,
-  @ava:example.org, account", "Guest account" for a guest, "Agents, 1 request waiting", "Privacy & Security, this Mac
-  isn't verified". Check: `AccessibilityAudit` (these labels).
+- Keyboard: ↑ and ↓ move the selection to the previous or next account or pane row and choose it at once, passing
+  over Add Account… and the hairline and staying at either end; type-select works on names; Tab leaves the list.
+  VoiceOver: the list reads "Settings sections" with one row for each account, Add Account… and each pane, never the
+  hairline; rows read "Ava Chen, @ava:example.org, account", "Guest account" for a guest, "Add Account…", "Agents, 1
+  request waiting", "Privacy & Security, this Mac isn't verified", and the chosen row reads as selected. Check:
+  `upAndDownMoveTheSelectionPastAddAccountWithAFocusRing`, `voiceOverReadsEveryAccountAndPaneInTheList`;
+  `AccessibilityAudit` (these labels).
 
 ##### Pane layout
 
@@ -15304,8 +15373,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   (`preferences/027`). Check: renders of every pane in light and dark; rubric 3.24.c.
 - Increase Contrast: roles switch to their increased-contrast values; list cards, example cards and banners keep their
   1 pt edges at the increased-contrast `hairline`; the nav selection gains a 1 pt `prefsNavSelectedText` inner edge;
-  system controls draw their own edges. Reduce Transparency: the system sidebar turns opaque by itself; Fabric draws
-  no translucency here. Inactive window: the selection takes its unemphasised fill, focus rings hide, nothing else
+  system controls draw their own edges. Reduce Transparency: nothing changes; the window draws no translucency. Inactive window: the selection takes its unemphasised fill, focus rings hide, nothing else
   changes. Differentiate Without Color: the nav selection is also Semibold; status lines carry their glyph and words.
   Check: renders with Increase Contrast, Reduce Transparency, both, and an inactive window, light and dark.
 - VoiceOver: the header title is a heading of level 1 and each section title a heading of level 2 (the rotor moves
@@ -16475,8 +16543,8 @@ structure and against this section for everything else:
 
 | Item | Question |
 |------|----------|
-| 3.24.a | Is the window two columns, the system sidebar pane list (220 pt) beside an opaque content column, with no toolbar, the pane's name as a 22 pt bold title at the top of the column and a hairline under it? |
-| 3.24.b | Are account rows first, then Add Account…, a hairline and the eight panes in 3.24's order, each with its symbol; is the selected row a rounded accent fill with white text, never plum? |
+| 3.24.a | Is the window two columns on one opaque surface, the pane list (221 pt) beside the content column with no sidebar material, glow, border or divider between them, with no toolbar, the pane's name as a 22 pt bold title at the top of the column and a hairline under it? |
+| 3.24.b | Are account rows first (20 pt avatar, name and user ID on one 32 pt row), then Add Account… with Slack's + tile, a hairline and the eight panes in 3.24's order, each with its symbol; is the selected row Slack's rounded blue fill with white text, never plum, and the hovered row Slack's grey? |
 | 3.24.c | In dark, is the window neutral graphite with no plum or pink anywhere outside the Appearance examples? |
 | 3.24.d | Is every section a bold title over left-aligned controls, with no right-aligned label column and no label ending in a colon, separated by full-measure hairlines? |
 | 3.24.e | Are lists bordered cards with a remove button on each row and one add button under the card, and empty lists one centred line in the card? |

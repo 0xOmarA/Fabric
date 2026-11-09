@@ -53,20 +53,27 @@ package final class QuitAlert {
             }
         }
         let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
+        let unreadable = if case .asking(let content) = model.state { content.accountsUnreadable } else { false }
         single = reasons.count == 1 ? reasons[0].code : nil
         alert.addButton(withTitle: BannerCopy.quitAnyway)
         alert.addButton(withTitle: BannerCopy.quitCancel)
         if reasons.count == 1, let reason = reasons.first {
-            alert.informativeText = Self.sentence(of: reason)
+            alert.informativeText = Self.informative([Self.sentence(of: reason)], unreadable: unreadable)
             if let fix = Self.fixTitle(of: reason.problem) {
                 alert.addButton(withTitle: fix)
             }
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = BannerCopy.dontAskAgain
         } else {
-            alert.informativeText = ""
+            alert.informativeText = Self.informative([], unreadable: unreadable)
             alert.accessoryView = accessory(for: reasons)
         }
+    }
+
+    /// The informative text: `sentences`, then, while the list of accounts cannot be read, the sentence that says the
+    /// reasons are those of the accounts read last.
+    static func informative(_ sentences: [String], unreadable: Bool) -> String {
+        (sentences + (unreadable ? [BannerCopy.quitAccountsUnreadable] : [])).joined(separator: " ")
     }
 
     /// The sentence of `reason`; with several accounts, the user IDs it concerns.

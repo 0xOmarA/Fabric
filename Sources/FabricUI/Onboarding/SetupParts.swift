@@ -22,8 +22,12 @@ enum SetupText {
     static let dividerFont = FabricFont.font(size: 16, weight: .regular, design: .standard)
     /// The primary button's and the method buttons' titles: 18 pt Bold (`states/002`: 13 pt capitals).
     static let buttonFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
-    /// The leading button (Back, Cancel, Skip for Now): 15 pt Bold, Slack's quiet "Skip this step".
+    /// The leading button of a sign-in page (Back, Cancel): 15 pt Bold.
     static let quietButtonFont = FabricFont.font(size: 15, weight: .bold, design: .standard)
+    /// The leading button of an onboarding step (Skip for Now, Later, Not Now): Slack's "Skip this step" in 18 pt Bold
+    /// (gallery `02-desktop-onboarding/05` at its 1.39 px per pt: 108 pt of ink, 18 pt from its ascenders to its
+    /// descenders), in `metaText` as Slack's #616061.
+    static let stepSkipFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
     /// The device grant's code: 28 pt Semibold monospaced digits (`deviceGrantCode`).
     static let grantCodeFont = FabricFont.font(size: 28, weight: .semibold, design: .monospacedDigits)
     /// The line height of 15 pt lines.
@@ -278,8 +282,9 @@ enum SetupNoticeRow {
 
     /// The outline triangle, then the sentence wrapping under its own first character, both in `colour`: Slack's field
     /// error line (`states/030` at 2x, measured from the box's edges): the triangle's ink 1.5 pt in from the box's leading
-    /// edge and 12 pt wide, sitting on the text's baseline; the sentence in 13 pt on 18 with its ink 17 pt in. Links
-    /// follow under it: Try Again as a regular push button, others as 13 pt link buttons.
+    /// edge and 12 pt wide, sitting on the text's baseline; the sentence in 13 pt on 18 with its ink 17 pt in. Its links
+    /// follow under it as 13 pt Lato link buttons in `link`, Try Again among them, as Slack's inline "Try again?"
+    /// (`states/026`) and every other link of the page are: never a system push button.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let font = SetupText.fieldLineFont
@@ -292,16 +297,11 @@ enum SetupNoticeRow {
         let textWidth = host.rowWidth - labelX
         let textHeight = max(SetupText.fieldLineHeight, label.height(forWidth: textWidth))
         let buttons: [NSButton] = links.map { link in
-            let button: NSButton
-            if link.action == .tryAgain {
-                button = NSButton(title: link.title, target: nil, action: nil)
-                button.bezelStyle = .push
-                button.controlSize = .regular
-            } else {
-                button = NSButton(title: link.title, target: nil, action: nil)
-                button.isBordered = false
-                button.attributedTitle = SetupText.plain(link.title, font: font, colour: .link, alignment: .left)
-            }
+            let button = NSButton(title: link.title, target: nil, action: nil)
+            button.isBordered = false
+            button.bezelStyle = .inline
+            button.setButtonType(.momentaryChange)
+            button.attributedTitle = SetupText.plain(link.title, font: font, colour: .link, alignment: .left)
             button.isEnabled = link.isEnabled
             host.bind(button, to: link.action)
             button.sizeToFit()
@@ -322,8 +322,9 @@ enum SetupNoticeRow {
         }
     }
 
-    /// The triangle's point size, at which its ink is Slack's 12 pt wide.
-    static let glyphSize: CGFloat = 11
+    /// The triangle's point size, at which its ink is Slack's 12 pt wide (`states/030` at 2x: 24 px; the symbol's ink
+    /// is 11.5 pt wide at 11 pt and 12 pt at 11.5 pt, with 1 pt of clear space before and under it at both).
+    static let glyphSize: CGFloat = 11.5
     /// Where the triangle's ink starts, in from the box's leading edge.
     static let glyphInk: CGFloat = 1.5
     /// The clear space SF Symbols keeps beside the triangle's ink in its image, before it and under it (measured on the
@@ -653,12 +654,12 @@ final class SetupBoxLayers {
         halo.isHidden || halo.borderWidth == 0 ? nil : halo.borderColor
     }
 
-    /// Draws `look` for the box `box` in a view of `bounds`, in `appearance`.
-    func apply(_ look: SetupFieldBox.Look, box: CGRect, bounds: CGRect, appearance: DesignAppearance) {
+    /// Draws `look` for the box `box` of corner `radius` in a view of `bounds`, in `appearance`.
+    func apply(_ look: SetupFieldBox.Look, box: CGRect, radius: CGFloat = SetupFieldBox.radius, bounds: CGRect, appearance: DesignAppearance) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         plate.frame = box
-        plate.cornerRadius = SetupFieldBox.radius
+        plate.cornerRadius = radius
         plate.cornerCurve = .continuous
         plate.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
         CATransaction.commit()
@@ -669,11 +670,11 @@ final class SetupBoxLayers {
             case .refused: (.inputErrorEdge, SetupFieldBox.refusedHaloOpacity)
             }
         let colour = FabricColor.resolved(role, in: appearance).color
-        edge.place(in: box, radius: SetupFieldBox.radius, width: 1, colour: colour.cgColor)
+        edge.place(in: box, radius: radius, width: 1, colour: colour.cgColor)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         halo.frame = bounds
-        halo.cornerRadius = SetupFieldBox.radius + SetupFieldBox.haloWidth
+        halo.cornerRadius = radius + SetupFieldBox.haloWidth
         halo.cornerCurve = .continuous
         halo.borderWidth = SetupFieldBox.haloWidth
         halo.borderColor = colour.withAlphaComponent(opacity).cgColor
@@ -688,7 +689,9 @@ final class SetupBoxLayers {
 /// centred vertically on its glyphs, so typed text survives a page change. A suffix (Create Account's ":example.org")
 /// is drawn in Bold `nameText` straight after what the field holds, or after its placeholder while it is empty, in the
 /// same line, so it moves as the user types, as Slack's ".slack.com" does (`states/004`); a text too long for the box
-/// scrolls under the field and the suffix stays at the box's trailing end.
+/// scrolls under the field and the suffix stays at the box's trailing end. The suffix takes at most half the box's text
+/// room, cut in its middle beyond that, so a long server name never crowds out what the user types or runs past the
+/// box. On an onboarding step the box takes Slack's step radius, 8 pt (gallery `02-desktop-onboarding/05`).
 package final class SetupFieldBox: NSView {
     /// How the box is drawn.
     package enum Look: Sendable, Equatable {
@@ -702,8 +705,13 @@ package final class SetupFieldBox: NSView {
 
     /// The box's height: `states/002` at 2x has its edge rows at 326-327 and 416-417, 92 px.
     static let height: CGFloat = 46
-    /// The corner radius.
+    /// The corner radius on a sign-in page.
     static let radius: CGFloat = 12
+    /// The corner radius on an onboarding step: Slack's step field (gallery `02-desktop-onboarding/05` at its 1.39 px per
+    /// pt: the corner's curve 11 px).
+    static let stepRadius: CGFloat = 8
+    /// The share of the box's text room the suffix may take at most.
+    static let suffixShare: CGFloat = 0.5
     /// The space between each side edge and the text.
     static let textInset: CGFloat = 12
     /// The halo outside the edge while focused or refused.
@@ -731,6 +739,14 @@ package final class SetupFieldBox: NSView {
     /// The display options' contrast.
     var contrast: ContrastSetting = .standard {
         didSet { applyLook() }
+    }
+    /// The corner radius drawn: `radius` on a sign-in page, `stepRadius` on an onboarding step.
+    package var cornerRadius: CGFloat = SetupFieldBox.radius {
+        didSet {
+            if cornerRadius != oldValue {
+                applyLook()
+            }
+        }
     }
     /// The text drawn after the field's text, when the field has one.
     var suffix: String? {
@@ -789,16 +805,22 @@ package final class SetupFieldBox: NSView {
         layers.haloColour
     }
 
+    /// The corner radius the box's fill is drawn with now.
+    package var plateRadius: CGFloat {
+        layers.plate.cornerRadius
+    }
+
     /// Centres the field's line in the box, keeping the suffix's width free at its trailing end, and puts the suffix
     /// straight after the field's text or placeholder.
     override package func layout() {
         super.layout()
         let box = boxRect
         let height = ceil(field.fittingSize.height)
-        let suffixWidth = suffixLabel?.fittingWidth ?? 0
+        let room = max(0, box.width - 2 * Self.textInset)
+        let suffixWidth = min(suffixLabel?.fittingWidth ?? 0, (room * Self.suffixShare).rounded(.down))
         field.frame = CGRect(
             x: box.minX + Self.textInset, y: (box.minY + (box.height - height) / 2).rounded() + Self.textDrop,
-            width: max(0, box.width - 2 * Self.textInset - suffixWidth), height: height)
+            width: room - suffixWidth, height: height)
         if let suffixLabel {
             let ink = field.frame.minX + Self.fieldTextInset(field) + min(shownTextWidth, field.frame.width - 2 * Self.fieldTextInset(field))
             suffixLabel.frame = CGRect(x: (ink - suffixLabel.textInset).rounded(), y: field.frame.minY, width: suffixWidth, height: height)
@@ -822,7 +844,8 @@ package final class SetupFieldBox: NSView {
     }
 
     /// Makes, updates or removes the suffix's label: a single line drawn as the field draws its own (a wrapping label
-    /// sets Lato's line lower than a single-line field does).
+    /// sets Lato's line lower than a single-line field does), cut in its middle where the box gives it less than its
+    /// width.
     private func showSuffix() {
         guard let suffix else {
             suffixLabel?.removeFromSuperview()
@@ -830,14 +853,18 @@ package final class SetupFieldBox: NSView {
             needsLayout = true
             return
         }
-        let text = SetupText.plain(suffix, font: SetupText.fieldSuffixFont, colour: .nameText, alignment: .left)
+        let text = NSMutableAttributedString(attributedString: SetupText.plain(suffix, font: SetupText.fieldSuffixFont, colour: .nameText, alignment: .left))
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        paragraph.lineBreakMode = .byTruncatingMiddle
+        text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
         if let suffixLabel {
             suffixLabel.attributedStringValue = text
         } else {
             let label = SetupLabel(text, lines: 1)
             label.usesSingleLineMode = true
             label.cell?.wraps = false
-            label.lineBreakMode = .byClipping
+            label.lineBreakMode = .byTruncatingMiddle
             addSubview(label)
             suffixLabel = label
         }
@@ -855,7 +882,7 @@ package final class SetupFieldBox: NSView {
         guard layer != nil else {
             return
         }
-        layers.apply(look, box: boxRect, bounds: bounds, appearance: DesignAppearance(effectiveAppearance, contrast: contrast))
+        layers.apply(look, box: boxRect, radius: cornerRadius, bounds: bounds, appearance: DesignAppearance(effectiveAppearance, contrast: contrast))
     }
 }
 
@@ -968,8 +995,13 @@ package final class SetupSelectBox: NSView {
     }
 }
 
-/// The region select's pop-up: borderless, with no arrows of its own, its title in the select's 18 pt `nameText`.
+/// The region select's pop-up: borderless, with no arrows of its own, its title in the select's 18 pt `nameText`. It
+/// takes the keyboard focus as the system's pop-up does, only with Keyboard Navigation on, so a click opens its menu
+/// without taking the focus from the field being edited.
 package final class SetupRegionPopUp: NSPopUpButton {
+    /// Whether Keyboard Navigation (System Settings > Keyboard) is on; the page hands over its own reading.
+    package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+
     /// A pop-up of the select's look.
     init() {
         super.init(frame: .zero, pullsDown: false)
@@ -990,10 +1022,10 @@ package final class SetupRegionPopUp: NSPopUpButton {
         set {}
     }
 
-    /// Takes the keyboard focus as a bordered pop-up does; the page decides when Tab stops here
-    /// (`SetupPageView.moveFocus(from:forward:)`).
+    /// Takes the keyboard focus as a bordered pop-up does: only with Keyboard Navigation on, so a click never ends the
+    /// editing of a field; the page decides when Tab stops here (`SetupPageView.moveFocus(from:forward:)`).
     override package var acceptsFirstResponder: Bool {
-        isEnabled
+        isEnabled && keyboardNavigation()
     }
 
     /// Joins the window's key-view loop as a bordered pop-up does, which AppKit leaves a borderless one out of.
@@ -1020,9 +1052,11 @@ final class SetupSelectCell: NSPopUpButtonCell {
 }
 
 /// A checkbox of the setup window in Slack's look (DESIGN 3.22.8; `states/030` at 2x): a 13 pt square of radius 2 with a
-/// 1 pt `metaText` edge on `cardBackground`, filled `link` with an `onPrimary` tick while on, then 12 pt, then its title
-/// in 15 pt Lato `bodyText`, the square centred on the title's capitals. The view draws both from its state and its
-/// `attributedTitle`, so VoiceOver reads a checkbox with its title and value.
+/// 1 pt `prefsChoiceEdge` edge (Slack's #767676) on `cardBackground`, filled `link` with an `onPrimary` tick while on,
+/// then 12 pt, then its title in 15 pt Lato `bodyText`, the square centred on the title's capitals. The view draws both
+/// from its state and its `attributedTitle`, so VoiceOver reads a checkbox with its title and value. Like the system's
+/// checkbox it takes the keyboard focus, and draws the focus ring round its square, only with Keyboard Navigation on, so
+/// a click toggles it without taking the focus.
 package final class SetupCheckboxButton: NSButton {
     /// The square's side.
     static let side: CGFloat = 13
@@ -1034,6 +1068,8 @@ package final class SetupCheckboxButton: NSButton {
     static let rowHeight: CGFloat = SetupText.lineHeight
     /// The display options' contrast.
     let contrast: ContrastSetting
+    /// Whether Keyboard Navigation (System Settings > Keyboard) is on; the page hands over its own reading.
+    package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
 
     /// A checkbox titled `title`, ticked when `isOn`.
     init(title: String, isOn: Bool, contrast: ContrastSetting) {
@@ -1073,10 +1109,10 @@ package final class SetupCheckboxButton: NSButton {
         didSet { alphaValue = isEnabled ? 1 : 0.45 }
     }
 
-    /// Takes the keyboard focus as the system's checkbox does; the page decides when Tab stops here
-    /// (`SetupPageView.moveFocus(from:forward:)`).
+    /// Takes the keyboard focus as the system's checkbox does: only with Keyboard Navigation on, so a click never ends
+    /// the editing of a field; the page decides when Tab stops here (`SetupPageView.moveFocus(from:forward:)`).
     override package var acceptsFirstResponder: Bool {
-        isEnabled
+        isEnabled && keyboardNavigation()
     }
 
     /// The title's baseline under the view's top: the line centred in the row.
@@ -1113,7 +1149,7 @@ package final class SetupCheckboxButton: NSButton {
             let path = NSBezierPath(roundedRect: inside, xRadius: Self.radius - 0.5, yRadius: Self.radius - 0.5)
             path.fill()
             path.lineWidth = 1
-            FabricColor.resolved(.metaText, in: appearance).color.setStroke()
+            FabricColor.resolved(.prefsChoiceEdge, in: appearance).color.setStroke()
             path.stroke()
         }
         let font = SetupText.lineFont
@@ -1291,18 +1327,18 @@ package final class SetupCalloutPlate: NSView {
 }
 
 /// The page's leading button (Back, Cancel, Skip for Now, Not Now), Slack's quiet text button ("Skip this step",
-/// gallery `02-desktop-onboarding/05`): 15 pt Bold `metaText` with no bezel, centred under the primary on a sign-in page
-/// and last on an onboarding step's button row; Escape presses it.
+/// gallery `02-desktop-onboarding/05`): Bold `metaText` with no bezel, 15 pt centred under the primary on a sign-in page
+/// and Slack's 18 pt last on an onboarding step's button row; Escape presses it.
 package final class SetupQuietButton: NSButton {
-    /// A quiet button titled `title`.
-    init(title: String) {
+    /// A quiet button titled `title` in `font`.
+    init(title: String, font: NSFont = SetupText.quietButtonFont) {
         super.init(frame: .zero)
         self.title = title
         isBordered = false
         bezelStyle = .inline
         setButtonType(.momentaryChange)
         keyEquivalent = "\u{1b}"
-        attributedTitle = SetupText.plain(title, font: SetupText.quietButtonFont, colour: .metaText, alignment: .center)
+        attributedTitle = SetupText.plain(title, font: font, colour: .metaText, alignment: .center)
         setAccessibilityLabel(title)
         sizeToFit()
     }

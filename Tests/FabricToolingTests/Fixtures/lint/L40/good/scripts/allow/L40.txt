@@ -1,0 +1,3 @@
+# Allowlist of the fixture.
+Sources/FabricAppRole/Window/Help.swift:open  # app: the Help window names no account
+Sources/FabricUI/Onboarding/SetupWindow.swift:showWindow  # app: the setup window before any account exists
