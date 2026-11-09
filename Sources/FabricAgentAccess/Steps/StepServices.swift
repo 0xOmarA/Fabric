@@ -92,10 +92,12 @@ extension AgentStatusStore: StepStore {
 }
 
 /// An account's homeserver clock (backbone 3.7, Law 14): a step's expiry is persisted as a `ServerInstant`, never a local
-/// instant. The composition adapts each account's `ServerClockEstimate`.
+/// instant. The composition adapts each account's `ServerClockEstimate` through `ProcessAccess.serverTime(of:)`, which
+/// asks the homeserver for a `Date` while this process has seen none for the account (CR-W12-114), so the reading may
+/// wait for that one request.
 package protocol AccessServerClock: Sendable {
-    /// The homeserver's time now for `account`, unknown before any response carried a `Date`.
-    func now(on account: AccountKey) -> Knowledge<ServerInstant>
+    /// The homeserver's time now for `account`, unknown while no response carried a `Date`.
+    func now(on account: AccountKey) async -> Knowledge<ServerInstant>
 }
 
 /// The step bodies as a step's sheet opens them (agent access 4.7): the body of a row under the account's keys, `nil`

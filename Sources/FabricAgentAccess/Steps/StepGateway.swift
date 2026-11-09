@@ -90,7 +90,7 @@ extension CommandGateway {
     /// Brings `row` up to date (see the type's comment) and answers the row as it now stands.
     func settle(_ row: AccessStepRow) async throws(ToolError) -> AccessStepRow {
         var current = row
-        if current.state.isOpen, case .known(let now) = steps.serverClock.now(on: current.account), now >= current.expiresAt {
+        if current.state.isOpen, case .known(let now) = await steps.serverClock.now(on: current.account), now >= current.expiresAt {
             current = try await move(current, from: [.pending, .allowed], to: .expired)
         }
         if current.state == .pending {
@@ -316,7 +316,7 @@ extension CommandGateway {
         _ body: StepBody, id: StepID, command: CommandID, client: ClientKey, clientName: String, account: AccountKey, tool: CommandTag,
         arguments: ArgumentDigest, keys: AccountAccessKeys
     ) async throws(ToolError) -> AccessStepRow {
-        guard case .known(let now) = steps.serverClock.now(on: account) else {
+        guard case .known(let now) = await steps.serverClock.now(on: account) else {
             throw .waitingForOwner
         }
         let unsealed = AccessStepRow(
