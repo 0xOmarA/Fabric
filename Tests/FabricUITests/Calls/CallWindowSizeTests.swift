@@ -22,9 +22,9 @@ struct CallWindowSizeTests {
         return CallWindowController(room: facts.room, callViewController: controller) { _ in }
     }
 
-    /// A video call opens Slack's large window, 960 x 600 pt with the camera's chevron segment; the title's size button
-    /// switches it to the 388 x 270 pt small window of 48 pt circles with no chevron, and back; a voice call opens the
-    /// small window. The size button draws Slack's landscape size glyph, its ink 20 pt wide centred 32 pt from the large
+    /// A video call opens Slack's large window, 960 x 600 pt with the microphone's and the camera's chevron segments; the
+    /// title's size button switches it to the 388 x 270 pt small window of 40 pt rounded squares with the same 64 pt
+    /// splits (Slack's current mini window, `huddles/031`), and back; a voice call opens the small window. The size button draws Slack's landscape size glyph, its ink 20 pt wide centred 32 pt from the large
     /// window's trailing edge (`huddles/013`) and 17 pt wide centred 31 pt in from the small window's (`huddles/037`).
     @Test func sizeButtonSwitchesBetweenTheLargeAndTheSmallWindow() throws {
         // Arrange
@@ -45,36 +45,39 @@ struct CallWindowSizeTests {
 
         // Assert
         #expect(large.size == .large && large.frame == CallWindowLayout.videoSize)
-        #expect(large.widths.prefix(4) == [47, 77, 47, 47])
+        #expect(large.widths.prefix(4) == [77, 77, 47, 47])
         #expect(small.size == .small && small.frame == CallWindowLayout.audioSize)
-        #expect(small.widths == [48, 48, 48, 48])
+        #expect(small.widths == [64, 64, 40, 40])
         #expect(back.size == .large && back.frame == CallWindowLayout.videoSize)
         #expect(voice.callViewController.windowSize == .small && content(voice) == CallWindowLayout.audioSize)
         #expect(abs(largeGlyph.ink.width - 20) <= 1 && largeGlyph.ink.width > largeGlyph.ink.height && largeGlyph.centre == 32, "\(largeGlyph)")
         #expect(abs(smallGlyph.ink.width - 17) <= 1 && smallGlyph.ink.width > smallGlyph.ink.height && smallGlyph.centre == 31, "\(smallGlyph)")
     }
 
-    /// The small window keeps Slack's green zoom button (`huddles/037`): it stays resizable with one size as its smallest
-    /// and largest, so the system draws its zoom button enabled rather than grey, and zooming it shows the large window,
-    /// as the size button does; the large window keeps no largest size.
-    @Test func smallWindowKeepsSlacksGreenZoomButton() throws {
+    /// The small window has one size and so no resizable edges: `.resizable` is off, so no resize cursor shows on edges
+    /// that resize nothing; the size button's large window is resizable again with no largest size, and the small window
+    /// it switches back to drops the style once more.
+    @Test func smallWindowHasOneSizeAndNoResizableEdges() throws {
         // Arrange
         let voice = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
         let panel = try #require(voice.window)
+        let controller = voice.callViewController
 
         // Act
-        let small = (
-            resizable: panel.styleMask.contains(.resizable), zoom: panel.standardWindowButton(.zoomButton)?.isEnabled, minimum: panel.contentMinSize,
-            maximum: panel.contentMaxSize
+        let small = (resizable: panel.styleMask.contains(.resizable), minimum: panel.contentMinSize, maximum: panel.contentMaxSize)
+        controller.sizeButton.performClick(nil)
+        let large = (
+            size: controller.windowSize, resizable: panel.styleMask.contains(.resizable), content: panel.contentView?.frame.size, maximum: panel.contentMaxSize
         )
-        panel.zoom(nil)
-        let zoomed = (size: voice.callViewController.windowSize, content: panel.contentView?.frame.size, maximum: panel.contentMaxSize)
+        controller.sizeButton.performClick(nil)
+        let back = (size: controller.windowSize, resizable: panel.styleMask.contains(.resizable))
 
         // Assert
-        #expect(small.resizable && small.zoom == true)
+        #expect(!small.resizable)
         #expect(small.minimum == CallWindowLayout.audioSize && small.maximum == CallWindowLayout.audioSize)
-        #expect(zoomed.size == .large && zoomed.content == CallWindowLayout.videoSize)
-        #expect(zoomed.maximum.width > 10_000 && zoomed.maximum.height > 10_000)
+        #expect(large.size == .large && large.resizable && large.content == CallWindowLayout.videoSize)
+        #expect(large.maximum.width > 10_000 && large.maximum.height > 10_000)
+        #expect(back.size == .small && !back.resizable)
     }
 
     /// While the large window's controls are hidden its bands go with them and the stage fills the window, as Slack never
@@ -118,7 +121,7 @@ struct CallWindowSizeTests {
         small.forEach { $0.layoutSubtreeIfNeeded() }
         let invited = try #require(calling.callViewController.tile(.peer))
         let badge = (
-            shown: !invited.badge.isHidden, frame: invited.badge.frame, corners: invited.badge.layer?.maskedCorners, radius: invited.badge.layer?.cornerRadius,
+            shown: !invited.badge.isHidden, frame: invited.badge.frame, radius: invited.badge.radius, shape: invited.badge.shape,
             ink: GlyphInk.size(of: invited.badgeGlyph.image), glyphFrame: invited.badgeGlyph.frame
         )
         let veil = invited.invitedDim.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.deviceRGB) }
@@ -134,7 +137,8 @@ struct CallWindowSizeTests {
         #expect(small.map(\.frame.size) == [CGSize(width: 78, height: 78), CGSize(width: 78, height: 78)])
         #expect(small.map(\.showsPill) == [false, false])
         #expect(badge.shown && badge.frame == CGRect(x: 0, y: 78 - 26, width: 26, height: 26))
-        #expect(badge.corners == [.layerMaxXMinYCorner] && badge.radius == 4)
+        #expect(badge.radius == 4)
+        #expect(!badge.shape.contains(CGPoint(x: 25.5, y: 0.5)) && badge.shape.contains(CGPoint(x: 25.5, y: 25.5)) && badge.shape.contains(CGPoint(x: 0.5, y: 0.5)))
         #expect((14...16.5).contains(badge.ink.width) && (14...16.5).contains(badge.ink.height), "\(badge.ink)")
         #expect(badge.glyphFrame == CGRect(x: 0, y: 0, width: 26, height: 26))
         #expect(!invited.invitedDim.isHidden && invited.invitedDim.frame == invited.bounds)

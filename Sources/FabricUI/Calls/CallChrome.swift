@@ -704,7 +704,7 @@ package final class CallCornerBadge: NSView {
         didSet { needsDisplay = true }
     }
     /// The bottom trailing corner's radius.
-    var radius: CGFloat = 4 {
+    package internal(set) var radius: CGFloat = 4 {
         didSet { needsDisplay = true }
     }
 

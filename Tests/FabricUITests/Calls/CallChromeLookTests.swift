@@ -7,7 +7,7 @@ import Testing
 
 /// The call chrome against Slack's huddle captures (`huddles/013`, `huddles/031`, `huddles/037`, `huddles/038`,
 /// `huddles/049`): Slack's outlined headphones, its size glyph, its hollow screen glyph, where the large tiles sit, the
-/// solid blue invitation card, the docked bar's parts and the invited badge, and the small window's one size.
+/// solid blue invitation card, the docked bar's parts and the invited badge.
 @MainActor
 @Suite
 struct CallChromeLookTests {
@@ -198,27 +198,5 @@ struct CallChromeLookTests {
         #expect(shape.contains(CGPoint(x: badge.maxX - 0.5, y: badge.maxY - 0.5)) && shape.contains(CGPoint(x: badge.minX + 0.5, y: badge.minY + 0.5)))
         #expect(!shape.contains(CGPoint(x: badge.maxX - 0.5, y: badge.minY + 0.5)), "the bottom trailing corner is rounded")
         #expect(bands.title.height == CallWindowLayout.smallTitleBand && bands.controls == CGRect(x: 0, y: 0, width: 388, height: 240))
-    }
-
-    /// The small window has one size and so no resizable edges: `.resizable` is off, so no resize cursor shows on edges
-    /// that resize nothing; the size button's large window is resizable again, and the small window it switches back to
-    /// drops the style once more.
-    @Test func smallWindowHasNoResizableEdges() throws {
-        // Arrange
-        let window = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
-        let panel = try #require(window.window)
-        let controller = window.callViewController
-
-        // Act
-        let small = (resizable: panel.styleMask.contains(.resizable), size: controller.windowSize, fixed: panel.contentMinSize == panel.contentMaxSize)
-        controller.sizeButton.performClick(nil)
-        let large = (resizable: panel.styleMask.contains(.resizable), size: controller.windowSize)
-        controller.sizeButton.performClick(nil)
-        let back = (resizable: panel.styleMask.contains(.resizable), size: controller.windowSize)
-
-        // Assert
-        #expect(small.size == .small && small.fixed && !small.resizable)
-        #expect(large.size == .large && large.resizable)
-        #expect(back.size == .small && !back.resizable)
     }
 }
