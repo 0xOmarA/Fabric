@@ -43,7 +43,6 @@ from mcp.client.stdio import StdioServerParameters
 from mcp.shared.tool_name_validation import validate_tool_name
 
 LOG = logging.getLogger("mcp-peer")
-SDK_DISCOVER_TIMEOUT_SECONDS = session_module.DISCOVER_TIMEOUT_SECONDS
 
 RESULT_DEFINITIONS = {
     "initialize": ["InitializeResult"],
@@ -241,10 +240,13 @@ class Peer:
             session_module.LATEST_HANDSHAKE_VERSION = "2025-11-25"
             mode = era
         pause = args.get("pause_pid")
-        # Against a paused host the probe's answer cannot arrive before the host continues, and the host continues
-        # only once the fallback `initialize` is written, so a zero budget makes the SDK's own probe timeout path run
-        # at once instead of after its 10 s: the same fallback, the same late answer, no wait on the clock.
-        session_module.DISCOVER_TIMEOUT_SECONDS = 0.0 if pause else SDK_DISCOVER_TIMEOUT_SECONDS
+        # The `server/discover` probe waits for its answer however long the host takes (docs/TESTING.md rule 2): the
+        # SDK's own budget, 10 s of real time, switched a modern-era client to the legacy handshake whenever a loaded
+        # machine answered late. Only against a paused host is the budget zero: there the probe's answer cannot arrive
+        # before the host continues, and the host continues only once the fallback `initialize` is written, so a zero
+        # budget makes the SDK's probe timeout path run at once: the same fallback, the same late answer, no wait on
+        # the clock.
+        session_module.DISCOVER_TIMEOUT_SECONDS = 0.0 if pause else None
         if pause:
             os.kill(int(pause), signal.SIGSTOP)
 
