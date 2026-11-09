@@ -262,6 +262,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     private func accessibilityLabel(of row: SettingsListRow) -> String {
         switch row {
         case .account(let key): accounts.first { $0.key == key }.map(SettingsCopy.accessibilityLabel) ?? ""
+        case .accountsUnreadable: SettingsCopy.accountsUnreadable
         case .addAccount: SettingsCopy.addAccount
         case .separator: ""
         case .pane(let kind): SettingsCopy.accessibilityLabel(kind, badge: badges.badge(of: kind))
