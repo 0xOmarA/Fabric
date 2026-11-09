@@ -45,6 +45,9 @@ package final class RoomPaneController: NSViewController {
     package var accountUI: () -> AccountUIScope? = { nil }
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
+    /// Shows the profile of a person a row named (a user pill, a sender) in the conversation it was clicked in, so the
+    /// profile names them as that conversation does; nil leaves it to `navigate`.
+    package var showPerson: ((UserId, TimelineKey) -> Void)?
     /// Reacts to an event (the window asks which reaction, then sends it).
     package var react: (EventId, TimelineKey) -> Void = { _, _ in }
     /// A row's reactions, replies bar or reply context asked for something (DESIGN.md C49 to C54).
@@ -407,9 +410,12 @@ extension RoomPaneController: TimelineActionHandling {
         self.interaction(interaction, item, timeline, anchor)
     }
 
-    /// A pill opens its destination in the timeline's account; a web link opens in the default browser.
+    /// A pill opens its destination in the timeline's account, a person's profile in the timeline's conversation; a web
+    /// link opens in the default browser.
     package func open(_ target: RegionTarget, in timeline: TimelineKey) {
         switch target {
+        case .mention(.user(let user), nil) where showPerson != nil:
+            showPerson?(user, timeline)
         case .mention(let mention, let action):
             navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
         case .link(let link):

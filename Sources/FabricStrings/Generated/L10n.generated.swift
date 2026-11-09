@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "48837cbc56381bb5a654adbbea044eb156a4967dfbbcb4ee7c1818e4082dc999"
+    package static let baseDigest = "bd23f7328118ef92aa67bed6518794ee90b082d558d5ec8dcba653981728c59d"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2533,6 +2533,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Members tab's first row, which opens Invite People.
     case detailsAddPeople
+
+    /// The Members tab's search field placeholder, which narrows the member list to the people it finds.
+    case detailsFindMembers
 
     /// The Members tab's line while the member list is partial.
     case detailsLoadingAllMembers
@@ -6382,6 +6385,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsAddPeople:
             L10nTemplate(segments: [
                 .literal("Add People"),
+            ])
+        case .detailsFindMembers:
+            L10nTemplate(segments: [
+                .literal("Find members"),
             ])
         case .detailsLoadingAllMembers:
             L10nTemplate(segments: [
@@ -13608,6 +13615,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsAddPeople(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsAddPeople, arguments: [])
+    }
+
+    /// The Members tab's search field placeholder, which narrows the member list to the people it finds.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsFindMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsFindMembers, arguments: [])
     }
 
     /// The Members tab's line while the member list is partial.

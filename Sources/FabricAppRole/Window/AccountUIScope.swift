@@ -193,8 +193,10 @@ package final class AccountUIScope {
         return entry
     }
 
-    /// Shows `popover` at `rect` of `view` for the account (a person's profile card) and registers it: at the departure
-    /// it closes and `closed` runs. Off screen it is registered and not shown. Nil once the account left: nothing shows.
+    /// Shows `popover` at `rect` of `view` for the account (a person's profile card) and registers it. `closed` is the
+    /// one close path: it runs once, when the popover closes itself (a transient popover's click outside or Escape,
+    /// which the scope then forgets) or when the departure closes it. An owner that ends the entry first hears neither.
+    /// Off screen it is registered and not shown. Nil once the account left: nothing shows.
     @discardableResult
     package func show(
         _ popover: NSPopover, relativeTo rect: CGRect, of view: NSView?, edge: NSRectEdge, as kind: AccountPresentationKind,
@@ -204,8 +206,20 @@ package final class AccountUIScope {
             refuse(kind)
             return nil
         }
+        let closing = PopoverClosing()
         let entry = register(kind) { [weak popover] in
+            closing.observation = nil
             popover?.close()
+            closed()
+        }
+        // The entry's take-down holds the observation, so ending the entry, by the owner or here, stops it.
+        closing.observation = NotificationObservation(
+            center: .default, names: [NSPopover.didCloseNotification], object: popover, delivery: .duringPost
+        ) { [weak entry] in
+            guard let entry, entry.isRegistered else {
+                return
+            }
+            entry.end()
             closed()
         }
         guard case .onScreen = presentation, let view else {
@@ -367,6 +381,13 @@ package final class AccountUIScope {
             }
         }
     }
+}
+
+/// Hears a shown popover close itself while its entry is registered; the entry's take-down holds it.
+@MainActor
+private final class PopoverClosing {
+    /// The popover's closing, while heard.
+    var observation: NotificationObservation?
 }
 
 /// One thing an `AccountUIScope` shows for its account.

@@ -129,6 +129,50 @@ struct ToolbarBandTests {
         #expect(frame.height <= placeholder.height, "\(frame) against \(placeholder)")
     }
 
+    /// The field's clear button draws Slack's plain cross in the query's light ink, light and dark, so it stays light on
+    /// the aubergine field: the system's cross followed the window's light appearance and drew dark on the band.
+    @Test func clearCrossIsLightOnTheBandField() throws {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let (band, window) = Self.band(windowWidth: 1_440, contentLeading: 332)
+            band.appearance = NSAppearance(named: appearance.name)
+
+            // Act
+            band.searchField.stringValue = "glass"
+            let cross = try #require((band.searchField.cell as? NSSearchFieldCell)?.cancelButtonCell?.image)
+            let ink = try #require(Self.mostOpaqueInk(of: cross))
+            withExtendedLifetime(window) {}
+
+            // Assert
+            let field = FabricColor.resolved(.bandSearchFill, in: appearance)
+            let expected = FabricColor.resolved(.railGlyph, in: appearance)
+            #expect(ink.over(field).contrast(with: field) >= 4.5, "\(appearance): \(ink)")
+            #expect(ink.over(field).deltaE(to: expected.over(field)) < 3, "\(appearance): \(ink) against \(expected)")
+        }
+    }
+
+    /// The colour of `image`'s most opaque pixel, drawn at 4x in sRGB.
+    static func mostOpaqueInk(of image: NSImage) -> SRGBValue? {
+        let big = NSSize(width: (image.size.width * 4).rounded(.up), height: (image.size.height * 4).rounded(.up))
+        let drawn = NSImage(size: big, flipped: false) { rect in
+            image.draw(in: rect)
+            return true
+        }
+        guard let data = drawn.tiffRepresentation, let rep = NSBitmapImageRep(data: data) else {
+            return nil
+        }
+        var best: NSColor?
+        for y in 0..<rep.pixelsHigh {
+            for x in 0..<rep.pixelsWide {
+                guard let colour = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), colour.alphaComponent > (best?.alphaComponent ?? 0) else {
+                    continue
+                }
+                best = colour
+            }
+        }
+        return best.map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent, alpha: $0.alphaComponent) }
+    }
+
     /// In a right-to-left language the band mirrors (DESIGN.md 3.3.2): Help is centred 21 pt from the window's left
     /// edge, the field ends 332 pt from its right edge, where the conversation starts, Forward's and Back's centres sit
     /// 25 and 57 pt after it, and Back's arrow points right, to where the person came from: its tallest column of ink,
