@@ -80,7 +80,7 @@ struct ProfileCardTests {
 
         // Assert
         #expect(ownName.attributedStringValue.string.hasPrefix("Zoe Maxwell (you)"))
-        #expect(range.location != NSNotFound)
+        try #require(range.location != NSNotFound)
         #expect((ownName.attributedStringValue.fontAttributes(in: NSRange(location: range.location, length: 1))[.font] as? NSFont)?.pointSize == 15)
         #expect(names[1]?.attributedStringValue.string.contains("(you)") == false)
     }
