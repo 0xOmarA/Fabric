@@ -73,8 +73,9 @@ package final class RoomPaneController: NSViewController {
     /// send ends without being recorded (it could not be staged, or its command could not be recorded) is handed to the
     /// last closure.
     package var sendFiles: ([PlannedFileSend], MessagePlacement, _ unrecorded: @escaping @MainActor (TransactionId) -> Void) -> Void = { _, _, _ in }
-    /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the card whose uploads
-    /// that composer's files count as.
+    /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the thread model that
+    /// composer came with, which the card's upload pill follows, so its files count as that card's uploads whether or not
+    /// the card's timeline shows a model at the moment of the send.
     package var threadCardTimeline: (ComposerController) -> TimelineModel? = { _ in nil }
     /// Send as File on a message too long to send as text: the window sends the file where the message was going and
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN

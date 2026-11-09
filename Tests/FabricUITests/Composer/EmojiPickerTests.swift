@@ -1,0 +1,128 @@
+import AppKit
+import FabricUI
+import Testing
+
+/// The emoji picker the message box's and the edit's Emoji open (DESIGN.md C50, 3.11.7; Slack's `composer/033`,
+/// `message-actions/052`, `057`): its own popover, never the system's Character Viewer, with Slack's section tabs, search,
+/// grid, preview footer and Skin Tone; a chosen emoji is inserted at the caret as text and the picker closes.
+@MainActor
+struct EmojiPickerTests {
+    /// The index of `shortName`'s cell in `picker`'s grid.
+    static func cell(_ shortName: String, in picker: EmojiPickerController) throws -> Int {
+        try #require(picker.pickerView.grid.layout.items.firstIndex { $0.entry.shortNames.contains(shortName) })
+    }
+
+    /// The box's Emoji opens the picker from its cell (recorded off screen); a click on 🎉 inserts it at the caret,
+    /// replacing nothing else, and the picker closes.
+    @Test func emojiButtonInsertsFromPicker() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        fixture.type("party ")
+
+        // Act
+        surface.emojiButton.performClick(nil)
+        let picker = try #require(fixture.controller.emojiPicker)
+        let opened = (shown: fixture.surfaces.isVisible(.emojiPicker), picker: picker.isShown)
+        picker.pickerView.grid.click(index: try Self.cell("tada", in: picker))
+
+        // Assert
+        #expect(opened.shown && opened.picker)
+        #expect(fixture.controller.textView.string == "party 🎉")
+        #expect(!fixture.surfaces.isVisible(.emojiPicker) && !picker.isShown && fixture.controller.emojiPicker == nil)
+    }
+
+    /// The edit's Emoji opens the same picker for the edit's own composer: the emoji goes into the edit, never into the
+    /// conversation's box.
+    @Test func editorEmojiInsertsIntoTheEdit() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let editor = InlineEditor(message: try InlineEditorTests.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: InlineEditorTests.key)
+        let text = editor.composer.textView
+        text.setSelectedRange(NSRange(location: text.string.utf16.count, length: 0))
+
+        // Act
+        editor.view.emojiButton.performClick(nil)
+        let picker = try #require(editor.composer.emojiPicker)
+        picker.pickerView.grid.click(index: try Self.cell("+1", in: picker))
+
+        // Assert
+        #expect(text.string == "see you at nine👍")
+        #expect(fixture.controller.textView.string.isEmpty && fixture.controller.emojiPicker == nil)
+    }
+
+    /// The picker is Slack's (SM55): 361 by 480 pt, a tab per section in Slack's order, a 36 pt search field, rows of 9
+    /// cells 37 by 33 pt under each section's heading; a tab scrolls the grid to its section and takes the underline;
+    /// hovering an emoji previews it in the footer with its name and `:name:`.
+    @Test func pickerHasSlacksSectionsGridAndFooter() throws {
+        // Arrange
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
+        let view = picker.pickerView
+        view.layoutSubtreeIfNeeded()
+        let grid = view.grid
+
+        // Act
+        view.scrollTo(.flags)
+        view.layoutSubtreeIfNeeded()
+        let flagged = view.activeSection
+        let first = try #require(grid.layout.items.first)
+        grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
+
+        // Assert
+        #expect(view.frame.size == CGSize(width: 361, height: 480))
+        #expect(grid.layout.headings.compactMap(\.section) == EmojiSection.allCases)
+        #expect(view.tabs.map { $0.toolTip ?? "" } == EmojiSection.allCases.map(\.title))
+        #expect(view.searchBox.frame.height == 36 && view.searchBox.frame.minX == 14)
+        #expect(grid.layout.items.prefix(10).map(\.frame.size).allSatisfy { $0 == CGSize(width: 37, height: 33) })
+        #expect(grid.layout.items[9].frame.minX == grid.layout.items[0].frame.minX && grid.layout.items[8].frame.maxX == 14 + 9 * 37)
+        #expect(flagged == .flags && view.tabUnderline.frame.minX == view.tabs[EmojiSection.flags.rawValue].frame.minX)
+        #expect(view.previewGlyph.stringValue == first.entry.emoji)
+        #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")
+    }
+
+    /// Typing filters the grid to one "Search Results" section with its first emoji chosen; Return inserts it; a text
+    /// nothing matches says so.
+    @Test func searchFiltersAndReturnChoosesTheFirstMatch() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
+        let picker = try #require(fixture.controller.emojiPicker)
+        let view = picker.pickerView
+
+        // Act
+        view.filter("zzzz")
+        let nothing = (items: view.grid.layout.items.count, said: !view.noMatch.isHidden)
+        view.filter("tada")
+        let found = (headings: view.grid.layout.headings.map(\.section), first: view.grid.chosenEntry?.shortNames.first)
+        let took = picker.handle(#selector(NSResponder.insertNewline(_:)))
+
+        // Assert
+        #expect(nothing.items == 0 && nothing.said)
+        #expect(found.headings == [nil] && found.first == "tada")
+        #expect(took && fixture.controller.textView.string == "🎉")
+    }
+
+    /// Skin Tone's medium hand draws and inserts every emoji that takes a tone in it, keeps the choice for the boxes, and
+    /// the next picker opens in it; an emoji without tones is inserted as it is.
+    @Test func skinToneIsDrawnInsertedAndKept() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        var kept: [EmojiSkinTone] = []
+        let preferences = ComposerFormattingPreference(keepSkinTone: { kept.append($0) })
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: preferences)
+        let picker = try #require(fixture.controller.emojiPicker)
+
+        // Act
+        picker.pickerView.pick(.medium)
+        let drawn = picker.pickerView.grid.tone
+        picker.pickerView.grid.click(index: try Self.cell("+1", in: picker))
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: preferences)
+        let next = try #require(fixture.controller.emojiPicker)
+        let reopened = next.pickerView.grid.tone
+        next.pickerView.grid.click(index: try Self.cell("tada", in: next))
+
+        // Assert
+        #expect(drawn == .medium && reopened == .medium && kept == [.medium])
+        #expect(fixture.controller.textView.string == "👍🏽🎉")
+    }
+}

@@ -129,13 +129,15 @@ enum WindowRenderer {
     }
 
     /// A bitmap of `view` at the window's backing scale in the colour space AppKit caches it in (the display's),
-    /// before any conversion; it fails unless that scale is `scale`, since every token is checked at 2x.
+    /// before any conversion; it fails unless that scale is `scale`, since every token is checked at 2x. The scale is
+    /// read from the bitmap's width against the view's width in pixels at `scale`, within the one pixel a fractional
+    /// width rounds by: a view half a point wide (the message box beside the profile panel, 531.5 pt) caches 1063
+    /// pixels at 2x, which rounding its points first (532, so 1064) would refuse.
     static func snapshot(_ view: NSView, scale: Int) throws(RenderFailure) -> NSBitmapImageRep {
         guard let cached = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             throw .snapshot
         }
-        let wide = Int(view.bounds.width.rounded()) * scale
-        guard cached.pixelsWide == wide else {
+        guard abs(CGFloat(cached.pixelsWide) - view.bounds.width * CGFloat(scale)) < 1 else {
             throw .backingScale(pixels: cached.pixelsWide, points: Int(view.bounds.width.rounded()))
         }
         view.cacheDisplay(in: view.bounds, to: cached)

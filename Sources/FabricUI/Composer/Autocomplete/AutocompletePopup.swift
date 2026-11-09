@@ -1,25 +1,38 @@
 package import AppKit
 
-/// The autocomplete popup: a borderless, non-activating panel with a list that never becomes key, so every key
-/// keeps going to the composer, which forwards the popup's keys through `doCommand(by:)` (I18N-03). Off screen
+/// The autocomplete popup (C58, Slack's `message-actions/060` and `composer/005`): a borderless, non-activating panel in
+/// `suggestionFill` at a 6 pt radius with a `hairline` edge, holding a list of 36 pt rows: the 24 pt emoji or avatar, the
+/// title in 15 pt with the typed part on Slack's pale yellow, and a grey detail after it. The keyboard row is a
+/// full-bleed `suggestionSelection` bar with white words, its typed part on the deeper yellow in dark blue, drawn by the
+/// row itself, so it reads the same in a panel that is never key. The list never becomes key, so every key keeps going
+/// to the composer, which forwards the popup's keys through `doCommand(by:)` (I18N-03). Off screen
 /// (`SurfacePresentation.offscreen`) the panel is filled and sized but never ordered, and the recorder notes each show
 /// and close.
-final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The panel.
-    let panel: SuggestionPanel
+    package let panel: SuggestionPanel
     /// The list.
-    private let table = NSTableView()
-    /// The list's scroll view, inside the panel's 6 pt top and bottom padding.
+    package let table = NSTableView()
+    /// The list's scroll view, filling the panel.
     private let list = NSScrollView()
     /// The panel's rounded surface.
-    private let surface = ComposerFillView(fill: .floatingPillOpaque, radius: SuggestionPlacement.radius, edge: .hairline)
-    /// The titles shown.
-    private(set) var titles: [String] = []
+    private let surface = ComposerFillView(fill: .suggestionFill, radius: SuggestionPlacement.radius, edge: .hairline)
+    /// The suggestions shown.
+    package private(set) var suggestions: [AutocompleteSuggestion] = []
+    /// The text typed after the trigger, which each row marks in its title.
+    package private(set) var typed = ""
+    /// The row chosen with the keyboard.
+    package private(set) var selected = 0
     /// Whether the panel is ordered on screen or recorded.
     private let presentation: SurfacePresentation
 
+    /// The titles shown.
+    package var titles: [String] {
+        suggestions.map(\.title)
+    }
+
     /// A hidden popup, shown as `presentation` says.
-    init(presentation: SurfacePresentation) {
+    package init(presentation: SurfacePresentation) {
         self.presentation = presentation
         panel = SuggestionPanel(
             contentRect: NSRect(x: 0, y: 0, width: SuggestionPlacement.width, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -35,6 +48,7 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         table.style = .plain
         table.intercellSpacing = .zero
         table.backgroundColor = .clear
+        table.selectionHighlightStyle = .none
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         column.resizingMask = .autoresizingMask
         list.documentView = table
@@ -53,9 +67,11 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         panel.level = .popUpMenu
     }
 
-    /// Shows `titles` with `selected` highlighted, at `placement` (screen coordinates) when one is known.
-    func show(_ titles: [String], selected: Int, at placement: SuggestionPlacement) {
-        self.titles = titles
+    /// Shows `suggestions` for the typed text `typed` with `selected` chosen, at `placement` (screen coordinates) when one
+    /// is known.
+    package func show(_ suggestions: [AutocompleteSuggestion], typed: String, selected: Int, at placement: SuggestionPlacement) {
+        self.suggestions = suggestions
+        self.typed = typed
         if let frame = placement.frame {
             panel.setFrame(frame, display: true)
         }
@@ -70,25 +86,29 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         }
     }
 
-    /// The list fills the panel's surface inside the padding, its one column as wide as the list.
+    /// The list fills the panel's surface, its one column as wide as the list.
     private func layOutList() {
-        let bounds = surface.bounds
-        list.frame = bounds.insetBy(dx: 0, dy: min(SuggestionPlacement.padding, bounds.height / 2))
+        list.frame = surface.bounds
         table.sizeLastColumnToFit()
     }
 
-    /// Highlights the row at `index`.
-    func select(_ index: Int) {
-        guard titles.indices.contains(index) else {
+    /// Chooses the row at `index`: its row draws the bar, the one chosen before draws plain again.
+    package func select(_ index: Int) {
+        guard suggestions.indices.contains(index) else {
             return
         }
-        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        let previous = selected
+        selected = index
+        for row in [previous, index] where row < table.numberOfRows {
+            (table.rowView(atRow: row, makeIfNecessary: false) as? AutocompleteRowView)?.chosen = row == index
+            (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.chosen = row == index
+        }
         table.scrollRowToVisible(index)
     }
 
     /// Hides the popup.
-    func close() {
-        titles = []
+    package func close() {
+        suggestions = []
         switch presentation {
         case .onScreen:
             panel.orderOut(nil)
@@ -100,46 +120,190 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 
     /// The number of suggestions.
-    func numberOfRows(in tableView: NSTableView) -> Int {
-        titles.count
+    package func numberOfRows(in tableView: NSTableView) -> Int {
+        suggestions.count
+    }
+
+    /// A row's view, which draws Slack's bar while the row is chosen.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = AutocompleteRowView()
+        view.chosen = row == selected
+        return view
     }
 
     /// A suggestion's cell.
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        SuggestionCell(title: titles.indices.contains(row) ? titles[row] : "")
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard suggestions.indices.contains(row) else {
+            return nil
+        }
+        let cell = SuggestionCell(suggestion: suggestions[row], typed: typed)
+        cell.chosen = row == selected
+        return cell
     }
 }
 
-/// One suggestion's row: its title 12 pt in from either side, centred, laid out at whatever width the list gives it.
-final class SuggestionCell: NSView {
-    /// The title.
-    let label: NSTextField
+/// A suggestion row's background: Slack's full-bleed `suggestionSelection` bar while the row is chosen with the keyboard,
+/// nothing otherwise, whatever the panel's key state (the system's grey unemphasised selection never shows).
+package final class AutocompleteRowView: NSTableRowView {
+    /// Whether the row is the one chosen.
+    package var chosen = false {
+        didSet { needsDisplay = true }
+    }
 
-    /// A row showing `title`.
-    init(title: String) {
-        label = NSTextField(labelWithString: title)
+    /// The bar, edge to edge, while chosen.
+    override package func drawBackground(in dirtyRect: NSRect) {
+        guard chosen else {
+            return
+        }
+        FabricColor.color(.suggestionSelection).setFill()
+        bounds.fill()
+    }
+
+    /// The table's own selection is never drawn.
+    override package func drawSelection(in dirtyRect: NSRect) {}
+}
+
+/// One suggestion's row (Slack's `message-actions/060`): the 24 pt emoji or avatar 16 pt in, the title in 15 pt 12 pt
+/// after it with the typed part on `suggestionMatch`, and the detail in 13 pt `metaText` 8 pt after the title, cut
+/// first. While chosen the words are white and the typed part sits on `suggestionMatchSelected` in
+/// `suggestionMatchSelectedText`.
+package final class SuggestionCell: NSView {
+    /// The row's leading inset.
+    package static let inset: CGFloat = 16
+    /// The picture's side.
+    package static let picture: CGFloat = 24
+    /// The picture to the title.
+    package static let pictureGap: CGFloat = 12
+    /// The title to the detail.
+    package static let detailGap: CGFloat = 8
+    /// The title's font.
+    package static let titleFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
+    /// The detail's font.
+    package static let detailFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+
+    /// The suggestion shown.
+    package let suggestion: AutocompleteSuggestion
+    /// The text typed, marked in the title.
+    package let typed: String
+    /// The title.
+    package let label = NSTextField(labelWithString: "")
+    /// The detail.
+    package let detail = NSTextField(labelWithString: "")
+    /// The emoji, for an emoji row.
+    package let emoji = NSTextField(labelWithString: "")
+    /// The avatar, for a person's or a room's row.
+    package let avatar: AvatarView?
+    /// Whether the row is the one chosen.
+    package var chosen = false {
+        didSet { refresh() }
+    }
+
+    /// A row showing `suggestion` with `typed` marked.
+    package init(suggestion: AutocompleteSuggestion, typed: String) {
+        self.suggestion = suggestion
+        self.typed = typed
+        switch suggestion.leading {
+        case .person, .room: avatar = AvatarView(side: Self.picture, surface: .card)
+        case .none, .emoji: avatar = nil
+        }
         super.init(frame: .zero)
+        switch suggestion.leading {
+        case .person(let userID): avatar?.show(.defaultAvatar(userID: userID))
+        case .room(let roomID, let name): avatar?.show(.roomMonogram(roomID: roomID, name: name))
+        case .emoji(let glyph): emoji.stringValue = glyph
+        case .none: break
+        }
+        emoji.font = FabricFont.font(size: 20, weight: .regular, design: .standard)
+        emoji.alignment = .center
         label.lineBreakMode = .byTruncatingTail
-        label.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
-        addSubview(label)
+        detail.lineBreakMode = .byTruncatingTail
+        detail.font = Self.detailFont
+        for view in [emoji, label, detail] as [NSView] {
+            addSubview(view)
+        }
+        if let avatar {
+            addSubview(avatar)
+        }
+        emoji.isHidden = emoji.stringValue.isEmpty
+        detail.isHidden = suggestion.detail == nil
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel([suggestion.title, suggestion.detail].compactMap(\.self).joined(separator: ", "))
+        refresh()
     }
 
     /// Views are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
-    /// The title across the row inside 12 pt insets.
-    override func layout() {
+    /// The range of the typed text in `title`, its first match without case; nil when it is not there.
+    package static func match(of typed: String, in title: String) -> NSRange? {
+        guard !typed.isEmpty else {
+            return nil
+        }
+        let found = (title as NSString).range(of: typed, options: [.caseInsensitive])
+        return found.location == NSNotFound ? nil : found
+    }
+
+    /// The title's colour: white on the chosen row's bar, the message text's otherwise.
+    package var titleInk: ColourRole {
+        chosen ? .onPrimary : .composerText
+    }
+
+    /// The fill behind the typed part: Slack's deeper yellow on the chosen row, its pale yellow otherwise.
+    package var matchFill: ColourRole {
+        chosen ? .suggestionMatchSelected : .suggestionMatch
+    }
+
+    /// The typed part's colour: Slack's dark blue on the chosen row's yellow, the title's otherwise.
+    package var matchInk: ColourRole {
+        chosen ? .suggestionMatchSelectedText : titleInk
+    }
+
+    /// The detail's colour: white on the chosen row's bar, `metaText` otherwise.
+    package var detailInk: ColourRole {
+        chosen ? .onPrimary : .metaText
+    }
+
+    /// The title with its typed part marked, in the colours of the row's state.
+    package func attributedTitle() -> NSAttributedString {
+        let title = NSMutableAttributedString(string: suggestion.title, attributes: [.font: Self.titleFont, .foregroundColor: FabricColor.color(titleInk)])
+        if let range = Self.match(of: typed, in: suggestion.title) {
+            title.addAttributes([.backgroundColor: FabricColor.color(matchFill), .foregroundColor: FabricColor.color(matchInk)], range: range)
+        }
+        return title
+    }
+
+    /// The words in the row's state's colours.
+    private func refresh() {
+        label.attributedStringValue = attributedTitle()
+        detail.stringValue = suggestion.detail ?? ""
+        detail.textColor = FabricColor.color(detailInk)
+        needsLayout = true
+    }
+
+    /// The picture 16 pt in, the title after it and the detail after the title, laid out at whatever width the list gives.
+    override package func layout() {
         super.layout()
-        label.frame = CGRect(x: 12, y: (bounds.height - 18) / 2, width: max(bounds.width - 24, 0), height: 18)
+        let centre = bounds.height / 2
+        let hasPicture = suggestion.leading != .none
+        let picture = CGRect(x: Self.inset, y: centre - Self.picture / 2, width: Self.picture, height: Self.picture)
+        avatar?.frame = picture
+        emoji.frame = picture.insetBy(dx: -4, dy: -1)
+        let leading = hasPicture ? picture.maxX + Self.pictureGap : Self.inset
+        let available = max(bounds.width - leading - Self.inset, 0)
+        let titleWidth = min(label.attributedStringValue.size().width.rounded(.up) + 4, available)
+        label.frame = CGRect(x: leading, y: centre - 10, width: titleWidth, height: 20)
+        let detailLeading = label.frame.maxX + Self.detailGap
+        detail.frame = CGRect(x: detailLeading, y: centre - 8.5, width: max(bounds.width - detailLeading - Self.inset, 0), height: 17)
     }
 }
 
 /// Where the autocomplete panel sits (DESIGN.md 3.11.9): its bottom edge 6 pt above the composer's glass, so it never
 /// covers the composer; its leading edge 12 pt before the caret, kept inside the composer's width; 320 pt wide, or
-/// 380 pt for commands, never wider than the composer; up to eight 32 pt rows before it scrolls. Without the composer's
-/// frame it hangs below the caret's line.
+/// 380 pt for commands, never wider than the composer; up to eight of Slack's 36 pt rows before it scrolls, edge to edge
+/// with no padding, so the chosen row's bar is full-bleed. Without the composer's frame it hangs below the caret's line.
 nonisolated package struct SuggestionPlacement: Sendable, Equatable {
     /// The panel's frame on screen, when the caret or the composer is known.
     package let frame: CGRect?
@@ -148,14 +312,14 @@ nonisolated package struct SuggestionPlacement: Sendable, Equatable {
     package static let width: CGFloat = 320
     /// The panel's width for commands.
     package static let commandWidth: CGFloat = 380
-    /// A row's height.
-    package static let rowHeight: CGFloat = 32
+    /// A row's height, Slack's (`message-actions/060`).
+    package static let rowHeight: CGFloat = 36
     /// The rows shown before the list scrolls.
     package static let visibleRows = 8
-    /// The panel's corner radius.
-    package static let radius: CGFloat = 12
-    /// The list's inset at the panel's top and bottom.
-    package static let padding: CGFloat = 6
+    /// The panel's corner radius, Slack's.
+    package static let radius: CGFloat = 6
+    /// The list's inset at the panel's top and bottom: none, Slack's rows run edge to edge.
+    package static let padding: CGFloat = 0
     /// The panel's bottom edge above the composer's top edge.
     package static let gap: CGFloat = 6
 
@@ -178,9 +342,9 @@ nonisolated package struct SuggestionPlacement: Sendable, Equatable {
 }
 
 /// A panel that can never become the key window.
-final class SuggestionPanel: NSPanel {
+package final class SuggestionPanel: NSPanel {
     /// Never key: the composer keeps every key event.
-    override var canBecomeKey: Bool { false }
+    override package var canBecomeKey: Bool { false }
     /// Never main.
-    override var canBecomeMain: Bool { false }
+    override package var canBecomeMain: Bool { false }
 }

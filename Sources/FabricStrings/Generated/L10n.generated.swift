@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "bce2a50da2e37d3603a784efe3f3324e2e388d5d5b75e4dd5b00c70bc56219db"
+    package static let baseDigest = "2933ed9f5810ef032472050b72e107dcc082cea10584bad0e101dcc30a5c7596"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1213,6 +1213,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label and tooltip of the composer's emoji button.
     case composerEmoji
+
+    /// Accessibility label of the emoji picker that the composer's Emoji button opens.
+    case emojiPickerLabel
+
+    /// Placeholder of the emoji picker's search field.
+    case emojiPickerSearch
+
+    /// Heading of the emoji picker's grid while a search is typed.
+    case emojiPickerResults
+
+    /// Shown in the emoji picker's grid when no emoji matches the search.
+    case emojiPickerNoMatch
+
+    /// Title of the emoji picker's button that chooses the default skin tone.
+    case emojiPickerSkinTone
+
+    /// Title over the emoji picker's six skin tones.
+    case emojiPickerChooseSkinTone
+
+    /// Emoji picker section: faces, gestures and people.
+    case emojiSectionSmileysPeople
+
+    /// Emoji picker section: animals and plants.
+    case emojiSectionNature
+
+    /// Emoji picker section: food and drink.
+    case emojiSectionFoodDrink
+
+    /// Emoji picker section: travel and places.
+    case emojiSectionTravelPlaces
+
+    /// Emoji picker section: sports and activities.
+    case emojiSectionActivity
+
+    /// Emoji picker section: objects.
+    case emojiSectionObjects
+
+    /// Emoji picker section: symbols.
+    case emojiSectionSymbols
+
+    /// Emoji picker section: flags.
+    case emojiSectionFlags
+
+    /// VoiceOver name of the skin tone that leaves emoji as they are drawn by default.
+    case emojiToneDefault
+
+    /// VoiceOver name of the lightest skin tone.
+    case emojiToneLight
+
+    /// VoiceOver name of the medium-light skin tone.
+    case emojiToneMediumLight
+
+    /// VoiceOver name of the medium skin tone.
+    case emojiToneMedium
+
+    /// VoiceOver name of the medium-dark skin tone.
+    case emojiToneMediumDark
+
+    /// VoiceOver name of the darkest skin tone.
+    case emojiToneDark
 
     /// Accessibility label and tooltip of the composer's mention button.
     case composerMention
@@ -4273,7 +4333,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerEditSave:
             L10nTemplate(segments: [
-                .literal("Save Changes"),
+                .literal("Save"),
             ])
         case .composerEditLabel:
             L10nTemplate(segments: [
@@ -4403,6 +4463,86 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerEmoji:
             L10nTemplate(segments: [
                 .literal("Emoji"),
+            ])
+        case .emojiPickerLabel:
+            L10nTemplate(segments: [
+                .literal("Emoji picker"),
+            ])
+        case .emojiPickerSearch:
+            L10nTemplate(segments: [
+                .literal("Search all emoji"),
+            ])
+        case .emojiPickerResults:
+            L10nTemplate(segments: [
+                .literal("Search Results"),
+            ])
+        case .emojiPickerNoMatch:
+            L10nTemplate(segments: [
+                .literal("No emoji match your search"),
+            ])
+        case .emojiPickerSkinTone:
+            L10nTemplate(segments: [
+                .literal("Skin Tone"),
+            ])
+        case .emojiPickerChooseSkinTone:
+            L10nTemplate(segments: [
+                .literal("Choose your default skin tone"),
+            ])
+        case .emojiSectionSmileysPeople:
+            L10nTemplate(segments: [
+                .literal("Smileys & People"),
+            ])
+        case .emojiSectionNature:
+            L10nTemplate(segments: [
+                .literal("Nature"),
+            ])
+        case .emojiSectionFoodDrink:
+            L10nTemplate(segments: [
+                .literal("Food & Drink"),
+            ])
+        case .emojiSectionTravelPlaces:
+            L10nTemplate(segments: [
+                .literal("Travel & Places"),
+            ])
+        case .emojiSectionActivity:
+            L10nTemplate(segments: [
+                .literal("Activity"),
+            ])
+        case .emojiSectionObjects:
+            L10nTemplate(segments: [
+                .literal("Objects"),
+            ])
+        case .emojiSectionSymbols:
+            L10nTemplate(segments: [
+                .literal("Symbols"),
+            ])
+        case .emojiSectionFlags:
+            L10nTemplate(segments: [
+                .literal("Flags"),
+            ])
+        case .emojiToneDefault:
+            L10nTemplate(segments: [
+                .literal("Default skin tone"),
+            ])
+        case .emojiToneLight:
+            L10nTemplate(segments: [
+                .literal("Light skin tone"),
+            ])
+        case .emojiToneMediumLight:
+            L10nTemplate(segments: [
+                .literal("Medium-light skin tone"),
+            ])
+        case .emojiToneMedium:
+            L10nTemplate(segments: [
+                .literal("Medium skin tone"),
+            ])
+        case .emojiToneMediumDark:
+            L10nTemplate(segments: [
+                .literal("Medium-dark skin tone"),
+            ])
+        case .emojiToneDark:
+            L10nTemplate(segments: [
+                .literal("Dark skin tone"),
             ])
         case .composerMention:
             L10nTemplate(segments: [
@@ -9946,6 +10086,166 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerEmoji(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerEmoji, arguments: [])
+    }
+
+    /// Accessibility label of the emoji picker that the composer's Emoji button opens.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerLabel, arguments: [])
+    }
+
+    /// Placeholder of the emoji picker's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerSearch, arguments: [])
+    }
+
+    /// Heading of the emoji picker's grid while a search is typed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerResults, arguments: [])
+    }
+
+    /// Shown in the emoji picker's grid when no emoji matches the search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerNoMatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerNoMatch, arguments: [])
+    }
+
+    /// Title of the emoji picker's button that chooses the default skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerSkinTone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerSkinTone, arguments: [])
+    }
+
+    /// Title over the emoji picker's six skin tones.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerChooseSkinTone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerChooseSkinTone, arguments: [])
+    }
+
+    /// Emoji picker section: faces, gestures and people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionSmileysPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionSmileysPeople, arguments: [])
+    }
+
+    /// Emoji picker section: animals and plants.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionNature(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionNature, arguments: [])
+    }
+
+    /// Emoji picker section: food and drink.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionFoodDrink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionFoodDrink, arguments: [])
+    }
+
+    /// Emoji picker section: travel and places.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionTravelPlaces(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionTravelPlaces, arguments: [])
+    }
+
+    /// Emoji picker section: sports and activities.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionActivity, arguments: [])
+    }
+
+    /// Emoji picker section: objects.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionObjects(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionObjects, arguments: [])
+    }
+
+    /// Emoji picker section: symbols.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionSymbols(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionSymbols, arguments: [])
+    }
+
+    /// Emoji picker section: flags.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionFlags(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionFlags, arguments: [])
+    }
+
+    /// VoiceOver name of the skin tone that leaves emoji as they are drawn by default.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneDefault(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneDefault, arguments: [])
+    }
+
+    /// VoiceOver name of the lightest skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneLight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneLight, arguments: [])
+    }
+
+    /// VoiceOver name of the medium-light skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneMediumLight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneMediumLight, arguments: [])
+    }
+
+    /// VoiceOver name of the medium skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneMedium(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneMedium, arguments: [])
+    }
+
+    /// VoiceOver name of the medium-dark skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneMediumDark(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneMediumDark, arguments: [])
+    }
+
+    /// VoiceOver name of the darkest skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneDark(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneDark, arguments: [])
     }
 
     /// Accessibility label and tooltip of the composer's mention button.

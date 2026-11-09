@@ -227,8 +227,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerGlyphIdle
     /// 2.6.10; used by C55: the message box's placeholder (Slack's)
     case composerPlaceholder
-    /// 2.6.10; used by C55: the message box's 1 pt edge while its field has the keyboard focus (Slack's); opaque, as
-    /// `composerEdge` is, so all four sides read one colour
+    /// 2.6.10; used by C55 and C61: the message box's and the edit box's 1 pt edge while their text has the keyboard focus
+    /// (Slack's: light `composer/020`, dark `dark-extra/003`); opaque, as `composerEdge` is, so all four sides read one
+    /// colour
     case composerEdgeFocused
     /// 2.6.10; used by C55: the text typed in the message box, Slack's message text
     case composerText
@@ -237,19 +238,32 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerFocusRing
     /// 2.6.10; used by C55: the 4 pt halo outside the message box's keyboard focus ring (Slack's)
     case composerFocusHalo
-    /// 2.6.10; used by C61: the edit box's fill, Slack's composer white and dark grey (`composer/047`, the owner's
+    /// 2.6.10; used by C61: the edit box's fill, Slack's composer white and dark grey (`message-actions/033`, the owner's
     /// `02-dm-composer-dark`)
     case composerEditFill
-    /// 2.6.10; used by C61: the band along the edit box's bottom that holds its formatting cells, Aa and Emoji (`composer/047`)
-    case composerEditBand
-    /// 2.6.10; used by C61: the edit box's 1 pt edge, which Slack keeps light while the box has the focus (`composer/047`)
+    /// 2.6.10; used by C61: the edit box's 1 pt edge at rest, opaque so all four sides read one colour (`composer/047`);
+    /// `composerEdgeFocused` while the box's text has the focus (`message-actions/033`)
     case composerEditEdge
-    /// 2.6.10; used by C61: Slack's faint neutral tint across a row edited in place (`composer/047`)
+    /// 2.6.10; used by C61: Slack's yellow across the row being edited (`message-actions/033`)
     case composerEditRow
-    /// 2.6.10; used by C61: the pressed fill of a cell in the edit box's band, Aa while the formatting cells show (`composer/047`)
-    case composerCellPressed
-    /// 2.6.10; used by C61: the 1 pt outline of the edit's Cancel, Slack's small outlined button (`composer/047`)
+    /// 2.6.10; used by C61: the 1 pt outline of the edit's Cancel, Slack's small outlined button (`message-actions/033`)
     case composerEditButtonEdge
+    /// 2.6.10; used by C50: the emoji picker's hovered or keyboard-chosen cell, Slack's lilac (`message-actions/052`, `057`)
+    case pickerCellHover
+    /// 2.6.10; used by C50: the 1 pt edge of the emoji picker's search field while it lacks the focus (`composer/033`)
+    case pickerSearchEdge
+    /// 2.6.10; used by C50: the emoji picker's footer band, Slack's grey under the preview (`composer/033`)
+    case pickerFooter
+    /// 2.6.10; used by C58: the autocomplete list's fill, Slack's (`message-actions/060`, `composer/005`)
+    case suggestionFill
+    /// 2.6.10; used by C58: the keyboard-chosen row of the autocomplete list, full-bleed, Slack's blue
+    case suggestionSelection
+    /// 2.6.10; used by C58: behind the typed part of a row's name, Slack's pale yellow
+    case suggestionMatch
+    /// 2.6.10; used by C58: behind the typed part of the chosen row's name, Slack's deeper yellow on its blue
+    case suggestionMatchSelected
+    /// 2.6.10; used by C58: the typed part of the chosen row's name, Slack's dark blue on `suggestionMatchSelected`
+    case suggestionMatchSelectedText
     /// 2.6.10; used by C55: the plain body inside the message box's glass, which in dark keeps the box at Slack's graphite
     /// (the owner's `02-dm-composer-dark`); none in light, where the glass over the white card is Slack's white
     case composerBody
@@ -419,17 +433,23 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0x9A9B9E), .hex(0x3F3F3F), .hex(0xC4C5C7))
         case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x545558), .hex(0x8A898B), .hex(0x8A8B8E))
         case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x8C8D90), .hex(0x454447), .hex(0xABABAD))
-        case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x6F7174), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
+        case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x7D7F83), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
         case .composerText: ColourDefinition(.hex(0x1D1C1D), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
         case .composerFocusRing: ColourDefinition(.hex(0x46CFE7), .hex(0x46CFE7), .hex(0x1D9BD1), .hex(0x6FDDF0))
         case .composerFocusHalo:
             ColourDefinition(.hex(0x46CFE7, alpha: 0.33), .hex(0x46CFE7, alpha: 0.33), .hex(0x1D9BD1, alpha: 0.45), .hex(0x6FDDF0, alpha: 0.45))
         case .composerEditFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x222529), .hex(0xFFFFFF), .hex(0x222529))
-        case .composerEditBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.05), .white(0), .hex(0x1D1C1D, alpha: 0.08), .white(0))
-        case .composerEditEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.15), .hex(0xE8E8E8, alpha: 0.2), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
-        case .composerEditRow: ColourDefinition(.hex(0x1D1C1D, alpha: 0.025), .white(0.035), .hex(0x1D1C1D, alpha: 0.05), .white(0.06))
-        case .composerCellPressed: ColourDefinition(.hex(0x1D1C1D, alpha: 0.1), .white(0.1), .hex(0x1D1C1D, alpha: 0.18), .white(0.18))
+        case .composerEditEdge: ColourDefinition(.hex(0xDDDDDD), .hex(0x4A4C50), .hex(0xA5A4A5), .hex(0x7B7D7F))
+        case .composerEditRow: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.3))
         case .composerEditButtonEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.24), .hex(0xE8E8E8, alpha: 0.3), .hex(0x1D1C1D, alpha: 0.5), .hex(0xE8E8E8, alpha: 0.55))
+        case .pickerCellHover: ColourDefinition(.hex(0xECC3F9), .hex(0xAE80B6), .hex(0xD9A3EC), .hex(0xC49ACB))
+        case .pickerSearchEdge: ColourDefinition(.hex(0x7C7A7F), .hex(0x75777A), .hex(0x5E5D60), .hex(0x9A9C9E))
+        case .pickerFooter: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.03), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
+        case .suggestionFill: ColourDefinition(.hex(0xF8F8F8), .hex(0x222529), .hex(0xF8F8F8), .hex(0x222529))
+        case .suggestionSelection: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .suggestionMatch: ColourDefinition(.hex(0xF4E5BA), .hex(0xF2C744, alpha: 0.25), .hex(0xF0D98F), .hex(0xF2C744, alpha: 0.35))
+        case .suggestionMatchSelected: ColourDefinition(.hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D))
+        case .suggestionMatchSelectedText: ColourDefinition(.hex(0x1E4D87), .hex(0x1E4D87), .hex(0x0B3A70), .hex(0x0B3A70))
         case .composerBody: ColourDefinition(.white(0), .hex(0x1A1D21, alpha: 0.6), .white(0), .hex(0x1A1D21, alpha: 0.6))
         case .uploadPill: ColourDefinition(.hex(0x2E639E), .hex(0x2E639E), .hex(0x1E4D80), .hex(0x1E4D80))
         case .fileTilePDF: ColourDefinition(.hex(0xE12861), .hex(0xE12861), .hex(0xB8134A), .hex(0xB8134A))

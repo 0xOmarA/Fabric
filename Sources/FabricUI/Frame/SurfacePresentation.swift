@@ -35,6 +35,8 @@ nonisolated package enum SurfacePresentation: Sendable, Equatable {
 nonisolated package enum PresentedSurface: Sendable, Hashable {
     /// The composer's autocomplete popup.
     case autocompletePopup
+    /// The composer's emoji picker popover.
+    case emojiPicker
     /// A question of the composer as a sheet (unknown command, send as file, link address).
     case composerPrompt
     /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock menu.

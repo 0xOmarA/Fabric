@@ -894,13 +894,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         setFormattingShown(!formattingShown)
     }
 
-    /// Emoji opens the Character Viewer at the caret.
+    /// Emoji opens the emoji picker from its cell, inserting at the caret (C50).
     @objc private func openEmoji(_ sender: Any?) {
-        guard let view = composer?.textView else {
-            return
-        }
-        composer?.window?.makeFirstResponder(view)
-        NSApp.orderFrontCharacterPalette(view)
+        composer?.openEmojiPicker(from: emojiButton, preferences: formatting)
     }
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.

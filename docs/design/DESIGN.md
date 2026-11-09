@@ -1266,9 +1266,9 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `popoverRow` (readers, reactions) | 13 regular, one line | no | `bodyText` | [C66] |
 | `popoverDetail` | 12 regular, one line | no | `metaText` | [C66] |
 | `popoverSentence` ("Why?") | 13 regular, line height 18 | no | `bodyText` | [C66] |
-| `pickerSection` ("Frequently Used") | 12 semibold, one line | no | `metaText` | [C50] |
-| `pickerFooterName` | 13 semibold, one line | no | `bodyText` | [C50] |
-| `pickerFooterShortcode` | 12 regular, one line | no | `metaText` | [C50] |
+| `pickerSection` ("Smileys & People") | 15 bold, one line | no | `bodyText` | [C50] (`composer/033`) |
+| `pickerFooterName` | 15 bold, one line | no | `bodyText` | [C50] |
+| `pickerFooterShortcode` | 13 regular, one line | no | `metaText` | [C50] |
 | `profileCardName` | 17 bold, two lines | no | `bodyText` | [S13]; [SM60] |
 | `profilePaneName` | 22 bold, two lines | no | `bodyText` | [S13]; [SM61] |
 | `profileDetail` (user ID, presence, local time) | 12.5 regular, one line | no | `metaText` | [S13] |
@@ -1620,7 +1620,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `callControl` / `callSelfView` | 44 / 200 × 125 | the call window | revision 2; 3.25.4 |
 | `popoverList` | 300 wide, up to 420 tall; title row 36; rows 28; avatars 20 | readers, reactions | [C66] |
 | `sentencePopover` | 280 wide, 14 padding | "Why?" | [C66] |
-| `reactionPicker` | 344 wide, up to 420 tall; category strip 32; cells 36 on 8 columns, glyphs 28; footer 40 | | [C50]; [SM55] |
+| `reactionPicker` | 361 wide, up to 480 tall; category strip 41; cells 37 by 33 on 9 columns, glyphs 22; footer 52 | | [C50]; [SM55] |
 | `searchConversationRow` | 46; tile 32 | | [C64] |
 | `searchResultAvatar` | 28 | message result cards | [C64] |
 | `searchFileTile` / `searchDocumentRow` | 96 / 52 | the Files tab of results | [C64] |
@@ -1963,16 +1963,22 @@ exemption for code.
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
 | `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
-| `composerEdgeFocused` | #B6B6B7 | #6F7174 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus |
+| `composerEdgeFocused` | #B6B6B7 | #7D7F83 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7; dark `dark-extra/003`'s focused box, sampled #7D7F83 on its top and leading sides, #7C7E82 trailing, #7F8185 bottom, and `dark-extra/009`'s #7E8084); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus; C61 edit box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
 | `composerFocusRing` | #46CFE7 | #46CFE7 | #1D9BD1 | #6FDDF0 | the card | decorative: the halo carries the state with it; Slack's own sky blue ring whatever the system accent (`composer/051`) | C55 keyboard focus ring line |
 | `composerFocusHalo` | #46CFE7 33%, renders #C0EFF7 | #46CFE7 33% | #1D9BD1 45% | #6FDDF0 45% | the card | decorative; Slack's 4 pt halo (`composer/051`) | C55 keyboard focus ring halo |
 | `composerEditFill` | #FFFFFF | #222529 | #FFFFFF | #222529 | the card | decorative; Slack's composer white and dark grey | C61 edit box |
-| `composerEditBand` | #1D1C1D 5%, renders #F4F4F4 | white 0% | #1D1C1D 8% | white 0% | `composerEditFill` | decorative; Slack's band along the edit box's bottom (`composer/047`) | C61 edit band |
-| `composerEditEdge` | #1D1C1D 15%, renders #DDDDDD | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the card | decorative; Slack keeps it light while the box has the focus (`composer/047`) | C61 edit box edge |
-| `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
-| `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
+| `composerEditEdge` | #DDDDDD | #4A4C50 | #A5A4A5 | #7B7D7F | the card | decorative; Slack's edit box edge at rest (`composer/047`: #DDDDDD); opaque, so the formatting band under its top side never darkens that side and all four sides read one colour; `composerEdgeFocused` while the box's text has the focus (`message-actions/033`, sampled #BABAB0 to #BEBBB6 at about 1.25x across the yellow row) | C61 edit box edge |
+| `composerEditRow` | #F2C744 20%, renders #FCF4DA | #F2C744 20%, renders #453F28 | #F2C744 30% | #F2C744 30% | the card | decorative; Slack's yellow across the row being edited (`message-actions/033`, sampled #FEF4D9 to #FFF5D7; `messages/049`): Slack's highlight yellow (#F2C744) at 20 percent, as its pinned row takes it at 10 percent (`dark-extra/003`'s pinned row #2F2D25 is that yellow at 10 percent over its #1B1D21 content; at 20 percent over #1A1D21 it renders #453F28) | C61 edited row |
 | `composerEditButtonEdge` | #1D1C1D 24%, renders #C9C9C9 | #E8E8E8 30% | #1D1C1D 50% | #E8E8E8 55% | the card | decorative; Slack's small outlined button (`composer/047`: #C5C4C3 to #CAC9C7) | C61 Cancel's outline |
+| `pickerCellHover` | #ECC3F9 | #AE80B6 | #D9A3EC | #C49ACB | the picker's popover | decorative; Slack's lilac behind the hovered or keyboard-chosen emoji (`message-actions/052` sampled #ECC3F9, `057` #AE80B6), radius 8 | C50 picker cell |
+| `pickerSearchEdge` | #7C7A7F | #75777A | #5E5D60 | #9A9C9E | the picker's popover | decorative; Slack's search field edge (`composer/033` and `message-actions/050` sampled #7C7A7F; dark Slack's `foreground_high`, `composer/044`); `composerFocusRing` while the field has the focus | C50 picker search |
+| `pickerFooter` | #1D1C1D 3% | white 3% | #1D1C1D 6% | white 6% | the picker's popover | decorative; Slack's footer band under the preview (`composer/033` #F8F8F8 on white) | C50 picker footer |
+| `suggestionFill` | #F8F8F8 | #222529 | #F8F8F8 | #222529 | the window | decorative; Slack's autocomplete list (`message-actions/060`, `composer/005` #F8F7F7) | C58 list |
+| `suggestionSelection` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `suggestionFill` | white text 6.2 m; Slack's full-bleed keyboard row (`message-actions/060`, `composer/005`; dark `message-actions/026`) | C58 chosen row |
+| `suggestionMatch` | #F4E5BA | #F2C744 25% | #F0D98F | #F2C744 35% | `suggestionFill` | decorative; Slack's pale yellow behind the typed part of a name (`message-actions/060` sampled #F4E5BA) | C58 match |
+| `suggestionMatchSelected` | #ECC75D | #ECC75D | #ECC75D | #ECC75D | `suggestionSelection` | decorative; Slack's deeper yellow behind the typed part on the chosen row (`message-actions/060` sampled #ECC75D) | C58 chosen match |
+| `suggestionMatchSelectedText` | #1E4D87 | #1E4D87 | #0B3A70 | #0B3A70 | `suggestionMatchSelected` | 5.3 m; Slack's dark blue for the typed part on the chosen row (`message-actions/060` sampled #1E4D87) | C58 chosen match text |
 | `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) | C55 message box body |
 | `uploadPill` | #2E639E | #2E639E | #1E4D80 | #1E4D80 | the list under it | `onPrimary` L 6.19, L IC 8.65 | C56 upload toast: Slack's blue pill above the box (`composer/020`) |
 | `fileTilePDF` | #E12861 | #E12861 | #B8134A | #B8134A | the chip's `card` | glyph 3:1. `onPrimary` on it 4.49 | C56 attachment chip tile of a PDF (`composer/009`) |
@@ -2440,7 +2446,6 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Add menu | `photo.on.rectangle` (Photo), `heart.square` (Sticker), `doc` (Attach Files…), `location` (Location), `chart.bar.xaxis` (Poll) | the composer's Add menu, images shown | 13.5 regular; Sticker is not a seal, which means only a verified person (3.14.1, G19), and not `face.smiling`, which 3.14's verification choice row uses for comparing emoji | 3.11; composer/026 |
 | Create menu | `square.and.pencil` (New Message), `person.2` (New Group or Room…), `square.grid.2x2` (Create Space…), `globe` (Browse Public Rooms…) | the rail's + menu, images shown | 13.5 regular | 3.3.4 |
 | Group mention | `megaphone` | the "@room" autocomplete row, in a 20 pt tile | 13 regular | [C58]; 3.11 |
-| Save an edit | `arrow.turn.down.left` | before the inline editor's Save title | 12 regular | [C61] |
 | Copy | `doc.on.doc` | a code block's copy cell (13), the recovery key's Copy (13), the message menu's Copy (13.5) | template, `metaText` on the code block | [C41], [C65]; 3.14 |
 | Message menu | `pencil` (Edit Message), `link` (Copy Link), `square.and.arrow.up` (Share), `pin` and `pin.slash` (Pin, Unpin), `person.2` (Reactions), `chart.bar.xaxis` (Poll Details, End Poll…), `chevron.left.forwardslash.chevron.right` (View Source), `exclamationmark.bubble` (Report…), `trash` (Undo Send…, Remove…) | the message menu, with the rows above for reactions, replies, forward and copy | 13.5 regular; destructive items take `systemRed` from the menu | [C65]; [Dir 10] |
 | Header ⋯ menu | `info.circle` (Conversation Details…), `star` and `star.slash` (Add to or Remove from Favourites), `message.badge` and `message` (Mark as Unread, Mark as Read), `arrow.down.to.line` (Move to Low Priority), `tag` (Tags), `link` (Copy Link to Conversation), `magnifyingglass` (Search in Conversation), `calendar` (Jump to Date…), `rectangle.portrait.and.arrow.right` (Leave Conversation…), `trash` (Forget Conversation…, Remove from List…) | the header's ⋯ menu | 13.5 regular | [C35], [C65] |
@@ -6642,11 +6647,13 @@ Additions of CR-W14-22:
 #### C61 Edit in place and edit history (owner W14.6; replaces C26)
 
 ```
-      ╭────╮ ╭──────────────────────────────────────────────╮    row on composerEditRow; the box
-      │ BO │ │ Header against the aubergine field, light|    │    2 pt above the avatar,
-      ╰────╯ │ B I U S </> 1. • ❝ ▢                [Aa]  ☺  │    radius 6, 33 pt band
-             ╰──────────────────────────────────────────────╯
-               ( Cancel )  ( ↵ Save Changes )                    12 pt below, just after the text
+ ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░    the row on composerEditRow
+ ░ ╭────╮ ╭──────────────────────────────────────────────────────╮░    (Slack's yellow), the box's
+ ░ │ BO │ │ B I U S │ 🔗 1. • │ ❝ </> ▢                         │░    top level with the avatar's,
+ ░ ╰────╯ │ Header against the aubergine field, light|           │░    radius 8, 39 pt bar on top,
+ ░        │ Aa ☺                         ( Cancel ) [  Save  ]   │░    44 pt row at the bottom
+ ░        ╰──────────────────────────────────────────────────────╯░
+ ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 ```
 
 - Start: Edit Message in the message menu [C65], ⌘E (Conversation > Edit
@@ -6654,22 +6661,27 @@ Additions of CR-W14-22:
   composer. Only the sender can edit, and [S8.5]'s gates for Edit apply
   (membership `join`, the send level of the type on the wire, not an
   upgraded room).
-- Look (Slack's `composer/047`): the row keeps its avatar and takes Slack's neutral
-  `composerEditRow`; its name row and body give way to a small message box (`InlineEditorView`),
-  as Slack's does: `composerEditFill` with a 1 pt `composerEditEdge` at radius 6 that
-  stays light while the box has the focus, its top 2 pt above the avatar's, from the
-  text column to the pane's trailing margin; a `ComposerTextView` with every ES 1.8.6
-  rule, the text 9 pt from the top and 9 pt from the sides, growing a line at a time up
-  to 40 percent of the card and then scrolling; a 33 pt `composerEditBand`, the one fill
-  under the cells, along the box's bottom with the formatting cells in Slack's order
-  there and without rules (Bold, Italic, Underline, Strikethrough, Inline Code,
-  Numbered List, Bulleted List, Quote, Code Block: 26 x 24 pt cells 2.5 pt apart from
-  6 pt in, glyphs two thirds of [C55]'s, dark `composerFormatGlyph` while the text has
-  the focus and `composerGlyphIdle` without it) and Aa and Emoji 8 pt apart at its
-  trailing end, Aa pressed on `composerCellPressed` while the cells show (Aa hides
-  them). 12 pt under the box, 10 pt in, Cancel (outlined, `composerEdgeFocused`) and
-  Save Changes (`primaryGreen`, `arrow.turn.down.left` before its title), Slack's
-  28 pt buttons with 13 pt bold titles, 10 pt apart. The row ends 10 pt under them.
+- Look (Slack's current editor, `message-actions/033` and `messages/049`;
+  `composer/047` and `message-actions/034` show the older one, with the
+  buttons under the box): the row keeps its avatar and takes Slack's yellow
+  `composerEditRow` across its whole width and height; its name row and body give
+  way to a message box (`InlineEditorView`) whose top is level with the avatar's,
+  from the text column to the pane's 24 pt trailing margin: `composerEditFill` at
+  the message box's 8 pt radius with an opaque 1 pt `composerEditEdge` that darkens
+  to `composerEdgeFocused` while its text has the focus, so all four sides read one
+  colour. Top to bottom inside it: the message box's own formatting bar [C55]
+  (`composerBand`, its cells and rules in Slack's order, dark `composerFormatGlyph`
+  while the text has the focus and `composerGlyphIdle` without it), shown while Aa
+  is on; a `ComposerTextView` with every ES 1.8.6 rule, 13 pt in, 8 pt under the bar
+  (9 pt from the top without it) and 4 pt above the bottom row, growing a line at a
+  time up to 40 percent of the card and then scrolling; and a 44 pt row with Aa
+  (underlined while the bar shows) and Emoji as the message box's 28 pt cells, 8 pt
+  in and 4 pt apart, and at its trailing end Cancel (outlined in
+  `composerEditButtonEdge`) and Save (`primaryGreen`, no glyph), Slack's 28 pt
+  buttons with 13 pt bold titles 12 pt in, at least 56 pt wide, 8 pt apart and 8 pt
+  from the box's trailing and bottom edges. Emoji opens the emoji picker [C50] from
+  its cell, inserting at the edit's caret. A save that fails says why under the
+  box. The row ends 8 pt under the box.
   The list scrolls the least that shows the whole edited row when the edit opens and
   each time it grows, and a list following the newest message keeps following it; an
   editor whose row leaves the list for a moment (the rows measured again at a new
@@ -6686,9 +6698,9 @@ Additions of CR-W14-22:
   that conversation or thread has then, once its message's row shows again in the
   same account's timeline. A kept edit whose message went away meanwhile, or whose
   save was recorded while it was away, is dropped when its place shows again; one
-  whose save failed comes back with its text. Each card keeps at most 10 edits
-  (`ParkedInlineEdits.capacity`): keeping one more lets go of the one kept longest,
-  unsaved, but never one whose save is being recorded. An account that leaves
+  whose save failed comes back with its text. Typed text is never let go silently
+  (owner decision, round 3): a card keeps every edit with typed changes, however
+  many, until it is saved or cancelled where it comes back. An account that leaves
   (signed out or removed, 3.19) takes its kept edits with it, in both cards, so none
   keeps its session alive or comes back to a later sign-in of the same user.
 - Return or Save saves (`m.replace`); Escape or Cancel cancels. An unchanged
@@ -7365,7 +7377,7 @@ cannot hide.
 | SM52 | `windowCorner` | 20 | about 10 to 12 | threads/003, visual-language/037, visual-language/045 | Slack's own window art | index | system [G 6] | |
 | SM53 | menu rows | system, 26 | 26 to 28 | channel-header/017, threads/011, message-actions/015 | menu rows | index | system | |
 | SM54 | `sheetTitle` | 22 bold | 22 bold | messages/051, message-actions/036, channel-header/038 | modal titles | index | equal | 0.5 |
-| SM55 | `reactionPicker` | 344; 36 cells on 8 columns | 355 to 360; 32 to 36 cells on 9 columns | composer/033, message-actions/050 | the emoji picker | index | deviation: 8 columns of 36 fill the 344 pt popover with 28 pt margins [C50] | exact |
+| SM55 | `reactionPicker` | 361; 37 by 33 cells on 9 columns | 355 to 361; 37 by 33 cells on 9 columns | composer/033 (2x), message-actions/050 | the emoji picker | measured: glyph runs 76 to 115, 150 to 189 px (74 px, 37 pt, apart), rows 699 to 742, 765 to 808 px (66 px, 33 pt, apart), 9 to a row with about 14 pt either side | equal | exact |
 | SM56 | `headerKindAvatar` | 24, radius 6 | 24, radius 6 | channel-header/008 | the DM header | index | equal | 0.5 |
 | SM57 | `introTitle` | 22 heavy | 22 bold | messages/032 | the history intro title | index | equal | 0.5 |
 | SM58 | `introAvatar` | 72 | about 72 | messages/052, channel-header/013 | the DM intro | index | equal | 2 |
@@ -9610,7 +9622,7 @@ edit history; [C46] draws the removal row.
 |------|-------|
 | Edited | "(edited)" after the last word, on every sender's edited messages [C61]; a click expands the earlier versions inline, oldest first, each with its time, and the word becomes "(hide edits)". Any message edited by anyone can show its history; only the sender can edit, with no time limit (`event_replacements.md`) |
 | Edit not decrypted | the text so far and "(edited · waiting for the edit)" until the edit decrypts |
-| Editing | the inline editor in place of the name row and body [C61], Cancel and Save Changes under it; Return or Save Changes sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays live with its draft, as Slack's does [S11] |
+| Editing | the inline editor in place of the name row and body on Slack's yellow row [C61], Cancel and Save inside its box at the bottom trailing corner; Return or Save sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays live with its draft, as Slack's does [S11] |
 | Removed | the removal row [C46] in place of the message: "You unsent a message", "Alice unsent a message" or "Bob removed a message", with the redaction's `reason` on its reason line when the redaction carries one; the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
@@ -10511,7 +10523,7 @@ Each mode is a `ComposerMode` (ES 1.8.6) or a state of the same field. One Retur
 - Editing. Up in an empty field edits the last own message of that card (the thread card: the last own reply in the
   thread) in place, as ⌘E and Edit Message do [D16]; the composer hands the message to its host and keeps what it
   holds. Checks: `editInPlaceKeepsTheDraftAndRecordsOneReplacement` (a draft "half a thought" stays in the box, live,
-  while the message is edited in its row; Save Changes records one `m.replace`, the editor goes and the draft is
+  while the message is edited in its row; Save records one `m.replace`, the editor goes and the draft is
   still there), `escapeInTheEditorRecordsNothingAndKeepsTheDraft`, `upInTheEmptyBoxHandsTheEditToTheHost`.
 
 #### 3.11.7 Tools: Add menu, Aa, Emoji, Mention, Commands, Send
