@@ -244,6 +244,33 @@ package final class AccountSession {
         }
     }
 
+    /// The person page's profile of `user`: the server's lookup with the photo the same answer names, so the page's
+    /// name and photo are one profile's. For a guest whose lookup did not name the user (a server may refuse its
+    /// token-less profile read) both come from one stored member event instead, without the error (ES 1.4.7).
+    package func personProfile(of user: UserId) async -> ServerProfile {
+        let profile = await surface.admin.profiles.profileWithPhoto(of: user)
+        guard case .guest = capabilities.current.tokenAccess else {
+            return profile
+        }
+        switch profile.lookup {
+        case .found(.some), .cancelled:
+            return profile
+        case .found(.none), .notFound, .failed:
+            do {
+                let stored = try await surface.readers.read { snapshot throws(StoreFailure) in
+                    try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot)
+                }.value
+                switch stored.name {
+                case .named(let name): return ServerProfile(lookup: .found(name), photo: stored.photo.uri)
+                case .unnamed: return profile
+                }
+            } catch {
+                Log.ui.error("a member's stored profile could not be read: \(String(describing: error), privacy: .public)")
+                return profile
+            }
+        }
+    }
+
     /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time: read
     /// only when the account's server advertises v1.16, the first version that defines `m.tz` (DESIGN [S13]'s decided
     /// exception to owner decision 15: before it a value under that key comes from an unstable implementation).

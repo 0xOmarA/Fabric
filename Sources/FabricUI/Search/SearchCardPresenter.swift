@@ -3,8 +3,8 @@ internal import FabricPresentation
 internal import FabricStrings
 
 /// How the results card and the conversation card share the content area (DESIGN.md 3.6.3, DIR §4.2 and §4.4), as
-/// Slack's search shares it: the results fill the content area until a result is opened, and its conversation then
-/// opens beside them (`search/021`, `search/035`).
+/// Slack's search shares it: the results take the list pane's place and fill the area beside the rail until a result is
+/// opened, and its conversation then opens beside them (`search/021`, `search/035`).
 nonisolated package enum SearchArrangement: Sendable, Hashable {
     /// The results card with the chosen conversation beside it.
     case beside
@@ -22,7 +22,7 @@ nonisolated package enum SearchLayout {
     package static let minimumWidth: CGFloat = 400
     /// The widest the results card is.
     package static let maximumWidth: CGFloat = 600
-    /// The field between the results card and the conversation card.
+    /// The share of the content area the results card's width formula leaves between the cards.
     package static let gap: CGFloat = 8
 
     /// The results card's width in a content area `width` wide: half of it, clamped to 400 to 600 pt (532 pt in a
@@ -42,9 +42,10 @@ nonisolated package enum SearchLayout {
 }
 
 /// Puts the results card into the window's split view, between the list pane and the conversation card, and takes it
-/// out again (3.6.3): the thread card and the profile panel close while the results are open and come back as they were
-/// when search closes. Below 980 pt the results card replaces the conversation card, and a chosen result replaces the
-/// results. The card's width follows the content area: the window's owner calls `followLayout()` from the split
+/// out again (3.6.3): the results take the list pane's place, as current Slack's replace its sidebar, so the pane is
+/// hidden while they are open and comes back as it was; the thread card and the profile panel close while the results
+/// are open and come back as they were when search closes. Below 980 pt the results card replaces the conversation
+/// card, and a chosen result replaces the results. The card's width follows the content area: the window's owner calls `followLayout()` from the split
 /// view's one layout hook, so a resize, a list pane collapsing or expanding, or crossing 980 pt arranges the cards
 /// again. The presenter never wraps that hook itself: a window builds a presenter per account shown.
 ///
@@ -72,7 +73,7 @@ package final class SearchCardPresenter {
     /// Whether the close circle closed the card beside the results, which widened to the content area (3.6.5); choosing
     /// a result shows the card again.
     package private(set) var besideClosed = false
-    /// The results card's width applied last, the field beside it included.
+    /// The results card's width applied last, its leading inset included.
     package private(set) var appliedWidth: CGFloat = 0
     /// Told after each arrangement and close, so the card beside the results shows its close circle exactly while it
     /// is beside them.
@@ -105,12 +106,11 @@ package final class SearchCardPresenter {
         arrange(windowWidth: width, now: false)
     }
 
-    /// The results card's width in the content area now, with the field beside it in `layout`.
+    /// The results card's width in the content area now, with its leading inset.
     private func cardWidth(for layout: CardLayout) -> CGFloat {
-        let gap = layout == .edgeToEdge ? 0 : SearchLayout.gap
         let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
         let content = max(split.splitView.bounds.width - listWidth, 0)
-        return SearchLayout.cardWidth(contentArea: content) + gap
+        return SearchLayout.cardWidth(contentArea: content) + SearchResultsCardHost.leadingInset
     }
 
     /// Opens the results card in a window `width` wide.
@@ -126,6 +126,7 @@ package final class SearchCardPresenter {
         if rightCardWasShown {
             split.showRightCard(false)
         }
+        split.hideListForSearch()
         split.insertSplitViewItem(item, at: 1)
         arrange(windowWidth: width)
     }
@@ -141,6 +142,7 @@ package final class SearchCardPresenter {
         split.conversationItem.isCollapsed = false
         split.conversationItem.canCollapse = false
         split.removeSplitViewItem(item)
+        split.restoreListAfterSearch()
         if rightCardWasShown {
             split.showRightCard(true)
         }
@@ -183,7 +185,8 @@ package final class SearchCardPresenter {
         let arrangement = currentArrangement(windowWidth: width)
         self.arrangement = arrangement
         host.layout = ShellRootController.layout(width: width, fullScreen: false)
-        let gap = host.layout == .edgeToEdge ? 0 : SearchLayout.gap
+        host.followsList = !split.listItem.isCollapsed
+        let gutter = host.layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
         let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
         let cardWidth = cardWidth(for: host.layout)
         switch arrangement {
@@ -194,6 +197,7 @@ package final class SearchCardPresenter {
             item.maximumThickness = cardWidth
             appliedWidth = cardWidth
             host.trailingInset = 0
+            host.isTrailing = false
         case .resultsOnly:
             appliedWidth = 0
             split.conversationItem.canCollapse = true
@@ -201,7 +205,8 @@ package final class SearchCardPresenter {
             item.isCollapsed = false
             item.minimumThickness = SearchLayout.minimumWidth
             item.maximumThickness = NSSplitViewItem.unspecifiedDimension
-            host.trailingInset = gap
+            host.trailingInset = gutter
+            host.isTrailing = true
         case .conversationOnly:
             appliedWidth = 0
             split.conversationItem.isCollapsed = false
@@ -223,15 +228,28 @@ package final class SearchCardPresenter {
     }
 }
 
-/// The split item's controller of the results card: a floating card (C30) holding the results, 8 pt of field on its
-/// leading side; its trailing side meets the conversation card's own 8 pt inset.
+/// The split item's controller of the results card: a floating card (C30) holding the results, meeting what is before it
+/// as the conversation card does (`cardSharedInset`): the rail while the results hold the list pane's place, the list
+/// pane when the person shows it beside them. Its trailing side meets the conversation card beside it, or stops
+/// `cardGutter` before the window's edge as the last card.
 package final class SearchResultsCardHost: NSViewController {
+    /// The card's inset from the item's leading edge, the conversation card's.
+    package static let leadingInset = FabricMetric[.cardSharedInset]
     /// The card.
     package let card: FloatingCardView
     /// The results.
     package let content: SearchResultsViewController
-    /// The card's inset from the item's trailing edge: none beside the conversation card, 8 pt when it is the last card.
+    /// The card's inset from the item's trailing edge: none beside the conversation card, `cardGutter` when it is the
+    /// last card.
     package var trailingInset: CGFloat = 0 {
+        didSet { viewIfLoaded?.needsLayout = true }
+    }
+    /// Whether the card is the last of the split, meeting the window's trailing edge.
+    package var isTrailing = false {
+        didSet { viewIfLoaded?.needsLayout = true }
+    }
+    /// Whether the list pane shows before the card; when it does not, the card is the leading pane after the rail.
+    package var followsList = false {
         didSet { viewIfLoaded?.needsLayout = true }
     }
     /// The shell's layout: floating cards keep 8 pt of field on their leading side; edge to edge they meet the list pane.
@@ -267,9 +285,9 @@ package final class SearchResultsCardHost: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let leading = layout == .edgeToEdge ? 0 : SearchLayout.gap
+        let leading = Self.leadingInset
         card.frame = CGRect(x: leading, y: 0, width: max(bounds.width - leading - trailingInset, 0), height: bounds.height)
-        card.placement = CardPlacement(layout: layout, isLeadingPane: false, isTrailingPane: trailingInset > 0 || layout == .edgeToEdge, follows: .listPane)
+        card.placement = CardPlacement(layout: layout, isLeadingPane: !followsList, isTrailingPane: isTrailing, follows: followsList ? .listPane : .field)
         content.view.frame = card.contentView.bounds
     }
 }

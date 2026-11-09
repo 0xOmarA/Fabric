@@ -373,7 +373,8 @@ enum PeopleReplica {
         let card = ProfileCardController(
             content: ProfileCardContent(
                 name: opened.name, userID: opened.userID, avatar: opened.avatar, isVerified: false, presence: .online,
-                status: "In my 6th meeting about reducing meetings. Back when the agenda is.", localTime: "10:24 AM", offersMessage: opened.offersMessage)
+                status: "In my 6th meeting about reducing meetings. Back when the agenda is.", localTime: "10:24 AM", offersMessage: opened.offersMessage,
+                isYou: opened.isYou)
         ) { _ in }
         // A titled window with no visible title, as the details sheet's, which the renderer can mark.
         let cardWindow = NSWindow(

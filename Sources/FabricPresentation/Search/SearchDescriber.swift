@@ -103,7 +103,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                         rooms[hit.room] = room
                     }
                     let read = try SourceEventReader(room: hit.room, own: own, names: SenderNames()).referenced(hit.event, in: snapshot)
-                    let time = style.listTime(of: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000), now: now)
+                    let time = style.resultTime(of: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000), now: now)
                     guard case .stored(let event) = read.source else {
                         let sender = SearchSender(user: nil, name: "")
                         cards.append(
@@ -121,7 +121,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                         files.append(
                             SearchFileResult(
                                 event: hit.event, room: hit.room, name: name, kind: kind, sender: sender, roomName: room.name,
-                                date: style.listTime(of: event.timestamp, now: now), media: media, thread: thread))
+                                date: style.resultTime(of: TimeFormatter.date(of: event.timestamp), now: now), media: media, thread: thread))
                         continue
                     }
                     cards.append(

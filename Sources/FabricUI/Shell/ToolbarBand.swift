@@ -304,7 +304,8 @@ package final class BandSearchField: NSSearchField {
 }
 
 /// The band field's cell: no search button (the field draws its glyph), the text 31 pt in and centred on the field's
-/// height, the cancel button at the trailing end.
+/// height, the cancel button at the trailing end. The typed query is edited in the same rect the placeholder is drawn
+/// in: the unbezelled field hands its editor the whole field, so the cell places the editor itself.
 final class BandSearchFieldCell: NSSearchFieldCell {
     /// The text between the glyph and the cancel button, one line high and centred.
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
@@ -313,6 +314,22 @@ final class BandSearchFieldCell: NSSearchFieldCell {
         let cancel = cancelButtonRect(forBounds: rect)
         let trailing = cancel.isEmpty ? rect.maxX - 8 : cancel.minX - 4
         return NSRect(x: rect.minX + BandSearchField.textInset, y: rect.minY + ((rect.height - line) / 2).rounded(), width: max(trailing - rect.minX - BandSearchField.textInset, 0), height: line)
+    }
+
+    /// The editor of a click into the field sits where the placeholder is drawn.
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: editingRect(in: controlView), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+
+    /// The editor of focus moved into the field (⌘F, Tab) sits where the placeholder is drawn.
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        super.select(withFrame: editingRect(in: controlView), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
+
+    /// The text rect of the field's bounds, whatever frame AppKit proposed (the field's bounds, or the text rect
+    /// already), so the editor takes the text rect exactly once.
+    private func editingRect(in controlView: NSView) -> NSRect {
+        searchTextRect(forBounds: controlView.bounds)
     }
 
     /// No search button: the field draws the glyph.

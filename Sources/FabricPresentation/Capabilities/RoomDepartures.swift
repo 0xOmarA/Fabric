@@ -152,15 +152,45 @@ nonisolated package enum StoredMemberNames {
         return .named(UserText(name))
     }
 
-    /// The photo one of `user`'s current member events states (`avatar_url`, an `mxc:` URI), preferring a joined
-    /// membership. The profile card and the person page show it, as Slack's show the person's photo.
-    package static func avatar(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredMemberPhoto {
-        guard case .interned(let nid) = try snapshot.lookup(user), let text = try snapshot.query(MemberAvatarQuery.byUser, nid).first,
-            let uri = try? MxcUri(text)
-        else {
-            return .noPhoto
+    /// The name and photo one member event of `user`'s states, read together so they are always the same event's: the
+    /// member event in `room` when the store holds one (the conversation the person was clicked in, where the person is
+    /// named and pictured as that room shows them), else one of their current member events, preferring a joined
+    /// membership. The profile card shows them, so its name and photo never come from two different rooms.
+    package static func profile(of user: UserId, preferring room: RoomId?, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> StoredMemberProfile
+    {
+        guard case .interned(let userNid) = try snapshot.lookup(user) else {
+            return StoredMemberProfile(name: .unnamed, photo: .noPhoto)
         }
-        return .photo(uri)
+        if let room, case .interned(let roomNid) = try snapshot.lookup(room),
+            let row = try snapshot.query(MemberProfileInRoomQuery.inRoom, Parameters(roomNid, userNid)).first
+        {
+            return StoredMemberProfile(row)
+        }
+        guard let row = try snapshot.query(MemberProfileQuery.byUser, userNid).first else {
+            return StoredMemberProfile(name: .unnamed, photo: .noPhoto)
+        }
+        return StoredMemberProfile(row)
+    }
+}
+
+/// The name and photo of one stored member event.
+nonisolated package struct StoredMemberProfile: Sendable, Equatable {
+    /// The event's display name.
+    package let name: StoredMemberName
+    /// The event's photo.
+    package let photo: StoredMemberPhoto
+
+    /// A profile of these parts.
+    package init(name: StoredMemberName, photo: StoredMemberPhoto) {
+        self.name = name
+        self.photo = photo
+    }
+
+    /// The profile one `room_member` row states; an `avatar_mxc` that is no longer an `mxc:` URI is no photo.
+    init(_ row: MemberProfileRow) {
+        name = row.name.map { .named(UserText($0)) } ?? .unnamed
+        photo = row.avatar.flatMap { try? MxcUri($0) }.map { .photo($0) } ?? .noPhoto
     }
 }
 
@@ -188,22 +218,54 @@ nonisolated package enum StoredMemberName: Sendable, Equatable {
     case unnamed
 }
 
-/// A user's photos in the rooms' member index.
-nonisolated private enum MemberAvatarQuery: StoreQuery {
+/// A user's member event in one room, through the primary key (room_nid, user_nid).
+nonisolated private enum MemberProfileInRoomQuery: StoreQuery {
+    /// The room's member event of the user.
+    case inRoom
+
+    /// The room and the user.
+    typealias Bindings = Parameters<RoomNid, UserNid>
+    /// The name and the photo.
+    typealias Row = MemberProfileRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT display_name, avatar_mxc FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// One of a user's member events that names or pictures them, in the rooms' member index.
+nonisolated private enum MemberProfileQuery: StoreQuery {
     /// By user, joined memberships first.
     case byUser
 
     /// The user.
     typealias Bindings = UserNid
-    /// An `mxc:` URI.
-    typealias Row = String
+    /// The name and the photo.
+    typealias Row = MemberProfileRow
 
     /// The SQL, through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
     var sql: StaticString {
-        "SELECT avatar_mxc FROM room_member WHERE user_nid = ?1 AND avatar_mxc IS NOT NULL ORDER BY membership LIMIT 1"
+        "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 AND (display_name IS NOT NULL OR avatar_mxc IS NOT NULL) ORDER BY membership LIMIT 1"
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// One member event's `display_name` and `avatar_mxc`.
+nonisolated struct MemberProfileRow: SQLRowDecodable, Sendable {
+    /// The display name, when the event has one.
+    let name: String?
+    /// The photo's URI text, when the event has a valid one.
+    let avatar: String?
+
+    /// Decodes `display_name, avatar_mxc`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        name = try row.optionalText(0)
+        avatar = try row.optionalText(1)
+    }
 }
 
 /// A user's display names in the rooms' member index.

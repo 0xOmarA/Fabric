@@ -30,6 +30,11 @@ package final class ProfilePhotoImages: RoomAvatarImages {
         self.repository = repository
     }
 
+    /// The subscriptions held and not released (tests and diagnostics).
+    package var openSubscriptions: Int {
+        subscriptions.count
+    }
+
     /// Subscribes to the original image of `uri`, decoded for `pixels` pixels.
     package func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
         lastToken &+= 1

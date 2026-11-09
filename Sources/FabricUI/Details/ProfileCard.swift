@@ -21,12 +21,15 @@ nonisolated package struct ProfileCardContent: Sendable, Hashable {
     package let localTime: String?
     /// Whether Message is offered: never on the user's own card, nor where the account cannot start a direct chat.
     package let offersMessage: Bool
+    /// Whether the card is the user's own: "(you)" follows the name, as on Slack's own card (`people/022`, `people/024`).
+    package let isYou: Bool
 
     /// A card of these parts.
     package init(
         name: String, userID: String, avatar: AvatarContent, isVerified: Bool, presence: PresenceMark?, status: String?, localTime: String?,
-        offersMessage: Bool
+        offersMessage: Bool, isYou: Bool = false
     ) {
+        self.isYou = isYou
         self.name = name
         self.userID = userID
         self.avatar = avatar
@@ -106,7 +109,20 @@ package final class ProfileCardController: NSViewController {
         card.frame = CGRect(x: 0, y: 0, width: Self.width, height: card.height)
         view = card
         preferredContentSize = card.frame.size
-        card.setAccessibilityLabel(L10n.detailsProfileCard(name: UserText(content.name)))
+        card.setAccessibilityLabel(Self.spoken(content))
+    }
+
+    /// What VoiceOver reads for the card: whose profile it is, "(you)" on the user's own, and the presence the name's dot
+    /// shows ("Profile of Zoe Maxwell, Online"), which is otherwise only a picture.
+    static func spoken(_ content: ProfileCardContent) -> String {
+        let you = content.isYou ? [L10n.detailsYou()] : []
+        let presence: [String] =
+            switch content.presence {
+            case .online?: [L10n.detailsOnline()]
+            case .away?: [L10n.detailsAway()]
+            case nil: []
+            }
+        return ([L10n.detailsProfileCard(name: UserText(content.name))] + you + presence).joined(separator: ", ")
     }
 
     /// The photo shown: the person's once it arrived, else the default avatar.
@@ -378,11 +394,15 @@ final class ProfileCardView: NSView {
         clock.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
     }
 
-    /// The name in `nameText`, the seal in `accent` after a verified person's, and Slack's 9 pt presence dot 6 pt after
-    /// both.
+    /// The name in `nameText` with " (you)" after the user's own in the same type, as Slack's own card writes it, the seal
+    /// in `accent` after a verified person's, and Slack's 9 pt presence dot 6 pt after them.
     private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
         let font = Self.nameFont
-        let string = NSMutableAttributedString(string: content.name, attributes: [.font: font, .foregroundColor: FabricColor.resolved(.nameText, in: appearance).color])
+        let ink = FabricColor.resolved(.nameText, in: appearance).color
+        let string = NSMutableAttributedString(string: content.name, attributes: [.font: font, .foregroundColor: ink])
+        if content.isYou {
+            string.append(NSAttributedString(string: " \(L10n.detailsYou())", attributes: [.font: font, .foregroundColor: ink]))
+        }
         if content.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 13)) {
             let attachment = NSTextAttachment()
             attachment.image = seal

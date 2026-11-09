@@ -6,7 +6,8 @@ internal import FabricStrings
 /// The details sheet's Members tab (DESIGN.md 3.13.5): one view-based `NSTableView`, so thousands of members scroll,
 /// with Add People first, the partial-list line, and the groups under their 28 pt headers. Member rows are 60 pt with
 /// 28 pt side insets: the 36 pt avatar, the name in 15 pt Bold with "(you)", the seal and the presence dot after it as
-/// Slack's member list sets them, the status under it, the role trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
+/// Slack's member list sets them on one line (the status message is the row's tooltip and VoiceOver reads it), the role
+/// trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
 /// role moving before it, as the pointer moves over a row (a tracking area over the visible rows, and again as the list
 /// scrolls under a still pointer). A click or Return on a member sends `.member`. Members' photos come from `avatars`
 /// as their rows appear. A long list is paged: when a row within `pagingMargin` of the last loaded one appears and more
@@ -88,17 +89,65 @@ package final class DetailsMembersView: NSView {
         nil
     }
 
-    /// Shows `content`'s rows.
+    /// Shows `content`'s rows. When the rows are the same people in the same places (a presence report, a status
+    /// message, a name or role changed), only the rows that changed are drawn again, in place: the table is not
+    /// reloaded, so every other row, the hover under a still pointer and its ⋯ button stay. When people joined, left or
+    /// moved the table is reloaded and the hover goes to the row now under the pointer.
     package func show(_ content: DetailsMembersContent) {
         let next = content.rows
+        let moreChanged = content.more != more
         more = content.more
         guard next != rows else {
             return
         }
+        let old = rows
         rows = next
+        if Self.sameSlots(old, next) {
+            if moreChanged {
+                askedForMore = false
+            }
+            for index in next.indices where next[index] != old[index] {
+                redraw(row: index)
+            }
+            return
+        }
         askedForMore = false
         hoveredRow = nil
         table.reloadData()
+        if let pointer {
+            hover(at: pointer)
+        }
+    }
+
+    /// Whether `old` and `next` hold the same people and lines in the same places, whatever their presence, status,
+    /// names or counts.
+    static func sameSlots(_ old: [DetailsMemberListRow], _ next: [DetailsMemberListRow]) -> Bool {
+        old.count == next.count
+            && zip(old, next).allSatisfy { pair in
+                switch pair {
+                case (.member(let before), .member(let after)): before.id == after.id
+                case (.header(let before, _), .header(let after, _)): before == after
+                case (.addPeople, .addPeople), (.loadingAll, .loadingAll): true
+                default: false
+                }
+            }
+    }
+
+    /// Draws row `row` again for its new content: a member's cell takes the member in place, a line is made again; a row
+    /// the table has not made yet is made with its new content when it appears.
+    private func redraw(row: Int) {
+        guard let view = table.view(atColumn: 0, row: row, makeIfNecessary: false) else {
+            return
+        }
+        guard case .member(let member) = rows[row], let cell = view as? DetailsMemberCell else {
+            table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+            return
+        }
+        let photo = cell.member.photo
+        cell.update(member)
+        if member.photo != photo {
+            showPhoto(of: member, in: cell)
+        }
     }
 
     /// The pointer moves over the rows: the hover follows it.
@@ -433,13 +482,11 @@ final class DetailsLineCell: NSView {
 /// A member row (3.13.5).
 final class DetailsMemberCell: NSView {
     /// The member.
-    let member: DetailsMember
+    private(set) var member: DetailsMember
     /// The avatar.
     private let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
     /// The name, "(you)", the seal and the presence.
     private let name = detailsLabel("", font: DetailsType.memberName)
-    /// The short presence and the status.
-    private let detail = detailsLabel("", font: DetailsType.meta)
     /// The role.
     private let role = detailsLabel("", font: DetailsType.meta)
     /// The hover ⋯ button.
@@ -457,18 +504,34 @@ final class DetailsMemberCell: NSView {
         self.openMenu = menu
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
         avatar.show(member.avatar)
-        detail.stringValue = member.detail ?? ""
-        detail.lineBreakMode = .byTruncatingTail
-        role.stringValue = member.role ?? ""
-        more.setAccessibilityLabel(L10n.detailsMemberMore(name: UserText(member.name)))
-        more.toolTip = more.accessibilityLabel()
         more.target = self
         more.action = #selector(moreClicked(_:))
-        for view in [avatar, name, detail, role, more] as [NSView] {
+        for view in [avatar, name, role, more] as [NSView] {
             addSubview(view)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
+        describe()
+    }
+
+    /// Shows `next`, the same person with new presence, status, name or role, in place: the photo shown stays unless the
+    /// person's avatar changed.
+    func update(_ next: DetailsMember) {
+        let old = member
+        member = next
+        if next.avatar != old.avatar || next.photo != old.photo {
+            avatar.show(next.avatar)
+        }
+        describe()
+        needsLayout = true
+    }
+
+    /// The role, the tooltip and what VoiceOver reads, from the member.
+    private func describe() {
+        toolTip = member.detail
+        role.stringValue = member.role ?? ""
+        more.setAccessibilityLabel(L10n.detailsMemberMore(name: UserText(member.name)))
+        more.toolTip = more.accessibilityLabel()
         setAccessibilityLabel(
             ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
     }
@@ -540,8 +603,8 @@ final class DetailsMemberCell: NSView {
         }
     }
 
-    /// The avatar at the 24 pt inset, the name over the detail 12 pt after it, the role trailing (before the ⋯ while
-    /// hovered).
+    /// The avatar at the 24 pt inset, the name on its one line 12 pt after it, centred on the row, the role trailing
+    /// (before the ⋯ while hovered).
     override func layout() {
         super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
@@ -565,19 +628,8 @@ final class DetailsMemberCell: NSView {
         let leading = avatar.frame.maxX + 12
         name.attributedStringValue = nameString(in: appearance)
         name.sizeToFit()
-        detail.textColor = FabricColor.resolved(.metaText, in: appearance).color
-        detail.sizeToFit()
         let width = max(trailing - leading, 0)
-        if detail.stringValue.isEmpty {
-            detail.isHidden = true
-            name.frame = CGRect(x: leading, y: ((bounds.height - name.frame.height) / 2).rounded(), width: min(name.frame.width, width), height: name.frame.height)
-        } else {
-            detail.isHidden = false
-            let pair = name.frame.height + 1 + detail.frame.height
-            let top = ((bounds.height - pair) / 2).rounded()
-            name.frame = CGRect(x: leading, y: top, width: min(name.frame.width, width), height: name.frame.height)
-            detail.frame = CGRect(x: leading, y: name.frame.maxY + 1, width: min(detail.frame.width, width), height: detail.frame.height)
-        }
+        name.frame = CGRect(x: leading, y: ((bounds.height - name.frame.height) / 2).rounded(), width: min(name.frame.width, width), height: name.frame.height)
     }
 
     /// Colours follow the appearance.

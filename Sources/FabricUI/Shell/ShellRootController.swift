@@ -126,18 +126,26 @@ package final class ShellRootController: NSViewController {
         let shared = FabricMetric[.cardSharedInset]
         let rightShown = split.isRightCardShown
         let listShown = !split.listItem.isCollapsed
+        // A card the split holds between the list pane and the conversation (search's results) comes before it.
+        let afterCard = split.splitViewItems.prefix { $0 !== split.conversationItem }.dropFirst().contains { !$0.isCollapsed }
         listPane.corners = floating ? .floating : .edgeToEdge
         conversationCard.insets = CardInsets(leading: shared, trailing: rightShown ? shared : gutter)
-        conversationCard.card.placement = CardPlacement(layout: layout, isLeadingPane: !listShown, isTrailingPane: !rightShown, follows: listShown ? .listPane : .field)
+        conversationCard.card.placement = CardPlacement(
+            layout: layout, isLeadingPane: !listShown && !afterCard, isTrailingPane: !rightShown, follows: afterCard ? .card : listShown ? .listPane : .field)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
         rightCard.card.placement = CardPlacement(layout: layout, isLeadingPane: false, isTrailingPane: true, follows: .card)
         contentLeadingChanged(conversationLeading, field.bounds.width)
     }
 
     /// The window x at which the conversation card starts: after the list pane, or after the rail while the list pane
-    /// is collapsed.
+    /// is collapsed. While search's results hold the list pane's place it is where the conversation started before, so
+    /// the toolbar's field, which starts there, stays under the query being typed.
     package var conversationLeading: CGFloat {
-        let list = split.listItem.isCollapsed ? 0 : listPane.view.frame.width
+        let list: CGFloat =
+            switch split.listCollapse {
+            case .search: split.listWidthBeforeSearch
+            case .shown, .automatic, .byPerson: split.listItem.isCollapsed ? 0 : listPane.view.frame.width
+            }
         return FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
     }
 }

@@ -76,6 +76,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsNavSelected
     /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
     case prefsNavSelectedText
+    /// 2.6.7; used by C64 the results card's chosen scope chip, Slack's active search filter (`search/024`, `search/023`)
+    case filterChipChosen
+    /// 2.6.7; used by C64 the chosen scope chip's words and padlock
+    case filterChipChosenText
     /// 2.6.7; used by C69 a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices, the system blue (`preferences/005`, `056` and `channel-management/006` measure #0076FF), as `checkboxOn`
     case prefsChoiceFill
     /// 2.6.7; used by C69 an unchecked checkbox's and an unchosen radio's 1 pt edge
@@ -296,6 +300,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
         case .prefsNavSelected: ColourDefinition(.hex(0x1264A3), .hex(0x004E76), .hex(0x0B4F84), .hex(0x0A5F8C))
         case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .filterChipChosenText: ColourDefinition(.hex(0xFFFFFF), .hex(0x0B0100), .hex(0xFFFFFF), .hex(0x0B0100))
         case .prefsChoiceFill: ColourDefinition(.system(.systemBlue), .system(.systemBlue), .system(.systemBlue), .system(.systemBlue))
         case .prefsChoiceEdge: ColourDefinition(.hex(0x767676), .hex(0x848589), .hex(0x4F4F4F), .hex(0xA9AAAE))
         case .prefsChoiceWell: ColourDefinition(.hex(0xFFFFFF), .hex(0x3B3B3D), .hex(0xFFFFFF), .hex(0x3B3B3D))

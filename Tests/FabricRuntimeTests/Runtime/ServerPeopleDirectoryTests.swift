@@ -38,6 +38,27 @@ struct ServerPeopleDirectoryTests {
         #expect(reads.map(\.scope) == [.account(Self.account), .account(Self.account)])
     }
 
+    /// The profile's photo comes from the same answer as its name, so a person page names and pictures the person from
+    /// one profile; a failed lookup and a profile without `avatar_url` have none.
+    @Test func profilePhotoComesWithTheName() async throws {
+        // Arrange
+        let user = try UserId("@gina:remote.test")
+        let named = RecordingSender(answer: .body(#"{"displayname":"Gina","avatar_url":"mxc://remote.test/gina"}"#))
+        let bare = RecordingSender(answer: .body(#"{"displayname":"Gina"}"#))
+        let failing = RecordingSender(answer: .failure(.rejected(.notFound, status: 404)))
+
+        // Act
+        let found = await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: named).profileWithPhoto(of: user)
+        let withoutPhoto = await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: bare).profileWithPhoto(of: user)
+        let notFound = await ServerPeopleDirectory(account: Self.account, user: Self.me, sender: failing).profileWithPhoto(of: user)
+
+        // Assert
+        #expect(found == ServerProfile(lookup: .found(UserText("Gina")), photo: try MxcUri("mxc://remote.test/gina")))
+        #expect(withoutPhoto == ServerProfile(lookup: .found(UserText("Gina")), photo: nil))
+        #expect(notFound == ServerProfile(lookup: .notFound, photo: nil))
+        #expect(named.reads.count == 1)
+    }
+
     /// Only `M_NOT_FOUND` means the user does not exist; another refusal, a server failure and a cancellation are
     /// failed or cancelled lookups, and a profile without a display name is found without one.
     @Test func onlyNotFoundMeansNoSuchUser() async throws {

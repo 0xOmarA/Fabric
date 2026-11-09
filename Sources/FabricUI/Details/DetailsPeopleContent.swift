@@ -151,8 +151,9 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
         self.role = role
     }
 
-    /// The line under the name: the status message; nil without one. The presence is Slack's dot after the name, not
-    /// words, as Slack's member list draws it (`channel-header/041`).
+    /// The status message the row's tooltip and VoiceOver give; nil without one. The row draws no line under the name,
+    /// as Slack's member list rows are one line (`channel-header/041`, `042`), and the presence is Slack's dot after the
+    /// name, not words.
     package var detail: String? {
         status.flatMap { $0.isEmpty ? nil : $0 }
     }

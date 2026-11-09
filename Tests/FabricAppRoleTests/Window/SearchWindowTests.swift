@@ -148,7 +148,7 @@ struct SearchWindowTests {
         field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         await open.scene.settled { field.act(on: 0) }
         await open.scene.settle { search.results.content?.cards.map(\.hit.room) == [open.rooms[1]] }
-        let label = scope.image(forSegment: 1)?.accessibilityDescription
+        let label = scope.label(forSegment: 1)
         let selected = scope.selectedSegment
         await open.close()
 
@@ -199,8 +199,8 @@ struct SearchWindowTests {
     }
 
     /// The results card's width beside a chosen result follows the content area after an account switch: half of it,
-    /// clamped to 400 to 600 pt, with the field beside it, as the window widens, as it narrows (leaving the conversation
-    /// card its 400 pt), and as the list pane collapses.
+    /// clamped to 400 to 600 pt, as the window widens, as it narrows (leaving the conversation card its 400 pt), and as
+    /// the person shows the list pane the results took the place of, which narrows the content area.
     @Test func resultsCardFollowsTheContentAreasWidth() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -213,18 +213,22 @@ struct SearchWindowTests {
         await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
         let card = try #require(search.results.content?.cards.first)
         await open.scene.settled { search.results.choose(card.hit.event) }
-        Self.resize(window, to: NSSize(width: 1440, height: 900))
+        // With the list pane given way to the results, the content area is the window less the rail: half of it is
+        // within 400 to 600 pt from 1100 to 1280 pt.
+        Self.resize(window, to: NSSize(width: 1100, height: 900))
         let standard = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
 
         // Act
-        Self.resize(window, to: NSSize(width: 1680, height: 900))
+        Self.resize(window, to: NSSize(width: 1280, height: 900))
         let wide = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
         Self.resize(window, to: NSSize(width: 1000, height: 800))
         let narrow = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
         let conversation = controller.split.conversationItem.viewController.view.frame.width
+        let hiddenForSearch = controller.split.listItem.isCollapsed
         controller.split.toggleListPane()
         Self.resize(window, to: NSSize(width: 1000, height: 800))
-        let collapsed = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
+        let shownList = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
+        let listShown = !controller.split.listItem.isCollapsed
         await open.close()
 
         // Assert
@@ -234,8 +238,53 @@ struct SearchWindowTests {
         #expect(abs(narrow.0 - narrow.1) < 0.5, "\(narrow)")
         #expect(narrow.1 < standard.1)
         #expect(conversation >= MainSplitViewController.contentMinimum)
-        #expect(abs(collapsed.0 - collapsed.1) < 0.5, "\(collapsed)")
-        #expect(collapsed.1 > narrow.1)
+        #expect(hiddenForSearch)
+        #expect(listShown)
+        #expect(abs(shownList.0 - shownList.1) < 0.5, "\(shownList)")
+        #expect(shownList.1 <= narrow.1)
+    }
+
+    /// The results take the list pane's place, as current Slack's results replace its sidebar (3.6.3): while they are
+    /// open the list pane is hidden and the results card starts at the rail's edge, the toolbar's field staying where it
+    /// was; Escape brings the list pane back at its width. A list pane the person hid before searching stays hidden.
+    @Test func resultsTakeTheListPanesPlaceAndGiveItBack() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let controller = open.window
+        let window = try #require(controller.window)
+        Self.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        let field = controller.toolbar.band.searchField
+        let before = (list: controller.split.listItem.viewController.view.frame.width, field: field.convert(field.bounds, to: nil).minX)
+
+        // Act
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
+        Self.resize(window, to: NSSize(width: 1440, height: 900))
+        let card = search.presenter.host.card
+        let during = (
+            hidden: controller.split.listItem.isCollapsed, cardLeading: card.convert(card.bounds, to: nil).minX,
+            field: field.convert(field.bounds, to: nil).minX
+        )
+        await open.scene.settled { controller.searchField.escape() }
+        Self.resize(window, to: NSSize(width: 1440, height: 900))
+        let after = (hidden: controller.split.listItem.isCollapsed, list: controller.split.listItem.viewController.view.frame.width)
+        controller.split.toggleListPane()
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
+        await open.scene.settled { controller.searchField.escape() }
+        let hiddenByPerson = controller.split.listItem.isCollapsed
+        await open.close()
+
+        // Assert
+        #expect(before.list == MainSplitViewController.listWidth)
+        #expect(during.hidden)
+        #expect(during.cardLeading == FabricMetric[.railWidth], "\(during)")
+        #expect(during.field == before.field, "\(during) against \(before)")
+        #expect(!after.hidden)
+        #expect(after.list == before.list)
+        #expect(hiddenByPerson)
     }
 
     /// The placeholder names the user once another signed-in account is on the same server, read from the registry's
@@ -360,11 +409,11 @@ struct SearchWindowTests {
         }
     }
 
-    /// The results card's width for the content area now, with the 8 pt field beside it.
+    /// The results card's width for the content area now, with its leading inset.
     static func expectedWidth(of window: MainWindowController) -> CGFloat {
         let split = window.split
         let list = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
-        return SearchLayout.cardWidth(contentArea: split.splitView.bounds.width - list) + SearchLayout.gap
+        return SearchLayout.cardWidth(contentArea: split.splitView.bounds.width - list) + SearchResultsCardHost.leadingInset
     }
 
     /// Find in Conversation scopes the field to the shown conversation: Return on the query row searches that

@@ -242,7 +242,10 @@ extension MainWindowController {
         let member = details.feed?.shown?.groups.flatMap(\.members).first { $0.id == user }
         let photo = member?.photo.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
         let name = member?.name ?? user.rawValue
-        let profile = DetailsPlan.personPage(of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo)
+        let presence = Self.profilePresence(of: user, in: session)
+        let profile = DetailsPlan.personPage(
+            of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
+            status: presence.status)
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)

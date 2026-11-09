@@ -1865,6 +1865,8 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
 | `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's sidebar | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
 | `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, and the IC inner edge (new role, 2.6.15) |
+| `filterChipChosen` | #1264A3 | #499FCD | #0B4F84 | #5CC0E6 | card | its words 4.5:1: L 6.22, D 7.06, L IC 8.52, D IC 10.06 | C64 the results card's chosen scope chip, as Slack fills an active search filter (`search/024` #1264A3, `search/023` #499FCD) |
+| `filterChipChosenText` | #FFFFFF | #0B0100 | #FFFFFF | #0B0100 | `filterChipChosen` | as `filterChipChosen` | C64 the chosen scope chip's words and padlock (`search/023` #0B0100) |
 | `prefsChoiceFill` [Sys] | `systemBlue` [#007AFF] | `systemBlue` [#0A84FF] | same | same | card | system; white check and dot 3:1 on the stand-ins: L 4.01, D 3.65 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's current blue choices, which are the system blue as `checkboxOn` is (`preferences/005`, `056` and `channel-management/006` measure #0076FF, `channel-header/043` #0275FF); neither the link blue #1264A3 nor the magenta of the older `003`, `040` captures is used |
 | `prefsChoiceEdge` | #767676 | #848589 | #4F4F4F | #A9AAAE | card | 3:1 for the control's edge: L 4.54, D 4.59, L IC 8.19, D IC 7.29 | C69 an unchecked checkbox's and an unchosen radio's 1 pt edge (`preferences/003`, `004`) |
 | `prefsChoiceWell` | #FFFFFF | #3B3B3D | #FFFFFF | #3B3B3D | card | decorative; the edge carries the control | C69 the inside of an unchecked checkbox and an unchosen radio (`preferences/004`) |
@@ -2238,7 +2240,7 @@ What changed when B became the shipped light values:
 | Composer placeholder | `tertiaryLabelColor` ([Dir 6.2]) | `secondaryLabelColor` | see 2.6.10 |
 | Dark IC values | only the a11y render's | every role | four values per role; derived here and computed above |
 | Ring gap | `#5C2066`, `#340C38` | dropped | C28 cuts marks out, so the gap shows the field itself |
-| Scope control, menu highlight | painted in the mockups | system | an `NSSegmentedControl` and `NSMenu` draw their own |
+| Menu highlight | painted in the mockups | system | `NSMenu` draws its own; the search scope control is Fabric's own chips (3.6.3) |
 | Dark `listSelectedText` | #FCD3FF, 5.72:1 m, Slack's value | #FFFFFF, 7.55:1 | [Pal] itself calls #FCD3FF pale pink, and [D42] allows no pink in dark. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
@@ -6741,8 +6743,9 @@ Additions of CR-W14-22:
 - Header, 78 pt with the hard edge, so its foot lines up with the card
   beside it: the title row (44 pt, 18 pt leading inset) with 'Results for
   "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`) and, 14 pt from the
-  trailing edge, the scope, a plain `NSSegmentedControl` (`.small`, 24 pt,
-  not glass) with "Everywhere" and "In #design-review" (the second only when
+  trailing edge, the scope, two of Slack's filter chips drawn by Fabric (28
+  pt, not glass, the chosen one filled with `filterChipChosen`, 3.6.3)
+  with "Everywhere" and "In #design-review" (the second only when
   a conversation was open or the search was scoped); the tab row (34 pt,
   tabs 20 pt apart): All, Messages, Conversations and Files, each a 13 pt
   Semibold label and its count in 13 pt Medium `metaText`, the selected tab
@@ -6776,7 +6779,7 @@ Additions of CR-W14-22:
   a hit only the server found adds the "On Server" chip (a 16 pt capsule on
   `tileFill`, `globe` at 9 pt, 10.5 pt Semibold `metaText`); the time
   trailing in 11.5 pt `metaText` (`searchCardTime`, `RelativeTimeStyle
-  .listTime`). 6 pt below: the sender's 28 pt avatar (radius 6), 10 pt, the
+  .resultTime`, the date in words). 6 pt below: the sender's 28 pt avatar (radius 6), 10 pt, the
   name in 13.5 pt Bold, and the body in 13.5/19, at most four lines, drawn
   by the transcript's row renderer [C40] at the card's width (SEARCH-04), so
   it shows the current text, pills and [S8.3]'s placeholders. Matched words
@@ -8890,17 +8893,26 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
 
 - Return on the query row opens the results. They are a navigation destination: Back (⌘[) leaves them as Escape does,
   and Forward returns to them with the query, tab, selection and scroll.
-- Layout (DIR §4.2): the results card takes half of the content area, clamped to 400 to 600 pt (532 pt in a 1440 pt
-  window); the chosen result's conversation opens beside it in a second card, with 8 pt of field between them. The
+- Layout (DIR §4.2): as current Slack's results (`search/021`, `gallery-2026-11` search), the results take the list
+  pane's place as well as the conversation's: while they are open the list pane is hidden, so the results card starts
+  at the rail's edge and meets it as the conversation card meets the rail with the list pane collapsed, and the list
+  pane comes back as it was when search closes (Show Sidebar shows it beside the results meanwhile, and a pane the
+  person hid stays hidden). The toolbar's field keeps its place. Until a result is chosen the results fill the area;
+  then the results card takes half of the content area, clamped to 400 to 600 pt, and the chosen result's conversation
+  opens beside it, the two cards meeting with the hairline of a card after a card. The
   thread card and the profile panel close while the results are open and come back as they were when search closes.
   Below a 980 pt window width the results card replaces the conversation card, a chosen result replaces the results,
   and Back returns to them (DIR §4.4). Check: `searchResultsAreMasterDetailAndNarrowWindowsStack`.
 - Header, 78 pt with the hard edge, so its foot lines up with the conversation card beside it:
   - Title row (44 pt, 18 pt leading inset): 'Results for “glass”' in 16.5 pt Bold `bodyText`, one line, tail-truncated
-    before the scope control. Trailing, 14 pt from the edge: the scope control, a plain `NSSegmentedControl`
-    (`.small`, 24 pt, not glass) with "Everywhere" and "In #design-review". The second segment exists only when a
-    conversation was open when search started, or the search was scoped; its label is tail-truncated at 160 pt.
-    Changing the scope runs the query again.
+    before the scope control. Trailing, 14 pt from the edge: the scope control, two of Slack's filter chips drawn by
+    Fabric (Slack draws its own filters, `search/021`, `search/023`, `search/024`; no system control), "Everywhere" and
+    "In #design-review", 8 pt apart: each 28 pt tall, radius 6, 10 pt side padding, its words in 13 pt Semibold; the
+    unchosen chip on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover `rowHover`), the chosen one
+    filled with `filterChipChosen` and its words in `filterChipChosenText`, as Slack fills an active filter. Together
+    they are a radio group for VoiceOver. The second chip exists only when a conversation was open when search
+    started, or the search was scoped; its words are tail-truncated at 160 pt. Changing the scope runs the query
+    again.
   - Tab row (34 pt, 18 pt leading inset, tabs 20 pt apart): All, Messages, Conversations, Files, each a 13 pt Semibold
     label and its count in 13 pt Medium `metaText`; the selected tab in `bodyText` with the 2 pt `tabUnderline`
     underline, as the conversation header's tabs (3.7.3). Tabs never hide; an empty one reads "0" (`search/050`,
@@ -8930,8 +8942,10 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   - Context line, 12 pt `metaText` with an 11 pt symbol: `number` or `lock` and the room's name; `text.bubble` and
     "Thread in #design-review"; `bubble.left` and the person for a direct conversation. A hit only the server found
     adds the "On Server" chip after it (16 pt capsule on `tileFill`, `globe` 9 pt, 10.5 pt Semibold `metaText`). The
-    time trails in the same type, in [C45]'s `RelativeTimeStyle.listTime` (the time today, "Yesterday", the weekday
-    within six days, then a short date), as the list pane's times are [S4].
+    time trails in the same type, in [C45]'s `RelativeTimeStyle.resultTime`: the time today, "Yesterday", then the
+    date in words as Slack dates its results ("Oct 28th", and "Oct 28th, 2025" before this year; the locale's
+    abbreviated month and day outside English or the Gregorian calendar), never a numeric date. File results take the
+    same words.
   - 6 pt below: the sender's 28 pt [C28 Avatar and monogram] avatar (radius 6), 10 pt, the name in 13.5 pt Bold, and the
     body in 13.5 / 19 pt, at most four lines, tail-truncated. The body is drawn by the transcript's row renderer [C40]
     at the card's width (SEARCH-04), so a result shows the event's current text (its latest valid edit), mentions as

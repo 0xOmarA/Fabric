@@ -52,11 +52,13 @@ package final class SettingsCardView: FormSurfaceView {
         }
         FormKit.fillWidth(stack)
         addSubview(stack)
+        // The card's edge sits outside its rows, as Slack's (`channel-header/043`): a label row keeps its 76 pt between
+        // the edge's 1 pt above and below.
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: DetailsMetrics.cardLine),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -DetailsMetrics.cardLine),
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)

@@ -39,6 +39,8 @@ package final class WindowDetails {
     var cardPopover: NSPopover?
     /// The card's photo subscription, with the source to release it to.
     var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
+    /// Follows the card's popover closing itself, which releases the card.
+    var cardClosing: NotificationObservation?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account session the open details belong to: another account may hold a conversation of the same ID.
@@ -63,6 +65,8 @@ package final class WindowDetails {
     package internal(set) var addable: [DetailsConversationEntry] = []
     /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
     var presenceWatch: EphemeralWatch?
+    /// Follows the account's presence reports while the profile panel is open, so its presence line and status follow.
+    var panelPresence: EphemeralWatch?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The photos asked for.
@@ -323,6 +327,7 @@ extension MainWindowController {
         inspector.show(.profile(peer), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)
+        followPanelPresence(of: peer, in: session)
         if let photo = facts.peer?.avatar {
             requestProfilePhoto(photo, in: session)
         }
@@ -335,10 +340,11 @@ extension MainWindowController {
     /// conversation by its name in the context row.
     private func panelContent(of peer: UserId, in room: RoomId, facts: DetailsRoomFacts, session: AccountSession) -> ProfileContent {
         let photo = facts.peer?.avatar.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
+        let presence = Self.profilePresence(of: peer, in: session)
         return DetailsPlan.profile(
             of: peer, name: facts.peer?.name ?? peer.rawValue, conversation: detailsName(of: room, facts: facts, in: session), facts: facts,
             account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session),
-            call: profileCall(of: room, in: session))
+            call: profileCall(of: room, in: session), presence: presence.line, status: presence.status)
     }
 
     /// The panel's call split button state: the header's, whose call facts are the shown conversation's; none for
@@ -474,6 +480,7 @@ extension MainWindowController {
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
     private func endDetails() {
         details.presenceWatch = nil
+        details.panelPresence = nil
         details.room = nil
         details.panelPerson = nil
         details.owner = nil
@@ -1060,7 +1067,7 @@ package enum DetailsPlan {
     /// is the header's, in the header's state `call` (3.7.2's call facts): absent where the header has none.
     package static func profile(
         of peer: UserId, name: String, conversation: String? = nil, facts: DetailsRoomFacts, account: AccountCapabilities, photo: CGImage? = nil,
-        switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden
+        switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden, presence: DetailsPresence? = nil, status: String? = nil
     ) -> ProfileContent {
         let joined = facts.membership == .joined
         var conversationRows: [DetailsRow] = []
@@ -1091,7 +1098,7 @@ package enum DetailsPlan {
         buttons.append(.overflow)
         return ProfileContent(
             context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer.rawValue), name: name,
-            userID: peer.rawValue, isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: cards)
+            userID: peer.rawValue, isVerified: false, presence: presence, status: status, localTime: nil, buttons: buttons, cards: cards)
     }
 
     /// The person rows every profile of another person holds: Verify and Shared Conversations.
@@ -1106,15 +1113,17 @@ package enum DetailsPlan {
         return rows.isEmpty ? [] : [DetailsCard(rows: rows)]
     }
 
-    /// The person page of `user` (3.13.3), pushed from the Members tab or shown in the profile panel: no conversation
-    /// rows; Message first where `offersMessage`; the user's own page holds the identity alone.
+    /// The person page of `user` (3.13.3), pushed from the Members tab or shown in the profile panel: the presence line
+    /// and status message under the name, as Slack's profile shows them; no conversation rows; Message first where
+    /// `offersMessage`; the user's own page holds the identity alone.
     package static func personPage(
-        of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true
+        of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
+        presence: DetailsPresence? = nil, status: String? = nil
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user.rawValue), name: name, userID: user.rawValue,
-            isVerified: false, presence: nil, status: nil, localTime: nil, buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
+            isVerified: false, presence: presence, status: status, localTime: nil, buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account))
     }
 

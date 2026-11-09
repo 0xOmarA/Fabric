@@ -62,4 +62,36 @@ struct FormattingTests {
         #expect(tokyoDay == (try DayStamp(year: 2023, month: 11, day: 15)))
         #expect(angelesDay == (try DayStamp(year: 2023, month: 11, day: 14)))
     }
+
+    /// A search result is dated in words, as Slack dates its results, never with a numeric date: the time today,
+    /// "Yesterday", "Oct 23rd" two or more days back within the year (the weekday is the list pane's, not a result's),
+    /// and "Oct 28th, 2025" in an earlier year; German keeps its own abbreviated month and day.
+    @Test func searchResultDatesAreWords() throws {
+        // Arrange
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let english = RelativeTimeStyle(formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US")))
+        let german = RelativeTimeStyle(formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "de_DE")))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 28, hour: 15)))
+        func day(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 10, minute: 2)))
+        }
+
+        // Act
+        let today = english.resultTime(of: try day(2026, 10, 28), now: now)
+        let yesterday = english.resultTime(of: try day(2026, 10, 27), now: now)
+        let thisWeek = english.resultTime(of: try day(2026, 10, 23), now: now)
+        let thisYear = english.resultTime(of: try day(2026, 3, 1), now: now)
+        let earlier = english.resultTime(of: try day(2025, 10, 28), now: now)
+        let germanDay = german.resultTime(of: try day(2026, 3, 1), now: now)
+
+        // Assert
+        #expect(today == "10:02\u{202F}AM")
+        #expect(yesterday == "Yesterday")
+        #expect(thisWeek == "Oct 23rd")
+        #expect(thisYear == "Mar 1st")
+        #expect(earlier == "Oct 28th, 2025")
+        #expect(germanDay == "1. März")
+        #expect(![today, yesterday, thisWeek, thisYear, earlier].contains { $0.contains("/") })
+    }
 }

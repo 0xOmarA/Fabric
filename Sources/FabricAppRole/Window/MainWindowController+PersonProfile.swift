@@ -14,8 +14,9 @@ internal import FabricUI
 /// profile panel, the right card slot the thread card uses, beside the shown conversation.
 extension MainWindowController {
     /// The person page of `user` in the profile panel, beside the shown conversation (if any), which the panel belongs
-    /// to and closes with: it opens at once under the user's ID, names the person once the profile lookup answers, and
-    /// offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate.
+    /// to and closes with: it opens at once under the user's ID, names and pictures the person from the one profile
+    /// lookup once it answers, shows the presence and status message the runtime holds (following them while it is
+    /// open), and offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate.
     func openPersonPanel(of user: UserId, in session: AccountSession) {
         closeProfileCard()
         closeDetails()
@@ -39,14 +40,16 @@ extension MainWindowController {
         inspector.show(.profile(user), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)
+        followPanelPresence(of: user, in: session)
         let ticket = details.ticket
         let readers = session.surface.readers
         tasks.spawn { [weak self, weak session] in
             guard let session else {
                 return
             }
-            let lookup = await session.profileLookup(of: user)
-            let photo = (try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value)?.uri
+            let profile = await session.personProfile(of: user)
+            let lookup = profile.lookup
+            let photo = profile.photo
             var facts: DetailsRoomFacts?
             if let room {
                 facts = await Self.readDetails(of: room, for: me, readers: readers)
@@ -91,20 +94,37 @@ extension MainWindowController {
     }
 
     /// The person page's content in the panel: the person's photo once it arrived (the default avatar until then and
-    /// without one), Message where the account can start a direct chat, Verify where it can verify, no conversation
-    /// rows.
+    /// without one), their presence line and status message, Message where the account can start a direct chat, Verify
+    /// where it can verify, no conversation rows.
     func personPanelContent(of user: UserId, name: String, in session: AccountSession) -> ProfileContent {
         let account = session.capabilities.current
         let photo = details.panelPerson.flatMap { $0.user == user ? $0.photo : nil }.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
+        let presence = Self.profilePresence(of: user, in: session)
         return DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
-            offersMessage: account.availability(of: .startDirectChat) == .offered)
+            offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status)
     }
 
-    /// The profile card of `user` at `point` of the window's content (3.13.3, Slack's `people/023`): the name the
-    /// stored member events give, the presence and status the runtime holds, Message and View Profile; it asks the
-    /// server nothing. Message opens the one-to-one conversation (or New Message), View Profile the person page in the
-    /// profile panel; either closes the card.
+    /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or
+    /// status message draws the panel again.
+    func followPanelPresence(of user: UserId, in session: AccountSession) {
+        details.panelPresence = EphemeralWatch(session: session) { [weak self, weak session] in
+            guard let self, let session, self.session === session, let panel = self.details.panel, panel.content.userID == user.rawValue else {
+                return
+            }
+            let now = Self.profilePresence(of: user, in: session)
+            guard panel.content.presence != now.line || panel.content.status != now.status else {
+                return
+            }
+            self.redrawDetails(in: session)
+        }
+    }
+
+    /// The profile card of `user` at `point` of the window's content (3.13.3, Slack's `people/023`): the name and photo
+    /// of one stored member event (the shown conversation's, where the person was clicked, when it holds one), "(you)"
+    /// on the user's own, the presence and status the runtime holds, Message and View Profile; it asks the server
+    /// nothing. Message opens the one-to-one conversation (or New Message), View Profile the person page in the profile
+    /// panel; either closes the card, and so does the popover closing itself (a click outside, Escape).
     package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint) {
         closeProfileCard()
         let me = session.surface.account.userId
@@ -112,21 +132,22 @@ extension MainWindowController {
         let report = session.surface.ephemeral.snapshot().presence[user]
         let readers = session.surface.readers
         let guest = account.tokenAccess == .guest
+        let room = session.shownRoom
         tasks.spawn { [weak self, weak session] in
-            let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
-            let photo = (try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.avatar(of: user, in: snapshot) }.value)?.uri
+            let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.profile(of: user, preferring: room, in: snapshot) }.value
             guard let self, let session, self.session === session else {
                 return
             }
             var name = user.rawValue
-            if case .named(let named)? = stored, let shown = RoomCopy.profileName(.found(named)) {
+            if case .named(let named)? = stored?.name, let shown = RoomCopy.profileName(.found(named)) {
                 name = shown
             }
+            let photo = stored?.photo.uri
             let presence = Self.presenceMark(of: report, guest: guest)
             let content = ProfileCardContent(
                 name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user.rawValue), isVerified: false, presence: presence,
                 status: guest ? nil : report?.statusMessage, localTime: nil,
-                offersMessage: user != me && account.availability(of: .startDirectChat) == .offered)
+                offersMessage: user != me && account.availability(of: .startDirectChat) == .offered, isYou: user == me)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in
                 guard let self, let session else {
                     return
@@ -142,28 +163,45 @@ extension MainWindowController {
             if let photo {
                 self.showCardPhoto(photo, on: card, in: session)
             }
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.contentViewController = card
+            self.details.cardPopover = popover
+            // The transient popover closes itself on a click outside or Escape; the card, its popover and its photo go
+            // with it then, not only when the next card or panel opens.
+            self.details.cardClosing = NotificationObservation(
+                center: .default, names: [NSPopover.didCloseNotification], object: popover, delivery: .duringPost
+            ) { [weak self, weak popover] in
+                guard let self, let popover, self.details.cardPopover === popover else {
+                    return
+                }
+                self.closeProfileCard()
+            }
             guard case .onScreen = self.parts.presentation, let host = self.window?.contentView else {
                 _ = card.view
                 return
             }
-            let popover = NSPopover()
-            popover.behavior = .transient
-            popover.contentViewController = card
             popover.contentSize = card.preferredContentSize
-            self.details.cardPopover = popover
             popover.show(relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, preferredEdge: .maxX)
         }
     }
 
-    /// Closes the profile card, if one is open.
+    /// Closes the profile card, if one is open, and releases it, its popover and its photo.
     package func closeProfileCard() {
-        details.cardPopover?.close()
+        details.cardClosing = nil
+        let popover = details.cardPopover
         details.cardPopover = nil
         details.card = nil
         if let (source, token) = details.cardPhoto {
             source.release(token)
         }
         details.cardPhoto = nil
+        popover?.close()
+    }
+
+    /// The popover holding the profile card, while one is open (tests post its closing, as the system does).
+    package var profileCardPopover: NSPopover? {
+        details.cardPopover
     }
 
     /// Shows the person's photo `uri` on `card` once it is decoded at the card's photo size, from the media repository of
@@ -185,6 +223,21 @@ extension MainWindowController {
 }
 
 extension MainWindowController {
+    /// The presence line and status message a profile shows for `user` (3.13.3, 3.13.12): Online or Away from the
+    /// runtime's latest report, as Slack's profile shows the presence under the name, and the report's status message;
+    /// neither for a guest's account, which receives no presence.
+    static func profilePresence(of user: UserId, in session: AccountSession) -> (line: DetailsPresence?, status: String?) {
+        let guest = session.capabilities.current.tokenAccess == .guest
+        let report = guest ? nil : session.surface.ephemeral.snapshot().presence[user]
+        let line: DetailsPresence? =
+            switch presenceMark(of: report, guest: guest) {
+            case .online?: .online
+            case .away?: .away
+            case nil: nil
+            }
+        return (line, report?.statusMessage)
+    }
+
     /// The mark a person's presence `report` draws (C29): Slack's dot while online, its ring while away, nothing while
     /// offline, unreported, or seen by a guest, which receives no presence.
     static func presenceMark(of report: PresenceReport?, guest: Bool) -> PresenceMark? {

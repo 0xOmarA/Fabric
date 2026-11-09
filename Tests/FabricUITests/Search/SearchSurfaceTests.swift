@@ -110,7 +110,7 @@ struct SearchSurfaceTests {
     }
 
     /// A private room is never written with "#" in search, as the sidebar and the composer name it: the scoped field's
-    /// placeholder and trailing label, the results' scope segment and a thread's context line each draw the padlock
+    /// placeholder and trailing label, the results' scope chip and a thread's context line each draw the padlock
     /// straight before "Design Review"; a public room keeps "#design-review".
     @Test func privateRoomScopeAndThreadDrawThePadlockNotNumber() {
         // Arrange
@@ -128,21 +128,51 @@ struct SearchSurfaceTests {
         Self.type("glass", into: controller)
         let label = Self.drawn(controller.scopeLabel.attributedStringValue)
         header.showScope(conversation: SearchScopeName(name: "Design Review", glyph: .lock), scoped: true)
-        let segment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1)?.accessibilityDescription)
+        header.layoutSubtreeIfNeeded()
+        let segment = (Self.drawn(header.scope.chips[1].words.attributedStringValue), header.scope.chips[1].accessibilityLabel())
         header.showScope(conversation: SearchScopeName(name: "design-review", glyph: .number), scoped: true)
-        let publicSegment = (header.scope.label(forSegment: 1), header.scope.image(forSegment: 1))
+        header.layoutSubtreeIfNeeded()
+        let publicSegment = (Self.drawn(header.scope.chips[1].words.attributedStringValue), header.scope.chips[1].accessibilityLabel())
         let context = Self.drawn(SearchMessageCardView(card: thread).context.attributedStringValue)
         window.close()
 
         // Assert
         #expect(placeholder == "Search in \u{2068}[lock]Design Review\u{2069}")
         #expect(label == "in \u{2068}[lock]Design Review\u{2069}")
-        #expect(segment.0 == "")
+        #expect(segment.0 == "In \u{2068}[lock]Design Review\u{2069}")
         #expect(segment.1 == "In \u{2068}Design Review\u{2069}")
         #expect(publicSegment.0 == "In \u{2068}#design-review\u{2069}")
-        #expect(publicSegment.1 == nil)
+        #expect(publicSegment.1 == "In \u{2068}#design-review\u{2069}")
         #expect(context == "Thread in \u{2068}[lock]Design Review\u{2069}")
         #expect(SearchWords.context(.thread(roomName: "design-review", mark: .publicRoom)) == "Thread in \u{2068}#design-review\u{2069}")
+    }
+
+    /// Search's padlock is the outline `lock` the sidebar and the composer's placeholder draw, not a filled one, and it is
+    /// drawn in the words' own ink: a translucent label's lock is as translucent as its words, never opaque under them.
+    @Test func searchPadlockIsTheOutlineLockInTheWordsInk() throws {
+        // Arrange
+        let ink = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.6)
+        let font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+        let text = SearchLockText.text("in Design Review", name: "Design Review", attributes: [.font: font, .foregroundColor: ink])
+        let runs = try AttributedString(text, including: \.appKit).runs
+        let attachment = try #require(runs.compactMap { $0.appKit.attachment }.first)
+        let image = try #require(attachment.image)
+
+        // Act
+        let side = (width: Int(image.size.width * 2), height: Int(image.size.height * 2))
+        let grid = try PixelGrid(drawing: image, width: side.width, height: side.height)
+        let alphas = (0..<side.width).flatMap { x in (0..<side.height).map { y in grid[x: x, y: y].alpha } }
+        // A row through the lock's body, a third of the way up from its foot: an outline body is clear a quarter of the
+        // way in from its leading side, where a filled one is ink.
+        let inkWidth = Int((image.size.width - 4) * 2)
+        let bodyRow = side.height - 1 - side.height / 3
+        let inside = grid[x: inkWidth / 4 + 1, y: bodyRow].alpha
+
+        // Assert
+        #expect(attachment.image != nil)
+        #expect((alphas.max() ?? 0) > 0.4)
+        #expect((alphas.max() ?? 1) <= 0.62, "the lock's ink is more opaque than its words'")
+        #expect(inside < 0.2, "the body is filled")
     }
 
     /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
@@ -214,20 +244,63 @@ struct SearchSurfaceTests {
         #expect(escaped == 1)
     }
 
-    /// The results card holds no filter beyond the scope control and the four tabs: no chips, pop-ups or sort menu.
+    /// The results card holds no filter beyond the scope control and the four tabs: no from:, in: or date chips, no
+    /// pop-ups and no sort menu. The scope control is Fabric's own pair of Slack filter chips, no system segmented
+    /// control.
     @Test func searchHasNoFilterChips() {
         // Arrange
         let header = SearchResultsHeaderView()
+        header.showScope(conversation: SearchScopeName(name: "social", glyph: .number), scoped: false)
 
         // Act
         header.layoutSubtreeIfNeeded()
         let controls = Self.controls(in: header)
 
         // Assert
-        #expect(controls.filter { $0 is NSSegmentedControl }.count == 1)
-        #expect(controls.filter { $0 is NSPopUpButton || $0 is NSComboBox }.isEmpty)
+        #expect(controls.filter { $0 is SearchScopeControl }.count == 1)
+        #expect(controls.filter { $0 is NSSegmentedControl || $0 is NSPopUpButton || $0 is NSComboBox }.isEmpty)
+        #expect(header.scope.chips.map(\.label) == ["Everywhere", "In \u{2068}#social\u{2069}"])
         #expect(header.tabs.map { $0.accessibilityLabel() } == ["All 0", "Messages 0", "Conversations 0", "Files 0"])
         #expect(controls.count == 1 + 4)
+    }
+
+    /// The scope chips are drawn as Slack draws its search filters (`search/021`, `search/023`, `search/024`), light and
+    /// dark: 28 pt, radius 6, 8 pt apart, the words in 13 pt Semibold; the chosen chip filled with `filterChipChosen`
+    /// and worded in `filterChipChosenText` with no edge; the other on `cardBackground` with `bodyText` words and a 1 pt
+    /// `controlEdge`. Choosing the second chip moves the fill to it.
+    @Test func scopeChipsAreSlacksFilterChips() throws {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let header = SearchResultsHeaderView()
+            header.appearance = NSAppearance(named: appearance.isDark ? .darkAqua : .aqua)
+            header.frame = CGRect(x: 0, y: 0, width: 532, height: SearchResultsViewController.headerHeight)
+            header.showScope(conversation: SearchScopeName(name: "social", glyph: .number), scoped: false)
+
+            // Act
+            header.layoutSubtreeIfNeeded()
+            header.scope.layoutSubtreeIfNeeded()
+            let chips = header.scope.chips
+            let before = chips.map { $0.layer?.backgroundColor?.components }
+            let words = chips.map { ($0.words.attributedStringValue.fontAttributes(in: NSRange(location: 0, length: 1))[.foregroundColor] as? NSColor)?.cgColor.components }
+            header.scope.selectedSegment = 1
+            chips.forEach { $0.layoutSubtreeIfNeeded() }
+            let after = chips.map { $0.layer?.backgroundColor?.components }
+
+            // Assert
+            let chosen = FabricColor.resolved(.filterChipChosen, in: appearance).color.cgColor.components
+            let card = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor.components
+            #expect(chips.count == 2)
+            #expect(chips.allSatisfy { $0.frame.height == 28 && $0.layer?.cornerRadius == 6 })
+            #expect(chips[1].frame.minX - chips[0].frame.maxX == 8)
+            #expect(chips.allSatisfy { ($0.words.font?.pointSize ?? 0) == 13 })
+            #expect(before[0] == chosen, "\(appearance)")
+            #expect(before[1] == card, "\(appearance)")
+            #expect(words[0] == FabricColor.resolved(.filterChipChosenText, in: appearance).color.cgColor.components, "\(appearance)")
+            #expect(words[1] == FabricColor.resolved(.bodyText, in: appearance).color.cgColor.components, "\(appearance)")
+            #expect(after[0] == card && after[1] == chosen, "\(appearance)")
+            #expect(chips.map { $0.accessibilityValue() as? Bool } == [false, true])
+            #expect(header.scope.accessibilityRole() == .radioGroup)
+        }
     }
 
     /// A hit only the server found shows the "On Server" chip and ends its VoiceOver label with "on server"; a local hit

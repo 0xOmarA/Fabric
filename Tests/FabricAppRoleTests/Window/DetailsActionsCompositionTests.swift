@@ -555,6 +555,7 @@ struct ProfileCardCompositionTests {
 
         // Assert
         #expect(card?.content.name == "Alice Liddell")
+        #expect(card?.content.isYou == false)
         #expect(card?.content.offersMessage == true)
         #expect(card?.buttons.map(\.command) == [.message, .viewProfile])
         #expect(askedByCard == asked)
@@ -563,6 +564,7 @@ struct ProfileCardCompositionTests {
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
         #expect(own?.offersMessage == false)
+        #expect(own?.isYou == true)
     }
 
     /// A click on a person opens the profile card where it landed; the same person reached with no click (a link, View
@@ -658,9 +660,9 @@ struct ProfileCardCompositionTests {
         #expect(card?.offersMessage == false)
     }
 
-    /// The person's photo, which their member event names, is asked of the media repository for the profile card (from a
-    /// click) and for the person page in the profile panel (from a link), so each shows it in place of the default avatar;
-    /// a person without one is asked for nothing.
+    /// The person's photo is asked of the media repository for the profile card (from a click, the photo their member
+    /// event names) and for the person page in the profile panel (from a link, the photo their profile names), so each
+    /// shows it in place of the default avatar; a person without one is asked for nothing.
     @Test func cardAndPersonPageAskForThePersonsPhoto() async throws {
         // Arrange
         let photo = try MxcUri("mxc://fabric.test/alice-face")
@@ -669,6 +671,8 @@ struct ProfileCardCompositionTests {
         }
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell","avatar_url":"\#(photo.rawValue)"}"#)
 
         // Act
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
@@ -687,6 +691,103 @@ struct ProfileCardCompositionTests {
         #expect(byCard == [photo])
         #expect(byPage == [photo, photo])
         #expect(byOwnCard == [photo, photo])
+    }
+
+    /// The card names and pictures the person from one member event, the conversation's where they were clicked: Alice
+    /// is "Alice Two" with her second photo in the second room and "Alice One" with her first in the first, never one
+    /// room's name with another's photo. The person page takes both from her profile's one answer.
+    @Test func cardAndPageNameAndPictureThePersonFromOneSource() async throws {
+        // Arrange
+        let first = try MxcUri("mxc://fabric.test/alice-one")
+        let second = try MxcUri("mxc://fabric.test/alice-two")
+        let global = try MxcUri("mxc://fabric.test/alice-global")
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice One", avatar: first.rawValue, in: try RoomId("!room0:fabric.test"), of: account.key)
+            try await scene.name(AppScene.alice, "Alice Two", avatar: second.rawValue, in: try RoomId("!room1:fabric.test"), of: account.key)
+        }
+        let window = open.window
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Global","avatar_url":"\#(global.rawValue)"}"#)
+
+        // Act
+        try await open.showRoomWithRows(open.rooms[1])
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let inSecond = (name: window.details.card?.content.name, photos: window.statistics.profilePhotos)
+        window.closeProfileCard()
+        try await open.showRoomWithRows(open.rooms[0])
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let inFirst = (name: window.details.card?.content.name, photos: window.statistics.profilePhotos)
+        window.closeProfileCard()
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel?.content.name == "Alice Global" && window.statistics.profilePhotos.count == 3 }
+        let page = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        await open.close()
+
+        // Assert
+        #expect(inSecond.name == "Alice Two")
+        #expect(inSecond.photos == [second])
+        #expect(inFirst.name == "Alice One")
+        #expect(inFirst.photos == [second, first])
+        #expect(page.name == "Alice Global")
+        #expect(page.photos == [second, first, global])
+    }
+
+    /// A profile card its transient popover closed (a click outside, Escape) is released at once with its popover and its
+    /// photo subscription, not kept until the next card or panel opens.
+    @Test func aCardItsPopoverClosedIsReleased() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", avatar: "mxc://fabric.test/alice-face", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil && open.session.profilePhotos.openSubscriptions == 1 }
+        let popover = try #require(window.profileCardPopover)
+
+        // Act
+        NotificationCenter.default.post(name: NSPopover.didCloseNotification, object: popover)
+        let afterClose = (card: window.details.card, popover: window.profileCardPopover, photos: open.session.profilePhotos.openSubscriptions)
+        await open.close()
+
+        // Assert
+        #expect(afterClose.card == nil)
+        #expect(afterClose.popover == nil)
+        #expect(afterClose.photos == 0)
+    }
+
+    /// The person page shows the presence and status message the runtime holds under the name, as Slack's profile shows
+    /// them, and follows a new report while it is open: Online with "In a meeting", then Away with none.
+    @Test func personPageShowsAndFollowsPresenceAndStatus() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let presence = { open.session.surface.ephemeral.snapshot().presence[AppScene.alice]?.state }
+        open.scene.transport.answer(
+            .get, WindowHeaderPeopleTests.syncPath, status: 200,
+            body: WindowHeaderPeopleTests.presence("p1", #"{"presence":"online","status_msg":"In a meeting"}"#))
+        await open.scene.settle { presence() == "online" }
+
+        // Act
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel != nil }
+        let online = (window.details.panel?.content.presence, window.details.panel?.content.status)
+        open.scene.transport.answer(.get, WindowHeaderPeopleTests.syncPath, status: 200, body: WindowHeaderPeopleTests.presence("p2", #"{"presence":"unavailable"}"#))
+        await open.scene.settle { presence() == "unavailable" && window.details.panel?.content.presence == .away }
+        let away = (window.details.panel?.content.presence, window.details.panel?.content.status)
+        await open.close()
+
+        // Assert
+        #expect(online.0 == .online)
+        #expect(online.1 == "In a meeting")
+        #expect(away.0 == .away)
+        #expect(away.1 == nil)
     }
 
     /// Each account fetches the photos of the people it shows (3.13.3, MEDIA-05): once the first account's card of Alice
@@ -719,6 +820,7 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { window.details.card?.content.userID == bob.rawValue && !credentials(of: "bob-face").isEmpty }
         let shownByCard = window.session?.surface.key
         window.closeProfileCard()
+        transport.answer(.get, "/_matrix/client/v3/profile/@dana:fabric.test", status: 200, body: #"{"displayname":"Dana Diaz","avatar_url":"mxc://fabric.test/dana-face"}"#)
         window.showProfile(dana, of: AppScene.secondAccount, click: nil)
         await open.scene.settle { window.details.panel != nil && !credentials(of: "dana-face").isEmpty }
         let fetched = (alice: credentials(of: "alice-face"), bob: credentials(of: "bob-face"), dana: credentials(of: "dana-face"))

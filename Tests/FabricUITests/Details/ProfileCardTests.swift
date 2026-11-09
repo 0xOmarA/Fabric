@@ -58,4 +58,53 @@ struct ProfileCardTests {
         #expect(before == .defaultAvatar(userID: "@zoe:example.org"))
         #expect(card.photo == .photo(image))
     }
+
+    /// The user's own card reads "Zoe Maxwell (you)" in the name's own type, as Slack's own card does (`people/022`,
+    /// `people/024`); another person's card has no "(you)".
+    @Test func ownCardSaysYou() throws {
+        // Arrange
+        let own = ProfileCardController(
+            content: ProfileCardContent(
+                name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .defaultAvatar(userID: "@zoe:example.org"), isVerified: false, presence: nil,
+                status: nil, localTime: nil, offersMessage: false, isYou: true)
+        ) { _ in }
+        let other = Self.card()
+
+        // Act
+        let names = [own, other].map { card -> NSTextField? in
+            card.view.layoutSubtreeIfNeeded()
+            return card.view.subviews.compactMap { $0 as? NSTextField }.first { $0.attributedStringValue.string.hasPrefix("Zoe Maxwell") }
+        }
+        let ownName = try #require(names[0])
+        let range = (ownName.attributedStringValue.string as NSString).range(of: "(you)")
+
+        // Assert
+        #expect(ownName.attributedStringValue.string.hasPrefix("Zoe Maxwell (you)"))
+        #expect(range.location != NSNotFound)
+        #expect((ownName.attributedStringValue.fontAttributes(in: NSRange(location: range.location, length: 1))[.font] as? NSFont)?.pointSize == 15)
+        #expect(names[1]?.attributedStringValue.string.contains("(you)") == false)
+    }
+
+    /// VoiceOver hears the card's presence, which the name shows only as a dot: "Profile of Zoe Maxwell, Online", "…,
+    /// Away", nothing more with none; the user's own card adds "(you)".
+    @Test func cardReadsItsPresenceToVoiceOver() {
+        // Arrange
+        func card(_ presence: PresenceMark?, isYou: Bool = false) -> ProfileCardController {
+            ProfileCardController(
+                content: ProfileCardContent(
+                    name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .defaultAvatar(userID: "@zoe:example.org"), isVerified: false,
+                    presence: presence, status: nil, localTime: nil, offersMessage: !isYou, isYou: isYou)
+            ) { _ in }
+        }
+
+        // Act
+        let labels = [card(.online), card(.away), card(nil), card(.online, isYou: true)].map { $0.view.accessibilityLabel() }
+
+        // Assert
+        #expect(
+            labels == [
+                "Profile of \u{2068}Zoe Maxwell\u{2069}, Online", "Profile of \u{2068}Zoe Maxwell\u{2069}, Away", "Profile of \u{2068}Zoe Maxwell\u{2069}",
+                "Profile of \u{2068}Zoe Maxwell\u{2069}, (you), Online",
+            ])
+    }
 }
