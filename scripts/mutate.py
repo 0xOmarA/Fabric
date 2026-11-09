@@ -237,10 +237,13 @@ def function_scopes(code):
                 current = value
                 break
         per_line.append((current, in_body, in_init))
-        if signature is None and (FUNC_DECL.match(stripped) or INIT_DECL.match(stripped)) and '{' not in stripped:
+        # A signature without its body's brace continues on the next lines; a line that closes a scope ends it (a
+        # protocol's requirements have no body).
+        if signature is None and (FUNC_DECL.match(stripped) or INIT_DECL.match(stripped)) and '{' not in stripped \
+                and '}' not in stripped:
             signature = stripped
             continue
-        if signature is not None and '{' not in stripped:
+        if signature is not None and '{' not in stripped and '}' not in stripped:
             signature += ' ' + stripped
             continue
         last = len(text.rstrip()) - 1
@@ -348,8 +351,11 @@ def sites(lines):
                 new = original[:start] + '!(' + original[start:end] + ')' + original[end:]
                 add('negate-condition', index, [(index, new)], original.strip(), new.strip())
 
-        # swap-comparison: one binary comparison with spaces on both sides.
-        for match in re.finditer(r'(?<=\s)(==|!=|<=|>=|<|>)(?=\s)', text):
+        # swap-comparison: one binary comparison with spaces on both sides, outside declarations (whose `where`
+        # clauses compare types).
+        declaration = FUNC_DECL.match(stripped) or TYPE_DECL.match(stripped) or INIT_DECL.match(stripped) \
+            or re.match(r'^(?:typealias|associatedtype)\b', stripped)
+        for match in ([] if declaration else re.finditer(r'(?<=\s)(==|!=|<=|>=|<|>)(?=\s)', text)):
             token = match.group(1)
             if text[match.start() - 2:match.start()] in ('==', '!=') or text[match.end():match.end() + 1] == '=':
                 continue

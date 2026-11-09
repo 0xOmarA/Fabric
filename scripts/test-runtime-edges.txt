@@ -42,7 +42,7 @@ Tests/Peers/sync/ -> FabricIntegrationTests/Send FabricIntegrationTests/SyncEngi
 
 # Repository files tests read.
 Tests/Peers/proxy/ -> FabricToolingTests  # LintTimeRuleTests names the proxy clock and rules files that L28 exempts, in its cases and finding text
-Tests/Fixtures/spec/ -> FabricAPITests  # SpecFixtures reads the checked-in spec manifest, error codes and examples
+Tests/Fixtures/spec/ -> FabricAPITests lint  # SpecFixtures reads the checked-in spec manifest, error codes and examples; lint L41 reads the manifest's operations, each a row of docs/TRACE.md
 Tests/Fixtures/push/ -> FabricIntegrationTests/Push  # PushEvaluatorGoldenTests reads the push decisions recorded from tuwunel
 Tests/Fixtures/unicode/ -> FabricSyncTests  # ReactionKeyTests reads emoji-variation-sequences.txt
 Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema fixtures shared with the runtime and sync tests
