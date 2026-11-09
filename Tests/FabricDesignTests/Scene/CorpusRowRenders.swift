@@ -16,9 +16,10 @@ import Testing
 /// and the cost report. Row 1 renders Design Review beside the list's DM with Alice, whose row draws her photo (today's
 /// transcript draws no sender photos), without the two further accounts only W14.3's account tile shows; row 14's room is only in the directory, so its render is the directory form
 /// (File › Join Room) searched for it, whose rows are read from the sidecar's text (`RenderedText`); row 24
-/// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner.
+/// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner. Each case clones the template of
+/// what it seeds, built before the suite's tests (`.designTemplates`), so a case's time is its clone's and its renders'.
 @MainActor
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .designTemplates(CorpusRowRenders.rows.map(\.recipe)))
 struct CorpusRowRenders {
     /// The rows with a conversation to show, each with the surface its renders belong to and what only it draws.
     nonisolated static let rows: [CorpusRowRender] = [
@@ -224,14 +225,15 @@ struct CorpusRowRender: Sendable, CustomTestStringConvertible {
     }
 
 
-    /// A scene cloned from the template of what the row seeds (row 24's guest, or the row's parts less `skipping`), with
-    /// `body` run on it and the clone's corpus.
+    /// The template the row's scene clones: row 24's guest, or the row's parts less `skipping`.
+    var recipe: DesignTemplateRecipe {
+        row == .guest ? .guest : .seeded(CorpusRecipe(parts: parts, skipping: skipping))
+    }
+
+    /// A scene cloned from the row's template (`recipe`), with `body` run on it and the clone's corpus.
     @MainActor
     func scene<Value>(_ body: (DesignScene, DesignCorpus) async throws -> Value) async throws -> DesignRun<Value> {
-        if row == .guest {
-            return try await DesignScene.run(cloning: .guest, body)
-        }
-        return try await DesignScene.run(seeding: CorpusRecipe(parts: parts, skipping: skipping), body)
+        try await DesignScene.run(cloning: recipe, body)
     }
 
     /// How the window shows the row's room: an invitation as its row in the list, since opening it shows the

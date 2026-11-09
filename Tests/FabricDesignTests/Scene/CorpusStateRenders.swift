@@ -15,9 +15,10 @@ import Testing
 /// audit's findings written beside the renders, then left again. Each case asserts what only its state draws, read from
 /// the render: its words among the text runs, a banner's drawing against a render of the same window taken just before
 /// the state, or a form's notice drawn as text in the sidecar (a text run or other drawn text) with ink in its frame
-/// (`RenderedText`), which the render just before the state does not draw.
+/// (`RenderedText`), which the render just before the state does not draw. Each case clones the template of the parts it
+/// seeds, built before the suite's tests (`.designTemplates`).
 @MainActor
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .designTemplates(CorpusStateRenders.states.map { .seeded($0.recipe) }))
 struct CorpusStateRenders {
     /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to.
     nonisolated static let states: [CorpusStateRender] = [
@@ -48,9 +49,7 @@ struct CorpusStateRenders {
         let baselineFolder = RenderRunFolder(url: try TestScratch.newFolder(named: "corpus-states-before"))
 
         // Act
-        let recipe = CorpusRecipe(
-            parts: render.parts, entering: false, skipping: render.skipping, storage: .needed(by: render.parts + [.row(render.state.row)]))
-        let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
+        let run = try await DesignScene.run(seeding: render.recipe) { scene, corpus in
             var before: [RenderOutput] = []
             let entry = try await corpus.enter(render.state) { window in
                 for appearance in RenderSet.a.appearances {
@@ -134,6 +133,12 @@ struct CorpusStateRender: Sendable, CustomTestStringConvertible {
     let surface: String
     /// The render's state name.
     let name: String
+
+    /// The template the state's scene clones: its parts seeded without entering any state, on the storage the state
+    /// needs.
+    var recipe: CorpusRecipe {
+        CorpusRecipe(parts: parts, entering: false, skipping: skipping, storage: .needed(by: parts + [.row(state.row)]))
+    }
 
     /// The render, for the test report.
     var testDescription: String { name }
