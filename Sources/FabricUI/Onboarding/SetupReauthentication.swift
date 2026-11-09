@@ -161,12 +161,13 @@ package final class SetupReauthenticationController: NSViewController {
         show()
     }
 
-    /// Draws the page of the model's state.
+    /// Draws the page of the model's state; its title is the sheet window's title, for the Window menu and VoiceOver.
     private func show() {
         if case .working = model.state {} else {
             attempt = nil
         }
         pageView.show(SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: attempt))
+        title = pageView.page.title
     }
 
     /// Keeps the password's text; typing into it takes down the refusal that asked for it.

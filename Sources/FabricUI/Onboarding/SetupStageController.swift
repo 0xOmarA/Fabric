@@ -250,9 +250,11 @@ package final class SetupStageController: NSViewController {
         show()
     }
 
-    /// Draws the page of the model's state and the driver's context.
+    /// Draws the page of the model's state and the driver's context; the page's title is the sheet window's title, for
+    /// the Window menu and VoiceOver (DESIGN 3.22.1).
     private func show() {
         pageView.show(driver.page(for: model.state) ?? SetupStagePages.waitingPage(form: driver.form))
+        title = pageView.page.title
     }
 
     /// Carries out `action` and draws the page it leaves.
