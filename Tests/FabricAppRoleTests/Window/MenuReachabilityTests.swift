@@ -1,7 +1,11 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -23,6 +27,11 @@ struct MenuReachabilityTests {
     static let disabledInTheRichState: [String: String] = [
         "Forward": "nothing ahead in the history",
         "Call Window": "no call",
+    ].merging(owedResponders) { first, _ in first }
+
+    /// The items no responder answers yet, so they reach nothing and are disabled (3.29.10's stubs), each with the
+    /// package that owes its responder.
+    static let owedResponders: [String: String] = [
         "Mentions": "W14.4's Mentions view",
         "Show Times": "C40's continuation times",
         "Contact Server Support…": "W14.13's responder",
@@ -62,11 +71,14 @@ struct MenuReachabilityTests {
         let shownTitles = Set(fabric.filter { !$0.hidden }.map(\.item.title))
         #expect(Set(fabric.filter(\.hidden).map(\.item.title)) == Set(Self.hiddenInTheRichState.keys))
         #expect(Set(fabric.filter { !$0.hidden && !$0.enabled }.map(\.item.title)) == Set(Self.disabledInTheRichState.keys))
-        #expect(shownTitles.isSuperset(of: ["Team", "Verify Alice…", "Unpin", "Share My Screen…", "Edit Last Message"]), "\(shownTitles.sorted())")
+        let verify = L10n.menuVerifyPerson(name: UserText("Alice"))
+        #expect(shownTitles.isSuperset(of: ["Team", verify, "Mark as Unread", "Pin", "Share My Screen…", "Edit Last Message"]), "\(shownTitles.sorted())")
         let fromComposer = Set(fabric.filter { $0.action?.routing == .registered && !$0.hidden && $0.enabled }.map(\.path))
         for (name, entries) in readings {
             for entry in entries where !entry.hidden {
                 switch entry.action?.routing {
+                case .registered? where Self.owedResponders[entry.item.title] != nil:
+                    #expect(entry.target == nil, "from the \(name): \(entry)")
                 case .registered?:
                     #expect(entry.target is FabricMenuRouter, "from the \(name): \(entry)")
                 case .focusedText?:
@@ -130,7 +142,8 @@ struct MenuReachabilityTests {
         let composer = try #require(open.window.pane.composer?.textView)
         window.makeFirstResponder(composer)
         let capabilities = open.session.capabilities.current
-        let entries = MenuSweep(window: open.window).entries(from: window.firstResponder).filter { $0.action != nil }
+        let swept = MenuSweep(window: open.window).entries(from: window.firstResponder)
+        let entries = swept.filter { $0.action != nil }
         let before = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
@@ -152,7 +165,7 @@ struct MenuReachabilityTests {
         await open.close()
 
         // Assert
-        let hidden = Set(entries.filter(\.hidden).map(\.item.title))
+        let hidden = Set(swept.filter(\.hidden).map(\.item.title))
         #expect(notOffered == [])
         #expect(Set(explained) == ["New Message", "New Group or Room…", "Create Space…"])
         #expect(after == before)
@@ -198,7 +211,7 @@ struct MenuReachabilityTests {
         let open = try await OpenWindow.launch(rooms: 1)
         let delegate = AppDelegate(composition: open.composition, events: AppEvents())
         let sweep = MenuSweep(window: open.window)
-        let items = MainMenuTests.items(of: open.window.menuBar.menu)
+        let items = ExportLogsMenuTests.items(of: open.window.menuBar.menu)
         let show = try #require(items.first { $0.action == FabricMenuAction.showMainWindow.selector })
         let settings = try #require(items.first { $0.action == FabricMenuAction.openSettings.selector })
         let reply = try #require(items.first { $0.action == FabricMenuAction.reply.selector })
@@ -260,9 +273,9 @@ struct MenuReachabilityTests {
     }
 }
 
-/// The richest window state the menu checks read: a one-to-one conversation with Alice shown (an own message last in
-/// it, its call facts and alerts read), nine favourites, a Low Priority conversation, a space of one of them, the text
-/// one step bigger, and the history one step back.
+/// The richest window state the menu checks read: the text one step bigger, then a one-to-one conversation with Alice
+/// shown (an own message last in it, its rows, call facts and alerts read), nine favourites, a Low Priority
+/// conversation, a space of one of them, and the history one step back.
 @MainActor
 enum RichWindow {
     /// Launches the window and brings it to that state.
@@ -275,9 +288,11 @@ enum RichWindow {
                 try await scene.tag(try RoomId("!room\(index):fabric.test"), ["m.favourite"], in: account.key)
             }
             try await scene.tag(try RoomId("!room10:fabric.test"), ["m.lowpriority"], in: account.key)
+            try await scene.name(AppScene.alice, "Alice", in: try RoomId("!room0:fabric.test"), of: account.key)
             scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: directs)
         }
         await open.waitUntilOwned()
+        open.window.perform(.bigger)
         let shown = open.rooms[0]
         await open.scene.settle { open.session.listModel.content.items.contains { $0.id == shown && $0.directness == .direct } }
         try await open.show(open.rooms[1])
@@ -285,7 +300,6 @@ enum RichWindow {
         try await open.showRoomWithRows(shown)
         let window = open.window
         await open.scene.settle { window.menuRules.isEnabled(.toggleAlerts) && window.verifiablePerson != nil && window.favouriteRows.count == 9 }
-        window.perform(.bigger)
         return open
     }
 

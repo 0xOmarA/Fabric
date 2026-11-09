@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricCore
-internal import FabricUI
+package import FabricUI
 
 /// F6 and ⇧F6 (DESIGN.md 3.0, 3.3.6, 3.29.8): keyboard focus moves to the next or previous region of the window, in the
 /// order rail, list, conversation card, right card, composer, wrapping at the ends.
@@ -23,7 +23,7 @@ extension MainWindowController {
     }
 
     /// The region holding keyboard focus now, if any.
-    var focusedRegion: FocusRegion? {
+    package var focusedRegion: FocusRegion? {
         guard let window, let responder = window.firstResponder else {
             return nil
         }

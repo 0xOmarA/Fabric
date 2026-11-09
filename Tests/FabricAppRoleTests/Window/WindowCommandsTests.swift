@@ -359,13 +359,13 @@ struct WindowCommandsTests {
         #expect(shownAfterConfirm == nil)
     }
 
-    /// Room › Mark as Read is offered only while a room is shown, and records exactly one mark of the shown room as read
-    /// (`sync.markRoomRead`, which the owner imports as the marker it publishes).
+    /// Conversation › Mark as Read is offered only while a joined conversation is shown, and over an unread one records
+    /// exactly one mark of it as read (`sync.markRoomRead`, which the owner imports as the marker it publishes).
     @Test func markAsReadIsOfferedOnlyWithARoomShownAndRecordsOneMarkOfThatRoom() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1)
         let enabledWithoutRoom = bench.window.canPerform(.markAsRead)
-        bench.session.open(bench.open.rooms[0], origin: .keyboard)
+        try await bench.open.show(bench.open.rooms[0])
         let enabledWithRoom = bench.window.canPerform(.markAsRead)
         let before = try await bench.commandKinds()
 

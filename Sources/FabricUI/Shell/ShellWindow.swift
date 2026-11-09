@@ -8,7 +8,7 @@ internal import FabricStrings
 /// Key equivalents first go to `keyEquivalents`, so a key whose item is hidden still gets its answer (⌥⌘M for a guest,
 /// 3.29). F6 and ⇧F6 go to `regionKeys` before any view sees them, since no menu owns them and the focused text view
 /// would otherwise take them (3.0, 3.29.8). The key-view loop is recalculated from the views' places as views come and
-/// go, so Tab and ⇧Tab walk every region's controls in reading order (3.32.5).
+/// go, so Tab and ⇧Tab walk every region's controls in reading order (3.32.5), and a Tab no view used moves along it.
 ///
 /// ```swift
 /// let window = ShellWindow(size: NSSize(width: 1_280, height: 800))
@@ -36,6 +36,57 @@ package final class ShellWindow: NSWindow {
         contentMinSize = Self.minimumSize
         title = L10n.menuFabricWindow()
         autorecalculatesKeyViewLoop = true
+    }
+
+    /// Tab: the loop is recalculated from the views' places first, so it holds the views the window shows now.
+    override package func selectKeyView(following view: NSView) {
+        recalculateKeyViewLoop()
+        super.selectKeyView(following: view)
+    }
+
+    /// ⇧Tab: the loop is recalculated from the views' places first.
+    override package func selectKeyView(preceding view: NSView) {
+        recalculateKeyViewLoop()
+        super.selectKeyView(preceding: view)
+    }
+
+    /// The next key view (the composer's Tab): the loop is recalculated from the views' places first.
+    override package func selectNextKeyView(_ sender: Any?) {
+        recalculateKeyViewLoop()
+        super.selectNextKeyView(sender)
+    }
+
+    /// The previous key view (the composer's ⇧Tab): the loop is recalculated from the views' places first.
+    override package func selectPreviousKeyView(_ sender: Any?) {
+        recalculateKeyViewLoop()
+        super.selectPreviousKeyView(sender)
+    }
+
+    /// A Tab or ⇧Tab no view took (a custom control such as the list header's scope button passes keys it does not use up
+    /// the responder chain) moves along the key-view loop from the focused view, so no control is a dead end (3.0).
+    override package func keyDown(with event: NSEvent) {
+        guard let direction = Self.tabDirection(of: event), let focused = firstResponder as? NSView else {
+            super.keyDown(with: event)
+            return
+        }
+        switch direction {
+        case .forward: selectKeyView(following: focused)
+        case .backward: selectKeyView(preceding: focused)
+        }
+    }
+
+    /// The direction Tab (forward) or ⇧Tab (backward) moves in, for a key-down of Tab with no modifier but Shift; nil
+    /// for any other event (⌃Tab and ⌃⇧Tab are the Conversation menu's, ⌥Tab the composer's).
+    package static func tabDirection(of event: NSEvent) -> FocusDirection? {
+        guard event.type == .keyDown, event.keyCode == 48 || event.charactersIgnoringModifiers == "\t" || event.charactersIgnoringModifiers == "\u{19}" else {
+            return nil
+        }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        switch modifiers {
+        case []: return event.characters == "\u{19}" ? .backward : .forward
+        case [.shift]: return .backward
+        default: return nil
+        }
     }
 
     /// Hands F6 and ⇧F6 to `regionKeys`; every other event goes on as AppKit sends it.

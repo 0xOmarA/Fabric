@@ -68,7 +68,10 @@ package struct ConversationMenuRules {
             guard !isHeld else {
                 return .absent
             }
-            return .titled(facts.read == .read ? L10n.menuMarkAsUnread() : L10n.menuMarkAsRead())
+            guard case .joined = facts.conversation, facts.read == .read else {
+                return .titled(L10n.menuMarkAsRead())
+            }
+            return .titled(L10n.menuMarkAsUnread())
         case .verifyPerson:
             guard !isHeld, case .joined = facts.conversation, let person = facts.person,
                 facts.capabilities.availability(of: .verifyOtherDevice) == .offered

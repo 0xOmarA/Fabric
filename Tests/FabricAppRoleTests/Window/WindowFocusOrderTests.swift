@@ -32,6 +32,7 @@ struct WindowFocusOrderTests {
         let railResponder = window.firstResponder
         let listFocus = try Self.press(.forward, times: 1, in: window, reading: open.window)
         let listResponder = window.firstResponder
+        let listOwner = open.window.focus.current
         open.window.split.showRightCard(false)
         window.makeFirstResponder(composer)
         let withoutRightCard = try Self.press(.forward, times: 4, in: window, reading: open.window)
@@ -45,7 +46,7 @@ struct WindowFocusOrderTests {
         #expect(railResponder === open.window.shell.rail.accountTile)
         #expect(listFocus == [.list])
         #expect(listResponder === open.session.list.table)
-        #expect(open.window.focus.current == .roomList)
+        #expect(listOwner == .roomList)
         #expect(withoutRightCard == [.rail, .list, .conversation, .composer])
     }
 
@@ -65,8 +66,11 @@ struct WindowFocusOrderTests {
         #expect(visited == [.rail, .list])
     }
 
-    /// Tab from the composer walks a closed key-view loop that reaches the list, the transcript and the composer, in
-    /// reading order, and ⇧Tab walks it back.
+    /// Tab from the composer walks a closed key-view loop in reading order: the toolbar's search field, the list (its
+    /// header's scope button, then its rows), the transcript and the composer again; ⇧Tab walks it back. Neither stops
+    /// at the scope button, a custom control that passes Tab on. Each Tab is a key-down sent to the window, so each view answers it as it
+    /// does for the person: the composer moves focus on, a table selects the next key view, the toolbar's search field
+    /// ends its editing.
     @Test func tabWalksAClosedLoopThroughTheRegions() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
@@ -74,18 +78,36 @@ struct WindowFocusOrderTests {
         let window = try #require(open.window.window)
         let composer = try #require(open.window.pane.composer?.textView)
         window.makeFirstResponder(composer)
+        let tab = try #require(Self.tab(backward: false, in: window))
+        let backtab = try #require(Self.tab(backward: true, in: window))
 
         // Act
-        let forward = Self.walk(in: window, from: composer, reading: open.window) { $0.selectNextKeyView(nil) }
-        let backward = Self.walk(in: window, from: composer, reading: open.window) { $0.selectPreviousKeyView(nil) }
+        var responders: [String] = []
+        let forward = Self.walk(in: window, from: composer, reading: open.window) { window in
+            window.sendEvent(tab)
+            responders.append(window.firstResponder.map { "\(type(of: $0))" } ?? "none")
+        }
+        window.makeFirstResponder(composer)
+        var backResponders: [String] = []
+        let backward = Self.walk(in: window, from: composer, reading: open.window) { window in
+            window.sendEvent(backtab)
+            backResponders.append(window.firstResponder.map { "\(type(of: $0))" } ?? "none")
+        }
         await open.close()
 
         // Assert
-        Issue.record("forward \(forward) backward \(backward)")
-        #expect(forward.last == .composer)
-        #expect(Set(forward).isSuperset(of: [.list, .conversation, .composer]))
-        #expect(backward.last == .composer)
-        #expect(Self.regions(forward.dropLast()) == Array(Self.regions(backward.dropLast()).reversed()))
+        #expect(forward.last == .composer, "\(responders)")
+        #expect(Self.regions(forward.dropLast()) == [nil, .list, .conversation], "\(responders)")
+        #expect(backward.last == .composer, "\(backResponders)")
+        #expect(Self.regions(forward.dropLast()) == Array(Self.regions(backward.dropLast()).reversed()), "\(forward) \(backward)")
+    }
+
+    /// A key-down of Tab, or of ⇧Tab when `backward`, addressed to `window`.
+    static func tab(backward: Bool, in window: NSWindow) -> NSEvent? {
+        let character = backward ? "\u{19}" : "\t"
+        return NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: backward ? [.shift] : [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 48)
     }
 
     /// Presses F6 (or ⇧F6) `times` times, reading the focused region after each.

@@ -1,12 +1,12 @@
 internal import AppKit
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricJSON
 internal import FabricPresentation
 internal import FabricRichText
 internal import FabricStore
 internal import FabricStrings
-internal import FabricSync
+package import FabricSync
 internal import FabricUI
 internal import os
 
@@ -152,7 +152,7 @@ extension MainWindowController {
 
     /// The one-to-one conversation's person the account may verify (3.29.3, [S14]): its sole other joined member, with
     /// the name the header shows; nil elsewhere or where the account is not offered verification.
-    var verifiablePerson: StoredHeaderMember? {
+    package var verifiablePerson: StoredHeaderMember? {
         guard let session, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered, let facts = shownFacts,
             facts.room == session.shownRoom
         else {
@@ -162,7 +162,7 @@ extension MainWindowController {
     }
 
     /// The conversations of the Favourites section in the list's order, the rows Go to Pinned 1 to 9 open.
-    var favouriteRows: [RoomId] {
+    package var favouriteRows: [RoomId] {
         session?.list.rows.compactMap { row in
             if case .room(let item, .favourites) = row { item.id } else { nil }
         } ?? []
