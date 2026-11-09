@@ -130,6 +130,9 @@ package final class MainWindowController: NSWindowController {
     package private(set) var departedShownAccount: AccountKey?
     /// The sign-in, while no account is shown: Slack's sign-in page over the window's whole content (3.22).
     package private(set) var signInPage: NSViewController?
+    /// The shell's views the sign-in page covers (the rail, the split view and a docked call bar), hidden while it is
+    /// up so neither VoiceOver nor the key-view loop reaches what the page hides; shown again when it goes.
+    private var coveredBySignIn: [NSView] = []
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -291,7 +294,7 @@ package final class MainWindowController: NSWindowController {
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
-        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: .shared)
+        shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: parts.displayOptions)
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane
@@ -324,9 +327,6 @@ package final class MainWindowController: NSWindowController {
         menuBar.facts = self
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
-        toolbar.band.onToggleSidebar = { [weak self] in
-            self?.split.toggleListPane()
-        }
         shell.contentLeadingChanged = { [weak self] leading, width in
             self?.toolbar.band.contentLeading = leading
             self?.toolbar.band.windowWidth = width
@@ -603,11 +603,13 @@ package final class MainWindowController: NSWindowController {
             storePageCollapsedTheList = true
         }
         storePage?.removeFromSuperview()
-        let dark = window?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        // The four appearances, so Increase Contrast (the system's high-contrast appearance, or the display options)
+        // gives the page its high-contrast colours.
+        let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
         let page = FullPageStateView.storeCannotOpen(
             sentence: text,
             actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }),
-            appearance: dark ? .dark : .light)
+            appearance: appearance)
         page.frame = pane.view.bounds
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)
@@ -631,7 +633,8 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `controller` (the sign-in) in place of an account, as Slack shows its sign-in page: over the window's whole
     /// content, under the transparent title bar, with the toolbar hidden, so nothing of an account's window shows
-    /// around it; nothing of the account shown before stays in the inspector. Showing an account takes it down.
+    /// around it; nothing of the account shown before stays in the inspector. The shell's views under the page are hidden
+    /// while it is up, so they leave the accessibility tree and the key-view loop with it. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
@@ -646,13 +649,15 @@ package final class MainWindowController: NSWindowController {
         let page = controller.view
         page.frame = shell.view.bounds
         page.autoresizingMask = [.width, .height]
+        coveredBySignIn = shell.view.subviews.filter { !$0.isHidden }
+        coveredBySignIn.forEach { $0.isHidden = true }
         shell.addChild(controller)
         shell.view.addSubview(page)
         signInPage = controller
         followShownConversation()
     }
 
-    /// Takes the sign-in page down, if it is up.
+    /// Takes the sign-in page down, if it is up, and shows the shell's views it covered.
     private func dismissSignInPage() {
         guard let page = signInPage else {
             return
@@ -660,6 +665,8 @@ package final class MainWindowController: NSWindowController {
         page.view.removeFromSuperview()
         page.removeFromParent()
         signInPage = nil
+        coveredBySignIn.forEach { $0.isHidden = false }
+        coveredBySignIn = []
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).

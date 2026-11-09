@@ -26,11 +26,14 @@ nonisolated package struct SetupPage: Sendable, Equatable {
     package let footer: SetupFooter
     /// Whether a request the page sent is running: inputs and method buttons are disabled (3.22.2's busy state).
     package let isBusy: Bool
+    /// Whether the refused field shakes as its refusal appears (3.22.12, 3.22.13): only the server's verdict on a
+    /// password or a texted code, a wrong one; never a field Continue found empty or a code refused before it was sent.
+    package let refusalShakes: Bool
 
     /// A page of these parts.
     package init(
         layout: SetupLayout = .centred, header: SetupHeader, kicker: String? = nil, title: String, body: SetupBody? = nil, parts: [SetupPart] = [],
-        footer: SetupFooter, isBusy: Bool = false
+        footer: SetupFooter, isBusy: Bool = false, refusalShakes: Bool = false
     ) {
         self.layout = layout
         self.header = header
@@ -40,6 +43,7 @@ nonisolated package struct SetupPage: Sendable, Equatable {
         self.parts = parts
         self.footer = footer
         self.isBusy = isBusy
+        self.refusalShakes = refusalShakes
     }
 
     /// The page's notice, when it shows one.

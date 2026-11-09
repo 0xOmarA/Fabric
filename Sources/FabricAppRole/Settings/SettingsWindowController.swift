@@ -14,8 +14,9 @@ package import FabricPresentation
 package import FabricUI
 internal import FabricVoIP
 
-/// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the system
-/// sidebar with the account rows and the eight panes beside an opaque content column, 780 pt wide, its height kept.
+/// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the pane
+/// list with the account rows and the eight panes beside the content column on one opaque surface, 780 pt wide, its
+/// height kept.
 ///
 /// | Row | Content |
 /// |---|---|
@@ -33,8 +34,8 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package let model: SettingsModel
     /// Builds the panes.
     package let panes: SettingsPanes
-    /// The window's split.
-    package let split: SettingsSplitController
+    /// The window's two columns.
+    package let columns: SettingsColumnsController
     /// The accounts whose Sign Out… or Remove Guest Account… question is being prepared, asked or carried out: a second
     /// click meanwhile asks nothing, so one departure never asks twice or runs twice.
     package var departing: Set<AccountKey> = []
@@ -43,12 +44,12 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package init(model: SettingsModel, panes: SettingsPanes) {
         self.model = model
         self.panes = panes
-        split = SettingsSplitController(
+        columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        let modal = SettingsModalController(split: split) { [weak window] in window?.close() }
+        let modal = SettingsModalController(columns: columns) { [weak window] in window?.close() }
         window.contentViewController = modal
         Self.configure(window)
         super.init(window: window)
@@ -64,13 +65,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// The window became key: the pane list's selection takes `prefsNavSelected`, and the agent requests are read again,
     /// so a request that arrived (or was decided) while the person was elsewhere is listed and counted.
     package func windowDidBecomeKey(_ notification: Notification) {
-        split.list.keyState = .key
+        columns.list.keyState = .key
         panes.readAgents()
     }
 
     /// The window resigned key: the selection takes the unemphasised fill.
     package func windowDidResignKey(_ notification: Notification) {
-        split.list.keyState = .notKey
+        columns.list.keyState = .notKey
     }
 
     /// The window closed.
