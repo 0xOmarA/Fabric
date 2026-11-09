@@ -287,14 +287,44 @@ struct GenericKitTests {
         await to.stop()
     }
 
-    /// Every gate case the served catalog declares has a witness, every `AccountAction` a classification that agrees
-    /// with 17.6's named cases; and each room witness flips its fact as `fixture_room_gated` reads it: a power, send or
-    /// state level above alice's refuses the gate with the fact of its own key, at her level the gate holds, and alice
-    /// invited holds the membership gate while alice joined refuses it.
+    /// A membership witness chooses the membership it moves alice to by the gate's allowed set: to hold, one in the set
+    /// (joined first, then invited, then left); to fail, one outside it (joined first, then left, then invited); a
+    /// pending invitation holds invited and fails joined; a side no reachable membership is on has none.
+    @Test func membershipWitnessesChooseByTheAllowedSet() {
+        // Arrange
+        let witnesses: [GateWitness] = [
+            .membership([.invited]), .membership([.joined]), .membership([.joined, .left]), .membership([]), .membership([.joined, .invited, .left]),
+            .pendingInvite,
+        ]
+
+        // Act
+        let choices = witnesses.map { witness in
+            [true, false].map { holds in witness.membership(holds: holds)?.rawValue ?? "none" }.joined(separator: "/")
+        }
+
+        // Assert
+        #expect(choices == ["invited/joined", "joined/left", "joined/invited", "none/joined", "joined/none", "invited/joined"])
+    }
+
+    /// Every gate case the served catalog declares has a witness and a reading below (a send or state witness reads
+    /// any event type the same way, so one type stands for its case; each power key and each membership set reads on
+    /// its own), every `AccountAction` a classification that agrees with 17.6's named cases; and each room witness, run
+    /// through `make` for both sides in one room, flips its fact as a tool declaring the gate reads it: refused with
+    /// exactly the false side's code and fact, then answered as the tool answers past its gates (no refusal, or for
+    /// `read_messages` around an event the room never placed, `event_not_found`, which its run gives only after the
+    /// gate held). The membership sets move alice through bob's kick and invite and her joining and leaving.
     @Test func gateWitnessesFlipTheirFacts() async throws {
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
-        let declared = Set(catalog.descriptors.flatMap { Self.witnesses(of: $0) })
-        #expect(declared.isSuperset(of: [.power("invite"), .power("kick"), .power("ban"), .power("redact"), .invitedMembership]))
+        let declared = Set(try catalog.descriptors.flatMap { try Self.witnesses(of: $0) })
+        let readings = Self.witnessReadings
+        let unread = declared.filter { witness in
+            if case .action = witness {
+                return false
+            }
+            return !readings.contains { Self.reads($0.witness, for: witness) }
+        }
+        #expect(unread.isEmpty, "declared gate cases no reading covers: \(unread)")
+        #expect(declared.isSuperset(of: readings.map(\.witness)))
         #expect([AccountAction.sendText, .joinRoom, .browseDirectory, .markRead, .acceptInvite, .declineInvite, .leave].allSatisfy {
             AccountActionWitness.of($0) == .universal
         })
@@ -305,31 +335,24 @@ struct GenericKitTests {
             // Arrange
             let client = try await kit.client(.readAndSend)
             let room = try await kit.witnessRoom()
-            let invitedRoom = try await kit.witnessRoom(joined: false)
-            let levels: [(GateWitness, String, String)] = [
-                (.power("invite"), "power_invite", "power:invite"), (.power("kick"), "power_kick", "power:kick"), (.power("ban"), "power_ban", "power:ban"),
-                (.power("redact"), "power_redact", "power:redact"), (.sendEvent("m.room.message"), "send_event", "power:"),
-            ]
+            try await kit.asBob("PUT", "/_matrix/client/v3/rooms/\(room.rawValue)/state/app.fabric.fixture/", Self.fixtureState)
+            try await kit.settle()
 
             // Act
-            var readings: [String] = []
-            for (witness, gate, fact) in levels {
+            var observed: [String] = []
+            for reading in readings {
                 for holds in [false, true] {
-                    try await kit.make(witness, holds: holds, in: room)
-                    let refusal = try await kit.roomGateRefusal(gate, in: room, through: client)
-                    readings.append("\(witness) \(holds): \(refusal.map { $0.fact?.hasPrefix(fact) == true ? "refused by its fact" : "\($0)" } ?? "holds")")
+                    try await kit.make(reading.witness, holds: holds, in: room)
+                    let refusal = try await kit.gateRefusal(reading.tool, reading.arguments, in: room, through: client)
+                    let answer = refusal == reading.refusal ? "refused by its fact" : refusal == reading.held ? "holds" : "answered \(String(describing: refusal))"
+                    observed.append("\(reading.witness) \(holds): \(answer)")
                 }
             }
-            let whileInvited = try await kit.roomGateRefusal("membership", in: invitedRoom, through: client)
-            try await kit.make(.invitedMembership, holds: false, in: invitedRoom)
-            let onceJoined = try await kit.roomGateRefusal("membership", in: invitedRoom, through: client)
             try await client.disconnect()
             await client.stop()
 
             // Assert
-            #expect(readings == levels.flatMap { ["\($0.0) false: refused by its fact", "\($0.0) true: holds"] })
-            #expect(whileInvited == nil)
-            #expect(onceJoined != nil)
+            #expect(observed == readings.flatMap { ["\($0.witness) false: refused by its fact", "\($0.witness) true: holds"] })
         }
     }
 
@@ -423,10 +446,18 @@ struct GenericKitTests {
     }
 
     /// The witness of every gate case `descriptor` declares (agent access 17.6), read from its descriptors only.
-    private static func witnesses(of descriptor: AccessToolDescriptor) -> [GateWitness] {
-        let rooms = descriptor.roomGates.map { room -> GateWitness in
+    private static func witnesses(of descriptor: AccessToolDescriptor) throws -> [GateWitness] {
+        let rooms = try descriptor.roomGates.map { room -> GateWitness in
             switch room.gate {
-            case .membership: .invitedMembership
+            case .membership(let allowed):
+                .membership(
+                    Set(
+                        try allowed.map { membership in
+                            guard let known = WitnessMembership(rawValue: membership.rawValue) else {
+                                throw GateWitnessFailure.unknownMembership(membership.rawValue)
+                            }
+                            return known
+                        }))
             case .pendingInvite: .pendingInvite
             case .sendEvent(let type): .sendEvent(type.rawValue)
             case .sendState(let type): .sendState(type.rawValue)
@@ -439,6 +470,53 @@ struct GenericKitTests {
             }
         }
         return rooms + accounts
+    }
+
+    /// The fixture state's content `fixture_room_gated`'s `send_state` sets, which bob sets first in the witness room so
+    /// the call answers `already_done` where its gates hold, and posts no step.
+    private static let fixtureState: JSONObject = ["marker": "fixture"]
+
+    /// An event ID no room placed: `read_messages` around it answers `event_not_found` from the store once its gate
+    /// held, never filling the gap a rejoin leaves, which waits on the rig's clock.
+    private static let unplacedEvent = "$W12-7hNoRoomPlacedThisEvent"
+
+    /// The room witnesses the witness test runs, in order (each leaves alice where the next starts from), each with the
+    /// tool call that reads its gate and the refusal its false side gives: the power keys, the message and fixture
+    /// state levels and the `[.invited]` membership through `fixture_room_gated`, the `[.joined]` membership through its
+    /// `send_state` (with the fixture state level held), `[.joined, .left]` through `read_messages` and the pending
+    /// invitation through `respond_to_invite`, whose declining runs last.
+    private static var witnessReadings: [WitnessReading] {
+        let levels = "\(GateWitness.above)/\(SeparatedPowers.alice)"
+        let notPermitted = { (key: String) in ToolCallRefusal(code: "not_permitted_in_conversation", fact: "power:\(key):\(levels)") }
+        let notIn = ToolCallRefusal(code: "not_in_conversation", fact: nil)
+        let powers = ["invite", "kick", "ban", "redact"].map { key in
+            WitnessReading(witness: .power(key), tool: "fixture_room_gated", arguments: ["gate": .string("power_\(key)"), "wait_seconds": 0], refusal: notPermitted(key))
+        }
+        return powers + [
+            WitnessReading(
+                witness: .sendEvent("m.room.message"), tool: "fixture_room_gated", arguments: ["gate": "send_event", "wait_seconds": 0],
+                refusal: notPermitted("m.room.message")),
+            WitnessReading(
+                witness: .sendState("app.fabric.fixture"), tool: "fixture_room_gated", arguments: ["gate": "send_state", "wait_seconds": 0],
+                refusal: notPermitted("app.fabric.fixture")),
+            WitnessReading(witness: .membership([.joined]), tool: "fixture_room_gated", arguments: ["gate": "send_state", "wait_seconds": 0], refusal: notIn),
+            WitnessReading(
+                witness: .membership([.joined, .left]), tool: "read_messages", arguments: ["around": .string(Self.unplacedEvent)], refusal: notIn,
+                held: ToolCallRefusal(code: "event_not_found", fact: nil)),
+            WitnessReading(witness: .membership([.invited]), tool: "fixture_room_gated", arguments: ["gate": "membership", "wait_seconds": 0], refusal: notIn),
+            WitnessReading(
+                witness: .pendingInvite, tool: "respond_to_invite", arguments: ["response": "decline", "wait_seconds": 0],
+                refusal: ToolCallRefusal(code: "no_pending_invite", fact: nil)),
+        ]
+    }
+
+    /// Whether a reading of `reading` covers the declared `witness`: the same witness, or a send or state witness of
+    /// another event type, which the witness sets and the gate reads by the same key.
+    private static func reads(_ reading: GateWitness, for witness: GateWitness) -> Bool {
+        switch (reading, witness) {
+        case (.sendEvent, .sendEvent), (.sendState, .sendState): true
+        default: reading == witness
+        }
     }
 
     /// The JSON view of `value`.
@@ -531,17 +609,18 @@ extension MCPScenario {
         _ = try await bob.peer.send("send_event", ["room": .string(room.rawValue), "type": "m.room.message", "content": .object(content)])
     }
 
-    /// `fixture_room_gated`'s refusal of `gate` in `room`, `nil` when the gate held. A call the tool's rate bucket
-    /// (`roomSettings`: 5 at once, then one every 3 minutes) refuses is made again once the rig's clocks moved past the
-    /// next token, so many reads in a row read the gate.
-    func roomGateRefusal(_ gate: String, in room: RoomId, through client: MCPClientPeer) async throws -> ToolCallRefusal? {
-        let arguments: JSONObject = ["conversation": .string(room.rawValue), "gate": .string(gate), "wait_seconds": 0]
-        let refusal = ToolCallRefusal(try await client.callTool("fixture_room_gated", arguments: arguments))
+    /// The refusal of `tool` called in `room` with `arguments`, `nil` when the call is not refused. A call the tool's
+    /// rate bucket refuses (`fixture_room_gated`'s `roomSettings`: 5 at once, then one every 3 minutes) is made again
+    /// once the rig's clocks moved past the next token, so many reads in a row read the gate.
+    func gateRefusal(_ tool: String, _ arguments: JSONObject, in room: RoomId, through client: MCPClientPeer) async throws -> ToolCallRefusal? {
+        var arguments = arguments
+        arguments["conversation"] = .string(room.rawValue)
+        let refusal = ToolCallRefusal(try await client.callTool(tool, arguments: arguments))
         guard refusal?.code == "rate_limited" else {
             return refusal
         }
         try await rig.advance(by: .seconds(180))
-        return ToolCallRefusal(try await client.callTool("fixture_room_gated", arguments: arguments))
+        return ToolCallRefusal(try await client.callTool(tool, arguments: arguments))
     }
 
     /// Makes the app's listener answer every message send with 403 from now on, as a server refusing it would.
@@ -558,5 +637,29 @@ extension MCPScenario {
     func requestNames() async throws -> [String] {
         let answer = try await agent.command("probe", ["probe": "agentRequests"])
         return try answer.member("requests").elements().compactMap { try? $0.decode(String.self, at: "declaredName") }
+    }
+}
+
+/// How the witness test reads one room witness's fact: the tool declaring the gate, its arguments besides the
+/// conversation, the refusal the fact's false side gives and the answer its true side gives (`nil`: no refusal).
+private struct WitnessReading {
+    /// The witness.
+    let witness: GateWitness
+    /// The tool called.
+    let tool: String
+    /// The arguments, the conversation added per room.
+    let arguments: JSONObject
+    /// The refusal when the fact fails.
+    let refusal: ToolCallRefusal
+    /// The refusal when the fact holds, the tool's own past its gates; `nil` when the call is not refused.
+    let held: ToolCallRefusal?
+
+    /// A reading.
+    init(witness: GateWitness, tool: String, arguments: JSONObject, refusal: ToolCallRefusal, held: ToolCallRefusal? = nil) {
+        self.witness = witness
+        self.tool = tool
+        self.arguments = arguments
+        self.refusal = refusal
+        self.held = held
     }
 }
