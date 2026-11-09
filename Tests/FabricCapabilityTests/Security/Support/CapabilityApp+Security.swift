@@ -2,6 +2,8 @@ import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricPresentation
+import FabricRuntime
+import FabricStore
 import FabricSync
 import FabricUI
 import Foundation
@@ -98,6 +100,25 @@ extension CapabilityApp {
             return []
         }
         return devices
+    }
+
+    /// Whether the signed-in account's store lists `device` of `user` as the last key query it applied answered it:
+    /// the device a share made from now on considers (EI 1.14). A precondition a test settles on, never an effect it
+    /// asserts.
+    func lists(_ device: DeviceId, of user: UserId) async -> Bool {
+        guard let key = try? session.surface.account.key, let coordinator = composition.process?.runtime.coordinator,
+            let runtime = await coordinator.runtime(of: key)
+        else {
+            return false
+        }
+        let listed = try? await runtime.readers.read { snapshot throws(StoreFailure) -> Bool in
+            guard case .interned(let nid) = try snapshot.lookup(user), case .found(let stored) = try DeviceStore.device(device, of: nid, in: snapshot)
+            else {
+                return false
+            }
+            return stored.listing == .listed
+        }
+        return listed?.value ?? false
     }
 
     /// The authentication sheet every Settings pane asks through, answering a password stage with `password` once it

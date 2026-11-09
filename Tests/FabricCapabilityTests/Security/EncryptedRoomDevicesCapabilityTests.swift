@@ -29,6 +29,7 @@ struct EncryptedRoomDevicesCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             let phone = try await peers.anotherDevice(of: laptop.account)
+            try await app.settle("Bob's phone listed by the app", untilAsync: { await app.lists(phone.device, of: phone.user) })
 
             // Act
             try await app.send("Only the laptop reads this")
