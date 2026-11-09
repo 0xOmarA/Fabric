@@ -48,6 +48,7 @@ Tests/FabricRuntimeTests/CryptoState/Support/VodozemacOracle.swift:init  # oracl
 Tests/FabricSearchTests/Support/PythonOracle.swift:run  # oracle: the Python tokenizer is the search counterpart
 Tests/FabricStoreTests/Support/LockSharing.swift:start  # real-process: a child that shares the lock file's open file description (kernel lock semantics, BB 3.2)
 Tests/FabricStringsTests/StringsTestSupport.swift:run  # tooling: runs the Ruby strings generator the tests check
+Tests/FabricSystemTests/AgentAccess/Bundle/AgentAccessGuiReportTests.swift:init  # opt-in: the gui report suite starts the bundled bridge as a client app starts it, to time its round trips and its exit
 Tests/FabricSystemTests/AgentRole/AgentRoleProcessTests.swift:agentRoleOutsideAnAssembledBundleExitsBeforeTouchingAnyDataRoot  # real-process: the executable's own exit before it touches a data root
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:run  # real-process: the bundle's executable started with a malformed role argument
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:run  # real-process: launchctl, plutil and security set up and read the bundled agent's launch

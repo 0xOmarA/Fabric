@@ -232,12 +232,10 @@ final class BundledBridge: Sendable {
         return start.duration(to: ContinuousClock.now)
     }
 
-    /// Ends the bridge if it still runs.
+    /// Ends the bridge if it still runs: its stdin's end is what ends it (agent access 3.2), and should it not, its
+    /// parent watch ends it with the test process.
     func stop() {
         try? input.close()
-        if process.isRunning {
-            process.terminate()
-        }
     }
 }
 
