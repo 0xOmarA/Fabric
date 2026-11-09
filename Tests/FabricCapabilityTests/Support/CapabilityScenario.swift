@@ -1,3 +1,4 @@
+import FabricAppRole
 import FabricTestHarness
 import Foundation
 
@@ -50,9 +51,10 @@ final class CapabilityScenario {
         try closed.get()
     }
 
-    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:)`).
-    func launchApp() async throws -> CapabilityApp {
-        let app = try await CapabilityApp.launch(on: server)
+    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:calls:)`), its calls over `calls`'
+    /// media.
+    func launchApp(calls: any CallMediaMaking = RefusingCallMedia()) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, calls: calls)
         apps.append(app)
         return app
     }
