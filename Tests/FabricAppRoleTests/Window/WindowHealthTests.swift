@@ -78,13 +78,12 @@ struct WindowHealthTests {
     @Test func notificationsPermissionIsTheFootBanner() {
         // Arrange
         let problem = DeliveryProblem.notificationsNotAuthorized(.denied)
-        let now = ManualTimeSource().timeSource.continuousNow
-        let offline = HealthBanner.tiers(
-            BannerFacts(session: .active, delivery: .degraded(problem), connectivity: .offline(since: now), identity: .verified, now: now))
+        let denied = Self.tiers(delivery: .degraded(problem))
         let locked = Self.tiers(session: .restricted(.locked), delivery: .degraded(problem))
 
         // Act
-        let drawn = WindowHealth.drawn(tiers: offline, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
+        let drawn = WindowHealth.drawn(
+            tiers: denied, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .running(processed: 3, total: 6), wording: Self.wording)
         let whileLocked = WindowHealth.drawn(
             tiers: locked, restriction: .restricted(.locked, reason: nil), notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
 
@@ -92,7 +91,7 @@ struct WindowHealthTests {
         #expect(drawn.banner?.fact == .delivery(problem))
         #expect(drawn.banner?.content.fix == .openNotificationPermissionSettings)
         #expect(drawn.banner?.content.sentence == "Notifications are off for Fabric.")
-        #expect(drawn.lines.map(\.text) == ["Offline · Fabric will reconnect"])
+        #expect(drawn.lines.map(\.text) == ["Updating your messages… 50%"])
         #expect(drawn.card == nil)
         #expect(whileLocked.banner?.fact == .delivery(problem))
         #expect(!whileLocked.lines.contains { $0.text == "Notifications are off for Fabric" })
