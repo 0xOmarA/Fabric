@@ -3541,7 +3541,7 @@ a fresh display name in its `setup` (17.4) and its probe checks that name comes 
 setup hook in the generic suite. Tests run
 `StandardWorld(.twoAccounts)` on two tuwunel servers behind two proxies, with one server's facts rewritten so a gated
 tool is offered for one account and refused for the other. As built (W12.7f): `fixture_whoami` answers the resolved
-account; `from_server` through `DirectoryReads` and its setup are W12.7q's, `StandardWorld(.twoAccounts)` is W12.7h's,
+account; `from_server` through `DirectoryReads` and its setup are W12.7q's, `StandardWorld(.twoAccounts)` is W12.7h's (built),
 these tests are W12.7k's, and the pending-wait leg of an account removed while connected is W12.8's, with
 `wait_for_events` (CR-W12-113).
 
@@ -5122,8 +5122,15 @@ identifier leaf, text and file input; `.media` and `.toDevice` read through nio'
 gate case, `.membership` carrying the gate's allowed set and moving alice to a membership in it or outside it (bob's
 invite and kick, her joining and leaving), and `AccountActionWitnesses.swift` classifies every `AccountAction`; the
 kit's witness test runs both sides of each declared room gate case through a tool declaring it. The `.action` false
-side, which needs the guest account or a server rewrite, the `.unknown` side of every witness,
-`StandardWorld(.twoAccounts)` and the `messages_missing` trigger are not built yet (CR-W12-113).
+side, which needs the guest account or a server rewrite, the `.unknown` side of every witness and the
+`messages_missing` trigger are not built yet (CR-W12-113). `StandardWorld(.twoAccounts)` (`MCPScenario.with(accounts:)`)
+signs alice2 in on a second tuwunel server (`second.fabric.test`): `ProcessRig.addServer` gives every host launched
+after it a listener of its own in front of that server (`ProcessRigHost.otherListeners`, settled and moved with the
+main one as a `ListenerGroup`), and `FabricHost --homeserver-of name=URL` sends each account to the listener of its
+user's server. Serial medians per case of the generic suites (a report, not a gate; develop a8fa98e3d before, this
+branch after, two `cost` runs on a busy Mac): annotations 1.8 s to 2.4 s, malformed arguments 3.6 s to 4.1 s, scope
+3.1 s to 3.2 s, listing 1.9 s both; the largest rises are `fixture_moderate`'s invite and kick cases and
+`fixture_misclassed` (about 5 s to 17 to 23 s each), where W12.7i and W12.7s to W12.7y should look first.
 
 ### 17.7 Changes to the test infrastructure
 
