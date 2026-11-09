@@ -13,7 +13,9 @@ internal import os
 /// device), and each finished read is
 /// told to every listener, so an occasion sends one request however many surfaces show the profile. A read asked while
 /// one is under way joins it, except a rename's, which waits for it and then reads, so a read asked before the rename
-/// never stands for one after it.
+/// never stands for one after it. A rename whose name the last read already states sends nothing: Fabric's own rename
+/// reads the profile back after its write (`ProfileSettings`), and the member event the server then syncs for that
+/// rename names what the read-back already showed; a read-back still under way is waited for and then compared.
 ///
 /// ```swift
 /// let reads = OwnProfileReads(feed: feed, read: { await OwnProfileReads.profile(of: user, account: key, sender: sender) },
@@ -27,6 +29,8 @@ package final class OwnProfileReads {
     package private(set) var latest = OwnProfileState.notLoaded
     /// How many reads were sent (tests and diagnostics).
     package private(set) var sent = 0
+    /// What the follower did with the renames it heard (tests and diagnostics).
+    package private(set) var renames = OwnProfileRenames()
     /// Reads the profile from the server.
     private let reader: @Sendable () async -> OwnProfileState
     /// The name the user's own stored member events state now.
@@ -97,9 +101,36 @@ package final class OwnProfileReads {
                     continue
                 }
                 stored = now
-                _ = await self?.read(.renamed)
+                await self?.renamed(to: now)
             }
         }
+    }
+
+    /// A commit changed the name the user's own member events state to `name` (none when the store could not say): the
+    /// profile is read again for the rename, unless the last read, or the read under way once it ends, already states
+    /// that name. That read is then the server's profile after the rename (Fabric's own read-back after its write), so
+    /// a second read would only fetch the same name again.
+    private func renamed(to name: StoredMemberName?) async {
+        renames.heard += 1
+        if joined != nil {
+            _ = await TrackedContinuation.wait { (resumer: TrackedResumer<OwnProfileState, Never>) in
+                joined?.append(resumer)
+            }
+        }
+        if let name, case .loaded(let profile) = latest, Self.name(of: profile) == name {
+            renames.alreadyRead += 1
+            return
+        }
+        _ = await read(.renamed)
+        renames.read += 1
+    }
+
+    /// The profile's display name as the stored member events state one: none for a name that is absent or empty.
+    private static func name(of profile: OwnProfile) -> StoredMemberName {
+        guard let name = profile.displayName, !name.isEmpty else {
+            return .unnamed
+        }
+        return .named(UserText(name))
     }
 
     /// The profile as last read; before a read has loaded it, a read for `occasion` (joining one under way).
@@ -135,6 +166,23 @@ package final class OwnProfileReads {
             resumer.resume(returning: state)
         }
         return state
+    }
+}
+
+/// What the own profile's follower did with the renames of the user's own member events it heard.
+nonisolated package struct OwnProfileRenames: Sendable, Equatable {
+    /// The renames heard: commits that changed the name the own member events state.
+    package var heard = 0
+    /// The renames read for, counted once the read ended.
+    package var read = 0
+    /// The renames whose name the last read already stated, so nothing was sent.
+    package var alreadyRead = 0
+
+    /// Counts of these numbers.
+    package init(heard: Int = 0, read: Int = 0, alreadyRead: Int = 0) {
+        self.heard = heard
+        self.read = read
+        self.alreadyRead = alreadyRead
     }
 }
 

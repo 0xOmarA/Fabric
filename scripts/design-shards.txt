@@ -10,6 +10,7 @@ harness CriticPacketTests,DesignAuditsWriteTests,GlassRulesAuditTests,HostedForm
 scene DesignSceneTests,DesignCorpusTests
 actions ActionsRenders,SendStatesRenders
 corpus CorpusRowRenders,CorpusStateRenders,MainWindowRenders,ShellRenders
+rtl ShellRightToLeftRenders,ShellRightToLeftChild
 window AssembledWindowRenders
 replica SlackReplicaRenders
 health HealthRenders

@@ -90,4 +90,36 @@ struct ThreadReplyBoxCompositionTests {
         #expect(thread.lead == "Reply…")
         #expect(thread.suffix == conversation.suffix)
     }
+
+    /// In a one-to-one conversation neither box carries a room glyph, as Slack's "Message The colleague" has no padlock
+    /// (owner/02): the conversation's box says "Message" and the person's name with no glyph, the thread card's header
+    /// kind is a direct message, and its reply box's subject is the conversation box's, glyph left out too.
+    @Test func directMessageBoxesCarryNoGlyph() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(direct: true)
+        let window = open.window
+
+        // Act
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        await open.scene.settle {
+            guard window.header.content?.conversation == open.rooms[0].rawValue, case .person = window.header.content?.kind else {
+                return false
+            }
+            return window.threadCard.content?.kind == .directMessage
+        }
+        window.pane.composerSurface.layoutSubtreeIfNeeded()
+        window.threadCard.composerSurface.layoutSubtreeIfNeeded()
+        let conversation = (subject: window.pane.composerSurface.subject, placeholder: window.pane.composerSurface.placeholder)
+        let thread = window.threadCard.composerSurface.subject
+        await open.close()
+
+        // Assert
+        #expect(conversation.subject.glyph == nil)
+        #expect(!conversation.subject.name.isEmpty)
+        #expect(conversation.placeholder.lead == "Message")
+        #expect(conversation.placeholder.glyph == nil)
+        #expect(conversation.placeholder.name == conversation.subject.name)
+        #expect(thread.glyph == nil)
+        #expect(thread == conversation.subject)
+    }
 }

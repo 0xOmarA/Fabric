@@ -228,6 +228,53 @@ struct AccountPolicyCompositionTests {
         #expect(shown.1 == UserText("Renamed elsewhere"))
     }
 
+    /// A rename made in Settings sends one read of the profile, the read-back after the write: the member event the
+    /// server then syncs for that rename names what the read-back showed, so the account's reads send nothing more,
+    /// whether the event commits after the read-back ended or while it is still on the wire (the reads wait for it, then
+    /// compare). The account's own name and Settings' profile both show the new name.
+    @Test func settingsRenameReadsTheProfileOnceThoughItsMemberEventFollows() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answerOnce(.get, Self.profilePath, status: 200, body: #"{"displayname":"Before"}"#)
+        }
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        Self.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.put, Self.profilePath + "/displayname", status: 200, body: "{}")
+        let profile = open.session.settings.profile
+        let reads = open.session.settings.ownProfile
+        await open.scene.settle { profile.profile == Self.named("Before") && open.session.ownName != nil }
+        let readsBefore = transport.count(.get, Self.profilePath)
+
+        // Act
+        transport.answerOnce(.get, Self.profilePath, status: 200, body: #"{"displayname":"First"}"#)
+        let first = await open.scene.settled { await profile.setDisplayName("First") }
+        try await Self.renameOwnMemberEvent(of: open, to: "First", event: "$own-first")
+        await open.scene.settle { reads.renames.read + reads.renames.alreadyRead == 1 }
+        let readsAfterFirst = transport.count(.get, Self.profilePath)
+        transport.hold(.get, Self.profilePath)
+        let renaming = open.scene.begin("test.rename") { await profile.setDisplayName("Second") }
+        await transport.waitForRequests(readsAfterFirst + 1, .get, prefix: Self.profilePath)
+        try await Self.renameOwnMemberEvent(of: open, to: "Second", event: "$own-second")
+        await open.scene.settle { reads.renames.heard == 2 }
+        transport.answerOnce(.get, Self.profilePath, status: 200, body: #"{"displayname":"Second"}"#)
+        let second = await open.scene.result(of: renaming)
+        await open.scene.settle { reads.renames.read + reads.renames.alreadyRead == 2 }
+        let readsAfterSecond = transport.count(.get, Self.profilePath)
+        let shown = (profile.profile, open.session.ownName)
+        await open.close()
+
+        // Assert
+        #expect(first == .done)
+        #expect(second == .done)
+        #expect(readsBefore == 1)
+        #expect(readsAfterFirst == 2)
+        #expect(readsAfterSecond == 3)
+        #expect(reads.renames == OwnProfileRenames(heard: 2, read: 0, alreadyRead: 2))
+        #expect(shown.0 == Self.named("Second"))
+        #expect(shown.1 == UserText("Second"))
+    }
+
     /// Settings' profile keeps a shared time zone current through the composition (owner decision 7): the Mac moving
     /// from Berlin, the zone the profile shares, to Tokyo reaches the composed profile from the window's time zone
     /// parts, which writes `m.tz` once; the profile's first read, with the Mac still in the shared zone, wrote nothing.
@@ -303,13 +350,13 @@ struct AccountPolicyCompositionTests {
         .loaded(OwnProfile(displayName: name, avatar: nil, timeZone: .notShared))
     }
 
-    /// Renames the user's member event in the window's first room to `name` in one commit of the owning runtime's
-    /// writer, as the sync of another device's rename stores it, so the window's feed carries the membership change.
-    static func renameOwnMemberEvent(of open: OpenWindow, to name: String) async throws {
+    /// Renames the user's member event in the window's first room to `name` by the event `event` in one commit of the
+    /// owning runtime's writer, as the sync of a rename stores it, so the window's feed carries the membership change.
+    static func renameOwnMemberEvent(of open: OpenWindow, to name: String, event: String = "$own-renamed") async throws {
         let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
         let room = open.rooms[0]
         let member = try AppScene.event(
-            #"{"event_id":"$own-renamed","type":"m.room.member","state_key":"\#(AppScene.me.rawValue)","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500000,"content":{"membership":"join","displayname":"\#(name)"}}"#,
+            #"{"event_id":"\#(event)","type":"m.room.member","state_key":"\#(AppScene.me.rawValue)","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500000,"content":{"membership":"join","displayname":"\#(name)"}}"#,
             in: room)
         let delta = RoomDelta(
             room: room, section: .join, state: .after(StateBlock(events: [member]), scope: .delta),
