@@ -398,6 +398,18 @@ def sites(lines):
                 and not implicit_return(index) and not (inits[index] and ASSIGNMENT.match(stripped))):
             add('delete-statement', index, [(index, indent)], original.strip(), '')
 
+        # delete-statement in a one-line switch arm: `case .agent: AgentRole.run()` becomes `case .agent: break`,
+        # which keeps the arm (a switch must stay exhaustive) without its call. An assignment arm is left alone: it
+        # mostly initialises a constant every arm sets, so its deletion would not compile.
+        arm = re.match(r'^(\s*(?:case\s[^:]*|default)\s*:\s*)(\S.*?)\s*$', text)
+        if arm:
+            statement = arm.group(2)
+            if (not KEYWORD_START.match(statement) and statement[0] not in '}{)].#@' and balanced(statement)
+                    and '{' not in statement and STATEMENT.match(statement) and not ASSIGNMENT.match(statement)
+                    and is_whole_statement(code, index, index)):
+                new = original[:arm.end(1)] + 'break'
+                add('delete-statement', index, [(index, new)], original.strip(), new.strip())
+
         # negate-condition: the one clause of an if, guard or while.
         cond = re.match(r'^(\s*(?:\}\s*else\s+)?if\s+)(.+?)(\s*\{\s*)$', text) or \
             re.match(r'^(\s*guard\s+)(.+?)(\s+else\s*\{.*)$', text) or \

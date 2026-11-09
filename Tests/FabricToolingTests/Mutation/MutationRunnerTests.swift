@@ -113,6 +113,16 @@ enum MutationFixture {
 
         """
 
+    /// A switch whose arms are one call each, as the dispatch template of `Sources/Fabric/main.swift` is.
+    static let dispatch = """
+        /// Runs the role the arguments select.
+        switch LaunchRole.select(CommandLine.arguments) {
+        case .agent: AgentRole.run()
+        case .app: AppRole.run()
+        }
+
+        """
+
     /// A file with one site of each of the seven operators.
     static let ledger = """
         /// One site of each operator.
@@ -226,6 +236,25 @@ struct MutationRunnerTests {
 
                 """)
         #expect(try root.bytes("Sources/Calc/Ledger.swift") == Data(MutationFixture.ledger.utf8))
+        #expect(result.status == 0)
+    }
+
+    /// Deleting the call of a one-line switch arm leaves `break` in its place, so the switch stays exhaustive and the
+    /// mutant compiles.
+    @Test func deleteStatementLeavesBreakInAOneLineSwitchArm() async throws {
+        // Arrange
+        let root = try MutationRoot.make(["Sources/Calc/Dispatch.swift": MutationFixture.dispatch])
+
+        // Act
+        let result = try await root.mutate(["--list", "--per-file", "20", "Sources/Calc/Dispatch.swift"])
+
+        // Assert
+        #expect(
+            result.standardOutput == """
+                Sources/Calc/Dispatch.swift:3: delete-statement: `case .agent: AgentRole.run()` -> `case .agent: break`
+                Sources/Calc/Dispatch.swift:4: delete-statement: `case .app: AppRole.run()` -> `case .app: break`
+
+                """)
         #expect(result.status == 0)
     }
 
