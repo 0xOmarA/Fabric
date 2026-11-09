@@ -76,6 +76,42 @@ struct MessageReadersTests {
         await store.release()
     }
 
+    /// A thread reply the room's live sequence does not hold (the thread's own pagination loaded it) is placed by the
+    /// thread's order: Bob's receipt of the thread at the later reply and Carol's unthreaded one at the first reply count
+    /// for the first, newest first, and only Bob's for the later one; Alice's `main` receipt never marks a thread reply
+    /// read. The main timeline, which does not hold the replies, still cannot say.
+    @Test func threadOnlyReplyIsPlacedByTheThreadsOrder() async throws {
+        // Arrange
+        let store = try await Self.group(messages: [TestMessage("$root", in: Self.group, body: "shall we meet?", at: 1_700_000_100_000)])
+        try await store.island(
+            [Self.threadReply("$r1", at: 1_700_000_101_000), Self.threadReply("$r2", at: 1_700_000_102_000)], in: Self.group, focus: "$r1", start: "t0",
+            end: "t1")
+        try await ServerNoticeThreadTests.append(["$r1", "$r2"], toThreadOf: "$root", in: Self.group, store: store)
+        try await store.receipt(Self.group, from: PresentationStore.bob, at: "$r2", thread: "$root", readAt: 1_700_000_300_000)
+        try await store.receipt(Self.group, from: Self.carol, at: "$r1", readAt: 1_700_000_200_000)
+        try await store.receipt(Self.group, from: PresentationStore.alice, at: "$r2", thread: "main", readAt: 1_700_000_400_000)
+        let reading = MessageReadersReading(room: Self.group, thread: .thread(root: try EventId("$root")), account: PresentationStore.me, readers: store.readers)
+
+        // Act
+        let first = await reading.readers(of: try EventId("$r1"))
+        let later = await reading.readers(of: try EventId("$r2"))
+        let main = await Self.readers(of: "$r1", in: store)
+
+        // Assert
+        #expect(first.users == [PresentationStore.bob, Self.carol])
+        #expect(later.users == [PresentationStore.bob])
+        #expect(main == .unknown)
+        await store.release()
+    }
+
+    /// A reply of Alice in the thread of `$root`.
+    static func threadReply(_ id: String, at timestamp: Int64) -> TestMessage {
+        TestMessage(
+            id, in: group, from: PresentationStore.alice,
+            content: #"{"msgtype":"m.text","body":"\#(id)","m.relates_to":{"rel_type":"m.thread","event_id":"$root","is_falling_back":true,"m.in_reply_to":{"event_id":"$root"}}}"#,
+            at: timestamp)
+    }
+
     /// A group room (the account, Alice, Bob and Carol) holding `messages`.
     static func group(messages: [TestMessage]) async throws -> PresentationStore {
         let store = try await PresentationStore.make()

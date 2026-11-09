@@ -199,6 +199,35 @@ struct MessageMenuReceiptsTests {
         #expect(theirs.items.map(\.title) == ["Copy"])
     }
 
+    /// The section's separator shows only after a visible item, so a menu never starts with one: on a message on its
+    /// way whose menu has nothing else to show (its one item hidden), the separator is hidden and the delivery row leads;
+    /// after a visible item it shows. A store that cannot say who read the account's own message takes out Seen by
+    /// alone, keeping the separator and the delivery row.
+    @Test func separatorShowsOnlyAfterVisibleItemsAndStaysWithTheDeliveryRow() throws {
+        // Arrange
+        let quiet = NSMenu()
+        let hidden = NSMenuItem(title: "Copy", action: nil, keyEquivalent: "")
+        hidden.isHidden = true
+        quiet.addItem(hidden)
+        let mine = NSMenu()
+        mine.addItem(NSMenuItem(title: "Copy", action: nil, keyEquivalent: ""))
+        let day = TranscriptToday.known(try DayStamp(year: 2023, month: 11, day: 14))
+
+        // Act
+        MessageMenuReceipts.append(to: quiet, item: try Self.echo("going", phase: .sending), times: Self.listsTimes, today: day)
+        let mineSection = try #require(MessageMenuReceipts.append(to: mine, item: try Self.message("$mine", from: Self.me), times: Self.listsTimes, today: day))
+        mineSection.fill(.unknown, times: Self.listsTimes, today: day, target: NSObject(), selector: #selector(NSObject.copy))
+
+        // Assert
+        #expect(quiet.items.map(\.isSeparatorItem) == [false, true, false])
+        #expect(quiet.items[1].isHidden)
+        #expect(quiet.items.first { !$0.isHidden }?.title == "Sending…")
+        #expect(mine.items.map(\.isSeparatorItem) == [false, true, false])
+        #expect(!mine.items[1].isHidden)
+        #expect(mine.items.map(\.title).map(Self.withoutIsolates) == ["Copy", "", "Delivered 9:00 AM"])
+        #expect(mineSection.seenBy == nil)
+    }
+
     /// The items of `menu` after its last separator.
     static func lastSection(of menu: NSMenu) -> [NSMenuItem] {
         guard let separator = menu.items.lastIndex(where: \.isSeparatorItem) else {

@@ -122,19 +122,21 @@ nonisolated enum MembershipTable {
         return ProfileChange(name: name, avatar: avatar)
     }
 
-    /// The member's name: the event's `displayname`, else its previous content's (a leave or ban usually carries
-    /// none), else the room's name for the member.
+    /// The member's name as the room names them now, the name their message rows show (Slack names a person the same
+    /// way on every row, `messages/034`): the room's name for the member, else the event's `displayname`, else its
+    /// previous content's (a leave or ban usually carries none). A member who joined as "ben" and then set "Ben Ortiz"
+    /// joined as Ben Ortiz.
     private static func name(_ member: MemberContent, previous: JSONView?, lookedUp: MemberNameLookup) -> UserText? {
+        if case .named(let name) = lookedUp {
+            return name
+        }
         if let name = member.displayName, !name.isEmpty {
             return UserText(name)
         }
         if let name = previous.flatMap({ try? $0.decode(String.self, at: "displayname") }), !name.isEmpty {
             return UserText(name)
         }
-        switch lookedUp {
-        case .named(let name): return name
-        case .notNamed: return nil
-        }
+        return nil
     }
 }
 

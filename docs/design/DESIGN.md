@@ -515,7 +515,7 @@ exclusions of 1.4, is a defect for the rubric.
 | End-to-end encryption (`end_to_end_encryption.md`; ES 1.5.8) | Shields only. Encrypted: one intro line at the start of history. Not encrypted: the "Not encrypted" badge with `shield.slash` after the name, the intro line "Messages here are not encrypted.", "(not encrypted)" at the end of the composer placeholder; own rows carry nothing [D3]. Waiting for keys, undecryptable with "Why?", a message from an unverified device collapsed behind "Show message", authenticity shields in the name row's badge slot, the shared-history line [S8.3]. Link previews only in unencrypted rooms [C42 Media and cards]. | Slack has no end-to-end encryption and so no pattern for any of these states [Inv]. |
 | Verification and identity (EI 1.23 to 1.24; `end_to_end_encryption.md` "Key verification framework") | Requests and identity changes are local notices in Slack's "Only visible to you" band [C47 Local notice band]. The verified seal `checkmark.seal.fill` follows names in DM headers, profile cards, the right card and member rows, never in message rows. The verification sheet uses Slack's modal anatomy with the seven emoji in 64 pt tiles. Own-device requests and "This Mac isn't verified" are health lines at the bottom of the list pane [S14], [C36 Health line]. | Matrix cross-signing needs flows the person meets directly; Slack trusts its own service [Inv]. |
 | Rich replies and threads, both (`rich_replies.md`; `threading.md`, W2.7) | Two actions, side by side in the hover bar and the message menu. Reply ⌘R puts "Replying to Ava Chen ×" inside the composer's glass [C56 Composer fill rows]; the sent message shows "↩ replied to Ava Chen" in its name row and a one-line quote with a 4 pt bar, or a 40 pt thumbnail for media, left out when the original is the row just above; clicking the quote jumps to the original and flashes it [C52 Reply context and quote]. Reply in Thread ⇧⌘R opens the thread in the right card [C54 Thread card], never from an event carrying `m.relates_to`. Otherwise threads look exactly like Slack's [D10]. | Slack has only threads. Matrix has both kinds, and a rich reply can point anywhere in history. |
-| Read receipts (`receipts.md`: public, private, threaded) | One 12 pt `metaText` line under your newest message and your newest reply in a thread: "Delivered", "Read 9:41 AM" in a DM, or up to three 16 pt avatars and "Read by Ava, Ben and 4 others" in a group; never link blue; a click opens the readers popover [C48 Status line], [S10], [D11]. | Slack shows no receipts; Matrix people rely on them [Inv]. |
+| Read receipts (`receipts.md`: public, private, threaded) | Nothing under a sent or read message, as in Slack. Every stored message's More actions menu ends with "Seen by 3", which lists who has read up to or past it (avatar, name, time, newest first), and your own message's menu also says where it stands ("Delivered 9:14 AM"), in a row that is not clickable [C48 Delivery and Seen by], [S10], [D11]. | Slack shows no receipts; Matrix people rely on them [Inv], so they live one click away. |
 | Sending states (`instant_messaging.md` unsent messages; ES) | "Sending…" after 2 s with the row at 60 percent; waits name their reason in grey and are never red; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason [S12], [D12]. | Slack retries silently. Fabric's queue survives restarts and can be held by account and server limits the person must see [Inv]. |
 | Federation (MAP §21; `server_acls.md`) | Rooms and people on other servers look like any others. The server shows only where Fabric already names it: a grey suffix after duplicate display names, the secondary line of search and directory rows, the directory's server chip. Trouble is weather: 13 pt `metaText` with an outline `exclamationmark.triangle` and Try Again beside the affected control, and the grey triangle in the room's sidebar row [S21]. | Slack is one service; its "external" cues belong to Slack Connect, an organisation feature Fabric does not have (1.4). |
 | Invites, knocks and previews (DC 9.2, `knocking.yaml`, `room_previews.md`) | Invitations is the list's first section. Selecting an invite opens the preview with a join bar in the composer's place: Decline and Block… outlined, Join or Accept green; Ask to Join opens a field inside the bar; "Request sent" with Cancel Request [C60 Join bar], [S15]. Moderators see an Asked to Join group at the top of Members [S13]. | Slack's private channels have no knocking, and its invitations are workspace invitations [Inv]. |
@@ -665,7 +665,7 @@ here with their sources; where a section names a feature differently (3.24's
 | Threads and the thread list (the header's Threads tab); Conversation > Reply in Thread ⇧⌘R (never from an event carrying `m.relates_to`) | `threading.md`, `threads_list.yaml` | [C53 Replies bar], [C54 Thread card] (with the thread composer), [C35 Channel header], [C51 Hover bar], [S8.5], [S9], [S11], [S29] |
 | Edits and edit history; Conversation > Edit Last Message ⌘E | `event_replacements.md` | [C61 Edit in place], [S8.5], [S29] |
 | Redaction (own: Undo Send; others: Remove, with an optional reason), offered by the `m.room.redaction` event level and the `redact` level | `redaction.yaml`, `m.room.power_levels.yaml`, DC 9.7 | [C46 System row], [C65 Message menu], [S8.5], [S30] |
-| Read receipts (public and private), typing | `receipts.md`, `typing_notifications.md` | [C48 Status line], [C59 Typing line], [C34 Sidebar row], [S10], [S24] Messages & Media (3.24.7) |
+| Read receipts (public and private), typing | `receipts.md`, `typing_notifications.md` | [C48 Delivery and Seen by], [C59 Typing line], [C34 Sidebar row], [S10], [S24] Messages & Media (3.24.7) |
 | Read marker | `read_markers.md` | [C45 Date divider] (the New line), [S8.1] |
 | Drafts kept per conversation and thread; the pencil in a list row that holds one (new in revision 3) | ES 1.8.6 rule 8 | [S11], [C55 Composer], [C34 Sidebar row] |
 | Return sends, Shift-Return or Option-Return adds a line, and the setting can swap them; the Return hint under the composer (new in revision 3) | ES 1.8.6 rule 2 | [C55 Composer], [S11], [S24] Advanced (3.24.12) |
@@ -760,7 +760,7 @@ here with their sources; where a section names a feature differently (3.24's
 | Fabric Help and Report a Problem… in the Help menu | ES 1.8.8 | [S29] |
 | Jump to date (CR-W14-26) | `room_event_by_timestamp.yaml` (v1.6), DC 9.9 Jump to date, DC 7.5 | [S8.6], [S29], [C45 Date divider] (the date pill's menu, [D51]) |
 | Opening a linked or searched message, and why it cannot be shown (CR-W14-26) | `event_context.md`, `event_replacements.md` Permalinks, DC 7.5 | [S8.6], [S6] |
-| Not delivered, Try Again and Delete Message for unsent messages; account and server limits on sending (CR-W14-26) | `instant_messaging.md` (unsent messages), `_index.md` (`M_USER_LIMIT_EXCEEDED`, `M_RESOURCE_LIMIT_EXCEEDED`, account locking and suspension) | [S12], [C48 Status line], [C34 Sidebar row], [S28] |
+| Not delivered, Try Again and Delete Message for unsent messages; account and server limits on sending (CR-W14-26) | `instant_messaging.md` (unsent messages), `_index.md` (`M_USER_LIMIT_EXCEEDED`, `M_RESOURCE_LIMIT_EXCEEDED`, account locking and suspension) | [S12], [C48 Delivery and Seen by], [C34 Sidebar row], [S28] |
 | Media captions, custom emotes and inline images (show) (CR-W14-26) | `instant_messaging.md` (captions, `img`), `image_packs.md` | [C41 Message text], [C42 Media and cards] |
 | System lines for membership changes and reasons, knocks, server ACL changes, third-party invites, the policy server and upgrades, with links between an upgraded room and its predecessor (Go to Earlier Room or Join Earlier Room, offered to a guest by the old room's guest access; a join refused with `M_FORBIDDEN` ends it, account restrictions and limits keep it), and calls Fabric did not ring for (CR-W14-26) | `m.room.member` transition table, `server_acls.md`, `third_party_invites.md`, `policy_servers.md`, `room_upgrades.md`, `guest_access.md`, `voip_events.md` Invitees | [C46 System row] |
 | Message authenticity, messages from unverified devices, history shared with keys (CR-W14-26) | `end_to_end_encryption.md`, EI 1.23, 1.30, owner decision 16, answer 5 | [S8.3], [C46 System row], [C40 Message row] (the badge slot) |
@@ -947,7 +947,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D8 | Top-level spaces are rail tiles under the tabs, on a 48 pt pitch, scrolling when they overflow: 36 pt rounded squares (radius 10) with the space's avatar, or, without one, its monogram (first letter on the hue its room ID picks, 2.6.11); Slack's double ring on the chosen one; a dot for unread and a count pill for mentions; the name in a tooltip. Choosing one scopes the current tab; Home with no space chosen is the whole account. Go to Space… reaches them by keyboard [D50]. | Where Slack people look for their workspaces; ring, dot and count answer "where am I". | Revised 2026-10-28 by the owner (owner decision 20; replaces owner decision 10). |
 | D9 | Unread rows are Bold at full ink. A count pill (11.5 pt Bold) shows the highlight count as "@ N" while the room has highlights, otherwise its notification count. Differentiate Without Color adds a 6 pt dot. An invitation is an 8 pt dot in the badge colour. Rows with hidden alerts are dimmed with `bell.slash`; their unread is a hollow dot. | Slack's marks; principle 6. | Revised 2026-10-28 (was: a 10 pt dot, "@", a hollow dot, no numbers). |
 | D10 | Reply ⌘R adds "Replying to Ava Chen ×" as a fill row inside the composer and sends an `m.in_reply_to` reply. Reply in Thread ⇧⌘R opens the thread card [C54 Thread card]: a 400 pt opaque card (320 to 520) on 8 pt of field beside the conversation, with its own 78 pt header, the root, an "N replies" divider, the replies and its own composer. Nothing dims; Escape closes it. The root shows the replies bar and is tinted blue while its thread is open. | Matrix has two reply kinds. Slack's thread is its own content beside the channel, not an overlay. | Revised 2026-10-28 (was: both open the reply overlay). |
-| D11 | Receipts show only as the status line under your newest message, and under your newest reply in a thread [C48 Status line]. | SMAP §2.10. | Stands; look revised. [CP2] |
+| D11 | Receipts never show under a message: where your message stands and who has seen a message are the last section of its More actions menu [C48 Delivery and Seen by]. | SMAP §2.10; the product owner, 2026-11-08. | Revised 2026-11-08: the status line under your newest message is gone, as Slack shows none. [CP2] |
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
@@ -1195,8 +1195,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `threadDivider` ("4 replies" in the right card) | 12.5 regular, one line | yes | `metaText` | [C54] |
 | `reactionEmoji` | 15 regular | yes | | [C49] |
 | `reactionCountLabel` | 12 semibold, monospaced digits | yes | `reactionCount` or `ownReactionCount` | [C49] |
-| `receiptLine` ("Delivered", "Read by …", "Sending…", waiting reasons) | 12 regular, one line, line height 18 | yes | `metaText` | [C48] |
-| `failureLine` ("Not delivered · reason") | 13 regular, two lines | yes | `failure` | [C48] |
+| `receiptLine` (the quiet one-line status the typing line draws in) | 12 regular, one line, line height 18 | yes | `metaText` | [C59] |
+| `failureLine` ("Not delivered · Limit reached", the line under a failed message) | 13 regular, two lines | yes | `failure` | [C48] |
 | `datePill` | 13 bold, one line | yes | `bodyText` | [C45]; [SM41] |
 | `newLabel` ("New") | 11.5 bold, one line | yes | `newLine` | [C45]; [SM42] |
 | `composerText` | 15 regular, line height 22 | yes | `glassLabel`; placeholder `placeholder` | [C55] |
@@ -1374,11 +1374,9 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `blockAbove` | 6 | yes | above code blocks and link previews | [C40] |
 | `repliesAbove` | 6 | yes | above the replies bar (`threads/017`) | [C40] |
 | `reactionsAbove` | 5 | yes | above the reaction row | [C40] |
-| `statusAbove` | 4 | yes | above the status line | [C40], [C48] |
 | `reactionGap` | 4 | yes | between reaction pills, across and between wrapped rows | [C49]; [SM35] |
 | `reactionPadding` | 8 | yes | inside a reaction pill, each side; emoji to count 4 | [C49] |
 | `repliersGap` / `repliesGap` | 4 / 8 | yes | between the replies bar's avatars; avatars to count and count to the last-reply text | [C53] |
-| `readersGap` | 2 | yes | between the status line's reader avatars | [C48] |
 | `codePadding` | 8 vertical, 10 horizontal | yes | inside a code block; its copy button 4 inside the top trailing corner | [C41] |
 | `cardPadding` | 12 | yes | inside polls; link previews and file cards inset their content 10 | [C42], [C44] |
 | `systemRowGap` | 4 above, 4 below; consecutive system rows on a 24 pt pitch | yes | system rows | [C46] |
@@ -1606,7 +1604,6 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `codeCopyButton` | 24 | a code block's copy cell | [C41] |
 | `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
 | `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
-| `readerAvatar` | 16, three at most | the status line, 18 pt tall with avatars | [C48] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
 | `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
@@ -3227,7 +3224,7 @@ label colours only (2.9.7 rule 7).
   | Size | Radius | Presence dot | Used by |
   |------|--------|--------------|---------|
   | 14 | 3.5 | none | the account tile's second-account mark [C31] |
-  | 16 | 4 | none | receipt avatars [C48] |
+  | 16 | 4 | none | none since the status line's reader avatars went (2026-11-08) |
   | 18 | 4.5 | 7 | compact rows at the small sidebar size [C34] |
   | 20 | 5 | 8 | compact rows, the header facepile [C35], the replies bar [C53] |
   | 24 | 6 | 9 | the header's kind slot [C35]; compact rows at the large size |
@@ -4085,9 +4082,9 @@ Room intro (3.8.1, 3.15.2, 3.15.8; `messages/032`, `messages/052`, `channel-head
   `ConversationIntroContent` value (avatar, kind, name, invited line, topic, address, member count, preview line,
   encryption) that 3.8 and 3.15 build. It draws what it is handed and reads no room state itself.
 - A one-to-one conversation's intro is Slack's DM intro (`owner/02`, measured at its 1x scale, SM67): the person's
-  100 pt avatar; 12 pt after it the name in `introPersonTitle` (18 pt Bold `bodyText`) over the user ID in the
-  body's 15 pt and colour, 23.5 pt between the baselines, the block centred on the avatar (the name alone while the
-  person is unknown), titled by the person's name in the room whatever name the room carries (a bridged DM's
+  100 pt avatar; 12 pt after it the name in `introPersonTitle` (18 pt Bold `bodyText`) over their display name in
+  the body's 15 pt and colour (Slack's "The colleague" under "The colleague"; never the user ID), 23.5 pt between the
+  baselines, the block centred on the avatar (the title alone while the person or their name is unknown), titled by the person's name in the room whatever name the room carries (a bridged DM's
   `m.room.name`), with their photo once decoded and their presence after the name as Slack's (`owner/02`: a 10 pt
   `presenceAway` ring of 1.5 pt, or a `presenceOnline` dot, 9 pt after the name, centred on its capitals; nothing
   while offline or unknown, C29); 14 pt under the avatar the sentence "This conversation is just between @name and
@@ -4191,7 +4188,7 @@ rewritten.
 | C5 Bubble | the message row | C40 |
 | C6 Content inside bubbles | text; media, files and cards | C41, C42 |
 | C7 Date lines | date divider, New line, sticky date pill | C45 |
-| C8 Status line | receipts and sending line | C48 |
+| C8 Status line | the failure line under a failed message; delivery and Seen by in the message menu | C48 |
 | C9 Tapback cluster, palette, picker, attribution | reaction pills; reaction picker; hover bar; message menu; reactions popover | C49, C50, C51, C65, C66 |
 | C10 Reply connector, quote, reply count | reply context and quote; replies bar | C52, C53 |
 | C11 System event line | system row | C46 |
@@ -4233,7 +4230,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
                  [B][M][D] 4 replies  Last reply today at 9:12 AM         replies bar [C53]
                  (🔥 3)(👀 2)(☺+)                                          reactions [C49]
   9:53           I'll run the contrast script on them tonight.            continuation row
-                 [A][B][C] Read by Ava, Ben and 4 others                  status line [C48]
+  (!)            Not delivered · Limit reached  Try Again · Delete        failure line [C48]
 ```
 
 - One table row per timeline item in ES's view-based `NSTableView`; each
@@ -4283,10 +4280,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Blocks, in this order, inside the text column: the quote [C52]; the body
   [C41]; the file name and the media, file or card [C42]; the code block
   [C41]; the link preview [C42]; the poll [C44]; the replies bar [C53]; the
-  reactions [C49]; the status line [C48]. Spacing above each: 2 pt above
-  the file name, 4 pt above media, 6 pt above a code block and a link
-  preview, 4 pt above the replies bar, 5 pt above the reactions, 4 pt above
-  the status line.
+  reactions [C49]; on a failed message, the failure line [C48]. Spacing
+  above each: 2 pt above the file name, 4 pt above media, 6 pt above a code
+  block and a link preview, 4 pt above the replies bar, 5 pt above the
+  reactions. Nothing sits under a sent or read message (D11).
 - Hover. The row takes `rowHover` across the full card width and the hover
   bar [C51] materialises. Hover never changes a row's height: the bar
   floats, the gutter time uses the gutter, the Add Reaction pill appears in
@@ -4313,11 +4310,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `m.room.pinned_events` change that first listed the event is held
   (its content against `unsigned.prev_content`); otherwise "Pinned".
 - Pending and removal. A message still sending after 2 s drops to 60
-  percent opacity with "Sending…" in its status line [C48]; a message whose
+  percent opacity, Slack's quiet sending look, with no words under it (its
+  menu's delivery row and its label say "Sending…", [C48]); a message whose
   Undo Send… or Remove… is on its way drops to 60 percent after 2 s
-  ([S12], "Unsending…" only on the newest own message). Neither is red.
-  A failed message keeps full opacity and shows the failure glyph and line
-  [C48].
+  ([S12]). Neither is red. A failed message keeps full opacity and shows
+  the failure glyph and line [C48].
 - Encryption marks. Encryption is silent on rows: no padlock and no shield
   on an encrypted message, and no marker on the user's own rows in an
   unencrypted room (the header badge, the intro line and the composer
@@ -4342,8 +4339,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   Strings and the case table are [S8.3]'s; this component draws them.
 - VoiceOver: one element per message. Label order: sender, reply context
   ("replying to Alice: …", [C52]), time, body, then the media kind and
-  caption, the reactions summary [C49], the replies summary [C53], the
-  receipt summary [C48] on the newest own message, then the states
+  caption, the reactions summary [C49], the replies summary [C53], then the states
   ("mentions you", "pinned", "open in thread", "sending", "unsending",
   "being removed"). The hover bar's actions and the message menu's items
   are custom actions of the row [C51], so nothing is hover-only. A rotor
@@ -4806,7 +4802,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   button, regular, in the card's floating-controls view, 2.9) with the same
   label and chevron. It crossfades from
   the content pill as it detaches (`quick`) and fades 1.5 s after scrolling
-  stops, so it never rests over text. Clicking it opens the same menu.
+  stops, so it never rests over text. Clicking it opens the same menu. It
+  belongs to its day, as Slack's does: its bottom never passes the day's
+  last row, so the next day's divider pushes it up and out under the
+  header's edge, which clips it, and two day pills never show at once.
   Reduce Transparency: an opaque `floatingPillOpaque` capsule with a 1 pt
   `hairline`, same frame and button (2.9). Reduce Motion: it appears and
   hides with no fade.
@@ -5073,69 +5072,73 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Checks: `localNoticeNeverTakesReturn`; `answeredNoticeBecomesASystemRow`;
   render of both kinds in the four appearances.
 
-#### C48 Status line: receipts and sending (owner W14.5; replaces C8)
+#### C48 Delivery and Seen by: the failure line and the message menu's last section (owner W14.5; revised 2026-11-08; replaces C8)
 
-- Under the newest own message only (and, in the thread card [C54], under
-  the newest own reply), in the text column, 4 pt below the last block: a
-  line of 12/16 `metaText` (`receiptLine`), never `link` colour; with reader
-  avatars the line is 18 pt tall. The line is reserved
-  on the newest own message whatever it says, so changes never re-lay out
-  rows (ES PERF-15).
-- Texts: "Sending…" (after 2 s), the waiting reasons of [S12] ("Waiting for
-  network", "Joining…", "Waiting for encryption keys", "Waiting for the
-  keychain", "Waiting · Account Suspended"), "Unsending…" (after 2 s, while
-  the message's own unsend is on its way), "Delivered", "Read 9:41 AM"
-  (one-to-one), and in groups up to three 16 pt reader avatars (radius 4,
-  2 pt apart, newest reader first) followed by "Read by Ava, Ben and 4
-  others". Waits are never red.
-- The group form is a button: it opens the readers popover [C66], which
-  lists each reader with the 20 pt avatar, the name and the receipt time,
-  newest first, and ends with "Delivered to the conversation, not yet read by
-  9 others". Readers are named by the short form of
-  `PersonNameComponentsFormatter` (`.short`) when the display name parses
-  as a person's name, else by the display name.
-- Readers: the line reads other people's receipts (`m.read`, from the
-  account's receipt store; `m.read.private` is only ever the user's own). It
-  says "Delivered" until someone other than the user has a receipt at or
-  after the message, then "Read 9:41 AM" (one-to-one, the reader's receipt
-  time) or the group form.
-- Threads (`receipts.md` threaded receipts, v1.4): in the thread card the
-  line counts a receipt when it is threaded for that thread or unthreaded
-  (which covers every thread); a `main` receipt never marks a thread reply
-  read. On a server with no threaded receipts every receipt is unthreaded,
-  so the same rule needs no switch.
-- Failure ([S12] owns the phases, strings and fixes): every failed message,
-  not only the newest, shows the failure line in place of the status line:
-  [S12]'s wording ("Not Delivered", "Not Sent · Too Large", "Not Delivered ·
-  Limit Reached" and the rest) in 13 pt `failure`, then Try Again in `link`
-  where [S12] lists it, then a 20 pt `ellipsis` button that opens the fix
-  menu [C65]. A red `exclamationmark.circle.fill` (16 pt, `failure`) sits in
-  the avatar gutter, centred in the avatar column and level with the first
-  line; it is a button that opens the same menu. The fix menu's first item
-  is the full reason, disabled; then [S12]'s items for that phase (Try
-  Again, Send as File, Review Devices…, Send Anyway, Learn More, Contact
-  Administrator…, Contact Server Support…, Delete Message, Copy). Try Again
-  sends `RoomActions.retryOutgoing` (the headless `RetryOutgoingCommand`)
-  and the row returns to "Sending…"; Delete Message sends `discardOutgoing`
-  and the echo leaves the transcript with the `standard` fade. The same items
-  are VoiceOver custom actions of the message and are in its context menu
-  [S8.5]. A failed message has no hover bar [C51].
-- Upload: while a message is in `uploading`, the line reads "Sending…" and
-  the media shows its progress bar [C42]; the composer's upload pill [C56]
-  sums every upload in the conversation.
-- Changes crossfade with `quick` (Reduce Motion: instant). Turning off
-  Send read receipts (Settings > General, [S24.7]) stops only the user's own
-  receipts; others' still show.
-- VoiceOver: the newest own message's label ends with the line's text
-  ("read by 6 people"); the failure glyph is a button labelled "Not
-  Delivered, show fixes".
-- Checks: `receiptChangesDoNotRelayoutRows` (ES PERF-15 kept); render of
-  each text; the failure button and ⋯ are reachable by keyboard and
-  VoiceOver; `statusLineShowsReadersFromOthersReceipts`;
-  `threadStatusUsesThreadReceipts`; `threadStatusFallsBackToUnthreadedReceipts`;
-  `failedMessageTryAgainDeliversIt`; `deleteFailedMessageRemovesItsEcho`;
-  `readersPopoverEndsWithTheUnreadCount`; `ColourAudit` (red only on
-  failures).
+Slack shows nothing under a sent or read message, and neither does Fabric: no "Delivered", no "Read" and no readers
+under any message, in the conversation or in the thread card, and no row keeps space for them (D11, revised by the
+product owner on 2026-11-08). Matrix people still rely on receipts, so they live one click away, in the last section
+of the message's More actions menu [C65].
+
+- On its way: a message still sending after 2 s takes Slack's quiet sending look (its text at 60 percent, [C40]) and
+  nothing under it. Its words ("Sending…" and the waits of [S12]: "Waiting for network", "Joining…", "Waiting for
+  encryption keys", "Waiting for the keychain", "Waiting · Account suspended") are the menu's delivery row and its
+  VoiceOver label. Waits are never red.
+- Failure ([S12] owns the phases, strings and fixes): every failed message shows the failure line, the one line a
+  message can have under it, 4 pt under its last block and 16 pt tall, so the row grows by 20 pt when it fails: a red `exclamationmark.circle.fill` (16 pt,
+  `failure`) centred in the avatar column, then in the text column [S12]'s words ("Not delivered", "Not sent · Too
+  large", "Not delivered · Limit reached", "Not sent · Ava Chen and Ben Ortiz have new devices") in 13 pt `failure`
+  (`failureLine`), then 8 pt after them the row's one inline fix in `accent` where [S12] lists one (Try Again, else its
+  first fix) and Delete, a quiet `metaText` dot between the two, as Slack offers retry and delete. The fix and Delete
+  keep their width and the words give way: in a narrow column (the thread card) long words end in an ellipsis, so
+  Delete always ends inside the text column; the full words stay in the menu and the line's label. The glyph is a
+  button that opens the fix menu: [S12]'s items for the phase (Try Again, Send as File, Review Devices…, Send Anyway,
+  Learn More, Contact Administrator…, Contact Server Support…, Delete Message, Copy), then, after a separator, the
+  delivery row with the full reason under it. Try Again sends `RoomActions.retryOutgoing` (the headless
+  `RetryOutgoingCommand`) and the row returns to its sending look; Delete sends `discardOutgoing` and the echo leaves
+  the transcript with the `standard` fade. The same items are VoiceOver custom actions of the message and are in its
+  context menu [S8.5]. A failed message has no hover bar [C51]. A thread's failed reply keeps its row while the
+  thread's rows fail to load, after the rows the card keeps showing.
+- The menu's last section, after a separator that shows only after a visible item (a menu never starts with one):
+  - Delivery, on a message the account sent, one row that is not clickable with the symbol of where it stands:
+    `clock` with "Sending…" or a wait while it is on its way, `checkmark` with "Delivered 9:14 AM" once its server has
+    it, `exclamationmark.circle` with the failure words and the full reason under them when it failed. The time is
+    the message's own on its day; on a later day the day and time, without the year in the current year, as Slack
+    writes them ("Delivered Oct 28 at 10:00 AM"). An echo its server has accepted says when the timeline first showed
+    it, the time its row shows.
+  - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
+    runs, then "Seen by 3", which opens the list of who has read up to or past the message, newest receipt first,
+    each with their 20 pt avatar (their photo once decoded, else the default avatar), their name and, right-aligned
+    in `metaText`, when they read it; at most 20 named, then a quiet "and 4 more" row. Choosing a person opens their
+    profile card [S13]. "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender
+    never count; `m.read.private` is only ever the account's own, so nobody else's counts; ignored users never
+    count. The row is left out where the store cannot say (a message of an older window loaded apart from the live
+    one), and with it the separator when no delivery row stands before it.
+- Readers come from other people's `m.read` receipts in the account's receipt store, read once when the menu opens;
+  the menu does not follow receipts while it stays open and rows never observe receipts, so receipt traffic never
+  lays rows out again (ES PERF-15). A receipt counts when it resolves at or after the message in the room's live
+  sequence.
+- Threads (`receipts.md` threaded receipts, v1.4): a reply counts a receipt when it is threaded for that thread or
+  unthreaded (which covers every thread); a `main` receipt never marks a thread reply read; the thread's root, a
+  main-timeline message, counts the main timeline's. A reply the room's live sequence does not hold (one the thread's
+  own pagination loaded) is placed by the thread's order: a receipt counts when its event holds a slot of the thread at
+  or after the reply's. On a server with no threaded receipts every receipt is unthreaded, so the same rule needs no
+  switch.
+- Upload: while a message is in `uploading`, the media shows its progress bar [C42], the menu's delivery row reads
+  "Sending…", and the composer's upload pill [C56] sums every upload in the conversation.
+- Turning off Send read receipts (Settings > General, [S24.7]) stops only the user's own receipts; others' still show
+  in Seen by.
+- VoiceOver: a message on its way or failed ends its label with its state ("sending", the wait, "not delivered" and
+  the reason sentence); the failure line is one element with the fixes as its actions; the glyph is a button labelled
+  "Not Delivered, show fixes". Menus are keyboard and VoiceOver reachable as AppKit draws them.
+- Checks: `failureLineUnderEveryFailedMessage`; `longFailureWordsGiveWayToTheirControls`;
+  `failureGlyphSitsInTheAvatarColumn`; `failureLineIsOneElementWithOptions`; `gaveUpSendShowsNotDeliveredWithTryAgain`;
+  `failedReplyStaysWhileTheThreadsReadFails`; `deliveryRowSaysWhereTheAccountsMessageStands`;
+  `menuTimesLeaveOutThisYearAndDateADeliveredEcho`; `seenByListsWhoReadTheMessageNewestFirst`;
+  `choosingAPersonOfSeenByOpensTheirProfile`; `seenByNamesTwentyThenCountsTheRest`;
+  `seenByWaitsThenSaysNotSeenYetOrLeavesTheMenu`; `separatorShowsOnlyAfterVisibleItemsAndStaysWithTheDeliveryRow`;
+  `receiptsAtOrAfterTheMessageCountNewestFirst`; `ownIgnoredAndPrivateReceiptsNeverCount`;
+  `messageNotInTheLiveSequenceCannotSay`; `threadOnlyReplyIsPlacedByTheThreadsOrder`;
+  `threadViewReadsTheThreadsReceiptsAndTheRootTheMainOnes`; `ColourAudit` (red only on failures).
 
 #### C49 Reaction pills (owner W14.6; replaces C9's cluster)
 
@@ -5587,7 +5590,6 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
  │ (root row with its reactions)        │
  │ 4 replies ───────────────────────────│  divider
  │ (reply rows)                         │
- │ Read by Ava                          │  thread status line
  │ ╭ Reply… ───────────────────────╮    │  thread composer [C55]
  │ ╰───────────────────────────────╯    │
  ╰──────────────────────────────────────╯
@@ -5610,8 +5612,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Content: the root as a full row [C40] with its reactions and no replies
   bar; a 24 pt divider, "4 replies" in 12.5 pt `metaText` followed by a
   `hairline` to the card's trailing edge; the replies as rows [C40] with runs,
-  the hover bar without Reply in Thread; the thread status line [C48] under
-  the newest own reply; the thread composer [C55], placeholder "Reply…"
+  the hover bar without Reply in Thread, nothing under a sent or read reply
+  and the failure line under a failed one [C48]; the thread composer [C55], placeholder "Reply…"
   (plus " (not encrypted)" in an unencrypted room). When the thread opens
   with unread replies, the New line [C45] sits before the first unread reply
   and the divider is not drawn (`threads/014`). Content is the root and every
@@ -6923,8 +6925,11 @@ Additions of CR-W14-22:
   message is Undo Send…. Words: every control and sentence says "reaction":
   Add Reaction…, Reactions, "Remove Red Heart Reaction". Revision 2's
   Tapback words are gone.
-- Other menus here: the failure fix menu [C48] (its first item the disabled
-  reason), the Add menu [C57], the media menu [C42], the date divider menu
+- The More actions menu ends with [C48]'s section: after a separator, the
+  delivery row on the account's own message and Seen by on every stored
+  message.
+- Other menus here: the failure fix menu [C48] (its fixes, then the
+  delivery row with the full reason under it), the Add menu [C57], the media menu [C42], the date divider menu
   [C45], the pack tab menu [C57], the poll editor's pull-down [C44]. None
   shows symbols.
 - Checks: `messageMenuOrderAndSymbols` (read back from the `NSMenu`: the
@@ -6942,13 +6947,11 @@ Additions of CR-W14-22:
   returns focus to the control.
 - Popover list: 300 pt wide, up to 420 pt tall, scrolling past that. A 36 pt
   title row with the title in 13.5 pt Semibold. Then groups 8 pt apart, each
-  a 28 pt header row (the group's name, a reaction's emoji and name, a poll
-  option, or "Read", in 12.5 pt Semibold, with its count trailing in
+  a 28 pt header row (the group's name, a reaction's emoji and name or a poll
+  option, in 12.5 pt Semibold, with its count trailing in
   `metaText`) and 28 pt rows: a 20 pt avatar (radius 5), the name in 13 pt
   (`popoverRow`), a trailing detail (a time) in 12 pt `metaText`.
-- Uses: the readers popover [C48] (one group "Read", then the line
-  "Delivered to the conversation, not yet read by 9 others"); Reactions
-  [C49] (one group per key, in pill order); Poll Details [C44] (one group per
+- Uses: Reactions [C49] (one group per key, in pill order); Poll Details [C44] (one group per
   option, then "No Votes").
 - Sentence popovers, 280 pt wide, 14 pt padding: the sentence in 13/18 and,
   where the case has one, one small button for the fix. Uses: the "Why?"
@@ -9424,7 +9427,8 @@ owner:
   gone (D10, revised).
 - Reactions are pills under the message with a hover bar and a picker popover (D20 revised, D21 retired). The word
   "Tapback" is gone; every control and sentence says "reaction".
-- Receipts stay one quiet line under the newest own message (D11 kept); typing moves to the line under the composer
+- Receipts leave the rows: delivery and Seen by are the last section of the message's More actions menu (D11, revised
+  2026-11-08); typing moves to the line under the composer
   (3.10).
 - The two-finger swipe that started a reply is gone; the hover bar, the menu, ⌘R and the VoiceOver action remain.
 
@@ -9794,8 +9798,7 @@ headless fact, the item's pending redaction (4.4's request: each timeline item w
 queued or sending targets carries it, as `queued` or `sending` and as an unsend or a removal, kept in step with the
 outgoing queue and cleared in the frame the redaction lands or is cancelled). It is not an `OutgoingPhase` of the
 message, which was sent long ago, so neither package derives it from the phase. After 2 s the row draws at 60 percent
-opacity; on the newest own message the status line [C48] the row already reserves reads "Unsending…"; no other message
-gains a line, so no row changes height. The message's VoiceOver label carries the state ("unsending" or "being
+opacity; no message gains a line, so no row changes height. The message's VoiceOver label carries the state ("unsending" or "being
 removed"). Never red. While its redaction is queued, a pending operation and so a temporary state, that message's Undo
 Send… and Remove… are drawn disabled, the Delete key does nothing, and their VoiceOver actions are withheld, so no
 second redaction can be queued. The confirmed redaction gives the removal row [C46].
@@ -9866,7 +9869,7 @@ States of the whole transcript:
 | Increase Contrast | runs separated by a `hairline`, tints at their increased-contrast values with full bars [C40]; pills, code blocks, quote bars and cards gain their edges [C41], [C42], [C49]; the system draws the glass pills and the hover bar with a contrasting border |
 | Reduce Transparency | the hover bar, jump pills and floating date pill turn opaque [C45], [C51], [C62]; rows are already opaque |
 | Inactive window | no hover bar; glass recedes by itself; the selection keeps its colours [C40] |
-| Text at the largest steps (2.2) | rows grow; the avatar column stays 36 pt; the body, the name row and the status line wrap; pills wrap; media shrink to the text column; nothing clips |
+| Text at the largest steps (2.2) | rows grow; the avatar column stays 36 pt; the body and the name row wrap; the failure line's words give way to its controls; pills wrap; media shrink to the text column; nothing clips |
 
 VoiceOver: one element per message, its label in [C40]'s order (sender, "You" for own; the reply context, never hidden
 text; time; body or its state words; then the media kind and caption, reactions, replies, receipts and the states).
@@ -9882,7 +9885,7 @@ Messages, Unread Messages, Mentions, Links, Days. New incoming messages are anno
 5 s.
 
 Motion: an own message appears at the live end at once (the local echo) as the composer clears; a received message's
-row fades in over `quick`; the status line crossfades [C48]; pills as [C49]; the hover bar `materialize`s [C51];
+row fades in over `quick`; pills as [C49]; the hover bar `materialize`s [C51];
 nothing at all for history loading (anchored updates, ES C93). Reduce Motion removes the fades and the scale.
 
 Checks: render gallery of every row state in light, dark, Increase Contrast, Reduce Transparency, both, and the
@@ -10113,7 +10116,7 @@ Threads:
 - While it is open its root in the conversation takes the open-root tint [C40], and nothing dims: both cards stay
   live. Sending in the card makes an `m.thread` reply to the root; the card stays open and scrolls to the new reply.
 - In the card, the replies follow 3.8.1's runs, the New line sits before the first reply the account's threaded
-  receipt has not reached (3.10) and the status line sits under the account's newest reply (3.10). The typing line
+  receipt has not reached (3.10); nothing sits under a sent or read reply (3.10). The typing line
   does not show there (3.10). Reply in Thread is absent inside the card and ⇧⌘R is disabled (3.8.5).
 - Closing: the card's close button, Escape while focus is in the card and no transient surface is open, or choosing
   another conversation. Focus returns to the element that opened it.
@@ -10141,22 +10144,21 @@ light, dark, both accessibility settings and the inactive window.
 
 ### 3.10 Receipts and typing
 
-References: `threads/017` and `message-actions/035` for the quiet line (Slack draws no read receipts [R]);
-`composer/043`, `composer/045`, `composer/054`, `composer/055` for the typing line; renders S1 and S2.
+References: `message-actions/035` for the menu (Slack draws no read receipts [R]); `composer/043`, `composer/045`,
+`composer/054`, `composer/055` for the typing line; renders S1 and S2.
 
-Receipts: the status line [C48] under the account's newest message only (D11 kept), and in the thread card under its
-newest reply: "Delivered", "Read 9:41 AM" in a one-to-one conversation, or up to three reader avatars and "Read by
-Ava, Ben and 4 others" in a group, never in `link`. In a group the line opens the readers popover [C66], which lists
-each reader with avatar and time, then "Delivered to the conversation, not yet read by 9 others". Other people's
-receipts are not drawn on their messages or anywhere else; the newest message's label carries "read by 3 people". The
-same line carries the sending states of [S12].
+Receipts (D11, revised by the product owner on 2026-11-08): nothing under any message, in the conversation or the
+thread card, as in Slack. The More actions menu of a message ends with [C48]'s section: on the account's own message a
+row that is not clickable saying where it stands ("Sending…", a wait, "Delivered 9:14 AM", or the failure with its
+reason), and on every stored message "Seen by 3", which opens the list of who has read up to or past it, newest first,
+each with their avatar, name and time, or "Not seen yet". The menu reads who has seen the message when it opens.
 
-The line's "Read" and "Read by…" come from other people's receipts in the account's receipt store (`m.read`;
-`m.read.private` is only ever the account's own), and in the thread card from the thread's receipts: a receipt counts
-there when it is threaded for that thread or unthreaded, and a `main` receipt never marks a thread reply read
-(`receipts.md`, v1.4); on a server with no threaded receipts every receipt is unthreaded, so the rule needs no switch.
-The thread card's New line and the replies bar's unread state [C53] read the same threaded receipts. Receipts are
-received content and show on every server.
+Seen by comes from other people's receipts in the account's receipt store (`m.read`; `m.read.private` is only ever
+the account's own), and in the thread card from the thread's receipts: a receipt counts there when it is threaded for
+that thread or unthreaded, and a `main` receipt never marks a thread reply read (`receipts.md`, v1.4); a reply the
+room's live sequence does not hold is placed by the thread's order; on a server with no threaded receipts every
+receipt is unthreaded, so the rule needs no switch. The thread card's New line and the replies bar's unread state
+[C53] read the same threaded receipts. Receipts are received content and show on every server.
 
 Typing: the typing line [C59] in the strip under the conversation card's composer, at its leading side: "Ben Ortiz is
 typing…", "Ava Chen and Ben Ortiz are typing…", "Several people are typing…" for three or more. It never shows the
@@ -10170,9 +10172,9 @@ both (D17), and the per-conversation switch in the details [S13]. Unchecked, the
 `m.read.private` on servers that advertise v1.4 or later and nothing goes on older ones, and no typing is sent
 ([S24.7]); other people's receipts and typing still show. A guest never sends typing.
 
-Checks: `receiptChangesDoNotRelayoutRows`; popover content (`readersPopoverEndsWithTheUnreadCount` [C48]);
-`statusLineShowsReadersFromOthersReceipts`; `threadStatusUsesThreadReceipts`;
-`threadStatusFallsBackToUnthreadedReceipts`; `typingBubbleAppearsWhenAnotherUserTypes` and `ownTypingNeverShows`
+Checks: [C48]'s Seen by and delivery checks (`seenByListsWhoReadTheMessageNewestFirst`,
+`threadViewReadsTheThreadsReceiptsAndTheRootTheMainOnes`, `threadOnlyReplyIsPlacedByTheThreadsOrder` and the rest);
+`typingBubbleAppearsWhenAnotherUserTypes` and `ownTypingNeverShows`
 [C59]; `typingLineNeverShowsInTheThreadCard` [C54]; `typingAnnouncementIsLimited` (an injected clock: two typers
 starting 1 s apart give one announcement, the next comes 5 s later); `privateReceiptsWhenSendingIsOff` (the checkbox
 off: the next read position leaves as `m.read.private` on a v1.4 server, nothing on an older one, and no `PUT
@@ -10861,23 +10863,25 @@ What changed from revision 2:
   Pending reaction pills are [C49]'s.
   Check: `pendingRowKeepsTextContrast` (`ContrastSampler` finds every text run of a pending row at 4.5:1 or more, in
   light and dark).
-- **Status line** [C48]. Under the newest own message only (and, in the thread card, the newest own reply), 12 pt
-  `metaText`, reserved whatever it says so its changes never re-lay out rows (PERF-15). "Sending…", the waiting
-  reasons, "Unsending…" and "Delivered" appear here; readers are 3.10's.
-- **Failure line.** Under every message in a `blocked` or `failed` phase, 4 pt below its last block, 18 pt tall:
+- **Delivery row** [C48]. No line under a message on its way or sent (D11, revised 2026-11-08): "Sending…", the
+  waiting reasons and "Delivered 9:14 AM" are the delivery row of the message's More actions menu and its VoiceOver
+  label; who has seen it is 3.10's Seen by.
+- **Failure line.** Under every message in a `blocked` or `failed` phase, 4 pt below its last block, 16 pt tall:
   - in the avatar column, `exclamationmark.circle.fill` at 16 pt in `destructive`, centred in the 36 pt column and on
-    the line's centre (it lies below the avatar of a first row, and in the empty gutter of a continuation row);
-  - in the text column, "Not delivered" or "Not sent" in 13 pt Semibold `failure`, then " · " and the short reason in
-    13 pt Regular `failure` where the table gives one;
-  - then, 8 pt after, one inline fix in 13 pt Semibold `accent`: Try Again where the row offers it; otherwise the
-    row's first fix (Send as File, Review Devices…); none where the row has neither;
-  - then an 18 pt `ellipsis` button in `metaText` that opens the fix menu; the glyph opens the same menu.
-  On the newest own message the failure line takes the status line's reserved slot, so that row's height doesn't
-  change. On an older message the row grows by 22 pt when it fails: a one-time state change, not receipt churn.
+    the line's centre (it lies below the avatar of a first row, and in the empty gutter of a continuation row); it
+    opens the fix menu;
+  - in the text column, the table's words ("Not delivered", "Not sent · Too large") in 13 pt `failure`
+    (`failureLine`);
+  - then, 8 pt after, one inline fix in 13 pt `accent`: Try Again where the row offers it; otherwise the row's first
+    fix (Send as File, Review Devices…); none where the row has neither;
+  - then Delete, after a quiet `metaText` dot when a fix stands before it, as Slack offers retry and delete. The fix
+    and Delete keep their width and the words give way, ending in an ellipsis in a narrow column, so Delete always
+    ends inside the text column.
+  The row grows by 20 pt when it fails: a one-time state change, not receipt churn.
   `failure` is a text role whose light value reaches 4.5:1 on `card` and on `rowHover`; `systemRed` does not
   (3.55:1 on white), so 2.6 adds it. The glyph keeps `destructive` (glyphs need 3:1). Checks:
-  `failureLineUnderEveryFailedMessage` (three own messages, the middle one rejected: its line shows, the newest
-  keeps "Sending…" until the proxy answers); `failureGlyphSitsInTheAvatarColumn` (sidecar frame centred in the column,
+  `failureLineUnderEveryFailedMessage` (three own messages, the middle one rejected: its line shows, the two still
+  sending show none); `longFailureWordsGiveWayToTheirControls`; `failureGlyphSitsInTheAvatarColumn` (sidecar frame centred in the column,
   first and continuation rows); `inlineFixFollowsTheTable` (each row of 3.12.2); `ContrastSampler` on the line.
 - **Upload progress.** A 3 pt `accent` bar along the bottom edge of the media frame, inside its radius; on a file
   chip of the row, along the chip's bottom edge. The composer's upload row (3.11.8) shows the same transfers. Both
@@ -10889,14 +10893,14 @@ What changed from revision 2:
 
 #### 3.12.2 The table
 
-| `OutgoingPhase` | Row | Status line (newest own) | Failure line | Fix menu and other |
+| `OutgoingPhase` | Row | Menu's delivery row and label [C48] | Failure line | Fix menu and other |
 |-----------------|-----|--------------------------|--------------|--------------------|
 | `queued`, `sending` | normal for 2 s, then the pending look | after 2 s "Sending…" | | |
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
-| `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the status line stays plain text; its tooltip and the message's accessibility label carry W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
+| `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
-| `sent` | normal | "Delivered" (accepted by your server), then 3.10's readers | | |
-| A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | after 2 s "Unsending…", only on the newest own message, where [C48] reserves the line; no line on any other message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
+| `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
+| A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
 | `blocked(.contentTooLarge / .fileTooLarge)` | normal | (the failure line) | "Not sent · Too large"; inline Send as File (text only) | first item "This message is longer than example.org accepts." or "This file is larger than example.org accepts (100 MB)." (without the size when the limit is unknown); Send as File (text), Delete Message, Copy. Send as File sends one file per message, also across a relaunch: the file's send carries a transaction ID made from the message's, so once it is recorded Send as File only removes the message again |
 | `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen has a new device" ("Ava Chen and Ben Ortiz have new devices", "3 people have new devices"); inline Review Devices… | first item "Ava Chen has a new device, so Fabric paused this message until you review their devices."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state). The line names everyone holding the message, people whose verified identity changed first. Send Anyway accepts the changed identities of exactly the people the row names (someone whose identity changed after the row was drawn is not accepted, and the row then names them); when one of them was verified it first asks "You verified Ava Chen, but their identity has changed." with Send Anyway and Cancel, and Cancel accepts no one (`end_to_end_encryption.md`'s more aggressive warning for a verified user). With no one named it runs the message again |
 | `failed(.rejected(code))` | normal | (the failure line) | "Not delivered"; inline Try Again | first item the sentence from the RoomAdminCopy-style table; Try Again, Delete Message, Copy |
@@ -10966,7 +10970,8 @@ from revision 2 with this section's strings:
   and Try Again, with the proxy healed, reaches Delivered);
 - `failedMessageTryAgainDeliversIt`; `deleteFailedMessageRemovesItsEcho`;
 - `suspendedAccountSendWaitsWithoutRed` (the fault proxy answers `PUT /send` with `403 M_USER_SUSPENDED`: the row
-  shows "Waiting · Account suspended", its status line is not a control, its tooltip and label carry the sentence,
+  takes the pending look with no red, its menu's delivery row says "Waiting · Account suspended" and is not a
+  control, its label carries the sentence,
   `ColourAudit` finds no red, the context menu offers Delete Message and Copy and no Try Again; when the proxy stops
   refusing, the parked intent's rate-limited retry (W0.4 repair) sends it and the row reaches Delivered without a
   click; while it waits, the context menu shows Copy Link, Forward… and Pin disabled);
@@ -10980,7 +10985,9 @@ from revision 2 with this section's strings:
   a support document listing an admin, the menu offers Contact Server Support…; with neither, no contact item);
 - new: `pendingRowKeepsTextContrast`, `failureLineUnderEveryFailedMessage`, `failureGlyphSitsInTheAvatarColumn`,
   `inlineFixFollowsTheTable` (3.12.1); `uploadProgressBarFollowsTheTransfer` (the bar's width tracks `done / total`
-  from the fault proxy's slowed upload and goes at Delivered); `receiptChangesDoNotRelayoutRows` (PERF-15, kept).
+  from the fault proxy's slowed upload and goes at Delivered); `longFailureWordsGiveWayToTheirControls`;
+  `failedReplyStaysWhileTheThreadsReadFails`; [C48]'s delivery row and Seen by checks. Rows never observe receipts, so
+  receipt traffic never lays them out again (PERF-15).
 
 Critic items for [S12]:
 
@@ -19524,7 +19531,7 @@ shapes, no faces), half get monograms.
 | # | Content | Made by | Shows |
 |---|---------|---------|-------|
 | 1 | The cast above. Two more Fabric accounts: `@noor:example.net` (another server) and `@noorh:example.org` (the same server) | corpus registration on both worlds; the extra accounts sign in through a production `SignInSurface` | names, photos and monogram hues [C28], the duplicate-name suffix, the account tile with two accounts on two servers and on one server (3.19) |
-| 2 | DM with Alice Chen: encrypted; Alice verified by SAS through the window's verification sheet; 20 messages in runs over two days; a photo; Noor's last message read by Alice at 9:41 AM | Alice's peer; Noor's send paths | the verified seal, "Read 9:41 AM" [C48], runs and continuation rows [C40], date dividers [C45] |
+| 2 | DM with Alice Chen: encrypted; Alice verified by SAS through the window's verification sheet; 20 messages in runs over two days; a photo; Noor's last message read by Alice at 9:41 AM | Alice's peer; Noor's send paths | the verified seal, Alice in its menu's Seen by at 9:41 AM [C48], runs and continuation rows [C40], date dividers [C45] |
 | 3 | DM with Bob Martinez: encrypted, unverified; Bob typing; Noor's last message refused with 403 | Bob's peer; the world refuses `PUT /send` in this room | the typing line [C59], "Not delivered" with its fix menu [S12] |
 | 4 | `#design-review` ("Design Review"): encrypted, invite-only, eight members (Noor, Ava, Ben, Maya, Priya, Alice, Chloé, Bob), in the space Fabric Design. The content of S1 to S3: a thread root with four replies, one unread, and its replies bar; Yesterday and Today dividers; Ben's image with its file name and reactions, Noor's outlined; a grouped continuation; a code block; a message edited twice; the New line; a rich reply to Ava that mentions Noor; a mention of Ben; a link; Noor's two-message run with its read line. Also: a message with 12 reactions of 5 kinds; Noor's Undo Send and a removal by Maya; two to four photos within 60 s and seven within 60 s; a PDF; an audio file; a sticker from the room's pack; a location; an `@room`; an emoji-only message; two pinned messages; a message from Priya's unverified second device | the peers' sends with every relation type, uploads, Fabric's own actions | most of [S8] to [S10]; [C40] to [C54]; the padlock row |
 | 5 | Polls in Design Review: one open with Noor's vote, one undisclosed, one ended | Ava's peer; Fabric's poll editor | [C44] |
@@ -20126,7 +20133,7 @@ every set the surface's states belong to.
 | [S7] header and tabs | W14.3 ([C35]), W14.5 (the intro) | A, B, C, I, R | 3.7.5's list |
 | [S8] transcript | W14.5 | A, B, C, D, E, I, J, K, R, V | 3.8's checks, `runsGroupWithinTheRunInterval`, `textColumnStopsAtReadableMeasure`, `linkPreviewsOnlyInUnencryptedRooms`, `restingPositionsKeepContentClearOfGlass`, `datePillIsGlassOnlyWhereItIsAControl`, the anchored-update tests (ES C93), the ES-B work counts it names |
 | [S8.4], [S8.5], [S9] reactions, actions, threads | W14.6 | A, B, C, D, E, R, V | `messageMenuFollowsTheSpecOrder`, `hoverBarOffersExactlyTheMenusAllowedActions`, the gating group of 3.8.5, `keyboardSelectionShowsTheHoverBar`, `failedRowHasNoHoverBarAndOffersItsFixes`, the thread card's checks of [C54] |
-| [S10] receipts and typing | W14.5 | A, C, R | `receiptChangesDoNotRelayoutRows` (PERF-15), the announcement cap |
+| [S10] receipts and typing | W14.5 | A, C, R | [C48]'s Seen by checks (rows never observe receipts, PERF-15), the announcement cap |
 | [S11] composer | W14.7 | A, C, D, E, J, R, V | 3.11.14's list, ES-B5 and ES-B6 as work counts |
 | [S12] sending | W14.5 | A, C | 3.12.6's list |
 | [S13] details | W14.8 | A, C, H, R | 3.13.20's list, `detailsGeometryMatchesSpec` |

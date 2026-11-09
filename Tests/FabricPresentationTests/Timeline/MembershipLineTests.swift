@@ -64,6 +64,39 @@ struct MembershipLineTests {
         #expect(leave?.subjectName == UserText("Samantha"))
     }
 
+    /// A member who joined as "sam" and later set the name "Sam Taylor" is named Sam Taylor on the line of their join, as
+    /// their message rows name them (Slack names a person the same way on every row), not by the name the join carried.
+    @Test func joinNamesTheMemberAsTheirMessagesDo() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let sam = try UserId("@sam:example.org")
+        try await store.join(Self.room, name: "Lines", members: [PresentationStore.alice], state: [Self.samTaylor])
+        try await store.sync([
+            Self.member(
+                "$join", subject: sam.rawValue, sender: sam.rawValue, content: #"{"membership":"join","displayname":"sam"}"#, previous: nil, at: 1_700_000_100_000),
+            TestMessage("$hello", in: Self.room, from: sam, body: "hello", at: 1_700_000_110_000),
+            Self.member(
+                "$renamed", subject: sam.rawValue, sender: sam.rawValue, content: #"{"membership":"join","displayname":"Sam Taylor"}"#,
+                previous: #"{"membership":"join","displayname":"sam"}"#, at: 1_700_000_120_000),
+        ])
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let joins = timeline.rows.flatMap { row -> [MembershipChange] in
+            switch row.content {
+            case .collapsedRun(let run): run.changes
+            case .stateChange(let item): if case .membership(let change) = item.change { [change] } else { [] }
+            default: []
+            }
+        }.filter { $0.subject == sam && $0.kind == .joined }
+        let message = timeline.content(of: "$hello")?.messageItem?.header.senderLabel
+        await store.release()
+
+        // Assert
+        #expect(message == .named(UserText("Sam Taylor")))
+        #expect(joins.map(\.subjectName) == [UserText("Sam Taylor")])
+    }
+
     /// A moderator declining a request to join (knock → leave by someone else) is a declined request, not a removal.
     @Test func rejectedKnockIsNotARemoval() async throws {
         // Arrange
@@ -174,6 +207,10 @@ struct MembershipLineTests {
         try await store.join(room, name: "Lines", members: [PresentationStore.alice])
         return store
     }
+
+    /// Sam's member event in the room's state as it stands now, after he set the name "Sam Taylor".
+    static let samTaylor =
+        #"{"event_id":"$sam-now","type":"m.room.member","state_key":"@sam:example.org","sender":"@sam:example.org","origin_server_ts":1700000120000,"content":{"membership":"join","displayname":"Sam Taylor"}}"#
 
     /// An `m.room.member` event with `previous` (JSON text) as its `unsigned.prev_content`.
     static func member(_ id: String, subject: String, sender: String, content: String, previous: String?, at timestamp: Int64) -> TestMessage {

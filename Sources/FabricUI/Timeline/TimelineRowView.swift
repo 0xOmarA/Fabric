@@ -740,13 +740,13 @@ package final class TimelineRowView: NSTableRowView {
         return .user(user)
     }
 
-    /// The words of another person's message that the account's keyword rules highlighted, which its body marks.
+    /// The words of another person's message that the account's keyword rules highlighted, which its body marks. A
+    /// media row draws no caption, so it marks none.
     private static func keywords(in item: TimelineItem) -> [String] {
-        switch item.content {
-        case .message(let message) where message.header.authorship == .others: message.mentionsOfYou.keywords
-        case .media(let media) where media.header.authorship == .others: media.mentionsOfYou.keywords
-        default: []
+        guard case .message(let message) = item.content, message.header.authorship == .others else {
+            return []
         }
+        return message.mentionsOfYou.keywords
     }
 
     /// The gap button was pressed.

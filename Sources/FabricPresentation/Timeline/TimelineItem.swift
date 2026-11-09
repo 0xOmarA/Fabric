@@ -616,7 +616,8 @@ nonisolated package struct MediaItem: Sendable, Equatable {
     package let caption: MessageCaption?
     /// The event it replies to (a reply may be any event type since v1.3, `rich_replies.md`).
     package var reply: ReplyMark
-    /// Which of the caption's pills name the account's user and whether the push rules highlighted the event.
+    /// Whether the push rules highlighted the event. The row draws no caption, so no pill or marked word of it says so,
+    /// and a highlighted media row always draws the badge.
     package let mentionsOfYou: MentionsOfYou
 }
 
@@ -797,7 +798,8 @@ nonisolated package enum IPLiteralChange: Sendable, Hashable {
 nonisolated package struct MembershipChange: Sendable, Equatable {
     /// The member the event is about.
     package let subject: UserId
-    /// The member's name: the event's `displayname`, else its previous content's, else the room's name for the member.
+    /// The member's name as the room names them now, as their message rows do; else the event's `displayname`, else
+    /// its previous content's.
     package let subjectName: UserText?
     /// What happened.
     package let kind: MembershipChangeKind
