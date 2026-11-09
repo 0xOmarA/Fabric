@@ -5108,6 +5108,21 @@ arrive with the right `encrypted` flag and as sent from one of the account's own
 and room account data `app.fabric.fixture.marker` through the engine's production account-data writer).
 AA-S10 runs every trigger × era × client profile.
 
+As built (W12.7h, CR-W12-113): bob and carol are nio peers on their registration devices, straight at tuwunel, started
+on first use; nio's peer sends to-device messages to a given device of a given user in plaintext or Olm-encrypted
+(`send_to_device`) and reports each one it receives with its type, `encrypted` flag and the sending device an Olm
+payload names. The base world (alice, bob, carol, the plain, separated and scratch rooms) is built for every scenario;
+every other part of 17.3 (`WorldPart`: the nio peers, the encrypted room, the encrypted direct chat, the 30 seeded
+messages, the pending invitation, the public room with its alias, the knock-only, left and muted rooms, the directory
+entries) is built when `MCPScenario.with(world:)` asks for it, before the owner first syncs, or when a case first names
+it, after which the rig settles; the device pool logs alice in afresh for each `.ownDevice(.fresh)`, and the scratch
+pool grows when cases take more rooms than it holds. A scenario's start is one `ScenarioStart`; its default stays
+`.agentSignedInThenApp` until W12.7o's clock lets it be `.appSignedIn`. `ArgumentSynthesis` has a rule for every
+identifier leaf, text and file input; `.media` and `.toDevice` read through nio's bob. `GateWitness` covers every room
+gate case and `AccountActionWitnesses.swift` classifies every `AccountAction`; the `.action` false side, which needs the
+guest account or a server rewrite, the `.unknown` side of every witness, `StandardWorld(.twoAccounts)` and the
+`messages_missing` trigger are not built yet (CR-W12-113).
+
 ### 17.7 Changes to the test infrastructure
 
 `scripts/test.sh`'s preflight checks `mcp` 2.3.0 in `.tools/venv` and fetches the `schema.json` of every revision Fabric
