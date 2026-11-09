@@ -26,6 +26,9 @@ extension ComposerController {
         guard !document.blocks.isEmpty else {
             if attached {
                 model.finishAttachmentSend()
+            } else if isEditing {
+                // Slack asks whether to delete a message whose edit was emptied; the edit's owner asks.
+                emptiedEdit()
             }
             return
         }

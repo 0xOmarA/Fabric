@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "18910afd9f2e4466b76ca32271fe4e7db85ff36e939e00ec21eb0627ae410e38"
+    package static let baseDigest = "7561ff374216ccbe17aa3f5225efc824a52cc71fd3d01d5712fdde5329108c50"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1247,10 +1247,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The detail line of an image attachment chip pasted without a file name.
     case composerPastedImage
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    case composerFileKindPdf
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    case composerFileKindZip
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    case composerFileKindText
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    case composerFileKindFile
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    case composerMoreTools
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     case composerUploadingOne
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     case composerUploadingMany
 
     /// The formatting row's Bold cell.
@@ -4408,6 +4423,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerPastedImage:
             L10nTemplate(segments: [
                 .literal("Pasted image"),
+            ])
+        case .composerFileKindPdf:
+            L10nTemplate(segments: [
+                .literal("PDF"),
+            ])
+        case .composerFileKindZip:
+            L10nTemplate(segments: [
+                .literal("Zip"),
+            ])
+        case .composerFileKindText:
+            L10nTemplate(segments: [
+                .literal("Plain Text"),
+            ])
+        case .composerFileKindFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .composerMoreTools:
+            L10nTemplate(segments: [
+                .literal("More"),
             ])
         case .composerUploadingOne:
             L10nTemplate(segments: [
@@ -9941,7 +9976,47 @@ package enum L10n {
         resolver.render(.composerPastedImage, arguments: [])
     }
 
-    /// The composer's upload row while one own file uploads; the argument is the file's name.
+    /// The type line of a PDF attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindPdf(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindPdf, arguments: [])
+    }
+
+    /// The type line of an archive attachment chip (zip, tar, gz), under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindZip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindZip, arguments: [])
+    }
+
+    /// The type line of a plain text attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindText, arguments: [])
+    }
+
+    /// The type line of any other file's attachment chip, under its name, as Slack writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFileKindFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFileKindFile, arguments: [])
+    }
+
+    /// Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMoreTools(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMoreTools, arguments: [])
+    }
+
+    /// The composer's upload pill while one own file uploads; the argument is the file's name.
     ///
     /// - Parameters:
     ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
@@ -9950,7 +10025,7 @@ package enum L10n {
         resolver.render(.composerUploadingOne, arguments: [.plain(name)])
     }
 
-    /// The composer's upload row while several own files upload; the argument is how many.
+    /// The composer's upload pill while several own files upload; the argument is how many.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
