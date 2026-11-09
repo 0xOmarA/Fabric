@@ -255,6 +255,139 @@ struct IdentityGateObserverTests {
         #expect(answer == .confirmed)
         #expect(gate.reads == 2)
     }
+
+    /// The gate cannot be read eight times in a row: each failed read is followed by the next after the back-off on the
+    /// continuous clock, 1 s after the first failure and doubled after each further one (2, 4, 8, 16 and 32 s), then held
+    /// at the 60 s cap (not 64 s) for the seventh and eighth. The ninth read finds the gate pending, which resets the
+    /// count: nothing is read for two minutes until a commit marking `trust` wakes the wait, and when that read fails
+    /// too, the next comes after 1 s again, finds the gate confirmed and ends the wait. Each read is checked absent 1 ms
+    /// before its back-off ends and present at its end.
+    @Test func failedReadsBackOffDoublingToTheCapAndAReadThatAnswersResetsTheBackOff() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let feed = ChangeFeed()
+        let gate = ScriptedGateReads(Array(repeating: .fails, count: 8) + [.pending, .fails, .confirmed])
+        let observer = IdentityGateObserver(feed: feed, time: time.timeSource) { () async throws(StoreFailure) -> IdentityGateState in
+            try gate.read()
+        }
+        let waiting = time.activity.root("test.gateWait") { await observer.awaitConfirmed() }
+        await time.settle()
+        let first = gate.reads
+
+        // Act
+        var spacing: [Duration?] = []
+        for _ in 0..<8 {
+            spacing.append(await Self.nextRead(of: gate, time: time))
+        }
+        await time.advance(by: .seconds(120))
+        let readsWhilePending = gate.reads
+        feed.publish(Self.trustCommit(1))
+        await time.settle()
+        let readsAfterTheCommit = gate.reads
+        let afterTheReset = await Self.nextRead(of: gate, time: time)
+        waiting.cancel()
+        let answer = await waiting.value
+
+        // Assert
+        #expect(first == 1)
+        #expect(spacing == [1, 2, 4, 8, 16, 32, 60, 60].map { Duration?.some(.seconds($0)) })
+        #expect(readsWhilePending == 9)
+        #expect(readsAfterTheCommit == 10)
+        #expect(afterTheReset == .seconds(1))
+        #expect(answer == .confirmed)
+        #expect(gate.reads == 11)
+    }
+
+    /// The first read fails, and a commit marking `trust` (the gate confirmed by another step) is published while the
+    /// wait backs off: the wait reads again at once, with the clock not moved, finds the gate confirmed and ends. A wait
+    /// that heard only its back-off timer after a failed read would read again only 1 s later.
+    @Test func aTrustCommitDuringTheBackOffAfterAFailedReadReadsAgainAtOnce() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let feed = ChangeFeed()
+        let gate = ScriptedGateReads([.fails, .confirmed])
+        let observer = IdentityGateObserver(feed: feed, time: time.timeSource) { () async throws(StoreFailure) -> IdentityGateState in
+            try gate.read()
+        }
+        let waiting = time.activity.root("test.gateWait") { await observer.awaitConfirmed() }
+        await time.settle()
+        let afterTheFailure = gate.reads
+
+        // Act
+        feed.publish(Self.trustCommit(1))
+        await time.settle()
+        let afterTheCommit = gate.reads
+        waiting.cancel()
+        let answer = await waiting.value
+
+        // Assert
+        #expect(afterTheFailure == 1)
+        #expect(afterTheCommit == 2)
+        #expect(answer == .confirmed)
+    }
+
+    /// A commit of another process that marked `trust` at `.account`, as the gate's writes do.
+    static func trustCommit(_ sequence: Int64) -> CommitRecord {
+        CommitRecord(
+            commitSeq: try! CommitSeq(sequence), generation: try! OwnershipGeneration(1), origin: .otherProcess, changes: DirtySet([.trust: [.account]]))
+    }
+
+    /// The back-off after which `gate` is read once more: the clock is moved to 1 ms before the next sleeper's deadline
+    /// (the back-off's) and then by that 1 ms. Nil when nothing sleeps, when the read came before the deadline, or when
+    /// none came at it.
+    static func nextRead(of gate: ScriptedGateReads, time: ManualTimeSource) async -> Duration? {
+        let before = gate.reads
+        guard let next = time.nextDeadline else {
+            return nil
+        }
+        await time.advance(by: next.after - .milliseconds(1))
+        guard gate.reads == before else {
+            return nil
+        }
+        await time.advance(by: .milliseconds(1))
+        return gate.reads == before + 1 ? next.after : nil
+    }
+}
+
+/// What one read of a scripted identity gate answers.
+enum ScriptedGateAnswer: Sendable {
+    /// The read fails (the store is busy).
+    case fails
+    /// The gate is pending.
+    case pending
+    /// The gate is confirmed.
+    case confirmed
+}
+
+/// An identity gate whose reads answer a script in order, the last answer repeated once the script ran out.
+final class ScriptedGateReads: Sendable {
+    /// The script.
+    private let answers: [ScriptedGateAnswer]
+    /// The reads so far.
+    private let count = Mutex(0)
+
+    /// A gate answering `answers` in order.
+    init(_ answers: [ScriptedGateAnswer]) {
+        self.answers = answers
+    }
+
+    /// The reads so far.
+    var reads: Int {
+        count.withLock { $0 }
+    }
+
+    /// The next answer of the script.
+    func read() throws(StoreFailure) -> IdentityGateState {
+        let index = count.withLock { reads -> Int in
+            reads += 1
+            return reads - 1
+        }
+        switch answers[min(index, answers.count - 1)] {
+        case .fails: throw .busy
+        case .pending: return .pending
+        case .confirmed: return .confirmed
+        }
+    }
 }
 
 /// An identity gate whose first read answers `pending` after it has marked the gate confirmed and published the

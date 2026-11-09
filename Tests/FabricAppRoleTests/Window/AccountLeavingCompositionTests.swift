@@ -2,22 +2,27 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricCallMedia
 import FabricCore
 import FabricPresentation
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import FabricVoIP
 import Foundation
+import ScreenCaptureKit
 import Testing
 
 /// What still reached an account after it left, through the production composition (DESIGN.md 3.19): the composers'
-/// suggestions, a call placed from a picker that was up, open menus, registry reads that end out of order or fail, the
-/// Dock, the session's own followers, the thread card's draft and Settings' Sign Out… of an account the window does not
-/// list. The oracles are the composers' popups, the scripted engine's capture plans, the menus' tracking, the window's
-/// rows and scopes, the Dock's accounts and badge, the session's running followers, the stored draft and the prompts.
+/// suggestions, a call placed from a picker that was up or whose room reads ended after the departure, open menus (the
+/// Settings window's and the Dock's too), registry reads that end out of order or fail, the Dock, the session's own
+/// followers, the search field's recents, the thread card's draft and Settings' Sign Out… of an account the window does
+/// not list. The oracles are the composers' popups, the scripted engine's capture plans and media, the call registry,
+/// the menus' tracking, the window's rows and scopes, the Dock's accounts and badge, the session's running followers,
+/// the search panel's content, the stored draft and the prompts.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AccountLeavingCompositionTests {
@@ -187,6 +192,167 @@ struct AccountLeavingCompositionTests {
         #expect(after.1 >= 1)
         #expect(after.2 == 0)
         #expect(after.3)
+    }
+
+    /// The Settings window shows the second account's pane while the main window shows the first account, and a pop-up
+    /// menu opens in the Settings window: it is registered with the second account's scope only, so the first account's
+    /// removal leaves it open, and the second account's removal ends its tracking.
+    @Test func aSettingsMenuEndsWithTheAccountOfItsPaneOnly() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let first = open.session
+        window.openSettings(.account(AppScene.secondAccount, tab: .accountInformation))
+        await open.scene.settle { window.settings?.window != nil }
+        let settingsWindow = try #require(window.settings?.window)
+        window.menuWindow = { _ in settingsWindow }
+        let second = window.accountScope(of: AppScene.secondAccount)
+        let popUp = TrackedMenu()
+
+        // Act
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: popUp)
+        let registered = (first.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
+        try await Self.retire(open.account.key, in: open)
+        await open.scene.settle { window.signedInAccounts.map(\.key) == [AppScene.secondAccount] }
+        let afterTheFirstLeft = popUp.cancels
+        try await Self.retire(AppScene.secondAccount, in: open)
+        await open.scene.settle { window.signedInAccounts.isEmpty }
+        let afterTheSecondLeft = popUp.cancels
+        await open.close()
+
+        // Assert
+        #expect(registered.0 == 0)
+        #expect(registered.1 == 1)
+        #expect(afterTheFirstLeft == 0)
+        #expect(afterTheSecondLeft >= 1)
+    }
+
+    /// The Dock menu, which names every signed-in account's conversations, is open while the first account is shown, and
+    /// the second account is removed: its tracking ends. The menu the Dock builds carries the identifier that registers
+    /// it with every signed-in account's scope.
+    @Test func theDockMenuEndsWhenAnAccountItNamesLeaves() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let dock = try #require(open.composition.dock)
+        let second = window.accountScope(of: AppScene.secondAccount)
+        let built = dock.menu().identifier
+        let menu = TrackedMenu()
+        menu.identifier = DockMenuBuilder.menuIdentifier
+
+        // Act
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        let registered = (open.session.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
+        try await Self.retire(AppScene.secondAccount, in: open)
+        await open.scene.settle { window.signedInAccounts.map(\.key) == [open.account.key] }
+        let after = menu.cancels
+        await open.close()
+
+        // Assert
+        #expect(built == DockMenuBuilder.menuIdentifier)
+        #expect(registered.0 == 1)
+        #expect(registered.1 == 1)
+        #expect(after >= 1)
+    }
+
+    /// A call's reads of its room have ended (the room's members and power levels for Start Voice Call and Share My
+    /// Screen…, the stored invite for a notification's Answer) and are held when the shown account is removed: once they
+    /// hand back, nothing is placed, captured, received or answered, and the call says the account left.
+    @Test(arguments: DepartedCallStep.allCases)
+    func aCallWhoseRoomReadsEndAfterTheAccountLeftDoesNothing(_ step: DepartedCallStep) async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let call = try CallID("stored-call")
+        let open = try await OpenWindow.launch(
+            rooms: 2, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: room, at: 1_700_000_100_000)]
+        ) { scene, _ in
+            let second = try await scene.signInSecondAccount()
+            try await scene.join(
+                WindowAccountSwitchTests.others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
+        }
+        let calls = open.session.calls
+        let engine = open.scene.callMedia.engine
+        let selection = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
+        let gate = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        calls.roomRead = { _ in
+            await gate.pass()
+        }
+        let placing = open.scene.begin("test.departedCall") { () -> DepartedCallEnd in
+            switch step {
+            case .startCall: return .started(await calls.start(.voice, in: room))
+            case .shareScreen: return .started(await calls.startScreenShare(selection, in: room))
+            case .answerInvite:
+                await calls.handle(.answer, call: call, in: room)
+                return .handled
+            }
+        }
+        await open.scene.settle { gate.waiting == 1 }
+
+        // Act
+        try await Self.retire(open.account.key, in: open)
+        await open.scene.settle { calls.isClosed && open.window.session?.surface.key == AppScene.secondAccount }
+        gate.release()
+        let end = await open.scene.result(of: placing)
+        await open.commandsSettled()
+        let sessions = await calls.registry.sessions()
+        let after = (engine.plans, engine.prepared, sessions.map(\.call.room))
+        await open.close()
+
+        // Assert
+        #expect(end == step.end)
+        #expect(after.0.isEmpty)
+        #expect(after.1.isEmpty)
+        #expect(after.2.isEmpty)
+    }
+
+    /// The first account's recents are being read for the toolbar's search field (Search All Rooms focused it) when the
+    /// account is removed and the window sets the field up for the second account through its own search set-up: the
+    /// first account's answer, which comes after, never reaches the panel, and the field focused again shows nothing
+    /// until the second account's recents are read, and then only conversations of the second account.
+    @Test func aRecentsReadHeldAcrossTheNextAccountsSearchSetUpShowsNothingOfTheFirst() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let field = window.searchField
+        let firstRoom = open.rooms[0]
+        let gate = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let held = SearchConversation(room: firstRoom, name: "Room 0", mark: .publicRoom, line: .members(2), membership: .joined, encrypted: false)
+        field.describer = HeldRecents(gate: gate, recents: [held])
+        window.perform(.searchAllRooms)
+        try #require(field.focused)
+        await open.scene.settle { gate.waiting >= 1 }
+
+        // Act
+        try await Self.retire(open.account.key, in: open)
+        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && field.describer is StoreSearchDescriber }
+        gate.release()
+        await open.scene.settled { await field.settled() }
+        let afterTheAnswer = field.content
+        window.window?.makeFirstResponder(nil)
+        window.perform(.searchAllRooms)
+        let onFocus = field.content
+        await open.scene.settled { await field.settled() }
+        let nextRecents = field.content
+        await open.close()
+
+        // Assert
+        #expect(!Self.rooms(in: afterTheAnswer).contains(firstRoom))
+        #expect(onFocus == .hidden)
+        #expect(Set(Self.rooms(in: nextRecents)).isSubset(of: WindowAccountSwitchTests.others))
+    }
+
+    /// The conversations `content` lists.
+    static func rooms(in content: SearchSuggestionsContent) -> [RoomId] {
+        switch content {
+        case .hidden: []
+        case .recents(let recents, _, _): recents.map(\.room)
+        case .typing(let rows):
+            rows.compactMap { row in
+                if case .conversation(let conversation) = row { conversation.room } else { nil }
+            }
+        }
     }
 
     /// A read of the registry that the app's activation started ends after the second account was removed and a newer
@@ -440,6 +606,59 @@ private final class TrackedMenu: NSMenu {
     override func cancelTracking() {
         cancels += 1
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: self)
+    }
+}
+
+/// What a departed account's call was doing when the account left.
+enum DepartedCallStep: Sendable, CaseIterable {
+    /// Start Voice Call.
+    case startCall
+    /// Share My Screen… before any call.
+    case shareScreen
+    /// A notification's Answer of an invite the store holds.
+    case answerInvite
+
+    /// How the call's step ends once the account left.
+    var end: DepartedCallEnd {
+        switch self {
+        case .startCall, .shareScreen: .started(.accountLeft)
+        case .answerInvite: .handled
+        }
+    }
+}
+
+/// How a departed account's call step ended.
+enum DepartedCallEnd: Sendable, Equatable {
+    /// A call start returned this.
+    case started(CallStartOutcome)
+    /// A notification's action returned.
+    case handled
+}
+
+/// The first account's search describer as a test holds it: its recents wait at `gate`, then answer `recents`; it lists
+/// and matches nothing.
+private struct HeldRecents: SearchResultsDescribing {
+    /// Where the recents wait.
+    let gate: HeldGate
+    /// What the recents answer.
+    let recents: [SearchConversation]
+
+    /// No listing.
+    @concurrent func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
+        -> SearchListing
+    {
+        .empty
+    }
+
+    /// No matches.
+    @concurrent func conversations(matching text: String) async -> [SearchConversation] {
+        []
+    }
+
+    /// `recents`, once the gate lets the read through.
+    @concurrent func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
+        await gate.pass()
+        return recents
     }
 }
 

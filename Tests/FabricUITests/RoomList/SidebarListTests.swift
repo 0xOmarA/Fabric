@@ -946,7 +946,7 @@ struct SidebarListTests {
     /// The header names the scope as Slack names its workspace (C32; owner-01, owner-02, sidebar/046): the whole account
     /// by its server at 50 pt with the chevron, the name and chevron opening the account menu; a space with a topic by
     /// its name, Slack's thin `chevron.down` 9 pt after its text (7 after the label) that opens the space menu and the
-    /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct Messages" at
+    /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct messages" at
     /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 27 x 17 pt) 12 pt before New Message with its
     /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011), the label kept in a 260 pt pane where the title
     /// truncates instead, as Slack's header name does, and the whole title in a 340 pt one.
@@ -1018,8 +1018,8 @@ struct SidebarListTests {
     }
 
     /// The DMs view lists every direct conversation and nothing else, with no section headers: invitations to direct
-    /// conversations first, the server notices room while unread, then the room list's order; with Unread on, only the
-    /// unread ones and the selected one.
+    /// conversations first, the server notices room while unread, then the rest (here all at one time, so in the room
+    /// list's order); with Unread on, only the unread ones and the selected one.
     @Test func dmsViewListsEveryDirectConversation() throws {
         // Arrange
         let ava = try Self.item("Ava", direct: true)
@@ -1036,6 +1036,25 @@ struct SidebarListTests {
         // Assert
         #expect(Self.outline(all) == ["Invite", "Notices", "Ava", "Bob", "Cleo"])
         #expect(Self.outline(unread) == ["Invite", "Notices", "Ava", "Bob"])
+    }
+
+    /// The DMs view lists its conversations by their latest activity, the most recent first, as Slack's DMs list does
+    /// (sidebar/009), whatever their room list section: a favourite group from Oct 26 comes after a plain conversation
+    /// from Oct 28 and one from Oct 27, and a Low Priority one from Oct 29 leads them; equal times keep the list's order.
+    @Test func dmsViewListsTheMostRecentFirst() throws {
+        // Arrange
+        let day: Int64 = 86_400_000
+        let items = [
+            try Self.item("Group", section: .favourites, direct: true, activity: 26 * day), try Self.item("Alice", direct: true, activity: 28 * day),
+            try Self.item("Bob", direct: true, activity: 27 * day), try Self.item("Quiet", section: .lowPriority, direct: true, activity: 29 * day),
+            try Self.item("Cleo", direct: true, activity: 27 * day),
+        ]
+
+        // Act
+        let rows = SidebarLayout.directMessageRows(of: items, selected: nil, filter: SidebarFilter())
+
+        // Assert
+        #expect(Self.outline(rows) == ["Quiet", "Alice", "Bob", "Cleo", "Group"])
     }
 
     /// The DMs view's Unread switch and the Filter menu's Unread are one state: the switch turns the list's filter on,

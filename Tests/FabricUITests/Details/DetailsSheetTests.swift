@@ -105,7 +105,7 @@ struct DetailsSheetTests {
         #expect(rows[3].title.frame.minX == 53)
         let link = try #require(rows[0].link)
         #expect(abs(link.frame.maxX - (512 - 20)) < 0.5)
-        #expect(abs(link.frame.midY - rows[0].title.frame.midY) <= 1)
+        #expect(abs(link.frame.midY - rows[0].title.frame.midY - 2) <= 1, "Slack's Edit sits 2 pt under a link centred on the label")
         #expect(abs(rows[0].title.frame.midY - (16 + 11)) <= 1)
         let checkbox = try #require(rows[2].checkbox)
         #expect(checkbox.frame.minX == 20)
