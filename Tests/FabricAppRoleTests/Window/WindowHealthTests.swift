@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricE2EE
+import FabricNotify
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
@@ -68,5 +69,32 @@ struct WindowHealthTests {
         #expect(whileLocked.lines.map(\.text) == ["Fabric can't notify you while it's closed"])
         #expect(lockedOverSuspension.card == nil)
         #expect(lockedOverSuspension.lines.map(\.text) == ["Fabric can't notify you while it's closed"])
+        #expect([merged, ranked, whileLocked, lockedOverSuspension].allSatisfy { $0.banner == nil })
+    }
+
+    /// A notifications permission problem is the banner along the window's foot (Slack's permission banner,
+    /// `states/038`), never a footer line: the banner carries the fact its ✕ dismisses and the fix its link carries out,
+    /// and the other lines stay; while the account is locked it is still the banner.
+    @Test func notificationsPermissionIsTheFootBanner() {
+        // Arrange
+        let problem = DeliveryProblem.notificationsNotAuthorized(.denied)
+        let now = ManualTimeSource().timeSource.continuousNow
+        let offline = HealthBanner.tiers(
+            BannerFacts(session: .active, delivery: .degraded(problem), connectivity: .offline(since: now), identity: .verified, now: now))
+        let locked = Self.tiers(session: .restricted(.locked), delivery: .degraded(problem))
+
+        // Act
+        let drawn = WindowHealth.drawn(tiers: offline, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
+        let whileLocked = WindowHealth.drawn(
+            tiers: locked, restriction: .restricted(.locked, reason: nil), notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
+
+        // Assert
+        #expect(drawn.banner?.fact == .delivery(problem))
+        #expect(drawn.banner?.content.fix == .openNotificationPermissionSettings)
+        #expect(drawn.banner?.content.sentence == "Notifications are off for Fabric.")
+        #expect(drawn.lines.map(\.text) == ["Offline · Fabric will reconnect"])
+        #expect(drawn.card == nil)
+        #expect(whileLocked.banner?.fact == .delivery(problem))
+        #expect(!whileLocked.lines.contains { $0.text == "Notifications are off for Fabric" })
     }
 }

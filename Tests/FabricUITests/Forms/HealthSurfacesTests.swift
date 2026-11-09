@@ -1,0 +1,191 @@
+import AppKit
+import FabricNotify
+import FabricPresentation
+import FabricRuntime
+import Testing
+
+@testable import FabricUI
+
+/// The health area's surfaces drawn as Slack draws its own (DESIGN.md 3.20.2): a footer line's action is Slack's link,
+/// never the system's push button; Details… and "N more…" open Fabric's drawn card, never the system's popover; and a
+/// notifications permission problem is Slack's banner along the window's foot, not a footer line.
+@MainActor
+struct HealthSurfacesTests {
+    /// The account's wording.
+    static let wording = HealthWording(server: "example.org", user: "@you:example.org")
+
+    /// A footer line's action on the list pane is Slack's sidebar link: borderless, 12.5 pt Lato Bold, underlined, in the
+    /// pane's text colour, no key equivalent; in the drawn list of every line it is the `link` blue.
+    @Test func lineActionsAreSlacksLinks() throws {
+        // Arrange
+        let line = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: Self.wording)
+
+        // Act
+        let pane = HealthLineRowView(line: line, palette: .listPane) { _ in }
+        let card = HealthLineRowView(line: line, palette: .popover) { _ in }
+        let links = try [pane, card].map { try #require($0.button as? HealthLineLink) }
+        let fonts = links.map { Self.font(of: $0.attributedTitle) }
+        let underlines = links.map { Self.underline(of: $0.attributedTitle) }
+
+        // Assert
+        #expect(links.allSatisfy { !$0.isBordered && $0.keyEquivalent.isEmpty && $0.title == "Open Login Items…" })
+        #expect(fonts.map { $0?.fontName } == ["Lato-Bold", "Lato-Bold"])
+        #expect(fonts.map { $0?.pointSize } == [12.5, 12.5])
+        #expect(underlines == [.single, .single])
+        #expect(links.map(\.ink) == [.theme(.listText), .fixed(.link)])
+    }
+
+    /// Details… opens Fabric's drawn card over the window's content, never a popover: a `cardBackground` card of radius 8
+    /// with a 1 pt edge, 320 pt wide, 8 pt after the row with its bottom on the row's bottom, holding the whole sentence in
+    /// 15 pt Lato; a click outside it closes it; "N more…" opens the same card listing every line, and new lines close it.
+    @Test func detailsOpenFabricsDrawnCard() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = try #require(window.contentView)
+        let footer = HealthLinesView(actions: NoActions())
+        footer.frame = CGRect(x: 0, y: 0, width: 260, height: 200)
+        host.addSubview(footer)
+        let stalled = HealthLine.of(.delivery(.syncStalled), wording: Self.wording)
+        footer.show([stalled])
+        footer.layoutSubtreeIfNeeded()
+        let row = try #require(footer.rows.first)
+
+        // Act
+        row.button?.performClick(nil)
+        let surface = try #require(footer.detail)
+        let anchor = host.convert(row.bounds, from: row)
+        let card = surface.card
+        let words = Self.texts(in: card)
+        let fonts = Self.fonts(in: card)
+        let placed = (superview: host.subviews.contains(surface), frame: card.frame, radius: card.layer?.cornerRadius, edge: card.layer?.borderWidth)
+        let popovers = Self.classes(in: host).filter { $0.contains("Popover") }
+        surface.mouseDown(with: try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        let closedByClick = (detail: footer.detail == nil, gone: !host.subviews.contains(surface))
+        let lines = [stalled, HealthLine.of(.offline, wording: Self.wording), HealthLine.of(.ownershipBlocked, wording: Self.wording)]
+        footer.show(lines)
+        footer.layoutSubtreeIfNeeded()
+        footer.rows.last?.button?.performClick(nil)
+        let list = footer.detail.map { ($0.content as? HealthLinesPopoverController)?.rows.map(\.line) }
+        footer.show([])
+        let closedByLines = footer.detail == nil
+        window.close()
+
+        // Assert
+        #expect(placed.superview)
+        #expect(placed.frame.width == HealthDetailSurface.width && placed.frame.minX == anchor.maxX + 8, "\(placed.frame) beside \(anchor)")
+        #expect(host.isFlipped ? placed.frame.maxY == anchor.maxY : placed.frame.minY == anchor.minY, "\(placed.frame) beside \(anchor)")
+        #expect(placed.radius == 8 && placed.edge == 1)
+        #expect(words.contains(BannerCopy.text(of: .delivery(.syncStalled))), "\(words)")
+        #expect(fonts.allSatisfy { $0.hasPrefix("Lato") }, "\(fonts)")
+        #expect(popovers.isEmpty, "\(popovers)")
+        #expect(closedByClick.detail && closedByClick.gone)
+        #expect(list == .some(.some(lines)))
+        #expect(closedByLines)
+    }
+
+    /// The notifications banner is Slack's permission banner (`states/038`, `dark-extra/004`): `footBanner`'s pale cyan in
+    /// light and deep blue in dark, 48 pt, radius 6, the sentence and the link in 15 pt Lato Bold, the link underlined
+    /// only in dark, the ✕ centred 20 pt from the trailing edge; the link carries out the fix and the ✕ closes it.
+    @Test func notificationsBannerIsSlacksFootBanner() throws {
+        // Arrange
+        let asked = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.notDetermined)))
+        let denied = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
+        var presses: [String] = []
+        let banners = [NSAppearance.Name.aqua, .darkAqua].map { name in
+            let banner = NotificationsBannerView(content: denied) { presses.append("link") } close: { presses.append("close") }
+            banner.appearance = NSAppearance(named: name)
+            banner.frame = CGRect(x: 0, y: 0, width: 1100, height: NotificationsBannerView.height)
+            banner.viewDidChangeEffectiveAppearance()
+            banner.layoutSubtreeIfNeeded()
+            return banner
+        }
+
+        // Act
+        let fills = banners.map { $0.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }?.usingColorSpace(.sRGB).map(Self.hex) }
+        let fonts = banners.map { [$0.sentence.font?.fontName, Self.font(of: $0.link.attributedTitle)?.fontName] }
+        let closeCentres = banners.map { $0.bounds.width - $0.close.frame.midX }
+        banners[0].link.performClick(nil)
+        banners[0].close.performClick(nil)
+
+        // Assert
+        #expect(asked.fix == .requestNotificationPermission && denied.fix == .openNotificationPermissionSettings)
+        #expect(asked.sentence == "Fabric needs your permission to show notifications." && denied.sentence == "Notifications are off for Fabric.")
+        #expect(denied.link == "Turn on notifications")
+        #expect(NotificationsBannerContent.of(.loginItemNeedsApproval) == nil)
+        #expect(fills == [0xE4F8FF, 0x014D77])
+        #expect(fonts.allSatisfy { $0 == ["Lato-Bold", "Lato-Bold"] }, "\(fonts)")
+        #expect(banners.map(\.linkUnderlined) == [false, true])
+        #expect(banners.allSatisfy { $0.layer?.cornerRadius == FabricMetric[.cardRadius] })
+        #expect(closeCentres == [20, 20])
+        #expect(presses == ["link", "close"])
+    }
+
+    /// The shell makes room for the banner as Slack's window does (`states/038`): the split view stops 4 pt above it, the
+    /// banner runs from the list pane's leading edge to 4 pt before the window's trailing edge and ends 4 pt above the
+    /// window's foot, or above the docked call bar while one shows; without it the split view takes the space back.
+    @Test func footBannerSitsUnderTheListPaneAndTheCards() {
+        // Arrange
+        let (shell, window) = FieldCoverTests.shell()
+        let before = shell.split.view.frame
+        let gutter = FabricMetric[.cardGutter]
+
+        // Act
+        let banner = NSView()
+        shell.footBanner = banner
+        shell.view.layoutSubtreeIfNeeded()
+        let shown = (banner: banner.frame, split: shell.split.view.frame)
+        let bar = NSView()
+        shell.dockBar = bar
+        shell.view.layoutSubtreeIfNeeded()
+        let withBar = (banner: banner.frame, bar: bar.frame)
+        shell.dockBar = nil
+        shell.footBanner = nil
+        shell.view.layoutSubtreeIfNeeded()
+        let after = shell.split.view.frame
+        window.close()
+
+        // Assert
+        #expect(shown.banner.minX == before.minX && shown.banner.maxX == 1280 - gutter, "\(shown.banner)")
+        #expect(shown.banner.height == 48 && shown.banner.maxY == 800 - gutter, "\(shown.banner)")
+        #expect(shown.split.maxY == shown.banner.minY - gutter, "\(shown.split) over \(shown.banner)")
+        #expect(withBar.banner.maxY == withBar.bar.minY - gutter, "\(withBar)")
+        #expect(after == before)
+    }
+
+    /// The font of `text`'s first character.
+    static func font(of text: NSAttributedString) -> NSFont? {
+        text.length == 0 ? nil : text.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont
+    }
+
+    /// The underline of `text`'s first run.
+    static func underline(of text: NSAttributedString) -> NSUnderlineStyle? {
+        (try? AttributedString(text, including: \.appKit))?.runs.first?.underlineStyle
+    }
+
+    /// The words of every label under `view`.
+    static func texts(in view: NSView) -> [String] {
+        ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }
+    }
+
+    /// The font names of every label under `view`.
+    static func fonts(in view: NSView) -> [String] {
+        ((view as? NSTextField)?.font.map { [$0.fontName] } ?? []) + view.subviews.flatMap { fonts(in: $0) }
+    }
+
+    /// The class names of `view` and every view under it.
+    static func classes(in view: NSView) -> [String] {
+        [String(describing: type(of: view))] + view.subviews.flatMap { classes(in: $0) }
+    }
+
+    /// `colour` as 0xRRGGBB.
+    static func hex(_ colour: NSColor) -> Int {
+        (Int((colour.redComponent * 255).rounded()) << 16) | (Int((colour.greenComponent * 255).rounded()) << 8) | Int((colour.blueComponent * 255).rounded())
+    }
+}
+
+/// Banner actions that do nothing.
+private struct NoActions: BannerActions {
+    func perform(_ button: BannerButton) {}
+}

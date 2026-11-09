@@ -73,9 +73,11 @@ private enum BannerAnnouncementState {
 }
 
 /// The tier-3 banner card of C37: a 12 pt continuous-corner rectangle in the kind's fill, the glyph at 20 pt, the
-/// title in 13 pt Bold `bodyText`, the body in 13/18 pt `bodyText`, an optional quote in 12.5/17 pt `metaText`, system
-/// push buttons trailing (never glass, no key equivalent, so a banner never takes Return from the composer), and an
-/// optional close button. Below 560 pt of width the buttons move to a row under the text.
+/// title in 13 pt Bold `bodyText`, the body in 13/18 pt `bodyText`, an optional quote in 12.5/17 pt `metaText`, Slack's
+/// outlined buttons trailing (`ContentButton` `.outlined`: 28 pt, radius 6, a 1 pt `controlEdge` on `cardBackground`,
+/// the title in 13 pt Lato Bold, as Slack draws its banners' actions; never glass, no key equivalent, so a banner never
+/// takes Return from the composer), and an optional close button. Below 560 pt of width the buttons move to a row
+/// under the text.
 package final class BannerCardView: NSView {
     /// The kind.
     package let kind: BannerKind
@@ -88,7 +90,7 @@ package final class BannerCardView: NSView {
     /// The quote.
     package let quoteLabel: NSTextField?
     /// The buttons, the main action last.
-    package let buttons: [NSButton]
+    package let buttons: [ContentButton]
     /// The close button, where 3.20 makes the banner dismissible.
     package let closeButton: ContentButton?
     /// The display options' contrast (a 1 pt `hairline` edge under Increase Contrast).
@@ -122,7 +124,15 @@ package final class BannerCardView: NSView {
         bodyLabel = stateLabel(text.body, role: .bannerBody, colour: .fixed(.bodyText), appearance: appearance, lines: 3, alignment: .natural)
         quoteLabel = text.quote.map { stateLabel($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, lines: 2, alignment: .natural) }
         var targets: [ClosureButtonTarget] = []
-        buttons = actions.map { statePushButton($0, size: .regular, appearance: appearance, targets: &targets) }
+        buttons = actions.map { action in
+            let button = ContentButton(title: action.title, style: action.isDestructive ? .destructive : .outlined, font: Self.buttonFont)
+            button.contrast = contrast
+            let target = ClosureButtonTarget(action.perform)
+            targets.append(target)
+            button.target = target
+            button.action = #selector(ClosureButtonTarget.run(_:))
+            return button
+        }
         closeButton = close.map { action in
             let button = ContentButton(symbol: SymbolUse(.xmark, 11), label: action.title, ink: .metaText)
             button.contrast = contrast
@@ -171,6 +181,11 @@ package final class BannerCardView: NSView {
         }
         announcementState = .done
         poster.announce(titleLabel.stringValue, from: self)
+    }
+
+    /// A banner button's title: 13 pt Lato Bold, as Slack's banner actions.
+    package static var buttonFont: NSFont {
+        FabricFont.font(size: 13, weight: .bold, design: .standard)
     }
 
     /// Below this width the buttons move under the text (`bannerButtonsMoveUnderTheTextWhenNarrow`).

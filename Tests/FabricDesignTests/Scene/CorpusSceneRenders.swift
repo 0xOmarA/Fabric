@@ -101,9 +101,9 @@ struct CorpusSceneRenders {
         }
     }
 
-    /// Row 19's notifications line: a scene whose presenter reports the permission denied selects the notifications tier,
-    /// and the main window draws it as the list pane's footer line, light and dark: "Notifications are off for Fabric"
-    /// and its Turn On… button are drawn with ink in their frames.
+    /// Row 19's notifications fact: a scene whose presenter reports the permission denied selects the notifications tier,
+    /// and the main window draws it as Slack's permission banner along its foot (`states/038`), light and dark: "Notifications
+    /// are off for Fabric." and its "Turn on notifications" link are drawn with ink in their frames.
     @Test
     func rowNineteenRendersTheNotificationsLine() async throws {
         // Arrange
@@ -114,14 +114,14 @@ struct CorpusSceneRenders {
         let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
             let session = corpus.session
             try await scene.settle("the notifications tier") { session.health.selection == expected }
-            let line = HealthLine.of(.delivery(.notificationsNotAuthorized(.denied)), wording: HealthWording(user: session.surface.account.userId))
+            let banner = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(surface: "s3", state: "row-19-notifications-line", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s3-row-19-notifications-line", context: .other, into: folder)
-            return (outputs, [line.text] + (line.button.map { [$0.title] } ?? []))
+            return (outputs, [banner.sentence, banner.link])
         }
 
         // Assert

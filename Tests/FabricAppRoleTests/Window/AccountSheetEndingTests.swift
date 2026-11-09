@@ -5,8 +5,8 @@ import FabricPresentation
 import FabricUI
 import Testing
 
-/// What takes an account's sheets down on the window (DESIGN.md 3.19): the running app's alerts (`SheetPrompts`, which
-/// the account's scope dismisses) and the details sheet the scope attaches. AppKit shows the first sheet begun on a
+/// What takes an account's sheets down on the window (DESIGN.md 3.19): the running app's questions (`SheetPrompts`'
+/// Slack-drawn sheets, which the account's scope dismisses) and the details sheet the scope attaches. AppKit shows the first sheet begun on a
 /// window and queues each one begun after it, attaching it once the one before ended; a gating test never asks the
 /// window server (docs/TESTING.md 2 "UI"), so the sheets begin in `QueuedSheets`, which holds them that way. Each case
 /// is checked shown and queued: taken down, the sheet leaves the window's sheets at once and never shows later. The
@@ -81,25 +81,25 @@ struct AccountSheetEndingTests {
         #expect(after.1)
     }
 
-    /// A details sheet the scope attaches while an alert shows waits in the queue; the account's departure ends it there
-    /// and runs its end, so once the alert ends the window shows no sheet of the account that left.
+    /// A details sheet the scope attaches while another account's message shows waits in the queue; the account's
+    /// departure ends it there and runs its end, so once the message ends the window shows no sheet of the account that
+    /// left.
     @Test func aDetailsSheetQueuedBehindAnAlertEndsWithItsAccount() {
         // Arrange
         let window = Self.window()
         let sheets = QueuedSheets()
-        let alert = NSAlert()
-        alert.messageText = "Another account's message"
+        let alert = Self.sheet()
         sheets.begin(alert, on: window) { _ in }
         let scope = AccountUIScope(account: Self.account, prompts: SheetPrompts(sheets: sheets), presentation: .onScreen, tasks: ModelTasks(), sheets: sheets)
         let details = Self.sheet()
         var ended = 0
         scope.attach(details, to: window, as: .detailsSheet) { ended += 1 }
-        let queued = (sheets.attachedSheet === alert.window, sheets.sheets.contains { $0 === details })
+        let queued = (sheets.attachedSheet === alert, sheets.sheets.contains { $0 === details })
 
         // Act
         scope.tearDown()
         let afterDeparture = sheets.sheets.contains { $0 === details }
-        sheets.endSheet(alert.window, returnCode: .alertFirstButtonReturn)
+        sheets.endSheet(alert, returnCode: .alertFirstButtonReturn)
         let after = (sheets.attachedSheet == nil, sheets.sheets.isEmpty)
 
         // Assert
@@ -130,13 +130,13 @@ struct AccountSheetEndingTests {
 }
 
 /// One window's sheets held as AppKit holds them: the first begun shows, the ones begun after it wait in order, ending
-/// one (shown or queued) takes it out and answers its alert's handler, and ending a sheet the window does not hold does
+/// one (shown or queued) takes it out and answers its handler, and ending a sheet the window does not hold does
 /// nothing.
 @MainActor
 final class QueuedSheets: WindowSheets, SheetHolding {
     /// The sheets held: the one shown, then the queue.
     private(set) var sheets: [NSWindow] = []
-    /// The handlers of the alerts held, by their windows.
+    /// The handlers of the sheets held, by their windows.
     private var handlers: [ObjectIdentifier: @MainActor (NSApplication.ModalResponse) -> Void] = [:]
 
     /// The sheet shown.
@@ -149,10 +149,10 @@ final class QueuedSheets: WindowSheets, SheetHolding {
         sheets.append(sheet)
     }
 
-    /// Queues `alert`'s window, `ended` answering it.
-    func begin(_ alert: NSAlert, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
-        sheets.append(alert.window)
-        handlers[ObjectIdentifier(alert.window)] = ended
+    /// Queues `sheet`, `ended` answering it.
+    func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        sheets.append(sheet)
+        handlers[ObjectIdentifier(sheet)] = ended
     }
 
     /// These sheets.

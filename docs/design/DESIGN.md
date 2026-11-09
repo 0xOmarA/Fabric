@@ -1950,6 +1950,9 @@ exemption for code.
 | `warningGlyph` | #8A6200 | #F2C15A | #6B4C00 | #FFD27A | composer glass; chips | 3:1. L 5.40, D 7.28 on the stand-ins; L IC 7.10, D IC 9.72 | C56 |
 | `bannerWarningFill`, `bannerWarningGlyph` | #FDF3D6; #8A6200 | #F2B634 14%, renders #383224; #F2C15A | #FBEBC0; #6B4C00 | #F2B634 18%; #FFD27A | card | glyph L 4.96, D 7.61, L IC 6.67; body D 8.41; meta L 5.84, D 5.55, L IC 8.25, D IC 6.62 | C37 |
 | `bannerInfoFill`, `bannerInfoGlyph` | #E8F2FC; #0F5C99 | #1D9BD1 14%, renders #1A2F3A; #4CB4DE | #DCEBFA; #0A4778 | #1D9BD1 18%; #9AD6F2 | card | glyph L 6.16, D 5.88, L IC 7.92; meta L 5.71, D 6.06, D IC 7.53 | C37 |
+| `footBanner` | #E4F8FF | #014D77 | #D2F1FF | #003D60 | the field, along the window's foot | `footBannerInk` L 15.5, D 9.0, L IC 17.8, D IC 11.4 | 3.20.2's notifications banner: Slack's pale cyan permission banner (`states/038`) and its deep blue foot banner in dark (`dark-extra/004`) |
+| `footBannerInk` | #1D1C1D | #FFFFFF | #000000 | #FFFFFF | `footBanner` | text L 15.5, D 9.0, L IC 17.8, D IC 11.4 | the notifications banner's sentence, bell and close glyph |
+| `footBannerLink` | #1264A3 | #FFFFFF | #0B4F84 | #FFFFFF | `footBanner` | text L 5.7, D 9.0, L IC 7.2, D IC 11.4 (underlined in dark, as Slack's) | the notifications banner's link |
 | `mediaDim` | black 35% | black 35% | black 50% | black 50% | media; under clear glass in calls | | C42, C43, C56; 3.25 |
 | `floatingPillOpaque` | #F4F2F6 | #2A2D31 | same | same | anything; Reduce Transparency only, with a 1 pt `hairline` | | C43, C45, C51, C62, C70; the "Unread mentions" capsule (3.4.8) |
 | `glassLabel` [Sys] | `labelColor` | same | same | same | glass | system | C55 composer text, C56, C62; the hover bar's symbols (C51) |
@@ -2427,8 +2430,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | More conditions | `ellipsis.circle` | the "2 more…" health line | 13 regular, `listMeta` | [C36] |
 | Close | `xmark` | the right card (16 regular), search preview (12.5 semibold), the composer's reply row (12), sheets (a 20 pt plain cell), dismissible health lines (10) | template | [C36], [C54], [C56], [C67] |
 | Header tabs | `message`, `bubble.left.and.text.bubble.right`, `pin`, `square.3.layers.3d`; selected `message.fill`, `bubble.left.and.text.bubble.right.fill`, `pin.fill` | Messages, Threads, Pins, Files | the bubbles 12.5 regular (Messages' ink Slack's 14 pt square), Pins and Files 14; the selected tab's filled form where one exists | [C35]; channel-header/001, channel-header/007 |
-| Call | none: Slack's headphones, a band and two outlined ear cups, a 17 x 17.5 pt vector (SlackGlyph.headphones), as SF's cups are filled | the call split button, as Slack's huddle button | in `headerGlyph`, template on glass | [C35]; 3.25; channel-header/008, channel-header/011 |
-| Join in the details | `phone.fill` | the details sheet's and the profile's call button while a call rings or is under way (Join, Show Call Window); the header draws Slack's headphones instead | template | 3.13.3, 3.25.1 |
+| Call | none: Slack's headphones, a band and two outlined ear cups, a 17 x 17.5 pt vector (SlackGlyph.headphones), as SF's cups are filled | the call split button, as Slack's huddle button; the details sheet's and the profile's call button in every state (Call, Join, Show Call), 16 pt wide; the ring mirror's Join and the ended window's Call Back | in `headerGlyph`, template on glass; `bodyText` in the details | [C35]; 3.13.3; 3.25; channel-header/008, channel-header/011 |
 | Reply context | `arrowshape.turn.up.left` | the name row's "replied to …" (11), the composer's reply row (13) | `metaText` | [C52], [C56] |
 | Hover bar and message actions | `arrowshape.turn.up.left` (Reply), `text.bubble` (Reply in Thread), `arrowshape.turn.up.right` (Forward), `ellipsis` (More) | the hover bar (15) and the message menu (13.5) | template | [C51], [C65] |
 | Add Reaction | `fabric.face.smiling.badge.plus` (custom) | the hover bar (15), the Add Reaction pill (14, `metaText`), the message menu (13.5) | template | [C49], [C51] |
@@ -16945,11 +16947,12 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   huddle": the caller's 20 pt [C28 Avatar and monogram] avatar inline at its start, the name in Bold, "is inviting you
   to a video call" ("a voice call", "to see their screen" for a call placed by sharing, 3.25.7) in 15 pt `onPrimary`,
   at most two lines, every line hanging past the avatar. With two or more signed-in accounts the sentence ends with
-  " · " and the called account's display name, as notifications name the account (3.27.1). Decline and Accept sit
+  " · " and the called account's display name, as notifications name the account (3.27.1). Slack's two buttons sit
   right-aligned along the card's bottom, 16 pt in, 8 pt apart: 34 pt rectangles of radius 6, Decline in `ringDecline`
-  with its word in white (Slack's Not Now), Accept in white with "Accept" in `ringAcceptInk` after Slack's headphones
-  (Slack's Join), whatever the call's kind. Accept is the default button. Where the room refuses the user
-  `m.call.answer`, Decline is drawn alone in Accept's place at the trailing end.
+  reading Slack's "Not Now" in white, and Accept in white reading Slack's "Join" in `ringAcceptInk` after Slack's
+  headphones, whatever the call's kind (`huddles/049`). Their labels and tooltips are the words they show. Accept is
+  the default button. Where the room refuses the user `m.call.answer`, Decline is drawn alone in Accept's place at
+  the trailing end.
 - Answering follows the answering fact (3.25.5, second row). Accept sends one `m.call.answer` and opens the call
   window in the layout the call needs. Where the room refuses the user `m.call.answer`, the mirror draws Decline
   alone, in its own place, and Accept is not drawn. Decline stops the ring on this Mac and sends `m.call.reject` only
@@ -17302,7 +17305,7 @@ may. An invite without metadata cannot be told apart and rings as the video call
 
 - Ring mirror: the sentence names what the caller offers, "Ava Chen is inviting you to see their screen" in place
   of "a video call", and VoiceOver announces "Screen sharing from Ava Chen". Accept carries Slack's headphones, as
-  for any call, and accepting sends the user's voice and no camera; its accessibility label is "Accept", as for any
+  for any call, and accepting sends the user's voice and no camera; its accessibility label is "Join", as for any
   call. The header's Join pill reads "Join" as for any call.
 - The answer: Fabric's answer carries one stream, purpose `m.usermedia`, holding the microphone's audio track and no
   video track. Accepting never starts the camera, and the header's Join and the ring notification's Answer answer
@@ -17347,7 +17350,9 @@ The iPhone Phone app's in-call hold; Slack has none.
     "Connecting…". The account's call reads "On Hold".
   - Video window: the remote video becomes its last frame, held still and blurred (a Gaussian blur of the image, not
     a material) under `mediaDim`, with a centred "On hold" in 22 pt Bold `labelColor`. The tiles dim to 50 percent.
-    The name capsule keeps the name.
+    The name capsule keeps the name. While the tiles stand side by side, the held label is centred on the peer's tile,
+    12 pt inside its edges and at most two lines, so it belongs to that tile and never lies across the gap onto the
+    user's own; while the peer's screen fills the stage it is centred on the stage.
   - When the remote area shows the camera-off state (the peer's camera was off, or no video is negotiated in the
     video window), there is no frame to blur: the 96 pt avatar stays, unblurred, and the held label sits 12 pt below
     it.
@@ -18663,7 +18668,9 @@ drawn as Slack draws its own confirm dialogs (`states/046`, [S30]), not as the s
   under it Slack's checkbox "Don't ask again", which silences this reason. Footer: the reason's fix button leading
   (outlined, labelled as MAP §20 labels that fact's tier-2 line, for example Open Login Items…), Cancel outlined,
   then Quit Anyway, the default (Return), a destructive button in `destructiveFill`, Slack's raspberry, with Slack's
-  focus ring round it, as Slack's confirm dialog opens with its primary button focused ([C67]; `states/046`).
+  focus ring round it, as Slack's confirm dialog opens with its primary button focused ([C67]; `states/046`). Its white
+  title is 15 pt Semibold, since Slack's white "Delete" reads lighter than its Bold "Cancel"; the outlined buttons keep
+  15 pt Bold.
 - Several reasons: the body lists one row per reason, Slack's row-per-fix layout (`states/021`) without numbers,
   because the reasons are not steps. A row holds the reason's 13 pt glyph as its health line shows it [C36], the
   sentence in 15 pt `bodyText`, the fix as a small outlined button trailing, and a "Don't ask again" checkbox under
