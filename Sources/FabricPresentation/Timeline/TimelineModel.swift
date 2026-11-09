@@ -87,8 +87,9 @@ package final class TimelineModel: Observable {
     /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
     /// card (Reply in Thread), they show in no row of this timeline but in its card's upload pill.
     private var recordedThreadUploads: [OutgoingEchoItem] = []
-    /// The transactions the conversation card's own composer sent (`noteCardUploads`), which tell its uploads into a
-    /// thread from those the thread card sent into the same room.
+    /// The uploads this timeline's card started (`noteCardUploads`): its composer's files and the files Send as File sent
+    /// from its rows. They tell the conversation card's uploads into a thread from the thread card's, and the thread
+    /// card's own uploads from those the conversation's box sent into the same thread.
     private var cardSends: Set<TransactionId> = []
     /// The uploading echoes sent from this timeline's card, each with its live figure.
     private var storedCardUploads: [TimelineItem] = []
@@ -212,17 +213,30 @@ package final class TimelineModel: Observable {
     }
 
     /// The echoes uploading now that were sent from this timeline's card, each with its live figure, for the composer's
-    /// upload pill (DESIGN.md 3.11.8): this timeline's own and, for the main timeline, those its card's composer sent
-    /// into the room's threads (`noteCardUploads`), whose rows show in no timeline of this card; never the thread card's.
+    /// upload pill (DESIGN.md 3.11.8). For the main timeline: every upload of the main timeline, and those its card sent
+    /// into the room's threads (`noteCardUploads`), whose rows show in no timeline of this card. For a thread: only the
+    /// uploads its own card sent (`noteCardUploads`), never one the conversation's box sent into the thread.
     package var cardUploads: [TimelineItem] {
         registrar.access(self, keyPath: \.cardUploads)
         return storedCardUploads
     }
 
-    /// The conversation card's composer is about to send files under `transactions`: those that go into a thread count
-    /// as this card's uploads. Noted before the send is recorded, so the first echo read already knows them.
+    /// This timeline's card is about to send files under `transactions` (its composer's files, or Send as File on one of
+    /// its rows): they count as this card's uploads. Noted before the send is recorded, so the first echo read already
+    /// knows them.
     package func noteCardUploads(_ transactions: some Sequence<TransactionId>) {
         cardSends.formUnion(transactions)
+    }
+
+    /// The sends noted under `transactions` will never be recorded (the file could not be staged, or its command could
+    /// not be recorded): their notes go, since no echo read will ever find them.
+    package func forgetCardUploads(_ transactions: some Sequence<TransactionId>) {
+        cardSends.subtract(transactions)
+    }
+
+    /// How many sends of this card are noted and not yet seen done: a test's view of the notes.
+    package var notedCardUploads: Int {
+        cardSends.count
     }
 
     /// The rows the table shows: the window, then the echoes when the window holds the newest rows (a main window that
@@ -1014,7 +1028,7 @@ package final class TimelineModel: Observable {
             let shown = uploads[recorded.transaction].map { recorded.showing($0.counts.shown) } ?? recorded
             return TimelineItem(id: .item(.outgoing(recorded.transaction)), content: .outgoing(shown))
         }
-        let cardUploads = rows.filter(Self.isUploadingEcho) + threadRows
+        let cardUploads = rows.filter(isOwnUpload) + threadRows
         if cardUploads != storedCardUploads {
             registrar.withMutation(of: self, keyPath: \.cardUploads) {
                 storedCardUploads = cardUploads
@@ -1028,13 +1042,13 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Whether `item` is an echo uploading now.
-    private static func isUploadingEcho(_ item: TimelineItem) -> Bool {
-        if case .outgoing(let echo) = item.content {
-            isUploading(echo.phase)
-        } else {
-            false
+    /// Whether `item` is an echo uploading now that this timeline's card sent: any of the main timeline's, or one of a
+    /// thread's that the thread's card noted.
+    private func isOwnUpload(_ item: TimelineItem) -> Bool {
+        guard case .outgoing(let echo) = item.content, Self.isUploading(echo.phase) else {
+            return false
         }
+        return thread == .main || cardSends.contains(echo.transaction)
     }
 
     /// Whether `phase` is an upload running.

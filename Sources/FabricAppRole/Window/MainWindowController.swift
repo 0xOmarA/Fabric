@@ -112,6 +112,11 @@ package final class MainWindowController: NSWindowController {
     private var menuObservations: [NotificationObservation] = []
     /// The menus open now that name an account, each with its registrations.
     var openMenus: [OpenMenu] = []
+    /// The window a menu that begins tracking opened in: the window of the event that opened it (a click, a key), else
+    /// the key window. Tests stand in for the event, which an offscreen window never gets.
+    package var menuWindow: @MainActor (NSMenu) -> NSWindow? = { _ in
+        NSApplication.shared.currentEvent?.window ?? NSApplication.shared.keyWindow
+    }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
@@ -280,12 +285,9 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
-        // One formatting bar choice for the window's every box, the conversation's, the thread's and every edit's, kept in
-        // the window's preferences so it comes back after a relaunch.
-        let preferences = parts.preferences
-        let formatting = ComposerFormattingPreference(shown: preferences.formattingBarShown) { shown in
-            preferences.formattingBarShown = shown
-        }
+        // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
+        // kept in the window preferences so it comes back after a relaunch.
+        let formatting = parts.formatting
         pane = RoomPaneController(timeline: timeline, formatting: formatting)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
@@ -398,8 +400,18 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files, placement in
-            self?.sendFiles(files, placement: placement)
+        pane.sendFiles = { [weak self] files, placement, unrecorded in
+            guard let self else {
+                files.forEach { unrecorded($0.transaction) }
+                return
+            }
+            self.sendFiles(files, placement: placement, unrecorded: unrecorded)
+        }
+        pane.threadCardTimeline = { [weak self] composer in
+            guard let self, composer === self.threadCard.composer else {
+                return nil
+            }
+            return self.threadCard.timeline.model
         }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)

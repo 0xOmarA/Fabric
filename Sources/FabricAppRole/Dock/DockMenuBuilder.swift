@@ -14,10 +14,14 @@ internal import FabricUI
 package enum DockMenuBuilder {
     /// The side of an account's avatar in the submenu (the account menu's, [S19]).
     static let avatarSide = FabricMetric[.accountMenuAvatar]
+    /// The identifier of the Dock menu and its Show All Mentions submenu, which name every signed-in account's
+    /// conversations: while one is open, each account's departure ends its tracking (`MainWindowController.menuBegan`).
+    package static let menuIdentifier = NSUserInterfaceItemIdentifier("fabric.dockMenu")
 
     /// The menu of `entries`, whose items call `actions`.
     package static func menu(_ entries: [DockMenuEntry], actions: DockMenuActions, locale: Locale) -> NSMenu {
         let menu = NSMenu()
+        menu.identifier = menuIdentifier
         menu.autoenablesItems = false
         for entry in entries {
             menu.addItem(item(of: entry, actions: actions, locale: locale))
@@ -45,6 +49,7 @@ package enum DockMenuBuilder {
         case .showAllMentions(.accounts(let choices)):
             let item = NSMenuItem(title: L10n.dockShowAllMentions(), action: nil, keyEquivalent: "")
             let submenu = NSMenu(title: L10n.dockShowAllMentions())
+            submenu.identifier = menuIdentifier
             submenu.autoenablesItems = false
             for choice in choices {
                 let account = DockMenuTarget.item(title: choice.name) {

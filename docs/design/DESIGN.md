@@ -1794,7 +1794,7 @@ pane. Every role here is a theme role, because it sits on the theme's pane.
 | `listMeta` [T] | #E6C0EB | #B8A8BC | #F4DAF6 | #CFC2D4 | pane, `listHover` | 4.5:1 text, 3:1 glyphs. L 7.83, hover 6.60; D 7.62 m, hover 6.66; L IC 7.00 on hover, D IC 8.02 | C29 hollow dot, typing dots; C32, C33, C34, C36, C38; 2.2 `listSection`, `listScopeTopic`, `listRowSuffix`, `standardRowTime` |
 | `listMuted` [T] | the row at 72% opacity | same | the row at 80% | same | pane | de-emphasis, never under 3:1 [D24]. L 6.04, D 4.90; under IC 4.5:1: L 7.16, D 7.14 | C34 muted and held rows |
 | `listHover` [T] | white 6% | white 5% | white 9% | white 8% | pane; renders L #592F5B, D #322136 | | C29, C32, C33, C34 hover pills |
-| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #FCD3FF | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.72, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
+| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #F5CFF9 | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.46, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
 | `listSelectedInactive` [T], `listSelectedInactiveText` [T] | white 16%, renders #6B456D; text #FFFFFF | #3A2D3E, text #E8DDEB | white 16%, #FFFFFF | #3A2D3E, #FFFFFF | pane | L 7.79, D 9.83 m, L IC 7.35, D IC 12.92 | C29, C34 window not key |
 | `listSelectedEdge` [T] | none | none | #2A0F2D, 1 pt inside the pill | white 90%, 1 pt inside the pill | `listSelected` | against the pill L IC 17.43, D IC 6.45; against the dark pane 15.20 | C34 |
 | `listFocusRing` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | pane, `listHover`; on `listSelected` the ring takes `listSelectedText` | ring 3:1. L 12.55, hover 10.58; D 15.38, hover 13.43; L IC 9.07 on the opaque pane's hover, D IC 13.66 on hover; on the pill, in `listSelectedText`: L 15.46, D 7.55, L IC 17.43, D IC 7.55 m | C34 keyboard focus on list rows, 2 pt, inset 2 pt, radius 6 (3.32.5; new role, 2.6.15) |
@@ -1960,13 +1960,13 @@ exemption for code.
 | `placeholder` (also `placeholderText`) [Sys] | `secondaryLabelColor` | same | same | same | composer glass | system; stand-in L ink 46%, D white 52%, 4.58:1 m | C55; 2.2 `composerText` placeholder |
 | `disabledGlyph` [Sys] | `tertiaryLabelColor` | same | same | same | glass | system | C55 Send without content, C56 |
 | `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
-| `composerEdge` | #1D1C1D 13%, renders #E2E2E2 | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus | C55 message box edge |
+| `composerEdge` | #E2E2E2 | #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the message box's glass | decorative; Slack's edge, `controlEdge` while the field has the focus; opaque, so the glass's rim never shows through and all four sides read Slack's colour (`composer/039`, owner/02) | C55 message box edge |
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
 | `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
 | `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
-| `composerEdgeFocused` | #1D1C1D 32%, renders #B6B6B7 | #E8E8E8 38%, renders #63656A | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus | C55 message box edge with the focus |
+| `composerEdgeFocused` | #B6B6B7 | #6F7174 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
 | `composerFocusRing` | #46CFE7 | #46CFE7 | #1D9BD1 | #6FDDF0 | the card | decorative: the halo carries the state with it; Slack's own sky blue ring whatever the system accent (`composer/051`) | C55 keyboard focus ring line |
 | `composerFocusHalo` | #46CFE7 33%, renders #C0EFF7 | #46CFE7 33% | #1D9BD1 45% | #6FDDF0 45% | the card | decorative; Slack's 4 pt halo (`composer/051`) | C55 keyboard focus ring halo |
@@ -1976,7 +1976,7 @@ exemption for code.
 | `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
 | `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
 | `composerEditButtonEdge` | #1D1C1D 24%, renders #C9C9C9 | #E8E8E8 30% | #1D1C1D 50% | #E8E8E8 55% | the card | decorative; Slack's small outlined button (`composer/047`: #C5C4C3 to #CAC9C7) | C61 Cancel's outline |
-| `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) while the glass keeps its rim | C55 message box body |
+| `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) | C55 message box body |
 | `uploadPill` | #2E639E | #2E639E | #1E4D80 | #1E4D80 | the list under it | `onPrimary` L 6.19, L IC 8.65 | C56 upload toast: Slack's blue pill above the box (`composer/020`) |
 | `fileTilePDF` | #E12861 | #E12861 | #B8134A | #B8134A | the chip's `card` | glyph 3:1. `onPrimary` on it 4.49 | C56 attachment chip tile of a PDF (`composer/009`) |
 | `fileTileGeneric` | #4A99CC | #4A99CC | #2B76A8 | #2B76A8 | the chip's `card` | glyph 3:1. `onPrimary` on it 3.12 | C56 attachment chip tile of any other file (`composer/020`) |
@@ -2075,15 +2075,17 @@ Checked by `textPairsMeetContrast` over `ContrastRules.pairs`, in the four appea
 - One non-text figure stays under 3:1 on purpose and is not a registered pair: the dark selected pill against the pane,
   #7D3886 on #231127, 2.36:1 m. It is Slack's exact value; reaching 3:1 would take about #9A4AA5, the hot magenta the
   owner rejected. The selection is also carried by the row turning Semibold, its text changing from #BFAFC4 to
-  #FFFFFF, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
+  #F5CFF9, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
   calls muted rows the one exemption; this is a second one, and 1.7 should name it (2.6.16).
 
 The dark selection #7D3886 is Slack's measured selected row (ten captures within two levels, `measured-new-dark.md`),
 kept on purpose. Where 3.0, 2.9.4, 3.4, D42 and rubric G18 call the dark selection "muted" or "no brighter than
 Slack's", they mean no lighter and no more saturated than #7D3886: OKLCH L at most 0.469 and chroma at most 0.145
 (`darkSelectionNoBrighterThanSlack`, 2.6.13). It reads muted because the list around it is near-black, not because it
-is greyer than Slack's; a greyer fill would be a selection Slack does not draw. The selected text is not Slack's: Slack
-paints a pale pink #FCD3FF (OKLCH chroma 0.073), and Fabric draws white, so nothing on the pill is pink.
+is greyer than Slack's; a greyer fill would be a selection Slack does not draw. The selected text is Slack's pale
+pink-white, never white: #F5CFF9 (OKLCH 0.899, chroma 0.070), between the owner's dark capture (owner-02, a flat #EDBBF7
+core) and the browser captures (sidebar/042, 046 and dark-extra/001, cores #FAD7FD to #FDD4FE), weighted towards the
+owner's; Increase Contrast keeps #FFFFFF.
 
 The stand-ins used only by the HTML renders, never shipped:
 
@@ -2166,7 +2168,7 @@ the rejected values into the roles named and asserts that each fails.
 |------|------------|-------------------------------------------|---------------------------|--------|
 | `railBadge` | #CC9ED6; same | rail badge #CC9ED6 | 0.760, 0.093, 320 | ΔE00 0 |
 | `listCountPill` | #CDA1DB; #DDB8E8 | unread count badge #CDA1DB | 0.769, 0.094, 318 | ΔE00 0; D IC chroma 0.077 |
-| `listSelectedText` | #FCD3FF; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 0; D IC chroma 0 |
+| `listSelectedText` | #F5CFF9; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 1.30; D IC chroma 0 |
 | `railGlyph` | #FBEFFF; #FFFFFF | rail label text #FFEAFF | 0.960, 0.036, 326 | chroma 0.025, a near-white; ΔE00 3.66 |
 | `railDot` | #FBEFFF; same | rail label text #FFEAFF; no capture shows a dot in dark | 0.960, 0.036, 326 | as `railGlyph` |
 | `railRing` | #EDE3F0; same | rail label text #FFEAFF; no capture shows the ring in dark | 0.960, 0.036, 326 | L 0.927, chroma 0.020 |
@@ -2174,7 +2176,7 @@ the rejected values into the roles named and asserts that each fails.
 | First renders' count pill #E6B1F8, as `listCountPill` or `railBadge` | | #CDA1DB, #CC9ED6 | | rejected: ΔE00 5.74 and 6.58; L 0.832 and chroma 0.112, both above |
 | First renders' space tile #D571CC, as `railBadge`, `listCountPill` or `railRing` | | #CC9ED6, #CDA1DB, #FFEAFF | | rejected: chroma 0.168; ΔE00 11.5 and 12.2 |
 | First renders' rail badge #F1D5F8, as `railBadge` | | #CC9ED6 | | rejected: ΔE00 13.7; L 0.907 above, chroma 0.056 over 0.03 |
-| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0, and drawn: the owner-02 capture's selected row never reaches white (brightest #F8D8F9) |
+| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0; drawn until round 2 of the Slack match, which moved it to #F5CFF9, towards the owner-02 capture's flat #EDBBF7 core (its selected row never reaches white, brightest #F8D8F9) |
 
 #### 2.6.14 The retired option: variant A, the lilac frost
 
@@ -2258,7 +2260,7 @@ What changed when B became the shipped light values:
 | Dark IC values | only the a11y render's | every role | four values per role; derived here and computed above |
 | Ring gap | `#5C2066`, `#340C38` | dropped | C28 cuts marks out, so the gap shows the field itself |
 | Menu highlight | painted in the mockups | system | `NSMenu` draws its own; the search scope control is Fabric's own chips (3.6.3) |
-| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #FCD3FF, 5.72:1 m, Slack's value; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. The fill stays Slack's #7D3886 (2.6.12) |
+| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #F5CFF9, 5.46:1 m; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. Round 1 drew #FCD3FF; round 2 measured the text cores again (owner-02 a flat #EDBBF7 over 68 of 82 core pixels; 042 #FAD7FD, 046 #FDD4FE, dark-extra/001 #FAD6FE) and drew #F5CFF9, nearer the owner's capture. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
 | `prefsChoiceFill`, `checkboxOn`; new `prefsChoiceMark` | `systemBlue` with a white check | Slack's own #0076FF (light) and its pale #A0C2F6 under a #0F1626 check (dark) | macOS 26's `systemBlue` draws #0088FF, a lighter blue than Slack's measured choices (`preferences/005`, `056`), and Slack's current dark choices are pale blue with a dark check (`search/055`) |
@@ -3513,7 +3515,7 @@ with a 2 pt cut-out. Five kinds:
   second line and 50 pt without (3.4.2). The list scrolls under it with the `.automatic` edge (2.9.8).
 - Title: 18 pt Heavy, -0.35 tracking, `listTextUnread`, from x 20, its baseline 31 pt below the header's top in both
   heights; one line, tail-truncated 8 pt before the buttons. What it says: "Home" in the whole-account Home view;
-  the space's name in a space scope; "Direct Messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
+  the space's name in a space scope; "Direct messages" and "Mentions" in those views (3.4.2, 3.5.5, 3.5.6).
 - In a space scope `chevron.down` at 11 pt Semibold follows the name 6 pt later, and name and chevron are one button
   (4 pt padding, `listHover` on hover, radius 6) that opens the space menu (3.5.2). Elsewhere the title is plain text.
 - Second line, space scope only: the first line of the space's topic in 12.5 pt `listMeta`, its baseline 20 pt
@@ -5820,8 +5822,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 
 #### C56 Composer fill rows and chips (owner W14.7; replaces C13's previews and notice line and C27's reply use)
 
-- Top to bottom inside the composer's glass: the notice row, the upload row,
-  the reply row, the formatting row, the text, the chip band, the tool row.
+- Top to bottom inside the composer's glass: the notice row, the reply row,
+  the formatting row, the text, the chip band, the tool row. Uploads show in
+  the upload pill above the glass, not in a row of it.
   Each is present only in the state that needs it. Fill rows sit 6 pt from
   the glass's top and sides, 6 pt apart, radius 8 (14 minus the 6 pt inset,
   so concentric), in `glassFill`; text and symbols on them use `glassLabel`
@@ -5839,14 +5842,26 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   [C60]. It goes when its cause goes, when the user edits the text it refers
   to, or after the next send. Never red, never a banner outside the
   composer, never a toast.
-- Upload row: while any upload sent from this card is running
-  (`OutgoingPhase.uploading`, [S12]), 28 pt: "Uploading design.pdf" or
-  "Uploading 3 files" in 12.5 pt `glassLabel`, the combined percentage on the
-  trailing side in 12 pt `glassSecondary` tabular figures, and a 2 pt `accent`
-  progress bar along the row's bottom edge inside its radius. Clicking it
-  scrolls to the oldest uploading message and flashes it [C40]. It goes when
-  the last upload finishes or fails (a failure then shows in that message's
-  failure line, [C48]). It has no cancel: Fabric has none.
+- Upload pill (Slack's upload toast, `composer/020`; it replaces revision 3's
+  upload row, the band inside the glass): while any upload sent from this
+  card is running (`OutgoingPhase.uploading`, [S12]), a 28 pt `uploadPill`
+  capsule centred 14 pt above the box, over the list, reads "Uploading
+  design.pdf" or "Uploading 3 files" in white 15 pt bold with the combined
+  percentage at its trailing end in tabular figures. It is not part of the
+  box, so the box keeps its height while files upload. Each card has its own:
+  the conversation's shows every upload of the main timeline and the files
+  its box sends into a thread (Reply in Thread); the thread card's shows the
+  files its own box sends, never those the conversation's box sends into the
+  thread. A file Send as File sends [S12] is an upload of the card whose row
+  it was chosen on, so a message of a thread sends its file in the thread
+  card's pill. It goes when the last upload finishes or fails (a failure then
+  shows in that message's failure line, [C48]). It has no cancel: Fabric has
+  none. Slack also spins a small ring on a file chip while it uploads,
+  because Slack uploads a file as soon as it is attached; Fabric uploads on
+  send, when the chips leave the box, so there is no chip to carry one and
+  the pill and the message's own bar [C42] show the progress. Fabric does not
+  upload on attach: the Matrix client API has no way to delete an upload, so
+  a file removed before sending would stay on the server.
 - Reply row (rich replies, D10; replaces the reply overlay for Reply,
   `composer/036`): 44 pt. `arrowshape.turn.up.left` at 13 pt, 10 pt from the
   row's leading edge; 8 pt after it "Replying to Ava Chen" in 12.5 pt
@@ -6657,6 +6672,20 @@ Additions of CR-W14-22:
   The edit has a composer of its own (`ComposerController.makeEditor(for:)`, a draft
   store that keeps nothing): the conversation's box stays live and keeps its draft,
   as Slack's does. Nothing else dims.
+- How long an edit lives: it ends on Save once the save is recorded, on Cancel or
+  Escape, when another message is edited, when its message is removed (or a
+  removal of it is on its way), and when a bar takes the composer's place. Leaving
+  its conversation or thread (a room switch, another thread, the thread card closed)
+  ends an untouched edit and keeps one with typed changes (`ParkedInlineEdits`,
+  one per conversation or thread, in memory only): it comes back, beside the box
+  that conversation or thread has then, once its message's row shows again in the
+  same account's timeline. A kept edit whose message went away meanwhile, or whose
+  save was recorded while it was away, is dropped when its place shows again; one
+  whose save failed comes back with its text. Each card keeps at most 10 edits
+  (`ParkedInlineEdits.capacity`): keeping one more lets go of the one kept longest,
+  unsaved, but never one whose save is being recorded. An account that leaves
+  (signed out or removed, 3.19) takes its kept edits with it, in both cards, so none
+  keeps its session alive or comes back to a later sign-in of the same user.
 - Return or Save saves (`m.replace`); Escape or Cancel cancels. An unchanged
   text saves nothing. Focus starts in the editor and returns to the composer
   field after saving or cancelling.
@@ -7886,7 +7915,7 @@ specified here; the DMs and Mentions views and the scope are [S5].
   chevron; the name and chevron are one button that opens the account menu
   (3.19), as Slack's opens its workspace menu. In a space scope the space's
   name with the same chevron opens the space menu [S5]. In the DMs and
-  Mentions views it reads "Direct Messages" or "Mentions" [S5], with no
+  Mentions views it reads "Direct messages" or "Mentions" [S5], with no
   chevron and no menu. Check: `scopeNameOpensTheScopesMenu`;
   `listHeadersScopeNameOpensTheAccountMenu` through the composition.
 - Topic row (space scope only): the first line of the space's topic in
@@ -7949,8 +7978,8 @@ Sections in this order, each shown only when it holds a row:
   sort is over the rows the list has read: the room list still reads one page
   at launch and more as the list nears its end (DC 2.7), so in an account of
   more than a page later rows join in name order as they arrive; a name-ordered
-  page from DC itself is the follow-up. The DMs view keeps the room list order,
-  as Slack's DMs list is by recent activity (sidebar/009). The list never
+  page from DC itself is the follow-up. The DMs view lists by recent activity,
+  as Slack's DMs list does (sidebar/009; 3.5.5). The list never
   re-sorts what W3.4's keys give a tag section, Favourites, Low Priority or
   Invitations.
 - In a space scope every section holds only rooms the space lists, directly
@@ -8586,7 +8615,11 @@ space; Home returns to the space's list); `scopeViewAndFiltersArePerAccount`;
   when there are none, a 10 pt dot when any room in the space is unread with
   alerts on, or nothing. A space's rooms are those its scope lists: its
   children and its subspaces' children, at every depth, joined. The chosen
-  tile shows its marks too.
+  tile shows its marks too. One read gives every tile its marks: it seeks the
+  closure of each top-level tile's space on `space_closure`'s primary key and
+  probes each room's unread row, so it reads the rooms of at most 200 spaces
+  and never scans the closures of their subspaces
+  (`railUnreadRoomsSeekEachTopLevelSpace`, `railReadsEveryMarkWithOneQueryAndThePushRulesOnce`).
 - Hover: the space's name in a tooltip after the system's delay; nothing
   else changes.
 - Context menu, and the list header's chevron in a space scope, the space
@@ -8666,7 +8699,7 @@ subspaces, one holding a third; a room in two subspaces);
 
 #### 3.5.5 DMs view
 
-- Header [C32 List header] "Direct Messages", 46 pt, with an "Unread" switch
+- Header [C32 List header] "Direct messages", 46 pt, with an "Unread" switch
   (Slack's own, `ListSwitch`, never the system's glass switch: a 27 x 17 pt
   capsule; off, a 1 pt `listText` outline with an 11 pt `listText` knob 3 pt
   in from the leading end; on, filled `listSelected` with the knob in
@@ -8680,13 +8713,21 @@ subspaces, one holding a third; a room in two subspaces);
   and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
-  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), in the room list
-  order; invitations to direct conversations first; the server notices room
-  at the top while unread; held direct rows as [S4] says.
+  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), by
+  their latest activity, the most recent first, as Slack's DMs list is
+  (sidebar/009: 5:41 PM, 4:45 PM, 11:12 AM, Yesterday, Tuesday, Apr 24),
+  whatever section the Home list puts them in, so a favourite or Low
+  Priority conversation sorts by its time like any other; equal times keep
+  the room list order; invitations to direct conversations first; the server
+  notices room at the top while unread; held direct rows as [S4] says. The
+  order is over the rows the list has read, as the Home list's name order
+  is (3.4.3): past the first page a favourite or Low Priority conversation
+  joins in its place as the list reads on.
 - Empty: "No Direct Messages" with an outlined New Message button; with
   Unread on and none unread, "No Unread Direct Messages".
 
-Check: `dmsViewListsEveryDirectConversation`; `unreadSwitchIsTheUnreadFilter`.
+Check: `dmsViewListsEveryDirectConversation`; `dmsViewListsTheMostRecentFirst`;
+`unreadSwitchIsTheUnreadFilter`.
 
 #### 3.5.6 Mentions view
 
@@ -8833,7 +8874,7 @@ across the menu bar).
 
 VoiceOver: space tiles read "Climbing Club, chosen, 2 mentions" or
 "Climbing Club, unread"; the scope is announced when it changes ("Climbing
-Club", "All conversations"), and so are the views ("Direct Messages",
+Club", "All conversations"), and so are the views ("Direct messages",
 "Mentions") and the filters ("Unread only", "Tagged Work"). The Mentions
 list is a list named "Mentions" whose rows read like search results:
 "Climbing Club, Sam, @Omar can you sign off on the plan, 9:12 AM". Check:
@@ -10242,10 +10283,11 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   (`composerSwitchesToTwoRowsWhenNeeded`, `composerLayoutDoesNotOscillate`, `narrowCardComposerAlwaysTwoRows`).
   Heights: 80 pt with one line and no bar, 118 pt with the formatting bar, plus 22 pt per further line (15/22 text),
   plus the context bands; capped at 40 percent of the card as before.
-- Top to bottom: the context bands (notice 36 pt or 52 pt, upload 36 pt, reply 48 pt), each Slack's attached band
+- Top to bottom: the context bands (notice 36 pt or 52 pt, reply 48 pt), each Slack's attached band
   (`composerBand`, none in dark) with a 1 pt `composerEdge` rule under it; the formatting bar (39 pt from the box's top,
   Slack's 38 pt band, no rule under it); the text, 13 pt from the sides, 9 pt under the box's top or 8 pt under a band,
-  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt.
+  9 pt above the tool row; the chip band where 3.11.8 puts it; the tool row, 40 pt. Uploads show in Slack's upload pill
+  above the box (C56), not in a band.
 - Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
   4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
   Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
@@ -10253,7 +10295,10 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
   apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
-  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent.
+  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent. A box narrower than
+  520 pt (`ComposerLayout.toolOverflowWidth`: the thread card's, and the conversation's in a narrow window) folds the rule
+  and Commands into a "⋯" cell right after Mention, as Slack's narrow boxes draw `+ Aa ☺ @ ⋯`; the cell opens a menu
+  holding Commands, enabled as the Commands cell would be.
 - Send: Slack's send half, 32 x 28 pt, radius 4, 6 pt from the trailing edge, its paper plane pointing right;
   `primaryGreen` with a white glyph when Return would send, otherwise the glyph in `composerGlyphIdle` on no fill. Fabric
   schedules nothing, so Slack's chevron is not drawn.
@@ -10546,11 +10591,11 @@ Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNot
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
 goes, the notice row shows; ES rule 9's test unchanged); `noticeRowIsNeverRed` (`ColourAudit`).
 
-**Upload row.** While any own upload sent from this card is running (`OutgoingPhase.uploading`), a 28 pt row reads
-"Uploading design.pdf" or "Uploading 3 files" in 12.5 pt `glassLabel`, with the combined percentage on the trailing
-side (12 pt `glassSecondary`, tabular figures) and a 2 pt `accent` progress bar along the row's bottom edge inside its
-radius. Clicking it scrolls to the oldest uploading message and flashes it ([S8.6]). It goes when the last upload
-finishes or fails (a failure then shows in the message's failure line, 3.12). It has no cancel (Appendix C, C.6.1). Check:
+**Upload pill** (it replaces the upload row; C56 gives its look and which card's uploads it shows). While any own
+upload sent from this card is running (`OutgoingPhase.uploading`), Slack's blue pill above the box reads "Uploading
+design.pdf" or "Uploading 3 files" with the combined percentage at its trailing end in tabular figures. It goes when the
+last upload finishes or fails (a failure then shows in the message's failure line, 3.12). It has no cancel (Appendix C,
+C.6.1). Check:
 `uploadRowFollowsTransfers` (two files from the fault proxy's slowed upload: the label, a percentage that only rises,
 the row gone after both finish, and gone at once when one fails and the other has finished).
 
@@ -18036,7 +18081,8 @@ Changed from revision 2, each for the reason given:
   over a held conversation, over a preview and over an upgraded room).
 - Titles that flip keep one item and one selector: Mark as Read or Mark as Unread, Hide Alerts or Show Alerts, Add to
   Favourites or Remove from Favourites, Move to Low Priority or Remove from Low Priority, Show Sidebar or Hide Sidebar,
-  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`.
+  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`;
+  `viewMenuTitlesFollowTheListPaneAndTheDetails`.
 - Under a sheet. While a sheet or alert is up on the main window, the items that act on that window are disabled (a
   temporary state), because the sheet is the key window and Fabric routes no window command through the application
   delegate. The Fabric, Window and Help menus keep working. Check: `windowItemsDisableUnderASheet` (new: with the
