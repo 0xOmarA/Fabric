@@ -38,7 +38,7 @@ struct RoomCreationCapabilityTests {
             let history = try await bob.stateHistory(in: room)
             let state = try await scenario.server.state(of: room, as: bob.account)
             let resolved = try await scenario.server.resolve(alias: alias, as: bob.account)
-            let bobsInvite = history.member(bob.user)
+            let bobsInvite = history.all("m.room.member", stateKey: bob.user.rawValue).first
             #expect(invited.contains(room.rawValue))
             #expect(joined == room)
             #expect(bobsInvite?.string("membership") == "invite")
@@ -80,7 +80,7 @@ struct RoomCreationCapabilityTests {
             let direct = try await scenario.server.directChats(of: alice)
             let invited = try await bob.invitedRooms()
             let joined = try await bob.join(room.rawValue)
-            let invite = try await bob.stateHistory(in: room).member(bob.user)
+            let invite = try await bob.stateHistory(in: room).all("m.room.member", stateKey: bob.user.rawValue).first
             let bobsMember = state.member(bob.user)
             #expect(state.latest("m.room.create")?.sender == alice.userID)
             #expect(bobsMember?.string("membership") == "invite")

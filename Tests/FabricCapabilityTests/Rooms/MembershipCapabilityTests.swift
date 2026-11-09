@@ -1,6 +1,8 @@
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStore
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -203,6 +205,68 @@ struct MembershipCapabilityTests {
             #expect(member?.sender == alice.userID)
             #expect(history.values("membership") == ["knock"])
             #expect(history.values("reason") == ["I'd like to join"])
+        }
+    }
+
+    /// Bob removes Alice from the shown room from nio, stating why: the window puts his line, with the reason, in the
+    /// composer's place, with nothing to press, and keeps the room listed as one she was removed from.
+    @Test func removalFromNioShowsTheDepartureLineAndKeepsTheRoomListed() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+
+            // Act
+            try await bob.remove(alice.userID, from: room, reason: "Off topic")
+            try await app.settle("the departure line in the composer's place") {
+                if case .bar = (try? app.window.pane.standing) { true } else { false }
+            }
+
+            // Assert
+            let standing = try app.window.pane.standing
+            let listed = try app.session.listModel.content.items.filter { $0.id == room }.map(\.standing)
+            guard case .bar(let content) = standing else {
+                Issue.record("the pane shows \(standing)")
+                return
+            }
+            #expect(content.line.hasSuffix(" removed you: Off topic"))
+            #expect(content.buttons.isEmpty)
+            #expect(listed == [.held(.removed)])
+            #expect(try app.session.shownRoom == room)
+        }
+    }
+
+    /// Alice asked to join Bob's room, and Bob answers with an invite from nio: the window lists the invite and, opened,
+    /// offers Accept and Decline; Accept joins her at tuwunel and Bob's nio reads her knock, his invite and her join.
+    @Test func knockAnsweredWithAnInviteFromNioOffersAcceptAndJoins() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Book club", joinRule: .knock))
+            try await scenario.server.knock(alice, on: room, reason: "I'd like to join")
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.settle("the request in the list") {
+                (try? app.session.listModel.content.items.filter { $0.id == room }.map(\.standing)) == [.knocked]
+            }
+
+            // Act
+            try await bob.invite(alice.userID, to: room)
+            let bar = try await app.openInvite(room)
+            await app.act { bar.accept(nil) }
+            try await app.settle("the composer in the bar's place") { (try? app.window.pane.standing) == .composer }
+
+            // Assert
+            let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
+            let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
+            #expect(member?.string("membership") == "join")
+            #expect(history.values("membership") == ["knock", "invite", "join"])
+            #expect(history.map(\.sender) == [alice.userID, bob.user, alice.userID])
         }
     }
 }

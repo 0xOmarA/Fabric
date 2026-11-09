@@ -67,6 +67,13 @@ extension CapabilityServer {
             .requiring(status: 200..<300, path: path)
     }
 
+    /// Asks to join `room` as `account` with `reason` straight at tuwunel (`POST /knock/{roomIdOrAlias}`).
+    package func knock(_ account: TestAccount, on room: RoomId, reason: String) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/knock/\(Self.escaped(room.rawValue))"
+        _ = try await tenant.request(RawAdminRequest(method: .post, path: path, body: ["reason": .string(reason)]), as: account)
+            .requiring(status: 200..<300, path: path)
+    }
+
     /// The current state of `room` as tuwunel serves it to `reader`, a member (`GET /rooms/{roomId}/state`).
     package func state(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityStateEvent] {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state"
@@ -398,6 +405,11 @@ extension CapabilityCounterpart {
     /// Leaves `room` through nio.
     package func leave(_ room: RoomId) async throws(HarnessFailure) {
         try await nio.leave(room)
+    }
+
+    /// Removes `user` from `room` through nio, stating `reason`.
+    package func remove(_ user: UserId, from room: RoomId, reason: String) async throws(HarnessFailure) {
+        try await nio.kick(user, from: room, reason: reason)
     }
 }
 
