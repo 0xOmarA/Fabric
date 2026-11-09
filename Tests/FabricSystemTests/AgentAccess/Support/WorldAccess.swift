@@ -33,4 +33,15 @@ extension MCPScenario {
         try await rig.settle()
         return device
     }
+
+    /// A scratch room of the world no earlier call took, or, once the prebuilt pool is taken, a new one alice creates and
+    /// bob joins at the server, after which the rig settles (agent access 17.3's pool, grown on demand).
+    func takeScratchRoom() async throws -> RoomId {
+        if let room = try? scratchRoom() {
+            return room
+        }
+        let room = try await rig.room(createdBy: world.alice.user, joining: [world.bob])
+        try await rig.settle()
+        return room
+    }
 }

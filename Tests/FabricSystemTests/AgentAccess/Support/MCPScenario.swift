@@ -128,15 +128,20 @@ final class MCPScenario: Sendable {
     /// messaging someone new" and "Ask before joining conversations" as `newPeople` and `joining` say (off by default),
     /// the agent reads the new grant on the change of access the app posts, and the client connects again. Each client
     /// gets its own identity.
+    ///
+    /// With `profile`, the client connects in the profile's era with its declarations (17.3's `ClientProfile`), and
+    /// `era` is not read.
     func client(
-        _ scope: GrantScope, era: MCPClientEra = .modern, encrypted: EncryptedConversations = .included, newPeople: AskFirst = .dontAsk,
-        joining: AskFirst = .dontAsk
+        _ scope: GrantScope, era: MCPClientEra = .modern, profile: ClientProfile? = nil, encrypted: EncryptedConversations = .included,
+        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk
     ) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
             return Self.identity(number: count)
         }
-        let requester = try await connect(as: identity, era: era)
+        let era = profile?.era ?? era
+        let declaration = profile?.declaration
+        let requester = try await connect(as: identity, era: era, declaring: declaration)
         let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
         try await requester.disconnect()
         await requester.stop()
@@ -151,7 +156,7 @@ final class MCPScenario: Sendable {
             _ = try await app.command("approveAgentClient", ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)])
         }
         try await rig.settle()
-        return try await connect(as: identity, era: era)
+        return try await connect(as: identity, era: era, declaring: declaration)
     }
 
     /// The identity of the client `client(_:era:)` approved last, for a second connection of the same client.
@@ -165,10 +170,10 @@ final class MCPScenario: Sendable {
     }
 
     /// A client of `identity` connected through the shipped relay, approved or not.
-    func connect(as identity: String, era: MCPClientEra = .modern) async throws -> MCPClientPeer {
+    func connect(as identity: String, era: MCPClientEra = .modern, declaring: MCPClientDeclaration? = nil) async throws -> MCPClientPeer {
         let client = try await MCPClientPeer.start()
         let port = serving.withLock { $0.port }
-        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era)
+        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, declaring: declaring)
         return client
     }
 
@@ -570,8 +575,8 @@ enum SeparatedPowers {
     /// The `redact` level.
     static let redact: Int64 = 75
 
-    /// The room: bob creates it with these levels and invites alice and carol, who join.
-    static func room(on rig: ProcessRig, createdBy bob: TestAccount, alice: TestAccount, carol: TestAccount) async throws -> RoomId {
+    /// The room: bob creates it with these levels and invites alice and carol, who join (alice only when `aliceJoins`).
+    static func room(on rig: ProcessRig, createdBy bob: TestAccount, alice: TestAccount, carol: TestAccount, aliceJoins: Bool = true) async throws -> RoomId {
         let levels: JSONValue = [
             "users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(alice.userID.rawValue), value: .number(JSONNumber(Self.alice)))])),
             "invite": .number(JSONNumber(invite)), "kick": .number(JSONNumber(kick)), "ban": .number(JSONNumber(ban)),
@@ -588,7 +593,7 @@ enum SeparatedPowers {
         ).requiring(status: 200..<300, path: "createRoom")
         let room = try created.document().root.decode(RoomId.self, at: "room_id")
         await rig.tenant.claim(room)
-        for member in [alice, carol] {
+        for member in aliceJoins ? [alice, carol] : [carol] {
             _ = try await rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: member)
                 .requiring(status: 200..<300, path: "join")
         }

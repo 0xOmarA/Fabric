@@ -61,8 +61,10 @@ struct ListedTool: Sendable {
 /// Arguments a case does not register, synthesised from the listed input schema (agent access 17.4's
 /// `ArgumentSynthesis`): only required members, each by its leaf's grammar or a world role. Every identifier leaf has a
 /// rule (a room, a user, an event, a device, an alias, a server name, an operation handle, a cursor, an MXC URI, a
-/// request ID), so a room or user ID no case registers is the world's, never `noSynthesisRule`. A leaf with no rule is
-/// a failure naming the member, never a guess, so a new leaf type fails until it gains its rule (AA-T16's system side).
+/// request ID), so a room or user ID no case registers is the world's, never `noSynthesisRule`; text with no grammar
+/// is a fresh name and a file input the corpus JPEG. A leaf with no rule (an object or array of another shape, a string
+/// whose grammar no rule knows) is a failure naming the member, never a guess, so a new leaf type fails until it gains
+/// its rule (AA-T16's system side).
 enum ArgumentSynthesis {
     /// The rule for the required member `name` of `tool`.
     static func rule(for name: String, of tool: ListedTool) throws -> SynthesisRule {
@@ -81,6 +83,10 @@ enum ArgumentSynthesis {
             return .literal(.string(first))
         }
         switch try? schema.decode(String.self, at: "type") {
+        case "object":
+            // A file input's grammar (`FileInput`: `path` or `base64`): the corpus JPEG.
+            let members = Set(((try? schema.member("properties").members()) ?? []).map(\.key.rawValue))
+            return members.isSuperset(of: ["path", "base64"]) ? .role(.file(.jpeg)) : nil
         case "integer":
             return .literal(.number(JSONNumber((try? schema.decode(Int64.self, at: "minimum")) ?? 0)))
         case "boolean":
@@ -119,6 +125,10 @@ enum ArgumentSynthesis {
         // `invalid_cursor`.
         if pattern == nil, format == nil, description?.contains("opaque cursor") == true {
             return .literal("kit-unknown-cursor")
+        }
+        // Text with no grammar of its own (a message, a name): a name no earlier case used.
+        if pattern == nil, format == nil {
+            return .role(.freshName)
         }
         return nil
     }
@@ -166,8 +176,8 @@ extension MCPScenario {
     /// Binds `toolCase` for `tool`: each registered role to the world's identifier (a scratch room taken once per case,
     /// a world part built when a role first names it), each literal as given, each required member it does not
     /// register synthesised by its leaf's rule, and `wait_seconds: 0` for a tool that takes it, so a command answers at
-    /// once; then runs the case's setup over the bound rooms.
-    func bind(_ toolCase: ToolCase, for tool: ListedTool) async throws -> BoundCase {
+    /// once; then runs the case's setup over the bound rooms unless `runningSetup` is false.
+    func bind(_ toolCase: ToolCase, for tool: ListedTool, runningSetup: Bool = true) async throws -> BoundCase {
         var rooms: [WorldRoom: RoomId] = [:]
         var arguments = JSONObject()
         for name in toolCase.arguments.keys.sorted() {
@@ -183,7 +193,7 @@ extension MCPScenario {
             arguments["wait_seconds"] = 0
         }
         let bound = BoundRooms(byRole: rooms)
-        if let setup = toolCase.setup {
+        if runningSetup, let setup = toolCase.setup {
             try await setup(self, bound)
         }
         return BoundCase(toolCase: toolCase, arguments: arguments, rooms: bound)
@@ -233,7 +243,7 @@ extension MCPScenario {
         let room: RoomId
         switch role {
         case .plain: room = world.plainRoom
-        case .scratch: room = try scratchRoom()
+        case .scratch: room = try await takeScratchRoom()
         case .encrypted: room = try await worldPart { try await $0.room(.encryptedRoom) }
         }
         rooms[role] = room
