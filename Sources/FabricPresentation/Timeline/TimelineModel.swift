@@ -1046,6 +1046,14 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Whether an echo in `phase` is being sent now: queued, waiting, uploading or sending.
+    private static func isOnItsWay(_ phase: OutgoingPhase) -> Bool {
+        switch phase {
+        case .queued, .waiting, .uploading, .sending: true
+        case .sent, .blocked, .failed: false
+        }
+    }
+
     /// How long an echo on its way stays as it is before it takes the pending look and "Sending…" (DESIGN 3.12.2).
     package static let pendingLookDelay: Duration = .seconds(2)
 
