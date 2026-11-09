@@ -35,7 +35,7 @@ package final class DetailsSheetHeaderView: NSView {
     /// The tabs, in the content's order.
     package private(set) var tabButtons: [DetailsTabButton] = []
     /// The tab group VoiceOver reads the tabs in, named "Details Sections"; the tabs are made again with the content.
-    private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yDetailsTabs(), host: self) { [weak self] in self?.tabButtons ?? [] }
+    private var tabGroup: VoiceOverGroup?
     /// The selected tab's underline.
     private let underline = CALayer()
     /// The hairline under the header.
@@ -52,6 +52,7 @@ package final class DetailsSheetHeaderView: NSView {
         self.chose = chose
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.headerHeight(pills: true, tabs: true)))
         wantsLayer = true
+        tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yDetailsTabs(), host: self) { [weak self] in self?.tabButtons ?? [] }
         for button in [close, back] {
             button.isBordered = false
             button.imagePosition = .imageOnly
@@ -139,7 +140,7 @@ package final class DetailsSheetHeaderView: NSView {
 
     /// The header's elements, with the tabs inside their tab group.
     override package func accessibilityChildren() -> [Any]? {
-        tabGroup.gather(super.accessibilityChildren())
+        tabGroup?.gather(super.accessibilityChildren()) ?? super.accessibilityChildren()
     }
 
     /// Places every part by 3.13.2's geometry.

@@ -33,6 +33,7 @@ extension NSControl {
     }
 }
 
+/// Whether VoiceOver reads a view, through the cell for a control.
 extension NSView {
     /// Whether VoiceOver reads the view: for a control, whether its cell is an element, since the cell is what
     /// VoiceOver reads of it; for any other view, the view's own flag. A view's subviews stay reachable either way
