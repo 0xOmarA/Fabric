@@ -107,7 +107,7 @@ struct PrefsChoiceButton: NSViewRepresentable {
     /// Updates the title, the marks in the environment's contrast and the state.
     func updateNSView(_ button: NSButton, context: Context) {
         let contrast = context.environment.fabricContrast
-        button.setAccessibilityLabel(title)
+        button.setVoiceOverLabel(title)
         button.image = PrefsChoiceMark.image(kind, on: false, contrast: contrast)
         button.alternateImage = PrefsChoiceMark.image(kind, on: true, contrast: contrast)
         button.state = isOn ? .on : .off

@@ -72,10 +72,12 @@ struct InviteHistoryShareRuntimeTests {
         // Act
         let invite = try await launch.inviteBob()
         let share = try #require(try await launch.imported(invite).shares.first)
-        let accepted = try await launch.follow(invite) { $0 != .pending }
+        let accepted = try await launch.follow(invite, until: "the invite leaves pending") { $0 != .pending }
         let shareState = try await launch.state(of: share)
         try await launch.streamDeliversBobsInvite()
-        let settled = try await launch.follow(invite) { $0 != .awaitingObservation }
+        let settled = try await launch.follow(invite, until: "the invite leaves awaiting observation") {
+            $0 != .awaitingObservation
+        }
         let uploads = launch.server.count(matching: InviteLaunch.upload)
         let invites = launch.server.count(matching: InviteLaunch.invite)
         await launch.quit()

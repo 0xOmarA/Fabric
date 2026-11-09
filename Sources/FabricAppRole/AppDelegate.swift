@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricCore
-internal import FabricUI
+package import FabricUI
 
 /// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4; DESIGN.md 3.28), installed before `finishLaunching`.
 ///
@@ -10,8 +10,13 @@ internal import FabricUI
 /// which becomes `.terminateLater` while the runtime runs so every account yields before the process ends. Closing the
 /// window never quits the app.
 ///
+/// The menu bar's items that act on the app rather than on the main window (DESIGN.md 3.29.2: Settings…, Window ›
+/// Fabric ⌘0 and Call Window, and the Help menu) keep working while another window is key, under a sheet, and after
+/// Close Window, when the main window's menu router is not in the responder chain: AppKit then reaches this delegate,
+/// the chain's last object, which hands each to the main window's router.
+///
 /// Every callback runs inside an `autoreleasepool` (backbone 6.4).
-package final class AppDelegate: NSObject, NSApplicationDelegate {
+package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The composition root.
     private let composition: AppComposition
     /// Where events for the role's task go.
@@ -63,6 +68,41 @@ package final class AppDelegate: NSObject, NSApplicationDelegate {
             composition.dock?.menu()
         }
     }
+
+    /// The actions this delegate hands to the main window's router whatever window is key (3.29.2).
+    package static let appWideActions: Set<FabricMenuAction> = [
+        .openSettings, .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .contactServerSupport,
+    ]
+
+    /// Enabled as the main window's router enables the item; disabled with no main window.
+    package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard let selector = menuItem.action, let action = FabricMenuAction(selector: selector), Self.appWideActions.contains(action),
+            let router = composition.window?.router
+        else {
+            return false
+        }
+        return router.validateMenuItem(menuItem)
+    }
+
+    /// Hands `action` to the main window's router.
+    private func forward(_ action: FabricMenuAction, _ sender: Any?) {
+        composition.window?.router.perform(action, sender: sender)
+    }
+
+    /// Fabric › Settings….
+    @objc package func openSettings(_ sender: Any?) { forward(.openSettings, sender) }
+    /// Window › Fabric ⌘0: brings the main window forward, reopening it after Close Window.
+    @objc package func showMainWindow(_ sender: Any?) { forward(.showMainWindow, sender) }
+    /// Window › Call Window.
+    @objc package func showCallWindow(_ sender: Any?) { forward(.showCallWindow, sender) }
+    /// Help › Fabric Help.
+    @objc package func showFabricHelp(_ sender: Any?) { forward(.showFabricHelp, sender) }
+    /// Help › Export Logs….
+    @objc package func exportLogs(_ sender: Any?) { forward(.exportLogs, sender) }
+    /// Help › Report a Problem….
+    @objc package func reportProblem(_ sender: Any?) { forward(.reportProblem, sender) }
+    /// Help › Contact Server Support….
+    @objc package func contactServerSupport(_ sender: Any?) { forward(.contactServerSupport, sender) }
 
     /// Closing the last window leaves the app running (its Dock tile reopens the window).
     package func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

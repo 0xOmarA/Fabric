@@ -26,8 +26,8 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The label under the tile.
-    var label: String {
+    /// The label under the tile, which VoiceOver reads for the tab and announces when the list's view changes to it.
+    package var label: String {
         switch self {
         case .home: L10n.railHome()
         case .directMessages: L10n.railDirectMessages()
@@ -143,7 +143,7 @@ package final class RailTileButton: NSButton {
             letter.font = FabricFont.font(.accountTileInitial)
             letter.alignment = .center
             letter.textColor = FabricColor.color(.accountTileText)
-            letter.setAccessibilityElement(false)
+            letter.hideFromVoiceOver()
             addSubview(letter)
         case .tab, .create, .profile:
             break
@@ -514,11 +514,11 @@ package final class RailView: NSView {
             tile.action = #selector(tabClicked(_:))
             tile.toolTip = label.stringValue
             tile.setAccessibilityLabel(label.stringValue)
-            tile.setAccessibilityRole(.radioButton)
+            tile.setVoiceOverRole(.radioButton)
             label.font = FabricFont.font(.railLabel)
             label.alignment = .center
             label.textColor = FabricColor.color(.railLabel)
-            label.setAccessibilityElement(false)
+            label.hideFromVoiceOver()
             addSubview(tile)
             addSubview(label)
         }
@@ -531,6 +531,14 @@ package final class RailView: NSView {
         profileTile.action = #selector(profileClicked(_:))
         addSubview(profileTile)
         choose(.home)
+    }
+
+    /// The tab group VoiceOver reads the tabs in, named "Views" (DESIGN.md 3.32.2).
+    private lazy var views = VoiceOverGroup(role: .tabGroup, label: L10n.a11yRailViews(), host: self, members: tabTiles)
+
+    /// The rail's elements, with the tabs inside their tab group.
+    override package func accessibilityChildren() -> [Any]? {
+        views.gather(super.accessibilityChildren())
     }
 
     /// Draws the space column's fades from `field`'s painter, redrawn when `options` change.
@@ -594,7 +602,7 @@ package final class RailView: NSView {
         chosenTab = tab
         for (tile, candidate) in zip(tabTiles, RailTab.allCases) {
             tile.isChosen = candidate == tab
-            tile.setAccessibilityValue(candidate == tab)
+            tile.setVoiceOverValue(candidate == tab)
         }
     }
 

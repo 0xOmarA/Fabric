@@ -189,7 +189,7 @@ package class SearchRowView: NSTableRowView {
 /// The coverage note (3.6.3): `checkmark.shield` 13 pt, then 12.5 pt `metaText`, 10 pt above, 18 pt side insets.
 final class SearchNoteRowView: SearchRowView {
     /// The shield.
-    private let shield = NSImageView()
+    private let shield = DecorativeImageView()
     /// The sentences.
     private let text = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 0)
 
@@ -274,13 +274,13 @@ final class SearchConversationRowView: SearchRowView {
     /// The tile behind a glyph.
     private let tile = NSView()
     /// The glyph.
-    private let glyph = NSImageView()
+    private let glyph = DecorativeImageView()
     /// The avatar of a direct conversation or a space.
     private let avatar = AvatarView(side: SearchRowMetrics.tile, surface: .card)
     /// The name.
     private let name = searchLabel(FabricFont.font(size: 14, weight: .semibold, design: .standard))
     /// The shield of an unencrypted room.
-    private let shield = NSImageView()
+    private let shield = DecorativeImageView()
     /// The second line.
     private let line = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The conversation.
@@ -372,13 +372,13 @@ package final class SearchMessageCardView: SearchRowView {
     /// The tint of the chosen card.
     private let tint = CALayer()
     /// The context symbol.
-    private let contextGlyph = NSImageView()
+    private let contextGlyph = DecorativeImageView()
     /// The context text.
     package let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The "On Server" chip.
     package let chip = FlippedClearView()
     /// The chip's globe.
-    private let chipGlobe = NSImageView()
+    private let chipGlobe = DecorativeImageView()
     /// The chip's words.
     private let chipText = searchLabel(FabricFont.font(size: 10.5, weight: .semibold, design: .standard))
     /// The date, after the name.
@@ -552,7 +552,7 @@ package final class SearchVisualsRowView: SearchRowView {
             tile.setAccessibilityRole(.button)
             tile.setAccessibilityLabel(file.name)
             tile.clicked = { [weak self] count in self?.tileClicked(index, count) }
-            let glyph = NSImageView()
+            let glyph = DecorativeImageView()
             glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 22))
             glyph.contentTintColor = FabricColor.color(.metaText)
             tile.addSubview(glyph)
@@ -644,7 +644,7 @@ final class SearchDocumentRowView: SearchRowView {
     /// The thumbnail's tile.
     private let tile = NSView()
     /// The thumbnail's glyph.
-    private let glyph = NSImageView()
+    private let glyph = DecorativeImageView()
     /// The name.
     private let name = searchLabel(FabricFont.font(size: 13.5, weight: .semibold, design: .standard))
     /// The second line.
@@ -844,7 +844,7 @@ package final class SearchServerRowView: SearchRowView {
     /// The sentence of the searching, failed and finished states.
     private let sentence = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The failure's triangle.
-    private let triangle = NSImageView()
+    private let triangle = DecorativeImageView()
     /// What the row shows.
     package private(set) var state = SearchServerRow.offered(enabled: true)
 
@@ -963,7 +963,7 @@ final class SearchFootnoteRowView: SearchRowView {
 /// `exclamationmark.triangle` and an outlined Try Again. Never red, never a toast.
 final class SearchUnavailableRowView: SearchRowView {
     /// The triangle.
-    private let triangle = NSImageView()
+    private let triangle = DecorativeImageView()
     /// The sentence.
     private let sentence = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// Try Again.

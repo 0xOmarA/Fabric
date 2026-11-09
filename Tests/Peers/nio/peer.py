@@ -16,7 +16,14 @@ Users are registered by the harness with raw UIA (nio's ``register_with_token`` 
 handed to ``login`` as an access token and device id, or with a password.
 
 Commands: login, whoami, sync_once, start_sync, stop_sync, create_room, invite, join, leave, kick, ban, unban,
-send_text, send_html, send_event, redact, room_messages, joined_rooms, raw_request, status.
+send_text, send_html, send_event, send_to_device, redact, room_messages, joined_rooms, raw_request, status.
+
+``send_to_device`` sends one to-device message to a given device of a given user, in plaintext or encrypted with nio's
+own Olm for that device, as this peer's device (a fresh login of a user's is one of that user's own devices; agent
+access 17.6). Every to-device message the peer's sync delivers is one ``to_device`` event: its ``event_type``,
+``sender``, whether it came ``encrypted`` with Olm (nio decrypted it; ``sender_device`` is then the sending device
+the payload names) and its ``content``. nio itself drops an Olm payload of a type it does not handle, so the peer
+keeps such a payload as the event nio would pass on for a plaintext message of that type.
 
 Nothing here waits on real time (TESTING.md rule 2, lint L28). nio is configured not to either: a refused
 connection or a 429 answer is reported at once instead of being slept out and retried, and no request carries
@@ -39,6 +46,9 @@ from nio.store import DefaultStore
 from peewee import SqliteDatabase
 
 LOG = logging.getLogger("nio-peer")
+
+# The Olm payload types nio handles itself; the peer keeps every other decrypted payload (``_keep_unknown_olm_payloads``).
+NIO_OLM_TYPES = {"m.room_key", "m.forwarded_room_key", "m.dummy"}
 
 
 class ScratchStore(DefaultStore):
@@ -146,6 +156,7 @@ class Peer:
             self.client.restore_login(user_id, device_id, args["access_token"])
         else:
             self.require(await self.client.login(args["password"], device_name=args.get("device_name")))
+        self._keep_unknown_olm_payloads()
         return {"user_id": self.client.user_id, "device_id": self.client.device_id}
 
     async def cmd_whoami(self, args):
@@ -220,6 +231,66 @@ class Peer:
 
     async def cmd_send_event(self, args):
         return await self._send(args["room"], args["type"], args["content"], args.get("txn_id"))
+
+    async def cmd_send_to_device(self, args):
+        """Sends one to-device message of ``type`` with ``content`` to ``device_id`` of ``user_id``: in plaintext, or
+        with ``encrypted`` true encrypted by nio's Olm for that one device (its keys queried and a one-time key claimed
+        first when nio has no session with it yet), so it arrives as ``m.room.encrypted`` from this peer's device."""
+        user_id, device_id = args["user_id"], args["device_id"]
+        event_type, content = args["type"], args.get("content", {})
+        if self.client.should_upload_keys:
+            self.require(await self.client.keys_upload())
+        if args.get("encrypted"):
+            device = await self._known_device(user_id, device_id)
+            session = await self._olm_session(device)
+            body = self.client.olm._olm_encrypt(session, device, event_type, content)
+            message = nio.event_builders.ToDeviceMessage("m.room.encrypted", user_id, device_id, body)
+        else:
+            message = nio.event_builders.ToDeviceMessage(event_type, user_id, device_id, content)
+        self.require(await self.client.to_device(message, tx_id=args.get("txn_id")))
+        return {}
+
+    async def _known_device(self, user_id, device_id):
+        """nio's record of ``device_id`` of ``user_id``, querying the user's keys when nio has none for it."""
+        device = next((d for d in self.client.device_store.active_user_devices(user_id) if d.id == device_id), None)
+        if device is None:
+            self.client.olm.users_for_key_query.add(user_id)
+            self.require(await self.client.keys_query())
+            device = next((d for d in self.client.device_store.active_user_devices(user_id) if d.id == device_id), None)
+        if device is None:
+            raise PeerError("unknown_device", f"the server lists no device {device_id} of {user_id}")
+        return device
+
+    async def _olm_session(self, device):
+        """nio's Olm session with ``device``, claiming one of its one-time keys to start one when there is none."""
+        session = self.client.olm.session_store.get(device.curve25519)
+        if session is None:
+            self.require(await self.client.keys_claim({device.user_id: [device.id]}))
+            session = self.client.olm.session_store.get(device.curve25519)
+        if session is None:
+            raise PeerError("no_olm_session", f"no one-time key of {device.user_id} {device.id} to start a session")
+        return session
+
+    def _keep_unknown_olm_payloads(self):
+        """Marks every to-device payload nio decrypted with the sending device its Olm payload names, and makes nio
+        hand on a payload of a type it does not handle, which it otherwise drops, as the ``UnknownToDeviceEvent`` a
+        plaintext message of that type would be."""
+        olm = self.client.olm
+        if olm is None:
+            return
+        handled = olm._handle_olm_event
+
+        def handle(sender, sender_key, payload):
+            event = handled(sender, sender_key, payload)
+            if event is None and payload.get("type") not in NIO_OLM_TYPES:
+                event = nio.UnknownToDeviceEvent.from_dict(
+                    {"type": payload["type"], "sender": sender, "content": payload.get("content", {})}
+                )
+            if event is not None:
+                event.olm_sender_device = payload.get("sender_device")
+            return event
+
+        olm._handle_olm_event = handle
 
     async def cmd_redact(self, args):
         response = self.require(await self.client.room_redact(args["room"], args["event_id"], args.get("reason")))
@@ -328,7 +399,19 @@ class Peer:
         self.emit_event(name, {"room_id": room.room_id, **describe_event(event)})
 
     async def _on_to_device(self, event):
-        self.emit_event("to_device", {"type": type(event).__name__, "sender": event.sender, "source": event.source})
+        source = event.source or {}
+        self.emit_event(
+            "to_device",
+            {
+                "type": type(event).__name__,
+                "sender": event.sender,
+                "source": source,
+                "event_type": source.get("type"),
+                "encrypted": hasattr(event, "olm_sender_device"),
+                "sender_device": getattr(event, "olm_sender_device", None),
+                "content": source.get("content", {}),
+            },
+        )
 
 
 def describe_event(event):

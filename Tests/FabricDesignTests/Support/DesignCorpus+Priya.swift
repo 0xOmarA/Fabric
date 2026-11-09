@@ -10,17 +10,17 @@ import FabricTestServer
 import FabricWork
 
 /// Row 16 (DESIGN.md 5.2): the encrypted DM with Priya Nair, whose peer publishes a cross-signing identity before she
-/// opens it, so Fabric pins it on first sight; on Wednesday morning her peer publishes a new identity (a reset, which
-/// the world's `POST /keys/device_signing/upload` takes with the password stage), Fabric sees the pinned identity
-/// changed, and Noor's next send in the DM is blocked by the trust policy until she acknowledges it (C69).
-///
-/// "Priya verified" first needs SAS between her peer and Fabric's verification sheet (`RowPart.priyaVerified`, owed by
-/// F-PEER); without it the change is of a pinned identity, so the band is the unacknowledged change's.
+/// opens it, so Fabric pins it on first sight; Noor verifies her by SAS through the window's verification sheet
+/// (G-PEER-SAS's peer, the v2 MAC over her device and master keys); on Wednesday morning her peer publishes a new
+/// identity (a reset, which the world's `POST /keys/device_signing/upload` takes with the password stage), Fabric sees
+/// the verified identity changed, and Noor's next send in the DM is blocked by the trust policy until she acknowledges
+/// it (C69).
 extension DesignCorpus {
     /// Noor's message the trust policy blocks.
-    static let blockedText = "Did you just reset your keys?"
+    nonisolated static let blockedText = "Did you just reset your keys?"
 
-    /// Row 16's steps: the DM on Monday afternoon, two messages on Tuesday, the reset and the blocked send on Wednesday.
+    /// Row 16's steps: the DM and Priya's verification on Monday afternoon, two messages on Tuesday, the reset and the
+    /// blocked send on Wednesday.
     func priyaDirectSteps() -> [CorpusStep] {
         let setUp = action(at: CorpusTime.monday(hour: 15, minute: 45)) { corpus in
             let priya = try await corpus.peer(.priya)
@@ -35,16 +35,22 @@ extension DesignCorpus {
             corpus.manifest.expect(.member(try corpus.user(.priya), named: CorpusPerson.priya.displayName, in: room), for: .priyaDirect)
             corpus.manifest.made(.priyaDirect)
         }
+        let verify = action(at: CorpusTime.monday(hour: 15, minute: 47)) { corpus in
+            let user = try corpus.user(.priya)
+            try await corpus.settleIdentity(of: user, "Priya's identity pinned on first sight") { $0 == .pinned }
+            try await corpus.verifyBySas(.priya)
+            corpus.manifest.made(.priyaVerified)
+        }
         let lines = [
             CorpusLine(from: .priya, at: CorpusTime.tuesday(hour: 11, minute: 0), text: "Can you look at the onboarding copy today?"),
             CorpusLine(from: .noor, at: CorpusTime.tuesday(hour: 11, minute: 5), text: "Yes, after lunch."),
         ]
         let reset = action(at: CorpusTime.wednesday(hour: 9, minute: 45)) { corpus in
             let user = try corpus.user(.priya)
-            try await corpus.settleIdentity(of: user, "Priya's identity pinned on first sight") { $0 == .pinned }
+            try await corpus.settleIdentity(of: user, "Priya's identity verified") { $0 == .verified }
             try await corpus.peer(.priya).publishCrossSigning()
-            try await corpus.settleIdentity(of: user, "Priya's identity changed in Fabric's store") { $0 == .changedUnacknowledged }
-            corpus.manifest.expect(.identityChanged(user), for: .priyaDirect)
+            try await corpus.settleIdentity(of: user, "Priya's verified identity changed in Fabric's store") { $0 == .verifiedThenChanged }
+            corpus.manifest.expect(.verifiedIdentityChanged(user), for: .priyaDirect)
             corpus.manifest.made(.priyaIdentityReset)
         }
         let blocked = action(at: CorpusTime.wednesday(hour: 9, minute: 47)) { corpus in
@@ -61,7 +67,7 @@ extension DesignCorpus {
             corpus.manifest.made(.trustBlockedSend)
         }
         let messages = lines.map { line in deferredMessage(line, row: .priyaDirect, room: .priyaDirect, expectation: .decrypted) }
-        return [setUp] + messages + [reset, blocked]
+        return [setUp, verify] + messages + [reset, blocked]
     }
 
     /// Settles until Fabric's store reads `user`'s identity as `accept` takes it.

@@ -31,10 +31,7 @@ enum RenderAccessibility {
 
     /// Whether `finding` is about one of the window's traffic lights.
     static func isSystemWidget(_ finding: AuditFinding) -> Bool {
-        switch finding {
-        case .missingRole(let path), .missingLabel(let path, _), .unnamedAction(let path): (path.last ?? "").hasPrefix(systemWidgetPrefix)
-        case .noRoot: false
-        }
+        (finding.path.last ?? "").hasPrefix(systemWidgetPrefix)
     }
 
     /// Whether `button` shows a symbol and no title.
@@ -77,6 +74,17 @@ enum RenderAccessibility {
         case .missingRole(let path): "an interactive element has no role at \(path.joined(separator: " > "))"
         case .missingLabel(let path, let role): "\(role) has no label at \(path.joined(separator: " > "))"
         case .unnamedAction(let path): "a custom action has no name at \(path.joined(separator: " > "))"
+        case .labelNotOnCell(let path, let label): "the label \"\(label)\" is on the control, not on the cell VoiceOver reads, at \(path.joined(separator: " > "))"
+        case .labelIsNotTitle(let path, let label, let title): "a control titled \"\(title)\" reads \"\(label)\" at \(path.joined(separator: " > "))"
+        case .tooltipDoesNotStartWithLabel(let path, let label, let tooltip):
+            "the tooltip \"\(tooltip)\" of a symbol-only control does not start with its label \"\(label)\" at \(path.joined(separator: " > "))"
+        case .unknownRole(let path): "an element has no role at \(path.joined(separator: " > "))"
+        case .unnamedImage(let path): "an image has no name at \(path.joined(separator: " > "))"
+        case .symbolName(let path, let label): "an element reads the symbol's words \"\(label)\" at \(path.joined(separator: " > "))"
+        case .looseRadioButton(let path, let label): "the radio button \"\(label)\" is not in a named group at \(path.joined(separator: " > "))"
+        case .unnamedList(let path, let role): "\(role) has no name at \(path.joined(separator: " > "))"
+        case .unreachable(let path): "a control that shows is not reachable at \(path.joined(separator: " > "))"
+        case .keyInLabel(let path, let label): "the control reads its key in \"\(label)\" at \(path.joined(separator: " > "))"
         }
     }
 }

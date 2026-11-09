@@ -290,7 +290,7 @@ struct RoomFormSheetsTests {
         root.layoutSubtreeIfNeeded()
         var labels: [String] = []
         func walk(_ view: NSView) {
-            if view.accessibilityRole() == .group, let label = view.accessibilityLabel(), !label.isEmpty {
+            if view is SettingsCardView, view.accessibilityRole() == .group, let label = view.accessibilityLabel(), !label.isEmpty {
                 labels.append(label)
             }
             view.subviews.forEach(walk)

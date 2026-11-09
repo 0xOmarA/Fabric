@@ -60,6 +60,8 @@ package final class WindowDetails {
     var ticket = 0
     /// Follows the facts while details are open.
     package internal(set) var watch: DetailsWatch?
+    /// Follows the room's settings while the sheet's Settings tab is open, so the tab shows what the room has now.
+    package internal(set) var settingsWatch: RoomSettingsWatch?
     /// The person page shown in the sheet, whose photo arrives after it is pushed.
     weak var personPage: ProfileBodyView?
     /// The Encryption page, which follows the facts while it is pushed.
@@ -230,7 +232,7 @@ extension MainWindowController {
 
     /// The Settings tab's form (3.13.9): [S18]'s Room Settings over the room's stored settings, where the user may change
     /// something there; nil where the tab is absent or the settings cannot be read.
-    private func settingsForm(of room: RoomId, facts: DetailsRoomFacts, session: AccountSession) async -> NSViewController? {
+    private func settingsForm(of room: RoomId, facts: DetailsRoomFacts, session: AccountSession) async -> DetailsSettingsForm? {
         guard DetailsPlan.settingsTab(facts: facts, account: session.capabilities.current) != nil else {
             return nil
         }
@@ -242,7 +244,7 @@ extension MainWindowController {
         }
         let model = RoomSettingsModel(
             room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities, time: parts.time)
-        return FormHosting.roomSettings(model)
+        return DetailsSettingsForm(controller: FormHosting.roomSettings(model), model: model, read: settings)
     }
 
     /// The name the details show for `room`: its summary's display name as the list formats it, read with `facts`,
@@ -268,9 +270,9 @@ extension MainWindowController {
 
     /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab), one of the account's sheets:
     /// it ends when the account leaves, and nothing opens once it left.
-    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: NSViewController?, tab: DetailsTab, session: AccountSession) {
+    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: DetailsSettingsForm?, tab: DetailsTab, session: AccountSession) {
         let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
-        let sheet = DetailsSheetController(content: content, tab: tab, settings: settings) {
+        let sheet = DetailsSheetController(content: content, tab: tab, settings: settings?.controller) {
             [weak self] command in
             self?.handleDetails(command, room: room)
         }
@@ -320,6 +322,7 @@ extension MainWindowController {
         details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
             self?.detailsChanged(facts, of: room)
         }
+        details.settingsWatch = settings.map { RoomSettingsWatch(session: session, room: room, model: $0.model, first: $0.read) }
     }
 
     /// The sheet's content for `facts`, with the room's photo once it arrived.
@@ -548,6 +551,7 @@ extension MainWindowController {
         details.owner = nil
         details.facts = nil
         details.watch = nil
+        details.settingsWatch = nil
         details.personPage = nil
         details.encryptionPage = nil
         details.shared = nil
@@ -910,6 +914,57 @@ package final class DetailsWatch {
     /// in the room or at the account's scope.
     nonisolated package static func concerns(_ changes: [DirtySet], room: RoomId) -> Bool {
         changes.contains { ChangeMatch.touches($0, kinds: kinds, room: room) }
+    }
+}
+
+/// The details sheet's Settings tab (3.13.9): its controller, the model it shows, and the settings it was built from.
+struct DetailsSettingsForm {
+    /// The tab's controller.
+    let controller: NSViewController
+    /// The form's model.
+    let model: RoomSettingsModel
+    /// The settings the store held when the form was built.
+    let read: RoomSettings
+}
+
+/// Follows the settings of the room whose Settings tab is open (3.13.9, with the live details of 3.13.17): at every commit
+/// that changed the room's state, and once when it starts (a change may have landed after the form's read), it reads the
+/// room's settings again and hands a reading that differs from the last to the tab's model, which shows it unless it is
+/// saving (`RoomSettingsModel.update`). So a name, topic or rule another member changes shows in the open tab at once,
+/// as it does in the About tab, and the next edit starts from it.
+@MainActor
+package final class RoomSettingsWatch {
+    /// What the Settings tab shows: the room's state.
+    nonisolated static let kinds: Set<InputKind> = [.roomState]
+
+    /// The reads.
+    private let tasks = ModelTasks()
+
+    /// Follows `room` of `session` for `model`, whose form was built from `first`.
+    init(session: AccountSession, room: RoomId, model: RoomSettingsModel, first: RoomSettings) {
+        let commits = session.surface.feed.subscribe(Self.kinds)
+        let forms = session.surface.forms
+        tasks.spawn { [weak model] in
+            var last = first
+            var wakeups = commits.wakeups.makeAsyncIterator()
+            var concerned = true
+            repeat {
+                let records = commits.drain()
+                concerned = concerned || records.contains { ChangeMatch.touches($0.changes, kinds: Self.kinds, room: room) }
+                guard concerned else {
+                    continue
+                }
+                concerned = false
+                let reading = await forms.currentSettings(of: room)
+                guard !Task.isCancelled, let model else {
+                    return
+                }
+                if case .settings(let settings) = reading, settings != last {
+                    last = settings
+                    model.update(settings)
+                }
+            } while await wakeups.next() != nil
+        }
     }
 }
 

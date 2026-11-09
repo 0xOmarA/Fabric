@@ -93,6 +93,16 @@ extension WebRTCCallEngine {
         return frames.stream
     }
 
+    /// The audio devices the engine plays and records through and, for the silent device, what it played to nothing and
+    /// recorded: the record a call test reads instead of a speaker.
+    package func audioDevices() -> EngineAudioReading {
+        switch audio {
+        case .none: .noFactory
+        case .system: .system
+        case .silent(let pump): .silent(pump.device.reading)
+        }
+    }
+
     /// What the engine still holds: sessions, running captures, power activities and retained remote tracks.
     package func resources() -> EngineResources {
         let live = sessions.values
@@ -102,6 +112,16 @@ extension WebRTCCallEngine {
             powerActivities: live.filter(\.power.isHeld).count,
             retainedRemoteVideoTracks: live.reduce(0) { $0 + $1.remoteVideo.count })
     }
+}
+
+/// The audio devices of a `WebRTCCallEngine`'s factory (`WebRTCCallEngine.audioDevices()`).
+package enum EngineAudioReading: Sendable, Equatable {
+    /// No factory was created yet.
+    case noFactory
+    /// WebRTC's default module over the Mac's speakers and microphone.
+    case system
+    /// The silent device, with what it played to nothing and recorded so far.
+    case silent(SilentAudioReading)
 }
 
 /// What a `WebRTCCallEngine` holds, for diagnostics and the resource-release checks of the call tests.

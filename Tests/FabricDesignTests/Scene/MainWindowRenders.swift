@@ -49,9 +49,9 @@ struct MainWindowRenders {
         let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: conversation.parts)
+        let run = try await DesignScene.run(seeding: conversation.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             var outputs: [RenderOutput] = []
             if case .room(let shown, _, let anchor) = conversation.shown {
                 await scene.show(try #require(manifest.rooms[shown]), at: try anchor.timeline(in: manifest), in: session)

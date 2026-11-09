@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestServer
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 
@@ -42,6 +43,8 @@ struct InviteLaunch: Sendable {
     let server: MemoryHomeserver
     /// The process runtime and the account's runtime.
     let launch: PolicyLaunch
+    /// The clocks of the runtime, whose activity counts the runtime's tracked tasks and the server's waits.
+    let time: TimeSource
 
     /// Starts a process runtime that owns a signed-in account joined to `room`, whose history visibility is
     /// `visibility`, and creates the room's outbound session.
@@ -53,7 +56,7 @@ struct InviteLaunch: Sendable {
         let launch = try await PolicyLaunch.start(unit, account: account)
         try await launch.seed(rooms: [room], peer: carol, device: carolPhone, visibility: visibility)
         _ = try await launch.prepare(room)
-        return InviteLaunch(server: server, launch: launch)
+        return InviteLaunch(server: server, launch: launch, time: time.timeSource)
     }
 
     /// Submits the invite of bob as the window does (`RoomCommands.command` on the room's serial lane, origin `ui`)
@@ -87,7 +90,7 @@ struct InviteLaunch: Sendable {
     }
 
     /// The state of `intent` now; absent once its row is gone.
-    func state(of intent: IntentID) async throws -> IntentState? {
+    func state(of intent: IntentID) async throws(StoreFailure) -> IntentState? {
         try await launch.owner.readers.read { snapshot throws(StoreFailure) -> IntentState? in
             switch try IntentRecords.header(of: intent, in: snapshot) {
             case .found(let header): header.state
@@ -97,19 +100,30 @@ struct InviteLaunch: Sendable {
     }
 
     /// Returns once the state of `intent` (absent when its row is gone) satisfies `reached`, re-reading it on every
-    /// commit of the account's change feed, so the wait ends with the commit that made the state and never on a clock.
-    func follow(_ intent: IntentID, until reached: @Sendable (IntentState?) -> Bool) async throws -> IntentState? {
-        let subscription = launch.owner.feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        while true {
-            let state = try await state(of: intent)
-            if reached(state) {
-                return state
-            }
-            guard await wakeups.next() != nil else {
-                return state
-            }
-            _ = subscription.drain()
+    /// commit of the account's change feed, so the wait ends with the commit that made the state and never on a
+    /// clock (`CommitWait.until(feed:idle:_:)`). When the launch's work goes idle first (no tracked task busy and none
+    /// waiting on the outside; every request goes to the memory homeserver, whose waits are tracked) and the state
+    /// still falls short, nothing will commit without a new stimulus, so the wait throws `InviteLaunchError.idle`
+    /// naming `stage`, the state and the activity's tasks: a stage that never comes fails its test at once instead of
+    /// hanging it until the runner's watchdog, whose report names only the waits of FabricTestHarness's journal,
+    /// which unit tests do not link (docs/TESTING.md 2 "Waiting").
+    func follow(_ intent: IntentID, until stage: String, _ reached: @escaping @Sendable (IntentState?) -> Bool)
+        async throws -> IntentState?
+    {
+        let follower = self
+        do throws(CommitWaitFailure<StoreFailure>) {
+            return try await CommitWait.until(feed: launch.owner.feed, idle: time.activity) {
+                () async throws(StoreFailure) -> FollowedState? in
+                let state = try await follower.state(of: intent)
+                return reached(state) ? FollowedState(state: state) : nil
+            }.state
+        } catch .idle {
+            throw InviteLaunchError.idle(
+                stage: stage, state: try await state(of: intent), activity: String(describing: time.activity.snapshot))
+        } catch .read(let failure) {
+            throw failure
+        } catch {
+            throw InviteLaunchError.stoppedWaiting(stage: stage)
         }
     }
 
@@ -141,6 +155,20 @@ struct InviteLaunch: Sendable {
         await launch.quit()
         server.shutDown()
     }
+}
+
+/// A state `InviteLaunch.follow(_:until:_:)` waited for.
+private struct FollowedState: Sendable {
+    /// The intent's state; absent once its row is gone.
+    let state: IntentState?
+}
+
+/// Why `InviteLaunch.follow(_:until:_:)` did not reach its stage.
+enum InviteLaunchError: Error {
+    /// The launch's work went idle at `state` (absent: no row) before `stage` came; `activity` lists its tasks then.
+    case idle(stage: String, state: IntentState?, activity: String)
+    /// The wait ended (its task cancelled or the feed gone) before `stage` came.
+    case stoppedWaiting(stage: String)
 }
 
 /// A request of the share or the invite, as the server received it.

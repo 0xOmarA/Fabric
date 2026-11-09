@@ -19,8 +19,13 @@ import Foundation
 extension DesignCorpus {
     // MARK: Row 3
 
+    /// How long Bob's typing notification asks the server to keep him typing (row 3): tuwunel's longest, 45 s, so he is
+    /// still typing when the renders' "now" comes 30 s after he starts.
+    nonisolated static let bobTypingTimeout = 45_000
+
     /// Row 3: the encrypted DM with Bob Martinez; three messages on Tuesday; on Wednesday the world refuses every send
-    /// into the room with 403, so Noor's last message fails.
+    /// into the room with 403, so Noor's last message fails; and 30 s before the renders' "now" Bob starts typing
+    /// through `example.org`'s typing route (`PUT /rooms/{roomId}/typing/{userId}`, the model's).
     func bobDirectSteps() -> [CorpusStep] {
         let lines = [
             CorpusLine(from: .bob, at: CorpusTime.tuesday(hour: 10, minute: 0), text: "Did you see the new filter menu?"),
@@ -53,7 +58,16 @@ extension DesignCorpus {
             corpus.manifest.expect(.failedSend(room), for: .bobDirect)
             corpus.manifest.made(.bobRefusedSend)
         }
-        return [setUp] + lines.map { line in deferredMessage(line, row: .bobDirect, room: .bobDirect, expectation: .decrypted) } + [refused]
+        let typing = action(at: CorpusTime.now - .seconds(30)) { corpus in
+            let room = try corpus.room(.bobDirect)
+            let bob = try corpus.account(.bob)
+            _ = try await corpus.request(
+                bob, on: corpus.scene.worlds.org, .put, "rooms/\(Self.segment(room.rawValue))/typing/\(Self.segment(bob.userId.rawValue))",
+                body: ["typing": true, "timeout": .number(JSONNumber(Self.bobTypingTimeout))])
+            corpus.manifest.expect(.typing(bob.userId, in: room), for: .bobDirect)
+            corpus.manifest.made(.bobTyping)
+        }
+        return [setUp] + lines.map { line in deferredMessage(line, row: .bobDirect, room: .bobDirect, expectation: .decrypted) } + [refused, typing]
     }
 
     // MARK: Row 4's relations
@@ -161,6 +175,7 @@ extension DesignCorpus {
                 corpus.manifest.made(part)
             }
         })
+        steps += designReviewRemovalSteps()
         steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: 50)) { corpus in
             let room = try corpus.room(.designReview)
             let pinned = [try corpus.event("ben-toolbar"), try corpus.event("priya-code")]
@@ -169,6 +184,54 @@ extension DesignCorpus {
             corpus.manifest.made(.designReviewPins)
         })
         return steps
+    }
+
+    /// The message Noor sends to Design Review by mistake and takes back with Undo Send (row 4).
+    nonisolated static let undoneText = "Wrong room, sorry about that."
+    /// Bob's off-topic message Maya removes (row 4).
+    nonisolated static let removedText = "Off topic: has anyone seen my charger?"
+
+    /// Row 4's Undo Send and Maya's removal on Wednesday morning: Noor's message sent by mistake and taken back through
+    /// the window's Delete (`RoomActions.redact`, the row's Undo Send); then Ava makes Maya a moderator, Bob posts off
+    /// topic, and Maya removes his message through `example.org`'s redaction route (the model's).
+    func designReviewRemovalSteps() -> [CorpusStep] {
+        let row = CorpusRow.designReview
+        return [
+            action(at: CorpusTime.wednesday(hour: 9, minute: 23)) { corpus in
+                let room = try corpus.room(.designReview)
+                let event = try await corpus.noorSends(Self.undoneText, in: room)
+                try await corpus.session.actions.redact(event, in: room, reason: .none)
+                let model = corpus.scene.worlds.org.model
+                try await corpus.scene.settle("Noor's message taken back on example.org") {
+                    model.timeline(of: room).contains { $0.type == "m.room.redaction" && $0.content.field("redacts")?.textValue == event.rawValue }
+                        || model.timeline(of: room).contains { $0.eventId == event.rawValue && $0.content.objectMembers?.isEmpty == true }
+                }
+                corpus.manifest.expect(.redacted(event, in: room), for: row)
+            },
+            action(at: CorpusTime.wednesday(hour: 9, minute: 24)) { corpus in
+                let room = try corpus.room(.designReview)
+                let maya = try corpus.user(.maya)
+                guard let levels = corpus.scene.worlds.org.model.timeline(of: room).last(where: { $0.type == "m.room.power_levels" && $0.stateKey == "" }),
+                    case .object(var content) = levels.content
+                else {
+                    throw CorpusFailure.world("Design Review has no power levels")
+                }
+                var users: JSONObject = if case .object(let known) = content[JSONKey("users")] ?? .null { known } else { [:] }
+                users[JSONKey(maya.rawValue)] = 50
+                content[JSONKey("users")] = .object(users)
+                try await corpus.putState(as: .ava, in: room, type: "m.room.power_levels", content: .object(content))
+                corpus.events["off-topic"] = try await corpus.peerSends(Self.removedText, from: .bob, in: room)
+            },
+            action(at: CorpusTime.wednesday(hour: 9, minute: 26)) { corpus in
+                let room = try corpus.room(.designReview)
+                let event = try corpus.event("off-topic")
+                _ = try await corpus.request(
+                    try corpus.account(.maya), on: corpus.scene.worlds.org, .put,
+                    "rooms/\(Self.segment(room.rawValue))/redact/\(Self.segment(event.rawValue))/corpus-removal", body: ["reason": "Off topic"])
+                corpus.manifest.expect(.redacted(event, in: room), for: row)
+                corpus.manifest.made(.designReviewUndoAndRemoval)
+            },
+        ]
     }
 
     // MARK: Row 5
@@ -447,24 +510,34 @@ extension DesignCorpus {
 
     // MARK: Row 12
 
-    /// Row 12: "Old Project", which Ava replaces on Monday afternoon: the new room names it as its predecessor and its
-    /// tombstone names the new room.
+    /// The room version Ava upgrades "Old Project" to (row 12).
+    nonisolated static let upgradeVersion = "11"
+
+    /// Row 12: "Old Project", which Ava upgrades on Monday afternoon through `example.org`'s upgrade route
+    /// (`POST /rooms/{roomId}/upgrade`, the model's): the world makes the new room naming the old one as its predecessor,
+    /// moves its state across and writes the tombstone naming the new room into the old one.
     func upgradeSteps() -> [CorpusStep] {
         [
             action(at: CorpusTime.monday(hour: 15, minute: 30)) { corpus in
                 let noor: JSONValue = [.string(CorpusPerson.noor.userID)]
-                let old = try await corpus.createRoom(by: .ava, ["name": "Old Project", "invite": noor])
+                let old = try await corpus.createRoom(by: .ava, ["name": "Old Project", "invite": noor, "room_version": "10"])
                 corpus.manifest.rooms[.oldProject] = old
                 try await corpus.noorAccepts(old, named: false)
                 _ = try await corpus.rawSend(as: try corpus.account(.ava), in: old, type: "m.room.message", content: ["msgtype": "m.text", "body": "Moving to the new room."])
-                let successor = try await corpus.createRoom(
-                    by: .ava, ["name": "Old Project", "invite": noor, "creation_content": ["predecessor": ["room_id": .string(old.rawValue)]]])
-                corpus.manifest.rooms[.oldProjectSuccessor] = successor
-                try await corpus.putState(
-                    as: .ava, in: old, type: "m.room.tombstone", content: ["body": "This room has been replaced", "replacement_room": .string(successor.rawValue)])
-                corpus.manifest.expect(.successor(of: old, is: successor), for: .upgrade)
                 corpus.manifest.made(.upgrade)
-            }
+            },
+            action(at: CorpusTime.monday(hour: 15, minute: 31)) { corpus in
+                let old = try corpus.room(.oldProject)
+                let answer = try await corpus.request(
+                    try corpus.account(.ava), on: corpus.scene.worlds.org, .post, "rooms/\(Self.segment(old.rawValue))/upgrade",
+                    body: ["new_version": .string(Self.upgradeVersion)])
+                guard case .object(let object) = answer, case .string(let id) = object[JSONKey("replacement_room")], let successor = try? RoomId(id) else {
+                    throw CorpusFailure.world("the upgrade of Old Project answered \(answer)")
+                }
+                corpus.manifest.rooms[.oldProjectSuccessor] = successor
+                corpus.manifest.expect(.successor(of: old, is: successor), for: .upgrade)
+                corpus.manifest.made(.upgradeRoute)
+            },
         ]
     }
 
@@ -491,28 +564,59 @@ extension DesignCorpus {
 
     // MARK: Row 14
 
-    /// Row 14: "Knock Club", a public room whose join rule is `knock`, listed in `example.org`'s directory.
+    /// Knock Club's room version (row 14): 7, the first that takes knocks.
+    nonisolated static let knockVersion = "7"
+
+    /// Row 14: "Knock Club", a public room of room version 7 whose join rule is `knock`, listed in `example.org`'s
+    /// directory.
     func knockSteps() -> [CorpusStep] {
         [
             action(at: CorpusTime.monday(hour: 15, minute: 50)) { corpus in
                 let room = try await corpus.createRoom(
-                    by: .alice, ["name": "Knock Club", "topic": "Ask to join", "preset": "public_chat",
+                    by: .alice, ["name": "Knock Club", "topic": "Ask to join", "preset": "public_chat", "room_version": .string(Self.knockVersion),
                                  "initial_state": [["type": "m.room.join_rules", "state_key": "", "content": ["join_rule": "knock"]]]])
                 corpus.manifest.rooms[.knockClub] = room
                 corpus.scene.worlds.org.routes.publish(
                     DirectoryEntry(room: room, name: "Knock Club", topic: "Ask to join", alias: nil, joinedMembers: 1, joinRule: "knock", worldReadable: false, guestCanJoin: false))
                 corpus.manifest.expect(.listedInDirectory(room), for: .knock)
                 corpus.manifest.made(.knockClub)
+                corpus.manifest.made(.knockRoomVersion)
             }
         ]
     }
 
     // MARK: Row 15
 
-    /// Row 15: a message in Design Review from a Priya device that never shares its session's key: the device's
-    /// own `m.room.encrypted` event under a session no one ever received.
+    /// The text of row 15's message whose key arrives one clock step late.
+    nonisolated static let lateKeyText = "Here is the copy deck for the onboarding pages."
+
+    /// Row 15: a message in Design Review from a Priya device that never shares its session's key: the device's own
+    /// `m.room.encrypted` event under a session no one ever received; and a message of Priya's whose session's key her
+    /// peer holds back (`PeerRoomKeyDelivery.held`) and shares one clock step later, so Fabric stores it undecryptable,
+    /// then decrypts it once the key comes.
     func undecryptableSteps() -> [CorpusStep] {
         [
+            action(at: CorpusTime.wednesday(hour: 9, minute: 33)) { corpus in
+                let room = try corpus.room(.designReview)
+                let priya = try await corpus.peer(.priya)
+                try await priya.sync()
+                let event = try await priya.send(text: Self.lateKeyText, in: room, roomKey: .held)
+                corpus.events["late-key"] = event
+                let readers = corpus.session.surface.readers
+                try await corpus.scene.settle("Priya's held message stored undecryptable", untilAsync: {
+                    await CorpusPresence.storedUndecrypted(event, in: room, readers: readers)
+                })
+            },
+            action(at: CorpusTime.wednesday(hour: 9, minute: 34)) { corpus in
+                let room = try corpus.room(.designReview)
+                let event = try corpus.event("late-key")
+                let shared = try await corpus.peer(.priya).shareHeldRoomKeys(in: room)
+                guard shared > 0 else {
+                    throw CorpusFailure.world("Priya's held key went to no device")
+                }
+                corpus.manifest.expect(.decrypted(event, in: room), for: .undecryptable)
+                corpus.manifest.made(.lateKey)
+            },
             action(at: CorpusTime.wednesday(hour: 9, minute: 44)) { corpus in
                 let room = try corpus.room(.designReview)
                 let laptop = try await corpus.secondDevice(of: .priya)

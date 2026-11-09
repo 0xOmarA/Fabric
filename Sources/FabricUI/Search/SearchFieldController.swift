@@ -117,7 +117,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         scopeLabel.font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
         scopeLabel.alignment = .right
         scopeLabel.isHidden = true
-        scopeLabel.setAccessibilityElement(false)
+        scopeLabel.hideFromVoiceOver()
         field.addSubview(scopeLabel)
         suggestions.clicked = { [weak self] index in
             self?.act(on: index)

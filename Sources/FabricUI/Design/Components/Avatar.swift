@@ -561,7 +561,7 @@ package final class CountTileView: NSView {
         layer?.addSublayer(edge)
         label.font = FabricFont.font(.listCountTile, list: listSize)
         label.alignment = .center
-        label.setAccessibilityElement(false)
+        label.hideFromVoiceOver()
         addSubview(label)
         setAccessibilityElement(false)
         update(count: count)

@@ -32,6 +32,13 @@ final class DesignWorlds: Sendable {
         net = DesignWorld(name: Self.other, time: time)
     }
 
+    /// Forks of `parent`'s worlds as they stand now, on `time` (`DesignWorld.fork(time:)`): a scene cloned from a
+    /// template (`DesignCorpusTemplate`) talks to these, and nothing either does shows in the other.
+    init(forking parent: DesignWorlds, time: ManualTimeSource) {
+        org = parent.org.fork(time: time)
+        net = parent.net.fork(time: time)
+    }
+
     /// The world whose server name is `name`, if it is one of the two.
     func world(named name: String) -> DesignWorld? {
         switch name {
@@ -72,6 +79,25 @@ final class DesignWorld: Sendable {
         server.setLongPolls(.parkUntilAnswered)
     }
 
+    /// A world from its parts.
+    private init(name: String, server: MemoryHomeserver, model: ServerModel, routes: DesignRoutes) {
+        self.name = name
+        self.server = server
+        self.model = model
+        self.routes = routes
+    }
+
+    /// A fork of this world as it stands now, on `time`: the server's scripts, rules and long-poll mode
+    /// (`MemoryHomeserver.fork(time:)`, whose wall clock reads on from this server's), the model's whole state
+    /// (`ServerModel.fork(onto:)`) and the scripted routes' (`DesignRoutes.fork(onto:model:)`), added in the order this
+    /// world added them.
+    func fork(time: ManualTimeSource) -> DesignWorld {
+        let server = server.fork(time: time)
+        let model = model.fork(onto: server)
+        let routes = routes.fork(onto: server, model: model)
+        return DesignWorld(name: name, server: server, model: model, routes: routes)
+    }
+
     /// The token the world's registration-token stage takes (row 21).
     static let registrationToken = "design-registration-token"
 
@@ -87,6 +113,12 @@ final class DesignWorld: Sendable {
 /// An upload's body is a staged file the worlds take whole; while a world holds an upload, `reportSent(percent:)` tells
 /// FabricNet that part of its body went out (`TransportObserver.transportSent(totalBytes:)`), as URL loading reports a
 /// body's bytes leaving, so row 17's paced upload is a real count on the process's transfer board.
+///
+/// `heldByWorlds` counts the requests the worlds received whose reply FabricNet's observer has not heard yet (parked,
+/// held, or a paced answer still flowing), as `MemoryTransport.heldByServers` does: from the moment a world receives one
+/// to the moment the observer returned from its reply. Both directions run on the thread that acts, so once the
+/// composition rests the count equals the exchanges FabricNet has on the wire (`net.inFlight`), which the scene's rests
+/// compare (the rest rule, BB 3.7, CR-W13-168).
 final class DesignWire: HTTPTransport {
     /// The external wait of a request in flight: FabricNet's exchange wait, one only an answer ends.
     nonisolated static let parkedExchange = "net.exchange"
@@ -97,6 +129,8 @@ final class DesignWire: HTTPTransport {
     private let wake: WakeSignal
     /// The uploads not answered yet, by their server ticket: each one's observer and body size.
     private let uploads = UploadsInFlight()
+    /// The requests the worlds received whose reply FabricNet's observer has not heard yet.
+    private let held = HeldByWorlds()
 
     /// A wire to `worlds` waking `wake` at each arrival and answer.
     init(worlds: DesignWorlds, wake: WakeSignal) {
@@ -125,12 +159,18 @@ final class DesignWire: HTTPTransport {
         let destination = request.destination
         let wake = wake
         let uploads = uploads
+        let held = held
         if case .file(let staged) = request.body {
             uploads.start(ticket, UploadInFlight(observer: observer, size: Int64(staged.byteCount)))
         }
+        // Counted before the world sees it, so a reply on arrival (inside `receive`) never takes the count below zero.
+        held.received()
         server.receive(Self.serverRequest(request), ticket: ticket) { reply in
             uploads.end(ticket)
             Self.report(reply, destination: destination, to: observer)
+            // Let go of only once the observer heard the reply, so a process that reads quiet never has an exchange on
+            // the wire this count has already let go of.
+            held.answered()
             wake.notify()
         }
         wake.notify()
@@ -139,6 +179,12 @@ final class DesignWire: HTTPTransport {
 
     /// Nothing is pooled.
     func flushConnections() async {}
+
+    /// The requests the worlds received whose reply FabricNet's observer has not heard yet: parked, held by the corpus,
+    /// or a paced answer still flowing.
+    var heldByWorlds: Int {
+        held.count
+    }
 
     /// The request as the server reads it.
     private static func serverRequest(_ request: TransportRequest) -> ServerRequest {
@@ -197,6 +243,27 @@ final class DesignWire: HTTPTransport {
         } catch {
             return .failed(.destinationUnwritable, .started)
         }
+    }
+}
+
+/// The requests a wire handed to its worlds whose reply FabricNet's observer has not heard yet.
+private final class HeldByWorlds: Sendable {
+    /// The count.
+    private let state = Mutex(0)
+
+    /// A world is about to receive a request.
+    func received() {
+        state.withLock { $0 += 1 }
+    }
+
+    /// FabricNet's observer heard the reply to a request.
+    func answered() {
+        state.withLock { $0 -= 1 }
+    }
+
+    /// The requests held now.
+    var count: Int {
+        state.withLock { $0 }
     }
 }
 

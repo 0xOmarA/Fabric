@@ -30,9 +30,9 @@ struct ComposerRenders {
         let files = try Self.attachmentFiles()
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.designReview(.files)])
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let window = try #require(scene.composition.window)
             var outputs: [ComposerRender] = []
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
@@ -129,9 +129,9 @@ struct ComposerRenders {
         // Act
         var renders: [ComposerRender] = []
         for (row, room, state) in cases {
-            let run = try await DesignScene.run { scene in
-                let session = try await scene.signIn()
-                let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.row(row)])
+            let run = try await DesignScene.run(seeding: [.row(row)]) { scene, corpus in
+                let session = corpus.session
+                let manifest = corpus.manifest
                 let window = try #require(scene.composition.window)
                 await scene.show(try #require(manifest.rooms[room]), in: session)
                 if state == "invite-bar" {
@@ -162,10 +162,7 @@ struct ComposerRenders {
         let folder = try DesignRenders.folder(named: "composer")
 
         // Act
-        let run = try await DesignScene.run(storage: .needed(by: [.row(.delays)])) { scene in
-            let session = try await scene.signIn()
-            let corpus = DesignCorpus(scene: scene, session: session)
-            _ = try await corpus.seed(parts: [.row(.delays)], entering: false)
+        let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             let entry = try await corpus.enter(.pacedUpload)
             let window = try #require(scene.composition.window)
             try await scene.settle("the upload row") { (window.pane.composerSurface.uploads?.fraction ?? 0) > 0 }
@@ -216,9 +213,9 @@ struct ComposerRenders {
                 isARepeat: false, keyCode: 48))
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.designReview(.relations)])
+        let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let designReview = try #require(manifest.rooms[.designReview])
             let root = try #require(ActionsRenders.threadRoot(in: manifest))
             let window = try #require(scene.composition.window)

@@ -43,7 +43,9 @@ extension MainWindowController: MenuBarFacts {
             connection: session?.health.isOffline == true ? .offline : .online,
             registered: { action in router.isRegistered(action) },
             callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
-            panes: MenuPanes(listPaneShown: !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil))
+            panes: MenuPanes(listPaneShown: !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil),
+            read: shownReadState, person: verifiablePerson.map { $0.name ?? $0.user.rawValue },
+            spaces: session.map { session in session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:)) } ?? [])
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
@@ -888,10 +890,7 @@ extension MainWindowController: MenuBarFacts {
             case .mentions: .showMentions
             }
         guard router.perform(action, sender: nil) == .delivered else {
-            statistics.beeps += 1
-            if case .onScreen = parts.presentation {
-                NSSound.beep()
-            }
+            parts.sounds.play(.beep)
             return
         }
         followListScope()
@@ -919,10 +918,7 @@ extension MainWindowController: MenuBarFacts {
             session?.ui.inform(L10n.guestAlertsExplanation(), on: window)
             return .handled
         }
-        statistics.beeps += 1
-        if case .onScreen = parts.presentation {
-            NSSound.beep()
-        }
+        parts.sounds.play(.beep)
         return .handled
     }
 

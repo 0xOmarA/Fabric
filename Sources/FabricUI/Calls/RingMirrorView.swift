@@ -54,7 +54,7 @@ package final class RingMirrorView: NSView {
         card.layer?.cornerCurve = .continuous
         sentence.maximumNumberOfLines = 2
         sentence.lineBreakMode = .byTruncatingTail
-        sentence.setAccessibilityElement(false)
+        sentence.hideFromVoiceOver()
         let decline = CallFlatButton(
             state: CallControlState(control: .decline, availability: .available, reading: .notAToggle), look: .ringDecline, onPress: onPress)
         let accept = CallFlatButton(

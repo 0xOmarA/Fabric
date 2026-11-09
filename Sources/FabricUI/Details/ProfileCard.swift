@@ -95,7 +95,7 @@ package final class ProfileCardController: NSViewController {
         var buttons: [ProfileCardButton] = []
         if content.offersMessage {
             let message = ProfileCardButton(title: L10n.detailsMessage(), glyph: DetailsGlyphs.roundBubble(side: 14), command: .message)
-            message.setAccessibilityLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
+            message.setVoiceOverLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
             buttons.append(message)
         }
         buttons.append(ProfileCardButton(title: L10n.detailsViewProfile(), glyph: nil, command: .viewProfile))
@@ -178,7 +178,7 @@ package final class ProfileCardButton: NSButton {
         glyph.isHidden = image == nil
         addSubview(glyph)
         addSubview(words)
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
     }
 
     /// Buttons are built in code only.
@@ -285,7 +285,7 @@ final class ProfileCardView: NSView {
         clock.isHidden = localTime == nil
         statusEmoji.font = FabricFont.emoji(size: 17)
         statusEmoji.isHidden = status == nil
-        statusEmoji.setAccessibilityElement(false)
+        statusEmoji.hideFromVoiceOver()
         for view in [photo, name, userID, statusEmoji, status, localTime, clock] as [NSView?] {
             if let view {
                 addSubview(view)
