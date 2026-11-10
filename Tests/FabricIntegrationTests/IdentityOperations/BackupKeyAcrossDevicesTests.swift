@@ -118,6 +118,7 @@ extension IdentityOperationTests {
 
             // Act
             let adopted = try await scenario.journal(PreparedIdentityOperation.adoptIdentity(unlocked), on: phone)
+            let heldBackupKey = try await phone.heldKeys()[.backupDecryption]
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             let verdict = try await scenario.verdict(on: phone)
             let reset = try await scenario.journal(try PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey: unlocked), on: phone)
@@ -126,7 +127,7 @@ extension IdentityOperationTests {
 
             // Assert
             #expect(adopted.status == .ended(.succeeded))
-            #expect(try await phone.heldKeys()[.backupDecryption] == nil)
+            #expect(heldBackupKey == nil)
             #expect(report.problems == ["m.megolm_backup.v1 under the default key does not derive the published key"])
             #expect(verdict == .backupKeyNotHeld)
             #expect(verdict.repair == .adoptBackupKeyOrResetBackup)
