@@ -50,11 +50,14 @@ __attribute__((weak)) void fabric_test_appkit_beep(NSString *beep) {
     (void)beep;
 }
 
-/// Counts and hands on one beep, named by what reached the end of the chain and where.
+/// Counts and hands on one beep, named by what reached the end of the chain and where: the responder's class as it
+/// names itself (`-class`), so a window that key-value observing subclassed reads as NSWindow, never as the runtime's
+/// NSKVONotifying_NSWindow.
 static void hear(id responder, NSString *what) {
     atomic_fetch_add(&heard, 1);
-    fabric_test_appkit_beep([NSString stringWithFormat:@"AppKit beeped: %@ at %s, the end of the responder chain", what,
-                                                       class_getName(object_getClass(responder))]);
+    Class named = ((Class (*)(id, SEL))objc_msgSend)(responder, sel_registerName("class"));
+    fabric_test_appkit_beep(
+        [NSString stringWithFormat:@"AppKit beeped: %@ at %s, the end of the responder chain", what, class_getName(named)]);
 }
 
 /// The responder's next responder.

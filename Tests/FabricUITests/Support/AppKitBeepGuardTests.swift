@@ -125,6 +125,27 @@ struct AppKitBeepGuardTests {
         #expect(named.withLock { $0 } == ["AppKit beeped: a keyDown: nobody handled at NSView, the end of the responder chain"])
     }
 
+    /// A beep at a window something observes is named by the window's own class: key-value observing gives the window
+    /// a runtime subclass (NSKVONotifying_NSWindow), and the beep still reads "at NSWindow".
+    @Test func observedWindowsBeepIsNamedByItsOwnClass() throws {
+        // Arrange
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 60), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let observation = window.observe(\.title) { _, _ in }
+        defer { observation.invalidate() }
+        let key = try Self.key("w")
+        let runtimeClass = String(cString: class_getName(object_getClass(window)))
+
+        // Act
+        let (_, beeps) = AppKitBeeps.expecting {
+            window.keyDown(with: key)
+        }
+
+        // Assert
+        #expect(runtimeClass.hasPrefix("NSKVONotifying_"))
+        #expect(beeps == ["AppKit beeped: a keyDown: nobody handled at NSWindow, the end of the responder chain"])
+    }
+
     /// The beep of `-[NSTextField textShouldEndEditing:]` refused by the field's delegate.
     private static let textSystemBeep = "AppKit beeped: NSBeep() from -[NSTextField textShouldEndEditing:]"
 

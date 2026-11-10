@@ -167,13 +167,15 @@ struct CallShellCompositionTests {
 
     /// The call window's camera menu lists the cameras of the window's capture parts (the scene's fixed Mac,
     /// `InterfaceParts.capture`) after Default, never the Mac the test runs on, and choosing one pins that camera by its
-    /// identifier for the next call (ES 1.6.7).
+    /// identifier for the next call (ES 1.6.7). The call window opens once the room's facts are read, which can come
+    /// after the call connects, so the test waits for the window itself.
     @Test func callWindowsCameraMenuListsTheWindowsCaptureParts() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let calls = open.session.calls
         let room = open.rooms[0]
         try await Self.connect(in: open)
+        await open.scene.settle { calls.coordinator.window(for: room) != nil }
         let controller = try #require(calls.coordinator.window(for: room)?.callViewController)
 
         // Act
