@@ -9,7 +9,8 @@ import Testing
 /// 5.2; the arguments the case registers and the kit synthesises validate against the input schema; and the call's
 /// structured result, when it succeeds, validates against the output schema (the SDK checks each call too, and a call it
 /// refuses is a finding) and equals its text mirror; every message the server wrote validates against the negotiated
-/// revision's official schema. A new scenario file adds its cases here with no edit.
+/// revision's official schema. The case binds through its client, so `wait_for_events` answers its setup's message
+/// and the events' tagged union is checked too. A new scenario file adds its cases here with no edit.
 ///
 /// The function takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and `file`
 /// default to the generated test's, which names its tenant and its rig report. Each call builds its own `ProcessRig`,
@@ -47,7 +48,7 @@ enum SchemasGeneric {
                 SchemaFinding.metaSchema(member: try $0.decode(String.self, at: "schema"), message: try $0.decode(String.self, at: "message"))
             }
             findings += InputSchemaRules.violations(of: listed.input).map(SchemaFinding.inputRule)
-            let bound = try await kit.bind(toolCase, for: tool)
+            let bound = try await kit.bind(toolCase, for: tool, caller: client)
             findings += try await client.validationErrors(of: .object(bound.arguments), against: listed.input).map(SchemaFinding.argumentsInvalid)
             let answer: JSONView
             do {

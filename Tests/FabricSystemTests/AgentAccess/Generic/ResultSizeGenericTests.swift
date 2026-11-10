@@ -98,10 +98,11 @@ enum LargeAccountAccess {
         return runnable
     }
 
-    /// The case's arguments, `nil` when one needs a world role.
+    /// The case's arguments, `nil` when one needs a world role; an event cursor is left out, as a bind without its
+    /// caller leaves it, so a wait reads from now.
     private static func arguments(of toolCase: ToolCase, for tool: ListedTool, request: Int) -> JSONObject? {
         var arguments = JSONObject()
-        for (name, argument) in toolCase.arguments {
+        for (name, argument) in toolCase.arguments where argument != .eventCursorBeforeSetup {
             guard case .literal(let value) = argument else {
                 return nil
             }
