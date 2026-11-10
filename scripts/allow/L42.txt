@@ -34,9 +34,12 @@ Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call med
 Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
 Tests/FabricCapabilityTests/:BootSessionUUID  # value: the fixed boot session of the host double
+Tests/FabricCapabilityTests/:JSONObject  # value: a JSON body the test sends tuwunel straight with a member's token, apart from the app
+Tests/FabricCapabilityTests/:JSONKey  # value: a user ID or device ID as a key of the JSON the test reads from tuwunel straight
 Sources/FabricTestHarness/Capability/:JSONObject  # value: the power-levels content and the device-keys query the harness sends straight to tuwunel to set a room up for a test
 Sources/FabricTestHarness/Capability/:JSONKey  # value: a user's key in that content or query, and the key of a request body a set-up step writes straight at tuwunel (m.direct's other user)
 Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answering call media double hands out, as WebRTCCallEngine numbers its sessions
 Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
 Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
 Sources/FabricTestHarness/Capability/:JSONNumber  # value: a power level the harness sets, and a number of the content a counterpart sends (a call's lifetime, a file's size)
+Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification

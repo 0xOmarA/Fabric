@@ -70,13 +70,18 @@ extension MainWindowController {
         model.load()
     }
 
-    /// Closes the form shown.
+    /// Closes the form shown: its window, or a dialog's sheet, ended on the window it was begun on (also while it is
+    /// still queued behind another of that window's sheets).
     func closeForm() {
         guard let shown = form else {
             return
         }
         form = nil
         shown.presentation.end()
-        shown.window.close()
+        if let parent = shown.sheetParent {
+            AccountUIScope.end(shown.window, on: parent)
+        } else {
+            shown.window.close()
+        }
     }
 }

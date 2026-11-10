@@ -24,14 +24,17 @@ struct SecurityActionModelTests {
     nonisolated private static let actions: [SecurityAction] = [
         .setUpRecovery(.randomKey), .setUpRecovery(.passphrase(Passphrase("a passphrase"))), .changeRecoveryKey(.randomKey),
         .changeRecoveryKey(.passphrase(Passphrase("another"))), .enterRecovery(.recoveryKey(RecoveryKeyText("EsTc 1234"))),
-        .enterRecovery(.passphrase(Passphrase("a passphrase"))), .bootstrapCrossSigning, .resetIdentity, .enableBackup, .resetBackup,
+        .enterRecovery(.passphrase(Passphrase("a passphrase"))), .bootstrapCrossSigning, .resetIdentity, .enableBackup,
+        .resetBackup(.recoveryKey(RecoveryKeyText("EsTc 1234"))), .resetBackup(nil),
         .exportKeys(destination: URL(filePath: "/keys.txt"), passphrase: Passphrase("file")),
         .importKeys(source: URL(filePath: "/keys.txt"), passphrase: Passphrase("file")), .startVerification(.ownDevices),
         .startVerification(.user(user)), .withdrawVerification(user), .acknowledgeIdentityChange,
     ]
 
     /// The destructive actions: exactly those that lose something.
-    nonisolated private static let destructive: [SecurityAction] = [.resetIdentity, .resetBackup, .withdrawVerification(user)]
+    nonisolated private static let destructive: [SecurityAction] = [
+        .resetIdentity, .resetBackup(.recoveryKey(RecoveryKeyText("EsTc 1234"))), .resetBackup(nil), .withdrawVerification(user),
+    ]
 
     /// Every way an operation can end, injected one by one.
     nonisolated private static let injected: [SecurityResult] =
@@ -204,12 +207,12 @@ struct SecurityActionModelTests {
 
         // Assert
         #expect(asked == Self.destructive.map { .confirming($0) })
-        #expect(declined == [.idle, .idle, .idle])
+        #expect(declined == Array(repeating: .idle, count: Self.destructive.count))
         #expect(gateway.calls.isEmpty)
         #expect(
             Self.destructive.map(\.consequences) == [
                 [.otherDevicesMustVerifyAgain, .recoveryKeyReplaced, .contactsSeeNewIdentity], [.oldBackupUnusable],
-                [.userBecomesUnverified(Self.user)],
+                [.oldBackupUnusable, .newBackupOnlyOnThisMac], [.userBecomesUnverified(Self.user)],
             ])
     }
 
@@ -234,7 +237,7 @@ struct SecurityActionModelTests {
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
 
         // Act
-        for action in [SecurityAction.resetBackup, .resetIdentity, .enableBackup] {
+        for action in [SecurityAction.resetBackup(nil), .resetBackupLosingKeys(nil, keysAtRisk: 4), .resetIdentity, .enableBackup] {
             let model = Self.model(gateway)
             Self.start(action, on: model)
             _ = await Self.settle(model)
@@ -243,7 +246,8 @@ struct SecurityActionModelTests {
         // Assert
         #expect(
             gateway.calls == [
-                SecurityCall(action: .resetBackup, consent: DestructiveConsent(confirming: .keyBackup(Self.account))),
+                SecurityCall(action: .resetBackup(nil), consent: DestructiveConsent(confirming: .keyBackup(Self.account))),
+                SecurityCall(action: .resetBackupLosingKeys(nil, keysAtRisk: 4), consent: DestructiveConsent(confirming: .keyBackup(Self.account))),
                 SecurityCall(action: .resetIdentity, consent: nil),
                 SecurityCall(action: .enableBackup, consent: nil),
             ])

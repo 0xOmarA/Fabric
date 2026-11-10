@@ -3,6 +3,8 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricNotify
+import FabricPlatform
 import FabricPresentation
 import FabricRuntime
 import FabricStore
@@ -11,6 +13,7 @@ import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
 import FabricVoIP
+import FabricWork
 import Foundation
 import Testing
 
@@ -242,6 +245,173 @@ struct SettingsWindowCompositionTests {
         #expect(facts.selectedRequest == "K7Q-42F")
     }
 
+    /// Settings › Agents opened from the menu, with no notice (agent access 4.4 step 7): the waiting request is listed
+    /// with nothing chosen and so no Review…; choosing its row makes it the chosen one, whose Review… opens its
+    /// approval sheet.
+    @Test func choosingAWaitingRowOffersItsReviewWithoutTheNotice() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
+        open.window.openSettings(.agents(request: nil))
+        let agents = try #require(open.window.settings?.panes.agents)
+        await open.scene.settle { agents.facts.pendingRequests == 1 }
+        let opened = agents.facts
+
+        // Act
+        agents.perform(.choose(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.selectedRequest == AgentRequestFixture.code }
+        let chosen = agents.facts.selectedRequest
+        guard case .listed(let rows) = agents.facts.apps else {
+            Issue.record("the apps are not listed: \(agents.facts.apps)")
+            await open.close()
+            return
+        }
+        let review = rows.first { $0.id == chosen }?.review
+        if let review {
+            agents.perform(review)
+        }
+        await open.scene.settle { agents.facts.approval != nil }
+        let sheet = agents.facts.approval
+        await open.close()
+
+        // Assert
+        #expect(opened.selectedRequest == nil)
+        #expect(review == .review(AgentRequestFixture.code))
+        #expect(sheet?.code == AgentRequestFixture.code)
+    }
+
+    /// Escape during an in-flight Allow: Don't Allow given while Allow is being written is ignored, so the client is
+    /// approved with its grant and the card says it can read, never "Not allowed".
+    @Test func escapeDuringAllowNeverTurnsTheApprovalIntoARefusal() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
+        open.window.openSettings(.agents(request: RequestCode(AgentRequestFixture.code)))
+        let agents = try #require(open.window.settings?.panes.agents)
+        await open.scene.settle { agents.facts.pendingRequests == 1 }
+        agents.perform(.review(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.approval != nil }
+        var choice = try #require(agents.facts.approval?.initialChoice)
+        choice.understood = true
+
+        // Act
+        agents.perform(.allow(AgentRequestFixture.code, choice))
+        agents.perform(.deny(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.approval == nil && agents.facts.pendingRequests == 0 }
+        let rows = agents.facts.apps
+        let snapshot = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
+        await open.close()
+
+        // Assert
+        #expect(snapshot.clients.map(\.decision) == [.approved])
+        #expect(snapshot.grants.count == 1)
+        #expect(rows == .listed([AgentAppRow(id: AgentRequestFixture.identity.key.hex, name: "Claude Code", status: AgentsCopy.canRead)]))
+    }
+
+    /// Review… while no agent has published its catalog says "Fabric's agent hasn't started yet."; once the agent has
+    /// published it, the next read of the apps takes the line away without another Review….
+    @Test func agentNotStartedGoesOnceTheAgentPublishesItsCatalog() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: false) })
+        open.window.openSettings(.agents(request: RequestCode(AgentRequestFixture.code)))
+        let agents = try #require(open.window.settings?.panes.agents)
+        await open.scene.settle { agents.facts.pendingRequests == 1 }
+        agents.perform(.review(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.agentNotStarted }
+        let beforePublishing = agents.facts.agentNotStarted
+
+        // Act
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.publish(in: process) })
+        agents.perform(.reread)
+        await open.scene.settle { !agents.facts.agentNotStarted }
+        let afterPublishing = agents.facts
+        await open.close()
+
+        // Assert
+        #expect(beforePublishing)
+        #expect(afterPublishing.agentNotStarted == false)
+        #expect(afterPublishing.approval == nil)
+        #expect(afterPublishing.selectedRequest == AgentRequestFixture.code)
+    }
+
+    /// "New abilities to review" through Settings › Agents (AA 4.2): an app approved for Read and Send whose agent now
+    /// offers joining is listed with new abilities; choosing its row offers Review…, which opens the review of its new
+    /// abilities; Don't Allow closes it and writes nothing, so the app's grant rows stay as they were and the row still
+    /// asks for a review; Allow on the next review extends the grant's consent to joining, so the row reads "Can read
+    /// and send" again.
+    @Test func newAbilitiesAreReviewedFromTheAgentsPane() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
+        open.window.openSettings(.agents(request: RequestCode(AgentRequestFixture.code)))
+        let agents = try #require(open.window.settings?.panes.agents)
+        await open.scene.settle { agents.facts.pendingRequests == 1 }
+        agents.perform(.review(AgentRequestFixture.code))
+        await open.scene.settle { agents.facts.approval != nil }
+        var sendAndRead = try #require(agents.facts.approval?.initialChoice)
+        sendAndRead.readAndSend = true
+        sendAndRead.understood = true
+        agents.perform(.allow(AgentRequestFixture.code, sendAndRead))
+        let client = AgentRequestFixture.identity.key.hex
+        await open.scene.settle { agents.facts.apps == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]) }
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.publish(in: process, joining: true) })
+        let widenedRow = AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.newAbilities, newAbilities: true)
+        agents.perform(.reread)
+        await open.scene.settle { agents.facts.apps == .listed([widenedRow]) }
+        let beforeReview = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
+
+        // Act
+        agents.perform(.choose(client))
+        await open.scene.settle { agents.facts.selectedRequest == client }
+        let review = widenedRow.review
+        agents.perform(try #require(review))
+        await open.scene.settle { agents.facts.approval != nil }
+        let reviewSheet = agents.facts.approval
+        agents.perform(.deny(client))
+        await open.scene.settle { agents.facts.approval == nil }
+        let afterDeny = agents.facts
+        let rowsAfterDeny = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
+        agents.perform(try #require(review))
+        await open.scene.settle { agents.facts.approval != nil }
+        var extended = try #require(agents.facts.approval?.initialChoice)
+        extended.understood = true
+        agents.perform(.allow(client, extended))
+        await open.scene.settle { agents.facts.approval == nil && agents.facts.apps != .listed([widenedRow]) && agents.facts.apps != .reading }
+        let afterAllow = agents.facts
+        let consented = try await open.scene.settled(throwing: { try await Self.consentedClasses(in: process, of: AgentRequestFixture.identity.key) })
+        await open.close()
+
+        // Assert
+        #expect(review == .reviewAbilities(client))
+        #expect(reviewSheet?.subject == .newAbilities)
+        #expect(reviewSheet?.code == client)
+        #expect(afterDeny.approvalFailed == false)
+        #expect(afterDeny.apps == .listed([widenedRow]))
+        #expect(rowsAfterDeny == beforeReview)
+        #expect(afterAllow.approvalFailed == false)
+        #expect(afterAllow.apps == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
+        #expect(consented == [[.read, .converse, .membership]])
+    }
+
+    /// The classes each of `client`'s grants consents to, as the agent reads them: the registry's rows opened under the
+    /// accounts' keys and checked against the Keychain anchor.
+    static func consentedClasses(in process: AppProcess, of client: ClientKey) async throws -> [Set<ActionClass>] {
+        let snapshot = try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot()
+        let anchor = KeychainGrantAnchor(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem)
+        let contents = try anchor.contents()
+        let sealing = CustodianAccessSealing(custodian: process.environment.custodian)
+        guard case .verified(let set) = GrantVerifier.verify(snapshot, anchor: .success(contents), sealing: sealing) else {
+            Issue.record("the grants do not verify against the anchor")
+            return []
+        }
+        return (set.grants[client] ?? []).map(\.body.consentedClasses)
+    }
+
     /// Account Information says the email and phone list could not be read when `GET /account/3pid` fails, instead of
     /// telling the account it has none.
     @Test func failedAddressReadIsNotShownAsNoAddresses() async throws {
@@ -268,4 +438,40 @@ struct SettingsWindowCompositionTests {
 final class ScriptedAccounts {
     /// The rows, in registry order.
     var rows: [RegisteredAccount] = []
+}
+
+/// Claude Code's pending request in the app's `agent.sqlite`, MAC'd under the account's sealing key as the agent writes
+/// it, and the catalog summary a running agent publishes.
+enum AgentRequestFixture {
+    /// The request's code.
+    static let code = "K7Q-42F"
+    /// The requesting client.
+    static let identity = ClientIdentity(
+        code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("com.anthropic.claude-code")), kind: .commandLineAgent,
+        displayName: "Claude Code", iconPath: nil)
+
+    /// Records the request for `account` in `process`'s `agent.sqlite`, and the agent's catalog when `publishing`.
+    static func record(in process: AppProcess, for account: AccountKey, publishing: Bool) async throws {
+        let fields = AccessRequestFields(
+            identity: identity, teamName: "Anthropic PBC", declaredName: nil, code: try #require(RequestCode(code)), activationHash: Array(repeating: 7, count: 32))
+        let keys = [AccessKeyring(account: account, source: CustodianAccessSealing(custodian: process.environment.custodian))]
+        try await process.agentStore.recordAccessRequest(fields, macs: fields.macs(under: keys))
+        if publishing {
+            try await publish(in: process)
+        }
+    }
+
+    /// Publishes a catalog of reading and sending in `process`'s `agent.sqlite`, as a running agent does at its start;
+    /// with `joining`, a later release's catalog that also joins conversations.
+    static func publish(in process: AppProcess, joining: Bool = false) async throws {
+        let digest = try #require(CatalogDigest(bytes: Array(repeating: joining ? 4 : 3, count: 32)))
+        let join = CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], files: .noFiles, kind: .command)
+        try await process.agentStore.publishCatalogSummary(
+            CatalogSummary(
+                digest: digest, build: BuildStamp(bytes: [1]),
+                tools: [
+                    CatalogSummaryTool(name: "read_messages", title: "Read Messages", classes: [.read], files: .noFiles, kind: .query),
+                    CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command),
+                ] + (joining ? [join] : [])))
+    }
 }
