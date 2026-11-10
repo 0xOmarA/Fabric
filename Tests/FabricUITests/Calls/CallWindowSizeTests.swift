@@ -155,6 +155,37 @@ struct CallWindowSizeTests {
         #expect(unmarked == [true, true])
     }
 
+    /// While the call is held with the two tiles side by side, the held label sits on the peer's tile, centred on it and
+    /// 12 pt inside its edges, so it belongs to that tile and never lies across the gap onto the user's own tile: held
+    /// here ("On hold") and held by the peer ("… put the call on hold", wrapping onto a second line inside the tile).
+    @Test func heldLabelSitsOnThePeersTile() throws {
+        // Arrange
+        let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)
+        var here = streams
+        here.hold = .local
+        var peer = streams
+        peer.hold = .remote
+        let windows = [makeWindow(.test(.connected(.good), streams: here)), makeWindow(.test(.connected(.good), streams: peer))]
+
+        // Act
+        let readings = windows.map { window in
+            let controller = window.callViewController
+            controller.view.layoutSubtreeIfNeeded()
+            return (
+                text: controller.heldText, held: controller.heldFrame, peer: controller.tile(.peer)?.frame ?? .zero, me: controller.tile(.me)?.frame ?? .zero
+            )
+        }
+
+        // Assert
+        #expect(readings.map(\.text) == ["On hold", "\u{2068}@alice:example.org\u{2069} put the call on hold"])
+        for reading in readings {
+            #expect(reading.held.height > 0, "\(reading.held)")
+            #expect(reading.peer.insetBy(dx: 12, dy: 0).contains(reading.held), "\(reading.held) on \(reading.peer)")
+            #expect(!reading.held.intersects(reading.me), "\(reading.held) over \(reading.me)")
+            #expect(abs(reading.held.midX - reading.peer.midX) <= 0.5 && abs(reading.held.midY - reading.peer.midY) <= 0.5)
+        }
+    }
+
     /// Each failure text is announced exactly once, however often the window redraws while it shows: one failure, a
     /// new content and the controls hiding, then a second failure.
     @Test func failureTextIsAnnouncedOnce() throws {

@@ -88,8 +88,6 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case video = "video"
     /// 2.8: Header tabs.
     case square3Layers3d = "square.3.layers.3d"
-    /// 2.8: In call.
-    case phoneFill = "phone.fill"
     /// 2.8: Reply context.
     case arrowshapeTurnUpLeft = "arrowshape.turn.up.left"
     /// 2.8: Hover bar and message actions.

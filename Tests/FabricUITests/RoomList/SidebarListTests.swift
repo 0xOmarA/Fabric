@@ -414,8 +414,8 @@ struct SidebarListTests {
     /// C34's compact row at 260 pt, Slack's (sidebar/039 at 1x): the selection pill inset 8 pt with radius 6 over the
     /// row's full 28 pt, the glyph centred in the 20 pt column from x 20, the name's text 8 pt after it at x 48 (its
     /// label's 2 pt cell padding before it), the 18 pt count pill ending 16 pt from the trailing edge; a direct
-    /// conversation's 20 pt avatar in the same column. C33's header: the caret centred at x 30, the name's text at x 48,
-    /// 28 pt tall, 38 with the gap above. C32's header: 50 pt, the name's text at x 20, New Message ending 12 pt from
+    /// conversation's 20 pt avatar in the same column. C33's header in dark: the caret centred at x 30, the name's text
+    /// at x 48, 28 pt tall, 38 with the gap above. C32's header: 50 pt, the name's text at x 20, New Message ending 12 pt from
     /// the trailing edge with Filter 4 pt before it, 26 x 24 pt each. The standard row with no preview: 68 pt, its 36 pt
     /// avatar at (16, 16) and its name and count centred on the avatar; 73 pt with one preview line.
     @Test func sidebarRowGeometryMatchesSpec() throws {
@@ -432,6 +432,7 @@ struct SidebarListTests {
         standard.layoutSubtreeIfNeeded()
         room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         direct.configure(try Self.item("Ava", direct: true), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
+        section.appearance = NSAppearance(named: .darkAqua)
         section.configure(SidebarHeader(section: .rooms, collapsed: false, first: false, count: 3))
         header.show(ListHeaderContent(title: "Home", topic: nil, filter: nil))
         for view in [room, direct, section, header] as [NSView] {
@@ -576,6 +577,68 @@ struct SidebarListTests {
         #expect(views.map(\.titleFont) == [regular, bold, regular])
         #expect(views.map { $0.titleColor == bright } == [false, true, false])
         #expect(views[0].titleColor == text && views[2].titleColor == text)
+    }
+
+    /// A latest membership change or call reads in the row's preview as its transcript row says it (DESIGN.md 3.4.4):
+    /// the account's own user as "You", anyone else by name, a call by its media.
+    @Test func latestEventLinesReadAsTheTranscriptSaysThem() {
+        // Arrange
+        let lines: [LatestEventLine] = [
+            .joined(.you), .left(.you), .invited(.named(UserText("Ben Ortiz"))), .callStarted(.named(UserText("Ava Chen")), video: true),
+            .callStarted(.you, video: false),
+        ]
+
+        // Act
+        let previews = lines.map { RoomListText.preview(.event($0)) }
+
+        // Assert
+        #expect(
+            previews == [
+                "\u{2068}You\u{2069} joined", "\u{2068}You\u{2069} left", "\u{2068}Ben Ortiz\u{2069} was invited",
+                "\u{2068}Ava Chen\u{2069} started a video call", "\u{2068}You\u{2069} started a call",
+            ])
+    }
+
+    /// In light the section headers take the owner's light capture (owner-01; DESIGN.md 3.4.3): the name in 15 pt Bold
+    /// `listTextUnread` from x 20, flush with the rows' glyph column, and no caret at rest; the caret shows centred at
+    /// x 13, before the name, while the header is hovered or holds the keyboard cursor, and always on a collapsed
+    /// section. Dark keeps the owner's dark capture: the caret at x 30 at rest and the Regular name at x 48. The header
+    /// reads no field of the pointer events it is handed, so one move event stands in for entering and leaving.
+    @Test func lightSectionHeadersTakeTheOwnersLightCapture() throws {
+        // Arrange
+        let make = { (collapsed: Bool, name: NSAppearance.Name) -> SidebarSectionHeaderView in
+            let view = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+            view.appearance = NSAppearance(named: name)
+            view.configure(SidebarHeader(section: .rooms, collapsed: collapsed, first: true, count: 2))
+            view.layoutSubtreeIfNeeded()
+            return view
+        }
+        let pointer = try #require(
+            NSEvent.mouseEvent(
+                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        let light = make(false, .aqua), collapsed = make(true, .aqua), dark = make(false, .darkAqua)
+
+        // Act
+        let atRest = light.caretShown
+        light.mouseEntered(with: pointer)
+        light.layoutSubtreeIfNeeded()
+        let hovered = (light.caretShown, light.chevronFrame.midX)
+        light.mouseExited(with: pointer)
+        let left = light.caretShown
+        light.keyboardFocused = true
+        let focused = light.caretShown
+
+        // Assert
+        #expect(light.titleFont == FabricFont.font(.listSection, list: .medium))
+        #expect(light.titleColor == FabricColor.resolved(.listTextUnread, in: .light).color)
+        #expect(abs(light.titleFrame.minX + 2 - 20) <= 0.5)
+        #expect(!atRest && !left)
+        #expect(hovered.0 && abs(hovered.1 - 13) <= 0.5)
+        #expect(focused)
+        #expect(collapsed.caretShown && collapsed.caretPointsRight && abs(collapsed.chevronFrame.midX - 13) <= 0.5)
+        #expect(dark.caretShown && abs(dark.chevronFrame.midX - 30) <= 0.5)
+        #expect(abs(dark.titleFrame.minX + 2 - 48) <= 0.5)
+        #expect(dark.titleFont == FabricFont.font(.listRow, list: .medium))
     }
 
     /// A one-to-one direct conversation's avatar shows its person's presence as Slack's DM rows do (owner-02, sidebar/036
@@ -920,10 +983,10 @@ struct SidebarListTests {
         }
     }
 
-    /// On the selected pill the group glyph follows the row (C34): in light its chip takes the selected text's plum
-    /// under digits of the pill's colour, never the white chip that vanishes on the near-white pill; in dark the chip
-    /// takes the pill's own colour, never the pane's near-black square; the 14 pt avatar takes the pill as its surface;
-    /// back on the pane it takes Slack's pane colours again.
+    /// On the selected pill the group glyph follows the row (C34): in both modes its chip takes the pill's own colour
+    /// under digits of the selected text's colour, a notch in the avatar as Slack's chip is on a light surface
+    /// (shell/020) and a dark one (sidebar/036), never the plain row's white chip or a near-black square; the 14 pt
+    /// avatar takes the pill as its surface; back on the pane it takes Slack's pane colours again.
     @Test func groupGlyphFollowsTheSelectedPill() throws {
         // Arrange
         let group = RoomListItem(
@@ -946,8 +1009,8 @@ struct SidebarListTests {
 
         // Assert
         let light = drawn[0], dark = drawn[1]
-        #expect(light.0.0 == FabricColor.resolved(.listSelectedText, in: .light).color.cgColor)
-        #expect(light.0.1 == FabricColor.resolved(.listSelected, in: .light).color)
+        #expect(light.0.0 == FabricColor.resolved(.listSelected, in: .light).color.cgColor)
+        #expect(light.0.1 == FabricColor.resolved(.listSelectedText, in: .light).color)
         #expect(dark.0.0 == FabricColor.resolved(.listSelected, in: .dark).color.cgColor)
         #expect(dark.0.1 == FabricColor.resolved(.listSelectedText, in: .dark).color)
         #expect(light.0.2 == .listSelected && dark.0.2 == .listSelected)

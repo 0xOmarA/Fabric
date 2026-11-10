@@ -35,7 +35,28 @@ nonisolated package enum RoomListText {
         case .outgoing: L10n.timelineSending()
         case .invitation(let inviter): L10n.roomPreviewInvitation(inviter: inviter)
         case .requestSent: L10n.listRowRequestSent()
+        case .event(let line): Self.line(line)
         case .none: ""
+        }
+    }
+
+    /// What a latest membership change or call says, as its transcript row does: "You joined", "Ben Ortiz was
+    /// invited", "Ava Chen started a video call".
+    package static func line(_ line: LatestEventLine) -> String {
+        switch line {
+        case .joined(let person): L10n.memberJoinedRoom(member: name(of: person))
+        case .left(let person): L10n.memberLeftRoom(member: name(of: person))
+        case .invited(let person): L10n.memberInvited(member: name(of: person))
+        case .callStarted(let person, video: false): L10n.timelineCallStarted(sender: name(of: person))
+        case .callStarted(let person, video: true): L10n.timelineVideoCallStarted(sender: name(of: person))
+        }
+    }
+
+    /// The name a latest event line gives `person`: "You" for the account's own user.
+    private static func name(of person: PreviewPerson) -> UserText {
+        switch person {
+        case .you: UserText(L10n.timelineYou())
+        case .named(let name): name
         }
     }
 

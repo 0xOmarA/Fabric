@@ -258,7 +258,7 @@
     },
     "listSelectedText": {
       "light": "#2A0F2D",
-      "dark": "#F5CFF9",
+      "dark": "#EDBBF7",
       "lightIC": "#2A0F2D",
       "darkIC": "#FFFFFF"
     },
@@ -310,6 +310,12 @@
       "lightIC": "#FFFFFF 30%",
       "darkIC": "#80648C 50%"
     },
+    "listRule": {
+      "light": "#FFFFFF 13%",
+      "dark": "#FFFFFF 18%",
+      "lightIC": "#FFFFFF 30%",
+      "darkIC": "#FFFFFF 36%"
+    },
     "listDropTarget": {
       "light": "#FFFFFF 8%",
       "dark": "#FFFFFF 8%",
@@ -354,7 +360,7 @@
     },
     "listFailureOnSelected": {
       "light": "#BE1E2B",
-      "dark": "#F5CFF9",
+      "dark": "#EDBBF7",
       "lightIC": "#A3121F",
       "darkIC": "#FFFFFF"
     },
