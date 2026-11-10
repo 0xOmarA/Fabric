@@ -152,7 +152,7 @@ struct BackupFacts: Sendable, Equatable, JSONCodable {
     /// The version that won after the create: ours, or a concurrent one.
     var winner: BackupWinner?
     /// Whether the held backup key opens the current version: EI 1.28 step 12's decision, and whether `addHeldSecrets`
-    /// writes the backup key.
+    /// writes the backup key (`carry`) or removes its copies (`noVersion`).
     var carry: CarryDecision?
     /// The version whose `auth_data` the trust signature goes to.
     var signTarget: BackupVersionID?
@@ -225,7 +225,7 @@ enum BackupWinner: Sendable, Equatable, JSONCodable {
 }
 
 /// Whether the held backup key opens the current version. EI 1.28 step 12: what happens to the backup in a reset;
-/// `setupRecovery` and `changeRecoveryKey` write the backup key only in (a).
+/// `setupRecovery` and `changeRecoveryKey` write the backup key only in (a) and remove its copies in (b).
 enum CarryDecision: Sendable, Equatable, JSONCodable {
     /// (a) A version exists and the held backup key opens it: carry it forward under N and sign it.
     case carry(BackupVersionID)

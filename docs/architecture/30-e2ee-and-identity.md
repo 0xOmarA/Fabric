@@ -2913,7 +2913,7 @@ action come from this verdict; after a repair the same function runs again.
 | `loading` | own keys or secret-storage data not loaded | wait |
 | `consistent` | default key decrypts every held secret; every secret is encrypted under the default key only; published keys equal held private keys; backup trusted and its key held when backup is enabled | none |
 | `noSecretStorage` | no default key | `setupRecovery` (1.28) |
-| `secretEncryptedWithNonDefaultKey(secret, key)` | a secret is not encrypted under the default key | `changeRecoveryKey` re-encrypting every held secret under the default key (needs the user's key); for a secret this device does not hold, entering the key it is encrypted under first obtains it: `adoptIdentity` for a cross-signing secret, `adoptBackupKey` for `m.megolm_backup.v1`, which reads only that secret and keeps the key when it opens the current version (after a reset whose device did not hold the backup key, or a recovery-key change on a device whose held key opened no current version, the old recovery key's cross-signing copies are gone, so only this adoption can succeed, 1.28 step 12). For `m.megolm_backup.v1`, `resetBackup` with the counted consent is the way out for a user who lost that key |
+| `secretEncryptedWithNonDefaultKey(secret, key)` | a secret is not encrypted under the default key | `changeRecoveryKey` re-encrypting every held secret under the default key (needs the user's key); for a secret this device does not hold, entering the key it is encrypted under first obtains it: `adoptIdentity` for a cross-signing secret, `adoptBackupKey` for `m.megolm_backup.v1`, which reads only that secret and keeps the key when it opens the current version (after a reset whose device did not hold the backup key, or a recovery-key change on a device whose held key opened no current version, the old recovery key's cross-signing copies are gone, so only this adoption can succeed, 1.28 step 12). For `m.megolm_backup.v1`, `resetBackup` with the counted consent is the way out for a user who lost that key; with no backup version at all, the re-encryption alone removes the copy, which opens nothing (adopting it needs a version) |
 | `crossSigningMissingFromSecretStorage` | default key exists, cross-signing secrets absent | write the held private keys under the default key (needs the user's key) |
 | `backupKeyMissingFromSecretStorage` | backup enabled, `m.megolm_backup.v1` absent | write the held backup key under the default key |
 | `backupKeyMismatchesBackupVersion` | held backup key does not derive the version's public key | adopt the key from secret storage, or `resetBackup` with consent (1.27) |
@@ -2946,15 +2946,26 @@ backup is never deleted, and the key in `m.megolm_backup.v1` always opens a
 version that holds every key, so its old value leaves secret storage only after
 a new version holds everything the old one did (1.27, 1.28). Every writer of the
 held secrets (`setupRecovery`, both `changeRecoveryKey`s, `resetIdentity` step 12)
-first reads the backup version and writes the held backup key only when it
-derives that version's public key; otherwise `m.megolm_backup.v1` is left as it
-is, so a device still holding a replaced version's key never overwrites, or
-by `changeRecoveryKey`'s removal of O's copies removes, the copy that opens the
-current version (tuwunel test with two Fabric devices, the checker and both
-verdicts). A reset that ended `consentRequired` answers the pane with the
-server's count (`SecurityResult.consentRequired(keysAtRisk:)`), whose status
-strip offers Reset Anyway… (`SecurityAction.resetBackupLosingKeys`, its
-confirmation naming that count), the reset with `acceptedLoss(keysAtRisk:)`.
+first reads `m.megolm_backup.v1`, then the backup version, and writes the held
+backup key only when it derives that version's public key. With a version it
+does not open, `m.megolm_backup.v1` is left as it is, so a device still holding a
+replaced version's key never overwrites, or by `changeRecoveryKey`'s removal of
+O's copies removes, the copy that opens the current version (tuwunel test with
+two Fabric devices, the checker and both verdicts). With no version, the writer
+removes every copy that read found (in the patches that add the held secrets; in
+a reset, step 12's patch): none opens a version (another client deleted the
+backup and left its key), and one left under O after a recovery-key change, or
+under any key other than the default, would read
+`secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`, whose adoption by O
+needs a version and whose re-encryption has no held key to write. The same
+removal lets that re-encryption (`changeRecoveryKey(.currentDefault)`) clear such
+a copy left by another client (tuwunel tests: the recovery key changed, and the
+re-encryption run, after the backup was deleted with its key left; the checker
+and the verdict are consistent and no copy is left). A reset that ended
+`consentRequired` answers the pane with the server's count
+(`SecurityResult.consentRequired(keysAtRisk:)`), whose status strip offers
+Reset Anyway… (`SecurityAction.resetBackupLosingKeys`, its confirmation naming
+that count), the reset with `acceptedLoss(keysAtRisk:)`.
 The Key backup row offers Reset Key Backup… beside
 `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, _)` as well, for a user who
 no longer has the older key.
@@ -3068,7 +3079,7 @@ R3-NOTIFICATIONS-06):
 | 9 | `m.secret_storage.default_key`: `switchDefault(to: N)` | remote, shared-document lane | the old default pointer | `.rebaseFrom(8)`: a lost response is never resent without the check, so a reset completed elsewhere meanwhile is found (attack R2-INTEGRITY-10) |
 | 10 | Check: the published master still equals the generated one, and the latest default is N; record, per secret (each cross-signing secret and `m.megolm_backup.v1`), the key IDs other than N present in it as that secret's stale set | readBack | | published master changed: compensation (which first runs `switchDefault(expected: N, to: O)`, a no-op when the default is no longer N), then terminal `concurrentReset`. Default no longer N with our master still published: back to 8 (another client wrote a stale default; ours is the identity peers see), at most 5 rounds, then terminal `concurrentEditing` with the verdict of 1.26 |
 | 11 | Each cross-signing secret: `removeEncryption(its stale set)` (the superseded identity's keys under O and under any other key) | remote, shared-document lane | copies of superseded keys | `.rebaseFrom(fetchLatest)`; the stale sets are frozen in `material`, so an entry another device adds later is never removed |
-| 12 | Carry the backup forward (1.27 "Identity reset"). (a) A version exists and the held backup key derives its public key: `m.megolm_backup.v1`: `addEncryption(N)` with that same key and `removeEncryption(its stale set)` in one patch, then add the new master key's signature to the version's `auth_data` (1.27 trust by key match: re-read, add, read back). (b) No version exists: `m.megolm_backup.v1`: `removeEncryption(its stale set)`, since no copy there opens a version (a client that deletes a backup without clearing secret storage leaves one; left under O it would be a backup key that opens nothing, with a repair that cannot succeed); creating a version is `enableBackup`'s, after the user decides, 1.12. (c) A version exists and no held key opens it: `m.megolm_backup.v1` is left as it is, its stale set included, because an entry under O may be the only copy of that version's key | remote, shared-document lane, readBack | in (a), copies of the same backup key under other key IDs; in (b), copies of keys that open no version; never the only copy of any key that opens one | the patch resumes with `.rebaseFrom(fetchLatest)` and the stale set frozen at step 10, as step 11 does, so an entry another device adds later is never removed; the signature step resumes from its own re-read. The version and every key in it stay on the server untouched; in (c) the operation ends with the verdict `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`, whose repair is entering the old recovery key, which runs `adoptBackupKey` (O's cross-signing copies were removed at step 11 and belonged to the replaced identity, so `adoptIdentity` with O could never succeed) and then the re-encryption under N, or, for a user who lost O (the common case: every device lost, the identity reset on a new Mac), Reset Key Backup… with the counted consent (1.27): the reset ends `consentRequired` naming V's `count`, and Reset Anyway… replaces V accepting that loss (tuwunel tests of (b) and both ways out of (c)) |
+| 12 | Carry the backup forward (1.27 "Identity reset"). (a) A version exists and the held backup key derives its public key: `m.megolm_backup.v1`: `addEncryption(N)` with that same key and `removeEncryption(its stale set)` in one patch, then add the new master key's signature to the version's `auth_data` (1.27 trust by key match: re-read, add, read back). (b) No version exists: `m.megolm_backup.v1`: `removeEncryption(its stale set)`, since no copy there opens a version (a client that deletes a backup without clearing secret storage leaves one; left under O it would be a backup key that opens nothing, with a repair that cannot succeed); creating a version is `enableBackup`'s, after the user decides, 1.12. (c) A version exists and no held key opens it: `m.megolm_backup.v1` is left as it is, its stale set included, because an entry under O may be the only copy of that version's key | remote, shared-document lane, readBack | in (a), copies of the same backup key under other key IDs; in (b), copies of keys that open no version; never the only copy of any key that opens one | the patch resumes with `.rebaseFrom(fetchLatest)` and its frozen stale set, as step 11 does, so an entry another device adds later is never removed: in (a) the set frozen at step 10; in (b) every key ID step 12's check read in `m.megolm_backup.v1` before its version read found none; the signature step resumes from its own re-read. The version and every key in it stay on the server untouched; in (c) the operation ends with the verdict `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`, whose repair is entering the old recovery key, which runs `adoptBackupKey` (O's cross-signing copies were removed at step 11 and belonged to the replaced identity, so `adoptIdentity` with O could never succeed) and then the re-encryption under N, or, for a user who lost O (the common case: every device lost, the identity reset on a new Mac), Reset Key Backup… with the counted consent (1.27): the reset ends `consentRequired` naming V's `count`, and Reset Anyway… replaces V accepting that loss (tuwunel tests of (b) and both ways out of (c)) |
 | 13 | Drop `material`; terminal `succeeded` | local | | |
 
 Compensation (`concurrentReset` found at step 5, 8 or 10). Another device
@@ -3110,7 +3121,8 @@ The other operations follow the same two rules: write secret storage only with
 the typed patches of 1.25, and resume a write after a precondition step by
 returning to that step. `changeRecoveryKey` adds each held secret under the new
 key (the backup key only when a version read just before shows that it opens
-the current version, 1.26), then `switchDefault(expected: O, to: N)`; a default changed elsewhere
+the current version; when that read finds no version, the same patches remove
+every copy in `m.megolm_backup.v1`, 1.26), then `switchDefault(expected: O, to: N)`; a default changed elsewhere
 fails the precondition (typed `concurrentRecoveryKeyChange`), and the
 compensation removes the entries it added; after the switch it removes the O
 entries it recorded. `setupRecovery` uses `switchDefault(expected: none, to:
