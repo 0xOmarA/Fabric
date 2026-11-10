@@ -128,7 +128,7 @@ struct AccountSettingsCapabilityTests {
             _ = try await app.signIn(alice)
             let form = try await app.openAccountInformation()
             try await app.settle("Change Password… offered") { form.facts.password == .change }
-            let newPassword = "a fresh passphrase 2026"
+            let newPassword = "A fresh Passphrase, 2026"
 
             // Act
             await app.perform(.changePassword, on: form)
