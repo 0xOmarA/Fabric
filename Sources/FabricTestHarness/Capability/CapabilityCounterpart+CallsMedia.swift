@@ -4,8 +4,11 @@ package import Foundation
 
 /// What the other person does and sees in the capability tests of calls, media, files and storage cleanup (PLAN W15.2),
 /// each straight at tuwunel through nio's own client: `m.call.*` events written as another implementation writes them
-/// (version 1, a party ID of its own), media uploaded as nio uploads it and sent in an `m.room.message`
-/// (`Tests/Peers/media`), media nio downloads from what the composition sent (`Tests/Peers/send`), and a removal.
+/// (version 1, a party ID of its own), media uploaded as nio uploads it (in the clear, or encrypted by nio's own
+/// attachment code) and sent in an `m.room.message` (`Tests/Peers/media`), media nio downloads from what the composition
+/// sent and, for an encrypted attachment, decrypts (`Tests/Peers/send`), and a removal. In an encrypted room nio
+/// encrypts what it sends and decrypts what it receives, so `roomEvents(in:)` reads the plaintext event with
+/// `decrypted` set.
 ///
 /// ```swift
 /// let bob = try await server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
@@ -47,24 +50,52 @@ extension CapabilityCounterpart {
         }
     }
 
-    /// Sends `media` as an unencrypted `m.room.message` of its `msgtype` into `room`; its event.
+    /// Encrypts the file at `file` with nio's attachment code and uploads the ciphertext (`ext_media_upload` with
+    /// `encrypt`; the counterpart needs `CapabilityServer.mediaExtensions`); the `EncryptedFile` that opens it.
+    package func uploadEncryptedMedia(at file: URL) async throws(HarnessFailure) -> CapabilityEncryptedFile {
+        let result = try await nio.peer.send("ext_media_upload", ["path": .string(file.path(percentEncoded: false)), "encrypt": true])
+        return try CapabilityServer.decoded("ext_media_upload result") { () throws(JSONDecodingError) in
+            let file = try result.member("file")
+            return CapabilityEncryptedFile(
+                url: try file.decode(String.self, at: "url"), key: try file.member("key").decode(String.self, at: "k"),
+                iv: try file.decode(String.self, at: "iv"), sha256: try file.member("hashes").decode(String.self, at: "sha256"))
+        }
+    }
+
+    /// Sends `media` as an `m.room.message` of its `msgtype` into `room`, naming its `file` when it has one (an
+    /// encrypted attachment) and its `url` otherwise; nio encrypts the event in an encrypted room. Its event.
     package func sendMedia(_ media: CapabilityMediaMessage, to room: RoomId) async throws(HarnessFailure) -> EventId {
         var info: JSONObject = ["mimetype": .string(media.mimeType), "size": .number(JSONNumber(media.size))]
         if let width = media.width, let height = media.height {
             info["w"] = .number(JSONNumber(width))
             info["h"] = .number(JSONNumber(height))
         }
-        let content: JSONValue = [
-            "msgtype": .string(media.messageType), "body": .string(media.name), "filename": .string(media.name), "url": .string(media.url),
-            "info": .object(info),
+        var content: JSONObject = [
+            "msgtype": .string(media.messageType), "body": .string(media.name), "filename": .string(media.name), "info": .object(info),
         ]
-        return try await sendEvent(type: "m.room.message", content: content, to: room)
+        if let file = media.file {
+            content["file"] = file.json
+        } else {
+            content["url"] = .string(media.url)
+        }
+        return try await sendEvent(type: "m.room.message", content: .object(content), to: room)
     }
 
-    /// Downloads the unencrypted media `url` through the authenticated media endpoint as nio does (`ext_send_fetch`;
-    /// the counterpart needs `CapabilityServer.mediaExtensions`): the bytes nio received.
+    /// Downloads the media `url` through the authenticated media endpoint as nio does (`ext_send_fetch`; the
+    /// counterpart needs `CapabilityServer.mediaExtensions`): the bytes nio received, as the server holds them.
     package func fetchMedia(_ url: String) async throws(HarnessFailure) -> Data {
-        let result = try await nio.peer.send("ext_send_fetch", ["url": .string(url), "include_bytes": true])
+        try await fetch(["url": .string(url), "include_bytes": true])
+    }
+
+    /// Downloads the encrypted attachment `file` names as nio does and decrypts it with nio's own attachment code,
+    /// which checks its hash first (`ext_send_fetch` with `file`): the plaintext nio read.
+    package func fetchMedia(_ file: CapabilityEncryptedFile) async throws(HarnessFailure) -> Data {
+        try await fetch(["url": .string(file.url), "file": file.json, "include_bytes": true])
+    }
+
+    /// The bytes `ext_send_fetch` answers for `arguments`.
+    private func fetch(_ arguments: JSONValue) async throws(HarnessFailure) -> Data {
+        let result = try await nio.peer.send("ext_send_fetch", arguments)
         let encoded = try CapabilityServer.decoded("ext_send_fetch result") { () throws(JSONDecodingError) in
             try result.decode(String.self, at: "base64")
         }
@@ -74,13 +105,26 @@ extension CapabilityCounterpart {
         return data
     }
 
+    /// Publishes a fresh cross-signing identity for the counterpart's user and signs its own device with it, as a
+    /// client with cross-signing does once signed in (`ext_ei_xsign_bootstrap` and `ext_ei_xsign_sign_device`; the
+    /// counterpart needs `CapabilityServer.crossSigningExtensions`). Fabric shares room keys only with devices their
+    /// owner cross-signed (its default sharing policy, owner decision 15), and withholds them from nio's plain device
+    /// with `m.unverified`: what the app encrypts reaches nio decryptable once this ran before the app read the user's
+    /// keys.
+    package func crossSignOwnDevice() async throws(HarnessFailure) {
+        try await nio.syncOnce()
+        _ = try await nio.peer.send("ext_ei_xsign_bootstrap", ["password": .string(account.password)])
+        _ = try await nio.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(account.deviceID.rawValue)])
+    }
+
     /// Removes (kicks) `user` from `room`.
     package func remove(_ user: UserId, from room: RoomId) async throws(HarnessFailure) {
         try await nio.kick(user, from: room)
     }
 
     /// Every room event nio has received in `room` (messages, call events and the rest), oldest first, with its
-    /// content's fields, after one sync that does not wait.
+    /// content's fields, after one sync that does not wait. An event of an encrypted room is the plaintext nio
+    /// decrypted, marked `decrypted`; one nio could not decrypt is not among them.
     package func roomEvents(in room: RoomId) async throws(HarnessFailure) -> [CapabilityRoomEvent] {
         try await nio.syncOnce()
         var events: [CapabilityRoomEvent] = []
@@ -89,7 +133,8 @@ extension CapabilityCounterpart {
             guard (try? data.decode(String.self, at: "room_id")) == room.rawValue, let source = data["source"] else {
                 continue
             }
-            events.append(try CapabilityRoomEvent(json: source, what: "nio's room event"))
+            let decrypted = (try? data.decode(Bool.self, at: "decrypted")) == true
+            events.append(try CapabilityRoomEvent(json: source, decrypted: decrypted, what: "nio's room event"))
         }
         return events
     }
@@ -110,6 +155,12 @@ extension CapabilityServer {
         return [peers.appending(path: "media", directoryHint: .isDirectory), peers.appending(path: "send", directoryHint: .isDirectory)]
     }
 
+    /// The extension folder a counterpart needs to publish a cross-signing identity and sign its own device
+    /// (`CapabilityCounterpart.crossSignOwnDevice()`): `Tests/Peers/EI`.
+    package static var crossSigningExtensions: [URL] {
+        [HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)]
+    }
+
     /// Every event of `room` the server serves `reader` (a member), oldest first, with its content's fields: the room's
     /// history as tuwunel holds it, paged to the start with `/messages`.
     package func contentHistory(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityRoomEvent] {
@@ -128,7 +179,7 @@ extension CapabilityServer {
                 (try root.member("chunk").elements(), try root.decodeIfPresent(String.self, at: "end"))
             }
             for event in page.0 {
-                collected.append(try CapabilityRoomEvent(json: event, what: "an event of /messages"))
+                collected.append(try CapabilityRoomEvent(json: event, decrypted: false, what: "an event of /messages"))
             }
             from = page.1
         } while from != nil
@@ -175,14 +226,17 @@ package struct CapabilityCallInvite: Sendable, Equatable {
     }
 }
 
-/// A media message another person's client sends: an uploaded file's `mxc://` URI with its name and declared info.
+/// A media message another person's client sends: an uploaded file's `mxc://` URI, or the `EncryptedFile` of an
+/// encrypted attachment, with its name and declared info.
 package struct CapabilityMediaMessage: Sendable, Equatable {
     /// The `msgtype`: `m.image`, `m.file` and the rest.
     package let messageType: String
     /// The `body` and `filename`.
     package let name: String
-    /// The `url`.
+    /// The `url` of a file sent in the clear; an encrypted attachment's ciphertext is at `file.url`.
     package let url: String
+    /// The `file` of an encrypted attachment, sent in place of `url`.
+    package let file: CapabilityEncryptedFile?
     /// `info.mimetype`.
     package let mimeType: String
     /// `info.size`.
@@ -197,15 +251,70 @@ package struct CapabilityMediaMessage: Sendable, Equatable {
         self.messageType = messageType
         self.name = name
         self.url = url
+        file = nil
         self.mimeType = mimeType
         self.size = size
         self.width = width
         self.height = height
     }
+
+    /// A message of `messageType` naming `name`, the encrypted attachment `file`, declaring `mimeType` and the
+    /// plaintext's `size`.
+    package init(messageType: String, name: String, file: CapabilityEncryptedFile, mimeType: String, size: Int64) {
+        self.messageType = messageType
+        self.name = name
+        url = file.url
+        self.file = file
+        self.mimeType = mimeType
+        self.size = size
+        width = nil
+        height = nil
+    }
+}
+
+/// An encrypted attachment's `EncryptedFile` (spec "Sending encrypted attachments", version 2): the ciphertext's
+/// `mxc://` URI, the AES-CTR key, the IV and the ciphertext's SHA-256, each unpadded base64 as the event carries it.
+package struct CapabilityEncryptedFile: Sendable, Equatable {
+    /// `url`.
+    package let url: String
+    /// `key.k`.
+    package let key: String
+    /// `iv`.
+    package let iv: String
+    /// `hashes.sha256`.
+    package let sha256: String
+
+    /// The file from its parts.
+    package init(url: String, key: String, iv: String, sha256: String) {
+        self.url = url
+        self.key = key
+        self.iv = iv
+        self.sha256 = sha256
+    }
+
+    /// The file an event's content names under `prefix` (`file`), or `nil` when it lacks a part.
+    package init?(_ content: ContentFields, at prefix: String = "file") {
+        guard let url = content["\(prefix).url"], let key = content["\(prefix).key.k"], let iv = content["\(prefix).iv"],
+            let sha256 = content["\(prefix).hashes.sha256"]
+        else {
+            return nil
+        }
+        self.init(url: url, key: key, iv: iv, sha256: sha256)
+    }
+
+    /// The `EncryptedFile` as an event carries it: version 2, the key as an AES-CTR JSON web key.
+    var json: JSONValue {
+        [
+            "url": .string(url),
+            "key": ["kty": "oct", "alg": "A256CTR", "ext": true, "k": .string(key), "key_ops": ["encrypt", "decrypt"]],
+            "iv": .string(iv), "hashes": ["sha256": .string(sha256)], "v": "v2",
+        ]
+    }
 }
 
 /// One room event as tuwunel serves it or a counterpart received it, with its content's fields: what a capability test
-/// of calls and media compares field by field with what the composition sent.
+/// of calls and media compares field by field with what the composition sent. In an encrypted room tuwunel serves the
+/// `m.room.encrypted` envelope, and a counterpart the plaintext it decrypted.
 package struct CapabilityRoomEvent: Sendable, Equatable {
     /// The event.
     package let event: EventId
@@ -215,22 +324,26 @@ package struct CapabilityRoomEvent: Sendable, Equatable {
     package let type: String
     /// Its content's fields.
     package let content: ContentFields
+    /// Whether the counterpart decrypted it: what it read arrived as `m.room.encrypted`. Never set for tuwunel's.
+    package let decrypted: Bool
 
-    /// One event's JSON (an event of `/messages`, the `source` of a nio event), `what` naming it in a failure.
-    init(json: JSONView, what: String) throws(HarnessFailure) {
+    /// One event's JSON (an event of `/messages`, the `source` of a nio event), `decrypted` when nio decrypted it,
+    /// `what` naming it in a failure.
+    init(json: JSONView, decrypted: Bool, what: String) throws(HarnessFailure) {
         self = try CapabilityServer.decoded(what) { () throws(JSONDecodingError) in
             CapabilityRoomEvent(
                 event: try json.decode(EventId.self, at: "event_id"), sender: try json.decode(UserId.self, at: "sender"),
-                type: try json.decode(String.self, at: "type"), content: try ContentFields(json["content"]))
+                type: try json.decode(String.self, at: "type"), content: try ContentFields(json["content"]), decrypted: decrypted)
         }
     }
 
     /// An event from its parts.
-    private init(event: EventId, sender: UserId, type: String, content: ContentFields) {
+    private init(event: EventId, sender: UserId, type: String, content: ContentFields, decrypted: Bool) {
         self.event = event
         self.sender = sender
         self.type = type
         self.content = content
+        self.decrypted = decrypted
     }
 }
 
