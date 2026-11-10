@@ -203,7 +203,7 @@ struct ConversationHeaderViewTests {
             CGRect(x: 1_000 - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
         }
         func frames(_ header: ConversationHeaderView) -> [CGRect] {
-            [header.starCapsule, header.facepileCapsule, header.bellCapsule, header.findCapsule, header.more, header.topic, header.underline].map {
+            [header.star, header.facepileBox, header.bell, header.find, header.more, header.topic, header.underline].map {
                 $0.convert($0.bounds, to: header)
             } + header.tabs.map(\.frame) + [header.nameFrame.frame]
         }
@@ -219,7 +219,7 @@ struct ConversationHeaderViewTests {
         // Assert
         #expect(shown == expected, "\(shown) against \(expected)")
         #expect(header.more.frame.midX == 25)
-        #expect(header.starCapsule.convert(header.starCapsule.bounds, to: header).maxX > header.nameFrame.frame.maxX)
+        #expect(header.star.frame.maxX > header.nameFrame.frame.maxX)
         #expect(header.tabs[0].frame.minX > header.tabs[1].frame.maxX)
         #expect(label.maxX <= symbol.minX && label.minX > -2 && symbol.maxX <= messages.bounds.maxX + 3, "\(symbol) \(label) in \(messages.bounds)")
     }

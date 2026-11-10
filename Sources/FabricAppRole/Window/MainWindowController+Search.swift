@@ -540,7 +540,7 @@ extension MainWindowController {
         histories[entry.account, default: NavigationHistory()].visit(entry)
     }
 
-    /// Shows the close circle in the conversation header, after its actions capsule, exactly while the conversation
+    /// Shows the close circle in the conversation header, after its buttons, exactly while the conversation
     /// card is beside the results (3.6.5). The circle sits at the header's trailing end, where the header keeps room for
     /// it: the right end, or the left end in a right-to-left language (DESIGN.md 3.0), and it stays at that end as the
     /// header's width changes.
