@@ -5145,7 +5145,10 @@ and every declared gate a witness that makes it hold; every `AccountAction`'s cl
 reaches, read from `AccountCapabilities` for a guest on the newest and the minimum version and for a member on a server
 withholding every account fact (the classification itself is an exhaustive switch, so an unclassified action does not
 compile); every kind a trigger and every `ArrivalSource` a kind; every required member's leaf a rule; every
-needs-user reason a park gives a destination naming its intent and an answer `answerNeedsUser` carries out. The gaps
+needs-user reason a park gives a destination naming its intent and an answer `answerNeedsUser` carries out, over a
+sample of every `ParkReason` case (and of every `SharedDocumentKey` case for a document that needs attention), each
+list read from a mirror enum whose case an exhaustive switch reads from a reason, so a new reason does not compile
+until the leg covers it. The gaps
 known when it was built are named in `KitCoverage.owed` with what closes each: the `messages_missing` trigger (W12.8)
 and the to-device and account-data sources (W12.7m's fixture kinds).
 
