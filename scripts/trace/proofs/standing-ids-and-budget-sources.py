@@ -27,6 +27,9 @@ given, is the build's scratch path:
 
     python3 scripts/trace/proofs/standing-ids-and-budget-sources.py "$PWD" [.build/b]
 
+Run on the tree of commit 0f764c512 (job 1110-094507-9ee5 of the machine queue): unmutated, every test passed; each of
+the 18 mutants failed each expectation it guards, and every file was put back.
+
 A guarded expectation is killed when its `#expect` fails, or, for one that reads a generator run, when that run throws
 with the text given (the test then stops at the throw).
 """
