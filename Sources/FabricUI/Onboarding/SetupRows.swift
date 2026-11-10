@@ -52,9 +52,11 @@ enum SetupRowKind: Equatable {
     /// An onboarding step's buttons on one row: the primary, the methods and the leading button.
     case buttons
 
-    /// The space above a row of this kind under a row of `previous`, measured on Slack's sign-in page (`states/002` at
-    /// 2x): 19 pt from a field's 46 pt box to the primary, 20 pt from a link, 16 pt between stacked fields and between provider buttons, the "OR"
-    /// divider's hairline 31 pt under the primary and 35 pt over the first provider.
+    /// The space above a row of this kind under a row of `previous`, measured on Slack's sign-in pages (`states/002` at
+    /// 2x): 19 pt from a field's 46 pt box to the primary, 20 pt from a link, 16 pt between stacked fields and between
+    /// provider buttons, the "OR" divider's hairline 31 pt under the primary and 35 pt over the first provider; and on
+    /// "Sign in to Slack" (`preferences/072` at 1x), whose providers come first: the hairline 35 pt under the last
+    /// provider and 35 pt over the field.
     func gap(after previous: SetupRowKind?) -> CGFloat {
         switch (previous, self) {
         case (nil, _): 0
@@ -75,6 +77,8 @@ enum SetupRowKind: Equatable {
         case (_, .primary): 20
         case (.primary, .divider): 21
         case (.divider, .method): 25
+        case (.method, .divider): 25
+        case (.divider, .field): 26
         case (_, .divider), (.divider, _): 24
         case (.method, .method): 16
         case (_, .createAccount): 24
@@ -179,9 +183,10 @@ struct SetupRowBuilder {
             rows.append(textRow(.body, SetupText.body(body), lines: 3))
         }
         let centresStatus = page.parts.contains { if case .grantCode = $0 { true } else { false } }
+        let spins = page.footer.trailing?.isRunning != true
         var parts = page.parts.map { part in
             if case .notice(let notice) = part {
-                return SetupNoticeRow.row(notice, centred: centresStatus, host: host)
+                return SetupNoticeRow.row(notice, centred: centresStatus, spins: spins, host: host)
             }
             return row(part)
         }
@@ -597,22 +602,20 @@ struct SetupRowBuilder {
         }
     }
 
-    /// A 16 pt spinner, centred.
+    /// Slack's 16 pt spinner in `metaText`, centred.
     private var spinnerRow: SetupRow {
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isIndeterminate = true
-        spinner.startAnimation(nil)
-        return SetupRow(kind: .spinner, height: 16, views: [spinner]) { frame in
-            spinner.frame = CGRect(x: frame.midX - 8, y: frame.minY, width: 16, height: 16)
+        let side = SetupSpinner.pageSide
+        let spinner = SetupSpinner(side: side, colour: .metaText, contrast: contrast, motion: host.motion)
+        return SetupRow(kind: .spinner, height: side, views: [spinner]) { frame in
+            spinner.frame = CGRect(x: (frame.midX - side / 2).rounded(), y: frame.minY, width: side, height: side)
         }
     }
 
-    /// A terms row: Slack's checkbox "I agree to the" and the policy's name 4 pt after it as a 15 pt link on the same
-    /// line.
+    /// A terms row: Slack's checkbox "I agree to the", which ticks the policy (`toggleAgreement`), and the policy's name
+    /// 4 pt after it as a 15 pt link on the same line, which opens the policy.
     private func agreementRow(_ agreement: SetupAgreement) -> SetupRow {
         let box = checkboxButton(title: SetupCopy.agreePrefix, isOn: agreement.isAgreed)
+        host.bind(box, to: .toggleAgreement(agreement.index))
         let link = linkButton(SetupLink(agreement.policyName, action: .learnMore(agreement.url)), font: SetupText.lineFont)
         let linkSize = link.intrinsicContentSize
         let boxSize = box.intrinsicContentSize
@@ -689,8 +692,9 @@ extension SetupField {
         case .password: .password
         case .newPassword, .verifyPassword: .newPassword
         case .signInCode, .code, .lastGroup: .oneTimeCode
-        case .guestName: nil
-        case .resetContact: .emailAddress
+        case .guestName, .registrationToken: nil
+        case .resetContact, .emailAddress: .emailAddress
+        case .phoneNumber: .telephoneNumber
         }
     }
 }

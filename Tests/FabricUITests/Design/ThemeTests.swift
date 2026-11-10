@@ -139,7 +139,7 @@ struct ThemeTests {
 
         // Act
         let marks: [(ThemeColourRole, UInt32)] = [
-            (.railBadge, 0xCC9ED6), (.listCountPill, 0xCDA1DB), (.listSelectedText, 0xFCD3FF), (.railGlyph, 0xFFEAFF), (.railDot, 0xFFEAFF),
+            (.railBadge, 0xCC9ED6), (.listCountPill, 0xCDA1DB), (.listSelectedText, 0xEDBBF7), (.railGlyph, 0xFFEAFF), (.railDot, 0xFFEAFF),
             (.railRing, 0xFFEAFF),
         ]
         let results = marks.map { role, reference in
@@ -158,7 +158,8 @@ struct ThemeTests {
         #expect(!MarkBound.passes(SRGBValue(hex: 0xD571CC), reference: SRGBValue(hex: 0xCC9ED6)))
         #expect(!MarkBound.passes(SRGBValue(hex: 0xD571CC), reference: SRGBValue(hex: 0xFFEAFF)))
         #expect(!MarkBound.passes(SRGBValue(hex: 0xF1D5F8), reference: SRGBValue(hex: 0xCC9ED6)))
-        #expect(MarkBound.passes(SRGBValue(hex: 0xFCD3FF), reference: SRGBValue(hex: 0xFCD3FF)))
+        #expect(!MarkBound.passes(SRGBValue(hex: 0xFCD3FF), reference: SRGBValue(hex: 0xEDBBF7)))
+        #expect(!MarkBound.passes(SRGBValue(hex: 0xF5CFF9), reference: SRGBValue(hex: 0xEDBBF7)))
     }
 
     /// `callStage` is Slack's huddle window aubergine (#4A154B, the mini window's) in all four values; the call roles give

@@ -36,6 +36,10 @@ enum SetupText {
     /// The line height of 15 pt lines.
     static let lineHeight: CGFloat = 22
     /// A field's error or weather line under it: 13 pt Regular, Slack's field error (`states/030` at 2x: 13 pt #B02B46).
+    /// Measured like for like at 2x, the stems differ by the rasteriser, not the face: Slack's "h" stem is 2.2 px of ink
+    /// (`.@@.`) and its "T" 2.55, and Lato Regular's own outline at 26 px, rasterised by plain coverage, gives the same
+    /// 2.2 and 2.55; Fabric's render gives 3.1 for both, because CoreText's font smoothing thickens every stem by about
+    /// 0.45 pt in all of Fabric's text, where the Chromium capture draws without it. Size, weight, colour and place match.
     static let fieldLineFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
     /// The line height of a field's line.
     static let fieldLineHeight: CGFloat = 18
@@ -194,10 +198,10 @@ enum SetupText {
 enum SetupNoticeRow {
     /// The row of `notice`.
     @MainActor
-    static func row(_ notice: SetupNotice, centred: Bool, host: SetupPageView) -> SetupRow {
+    static func row(_ notice: SetupNotice, centred: Bool, spins: Bool = true, host: SetupPageView) -> SetupRow {
         switch notice {
         case .status(let text):
-            return statusRow(text, centred: centred, host: host)
+            return statusRow(text, centred: centred, spins: spins, host: host)
         case .refusal(let text):
             return glyphLineRow(text, colour: .inputError, links: [], host: host)
         case .weather(let text, let links):
@@ -263,36 +267,36 @@ enum SetupNoticeRow {
         }
     }
 
-    /// A 12 pt spinning indicator, 6 pt, then the words in 13 pt `metaText`, at the column's leading edge.
+    /// Slack's 12 pt spinner (`SetupSpinner`, never AppKit's spoked wheel), 6 pt, then the words in 15 pt `metaText`, at
+    /// the column's leading edge; the words alone when `spins` is false, because the page's primary carries the spinner
+    /// of the request that runs.
     @MainActor
-    private static func statusRow(_ text: String, centred: Bool, host: SetupPageView) -> SetupRow {
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isIndeterminate = true
-        spinner.startAnimation(nil)
+    private static func statusRow(_ text: String, centred: Bool, spins: Bool, host: SetupPageView) -> SetupRow {
+        let side = SetupSpinner.statusSide
+        let spinner = spins ? SetupSpinner(side: side, colour: .metaText, contrast: host.contrast, motion: host.motion) : nil
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .metaText, alignment: .left, lineHeight: SetupText.lineHeight), lines: 2)
         label.setVoiceOverRole(.staticText)
-        let textWidth = host.rowWidth - 18
+        let indent: CGFloat = spinner == nil ? 0 : side + 6
+        let textWidth = host.rowWidth - indent
         let height = max(SetupText.lineHeight, label.height(forWidth: textWidth))
         let lineWidth = min(textWidth, label.fittingWidth)
-        return SetupRow(kind: .notice, height: height, views: [spinner, label]) { frame in
-            let x = centred ? (frame.midX - (18 + lineWidth) / 2).rounded() : frame.minX
-            spinner.frame = CGRect(x: x, y: frame.minY + ((SetupText.lineHeight - 12) / 2).rounded(), width: 12, height: 12)
-            label.frame = CGRect(x: x + 18, y: frame.minY, width: centred ? lineWidth : textWidth, height: height)
+        return SetupRow(kind: .notice, height: height, views: (spinner.map { [$0] } ?? []) + [label]) { frame in
+            let x = centred ? (frame.midX - (indent + lineWidth) / 2).rounded() : frame.minX
+            spinner?.frame = CGRect(x: x, y: frame.minY + ((SetupText.lineHeight - side) / 2).rounded(), width: side, height: side)
+            label.frame = CGRect(x: x + indent, y: frame.minY, width: centred ? lineWidth : textWidth, height: height)
         }
     }
 
     /// The outline triangle, then the sentence wrapping under its own first character, both in `colour`: Slack's field
     /// error line (`states/030` at 2x, measured from the box's edges): the triangle's ink 1.5 pt in from the box's leading
-    /// edge and 12 × 10 pt (`SetupRefusalTriangle`), sitting on the text's baseline; the sentence in 13 pt on 18 with its
+    /// edge and 12 × 10 pt (`RefusalTriangle`), sitting on the text's baseline; the sentence in 13 pt on 18 with its
     /// ink 17 pt in. Its links follow under it as 13 pt Lato link buttons in `link`, Try Again among them, as Slack's
     /// inline "Try again?" (`states/026`) and every other link of the page are: never a system push button.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let font = SetupText.fieldLineFont
         let glyph = NSImageView()
-        glyph.image = SetupRefusalTriangle.image()
+        glyph.image = RefusalTriangle.image()
         glyph.contentTintColor = FabricColor.color(colour)
         glyph.imageScaling = .scaleNone
         let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: SetupText.fieldLineHeight))
@@ -314,7 +318,7 @@ enum SetupNoticeRow {
         let height = textHeight + (buttons.isEmpty ? 0 : 8 + origins.height)
         let baseline = baseline(of: font, lineHeight: SetupText.fieldLineHeight)
         return SetupRow(kind: .fieldLine, height: height, views: [glyph, label] + buttons) { frame in
-            let size = SetupRefusalTriangle.size
+            let size = RefusalTriangle.size
             glyph.frame = CGRect(x: frame.minX + glyphInk, y: (frame.minY + baseline - size.height).rounded(), width: size.width, height: size.height)
             label.frame = CGRect(x: frame.minX + labelX, y: frame.minY, width: textWidth, height: textHeight)
             for (button, origin) in zip(buttons, origins.points) {
@@ -332,59 +336,6 @@ enum SetupNoticeRow {
     /// height above the font's ascender.
     static func baseline(of font: NSFont, lineHeight: CGFloat) -> CGFloat {
         lineHeight + font.descender
-    }
-}
-
-/// The outline warning triangle before a refusal of input, drawn as a vector to Slack's measurements: SF Symbols'
-/// `exclamationmark.triangle` is taller for its width, so at Slack's 12 pt of width its ink stands 11 pt tall where
-/// Slack's stands 10 (`states/030` at 2x: 24 × 20 px). The ink is 12 × 10 pt with no padding, so the image's frame is its
-/// ink. The shape is the one that fits Slack's 2x pixels best by least squares: a 1.05 pt outline whose outer corners
-/// are rounded at 1.55 pt, the mark's 1 pt stem from 3 to 6 pt down and its 1.3 pt dot centred 7.4 pt down, both on the
-/// centre line. A template image, so it takes its colour from the view's tint.
-nonisolated enum SetupRefusalTriangle {
-    /// The ink's size, which is the image's.
-    static let size = CGSize(width: 12, height: 10)
-    /// The outline's width.
-    static let stroke: CGFloat = 1.05
-    /// The outline's centre line: the corners of the triangle it rounds (the outer edge's sharp triangle taken in by
-    /// half the stroke), and the radius it rounds them at (the outer edge's 1.55 pt less half the stroke).
-    static let centreLine = (
-        apex: CGPoint(x: 6, y: -0.341), leading: CGPoint(x: -0.331, y: 9.475), trailing: CGPoint(x: 12.331, y: 9.475), radius: CGFloat(1.025)
-    )
-
-    /// The triangle as a template image with no accessibility description: the sentence beside it says what it means.
-    @MainActor
-    static func image() -> NSImage {
-        let image = NSImage(size: size, flipped: true) { _ in
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return false
-            }
-            draw(in: context)
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    /// Draws the triangle into `context`, whose y grows down, at its own size from the origin, in the context's fill and
-    /// stroke colour.
-    static func draw(in context: CGContext) {
-        let line = centreLine
-        let outline = CGMutablePath()
-        outline.move(to: CGPoint(x: size.width / 2, y: line.leading.y))
-        outline.addArc(tangent1End: line.trailing, tangent2End: line.apex, radius: line.radius)
-        outline.addArc(tangent1End: line.apex, tangent2End: line.leading, radius: line.radius)
-        outline.addArc(tangent1End: line.leading, tangent2End: line.trailing, radius: line.radius)
-        outline.closeSubpath()
-        context.setLineWidth(stroke)
-        context.addPath(outline)
-        context.strokePath()
-        context.setLineWidth(1)
-        context.setLineCap(.round)
-        context.move(to: CGPoint(x: size.width / 2, y: 3.5))
-        context.addLine(to: CGPoint(x: size.width / 2, y: 5.5))
-        context.strokePath()
-        context.fillEllipse(in: CGRect(x: size.width / 2 - 0.65, y: 7.4 - 0.65, width: 1.3, height: 1.3))
     }
 }
 
@@ -1219,12 +1170,28 @@ package final class SetupCheckboxButton: NSButton {
 
 /// The page's primary button (DESIGN 3.22.1), Slack's sign-in button (`states/002` at 2x, gallery
 /// `02-desktop-onboarding/01`): the column's width, 44 pt, radius 12, filled `signInPrimary` with its title in 18 pt Bold
-/// `onPrimary`; while it cannot be pressed, Slack's disabled button (gallery `02-desktop-onboarding/04`): filled
-/// `signInPrimaryDisabled` with the title in `signInSecondaryText`, drawn as it is rather than dimmed by AppKit. It sits
-/// under the page's fields, is the window's default button and Return presses it. On an onboarding step it is Slack's
-/// step primary ("Next", `states/012` at 1x: 200 × 44 pt; gallery `02-desktop-onboarding/05`: radius 8) at the leading
-/// edge, at least 200 pt wide and 30 pt beside a longer title. Never glass.
+/// `onPrimary`; while it waits for something only the user can do (the terms not all ticked), Slack's disabled button
+/// (gallery `02-desktop-onboarding/04`): filled `signInPrimaryDisabled` with the title in `signInSecondaryText`, drawn as
+/// it is rather than dimmed by AppKit. While a request of the page runs it keeps Slack's aubergine and cannot be pressed:
+/// running its own request it draws Slack's spinner (`SetupSpinner`, 20 pt in `onPrimary`) in place of its title, as
+/// Slack's sign-in button does while it signs in; held while another of the page's requests runs, its title stays at 60
+/// percent. It never turns grey for a request. It sits under the page's fields, is the window's default button and
+/// Return presses it. On an onboarding step it is Slack's step primary ("Next", `states/012` at 1x: 200 × 44 pt; gallery
+/// `02-desktop-onboarding/05`: radius 8) at the leading edge, at least 200 pt wide and 30 pt beside a longer title.
+/// Never glass.
 package final class SetupPrimaryButton: NSButton {
+    /// What the primary does while a request of its page runs.
+    package enum Activity: Sendable, Equatable {
+        /// No request runs: enabled or Slack's disabled button, as `isEnabled` says.
+        case idle
+        /// Its own request runs: the spinner in place of the title.
+        case running
+        /// Another request of the page runs: the title at 60 percent.
+        case held
+    }
+
+    /// The spinner's side inside the button.
+    static let spinnerSide: CGFloat = 20
     /// The button's height.
     static let height: CGFloat = 44
     /// The corner radius.
@@ -1233,10 +1200,18 @@ package final class SetupPrimaryButton: NSButton {
     static let step = (width: CGFloat(200), padding: CGFloat(30), radius: CGFloat(8))
     /// The display options' contrast.
     let contrast: ContrastSetting
+    /// The display options' motion, which the spinner follows.
+    let motion: MotionSetting
     /// The corner radius drawn: 12 pt, or a step's 8 pt.
     var cornerRadius: CGFloat = SetupPrimaryButton.radius {
         didSet { applyLook() }
     }
+    /// What the button does while a request of the page runs.
+    package var activity = Activity.idle {
+        didSet { applyLook() }
+    }
+    /// The spinner, while the button's own request runs.
+    package private(set) var spinner: SetupSpinner?
 
     /// The width the button takes on an onboarding step.
     var stepWidth: CGFloat {
@@ -1244,8 +1219,9 @@ package final class SetupPrimaryButton: NSButton {
     }
 
     /// A primary titled `title`.
-    init(title: String, contrast: ContrastSetting) {
+    init(title: String, contrast: ContrastSetting, motion: MotionSetting = .standard) {
         self.contrast = contrast
+        self.motion = motion
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: Self.height))
         self.title = title
         isBordered = false
@@ -1279,15 +1255,138 @@ package final class SetupPrimaryButton: NSButton {
         applyLook()
     }
 
-    /// The fill and the title in the current appearance.
+    /// Centres the spinner.
+    override package func layout() {
+        super.layout()
+        let side = Self.spinnerSide
+        spinner?.frame = CGRect(x: ((bounds.width - side) / 2).rounded(), y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
+    }
+
+    /// The fill, and the title or the spinner, in the current appearance.
     private func applyLook() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
-        layer?.backgroundColor = FabricColor.resolved(isEnabled ? .signInPrimary : .signInPrimaryDisabled, in: appearance).color.cgColor
-        let role: ColourRole = isEnabled ? .onPrimary : .signInSecondaryText
-        attributedTitle = SetupText.plain(title, font: SetupText.buttonFont, colour: role, alignment: .center)
-            .withColour(FabricColor.resolved(role, in: appearance).color)
+        let aubergine = isEnabled || activity != .idle
+        layer?.backgroundColor = FabricColor.resolved(aubergine ? .signInPrimary : .signInPrimaryDisabled, in: appearance).color.cgColor
+        let role: ColourRole = aubergine ? .onPrimary : .signInSecondaryText
+        let ink = FabricColor.resolved(role, in: appearance).color.withAlphaComponent(activity == .held ? 0.6 : 1)
+        attributedTitle =
+            activity == .running
+            ? NSAttributedString(string: "") : SetupText.plain(title, font: SetupText.buttonFont, colour: role, alignment: .center).withColour(ink)
+        if activity == .running, spinner == nil {
+            let spinner = SetupSpinner(side: Self.spinnerSide, colour: .onPrimary, contrast: contrast, motion: motion)
+            addSubview(spinner)
+            self.spinner = spinner
+            needsLayout = true
+        } else if activity != .running, let spinner {
+            spinner.removeFromSuperview()
+            self.spinner = nil
+        }
+    }
+}
+
+/// Slack's spinner (DESIGN 3.22.2), drawn by Fabric where AppKit would draw its spoked wheel: a ring `side` across in its
+/// colour at 25 percent, and a quarter of the ring at full strength that turns once every 0.8 s, both `side / 8` wide with
+/// round ends, as Slack's loading ring on its sign-in buttons. Under Reduce Motion the quarter stands still; a render,
+/// which draws the layers' model, shows it at the top. Hidden from VoiceOver: the status line or the button beside it
+/// says what runs.
+package final class SetupSpinner: NSView {
+    /// A status line's spinner.
+    static let statusSide: CGFloat = 12
+    /// The spinner of "Setting up your account…".
+    static let pageSide: CGFloat = 16
+    /// The key of the turning animation.
+    package static let turnKey = "setupSpinnerTurn"
+    /// One turn's duration.
+    static let turn: CFTimeInterval = 0.8
+    /// How much of the ring the turning arc covers.
+    static let arcShare: CGFloat = 0.25
+    /// The colour of the ring and its arc.
+    let colour: ColourRole
+    /// The display options' contrast.
+    let contrast: ContrastSetting
+    /// The display options' motion: the arc turns only with standard motion.
+    let motion: MotionSetting
+    /// The faint ring.
+    private let track = CAShapeLayer()
+    /// The arc that turns.
+    package let arc = CAShapeLayer()
+
+    /// A spinner `side` across in `colour`.
+    init(side: CGFloat, colour: ColourRole, contrast: ContrastSetting, motion: MotionSetting) {
+        self.colour = colour
+        self.contrast = contrast
+        self.motion = motion
+        super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
+        wantsLayer = true
+        layer?.addSublayer(track)
+        layer?.addSublayer(arc)
+        hideFromVoiceOver()
+        applyLook()
+    }
+
+    /// Spinners are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-down coordinates, so the arc starts at the top.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Places the ring and the arc in the new bounds.
+    override package func layout() {
+        super.layout()
+        applyLook()
+    }
+
+    /// Re-resolves the colour.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyLook()
+    }
+
+    /// Turns while in a window with standard motion; stands still otherwise.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        guard newWindow != nil, motion == .standard else {
+            arc.removeAnimation(forKey: Self.turnKey)
+            return
+        }
+        let turning = CABasicAnimation(keyPath: "transform.rotation.z")
+        turning.fromValue = 0
+        turning.toValue = 2 * CGFloat.pi
+        turning.duration = Self.turn
+        turning.repeatCount = .infinity
+        turning.isRemovedOnCompletion = false
+        arc.add(turning, forKey: Self.turnKey)
+    }
+
+    /// The ring and the arc in the current bounds and appearance.
+    private func applyLook() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        let ink = FabricColor.resolved(colour, in: appearance).color
+        let width = max(1.5, bounds.width / 8)
+        let circle = CGMutablePath()
+        circle.addArc(
+            center: CGPoint(x: bounds.midX, y: bounds.midY), radius: max(0, (bounds.width - width) / 2), startAngle: -CGFloat.pi / 2,
+            endAngle: 1.5 * CGFloat.pi, clockwise: false)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for shape in [track, arc] {
+            shape.frame = bounds
+            shape.path = circle
+            shape.fillColor = nil
+            shape.lineWidth = width
+            shape.lineCap = .round
+        }
+        track.strokeColor = ink.withAlphaComponent(0.25).cgColor
+        arc.strokeColor = ink.cgColor
+        arc.strokeStart = 0
+        arc.strokeEnd = Self.arcShare
+        CATransaction.commit()
     }
 }
 

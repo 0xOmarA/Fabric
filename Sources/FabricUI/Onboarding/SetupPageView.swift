@@ -139,9 +139,15 @@ package final class SetupPageView: NSView {
         true
     }
 
-    /// The window's content size, which a hosting window or container fits.
+    /// The size the page asks its window for: the main window's default content size, or a sheet's own, as tall as its
+    /// page (`SetupSheetSize`).
+    package var preferredSize = SetupPageView.contentSize {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+
+    /// The page's preferred size, which a hosting window or container fits.
     override package var intrinsicContentSize: NSSize {
-        Self.contentSize
+        preferredSize
     }
 
     /// Draws `page` in place of the one shown; typed text stays in its fields, and the field being edited keeps its
@@ -246,10 +252,12 @@ package final class SetupPageView: NSView {
         applyColours()
     }
 
-    /// The primary for `button`: Slack's aubergine button under the fields, the window's default button.
+    /// The primary for `button`: Slack's aubergine button under the fields, the window's default button. While a request
+    /// of the page runs it stays aubergine: with the spinner when the request is its own, held otherwise.
     private func primaryButton(_ button: SetupFooterButton) -> SetupPrimaryButton {
-        let view = SetupPrimaryButton(title: button.title, contrast: contrast)
-        view.isEnabled = button.isEnabled
+        let view = SetupPrimaryButton(title: button.title, contrast: contrast, motion: motion)
+        view.activity = button.isRunning ? .running : page.isBusy ? .held : .idle
+        view.isEnabled = button.isEnabled && view.activity == .idle
         bind(view, to: button.action)
         return view
     }
