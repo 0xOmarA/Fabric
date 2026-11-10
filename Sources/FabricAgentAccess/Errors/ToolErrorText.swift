@@ -7,7 +7,8 @@ package import FabricMCP
 /// Fabric's sentences for every `ToolError` (agent access 10.2): what happened and what to do next, filled only with
 /// the user's own identifiers, numbers and gate facts. The text begins with the code, so the model sees it where a
 /// client drops `_meta`. Any other identifier a case carries (the server `server_unreachable` names, which may be one a
-/// stranger chose, 4.9) goes into the error object's `ids` under a labelled key, never into the sentence.
+/// stranger chose, 4.9) goes into the error object's `ids` under a labelled key, never into the sentence, and so does an
+/// error code the specification does not define (`RefusalCode`).
 extension ToolError {
     /// The full message: the code, a colon and the sentence.
     package var message: String {
@@ -84,7 +85,7 @@ extension ToolError {
         case .serverUnreachable:
             "The server could not be reached. Try again later."
         case .serverRefused(let kind):
-            "The server refused this (\(Self.errcodeText(kind)))."
+            RefusalCode(kind).sentence
         case .requestIdConflict:
             "This client_request_id was already used for a different request. Use a new client_request_id for a new request."
         case .notCancellable:
@@ -116,8 +117,9 @@ extension ToolError {
         }
     }
 
-    /// The `app.fabric/error` object: `{code, retryable, retry_after_seconds?, fact?, ids?}`, `ids` holding the labelled
-    /// identifiers the sentence leaves out (4.9).
+    /// The `app.fabric/error` object: `{code, retryable, retry_after_seconds?, fact?, errcode?, ids?}`, `errcode` holding a
+    /// code the specification defines and `ids` the labelled values the sentence leaves out (4.9): a stranger's server,
+    /// a code the specification does not define that passed the code grammar.
     package var errorObject: JSONValue {
         var object: JSONObject = ["code": .string(code), "retryable": .bool(retryable)]
         if let retryAfterSeconds {
@@ -133,7 +135,12 @@ extension ToolError {
             object["choices"] = .array(choices.map { .string($0.user.rawValue) })
         }
         if case .serverRefused(let kind) = self {
-            object["errcode"] = .string(Self.errcodeText(kind))
+            switch RefusalCode(kind) {
+            case .defined(let code): object["errcode"] = code.schemaJSON()
+            case .unrecognized(let code?): object["ids"] = ["errcode": code.schemaJSON()]
+            case .unrecognized(nil): break
+            case .none: object["errcode"] = "no errcode"
+            }
         }
         if case .confirmationRequired(let request) = self {
             object["prompt"] = .string(request.prompt.text)
@@ -165,11 +172,6 @@ extension ToolError {
     /// The tool execution error of a call (10.1): `isError`, one text block, no structured content.
     package var resultBody: ToolResultBody {
         ToolResultBody(content: [.text(message)], structured: nil, status: .error, meta: ["app.fabric/error": errorObject])
-    }
-
-    /// The error code as the specification spells it, a public value; a refusal that carried none says so.
-    static func errcodeText(_ kind: MatrixErrorKind) -> String {
-        kind.specCode ?? "no errcode"
     }
 
     /// The rule's wire name.

@@ -127,3 +127,20 @@ extension MatrixErrorKind {
         return .body(.milliseconds(milliseconds))
     }
 }
+
+/// Whether a code is the specification's. A code it does not define is a server's own text: the user's homeserver
+/// passes on what a remote server answered (a profile on another server, its room directory, a join through it), so
+/// that server chose every byte of it.
+extension MatrixErrorKind {
+    /// The codes of the specification that carry a payload, which `payloadFree(code:)` leaves out: the codes the
+    /// `switch` of `init(code:members:retryAfterHeader:)` above reads members for.
+    private static let codesWithPayload: Set<String> = [
+        "M_UNKNOWN_TOKEN", "M_LIMIT_EXCEEDED", "M_RESOURCE_LIMIT_EXCEEDED", "M_USER_LIMIT_EXCEEDED", "M_INCOMPATIBLE_ROOM_VERSION",
+        "M_WRONG_ROOM_KEYS_VERSION",
+    ]
+
+    /// Whether the specification defines `code`.
+    package static func definesCode(_ code: String) -> Bool {
+        payloadFree(code: code) != nil || codesWithPayload.contains(code)
+    }
+}
