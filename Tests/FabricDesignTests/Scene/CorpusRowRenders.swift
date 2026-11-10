@@ -106,7 +106,11 @@ struct CorpusRowRenders {
         for output in run.value.outputs {
             let picture = PixelSummary(output.criticPixels)
             #expect(PNGPixels.isSRGB(output.png))
-            #expect(picture.distinctColours > 64, "\(output.sidecar.render): \(picture)")
+            /* A window draws well over 64 colours. The directory form is a sheet on its plain background, without a
+               window's title bar and traffic lights, so it draws fewer (59 in light: its greys, its fields and its
+               room's avatar); its listing and its offer are read from its text below. A blank form draws a handful. */
+            let colourFloor = if case .directory = render.presentation { 32 } else { 64 }
+            #expect(picture.distinctColours > colourFloor, "\(output.sidecar.render): \(picture)")
             switch render.presentation {
             case .directory:
                 /* A form on its plain background: its listing and its offer are read from the sidecar's text; the search

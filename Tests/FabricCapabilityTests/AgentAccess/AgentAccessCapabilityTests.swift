@@ -98,6 +98,51 @@ struct AgentAccessCapabilityTests {
         }
     }
 
+    /// Without the notice (no notification permission, or the notice is gone, agent access 4.4 step 7), Alice opens
+    /// Settings › Agents herself: the request waits in the card with nothing chosen and no Review…; she chooses its row,
+    /// which offers Review… for it, opens the approval sheet from there and allows Read Only, and the client then reads
+    /// Bob's message.
+    @Test func approvingFromTheAgentsPaneAloneLetsTheClientRead() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let asked = try await bob.sendText("Lunch at noon?", to: room)
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            try await app.settle("Bob's message in Alice's timeline") { (try? app.shownMessages().contains { $0.event == asked }) == true }
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+            let refused = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
+            let code = try #require(try refused.error?.decode(String.self, at: "request_code"))
+            let agents = try await app.agentsPaneWithoutNotice(listing: code)
+            let opened = agents.facts
+            let waiting = try #require(opened.apps.rows.first { $0.request == code })
+
+            // Act
+            await app.act { agents.perform(.choose(waiting.id)) }
+            try await app.settle("the request chosen") { agents.facts.selectedRequest == waiting.id }
+            let offered = agents.facts.apps.rows.first { $0.id == agents.facts.selectedRequest }?.review
+            let review = try #require(offered)
+            await app.act { agents.perform(review) }
+            try await app.settle("the approval sheet") { agents.facts.approval?.code == code }
+            let sheet = try #require(agents.facts.approval)
+            var choice = sheet.initialChoice
+            choice.understood = true
+            await app.act { agents.perform(.allow(code, choice)) }
+            try await app.settle("the approval written") { agents.facts.approval == nil && agents.facts.pendingRequests == 0 }
+            let read = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
+
+            // Assert
+            #expect(opened.selectedRequest == nil)
+            #expect(waiting.review == .review(code))
+            #expect(offered == .review(code))
+            #expect(agents.facts.apps.rows.map(\.status) == [AgentsCopy.canRead])
+            #expect(try read.content.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [asked])
+        }
+    }
+
     /// An approved client reads the room's messages: the events, senders and texts nio sent, in tuwunel's order, under
     /// the room's name.
     @Test func readingConversationsReturnsTheMessagesNioSentAsTuwunelHoldsThem() async throws {

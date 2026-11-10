@@ -7,6 +7,9 @@ package enum FixtureSeededFault: Sendable, Hashable, CaseIterable {
     /// AA-G2's: `fixture_device_preference` answers a value its listed output schema does not allow
     /// (`MismatchedDevicePreference`).
     case schemaMismatch
+    /// AA-G4's: `fixture_step` declared as reaching a state, so the listing calls it idempotent, while each call still
+    /// asks in Fabric and adds a message (`MisannotatedFixtureStep`).
+    case wrongAnnotation
     /// AA-G18's: `fixture_numbers`' page cursor is plain text bound to no client (`LeakedTokenNumbers`).
     case leakedToken
 }
@@ -17,6 +20,7 @@ extension FixtureCatalog {
         let variant: AccessCatalogEntry =
             switch fault {
             case .schemaMismatch: .tool(MismatchedDevicePreference.self)
+            case .wrongAnnotation: .tool(MisannotatedFixtureStep.self)
             case .leakedToken: .tool(LeakedTokenNumbers.self)
             }
         guard case .tool(let replacing) = variant else {
