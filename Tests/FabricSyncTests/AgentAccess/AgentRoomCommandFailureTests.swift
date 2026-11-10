@@ -18,7 +18,7 @@ import Testing
 /// the message behind the join once the server accepted it, and its operation succeeds with the message's event, never
 /// before the message was queued; a refused join sends nothing, a message confined to unencrypted rooms is withheld
 /// from a room the store shows encrypted, and a message the policy holds needs the user, its park sheet opening the
-/// send's intent, before and after the join's own intent is gone.
+/// send's intent, once the join's own intent is gone.
 @Suite(.scratchDirectory)
 struct AgentRoomCommandFailureTests {
     /// The room of the harness.
@@ -221,15 +221,19 @@ struct AgentRoomCommandFailureTests {
 
     /// The policy holds a join's first message (its send parked `blockedByPolicy`, as the share step leaves it), as
     /// `message_person` accepting a pending invitation with a message meets it: the operation needs the user in Fabric,
-    /// its park sheet opening the send's own intent, while the join's own intent is still there and once the engine
-    /// deleted its success, and that send is the agent's operation among the live ones (the source of the attention
-    /// notice and Settings' "Needs you"), never `running`.
+    /// its park sheet opening the send's own intent, read through the join's kept payload once the engine deleted the
+    /// join's success, and that send is the agent's operation among the live ones (the source of the attention notice
+    /// and Settings' "Needs you"), never `running`. The join's own intent is observed and deleted in the engine pass that
+    /// records it (the step writes the own membership its observation waits for), so this is the reading the agent
+    /// meets. The send's first attempt is answered 502, so it waits on the clock for its retry while the park is
+    /// written; nothing is sent after it.
     @Test func joinsFirstMessageHeldByThePolicyNeedsTheUser() async throws {
         // Arrange
         let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         try await harness.invite(Self.invited, stripped: [Self.ownInvite])
         let first = FirstMessage(transaction: try TransactionId("joined-held"), send: .random(), content: SendHarness.content("hello bob"))
+        harness.server.failTransiently(1)
         let id = try await agent.submit(
             MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first, answersInvitation: true), lane: .serial(.room(Self.invited)),
             through: harness)
@@ -248,11 +252,9 @@ struct AgentRoomCommandFailureTests {
             try IntentWrites.park(header, reason: .blockedByPolicy, in: &txn)
         }
         try await harness.join(Self.invited)
-        let joinWhileLive = try await harness.intent(IntentID(id))
-        let heldWhileLive = try await agent.status(of: id, MembershipCommand.kind)
         try await harness.settle()
-        let joinOnceDone = try await harness.intent(IntentID(id))
-        let heldOnceDone = try await agent.status(of: id, MembershipCommand.kind)
+        let join = try await harness.intent(IntentID(id))
+        let held = try await agent.status(of: id, MembershipCommand.kind)
         let live = try await harness.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot) }
 
         // Assert
@@ -260,13 +262,9 @@ struct AgentRoomCommandFailureTests {
             NeedsUserReason(
                 wait: .forYouInFabric, sentence: "Fabric needs you to check who receives this.", destination: .parkedIntent(first.send),
                 answer: .parkSheet(.blockedByPolicy)))
-        guard case .found = joinWhileLive, case .noRow = joinOnceDone else {
-            Issue.record("the join's intent was not live and then deleted: \(joinWhileLive), \(joinOnceDone)")
-            return
-        }
-        #expect(!harness.server.requests.contains { $0.contains("/send/") })
-        #expect(heldWhileLive == .found(needs))
-        #expect(heldOnceDone == .found(needs))
+        #expect(join == .noRow)
+        #expect(harness.server.puts.map(\.transaction) == [first.transaction])
+        #expect(held == .found(needs))
         #expect(live.map(\.command) == [first.send])
         #expect(live.map(\.status) == [needs])
     }
