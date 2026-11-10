@@ -1951,6 +1951,9 @@ exemption for code.
 | `warningGlyph` | #8A6200 | #F2C15A | #6B4C00 | #FFD27A | composer glass; chips | 3:1. L 5.40, D 7.28 on the stand-ins; L IC 7.10, D IC 9.72 | C56 |
 | `bannerWarningFill`, `bannerWarningGlyph` | #FDF3D6; #8A6200 | #F2B634 14%, renders #383224; #F2C15A | #FBEBC0; #6B4C00 | #F2B634 18%; #FFD27A | card | glyph L 4.96, D 7.61, L IC 6.67; body D 8.41; meta L 5.84, D 5.55, L IC 8.25, D IC 6.62 | C37 |
 | `bannerInfoFill`, `bannerInfoGlyph` | #E8F2FC; #0F5C99 | #1D9BD1 14%, renders #1A2F3A; #4CB4DE | #DCEBFA; #0A4778 | #1D9BD1 18%; #9AD6F2 | card | glyph L 6.16, D 5.88, L IC 7.92; meta L 5.71, D 6.06, D IC 7.53 | C37 |
+| `footBanner` | #E4F8FF | #014D77 | #D2F1FF | #003D60 | the field, along the window's foot | `footBannerInk` L 15.5, D 9.0, L IC 17.8, D IC 11.4 | 3.20.2's notifications banner: Slack's pale cyan permission banner (`states/038`) and its deep blue foot banner in dark (`dark-extra/004`) |
+| `footBannerInk` | #1D1C1D | #FFFFFF | #000000 | #FFFFFF | `footBanner` | text L 15.5, D 9.0, L IC 17.8, D IC 11.4 | the notifications banner's sentence, bell and close glyph |
+| `footBannerLink` | #1264A3 | #FFFFFF | #0B4F84 | #FFFFFF | `footBanner` | text L 5.7, D 9.0, L IC 7.2, D IC 11.4 (underlined in dark, as Slack's) | the notifications banner's link |
 | `mediaDim` | black 35% | black 35% | black 50% | black 50% | media; under clear glass in calls | | C42, C43, C56; 3.25 |
 | `floatingPillOpaque` | #F4F2F6 | #2A2D31 | same | same | anything; Reduce Transparency only, with a 1 pt `hairline` | | C43, C45, C51, C62, C70; the "Unread mentions" capsule (3.4.8) |
 | `glassLabel` [Sys] | `labelColor` | same | same | same | glass | system | C55 composer text, C56, C62; the hover bar's symbols (C51) |
@@ -2429,8 +2432,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | More conditions | `ellipsis.circle` | the "2 more…" health line | 13 regular, `listMeta` | [C36] |
 | Close | `xmark` | the right card (16 regular), search preview (12.5 semibold), the composer's reply row (12), sheets (a 20 pt plain cell), dismissible health lines (10) | template | [C36], [C54], [C56], [C67] |
 | Header tabs | `message`, `bubble.left.and.text.bubble.right`, `pin`, `square.3.layers.3d`; selected `message.fill`, `bubble.left.and.text.bubble.right.fill`, `pin.fill` | Messages, Threads, Pins, Files | the bubbles 12.5 regular (Messages' ink Slack's 14 pt square), Pins and Files 14; the selected tab's filled form where one exists | [C35]; channel-header/001, channel-header/007 |
-| Call | none: Slack's headphones, a band and two outlined ear cups, a 17 x 17.5 pt vector (SlackGlyph.headphones), as SF's cups are filled | the call split button, as Slack's huddle button | in `headerGlyph`, template on glass | [C35]; 3.25; channel-header/008, channel-header/011 |
-| Join in the details | `phone.fill` | the details sheet's and the profile's call button while a call rings or is under way (Join, Show Call Window); the header draws Slack's headphones instead | template | 3.13.3, 3.25.1 |
+| Call | none: Slack's headphones, a band and two outlined ear cups, a 17 x 17.5 pt vector (SlackGlyph.headphones), as SF's cups are filled | the call split button, as Slack's huddle button; the details sheet's and the profile's call button in every state (Call, Join, Show Call), 16 pt wide; the ring mirror's Join and the ended window's Call Back | in `headerGlyph`, template on glass; `bodyText` in the details | [C35]; 3.13.3; 3.25; channel-header/008, channel-header/011 |
 | Reply context | `arrowshape.turn.up.left` | the name row's "replied to …" (11), the composer's reply row (13) | `metaText` | [C52], [C56] |
 | Hover bar and message actions | `arrowshape.turn.up.left` (Reply), `text.bubble` (Reply in Thread), `arrowshape.turn.up.right` (Forward), `ellipsis` (More) | the hover bar (15) and the message menu (13.5) | template | [C51], [C65] |
 | Add Reaction | `fabric.face.smiling.badge.plus` (custom) | the hover bar (15), the Add Reaction pill (14, `metaText`), the message menu (13.5) | template | [C49], [C51] |
@@ -3869,16 +3871,20 @@ Title row, leading to trailing, vertically centred on y 22:
 ```
  x 8   16    34  42                                             pane − 16
        ◌         Offline · Fabric will reconnect
-       △         Notifications are off for Fabric        [Turn On…]
+       △         Fabric can't notify you while it's closed  Open Login Items…
 ```
+
+A notifications permission problem is not a line: it is the notifications banner along the window's foot (3.20.2).
 
 - Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`), its list scrolling under
   it with the `.automatic` edge, because the lines are text outside glass. Lines stack upward; the lowest line's
   bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
   text from x 42 in 12.5 pt `listText`, one line, tail-truncated before the button, its whole sentence in the
-  tooltip and the label; at most one button, a system push button with `controlSize = .small` whose trailing edge is
-  16 pt from the pane's edge, its appearance set by [C32]'s tone rule.
+  tooltip and the label; at most one action, drawn as Slack draws its sidebar's links ("Learn more" under the
+  sidebar's trial card, `sidebar/057`): 12.5 pt Lato Bold, underlined, in `listText`, borderless, never the system's
+  push button, its trailing edge 16 pt from the pane's edge; in a pane too narrow for both it sits under the sentence
+  at x 42.
 - Glyphs: waiting, a small spinning `NSProgressIndicator` (13 pt, the tone rule's appearance); offline, `wifi.slash`
   in `listMeta`; the account's server unreachable, the outline `exclamationmark.triangle` in `listMeta` (trouble is
   weather, 3.0); tier 2, `exclamationmark.triangle.fill` with multicolour rendering; a request from the user's own
@@ -3889,20 +3895,26 @@ Title row, leading to trailing, vertically centred on y 22:
   plain button 4 pt before the line's button, shown on hover and on keyboard focus, and a VoiceOver custom action
   "Dismiss".
 - At most two lines show, in 3.20's ranking with the highest on top. With three or more conditions the second line
-  becomes a plain button "2 more…" (the number of lines not shown) with `ellipsis.circle` as its glyph, opening an
-  `NSPopover` (`.transient`) that lists every line with its glyph, text and button in [C66]'s frame.
+  becomes a plain button "2 more…" (the number of lines not shown) with `ellipsis.circle` as its glyph, opening
+  Fabric's own drawn card that lists every line with its glyph, text and link (`link` blue in the card). Details…
+  opens the same card holding the line's whole sentence in 15 pt `bodyText`, 16 pt in. Slack draws its own surfaces,
+  so the card is never the system's popover: `cardBackground`, radius 8, a 1 pt `controlEdge`, `cardShadow`, 320 pt
+  wide, its leading edge 8 pt after the row and its bottom on the row's bottom, kept 8 pt inside the window, over the
+  window's content in a clear layer that closes it on any click outside it and on Escape, and whenever the lines
+  change (as they do when the shown account leaves).
 - Timing on the injected clock: the offline line appears 3 s after the condition starts; every other line at once.
   Lines arrive and leave with a `quick` fade, the same under Reduce Motion.
 - Icon-only pane: each line is its glyph centred in the pane with the sentence as tooltip; a click opens the
-  popover of all lines.
+  card of all lines.
 - Accessibility: each line is a group of its text and its controls; a new tier-2 line is announced once (ES 1.8.9's
   cap). The buttons are in the key-view loop with no key equivalents.
 - API: `HealthLinesViewController` (an `NSSplitViewItemAccessoryViewController`, `automaticallyAppliesContentInsets
   = false`) laying out `HealthLine` values (glyph, text, button, dismissible, progress) from `BannerContent`'s tier 1
   and 2 facts; other packages add lines through the same model, never with a view of their own (W14.11's
   `OwnVerificationRequestPrompt`, 3.14.8).
-- Checks: `healthLinesStackTwoThenMore` (one, two, three and five conditions; "N more…" opens a popover listing all,
-  in rank order); `offlineLineWaitsThreeSeconds` (nothing at 2.99 s, the line at 3 s); `tierTwoLineAppearsAtOnce`;
+- Checks: `healthLinesStackTwoThenMore` (one, two, three and five conditions; "N more…" lists all, in rank order);
+  `lineActionsAreSlacksLinks`; `detailsOpenFabricsDrawnCard` (Details… and "N more…" open the drawn card beside the
+  row, no popover; a click outside and new lines close it); `offlineLineWaitsThreeSeconds` (nothing at 2.99 s, the line at 3 s); `tierTwoLineAppearsAtOnce`;
   `dismissibleLinesShowCloseOnHoverAndFocus`; `healthLineGeometryMatchesSpec` (at 200, 260 and 420 pt panes, and
   the icon-only form); `healthLineTruncatesBeforeItsButton` (3.14's `ownDeviceRequestLineKeepsItsVerb` is one case);
   gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
@@ -3931,10 +3943,11 @@ Title row, leading to trailing, vertically centred on y 22:
   top-aligned with the title's cap height; 12 pt; the text column: the title in 13 pt Bold `bodyText` (two lines at
   most), the body in 13/18 pt `bodyText` (three lines at most, tail-truncated, the whole text in the tooltip and
   label), and an optional quote line ("example.org says: …") in 12.5/17 pt `metaText`, two lines at most.
-- Buttons: system push buttons (`bezelStyle = .push`, `controlSize = .regular`), never glass (the banner is content,
-  2.9.3), 8 pt apart, trailing, centred on the text column; the trailing one is the main action. None has a key
-  equivalent: a banner never takes Return from the composer (3.20). Below 560 pt of banner width the buttons move to
-  a row under the text, trailing-aligned, 10 pt below it.
+- Buttons: Slack's outlined buttons, never the system's push bezel and never glass (the banner is content, 2.9.3):
+  28 pt tall, radius 6, a 1 pt `controlEdge` on `cardBackground`, the title in 13 pt Lato Bold `bodyText`, as Slack
+  draws its banners' actions; 8 pt apart, trailing, centred on the text column; the trailing one is the main action.
+  None has a key equivalent: a banner never takes Return from the composer (3.20). Below 560 pt of banner width the
+  buttons move to a row under the text, trailing-aligned, 10 pt below it.
 - What is never a banner: a room upgrade, which is [C46]'s tombstone row and [C60]'s bar (CR-W14-26); another
   person's identity change and a verification request, which are [C47] bands in the transcript.
 - Close: where 3.20 makes the card dismissible, an `xmark` at 11 pt in `metaText` in a 20 pt plain button 8 pt from
@@ -7079,13 +7092,26 @@ Additions of CR-W14-22:
 
 #### C68 Alerts (owner W14.13 for the catalogue, each package for its alerts)
 
-- `NSAlert` as a sheet on its window (`beginSheetModal(for:)`), which macOS
-  27 draws with its own glass, a bold title, the informative text and capsule
-  buttons (`states/045` shows Slack itself using the native alert). The
-  title states the situation; informative text only when needed;
-  destructive buttons are named by their action with `hasDestructiveAction =
-  true`; the cancelling button leads and the action trails, in the HIG
-  order; "Don't ask again" is `showsSuppressionButton`.
+- The main window's questions and messages (the window's prompts: Leave
+  this room?, Join this room?, Forget, Remove Guest Account…, Clear Media
+  Cache…, a guest's "Needs a full account", New Message, Forward…, and the
+  one-OK messages) are Slack's own confirm dialogs, drawn by Fabric as a
+  sheet on the window (`PromptSheet`), never the system's alert, since
+  Slack draws its own modals for all of these (`states/046`, `states/049`,
+  `states/051`, `states/055`, `states/058`, `states/059`): [C67]'s modal
+  anatomy, 480 pt wide on `cardBackground`, the title in 22 pt Lato Bold
+  with the close ×, the informative text in 15 pt `bodyText` only when
+  needed, the question's control under it (Slack's checkbox with its line
+  in 13 pt Lato `metaText`, New Message's 45.5 pt field, Forward…'s
+  conversation menu), then Cancel outlined and the action filled, trailing:
+  Slack's green, or its red for a destructive action, named by the action,
+  its white title in 15 pt Semibold. Return presses a green action and
+  never a red one; Escape, the close × and Cancel cancel; a message has one
+  green OK and no close ×, as Slack's (`states/058`), and Escape closes it as
+  OK does. The title states the situation.
+  Alerts other packages still raise with `NSAlert` (the composer's, a room
+  setting's, a call's screen access) keep the cancelling button leading and
+  the action trailing, destructive actions named and marked.
 - Message preview accessory (Slack's quoted card, `states/046`): when an
   alert concerns one message (Undo Send…, Remove…, Report…), its accessory
   view is a card with radius 8, a 1 pt `hairline` edge and 12 pt padding: the
@@ -7105,8 +7131,13 @@ Additions of CR-W14-22:
   took, and for focus failures [S8.6]. An error that belongs to a place shows
   there (3.0), never in an alert or a toast.
 - Checks: `alertButtonsFollowTheHIGOrder`; `destructiveButtonsAreNamedAndMarked`;
-  `messageAlertsShowThePreviewCard`; `reasonFieldIsFirstResponder`; render of
-  each catalogue alert.
+  `messageAlertsShowThePreviewCard`; `reasonFieldIsFirstResponder`;
+  `questionsAreSlacksConfirmDialogs`, `messagesHaveOneGreenOK`,
+  `newMessageAsksAgainInPlace`, `destructiveQuestionsGiveUpReturn` (the
+  window's prompts: no `NSAlert` view, Lato throughout, Slack's checkbox,
+  Cancel then the filled action); render of each catalogue alert, and of
+  the window's prompts (s30 `prompt-leave`, `prompt-remove-guest` beside
+  `states/051`, `prompt-inform` beside `states/058`, `prompt-new-message`).
 
 #### C69 Preferences rows (owner W14.1 for the rows, W14.9 for each pane's content; replaces C18's Settings form)
 
@@ -14255,7 +14286,8 @@ Banners and footer lines are content. They are never glass, never toasts and nev
  list pane (260 pt)                                   on `listPane`
  │  …last rows of the list…                        │
  │            ( ↓ Unread mentions )                │  glass capsule, 8 pt above the top line (3.4.8)
- │  ⚠  Notifications are off for Fabric  [Turn On…]│  tier 2, 28 pt
+ │  ⚠  Fabric can't notify you while it's closed   │  tier 2, 28 pt
+ │     Open Login Items…                           │  its link, under the sentence in a narrow pane
  │  ◌  Offline · Fabric will reconnect             │  tier 1, 28 pt
  ╰─────────────────────────────────────────────────╯  the lowest line 8 pt above the pane's bottom edge
 ```
@@ -14276,6 +14308,20 @@ decides which lines exist and in what order:
   rest under "N more…".
 - Dismissible: only "This Mac isn't verified" (3.14.15). No other line has a close control; each goes when its fact
   clears.
+- Notifications off is no line. A notifications permission problem (MAP §20's "Notifications are off for Fabric",
+  any `notificationsNotAuthorized` state) is Slack's permission banner along the window's foot (`states/038` light,
+  `dark-extra/004` dark), as Slack shows it: a 48 pt band in `footBanner` under the list pane and the cards, from
+  the list pane's leading edge to the window's trailing gutter, `cardGutter` of field above it and below it (above the
+  docked call bar while one shows), radius 6; the list pane and the cards stop above it. Centred in it, Slack's bell,
+  the sentence in 15 pt Lato Bold `footBannerInk` ("Fabric needs your permission to show notifications." before
+  Fabric has asked, "Notifications are off for Fabric." once they are off in System Settings) and the link "Turn on
+  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's; the close ✕ (14 pt, in
+  `footBannerInk`) centred 20 pt from the band's trailing edge. The link asks for the permission, or opens
+  Notifications in System Settings; the ✕ dismisses the fact for this launch, as a closed card is (3.20.5). The quit
+  dialog keeps naming the reason (3.30.4). Checks: `notificationsPermissionIsTheFootBanner` (the fact is the banner
+  and never a line, also while locked), `notificationsBannerIsSlacksFootBanner`,
+  `footBannerSitsUnderTheListPaneAndTheCards`; renders s3 `row-19-notifications-line` light and dark beside
+  `states/038`.
 - Text on the list pane: [C36] draws in list roles only (`listText`, `listTextUnread`, `listMeta`), so the lines work
   on either light list pane of [D43]; they are never `destructive`, `failure` or `inputError`.
 - List pane collapsed (⌃⌘S, or the automatic collapse below 1100 pt, 3.3.3): the lines are not drawn. While at
@@ -15090,7 +15136,7 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
   from ES 1.4.7: "Your account is ready." then the first-run pages a new sign-in shows (in the sign-in window); or
   "example.org can't turn guest accounts into full accounts." with Create New Account… and Cancel.
 - "Needs a full account": where a guest reaches for an action it is not offered (the composer's + menu items that
-  upload, a dropped file, ⌘N), one [C68] alert (`NSAlert`, the system's) with the action's sentence as its message
+  upload, a dropped file, ⌘N), one [C68] alert (the window's drawn confirm dialog) with the action's sentence as its message
   ("Guest accounts can't send photos or files."), Create Account… (the default, first) and Not Now. Context menus
   leave such items out.
 - A guest's failed join and a room that stops allowing guests (ES 1.4.7): the failure line under the room's preview or
@@ -15099,10 +15145,10 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
   Decline. A room whose server ended the guest's membership because it no longer allows guests (a leave in the guest's
   own name) stays in the list as left, with the line "This room no longer allows guests." and Create Account… where a
   member's line would be; a guest someone removed keeps the member's removal line and its reason.
-- Remove Guest Account… (Settings > Accounts, and the profile menu, 3.3.4): an `NSAlert` sheet, "Remove this guest
-  account?", the sentence that it can't be signed into again, a "Leave conversations" checkbox (the alert's accessory,
-  on by default, for a signed-in guest) with the line "Other people will see that you left.", Remove (destructive) and
-  Cancel (default). For a guest whose upgrade is unresolved (interrupted, or ended with its result unknown) the
+- Remove Guest Account… (Settings > Accounts, and the profile menu, 3.3.4): [C68]'s drawn confirm dialog as a sheet,
+  "Remove this guest account?", the sentence that it can't be signed into again, Slack's "Leave conversations"
+  checkbox (on by default, for a signed-in guest) with the line "Other people will see that you left.", Cancel and
+  Slack's red Remove, which Return never presses. For a guest whose upgrade is unresolved (interrupted, or ended with its result unknown) the
   sentence is "If example.org already created your account, you can still sign in as @p77w6be7nt:example.org with the
   password you chose. Otherwise this guest account can't be signed into again." and there is no checkbox. While Create
   an Account is still working, Remove Guest Account… is disabled with the help text "Creating your account…".
@@ -16978,11 +17024,12 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   huddle": the caller's 20 pt [C28 Avatar and monogram] avatar inline at its start, the name in Bold, "is inviting you
   to a video call" ("a voice call", "to see their screen" for a call placed by sharing, 3.25.7) in 15 pt `onPrimary`,
   at most two lines, every line hanging past the avatar. With two or more signed-in accounts the sentence ends with
-  " · " and the called account's display name, as notifications name the account (3.27.1). Decline and Accept sit
+  " · " and the called account's display name, as notifications name the account (3.27.1). Slack's two buttons sit
   right-aligned along the card's bottom, 16 pt in, 8 pt apart: 34 pt rectangles of radius 6, Decline in `ringDecline`
-  with its word in white (Slack's Not Now), Accept in white with "Accept" in `ringAcceptInk` after Slack's headphones
-  (Slack's Join), whatever the call's kind. Accept is the default button. Where the room refuses the user
-  `m.call.answer`, Decline is drawn alone in Accept's place at the trailing end.
+  reading Slack's "Not Now" in white, and Accept in white reading Slack's "Join" in `ringAcceptInk` after Slack's
+  headphones, whatever the call's kind (`huddles/049`). Their labels and tooltips are the words they show. Accept is
+  the default button. Where the room refuses the user `m.call.answer`, Decline is drawn alone in Accept's place at
+  the trailing end.
 - Answering follows the answering fact (3.25.5, second row). Accept sends one `m.call.answer` and opens the call
   window in the layout the call needs. Where the room refuses the user `m.call.answer`, the mirror draws Decline
   alone, in its own place, and Accept is not drawn. Decline stops the ring on this Mac and sends `m.call.reject` only
@@ -17335,7 +17382,7 @@ may. An invite without metadata cannot be told apart and rings as the video call
 
 - Ring mirror: the sentence names what the caller offers, "Ava Chen is inviting you to see their screen" in place
   of "a video call", and VoiceOver announces "Screen sharing from Ava Chen". Accept carries Slack's headphones, as
-  for any call, and accepting sends the user's voice and no camera; its accessibility label is "Accept", as for any
+  for any call, and accepting sends the user's voice and no camera; its accessibility label is "Join", as for any
   call. The header's Join pill reads "Join" as for any call.
 - The answer: Fabric's answer carries one stream, purpose `m.usermedia`, holding the microphone's audio track and no
   video track. Accepting never starts the camera, and the header's Join and the ring notification's Answer answer
@@ -17380,7 +17427,9 @@ The iPhone Phone app's in-call hold; Slack has none.
     "Connecting…". The account's call reads "On Hold".
   - Video window: the remote video becomes its last frame, held still and blurred (a Gaussian blur of the image, not
     a material) under `mediaDim`, with a centred "On hold" in 22 pt Bold `labelColor`. The tiles dim to 50 percent.
-    The name capsule keeps the name.
+    The name capsule keeps the name. While the tiles stand side by side, the held label is centred on the peer's tile,
+    12 pt inside its edges and at most two lines, so it belongs to that tile and never lies across the gap onto the
+    user's own; while the peer's screen fills the stage it is centred on the stage.
   - When the remote area shows the camera-off state (the peer's camera was off, or no video is negotiated in the
     video window), there is no frame to blur: the 96 pt avatar stays, unblurred, and the held label sits 12 pt below
     it.
@@ -18699,7 +18748,9 @@ drawn as Slack draws its own confirm dialogs (`states/046`, [S30]), not as the s
   under it Slack's checkbox "Don't ask again", which silences this reason. Footer: the reason's fix button leading
   (outlined, labelled as MAP §20 labels that fact's tier-2 line, for example Open Login Items…), Cancel outlined,
   then Quit Anyway, the default (Return), a destructive button in `destructiveFill`, Slack's raspberry, with Slack's
-  focus ring round it, as Slack's confirm dialog opens with its primary button focused ([C67]; `states/046`).
+  focus ring round it, as Slack's confirm dialog opens with its primary button focused ([C67]; `states/046`). Its white
+  title is 15 pt Semibold, since Slack's white "Delete" reads lighter than its Bold "Cancel"; the outlined buttons keep
+  15 pt Bold.
 - Several reasons: the body lists one row per reason, Slack's row-per-fix layout (`states/021`) without numbers,
   because the reasons are not steps. A row holds the reason's 13 pt glyph as its health line shows it [C36], the
   sentence in 15 pt `bodyText`, the fix as a small outlined button trailing, and a "Don't ask again" checkbox under

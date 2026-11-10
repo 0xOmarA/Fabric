@@ -222,13 +222,18 @@ package final class CallControlCircle: NSView {
     }
 
     /// The state's glyph at the shape's size: Slack's hollow monitor for the screen share, the upright ellipsis for more
-    /// (Slack's more control), SF Symbols' glyph otherwise.
+    /// (Slack's more control), Slack's outlined headphones for `.headphones`, SF Symbols' glyph otherwise.
     private func showGlyph() {
         if state.control == .screenShare {
             glyph.image = CallGlyph.screen(width: shape.screenWidth, label: state.label)
             return
         }
-        let image = FabricSymbol.image(SymbolUse(state.control.symbol(reading: state.reading), shape.glyphSize, .medium))
+        let name = state.control.symbol(reading: state.reading)
+        if name == .headphones {
+            glyph.image = SlackGlyph.headphones.image(width: shape.glyphSize + 1, label: "")
+            return
+        }
+        let image = FabricSymbol.image(SymbolUse(name, shape.glyphSize, .medium))
         glyph.image = state.control == .more ? image.map(Self.upright) : image
     }
 
