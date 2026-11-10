@@ -63,7 +63,7 @@ struct GenericKitTests {
                 GenericCases.all.flatMap { toolCase in eras.map { "\(body.name).\(function) \(toolCase.testDescription) \($0.rawValue)" } }
             }
         }
-        #expect(bodies.map(\.name) == ["AnnotationsGeneric", "ArgumentsGeneric"])
+        #expect(bodies.map(\.name) == ["AnnotationsGeneric", "ArgumentsGeneric", "ResultSizeGeneric", "UntrustedTextGeneric"])
         #expect(bodies.allSatisfy { !$0.functions.isEmpty && !$0.declaresTests })
         #expect(generated.filter { providers[$0.provider] == nil }.map(\.provider) == [])
         #expect(covered.sorted() == expected.sorted())
@@ -267,8 +267,11 @@ struct GenericKitTests {
     /// room and the encrypted direct chat with bob (alice's `m.direct` naming the chat), bob's 30 seeded messages in the
     /// plain and the encrypted room (the mention, reply, thread reply, edit, reaction, image and long message among
     /// them, nio decrypting every message of the encrypted room's), the pending invitation, the public room under its alias and in the
-    /// directory with the directory entries, the knock-only room alice is not in, the room alice left and the room she
-    /// muted.
+    /// directory with the directory entries, the knock-only room alice is not in, the room alice left, the room she
+    /// muted, the untrusted markers (the plain room named with its marker, the invitation that carries a marker reason)
+    /// and the long-message room alice joined. Parts built after the seeding write into the seeded rooms (the markers'
+    /// message and bob's new display name), so the seeded messages are the server's in their recorded order, not
+    /// necessarily its newest.
     @Test func everyWorldPartIsAtTheServerAsRecorded() async throws {
         try await MCPScenario.with(world: Set(WorldPart.allCases)) { kit in
             // Arrange
@@ -283,6 +286,7 @@ struct GenericKitTests {
             let aliased = try await kit.roomID(ofAlias: alias)
             let bob = try await kit.nio(.bob)
             let decrypted = try await bob.roomEvents(in: encrypted).filter { $0.type == "m.room.message" && $0.decrypted }.count
+            let markers = try await parts.untrustedMarkers()
 
             // Assert
             #expect(try await kit.roomEvents(in: encrypted).contains { $0.type == "m.room.encryption" && $0.isState })
@@ -292,7 +296,8 @@ struct GenericKitTests {
                 let seeded = await parts.seededMessages(in: room)
                 #expect(seeded.count == 30)
                 #expect(Set(seeded.map(\.kind)) == [.text, .mention, .reply, .threadReply, .edit, .reaction, .image, .long])
-                #expect(try await kit.latestEvent(in: room) == seeded.last?.eventID)
+                let recorded = seeded.map(\.eventID)
+                #expect(try await kit.eventIDs(in: room).filter(Set(recorded).contains) == recorded)
             }
             #expect(decrypted == 29)
             #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.pendingInvitation)) == "invite")
@@ -302,6 +307,9 @@ struct GenericKitTests {
             #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.knockOnlyRoom)) == nil)
             #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.leftRoom)) == "leave")
             #expect(try await kit.roomPushRuleActions(parts.room(.mutedRoom)) == [])
+            #expect(try await kit.stateText("m.room.name", member: "name", in: kit.world.plainRoom) == markers.text(.roomName))
+            #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.untrustedMarkers)) == "invite")
+            #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.longMessageRoom)) == "join")
         }
     }
 
@@ -705,6 +713,23 @@ extension MCPScenario {
             chats[member.key.rawValue] = try member.value.decode([String].self)
         }
         return chats
+    }
+
+    /// The IDs of `room`'s newest 100 events at the server as alice reads them, oldest first.
+    func eventIDs(in room: RoomId) async throws -> [String] {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: ["dir": "b", "limit": "100"]),
+            as: world.alice.user
+        ).requiring(status: 200..<300, path: "messages")
+        return try response.document().root.member("chunk").elements().reversed().map { try $0.decode(String.self, at: "event_id") }
+    }
+
+    /// The text `member` of `room`'s state event of `type` with the empty state key, as alice reads it at the server.
+    func stateText(_ type: String, member: String, in room: RoomId) async throws -> String {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/"), as: world.alice.user
+        ).requiring(status: 200..<300, path: type)
+        return try response.document().root.decode(String.self, at: JSONKey(member))
     }
 
     /// `user`'s membership in `room` as bob, who created it, reads it at the server; `nil` when the room has no member
