@@ -634,9 +634,9 @@ package final class SettingsEditSheet: FormSheetController {
     package var showMenu: (NSMenu, NSView) -> Void = { menu, anchor in
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
-    /// Chooses the photo's file: the system's open panel for one file, nil when cancelled (FabricUI does not import
-    /// UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by type); tests answer with a file.
-    package var choosePhotoFile: @MainActor () -> URL? = SettingsEditSheet.photoFromPanel
+    /// Runs the photo's open panel for one file as a sheet on the sheet's window (`FilePanels`; FabricUI does not
+    /// import UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by type); tests answer with a file.
+    package var panels = FilePanels.system
     /// Decodes a chosen file's picture once, when it is chosen, away from the main actor, so a large file never stalls
     /// the sheet; nil when the file is not a picture Image I/O can read. Tests answer with a picture or with none.
     package var readPhoto: @Sendable (URL) async -> CGImage? = { url in await SettingsEditSheet.picture(at: url) }
@@ -770,18 +770,6 @@ package final class SettingsEditSheet: FormSheetController {
         }
     }
 
-    /// The file the system's open panel gives for one file, nil when cancelled or when it is not an image AppKit reads.
-    /// The panel opens on the display the run asks for.
-    private static func photoFromPanel() -> URL? {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        guard WindowScreenPlacement.process.runModal(panel) == .OK else {
-            return nil
-        }
-        return panel.url
-    }
-
     /// The picture of the file at `url`, read and decoded on the concurrent pool, nil when it is not a picture AppKit
     /// can read.
     @concurrent
@@ -819,11 +807,18 @@ package final class SettingsEditSheet: FormSheetController {
         showMenu(photoMenu(), sender)
     }
 
-    /// Choose Photo… was chosen: the chosen image shows in the avatar and Save Changes saves it with the name.
+    /// Choose Photo… was chosen: the open panel runs as a sheet on the sheet's own window, which shows where the room's
+    /// window was placed; the chosen image shows in the avatar and Save Changes saves it with the name.
     @objc private func choosePhotoChosen() {
-        guard let file = choosePhotoFile() else {
-            return
+        panels.choose(.openFile, on: FormKit.window(of: view)) { [weak self] files in
+            if let file = files.first {
+                self?.choose(file)
+            }
         }
+    }
+
+    /// `file` was chosen: its picture is read once, away from the main actor, and taken when the read ends.
+    private func choose(_ file: URL) {
         keepTypedName()
         photoAttempt += 1
         let attempt = photoAttempt

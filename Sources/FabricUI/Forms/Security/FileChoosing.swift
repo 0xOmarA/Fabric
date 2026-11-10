@@ -1,42 +1,44 @@
-internal import AppKit
+package import AppKit
 package import Foundation
 
-/// Lets the user pick the file a key export writes or a key import reads (ES 1.8.11). The production chooser shows
-/// the system panels; tests answer with fixed URLs, so no test opens a panel.
+/// Lets the user pick the file a key export or Export Logs writes or a key import reads (ES 1.8.11). The production
+/// chooser shows the system panels, each as a sheet on the window the request came from (`FilePanels`); tests answer
+/// with fixed URLs, so no test opens a panel.
 ///
 /// ```swift
-/// guard let destination = chooser.chooseExportDestination(suggestedName: "fabric-keys.txt") else { return }
+/// chooser.chooseExportDestination(suggestedName: "fabric-keys.txt", on: host.window) { destination in
+///     if let destination { export(to: destination) }
+/// }
 /// ```
 package protocol FileChoosing {
-    /// The file to write, or `nil` when the user cancelled the panel.
-    func chooseExportDestination(suggestedName: String) -> URL?
-    /// The file to read, or `nil` when the user cancelled the panel.
-    func chooseImportSource() -> URL?
+    /// Asks for the file to write, as a sheet on `window`; `chosen` hears it, or nil when the user cancelled.
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
+    /// Asks for the file to read, as a sheet on `window`; `chosen` hears it, or nil when the user cancelled.
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
 }
 
-/// The system open and save panels, each on the display the run asks for (`WindowScreenPlacement`).
+/// The system open and save panels, each a sheet on the window that asked (`FilePanels`), so it shows on the display
+/// that window was placed on (`WindowScreenPlacement`).
 package struct PanelFileChooser: FileChoosing {
-    /// Where the panels open.
-    private let screen: WindowScreenPlacement
+    /// The panels it runs.
+    private let panels: FilePanels
 
-    /// A chooser that shows the system panels on the display `screen` asks for.
-    package init(screen: WindowScreenPlacement = .process) {
-        self.screen = screen
+    /// A chooser running `panels`: AppKit's by default.
+    package init(panels: FilePanels = .system) {
+        self.panels = panels
     }
 
-    /// Shows a save panel with `suggestedName`.
-    package func chooseExportDestination(suggestedName: String) -> URL? {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = suggestedName
-        panel.canCreateDirectories = true
-        return screen.runModal(panel) == .OK ? panel.url : nil
+    /// A save panel offering `suggestedName`, as a sheet on `window`.
+    package func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        panels.choose(.save(suggestedName: suggestedName), on: window) { files in
+            chosen(files.first)
+        }
     }
 
-    /// Shows an open panel for one file.
-    package func chooseImportSource() -> URL? {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        return screen.runModal(panel) == .OK ? panel.url : nil
+    /// An open panel for one file, as a sheet on `window`.
+    package func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        panels.choose(.openFile, on: window) { files in
+            chosen(files.first)
+        }
     }
 }

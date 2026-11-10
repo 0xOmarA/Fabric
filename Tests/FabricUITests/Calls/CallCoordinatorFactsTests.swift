@@ -2,9 +2,10 @@ import AppKit
 import FabricCore
 import FabricProtocol
 import FabricTestTime
-import FabricUI
 import FabricVoIP
 import Testing
+
+@testable import FabricUI
 
 /// What the coordinator hands its surfaces beyond the session's facts (DESIGN.md 3.25.3, 3.25.4): the room's facts the
 /// app reads (the peer's name, Accept, Call Back, the account on the mirror), the ring's kind from the invite, the name
@@ -366,6 +367,35 @@ import Testing
         #expect(frames.frames[.video] == left)
     }
 
+    /// A call window on screen whose layout changes (the call gains video, then the user switches it to the small
+    /// window) goes straight to its frame on the built-in display when the frame saved for the new layout lies on the
+    /// external display: while it shows it is given no other frame, neither the saved one nor the small window's
+    /// resize of it, so it never shows on the external display first.
+    @Test func callWindowOnScreenGoesStraightToItsPlacedFrameWhenItsLayoutChanges() {
+        // Arrange
+        let screens = [WindowScreenPlacementTests.external, WindowScreenPlacementTests.builtin]
+        let runScreen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { screens })
+        let frames = MemoryCallWindowFrames()
+        frames.save(WindowScreenPlacementTests.window(CGRect(x: 800, y: 400, width: 960, height: 600)), as: .video)
+        frames.save(WindowScreenPlacementTests.window(CGRect(x: 2000, y: 1000, width: 420, height: 300)), as: .audio)
+        let placement = CallWindowPlacement(frames: frames, runScreen: runScreen)
+        let panel = FrameRecordingCallPanel(contentRect: CGRect(origin: .zero, size: CallWindowLayout.videoSize), styleMask: CallPanel.style, backing: .buffered, defer: true)
+        let content = CallWindowContent(.test(.connected(.good), media: .voice))
+        let view = CallViewController(
+            content: content, actions: RecordingActions(), surfaces: QuietSurfaces(),
+            deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: RecordingMenus(), labels: UserIdLabels())
+        let controller = CallWindowController(room: content.facts.room, callViewController: view, placement: placement, panel: panel) { _ in }
+        panel.shows = true
+
+        // Act
+        controller.apply(CallWindowContent(.test(.connected(.good), media: .video)))
+        view.toggleSize()
+
+        // Assert
+        #expect(panel.framesWhileShown == [CGRect(x: 2836, y: 202, width: 960, height: 600), CGRect(x: 3595, y: 617, width: 388, height: 270)])
+        #expect(panel.framesWhileShown.allSatisfy(WindowScreenPlacementTests.builtin.visibleFrame.contains))
+    }
+
     /// A call window of `media`, connected, placed by `placement`.
     private static func window(_ media: FabricVoIP.CallMedia, placement: CallWindowPlacement) -> CallWindowController {
         let content = CallWindowContent(.test(.connected(.good), media: media))
@@ -388,5 +418,35 @@ import Testing
             call: CallIDs.call("shared-call"), sender: CallParty(user: CallIDs.user("alice"), party: try? CallPartyID("ALICEPARTY")),
             level: .current,
             kind: .invite(InviteSignal(offer: offer, lifetime: .seconds(60), target: .anyMember, media: offer.offeredMedia, streams: streams)))
+    }
+}
+
+/// A call panel that says it is on screen once `shows` is set, without ever reaching it, and records every frame it is
+/// given from then on, the way it would show each of them.
+final class FrameRecordingCallPanel: CallPanel {
+    /// Whether the panel stands for one on screen.
+    var shows = false
+    /// The frames it was given while it showed, oldest first.
+    private(set) var framesWhileShown: [CGRect] = []
+
+    /// On screen once `shows` is set.
+    override var isVisible: Bool {
+        shows
+    }
+
+    /// Records the frame while the panel shows, then takes it without drawing.
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        if shows {
+            framesWhileShown.append(frameRect)
+        }
+        super.setFrame(frameRect, display: false)
+    }
+
+    /// Records the frame the new origin gives while the panel shows, then takes it.
+    override func setFrameOrigin(_ point: NSPoint) {
+        if shows {
+            framesWhileShown.append(CGRect(origin: point, size: frame.size))
+        }
+        super.setFrameOrigin(point)
     }
 }

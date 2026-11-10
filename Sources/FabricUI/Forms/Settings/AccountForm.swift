@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricPresentation
-internal import AppKit
+package import AppKit
 package import Foundation
 package import SwiftUI
 
@@ -488,11 +488,25 @@ package final class AccountFormModel: Observable {
     private var storedContactSheet: ContactSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
+    /// Runs Choose Photo…'s open panel.
+    private let panels: FilePanels
 
-    /// A form over `facts`.
-    package init(facts: AccountFormFacts, perform: @escaping (AccountFormAction) -> Void) {
+    /// A form over `facts` whose open panel `panels` runs (AppKit's by default).
+    package init(facts: AccountFormFacts, panels: FilePanels = .system, perform: @escaping (AccountFormAction) -> Void) {
         storedFacts = facts
+        self.panels = panels
         self.perform = perform
+    }
+
+    /// Choose Photo…: the system's open panel for one picture as a sheet on `window`, the Settings window the form is
+    /// in (`FilePanels`), so it shows where that window was placed; the chosen file becomes the photo, and a file that
+    /// is not a picture Fabric reads ends in the photo's failure line.
+    package func choosePhoto(on window: NSWindow?) {
+        panels.choose(.openFile, on: window) { [perform] files in
+            if let file = files.first {
+                perform(.choosePhoto(file))
+            }
+        }
     }
 
     /// The facts shown.
@@ -861,13 +875,15 @@ nonisolated enum AccountFormLayout {
 }
 
 /// The 64 pt profile photo (3.24.2): the account's monogram on a rounded square. Where the server lets the photo be
-/// changed, a click opens its menu: Choose Photo…, which opens the system's open panel for one picture, and Remove
-/// Photo while the account has a photo.
+/// changed, a click opens its menu: Choose Photo…, which opens the system's open panel for one picture as a sheet on
+/// the window the photo is in, and Remove Photo while the account has a photo.
 private struct ProfilePhoto: View {
     /// The form.
     let model: AccountFormModel
     /// The facts shown.
     let facts: AccountFormFacts
+    /// The window the photo is in, which Choose Photo…'s panel is a sheet on.
+    @State private var host = HostWindow()
 
     /// The photo's side.
     private static let side: CGFloat = 64
@@ -877,9 +893,7 @@ private struct ProfilePhoto: View {
         if facts.photoEditable {
             Menu {
                 Button(AccountFormCopy.choosePhoto) {
-                    if let file = Self.pictureFromPanel() {
-                        model.perform(.choosePhoto(file))
-                    }
+                    model.choosePhoto(on: host.window)
                 }
                 .accessibilityLabel(AccountFormCopy.choosePhoto)
                 if facts.hasPhoto {
@@ -890,6 +904,7 @@ private struct ProfilePhoto: View {
             }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
             .accessibilityLabel(AccountFormCopy.profilePhoto)
+            .background(HostWindowReader(host: host))
         } else {
             picture
         }
@@ -903,18 +918,6 @@ private struct ProfilePhoto: View {
         .resizable().frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.side), style: .continuous))
         .accessibilityLabel(AccountFormCopy.profilePhoto)
-    }
-
-    /// The picture file the system's open panel gives for one file, nil when cancelled; a file that is not a picture
-    /// Fabric reads ends in the photo's failure line. The panel opens on the display the run asks for.
-    private static func pictureFromPanel() -> URL? {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        guard WindowScreenPlacement.process.runModal(panel) == .OK else {
-            return nil
-        }
-        return panel.url
     }
 }
 

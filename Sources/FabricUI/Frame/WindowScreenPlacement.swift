@@ -54,17 +54,19 @@ extension PlacementScreen {
 /// does a window that opens on the built-in display with no frame saved yet (a call window's first frame while no main
 /// window is open).
 ///
-/// Every show path places its window before ordering it front: a window or window controller through `place(_:)`,
-/// `placeCentred(_:)` or `showWindow(_:)`, an app-modal session through `runModal(for:)`, an open or save panel through
-/// `runModal(_:)` or `begin(_:completionHandler:)`. The watch is no substitute: a window ordered front while Fabric is
-/// not active goes behind the active app's key window and becomes neither key nor main, so the watch would move it only
-/// once it is visible on the other display.
+/// Every show path places its window before ordering it front, never after: a window or window controller through
+/// `place(_:)`, `placeCentred(_:)` or `showWindow(_:)`, an app-modal session through `runModal(for:)`, a window already
+/// on screen that takes a new frame through `place(_:at:)`, which gives it its placed frame in one step. An open or save
+/// panel is never run as a panel of its own, which AppKit centres on the main display as it shows it: it runs as a
+/// sheet on the placed window that asked for it (`FilePanels`). The watch is no substitute: a window ordered front
+/// while Fabric is not active goes behind the active app's key window and becomes neither key nor main, so the watch
+/// would move it only once it is visible on the other display.
 ///
 /// ```swift
 /// WindowScreenPlacement.process.place(window)          // before ordering it front: no flash on the other display
 /// window.makeKeyAndOrderFront(nil)
 /// WindowScreenPlacement.process.showWindow(settings)   // a window controller's window, placed, then shown
-/// WindowScreenPlacement.process.runModal(panel)        // an open panel, centred on the target display, then run
+/// WindowScreenPlacement.process.place(panel, at: saved) // a window on screen goes straight to its placed frame
 /// ```
 package struct WindowScreenPlacement {
     /// Whether the environment asked for the built-in display.
@@ -128,6 +130,20 @@ package struct WindowScreenPlacement {
         return true
     }
 
+    /// Gives `window` the frame `frame` in one step, or the frame it moves to on the target display when `frame` lies
+    /// elsewhere (`frame(for:)`): a window on screen goes straight to where it ends and never shows at `frame` first.
+    /// A window that follows its parent or is in full screen takes `frame` as it is. A window it moves stops saving its
+    /// frame (`keepSavedFrame(of:)`) before it takes the frame; true when it moved.
+    @discardableResult
+    package func place(_ window: NSWindow, at frame: CGRect) -> Bool {
+        let moved = Self.followsParent(window) || window.styleMask.contains(.fullScreen) ? nil : self.frame(for: frame)
+        if moved != nil {
+            Self.keepSavedFrame(of: window)
+        }
+        window.setFrame(moved ?? frame, display: window.isVisible)
+        return moved != nil
+    }
+
     /// Centres `window` (`NSWindow.center()`), then places it (`place(_:)`): with a target it ends centred on the
     /// target display, with none it is centred where AppKit centres it (a form, the verification window, a dialog).
     package func placeCentred(_ window: NSWindow) {
@@ -152,22 +168,6 @@ package struct WindowScreenPlacement {
         placeCentred(window)
         window.makeKeyAndOrderFront(nil)
         return NSApp.runModal(for: window)
-    }
-
-    /// Runs `panel` app-modal (`NSSavePanel.runModal()`) once it has its frame centred on the target display
-    /// (`placeCentred(_:)`); returns how it ended. The panel is not ordered front first (AppKit sets an open or save
-    /// panel up as it runs it), so should AppKit still show it elsewhere, the process's watch moves it
-    /// (`WindowScreenWatch`).
-    package func runModal(_ panel: NSSavePanel) -> NSApplication.ModalResponse {
-        placeCentred(panel)
-        return panel.runModal()
-    }
-
-    /// Shows `panel` without a parent window (`NSSavePanel.begin(completionHandler:)`) once it has its frame centred on
-    /// the target display (`placeCentred(_:)`), as `runModal(_:)` does; `completionHandler` hears how it ended.
-    package func begin(_ panel: NSSavePanel, completionHandler: @escaping (NSApplication.ModalResponse) -> Void) {
-        placeCentred(panel)
-        panel.begin(completionHandler: completionHandler)
     }
 
     /// The visible frame windows of their own open in (a ring panel's corner, a call window's first frame): the
@@ -243,9 +243,10 @@ protocol PlacedFrameKeeping: NSWindow {
 
 /// The hook that keeps a process's windows on `WindowScreenPlacement`'s target: every window that becomes visible
 /// (its occlusion state gains `.visible`) or becomes key or main on another display is placed, including the windows
-/// of modal sessions (`NSAlert.runModal`, `NSApp.runModal(for:)`, open and save panels), which AppKit centres on the
-/// main screen as they show. Its observers run inside each post (AppKit posts these on the main thread), so they also
-/// run inside a modal session's run loop.
+/// of modal sessions (`NSAlert.runModal`, `NSApp.runModal(for:)`), which AppKit centres on the main screen as they
+/// show. Its observers run inside each post (AppKit posts these on the main thread), so they also run inside a modal
+/// session's run loop. It is a backstop for what AppKit shows itself, never a show path: whatever it moves was visible
+/// on the other display first.
 ///
 /// ```swift
 /// WindowScreenWatch.installForProcess()   // at launch, before the first window shows

@@ -54,6 +54,8 @@ struct SecurityInputSheetView: View {
     @State private var randomKey = true
     /// The file chosen for a key export or import.
     @State private var file: URL?
+    /// The window the sheet is in, which the file's panel is a sheet on.
+    @State private var host = HostWindow()
 
     /// The fields of the sheet.
     var body: some View {
@@ -123,10 +125,11 @@ struct SecurityInputSheetView: View {
     private var transfer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
-                file = pickFile()
+                pickFile()
             } label: {
                 Text(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
             }
+            .background(HostWindowReader(host: host))
             SecureField(SecurityCopy.passphraseField, text: $secret)
                 .accessibilityLabel(SecurityCopy.passphraseField)
         }
@@ -138,12 +141,16 @@ struct SecurityInputSheetView: View {
         !actions.isBusy && Self.action(of: sheet, secret: secret, older: older, randomKey: randomKey, file: file) != nil
     }
 
-    /// Asks for the file the sheet's action uses.
-    private func pickFile() -> URL? {
+    /// Asks for the file the sheet's action uses with a panel that is a sheet on the sheet's window; a cancelled panel
+    /// clears the file.
+    private func pickFile() {
+        let take: @MainActor (URL?) -> Void = { chosen in
+            file = chosen
+        }
         switch sheet {
-        case .exportKeys: chooser.chooseExportDestination(suggestedName: SecurityPaneCopy.exportFileName)
-        case .importKeys: chooser.chooseImportSource()
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .repair: nil
+        case .exportKeys: chooser.chooseExportDestination(suggestedName: SecurityPaneCopy.exportFileName, on: host.window, chosen: take)
+        case .importKeys: chooser.chooseImportSource(on: host.window, chosen: take)
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .repair: return
         }
     }
 
