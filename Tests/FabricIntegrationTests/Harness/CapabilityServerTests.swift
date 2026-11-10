@@ -12,8 +12,10 @@ struct CapabilityServerTests {
     static let messageCount = 120
 
     /// A room with more events than one page holds: `history(of:as:)` pages back to the room's creation and returns
-    /// every event once, oldest first.
-    @Test func historyPagesPastOneHundredEventsAndStopsAtTheRoomsStart() async throws {
+    /// every event once, oldest first. Paging is bounded: a read limited to one page fails naming the room and the token
+    /// the next page would have started from, so a read that never reaches the start fails within its pages, never
+    /// hangs.
+    @Test func historyPagesPastOneHundredEventsStopsAtTheRoomsStartAndFailsPastItsPageLimit() async throws {
         // Arrange
         let server = try await CapabilityServer.open(test: #function, file: #fileID)
         let bob = try await server.counterpart(prefix: "bob")
@@ -28,9 +30,21 @@ struct CapabilityServerTests {
 
         // Act
         let history = try await server.history(of: room, as: bob.account)
+        let limited: HarnessFailure?
+        do throws(HarnessFailure) {
+            _ = try await server.history(of: room, as: bob.account, pageLimit: 1)
+            limited = nil
+        } catch {
+            limited = error
+        }
         try await server.close()
 
         // Assert
+        let past: (what: String, pages: Int, token: String)? =
+            if case .pagedPast(let what, let pages, let token)? = limited { (what, pages, token) } else { nil }
+        #expect(past?.what == "the history of \(room.rawValue)", "a read limited to one page ended with \(String(describing: limited))")
+        #expect(past?.pages == 1)
+        #expect(past?.token.isEmpty == false)
         #expect(history.count > 100)
         #expect(history.first?.type == "m.room.create")
         #expect(history.filter { $0.type == "m.room.message" }.compactMap(\.body) == sent)

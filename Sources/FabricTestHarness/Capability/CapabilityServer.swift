@@ -120,12 +120,25 @@ package final class CapabilityServer: Sendable {
         _ = try await tenant.request(RawAdminRequest(method: .post, path: path, body: [:]), as: account).requiring(status: 200..<300, path: path)
     }
 
-    /// Every event of `room` the server serves `reader` (a member), oldest first, paged to the start with `/messages`.
-    package func history(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityEvent] {
+    /// The most `/messages` pages `history(of:as:)` reads by default: 5,000 events, far more than a capability test's
+    /// room holds.
+    package static let historyPageLimit = 50
+
+    /// Every event of `room` the server serves `reader` (a member), oldest first, paged to the start with `/messages`, at
+    /// most `pageLimit` pages of 100. A read that would ask for a page past the limit fails with
+    /// `HarnessFailure.pagedPast` naming the room and the token it would have asked from, so paging that never reaches
+    /// the start (a token that does not move, a server that keeps answering with events) fails the test at once instead
+    /// of running until the run's time limit.
+    package func history(of room: RoomId, as reader: TestAccount, pageLimit: Int = historyPageLimit) async throws(HarnessFailure) -> [CapabilityEvent] {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/messages"
         var collected: [CapabilityEvent] = []
         var from: String?
+        var pages = 0
         repeat {
+            if pages == pageLimit {
+                throw .pagedPast(what: "the history of \(room.rawValue)", pages: pages, token: from ?? "")
+            }
+            pages += 1
             var query = ["dir": "b", "limit": "100"]
             if let from {
                 query["from"] = from

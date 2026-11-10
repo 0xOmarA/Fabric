@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricRuntime
 import FabricTestHarness
 import FabricTestScratch
@@ -115,22 +116,42 @@ struct CapabilityHarnessTests {
         }
     }
 
-    /// The app's own drawing reads the accessibility display settings the test fixed, whatever this Mac's are: a
-    /// source of its own with those settings, never the source that follows the system's.
+    /// The app's own drawing reads the accessibility display settings the test fixed, whatever this Mac's are. The test
+    /// fixes every setting the other way from this Mac's, so a part that reads the Mac's has other settings than the
+    /// fixed ones, and reads them back from what the window built: the shell's source, the search results card's, and
+    /// the settings the conversation's row of a search result flashed under. A launch that fixes none has every
+    /// setting off.
     @Test func theAppDrawsWithTheDisplaySettingsTheTestFixedNeverTheMacs() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
-            let fixed = DisplayOptions(transparency: .reduced, contrast: .increased, motion: .reduced)
+            let mac = DisplayOptionsSource.shared.options
+            let fixed = DisplayOptions(
+                transparency: mac.transparency == .reduced ? .standard : .reduced, contrast: mac.contrast == .increased ? .standard : .increased,
+                motion: mac.motion == .reduced ? .standard : .reduced, differentiation: mac.differentiation == .withoutColour ? .colour : .withoutColour)
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Harbour", members: [alice])
+            let message = try await bob.sendText("The ferry leaves at nine", to: room)
+            let standard = try await scenario.launchApp()
+            let app = try await scenario.launchApp(display: fixed)
+            let session = try await app.signIn(alice)
+            try await app.settle("the room in the list") { session.listModel.content.items.contains { $0.id == room } }
 
             // Act
-            let standard = try await scenario.launchApp()
-            let adjusted = try await scenario.launchApp(display: fixed)
+            try await app.searchMessages(for: "ferry")
+            let row = try await app.openSearchResult(message)
+            let window = try app.window
+            let shell = window.shell.options
+            let card = window.search?.presenter.host.card.options
 
             // Assert
             #expect(standard.parts.displayOptions !== DisplayOptionsSource.shared)
             #expect(standard.parts.displayOptions.options == .standard)
-            #expect(adjusted.parts.displayOptions !== DisplayOptionsSource.shared)
-            #expect(adjusted.parts.displayOptions.options == fixed)
+            #expect(shell === app.parts.displayOptions)
+            #expect(shell.options == fixed)
+            #expect(card === app.parts.displayOptions)
+            #expect(row.jumpFlash != nil)
+            #expect(row.jumpOptions == fixed, "this Mac's settings: \(mac)")
         }
     }
 

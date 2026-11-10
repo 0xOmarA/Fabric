@@ -43,7 +43,7 @@ extension TimelineViewController {
     /// for the first time starts the flash.
     func showJump(in view: TimelineRowView, item: TimelineItem) {
         guard var jump = searchJump, Self.shows(jump.event, item) else {
-            view.showJump(nil, marks: [], options: DisplayOptionsSource.shared.options)
+            view.showJump(nil, marks: [], options: environment.options.options)
             return
         }
         if jump.phase == .waiting {
@@ -53,7 +53,7 @@ extension TimelineViewController {
             searchJump = jump
             startFlash(until: started.advanced(by: MotionToken.jumpFlash.duration), number: jumpNumber)
         }
-        view.showJump(jump.phase, marks: jump.marks, options: DisplayOptionsSource.shared.options)
+        view.showJump(jump.phase, marks: jump.marks, options: environment.options.options)
     }
 
     /// Whether `item` shows `event`: its stored event, or the user's own message whose row keeps its echo's identity

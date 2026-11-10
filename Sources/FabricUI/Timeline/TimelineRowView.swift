@@ -90,6 +90,9 @@ package final class TimelineRowView: NSTableRowView {
     }
     /// The jump flash of a search result opened at this row (3.6.5), if it is that row.
     package private(set) var jumpFlash: JumpFlashPhase?
+    /// The display settings the jump flash last changed under (tests and diagnostics): the timeline's, whose Reduce
+    /// Motion decides whether a change fades; nil before the row showed a flash or its end.
+    package private(set) var jumpOptions: DisplayOptions?
     /// The flash's tint behind the row's content: a view of its own, which the table's handling of the row's own
     /// background never touches.
     private let jumpTint = NSView()
@@ -197,6 +200,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         let fades = jumpFlash != nil && phase != nil && options.motion != .reduced
         jumpFlash = phase
+        jumpOptions = options
         CATransaction.begin()
         CATransaction.setDisableActions(!fades)
         CATransaction.setAnimationDuration(MotionToken.quick.seconds)
@@ -551,6 +555,7 @@ package final class TimelineRowView: NSTableRowView {
         profileButton.setHovering(false)
         profilePerson = nil
         jumpFlash = nil
+        jumpOptions = nil
         messageText.matches = []
         jumpTint.isHidden = true
         jumpBar.isHidden = true
