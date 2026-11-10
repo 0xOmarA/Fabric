@@ -13,8 +13,10 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 8: version 7 with agent access's arrival journal (`access_arrival`, `access_arrival_epoch`, AA 8.2,
-    /// CR-W12-53 (1)). Version 7 added the index `event_member_key`, so the own-join term finds the user's own member events
+    /// Version 9: version 8 with the refusals of the account's requests to join (`refused_knock`, DC 9.1): a `leave`
+    /// another user sent over the account's `knock`, recorded when the leave is applied, so a refusal whose event states
+    /// no `unsigned.prev_content` still reads as one. Version 8 added agent access's arrival journal (`access_arrival`,
+    /// `access_arrival_epoch`, AA 8.2, CR-W12-53 (1)). Version 7 added the index `event_member_key`, so the own-join term finds the user's own member events
     /// without reading the room's timeline (Law 11, DC 11.4). Version 6 added the indexes `room_summary_successor` and
     /// `timeline_gap_sequence`, so the room list finds the predecessors of a changed room and the unread counts the gaps
     /// of one sequence without reading a row per stored room (Law 11, DC 4.1, 11.4). Version 5 added the accepted third-party invitation tokens of each room
@@ -22,11 +24,14 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.eighth
-    /// Every build reads version 8: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
+    package static let currentVersion = SchemaVersion.ninth
+    /// Every build reads version 9: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 8: an older build writes no arrival (agent access does not run in it), so a client
+    /// Every build writes version 9: an older build records no refusal and never ends one, so a refusal it applies without
+    /// `prev_content` reads as a plain leave, and a record it fails to end is read only while the room's own member event
+    /// is still a leave another user sent that states no previous membership; an older build writes no arrival (agent
+    /// access does not run in it), so a client
     /// reading the journal meets a gap it never resumes across, which the next epoch ends; an older build writing a 25-byte key beside 34-byte ones is overwritten by the
     /// next commit of the room under this build, keys of two layouts never compare equal, a presence choice an older
     /// build records leaves `status` as the user last set it, a token an older build does not record is recorded
@@ -35,7 +40,7 @@ package enum SyncModule: SchemaModule {
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
-        SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight
+        SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -50,6 +55,8 @@ package enum SyncModule: SchemaModule {
     /// (about 3 SQLite steps per event): one statement SQLite cannot cut into chunks, run once per store, and the only
     /// statement of its step, so no other work of an upgrade grows with the events behind it (DC 17). Version 7 to 8:
     /// the arrival journal's tables, created empty (schema only: the journal starts with an account's first grant).
+    /// Version 8 to 9: `refused_knock`, created empty (schema only: a refusal applied before it reads from its event's
+    /// `prev_content` as before).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -138,6 +145,19 @@ package enum SyncModule: SchemaModule {
             statements: ["CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'"],
             followUp: .schemaOnly),
         MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
+        MigrationStep(from: .eighth, statements: versionNine, followUp: .schemaOnly),
+    ]
+
+    /// What version 9 adds: the refusals of the account's requests to join (DC 9.1, `KnockRefusals`), one row per room
+    /// whose own member event is a `leave` another user sent over the account's `knock`, ended by the room's next own
+    /// membership transition.
+    private static let versionNine: [StaticString] = [
+        """
+        CREATE TABLE refused_knock (
+          room_nid        INTEGER PRIMARY KEY,
+          refused_commit  INTEGER NOT NULL
+        ) STRICT
+        """,
     ]
 
     /// What version 8 adds: agent access's arrival journal (AA 8.2), one row per arrival of every source on one

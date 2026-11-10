@@ -29,6 +29,17 @@ enum PlannedAction: Sendable, Equatable {
     case checkObservation
     /// The observation deadline passed: read back the effect (backbone 4.4).
     case observationDeadline
+
+    /// What a plan that hit storage trouble does once its local backoff ends (`StepCompletion.localRetry`): a read-back
+    /// reads back again, keeping the deadline that passed; anything else runs the current step, where a remote step's
+    /// possibly attempted bytes rebase or read back first. An observation check's retry is the engine's own
+    /// (`IntentEngine.retryCheck`) and ignores this.
+    var localRetryAction: RetryAction {
+        switch self {
+        case .observationDeadline: .readBackObservation
+        case .local, .freezeThenRemote, .remote, .verify, .checkObservation: .runStep
+        }
+    }
 }
 
 /// Who prepared an intent's current remote step.
@@ -60,9 +71,9 @@ enum StepCompletion: Sendable, Equatable {
     case awaitingObservation
     /// Retry the action after the delay.
     case retry(after: Duration, then: RetryAction)
-    /// Storage trouble: nothing of the failed transaction committed; retry after this local backoff, computed
-    /// from the plan's kind profile and local attempt.
-    case localRetry(after: Duration)
+    /// Storage trouble: nothing of the failed transaction committed; after this local backoff, computed from the
+    /// plan's kind profile and local attempt, do the action (`PlannedAction.localRetryAction`).
+    case localRetry(after: Duration, then: RetryAction)
     /// Wait for a satisfied path, then do the action.
     case waitForPath(then: RetryAction)
     /// Wait for a credential generation after `epoch`, then do the action.

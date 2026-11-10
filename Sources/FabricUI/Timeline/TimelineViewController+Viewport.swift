@@ -179,8 +179,8 @@ extension TimelineViewController: TimelineRowHandling {
                 gapRequests[gap.gap] = nil
             }
             requestGap(gap.gap)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore,
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

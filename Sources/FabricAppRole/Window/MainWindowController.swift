@@ -399,6 +399,12 @@ package final class MainWindowController: NSWindowController {
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
+        pane.forward = { [weak self] event, timeline in
+            self?.forwardEvent(event, in: timeline)
+        }
+        pane.editPins = { [weak self] event, choice, timeline in
+            self?.editPins(event, choice, in: timeline)
+        }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
         }

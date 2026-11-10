@@ -20,6 +20,10 @@ final class CapabilityScenario {
     let server: CapabilityServer
     /// The apps launched, quit when the scenario ends.
     private var apps: [CapabilityApp] = []
+    /// The agents launched, stopped when the scenario ends, before the apps quit.
+    private var agents: [CapabilityAgent] = []
+    /// The MCP clients started, stopped when the scenario ends.
+    private var clients: [CapabilityMCPClient] = []
 
     /// A scenario over `server`.
     private init(server: CapabilityServer) {
@@ -37,6 +41,17 @@ final class CapabilityScenario {
         } catch {
             outcome = .failure(error)
         }
+        for client in scenario.clients {
+            await client.stop()
+        }
+        var stopped: Result<Void, any Error> = .success(())
+        for agent in scenario.agents {
+            do {
+                try await agent.stop()
+            } catch {
+                stopped = .failure(error)
+            }
+        }
         for app in scenario.apps {
             await app.quit()
         }
@@ -48,6 +63,7 @@ final class CapabilityScenario {
             closed = .failure(error)
         }
         try outcome.get()
+        try stopped.get()
         try closed.get()
     }
 
@@ -57,5 +73,27 @@ final class CapabilityScenario {
         let app = try await CapabilityApp.launch(on: server, calls: calls)
         apps.append(app)
         return app
+    }
+
+    /// Launches the app as it ships on a Mac of its own whose launchd starts the agent as it ships when the app
+    /// registers it (`CapabilityMac(withAgent:)`, `CapabilityAgent`), and settles until the agent runs: the app and
+    /// the agent share the Mac's clock, data root, Keychain, signals and notification centre, and the agent's
+    /// requests go through the same listener as the app's.
+    func launchAppWithAgent() async throws -> (app: CapabilityApp, agent: CapabilityAgent) {
+        let mac = try CapabilityMac(withAgent: true)
+        let agent = try await CapabilityAgent.prepare(on: mac)
+        agents.append(agent)
+        let app = try await CapabilityApp.launch(on: server, mac: mac)
+        apps.append(app)
+        try await app.settle("the agent started by the app's registration") { agent.isRunning }
+        return (app, agent)
+    }
+
+    /// Starts an MCP client, the official Python SDK, that connects through the shipped relay to `agent`'s agent access
+    /// as the client app `identity` (`CapabilityMCPClient`).
+    func connectClient(to agent: CapabilityAgent, as identity: String) async throws -> CapabilityMCPClient {
+        let client = try await CapabilityMCPClient.connect(to: agent, as: identity)
+        clients.append(client)
+        return client
     }
 }

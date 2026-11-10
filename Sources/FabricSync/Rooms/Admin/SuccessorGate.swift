@@ -183,7 +183,7 @@ package enum SuccessorCaption: Sendable, Equatable {
 extension Knowledge<SupportedVersions> {
     /// Whether the server advertises `version` or later; versions not known yet are trusted, and a refusal takes the
     /// failure path.
-    fileprivate func advertisesOrUnknown(atLeast version: MatrixVersion) -> Bool {
+    func advertisesOrUnknown(atLeast version: MatrixVersion) -> Bool {
         guard case .known(let known) = self else {
             return true
         }

@@ -72,30 +72,32 @@ final class CapabilityApp {
     /// The most deadlines the quit passes before it fails: the teardown's own bounds are a handful.
     static let teardownDeadlines = 1_000
 
-    /// Composes the app over a new scratch data root, launches it as `applicationWillFinishLaunching` does and joins it
-    /// to `server`'s timeline through its listener; its calls use `calls`' media (an engine that refuses every session
-    /// unless the test gives one that answers).
-    static func launch(on server: CapabilityServer, calls: any CallMediaMaking = RefusingCallMedia()) async throws -> CapabilityApp {
-        let app = try CapabilityApp(server: server, calls: calls)
+    /// Composes the app over `mac` (a Mac of its own, whose app registers no agent, by default), launches it as
+    /// `applicationWillFinishLaunching` does and joins it to `server`'s timeline through its listener; its calls use
+    /// `calls`' media (an engine that refuses every session unless the test gives one that answers).
+    static func launch(
+        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia()
+    ) async throws -> CapabilityApp {
+        let app = try CapabilityApp(server: server, mac: try mac ?? CapabilityMac(), calls: calls)
         _ = await server.timeline.join(app.host, through: server.listener)
         return app
     }
 
-    /// The composition's parts, its run started as a tracked task of its clock.
-    private init(server: CapabilityServer, calls: any CallMediaMaking) throws {
+    /// The composition's parts over `mac`, its run started as a tracked task of the Mac's clock.
+    private init(server: CapabilityServer, mac: CapabilityMac, calls: any CallMediaMaking) throws {
         self.server = server
-        let time = ManualTimeSource()
+        let time = mac.time
         self.time = time
-        let root = try TestScratch.newFolder(named: "capability-app")
-        let paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
-        let build = BuildStamp(bytes: [15, 2, 1])
+        let root = mac.root
+        let paths = mac.paths
+        let build = mac.build
         let census = ResourceCensus(activity: time.activity)
         let system = AppSystem(
-            paths: paths, namespace: .testRun("w152-\(UUID().uuidString.prefix(8))"), keychain: MemoryKeychain(),
+            paths: paths, namespace: mac.namespace, keychain: mac.keychain,
             transport: systemTransport(appVersion: "capability", census: census),
-            presenter: RecordingPresenter(center: SharedNotificationCenter(), build: build, label: "app"), platformSignals: LocalOnlySignals(),
-            systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: NoHolderProbe(),
-            registration: .skipped, migrations: .current, time: time.timeSource, syncJitter: .none,
+            presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
+            systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
+            registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
             location: FixedLocationSource(.refused(.restricted)), census: census)
         self.system = system
         let frames = HandFrames()
@@ -113,12 +115,15 @@ final class CapabilityApp {
         self.parts = parts
         let composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         self.composition = composition
-        host = ComposedAppHost(name: "app", root: root, time: time, exchanges: census.counter(CensusName("net.inFlight")), frames: frames)
+        host = ComposedAppHost(
+            name: "app", root: root, time: time, exchanges: census.counter(CensusName("net.inFlight")), frames: frames, beside: mac.agentExchanges)
         composition.prepareWindow()
         let operation: @MainActor () async -> AppRunEnd = { await composition.run(system) }
         run = time.activity.root("capability.run", operation: operation)
     }
 
+    /// The installed app's bundle, which the agent's registration stamp names (PN 1.2.3).
+    static let bundlePath = "/Applications/Fabric.app"
     /// The installed app's helper, which Settings › Agents names (agent access 3.9).
     static let agentHelperPath = "/Applications/Fabric.app/Contents/Helpers/fabric-mcp"
 
@@ -285,6 +290,14 @@ enum CapabilityFailure: Error, CustomStringConvertible {
     case noComposer
     /// The composition came to rest before `what` held; the clock's report.
     case rested(String, report: String)
+    /// An agent-access call was refused; its text.
+    case refused(String)
+    /// No `FabricHost` executable for the relay; where it was looked for.
+    case missingHost(String)
+    /// The Settings window or its Agents pane is not there.
+    case noSettings
+    /// The Add menu's item asked the file chooser with other `visual` flags than its own (true for Photos…).
+    case chooser(String, asked: [Bool])
 
     /// What went wrong.
     var description: String {
@@ -294,6 +307,10 @@ enum CapabilityFailure: Error, CustomStringConvertible {
         case .noWindow: "the composition has no window"
         case .noComposer: "the shown room has no composer"
         case .rested(let what, let report): "the app came to rest before \(what): \(report)"
+        case .refused(let text): "the agent refused the call: \(text)"
+        case .missingHost(let path): "no FabricHost executable at \(path)"
+        case .noSettings: "the Settings window shows no Agents pane"
+        case .chooser(let item, let asked): "\(item) asked the file chooser with the visual flags \(asked)"
         }
     }
 }

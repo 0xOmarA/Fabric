@@ -462,6 +462,10 @@ package final class AppComposition {
                 agentStore: process.agentStore, paths: process.system.paths,
                 anchor: KeychainGrantAnchor(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
                 sealing: CustodianAccessSealing(custodian: environment.custodian)),
+            agentApprovals: AgentApprovals(
+                agentStore: process.agentStore, paths: process.system.paths,
+                anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
+                sealing: CustodianAccessSealing(custodian: environment.custodian), signals: process.signals, clocks: environment.serverClocks),
             accounts: { await process.listedAccounts() },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },

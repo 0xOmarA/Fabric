@@ -81,6 +81,39 @@ enum RegistryTransitionStatement: StoreStatement {
     var module: SchemaModuleID { .accountRegistry }
 }
 
+/// A stage change made by a sign-in on the row (a re-authentication, EI 1.11): the stage and the sign-in method the
+/// sign-in used, in one compare-and-set (DESIGN 3.24.2).
+enum RegistrySignedInTransitionStatement: StoreStatement {
+    /// New stage, payload and sign-in method, `stage_seq + 1`, only at the expected sequence.
+    case transition
+
+    /// Stage code, stage payload, sign-in method code, key, expected sequence.
+    typealias Bindings = Parameters<Int64, [UInt8]?, Int64, String, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        "UPDATE account SET stage = ?, stage_detail = ?, sign_in = ?, stage_seq = stage_seq + 1 WHERE account_key = ? AND stage_seq = ?"
+    }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
+/// The sign-in method of a row that records none (`sign_in` 1), learnt after the row was written (DESIGN 3.24.2).
+enum RegistrySignInStatement: StoreStatement {
+    /// Only while the row's method is not recorded; the stage and its sequence stay.
+    case recordUnrecorded
+
+    /// Sign-in method code, key.
+    typealias Bindings = Parameters<Int64, String>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE account SET sign_in = ? WHERE account_key = ? AND sign_in = 1" }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
 /// Removes a row at the expected sequence.
 enum RegistryRemoveStatement: StoreStatement {
     /// The delete.

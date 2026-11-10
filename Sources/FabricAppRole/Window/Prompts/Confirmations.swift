@@ -25,6 +25,11 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
     @discardableResult
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt
+    /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) and calls `answer` once with
+    /// the one chosen.
+    @discardableResult
+    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
+        -> ShownPrompt
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
@@ -92,6 +97,15 @@ extension WindowPrompting {
     ) -> ShownPrompt {
         confirm(question, on: window) { answer($0, option.isOn) }
     }
+
+    /// Chooses no conversation (askers that draw no chooser).
+    @discardableResult
+    package func chooseConversation(
+        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
 }
 
 /// A checkbox a question offers with its buttons (the alert's accessory): Remove Guest Account…'s "Leave
@@ -137,6 +151,14 @@ nonisolated package struct Confirmation: Sendable, Equatable {
 nonisolated package enum ReactionChoice: Sendable, Equatable {
     /// This key, byte for byte as offered.
     case chosen(String)
+    /// The user chose none.
+    case cancelled
+}
+
+/// The conversation Forward… sends its copy to.
+nonisolated package enum ConversationAnswer: Sendable, Equatable {
+    /// This conversation.
+    case chosen(RoomId)
     /// The user chose none.
     case cancelled
 }
@@ -260,6 +282,37 @@ package final class SheetPrompts: WindowPrompting {
         menu.popUp(positioning: nil, at: point, in: content)
         answer(picker.chosen.map(ReactionChoice.chosen) ?? .cancelled)
         return .gone
+    }
+
+    /// A sheet asking which conversation the copy goes to, the conversations in a pop-up button under the question, then
+    /// Forward and Cancel; without a window or a conversation nothing is chosen.
+    @discardableResult
+    package func chooseConversation(
+        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt {
+        guard let window, !choices.isEmpty else {
+            answer(.cancelled)
+            return .gone
+        }
+        let alert = Self.alert(asking: Confirmation(message: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirmTitle: AppCopy.forwardConfirm))
+        let conversations = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
+        // Items are added one by one: two conversations may share a name, which `addItems(withTitles:)` would merge.
+        for choice in choices {
+            conversations.menu?.addItem(NSMenuItem(title: choice.name, action: nil, keyEquivalent: ""))
+        }
+        conversations.setAccessibilityLabel(AppCopy.forwardQuestion)
+        alert.accessoryView = conversations
+        let shown = self.shown(alert, on: window)
+        sheets.begin(alert, on: window) { response in
+            shown.answered()
+            let index = conversations.indexOfSelectedItem
+            guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {
+                answer(.cancelled)
+                return
+            }
+            answer(.chosen(choices[index].room))
+        }
+        return shown
     }
 
     /// A sheet with the message and an OK button; without a window there is nobody to tell.

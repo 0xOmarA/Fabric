@@ -28,13 +28,7 @@ struct ReauthenticationCompositionTests {
     @Test func secondSoftLogoutReauthenticationRegistersANewClient() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        let keys = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> DeviceIdentityKeys? in
-            guard case .found(let account) = try OlmAccountStore.account(in: snapshot) else {
-                return nil
-            }
-            return DeviceIdentityKeys(ed25519: account.identityKeys.ed25519, curve25519: account.identityKeys.curve25519)
-        }
-        Self.scriptAuthorisationServer(on: open.scene.transport, account: open.account, keys: try #require(keys))
+        Self.scriptAuthorisationServer(on: open.scene.transport, account: open.account, keys: try await Self.identityKeys(of: open))
 
         // Act
         let first = try await Self.reauthenticate(open, registering: "client-1")
@@ -61,10 +55,22 @@ struct ReauthenticationCompositionTests {
         #expect(row.access == AccessToken("reauthenticated-token"))
     }
 
+    /// The identity keys of the Olm account the store of `open`'s account holds, which the own `/keys/query` of a
+    /// continuity check must list.
+    static func identityKeys(of open: OpenWindow) async throws -> DeviceIdentityKeys {
+        let keys = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> DeviceIdentityKeys? in
+            guard case .found(let account) = try OlmAccountStore.account(in: snapshot) else {
+                return nil
+            }
+            return DeviceIdentityKeys(ed25519: account.identityKeys.ed25519, curve25519: account.identityKeys.curve25519)
+        }
+        return try #require(keys)
+    }
+
     /// Waits until an earlier sheet closed, soft-logs the shown account out, opens Sign In Again, re-authenticates with OAuth while the authorisation
     /// server registers clients as `client`, answers the authorisation page with its own `state`, and returns where
     /// the sheet ends.
-    private static func reauthenticate(_ open: OpenWindow, registering client: String) async throws -> ReauthState {
+    static func reauthenticate(_ open: OpenWindow, registering client: String) async throws -> ReauthState {
         await open.scene.settle { open.window.form == nil }
         open.scene.transport.answer(.post, "/oauth/register", status: 201, body: #"{"client_id":"\#(client)"}"#)
         let registry = try #require(open.composition.process?.registry)
@@ -90,7 +96,7 @@ struct ReauthenticationCompositionTests {
 
     /// Answers discovery with an authorisation server beside the legacy API, its token exchange with a token for the
     /// account's own device, and the own `/keys/query` with the store's device keys, so the continuity check passes.
-    private static func scriptAuthorisationServer(on transport: CountingTransport, account: RegisteredAccount, keys: DeviceIdentityKeys) {
+    static func scriptAuthorisationServer(on transport: CountingTransport, account: RegisteredAccount, keys: DeviceIdentityKeys) {
         let unrecognized = #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#
         let user = account.userId.rawValue
         let device = account.deviceId.rawValue
@@ -100,6 +106,13 @@ struct ReauthenticationCompositionTests {
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
         transport.answer(.post, "/oauth/token", status: 200, body: #"{"access_token":"reauthenticated-token","token_type":"Bearer"}"#)
         transport.answer(.get, "/_matrix/client/v3/account/whoami", status: 200, body: #"{"user_id":"\#(user)","device_id":"\#(device)"}"#)
+        answerOwnKeysQuery(on: transport, account: account, keys: keys)
+    }
+
+    /// Answers the own `/keys/query` with the store's device keys, so a continuity check passes.
+    static func answerOwnKeysQuery(on transport: CountingTransport, account: RegisteredAccount, keys: DeviceIdentityKeys) {
+        let user = account.userId.rawValue
+        let device = account.deviceId.rawValue
         transport.answer(
             .post, "/_matrix/client/v3/keys/query", status: 200,
             body: [
