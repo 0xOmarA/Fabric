@@ -50,10 +50,10 @@ struct SetupPagesTests {
         }
     }
 
-    /// The method page of a server with every method keeps 3.22.5's one order: the account and password fields,
-    /// Forgot Password? under them, the "or" divider, the providers, Create Account… with its lead-in, and the two
-    /// uncommon ways in together in the "Other Sign-In Options" pull-down; Back leads the footer and Continue, which
-    /// signs in with the password, trails it.
+    /// The method page of a server with every method keeps 3.22.5's one order, Slack's "Sign in to Slack"
+    /// (`preferences/072`): the providers, the "or" divider, the account and password fields, Forgot password? under
+    /// them, Create Account… with its lead-in, and the two uncommon ways in together in the "Other Sign-In Options"
+    /// pull-down; Back leads the footer and Continue, which signs in with the password, trails it.
     @Test func methodPageKeepsOneOrderOfSecondaryActions() {
         // Arrange
         let options = Self.everyMethod()
@@ -64,7 +64,7 @@ struct SetupPagesTests {
         // Assert
         #expect(
             Self.kinds(page) == [
-                "field:account", "field:password", "trailing:Forgot Password?", "or", "method:GitHub", "method:GitLab", "create:Create Account…",
+                "method:GitHub", "method:GitLab", "or", "field:account", "field:password", "trailing:Forgot password?", "create:Create Account…",
                 "options:Use a Sign-In Code…|Continue as Guest…",
             ])
         #expect(page.title == "Sign in to example.org")
@@ -175,9 +175,10 @@ struct SetupPagesTests {
     /// The window's frames (3.22.1) with Slack's sign-in page in it (`states/001`, `states/002`): content 1280 × 800 pt,
     /// transparent title bar, not resizable, zoom disabled, no footer bar; the 400 pt column centred horizontally and
     /// running down from the page's top as Slack's does, its header centred 38 pt down as Slack's brand mark and its
-    /// title's line starting 90 pt down, with no scroll view, the title free to run wider than the column; the primary
-    /// the column's width and 44 pt tall, 20 pt under the password's Forgot Password? and above the "OR" divider, and
-    /// Back centred at the column's foot; a page taller than its space scrolls.
+    /// title's line starting 90 pt down, with no scroll view, the title free to run wider than the column; the "OR"
+    /// divider's hairline 35 pt under the last provider and 35 pt over the account field (`preferences/072`); the primary
+    /// the column's width and 44 pt tall, 20 pt under the password's Forgot password?, and Back centred at the column's
+    /// foot; a page taller than its space scrolls.
     @Test func setupWindowGeometry() throws {
         // Arrange
         let page = SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: Self.named)
@@ -196,6 +197,8 @@ struct SetupPagesTests {
         let leading = try #require(view.leadingButton).frame
         let forgot = try #require(view.column.subviews.first { ($0 as? NSButton)?.title == SetupCopy.forgotPassword }).frame
         let divider = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == SetupCopy.or.uppercased() }).frame
+        let lastProvider = try #require(view.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.frame).max { $0.minY < $1.minY })
+        let account = try #require(view.box(of: .account)).boxFrame
         let title = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == page.title })
         let tallController = SetupWindowController(page: tall, appIcon: nil)
         tallController.pageView.layoutSubtreeIfNeeded()
@@ -207,7 +210,8 @@ struct SetupPagesTests {
         #expect(window.standardWindowButton(.zoomButton)?.isEnabled != true)
         #expect(view.rowWidth == 400)
         #expect(primary == CGRect(x: 440, y: forgot.maxY + 20, width: 400, height: 44))
-        #expect(primary.maxY < divider.minY)
+        #expect(divider.midY.rounded() - lastProvider.maxY == 35 && account.minY - divider.midY.rounded() == 35, "\(lastProvider) \(divider) \(account)")
+        #expect(lastProvider.maxY < divider.minY && divider.maxY < account.minY && account.maxY < primary.minY)
         #expect(abs(leading.midX - 640) <= 0.5)
         #expect(!fitted.scrolls)
         #expect(fitted.column.minY == 0)
