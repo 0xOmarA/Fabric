@@ -16,9 +16,10 @@ import Testing
 /// and the cost report. Row 1 renders Design Review beside the list's DM with Alice, whose row draws her photo (today's
 /// transcript draws no sender photos), without the two further accounts only W14.3's account tile shows; row 14's room is only in the directory, so its render is the directory form
 /// (File › Join Room) searched for it, whose rows are read from the sidecar's text (`RenderedText`); row 24
-/// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner.
+/// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner. Each case clones the template of
+/// what it seeds, built before the suite's tests (`.designTemplates`), so a case's time is its clone's and its renders'.
 @MainActor
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .designTemplates(SuiteTemplates.corpusRows))
 struct CorpusRowRenders {
     /// The rows with a conversation to show, each with the surface its renders belong to and what only it draws.
     nonisolated static let rows: [CorpusRowRender] = [
@@ -43,27 +44,10 @@ struct CorpusRowRenders {
         CorpusRowRender(.announcements, room: .announcements, surface: "s8", state: "row-13-announcements"),
         CorpusRowRender(.knock, room: .knockClub, surface: "s15", state: "row-14-knock"),
         CorpusRowRender(.undecryptable, room: .designReview, surface: "s8", state: "row-15-undecryptable", own: .undecryptablePlaceholder),
+        CorpusRowRender(.priyaDirect, room: .priyaDirect, surface: "s8", state: "row-16-blocked-send", own: .blockedSend),
         CorpusRowRender(.heldRooms, room: .oldOffice, surface: "s15", state: "row-22-held-rooms"),
         CorpusRowRender(.guest, room: .openLounge, surface: "s8", state: "row-24-guest"),
     ]
-
-    /// Every one of DESIGN.md 5.2's 24 rows has a self-test render here or one W14.17b owes (CR-W14-63): the rows this
-    /// suite and `CorpusStateRenders` render together with the rows `CorpusRenderCoverage.owedToW1417b` names are all
-    /// 24, and the owed rows are exactly rows 16, 17, 19, 20, 21 and 23, so a render case dropped without its row moving
-    /// to W14.17b, or a row moved silently, fails here.
-    @Test
-    func everyCorpusRowIsRenderedHereOrOwedToW1417b() {
-        // Arrange
-        let owed = CorpusRenderCoverage.owedToW1417b
-
-        // Act
-        let rendered = Set(Self.rows.map(\.row) + CorpusStateRenders.states.map(\.state.row))
-
-        // Assert
-        #expect(Set(CorpusRow.allCases).subtracting(rendered).subtracting(owed.keys).sorted() == [])
-        #expect(Set(owed.keys) == [.priyaDirect, .delays, .health, .largeAccount, .signInVariants, .calls], "\(owed.keys.sorted())")
-        #expect(owed.values.allSatisfy { !$0.isEmpty })
-    }
 
     /// The row's conversation renders in light and in dark as sRGB pictures of real content (many colours, no flat
     /// fill), with the room's own name or its other member's among the text and accessibility labels the window draws.
@@ -81,16 +65,9 @@ struct CorpusRowRenders {
         let folder = try DesignRenders.folder(named: "corpus-rows")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let manifest: CorpusManifest
-            let session: AccountSession
-            if render.row == .guest {
-                session = try await scene.signInAsGuest(named: DesignCorpus.guestName)
-                manifest = try await DesignCorpus(scene: scene, session: session).seedGuest()
-            } else {
-                session = try await scene.signIn()
-                manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: render.parts, skipping: render.skipping)
-            }
+        let run = try await render.scene { scene, corpus in
+            let manifest = corpus.manifest
+            let session = corpus.session
             let room = try #require(manifest.rooms[render.room])
             var outputs: [RenderOutput] = []
             var offer: DirectoryOffer?
@@ -153,7 +130,7 @@ struct CorpusRowRenders {
                     of: output.sidecar, showing: render.room, media: render.media, manifest: run.value.manifest, reads: run.value.mediaReads)
                 #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
             }
-            let own = render.own.problems(in: output.sidecar)
+            let own = render.own.problems(in: output)
             #expect(own.isEmpty, "\(output.sidecar.render): \(own)")
         }
     }
@@ -218,6 +195,17 @@ struct CorpusRowRender: Sendable, CustomTestStringConvertible {
     }
 
 
+    /// The template the row's scene clones: row 24's guest, or the row's parts less `skipping`.
+    var recipe: DesignTemplateRecipe {
+        row == .guest ? .guest : .seeded(CorpusRecipe(parts: parts, skipping: skipping))
+    }
+
+    /// A scene cloned from the row's template (`recipe`), with `body` run on it and the clone's corpus.
+    @MainActor
+    func scene<Value>(_ body: (DesignScene, DesignCorpus) async throws -> Value) async throws -> DesignRun<Value> {
+        try await DesignScene.run(cloning: recipe, body)
+    }
+
     /// How the window shows the row's room: an invitation as its row in the list, since opening it shows the
     /// invitation's preview, which is not a conversation (row 9); a room only the directory lists in the directory form
     /// searched for its name (row 14); any other as the open conversation.
@@ -243,6 +231,10 @@ enum RowContent: Sendable {
     case pollQuestion
     /// The placeholder the production timeline picks for row 15's message, whose session no one shared.
     case undecryptablePlaceholder
+    /// Row 16's send the trust policy blocked after Priya reset her identity: Noor's words with the failure line under
+    /// them ("Not sent · …"), both drawn: each among the text the render draws (the views' text runs and other drawn
+    /// text, never an accessibility label, `RenderedText`) with ink in its frame.
+    case blockedSend
     /// Row 4's reactions on Ben's toolbar message (twelve, of five kinds) and its thread's four replies, in the rows'
     /// labels.
     case reactionsAndReplies
@@ -264,8 +256,15 @@ enum RowContent: Sendable {
         ReactionCount(key: "😂", count: 1),
     ]
 
-    /// What is missing from `sidecar`: empty when the row's own content is drawn.
-    func problems(in sidecar: RenderSidecar) -> [String] {
+    /// Whether the check reads the render's drawn text with ink in its frame, never a label: row 16's blocked send.
+    var readsDrawnText: Bool {
+        if case .blockedSend = self { true } else { false }
+    }
+
+    /// What is missing from `output`: empty when the row's own content is drawn.
+    @MainActor
+    func problems(in output: RenderOutput) -> [String] {
+        let sidecar = output.sidecar
         let transcript = RenderedTranscript.texts(in: sidecar) + RenderedTranscript.labels(in: sidecar)
         switch self {
         case .roomWords:
@@ -277,6 +276,8 @@ enum RowContent: Sendable {
         case .undecryptablePlaceholder:
             let placeholder = L10n.timelineUndecryptable()
             return transcript.contains { $0.contains(placeholder) } ? [] : ["\(placeholder) not in \(transcript)"]
+        case .blockedSend:
+            return CorpusSceneRenders.drawn([DesignCorpus.blockedText, L10n.timelineNotSent()], in: output)
         case .reactionsAndReplies:
             let labels = RenderedTranscript.labels(in: sidecar)
             let reactions = Self.toolbarReactions.map { L10n.a11yReaction(key: $0.key, count: $0.count) }

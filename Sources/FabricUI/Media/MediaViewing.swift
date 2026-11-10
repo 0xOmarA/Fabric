@@ -13,7 +13,7 @@ package import FabricPresentation
 /// file and shows no window.
 ///
 /// ```swift
-/// let viewing = MediaViewing(opener: MediaOpener(files: repository))
+/// let viewing = MediaViewing(opener: MediaOpener(files: repository), presentation: services.presentation)
 /// if case .failed(let failure) = await viewing.open(entry) { show(failure) }
 /// ```
 package final class MediaViewing {
@@ -27,8 +27,9 @@ package final class MediaViewing {
     private var closed = false
 
     /// Viewing over `opener`, with its own Quick Look windows and player windows, which reach the screen as
-    /// `presentation` says.
-    package init(opener: MediaOpener, presentation: SurfacePresentation = .onScreen) {
+    /// `presentation` says; there is no default, so no owner puts a viewer on screen, or a player on the speakers, by
+    /// omission.
+    package init(opener: MediaOpener, presentation: SurfacePresentation) {
         self.opener = opener
         quickLook = QuickLookPresenter(presentation: presentation)
         players = AVMediaViewers(presentation: presentation)
@@ -37,6 +38,11 @@ package final class MediaViewing {
     /// How many Quick Look windows are open.
     package var quickLookWindows: Int {
         quickLook.count
+    }
+
+    /// The Quick Look windows that are open, each with the file it shows: what the user closes to release it.
+    package var quickLookShown: [QuickLookWindowController] {
+        quickLook.windows
     }
 
     /// How many player windows are open.

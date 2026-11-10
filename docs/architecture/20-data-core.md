@@ -426,6 +426,11 @@ CREATE TABLE held_room (                 -- a room the list holds after a remova
   held_commit   INTEGER NOT NULL
 ) STRICT;
 
+CREATE TABLE refused_knock (             -- a refusal of the account's request to join (9.1; sync v9)
+  room_nid        INTEGER PRIMARY KEY,
+  refused_commit  INTEGER NOT NULL
+) STRICT;  -- written when a leave another user sent over a knock is applied; the room's next own-membership transition deletes it
+
 CREATE TABLE room_parts_coverage (       -- a room's member coverage from before the first state part of a stream delta (6.4 step 5a)
   room_nid               INTEGER PRIMARY KEY,
   member_coverage        INTEGER NOT NULL,  -- MemberCoverage
@@ -1188,6 +1193,13 @@ Retry instants are kept in memory, computed from the persisted `attempts` and
 handover they are recomputed from the new process's clock with attempts reset
 (backbone 4.6 "attempts reset ... on ownership acquisition").
 
+A scheduling snapshot the engine cannot read (storage trouble, backbone 5.2)
+is read again after a backoff, or at the next event if one comes first: the
+`mustSucceed` backoff of the reads failed in a row (2 s, 4 s, ... up to
+300 s, never giving up), with one timer at most, cancelled by a read that
+works. Without it an intent due now, an owed observation check or the
+read-back of a passed deadline would wait for an unrelated event.
+
 ### 5.3 Remote steps
 
 | Phase | Action |
@@ -1203,11 +1215,22 @@ handover they are recomputed from the new process's clock with attempts reset
 An intent entering `awaitingObservation` writes its `intent_watch` rows. On
 each `CommitRecord`, the engine looks up watches by scope and calls
 `isObserved` for each matching intent on a reader snapshot at or after that
-commit; `observed` is recorded in a write transaction that re-checks with
-`isObserved` on the writer's own view (monotonic effects make the re-check
-idempotent). The deadline (`Verification.observation(deadline:)`) runs on
+commit (a check already in flight when the commit arrives may hold an older
+snapshot, so the intent is checked once more after that check ends). A check
+that hits storage trouble is checked again after its local backoff (backbone
+5.2), one local attempt further on after each check that fails and back to
+the first after a check that reads; an intent has one such retry at most,
+which a check a matching commit starts replaces and the deadline drops, each
+cancelling its timer. `isObserved` runs only on that reader snapshot:
+`observed` is recorded in a write transaction that checks the row is still
+awaiting observation at the same step, in a payload version this build reads,
+and does not call `isObserved` again (monotonic effects keep the snapshot's
+answer true). The deadline (`Verification.observation(deadline:)`) runs on
 `ContinuousClock` from the moment the engine started watching in this
-process; at the deadline the kind's `verify` read-back decides.
+process; at the deadline the kind's `verify` read-back decides. The read-back
+starts at the first local attempt, whatever the checks before it met, and a
+read-back that hits storage trouble reads back again after its local backoff:
+the deadline has passed, so it never starts a new observation round.
 
 ### 5.5 Deferred jobs
 
@@ -2576,6 +2599,17 @@ package enum OwnMembership: Int64, PersistedCode {
 | Section `invite`/`knock` (stripped) | `invited`/`knocked`; `room_invite` replaced; dismissal kept only if the digest matches. |
 | Intent outcome (join, leave, reject, knock) recorded definitively | The matching value, applied locally at once (Law 16: "applies its own membership changes locally"), with the same epoch increments and, for a join, the same live-end seal as a synced transition (below); sync later confirms. |
 | Skeleton without the room (6.8) | `left` after `GET /joined_rooms` confirms. |
+
+A refused request to join is a `leave` another user sent over the account's
+`knock` (`_index.md` "Knocking on rooms": a knock is rejected by kicking the
+user). `RoomFacts.knockRefusal(of:in:)` reads it for DESIGN 3.16.2's directory
+row and [C60]'s bar: the previous membership is the one the own member event's
+`unsigned.prev_content` states, else the one the store held when the leave was
+applied, which the knock's stripped state no longer shows afterwards, so the
+ingest of that transition records it in `refused_knock` (`KnockRefusals`, the
+rule `HeldRooms` applies to removals, 10.5). Every other own-membership
+transition of the room deletes the row, and a membership decided with no own
+member event names no sender, so it never records one.
 
 A transition into `joined`, `invited` or `knocked` from any other value
 increments `membership_epoch` and `room_epoch`. Entering `joined` in an

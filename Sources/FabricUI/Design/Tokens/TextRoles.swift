@@ -80,9 +80,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case reactionEmoji
     /// reactionCountLabel: 12 semibold, monospaced digits ([C49]).
     case reactionCountLabel
-    /// receiptLine ("Delivered", "Read by …", "Sending…", waiting reasons): 12 regular, one line, line height 18 ([C48]).
+    /// receiptLine (the typing line's words): 12 regular, one line, line height 18 ([C59]).
     case receiptLine
-    /// failureLine ("Not delivered · reason"): 13 regular, two lines ([C48]).
+    /// failureLine ("Not delivered · Limit reached", the line under a failed message): 13 regular, two lines ([C48]).
     case failureLine
     /// datePill: 13 bold, one line ([C45]; [SM41]).
     case datePill
@@ -599,8 +599,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsBody: .role(.fixed(.bodyText))
         case .prefsHelp: .role(.fixed(.metaText))
         case .prefsLabel: .role(.fixed(.bodyText))
-        case .prefsNavRow: .role(.fixed(.nameText))
-        case .prefsNavAccount: .role(.fixed(.nameText))
+        case .prefsNavRow: .role(.fixed(.prefsNavText))
+        case .prefsNavAccount: .role(.fixed(.prefsNavText))
         case .prefsNavAccountDetail: .role(.fixed(.metaText))
         case .setupTitle: .role(.fixed(.bodyText))
         case .setupBody: .role(.fixed(.signInSecondaryText))

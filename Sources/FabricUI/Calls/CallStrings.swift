@@ -123,10 +123,6 @@ nonisolated enum CallStrings {
     static var openSystemSettings: String { L10n.callOpenSystemSettings() }
     /// The screen recording alert's other button.
     static var screenAccessCancel: String { L10n.callScreenAccessCancel() }
-    /// The in-call item's VoiceOver value while the call rings for the peer.
-    static var inCallValueCalling: String { L10n.callInCallValueCalling() }
-    /// The in-call item's VoiceOver value while the call connects.
-    static var inCallValueConnecting: String { L10n.callInCallValueConnecting() }
     /// The name capsule's tooltip.
     static var showConversation: String { L10n.callShowConversation() }
     /// The tooltip of what brings the call window back.
@@ -167,8 +163,6 @@ nonisolated enum CallStrings {
     static var inCallConnecting: String { L10n.inCallConnecting() }
     /// The in-call item while either side holds the call.
     static var inCallOnHold: String { L10n.inCallOnHold() }
-    /// The in-call item's and the call capsule's accessibility label.
+    /// The docked call bar's Show Call Window label, before the call's duration.
     static func inCallLabel(_ person: UserText) -> String { L10n.inCallLabel(person: person) }
-    /// The in-call item's tooltip while it answers.
-    static func inCallAnswer(_ person: UserText) -> String { L10n.inCallAnswerFrom(person: person) }
 }

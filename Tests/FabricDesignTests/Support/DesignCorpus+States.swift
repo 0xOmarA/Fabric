@@ -38,7 +38,9 @@ extension DesignCorpus {
             let entry = try await enter(state)
             manifest.select(state.selection, for: row)
             try await entry.withdraw()
-            manifest.made(state.part)
+            for part in state.parts {
+                manifest.made(part)
+            }
         }
     }
 
@@ -173,6 +175,15 @@ enum CorpusState: String, CaseIterable, Sendable {
         case .heldSend, .pacedUpload, .transportFailure: .delays
         case .remoteAliasJoin, .aclJoin, .remoteDirectory: .federation
         case .serverNotice, .storageFull, .softLogout: .health
+        }
+    }
+
+    /// The row's parts the state makes: its own, and for the transport failure the list's offline line, which the
+    /// freshness board gives it once Fabric counts the server unreachable.
+    var parts: [RowPart] {
+        switch self {
+        case .transportFailure: [.transportFailure, .offlineLine]
+        default: [part]
         }
     }
 

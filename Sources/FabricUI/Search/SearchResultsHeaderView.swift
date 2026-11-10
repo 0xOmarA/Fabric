@@ -1,15 +1,21 @@
 package import AppKit
 package import FabricPresentation
+internal import FabricStrings
 
-/// The results card's header (DESIGN.md 3.6.3), 78 pt with the hard edge so its foot lines up with the conversation card
-/// beside it: the 44 pt title row (Slack's 'Results for: glass', the words in 16.5 pt Regular and the query in Bold,
-/// tail-truncated before the scope control; the
-/// scope control, two of Slack's filter chips, 14 pt from the trailing edge) and the 34 pt tab row (All,
+/// The results card's header (DESIGN.md 3.6.3), 112 pt with the hard edge: the 44 pt title row (Slack's 'Results for:
+/// glass', the words in 16.5 pt Regular and the query in Bold, tail-truncated 14 pt before the trailing edge); the scope
+/// control, two of Slack's filter chips, in their own row under the title from the title's leading inset, as Slack's
+/// filter row sits under 'Results for:' (the 2026 gallery's search, `search/022`); and the 34 pt tab row (All,
 /// Messages, Conversations, Files, each a 13 pt Semibold label and its count in 13 pt Medium `metaText`; the selected
 /// tab in `bodyText` with the 2 pt `tabUnderline`). The tabs and the scope control are the only filters.
 package final class SearchResultsHeaderView: NSView {
     /// The title row's height.
     static let titleRow: CGFloat = 44
+    /// The top of the scope chips' row: 4 pt under the title row, so the chips' centre sits 40 pt under the title's, as
+    /// Slack's filter row sits under its title (the gallery's search: 40.5 pt).
+    static let chipRowTop: CGFloat = 48
+    /// The top of the tab row, 2 pt under the chips.
+    static let tabRowTop: CGFloat = 78
     /// The title's leading inset.
     static let leading: CGFloat = 18
 
@@ -21,6 +27,8 @@ package final class SearchResultsHeaderView: NSView {
     package let scope = SearchScopeControl()
     /// The tab buttons, in `SearchTab`'s order.
     package let tabs: [NSButton] = SearchTab.allCases.map { _ in NSButton() }
+    /// The tab group VoiceOver reads the tabs in, named "Result Types".
+    private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11ySearchTabs(), host: self, members: tabs)
     /// The selected tab.
     package private(set) var selected = SearchTab.all
     /// Each tab's count.
@@ -50,8 +58,8 @@ package final class SearchResultsHeaderView: NSView {
         for (button, tab) in zip(tabs, SearchTab.allCases) {
             button.isBordered = false
             button.setButtonType(.momentaryChange)
-            button.setAccessibilityRole(.radioButton)
-            button.setAccessibilityLabel(SearchWords.tab(tab))
+            button.setVoiceOverRole(.radioButton)
+            button.setVoiceOverLabel(SearchWords.tab(tab))
             button.target = self
             button.action = #selector(tabClicked(_:))
             addSubview(button)
@@ -64,6 +72,11 @@ package final class SearchResultsHeaderView: NSView {
         setAccessibilityRole(.group)
         showScope(conversation: nil, scoped: false)
         refreshColours()
+    }
+
+    /// The header's elements, with the tabs inside their tab group.
+    override package func accessibilityChildren() -> [Any]? {
+        tabGroup.gather(super.accessibilityChildren())
     }
 
     /// Headers are built in code only.
@@ -128,18 +141,17 @@ package final class SearchResultsHeaderView: NSView {
         super.layout()
         let width = bounds.width
         scope.sizeToFit()
-        let scopeWidth = min(scope.frame.width, max(width / 2, 120))
-        scope.frame = CGRect(x: width - 14 - scopeWidth, y: (Self.titleRow - SearchScopeChip.height) / 2, width: scopeWidth, height: SearchScopeChip.height)
+        let scopeWidth = min(scope.frame.width, max(width - Self.leading - 14, 0))
+        scope.frame = CGRect(x: Self.leading, y: Self.chipRowTop, width: scopeWidth, height: SearchScopeChip.height)
         let titleHeight: CGFloat = 21
-        title.frame = CGRect(
-            x: Self.leading, y: (Self.titleRow - titleHeight) / 2, width: max(scope.frame.minX - 12 - Self.leading, 0), height: titleHeight)
+        title.frame = CGRect(x: Self.leading, y: (Self.titleRow - titleHeight) / 2, width: max(width - 14 - Self.leading, 0), height: titleHeight)
         var x = Self.leading
-        let rowTop = Self.titleRow
-        let rowHeight = SearchResultsViewController.headerHeight - Self.titleRow - 1
+        let rowTop = Self.tabRowTop
+        let rowHeight = SearchResultsViewController.headerHeight - Self.tabRowTop - 1
         for (button, tab) in zip(tabs, SearchTab.allCases) {
             button.sizeToFit()
             button.frame = CGRect(x: x, y: rowTop + (rowHeight - button.frame.height) / 2, width: button.frame.width, height: button.frame.height)
-            button.setAccessibilityValue(tab == selected)
+            button.setVoiceOverValue(tab == selected)
             if tab == selected {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
@@ -170,7 +182,8 @@ package final class SearchResultsHeaderView: NSView {
                         string: "  \(counts[tab] ?? 0)",
                         attributes: [.font: FabricFont.font(size: 13, weight: .medium, design: .standard), .foregroundColor: FabricColor.color(.metaText)]))
                 button.attributedTitle = label
-                button.setAccessibilityLabel("\(SearchWords.tab(tab)) \(counts[tab] ?? 0)")
+                button.setVoiceOverLabel("\(SearchWords.tab(tab)) \(counts[tab] ?? 0)")
+                button.setVoiceOverValue(tab == selected)
             }
             underline.backgroundColor = FabricColor.color(.tabUnderline).cgColor
             hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor

@@ -45,6 +45,9 @@ package final class RoomPaneController: NSViewController {
     package var accountUI: () -> AccountUIScope? = { nil }
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
+    /// Shows the profile of a person a row named (a user pill, a sender) in the conversation it was clicked in, so the
+    /// profile names them as that conversation does; nil leaves it to `navigate`.
+    package var showPerson: ((UserId, TimelineKey) -> Void)?
     /// Reacts to an event (the window asks which reaction, then sends it).
     package var react: (EventId, TimelineKey) -> Void = { _, _ in }
     /// A row's reactions, replies bar or reply context asked for something (DESIGN.md C49 to C54).
@@ -53,6 +56,10 @@ package final class RoomPaneController: NSViewController {
     package var openThread: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Forward… on a message (the window asks which conversation, then sends the copy there, DESIGN.md 3.8.5).
+    package var forward: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Pin to Conversation or Unpin from Conversation on an event (the window applies it at once, DESIGN.md 3.8.5).
+    package var editPins: (EventId, PinChoice, TimelineKey) -> Void = { _, _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
@@ -62,8 +69,13 @@ package final class RoomPaneController: NSViewController {
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
-    /// thread or as a reply as the composer's placement says, each with the transaction its send takes.
-    package var sendFiles: ([PlannedFileSend], MessagePlacement) -> Void = { _, _ in }
+    /// thread or as a reply as the composer's placement says, each with the transaction its send takes; each file whose
+    /// send ends without being recorded (it could not be staged, or its command could not be recorded) is handed to the
+    /// last closure.
+    package var sendFiles: ([PlannedFileSend], MessagePlacement, _ unrecorded: @escaping @MainActor (TransactionId) -> Void) -> Void = { _, _, _ in }
+    /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the card whose uploads
+    /// that composer's files count as.
+    package var threadCardTimeline: (ComposerController) -> TimelineModel? = { _ in nil }
     /// Send as File on a message too long to send as text: the window sends the file where the message was going and
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
     /// 3.12.3).
@@ -86,10 +98,8 @@ package final class RoomPaneController: NSViewController {
     package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
     /// The Copy Link reads still running.
     private let linkReads = ModelTasks()
-    /// The re-reads of the shown timeline's echoes for the composer's upload row.
-    private let uploadReads = ModelTasks()
-    /// The timeline model whose echoes the upload row follows.
-    private weak var uploadsFollowed: TimelineModel?
+    /// Keeps the composer's upload pill on the uploads sent from this card (DESIGN.md 3.11.8).
+    private let uploads: ComposerUploadsFollower
     /// The message edited in place in the conversation, if any (DESIGN.md C61).
     package private(set) var inlineEditor: InlineEditor?
     /// Edits with typed changes kept while their room is not shown, so a room switch never throws them away.
@@ -100,6 +110,7 @@ package final class RoomPaneController: NSViewController {
     package init(timeline: TimelineViewController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.timeline = timeline
         composerSurface = ComposerSurfaceView(formatting: formatting)
+        uploads = ComposerUploadsFollower(surface: composerSurface)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -132,8 +143,8 @@ package final class RoomPaneController: NSViewController {
             guard let self else {
                 return
             }
-            if self.uploadsFollowed !== self.timeline.model {
-                self.followUploads()
+            if self.uploads.model !== self.timeline.model {
+                self.uploads.follow(self.timeline.model)
             }
             self.composerSurface.replyPreviewMayHaveChanged()
             self.inlineEditRowsChanged()
@@ -177,32 +188,6 @@ package final class RoomPaneController: NSViewController {
             composerSurface.frame = .zero
             status.frame = NSRect(x: 24, y: bounds.height / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
         }
-    }
-
-    /// Gives the composer's upload row the own uploads sent from this card, and again at their next change (DESIGN.md
-    /// 3.11.8: the row stays while any upload from the card runs): the shown timeline's uploading echoes and those the
-    /// composer sent into a thread (Reply in Thread). It reads the model's uploads rather than the rows the table shows,
-    /// which leave them out while the window is away from the live end (scrolled far back, a search result, a permalink).
-    private func followUploads() {
-        guard let model = timeline.model else {
-            uploadsFollowed = nil
-            composerSurface.uploads = nil
-            return
-        }
-        uploadsFollowed = model
-        let echoes = withObservationTracking {
-            model.cardUploads
-        } onChange: { [weak self, weak model] in
-            MainActor.assumeIsolated {
-                self?.uploadReads.onNextTurn { [weak self, weak model] in
-                    guard let self, let model, self.uploadsFollowed === model else {
-                        return
-                    }
-                    self.followUploads()
-                }
-            }
-        }
-        composerSurface.uploads = ComposerUploads(items: echoes)
     }
 
     /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there),
@@ -279,7 +264,7 @@ package final class RoomPaneController: NSViewController {
             standingBar = nil
             standing = .composer
             status.stringValue = text
-            status.setAccessibilityLabel(text)
+            status.setVoiceOverLabel(text)
             composerSurface.showReplacement(nil)
             composerSurface.bind(nil)
             timeline.view.isHidden = true
@@ -312,9 +297,9 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Reply and Reply in Thread go to the composer, Reply in Thread as `ThreadReplyRule` says for the row's timeline (a
     /// new thread from the main timeline, a reply within the thread in a thread's view); Edit loads the message into it;
-    /// Copy puts the message's text on the pasteboard and Copy Link the event's matrix.to link; React, Delete and View
-    /// Source go to the window, which asks or reads the store first; Load Missing goes back to the timeline, which loads
-    /// a gap's history itself.
+    /// Copy puts the message's text on the pasteboard and Copy Link the event's matrix.to link; React, Forward…, Pin,
+    /// Unpin, Delete and View Source go to the window, which asks or reads the store first; Load Missing goes back to the
+    /// timeline, which loads a gap's history itself.
     ///
     /// A row the window does not draw takes no action: under a locked account's page (DESIGN.md 3.20.6) the timeline
     /// keeps its rows and its selection, and a reply begun or a reaction chosen there would be queued from the locked
@@ -333,7 +318,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             fix(action, on: item, in: timeline)
             return
-        case .reply, .replyInThread, .edit, .copyLink, .react, .delete, .viewSource:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource:
             break
         }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
@@ -360,6 +345,12 @@ extension RoomPaneController: TimelineActionHandling {
             copyLink(to: event, in: timeline.room)
         case .react:
             react(event, timeline)
+        case .forward:
+            forward(event, timeline)
+        case .pin:
+            editPins(event, .pin, timeline)
+        case .unpin:
+            editPins(event, .unpin, timeline)
         case .delete:
             delete(event, timeline)
         case .viewSource:
@@ -399,7 +390,7 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .loadMissing:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing:
             break
         }
     }
@@ -429,9 +420,12 @@ extension RoomPaneController: TimelineActionHandling {
         self.interaction(interaction, item, timeline, anchor)
     }
 
-    /// A pill opens its destination in the timeline's account; a web link opens in the default browser.
+    /// A pill opens its destination in the timeline's account, a person's profile in the timeline's conversation; a web
+    /// link opens in the default browser.
     package func open(_ target: RegionTarget, in timeline: TimelineKey) {
         switch target {
+        case .mention(.user(let user), nil) where showPerson != nil:
+            showPerson?(user, timeline)
         case .mention(let mention, let action):
             navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
         case .link(let link):
@@ -565,18 +559,21 @@ extension RoomPaneController: ComposerHost {
 
     /// Pasted text the user chose to send as a file is sent as a text file, placed as the composer's text would be.
     package func composer(_ composer: ComposerController, sendAsFile text: String) {
-        send([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)], from: composer)
+        send([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)], from: composer, placement: composer.model.placement)
     }
 
-    /// Sends `files` as `composer` places them, each with a transaction of its own. The conversation's own composer's
-    /// sends are noted on the conversation's timeline first, so those it sends into a thread (Reply in Thread) show in
-    /// its upload pill, and the thread card's never do (DESIGN.md 3.11.8: "sent from this card").
-    private func send(_ files: [FileToSend], from composer: ComposerController) {
+    /// Sends `files` from `composer`, placed as `placement` says, each with a transaction of its own. The sends are noted
+    /// first on the timeline of the card the composer belongs to (the conversation's or the thread card's), so each
+    /// card's upload pill shows the uploads sent from that card and no other's (DESIGN.md 3.11.8: "sent from this card"):
+    /// the conversation's shows those it sends into a thread (Reply in Thread), the thread card's never shows them. A
+    /// send that is never recorded has its note dropped again.
+    private func send(_ files: [FileToSend], from composer: ComposerController, placement: MessagePlacement) {
         let planned = files.map { PlannedFileSend(file: $0, transaction: .generate()) }
-        if composer === self.composer {
-            timeline.model?.noteCardUploads(planned.map(\.transaction))
+        let card = composer === self.composer ? timeline.model : threadCardTimeline(composer)
+        card?.noteCardUploads(planned.map(\.transaction))
+        sendFiles(planned, placement) { [weak card] transaction in
+            card?.forgetCardUploads([transaction])
         }
-        sendFiles(planned, composer.model.placement)
     }
 
     /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.
@@ -593,11 +590,7 @@ extension RoomPaneController: ComposerHost {
             case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
             }
         }
-        let planned = files.map { PlannedFileSend(file: $0, transaction: .generate()) }
-        if composer === self.composer {
-            timeline.model?.noteCardUploads(planned.map(\.transaction))
-        }
-        sendFiles(planned, placement)
+        send(files, from: composer, placement: placement)
     }
 
     /// The attachment chips changed: the composer grows or shrinks around them.
@@ -645,4 +638,12 @@ package enum PaneContent {
     case room(ComposerController)
     /// A status line instead of a room.
     case status(String)
+}
+
+/// Which way a row's pin action changes the room's pinned list.
+nonisolated package enum PinChoice: Sendable, Equatable {
+    /// Pin to Conversation.
+    case pin
+    /// Unpin from Conversation.
+    case unpin
 }

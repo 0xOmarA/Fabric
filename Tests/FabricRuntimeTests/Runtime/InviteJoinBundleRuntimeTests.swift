@@ -143,7 +143,8 @@ struct JoinLaunch: Sendable {
         _ = await server.awaitRequest(Self.joinRequest)
         _ = server.answer(Self.joinRequest, with: .ok(["room_id": .string(Self.room.rawValue)]))
         await unit.environment.time.activity.quiescent()
-        return try await InviteLaunch(server: server, launch: launch).state(of: IntentID(receipt.id))
+        let invites = InviteLaunch(server: server, launch: launch, time: unit.environment.time)
+        return try await invites.state(of: IntentID(receipt.id))
     }
 
     /// The recorded joins of alice and carol and the states of their bundles.

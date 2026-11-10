@@ -65,7 +65,7 @@ package final class RoomInfoController: NSViewController {
         for (_, button, selector) in shown {
             button.target = self
             button.action = selector
-            button.setAccessibilityLabel(button.title)
+            button.setVoiceOverLabel(button.title)
         }
         let stack = NSStackView(views: shown.map(\.1))
         stack.orientation = .vertical

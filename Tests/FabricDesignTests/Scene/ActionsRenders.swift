@@ -28,9 +28,9 @@ struct ActionsRenders {
         let folder = try DesignRenders.folder(named: "actions")
 
         // Act
-        let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: Self.parts)
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let manifest = corpus.manifest
             let room = try #require(manifest.rooms[.designReview])
             let root = try #require(Self.threadRoot(in: manifest))
             let reacted = try #require(Self.reactedMessage(in: manifest))

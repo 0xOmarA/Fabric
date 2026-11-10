@@ -115,10 +115,10 @@ extension MainWindowController {
         }
     }
 
-    /// Turns a switch of `room` (3.13.2): Send Read Receipts off sends private receipts and no typing notifications from
+    /// Turns a switch of `room` (3.13.2; View › Show Joins and Leaves turns the second): Send Read Receipts off sends private receipts and no typing notifications from
     /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the churn of the room's
     /// transcript at once. Both are settings of this Mac, kept per conversation; the details show the new value.
-    private func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
+    func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
         let key = session.surface.key
         switch toggle {
         case .readReceipts:
@@ -196,11 +196,11 @@ extension MainWindowController {
         }
     }
 
-    /// Forget Conversation… on a conversation the account is no longer in (3.13.17): asks once about `name`, the name the
+    /// Forget Conversation… on a conversation the account is no longer in (3.13.17, and the Conversation menu's item): asks once about `name`, the name the
     /// details showed it by (named before they close, whose facts go with them), then forgets it through
     /// `RoomActions.forget`, its switches leaving this Mac once the user confirmed; once the server agreed the
     /// conversation leaves the window.
-    private func confirmForget(_ room: RoomId, named name: String, in session: AccountSession) {
+    func confirmForget(_ room: RoomId, named name: String, in session: AccountSession) {
         let question = Confirmation(message: L10n.detailsForgetQuestion(name: name), detail: L10n.detailsForgetDetail(), confirmTitle: L10n.detailsForgetConfirm())
         session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
@@ -234,7 +234,8 @@ extension MainWindowController {
     }
 
     /// Pushes `user`'s person page inside the sheet (3.13.3); its Message, Verify, Shared Conversations and menu act on
-    /// `user`.
+    /// `user`. It follows the presence reports while it is pushed, as the profile panel does, and shows the person's local
+    /// time once their shared time zone is read.
     func pushPersonPage(of user: UserId, in session: AccountSession) {
         guard let sheet = details.sheet, let room = details.room else {
             return
@@ -245,13 +246,14 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         let profile = DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
-            status: presence.status)
+            status: presence.status, localTime: localTime(of: user))
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)
         }
         details.personPage = page.profile
         sheet.push(page)
+        readTimeZone(of: user, in: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
         }

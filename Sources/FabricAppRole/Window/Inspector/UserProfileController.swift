@@ -67,17 +67,17 @@ package final class UserProfileController: NSViewController {
         idField.autoresizingMask = [.width, .minYMargin]
         messageButton.target = self
         messageButton.action = #selector(message(_:))
-        messageButton.setAccessibilityLabel(AppCopy.profileMessage)
+        messageButton.setVoiceOverLabel(AppCopy.profileMessage)
         messageButton.frame = NSRect(x: 16, y: 500, width: 248, height: 28)
         messageButton.autoresizingMask = [.width, .minYMargin]
         verifyButton.target = self
         verifyButton.action = #selector(verify(_:))
-        verifyButton.setAccessibilityLabel(AppCopy.profileVerify)
+        verifyButton.setVoiceOverLabel(AppCopy.profileVerify)
         verifyButton.frame = NSRect(x: 16, y: 464, width: 248, height: 28)
         verifyButton.autoresizingMask = [.width, .minYMargin]
         reportButton.target = self
         reportButton.action = #selector(report(_:))
-        reportButton.setAccessibilityLabel(AppCopy.reportUser)
+        reportButton.setVoiceOverLabel(AppCopy.reportUser)
         reportButton.frame = NSRect(x: 16, y: 428, width: 248, height: 28)
         reportButton.autoresizingMask = [.width, .minYMargin]
         container.addSubview(name)

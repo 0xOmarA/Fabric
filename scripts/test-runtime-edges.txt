@@ -16,7 +16,7 @@
 
 # Executables the tests launch from the build products folder, and the self-tests of test-support modules whose
 # test target is not named after them.
-FabricHost -> FabricSystemTests FabricInteropTests FabricHostTests  # SystemHost and ProtocolLayerInteropTests launch FABRIC_HOST_BIN; FabricHostTests are the host's own tests, of the FabricHostKit entry point HostMain runs
+FabricHost -> FabricSystemTests FabricInteropTests FabricHostTests FabricCapabilityTests  # SystemHost and ProtocolLayerInteropTests launch FABRIC_HOST_BIN; FabricHostTests are the host's own tests, of the FabricHostKit entry point HostMain runs; the agent access capability tests start the SDK on its --mcp-relay mode
 Fabric -> FabricSystemTests FabricPlatformChecks  # AgentRoleProcessTests and RoleDispatchTests run the Fabric executable
 FabricMCPBridge -> FabricMCPRelayTests  # BridgeExecutableTests runs fabric-mcp from the build products folder
 FabricPlatformProbe -> FabricPlatformChecks  # scripts/bundle.sh bundles it for the platform checks
@@ -31,12 +31,12 @@ Tests/Peers/ -> @FabricTestHarness/Environment  # HarnessEnvironment locates the
 Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Backup FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN  # identity drivers, the vodozemac oracle and ext_ei_ commands
 Tests/Peers/calls/ -> FabricCallMediaTests FabricSystemTests/AppRole  # the aiortc call peer and its frame code
 Tests/Peers/mcp/ -> @FabricTestHarness/AgentAccess  # the MCP client peer
-Tests/Peers/media/ -> FabricIntegrationTests/Media FabricInteropTests/AgentAccess  # the fixture HTTP server and ext_media_ commands
+Tests/Peers/media/ -> FabricIntegrationTests/Media FabricInteropTests/AgentAccess FabricSystemTests/AgentAccess  # the fixture HTTP server and ext_media_ commands
 Tests/Peers/nio/ -> FabricCallMediaTests FabricSystemTests/AppRole @FabricTestHarness/AgentAccess @FabricTestHarness/Peers  # the nio peer every NioPeer starts
 Tests/Peers/platform/ -> FabricSystemTests/AgentRole  # the allocator probe
 Tests/Peers/proxy/ -> FabricAPITests FabricIntegrationTests/Harness @FabricTestHarness/Proxy @FabricTestHarness/Support  # the fault proxy and its rules
 Tests/Peers/seed/ -> @FabricTestHarness/Seeded  # the large-account seeder
-Tests/Peers/send/ -> FabricIntegrationTests/Send FabricInteropTests/AgentAccess FabricSystemTests/Send  # ext_send_ commands
+Tests/Peers/send/ -> FabricIntegrationTests/Send FabricInteropTests/AgentAccess FabricSystemTests/AgentAccess FabricSystemTests/Send  # ext_send_ commands
 Tests/Peers/soak/ -> FabricSystemTests/AgentRole FabricSystemTests/Hardening  # ext_soak_ commands
 Tests/Peers/sync/ -> FabricIntegrationTests/Send FabricIntegrationTests/SyncEngine FabricSystemTests/PN  # ext_sync_ commands
 
@@ -51,7 +51,7 @@ Tests/FabricDesignTests/ -> FabricToolingTests  # everyDesignSuiteIsInExactlyOne
 Localization/ -> FabricStringsTests FabricUITests/Design  # the strings tests check en.strings against the generated catalogue; ThemeTests reads en.strings to prove no theme choice exists
 Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
 Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackCheckTests and SelfTestTests decode the bundled ring sound (CR-W12-88)
-Packaging/AppIcon-1024.png -> FabricDesignTests/Scene  # SetupWindowRenders draws step 1's header from the app icon's light export
+Packaging/AppIcon-1024.png -> FabricDesignTests/Scene FabricAgentAccessTests  # SetupWindowRenders draws step 1's header from the app icon's light export; ServerIconDataTests checks the server icon's stamp against it (AA 3.6)
 Packaging/AppIcon-Dark-1024.png -> FabricDesignTests/Scene  # SetupWindowRenders draws step 1's header from the app icon's dark export
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
 scripts/bundle.sh -> FabricAccountTests FabricSystemTests/AgentRole FabricSystemTests/AppRole FabricPlatformChecks  # bundle rigs build the app with it
@@ -66,6 +66,9 @@ Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleMa
 Sources/FabricStore/Files/StoreFileKind.swift -> FabricToolingTests lint  # L25 counts the store: entries of scripts/allow/L25.txt against its cases; LintBoundaryRuleTests names its path in fixtures and finding text
 Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
+Sources/FabricTestDriver/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver is the one code that may name its permission requests
+Tests/FabricTestDriverTests/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver's own tests may name its permission requests
+Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)

@@ -171,7 +171,8 @@ extension MainWindowController {
     }
 
     /// Opens the room or event `link` names in `account` through the one membership-aware path (ES 1.8.2, RoomLinks):
-    /// a joined room at once (around the event of a permalink), an invited room as its invite, never joining silently,
+    /// a joined room at once (around the event of a permalink), an invited room as its invite, never joining silently, a
+    /// room whose request to join someone refused with the bar that says so and offers Ask Again,
     /// and any other room only after the user agreed to join it through the link's `via`; an alias the server cannot
     /// resolve is said so.
     func openLink(_ link: RoomLink, of account: AccountKey) {
@@ -187,7 +188,7 @@ extension MainWindowController {
                 } else {
                     self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
                 }
-            case .invited(let room):
+            case .invited(let room), .requestRefused(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
             case .notJoined(let room, let via):
                 self.askToJoin(room, of: session, via: via, event: link.event)
@@ -232,9 +233,16 @@ extension MainWindowController {
         showProfile(user, of: account, click: clickPoint(of: NSApp.currentEvent))
     }
 
-    /// Shows `user`'s profile: the profile card at `click`, a point of the window's content, when a click asked; the
+    /// Shows `user`'s profile from a row of `room` (a user pill, a sender), as `showProfile(_:of:)` does: the card names
+    /// them by `room`'s member event, where they were clicked.
+    func showProfile(_ user: UserId, of account: AccountKey, in room: RoomId) {
+        showProfile(user, of: account, click: clickPoint(of: NSApp.currentEvent), in: room)
+    }
+
+    /// Shows `user`'s profile: the profile card at `click`, a point of the window's content, when a click asked, naming
+    /// them by the member event of `room`, the conversation they were clicked in (the shown one when none is given); the
     /// person page in the profile panel when none did.
-    package func showProfile(_ user: UserId, of account: AccountKey, click: CGPoint?) {
+    package func showProfile(_ user: UserId, of account: AccountKey, click: CGPoint?, in room: RoomId? = nil) {
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account), session.ui.isLive else {
                 Log.ui.notice("a user link named an account whose store cannot be read")
@@ -245,7 +253,7 @@ extension MainWindowController {
             }
             self.parts.recording.record(.navigated(.profile(account, user)))
             if let click {
-                self.showProfileCard(of: user, in: session, at: click)
+                self.showProfileCard(of: user, in: session, at: click, clickedIn: room)
             } else {
                 self.openPersonPanel(of: user, in: session)
             }

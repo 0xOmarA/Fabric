@@ -55,11 +55,11 @@ package final class CallCapsuleView: NSView {
         wantsLayer = true
         identifier = CallRegion.callCapsule
         glyph.imageScaling = .scaleNone
-        glyph.image = CallGlyph.headphones(width: Self.headphones)
-        glyph.setAccessibilityElement(false)
+        glyph.image = SlackGlyph.headphones.image(width: Self.headphones, label: "")
+        glyph.hideFromVoiceOver()
         title.font = CallType.dockTitle
         title.lineBreakMode = .byTruncatingTail
-        title.setAccessibilityElement(false)
+        title.hideFromVoiceOver()
         showWindowButton.isBordered = false
         showWindowButton.imagePosition = .imageOnly
         showWindowButton.wantsLayer = true
@@ -93,7 +93,7 @@ package final class CallCapsuleView: NSView {
     /// Shows the peer and the call's duration, which Show Call Window speaks.
     package func show(name: UserText, face: AvatarContent, duration: String) {
         title.stringValue = CallStrings.windowTitle(with: name)
-        showWindowButton.setAccessibilityLabel("\(CallStrings.inCallLabel(name)), \(duration)")
+        showWindowButton.setVoiceOverLabel("\(CallStrings.inCallLabel(name)), \(duration)")
         needsLayout = true
     }
 

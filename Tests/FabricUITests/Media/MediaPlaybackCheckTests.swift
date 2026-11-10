@@ -1,4 +1,3 @@
-import AVFoundation
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
@@ -6,10 +5,10 @@ import Foundation
 import Testing
 
 /// The suite's media playback check (`Fabric --self-test media`, CR-W12-88): the checked-in ring sound decodes through
-/// AVFoundation's asset reader to every one of its frames and plays in an `AVPlayer`, and a file that is no media, or
-/// none at all, is refused by both halves. Under the hardened runtime the check runs in
-/// `bundledAppIsHardenedAndCallsStillWork`. The rule that decides when a player plays (`MediaPlaybackCheck.standing`) is
-/// checked on its statuses alone: only a ready item in a player whose time control reads playing counts.
+/// AVFoundation's asset reader to every one of its frames and plays through an offline `AVAudioEngine`, which no audio
+/// device backs, so the check makes no sound; the play half measures what it rendered, so a render without sound (a
+/// player that never played, a file never scheduled, a silent file) is refused; a file that is no media, or none at
+/// all, is refused by both halves. Under the hardened runtime the check runs in `bundledAppIsHardenedAndCallsStillWork`.
 @Suite(.scratchDirectory)
 struct MediaPlaybackCheckTests {
     /// The ring sound the bundle carries in `Contents/Resources/Sounds`.
@@ -45,26 +44,49 @@ struct MediaPlaybackCheckTests {
         }
     }
 
-    /// The ring sound plays: its item gets ready and the player's time control reads playing.
-    @Test func ringSoundPlaysInAPlayer() async {
+    /// The ring sound plays: every one of its 400 000 frames renders through the offline engine, and the render carries
+    /// the ring's sound, its loudest sample well above silence (0.455 of full scale), which a player node that never
+    /// played or a file never scheduled leaves at zero.
+    @Test func ringSoundPlaysThroughTheOfflineEngine() async throws {
         // Arrange
         let file = Self.ring
 
         // Act
-        let start = await MediaPlaybackCheck.startPlaying(file)
+        let start = await MediaPlaybackCheck.play(file)
 
         // Assert
-        #expect(start == .playing)
+        guard case .played(let frames, let peak) = start else {
+            Issue.record("the ring sound did not play: \(start)")
+            return
+        }
+        #expect(frames == 400_000)
+        #expect(peak > 0.4 && peak < 0.5, "loudest rendered sample \(peak)")
     }
 
-    /// A text file named like the ring sound is refused by the player, although `play()` sets its rate at once.
+    /// A file of pure silence decodes to every frame, but its offline render carries no sound, so the player half
+    /// refuses it as silent: a render that only succeeded is not a sound that played.
+    @Test func silentFileDecodesButIsRefusedAsSilence() async throws {
+        // Arrange
+        let file = try TestScratch.newFolder(named: "silence").appending(path: "silence.wav")
+        try Self.silentWave(frames: 16_000).write(to: file)
+
+        // Act
+        let decoded = await MediaPlaybackCheck.decode(file)
+        let start = await MediaPlaybackCheck.play(file)
+
+        // Assert
+        #expect(decoded == .decoded(frames: 16_000))
+        #expect(start == .refused("the offline render of 16000 frames was silent"))
+    }
+
+    /// A text file named like the ring sound is refused by the offline engine's player.
     @Test func playerRefusesAFileThatIsNoMedia() async throws {
         // Arrange
         let file = try TestScratch.newFolder(named: "not-media").appending(path: "fabric-ring.caf")
         try Data("not a sound".utf8).write(to: file)
 
         // Act
-        let start = await MediaPlaybackCheck.startPlaying(file)
+        let start = await MediaPlaybackCheck.play(file)
 
         // Assert
         guard case .refused = start else {
@@ -73,13 +95,13 @@ struct MediaPlaybackCheckTests {
         }
     }
 
-    /// A file that does not exist is refused by the player.
+    /// A file that does not exist is refused by the offline engine's player.
     @Test func playerRefusesAMissingFile() async throws {
         // Arrange
         let file = try TestScratch.newFolder(named: "missing").appending(path: "fabric-ring.caf")
 
         // Act
-        let start = await MediaPlaybackCheck.startPlaying(file)
+        let start = await MediaPlaybackCheck.play(file)
 
         // Assert
         guard case .refused = start else {
@@ -88,54 +110,28 @@ struct MediaPlaybackCheckTests {
         }
     }
 
-    /// A ready item whose player still waits to play at the rate is waiting, not playing: `play()` sets the rate at
-    /// once, and only the time control's playing shows the audio output took the item.
-    @Test func readyItemWaitingToPlayAtTheRateIsStillWaiting() {
-        // Arrange
-        let timeControl = AVPlayer.TimeControlStatus.waitingToPlayAtSpecifiedRate
-
-        // Act
-        let standing = MediaPlaybackCheck.standing(item: .readyToPlay, player: .readyToPlay, timeControl: timeControl)
-
-        // Assert
-        #expect(standing == .waiting)
+    /// A 16 kHz mono 16-bit PCM WAVE file of `frames` zero samples.
+    private static func silentWave(frames: Int) -> Data {
+        let rate = 16_000
+        let bytes = frames * 2
+        var data = Data("RIFF".utf8)
+        data.append(contentsOf: Self.littleEndian(UInt32(36 + bytes)))
+        data.append(contentsOf: Data("WAVEfmt ".utf8))
+        data.append(contentsOf: Self.littleEndian(UInt32(16)))
+        data.append(contentsOf: Self.littleEndian(UInt16(1)))
+        data.append(contentsOf: Self.littleEndian(UInt16(1)))
+        data.append(contentsOf: Self.littleEndian(UInt32(rate)))
+        data.append(contentsOf: Self.littleEndian(UInt32(rate * 2)))
+        data.append(contentsOf: Self.littleEndian(UInt16(2)))
+        data.append(contentsOf: Self.littleEndian(UInt16(16)))
+        data.append(contentsOf: Data("data".utf8))
+        data.append(contentsOf: Self.littleEndian(UInt32(bytes)))
+        data.append(Data(count: bytes))
+        return data
     }
 
-    /// An item that is not ready yet is waiting, although the player's time control already reads playing.
-    @Test func itemNotReadyIsStillWaitingWhileTheTimeControlPlays() {
-        // Arrange
-        let item = AVPlayerItem.Status.unknown
-
-        // Act
-        let standing = MediaPlaybackCheck.standing(item: item, player: .readyToPlay, timeControl: .playing)
-
-        // Assert
-        #expect(standing == .waiting)
-    }
-
-    /// A ready item in a player whose time control reads playing is playing.
-    @Test func readyItemWhoseTimeControlPlaysIsPlaying() {
-        // Arrange
-        let timeControl = AVPlayer.TimeControlStatus.playing
-
-        // Act
-        let standing = MediaPlaybackCheck.standing(item: .readyToPlay, player: .readyToPlay, timeControl: timeControl)
-
-        // Assert
-        #expect(standing == .playing)
-    }
-
-    /// A failed item or player settles the wait as that failure, whatever the time control reads.
-    @Test func failedItemOrPlayerSettlesAsItsFailure() {
-        // Arrange
-        let timeControl = AVPlayer.TimeControlStatus.playing
-
-        // Act
-        let failedItem = MediaPlaybackCheck.standing(item: .failed, player: .readyToPlay, timeControl: timeControl)
-        let failedPlayer = MediaPlaybackCheck.standing(item: .readyToPlay, player: .failed, timeControl: timeControl)
-
-        // Assert
-        #expect(failedItem == .itemFailed)
-        #expect(failedPlayer == .playerFailed)
+    /// The little-endian bytes of `value`.
+    private static func littleEndian<Value: FixedWidthInteger>(_ value: Value) -> [UInt8] {
+        (0..<Value.bitWidth / 8).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
     }
 }

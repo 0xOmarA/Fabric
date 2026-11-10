@@ -41,6 +41,8 @@ package final class DesignRoutes: Sendable {
     private let previews = Mutex<[String: JSONValue]>([:])
     /// The presence `GET /presence/{userId}/status` answers, by user ID: the scene's people's states (`setPresence`).
     private let presence = Mutex<[String: String]>([:])
+    /// The time zone each person shares in their profile (`m.tz`), by user ID.
+    private let timeZones = Mutex<[String: String]>([:])
     /// The world's media: what the corpus's people uploaded, served on the authenticated media routes.
     package let media: DesignMedia
     /// Each person's push rules, which Fabric's notification settings read and write.
@@ -65,6 +67,31 @@ package final class DesignRoutes: Sendable {
         for route in routes() + media.routes() + pushRules.routes(user: caller) {
             server.addRoute(route)
         }
+    }
+
+    /// Routes for `server` holding a copy of these routes' state as it stands now, added after `model`'s: the people with
+    /// their passwords, names and photos, the tokens and the devices Fabric signed in, the directory, the previews, the
+    /// presence answers, the media, each person's push rules and the sign-in book (DESIGN.md 5.2, `DesignCorpusTemplate`).
+    /// `server` is a fork of this world's server and `model` a fork of its model onto `server`, so a fork answers as this
+    /// world did when it was taken. Every value is copied, so nothing done to one world later shows in the other.
+    package func fork(onto server: MemoryHomeserver, model: ServerModel) -> DesignRoutes {
+        let fork = DesignRoutes(server: server, model: model, serverName: serverName, registrationToken: registrationToken)
+        let people = people.withLock { $0 }
+        let tokens = tokens.withLock { $0 }
+        let loggedIn = loggedIn.withLock { $0 }
+        let directory = directory.withLock { $0 }
+        let previews = previews.withLock { $0 }
+        let presence = presence.withLock { $0 }
+        fork.people.withLock { $0 = people }
+        fork.tokens.withLock { $0 = tokens }
+        fork.loggedIn.withLock { $0 = loggedIn }
+        fork.directory.withLock { $0 = directory }
+        fork.previews.withLock { $0 = previews }
+        fork.presence.withLock { $0 = presence }
+        media.copy(into: fork.media)
+        pushRules.copy(into: fork.pushRules)
+        signIn.copy(into: fork.signIn)
+        return fork
     }
 
     /// Registers `localpart` on the model with a first device, signs it in with `password` from now on and shows it as
@@ -160,6 +187,12 @@ package final class DesignRoutes: Sendable {
             }
             people[key] = DesignPerson(account: person.account, password: person.password, displayName: name, avatar: person.avatar)
         }
+    }
+
+    /// Shares the time zone `zone` (an IANA name) in `user`'s profile, as setting `m.tz` does; profile reads answer it
+    /// from now on.
+    package func setTimeZone(of user: UserId, to zone: String) {
+        timeZones.withLock { $0[user.rawValue] = zone }
     }
 
     /// The profile photo `user` has, if any.
@@ -431,8 +464,8 @@ package final class DesignRoutes: Sendable {
         body["identifier"]?["user"]?.string ?? body["user"]?.string
     }
 
-    /// The answer to a profile read: the person's display name and photo, or tuwunel's 404 for a user the server does
-    /// not hold or a field the person has not set.
+    /// The answer to a profile read: the person's display name, photo and shared time zone, or tuwunel's 404 for a user
+    /// the server does not hold or a field the person has not set.
     private func profile(_ request: ServerRequest) -> ServerResponse {
         let segments = ModelRequest(request)?.segments ?? []
         let notFound = ServerResponse.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Profile was not found.")
@@ -440,9 +473,17 @@ package final class DesignRoutes: Sendable {
             return notFound
         }
         let avatar = avatar(of: user)
+        let zone = timeZones.withLock { $0[user.rawValue] }
         switch segments.count {
         case 2:
-            return .ok(avatar.map { ["displayname": .string(name), "avatar_url": .string($0)] } ?? ["displayname": .string(name)])
+            var members = [JSONObject.Member(key: JSONKey("displayname"), value: .string(name))]
+            if let avatar {
+                members.append(JSONObject.Member(key: JSONKey("avatar_url"), value: .string(avatar)))
+            }
+            if let zone {
+                members.append(JSONObject.Member(key: JSONKey("m.tz"), value: .string(zone)))
+            }
+            return .ok(.object(JSONObject(members: members)))
         case 3 where segments[2] == "displayname":
             return .ok(["displayname": .string(name)])
         case 3 where segments[2] == "avatar_url":

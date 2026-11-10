@@ -94,6 +94,22 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case exportLogs
     /// Help › Report a Problem….
     case reportProblem
+    /// View › Unread: the list's Unread switch, a checkmark item (DESIGN.md 3.5.9).
+    case unread
+    /// View › Show Joins and Leaves: the shown conversation's switch from its details (3.8.2), a checkmark item.
+    case joinsAndLeaves
+    /// Conversation › Edit Last Message: edit in place on the account's last own message that can be edited (D16).
+    case editLastMessage
+    /// Conversation › Copy Link to Conversation (3.29.3).
+    case copyConversationLink
+    /// Conversation › Go to Pinned 1 to 9: the favourite at that place in the Favourites section (3.29.3).
+    case goToFavourite(PinnedShortcut)
+    /// Conversation › First Unpinned: the first conversation the list shows after the favourites (3.4.10).
+    case firstAfterFavourites
+    /// Conversation › Verify Ava Chen…: the one-to-one conversation's person (3.29.3, [S14]).
+    case verifyPerson
+    /// Conversation › Forget Conversation…, over a held conversation (3.29.3).
+    case forgetConversation
 }
 
 /// One of the Filter menu's spaces reached from the View menu, by place.

@@ -5,7 +5,7 @@ package import FabricRuntime
 /// (`states/046`, [S30]) rather than as the system's alert: Slack's modal anatomy (`FormSheetView`), titled "Fabric
 /// can't notify you while it's closed" in 22 pt Bold with the close ×, no app icon. One reason: its sentence in 15 pt,
 /// Slack's checkbox "Don't ask again" under it, and the footer's fix outlined, Cancel outlined and Quit Anyway, the
-/// default, in Slack's red (quitting is what loses the notifications). Several reasons: one row per reason (its warning
+/// default, in Slack's red with Slack's focus ring (quitting is what loses the notifications). Several reasons: one row per reason (its warning
 /// glyph, its sentence, its fix as a small outlined button trailing and its own "Don't ask again" under the sentence),
 /// and the footer's Cancel and Quit Anyway. The close ×, Escape and Cancel cancel.
 ///
@@ -101,6 +101,8 @@ package final class QuitAlert: FormSheetController {
         quit.target = self
         quit.action = #selector(quitPressed)
         quit.keyEquivalent = "\r"
+        // Slack's confirm dialog opens with its red primary button focused, drawn with Slack's focus ring (`states/046`).
+        quit.drawsFocusRing = true
         footer += [cancel, quit]
         buttons = footer
         show(FormSheetView(width: Self.width, title: BannerCopy.quitTitle, body: body, buttons: footer, closeLabel: BannerCopy.quitCancel))
@@ -242,7 +244,7 @@ package final class QuitReasonRow: NSView {
         checkbox = QuitCheckbox(title: BannerCopy.dontAskAgain)
         let glyph = FormKit.symbol(.exclamationmarkTriangleFill, size: 13, ink: .bodyText)
         glyph.contentTintColor = FabricColor.color(.fixed(.warningGlyph))
-        glyph.setAccessibilityElement(false)
+        glyph.hideFromVoiceOver()
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: 10))
         translatesAutoresizingMaskIntoConstraints = false
         let textX: CGFloat = 22
@@ -309,7 +311,7 @@ package final class QuitCheckbox: NSView {
         box.action = #selector(boxTurned)
         addSubview(box)
         addSubview(words)
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
         NSLayoutConstraint.activate([
             box.leadingAnchor.constraint(equalTo: leadingAnchor),
             box.centerYAnchor.constraint(equalTo: centerYAnchor),

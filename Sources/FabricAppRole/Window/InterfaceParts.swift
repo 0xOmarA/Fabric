@@ -43,8 +43,14 @@ package struct InterfaceParts {
     package let prompts: any WindowPrompting
     /// The window's own settings (the text size).
     package let preferences: any WindowPreferences
+    /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7): one choice for every box of every window
+    /// built over these parts, read from `preferences` and kept there at each change, so a change in one window's box
+    /// shows at once in every other window's and comes back after a relaunch.
+    package let formatting: ComposerFormattingPreference
     /// The process's call media engine, made on first use.
     package let calls: any CallMediaMaking
+    /// Where the window's alert sounds go: the Mac's output device in the shipping app, a recorder everywhere else.
+    package let sounds: any AlertSounding
     /// Opens the System Settings panes the banners' and the Settings panes' fixes name.
     package let systemSettings: any SystemSettingsOpening
     /// The Mac's time zone and its changes, which Settings' own profile keeps a shared `m.tz` current from.
@@ -78,8 +84,9 @@ package struct InterfaceParts {
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
         poster: any AccessibilityPosting = SystemAccessibilityPoster(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
-        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared
+        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding = SilentAlertSounds()
     ) {
+        self.sounds = sounds
         self.agentHelperPath = agentHelperPath
         self.displayOptions = displayOptions
         self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
@@ -95,6 +102,9 @@ package struct InterfaceParts {
         self.webSessions = webSessions
         self.prompts = prompts
         self.preferences = preferences
+        formatting = ComposerFormattingPreference(shown: preferences.formattingBarShown) { shown in
+            preferences.formattingBarShown = shown
+        }
         self.calls = calls
         self.systemSettings = systemSettings
         self.timeZone = timeZone
@@ -112,14 +122,18 @@ package struct InterfaceParts {
     }
 
     /// The running application's parts on the role's clocks `time`: display links (timed by a bench scenario's meter when
-    /// one runs), windows on screen, the unified log, the system panels and the system browser sheet.
-    package static func production(recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource) -> InterfaceParts {
+    /// one runs), windows on screen, the unified log, the system panels and the system browser sheet; calls and alert
+    /// sounds on `devices`, the Mac's own in the shipping app and silent stand-ins in a suite bundle.
+    package static func production(
+        recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices
+    ) -> InterfaceParts {
         InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
-            calls: WebRTCMedia(time: time), systemSettings: WorkspaceSettingsOpener(),
-            timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)))
+            calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
+            timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
+            sounds: devices.alertSounds())
     }
 }
 

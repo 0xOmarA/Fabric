@@ -204,6 +204,8 @@ package final class SettingsPanes {
     private let sessionsOpened = ObservedValue(0)
     /// The badges' observation, so only the newest one follows.
     private var badgeGeneration = 0
+    /// The account names' observation, so only the newest one follows.
+    private var nameGeneration = 0
     /// The background reads, counted in the window's activity.
     private let tasks: ModelTasks
 
@@ -293,18 +295,43 @@ package final class SettingsPanes {
                 rows.map { row in
                     let session = opened.first { $0.surface.key == row.key }
                     return SettingsAccount(
-                        key: row.key, userId: row.userId, displayName: session.flatMap(Self.displayName).map(UserText.init),
+                        key: row.key, userId: row.userId, displayName: session.flatMap(Self.displayName),
                         access: session.map(SettingsAccountModels.access) ?? row.access)
                 }
             } else {
                 opened.map { session in
                     SettingsAccount(
-                        key: session.surface.key, userId: session.surface.account.userId, displayName: Self.displayName(of: session).map(UserText.init),
+                        key: session.surface.key, userId: session.surface.account.userId, displayName: Self.displayName(of: session),
                         access: SettingsAccountModels.access(of: session))
                 }
             }
         settings.showAccounts(rows, complete: self.rows != nil && accountsReadable, readable: accountsReadable)
         followBadges()
+        followNames(of: opened)
+    }
+
+    /// Publishes the rows again when an open session's own name is read or changes (`AccountSession.ownName`, the
+    /// account menu's and the rail's name, read once for them and Settings), so the list names an account as soon as its
+    /// profile was read, whichever pane is open, and follows a rename made elsewhere.
+    private func followNames(of sessions: [AccountSession]) {
+        nameGeneration += 1
+        let generation = nameGeneration
+        for session in sessions {
+            session.startFollowingOwnName()
+        }
+        let names = withObservationTracking {
+            sessions.map(\.ownName)
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.later {
+                    guard let self, self.nameGeneration == generation else {
+                        return
+                    }
+                    self.publishAccounts()
+                }
+            }
+        }
+        _ = names
     }
 
     /// The open sessions: the window's, and those opened for a pane.
@@ -614,6 +641,61 @@ package final class SettingsPanes {
             readAgents()
         case .copySetup(let target):
             window.copyText(AgentsCopy.setup(target: target, helperPath: window.helperPath))
+        case .review(let code):
+            review(code)
+        case .allow(let code, let choice):
+            answer(code) { parts, accounts in await parts.allow(code, choice, accounts) }
+        case .deny(let code):
+            answer(code) { parts, accounts in await parts.deny(code, accounts) }
+        }
+    }
+
+    /// Review…: reads the request with `code` as its approval sheet draws it, for the signed-in accounts, and shows the
+    /// sheet; a request no longer waiting shows none and the apps are read again, and one waiting while the agent has
+    /// published no catalog shows none and says the agent hasn't started yet (AA 4.3).
+    private func review(_ code: String) {
+        let parts = window.agents
+        let accounts = window.accounts
+        tasks.spawn { [weak self] in
+            let listed = await accounts().accounts ?? []
+            let reading = await parts.approval(code, listed)
+            let approval: AgentApproval? =
+                switch reading {
+                case .sheet(let sheet): sheet
+                case .notWaiting, .agentNotStarted: nil
+                }
+            self?.showAgents {
+                $0.approval = approval
+                $0.approvalFailed = false
+                $0.agentNotStarted = reading == .agentNotStarted
+            }
+            if reading == .notWaiting {
+                self?.readAgents()
+            }
+        }
+    }
+
+    /// Writes the approval sheet's answer for `code` with `write`; a kept answer closes the sheet and reads the apps
+    /// again, one that could not be kept leaves the sheet open, saying so.
+    private func answer(_ code: String, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> Bool) {
+        let parts = window.agents
+        let accounts = window.accounts
+        tasks.spawn { [weak self] in
+            let listed = await accounts().accounts ?? []
+            let kept = await write(parts, listed.map(\.key))
+            guard let self else {
+                return
+            }
+            if kept {
+                showAgents {
+                    $0.approval = nil
+                    $0.approvalFailed = false
+                    $0.selectedRequest = nil
+                }
+                readAgents()
+            } else {
+                showAgents { $0.approvalFailed = $0.approval?.code == code }
+            }
         }
     }
 
@@ -715,12 +797,13 @@ package final class SettingsPanes {
         }
     }
 
-    /// The display name an account's profile holds, once read.
-    private static func displayName(of session: AccountSession) -> String? {
-        if case .loaded(let profile) = session.settings.profile.profile {
-            return profile.displayName
+    /// The account's display name: the one Settings' own profile read holds (fresh after a rename made here), else the
+    /// session's own name, which the account menu and the rail read once the runtime runs; none while neither was read.
+    private static func displayName(of session: AccountSession) -> UserText? {
+        if case .loaded(let profile) = session.settings.profile.profile, let name = profile.displayName {
+            return UserText(name)
         }
-        return nil
+        return session.ownName
     }
 }
 

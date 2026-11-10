@@ -63,14 +63,19 @@ package final class QuickLookPresenter {
     /// Whether the windows reach the screen: off screen a window is made and kept, never ordered front.
     private let presentation: SurfacePresentation
 
-    /// A presenter with nothing shown, showing as `presentation` says.
-    package init(presentation: SurfacePresentation = .onScreen) {
+    /// A presenter with nothing shown, showing as `presentation` says (no default: its owner says where windows go).
+    package init(presentation: SurfacePresentation) {
         self.presentation = presentation
     }
 
     /// How many Quick Look windows are open.
     package var count: Int {
         open.count
+    }
+
+    /// The windows that are open, in no particular order.
+    package var windows: [QuickLookWindowController] {
+        Array(open.values)
     }
 
     /// Opens a window for `file`; a file with no local URL is released and not shown.

@@ -343,6 +343,56 @@ struct WindowShellTests {
         #expect(sentence == FabricColor.resolved(.metaText, in: .highContrastDark).hex)
     }
 
+    /// The store page follows the window while it is up ([S31], 2.6): shown in a dark window at standard contrast, then
+    /// Increase Contrast turned on gives its sentence `metaText`'s high-contrast dark value and its button the
+    /// high-contrast `primaryGreen`; the window turning light gives the high-contrast light value; Increase Contrast
+    /// turned off again gives the standard light values. The page is the one shown first throughout.
+    @Test func storePageFollowsAppearanceAndContrastWhileUp() throws {
+        // Arrange
+        let scene = try AppScene()
+        var parts = scene.parts
+        let options = DisplayOptionsSource.fixed(DisplayOptions(contrast: .standard))
+        parts.displayOptions = options
+        let controller = MainWindowController(parts: parts)
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: .darkAqua)
+        controller.present()
+        controller.showStoreUnavailable(AppCopy.storeUnavailable)
+        let page = try #require(controller.storePage)
+        func drawn() throws -> (sentence: UInt32?, bezel: UInt32?) {
+            let label = try AttributedString(try #require(page.sentenceLabels.first).attributedStringValue, including: \.appKit)
+            let colour = label.runs.first?.appKit.foregroundColor
+            var sentence: UInt32?
+            page.effectiveAppearance.performAsCurrentDrawingAppearance {
+                sentence = colour?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
+            }
+            let bezel = page.primary?.bezelColor?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
+            return (sentence, bezel)
+        }
+        let standardDark = try drawn()
+
+        // Act
+        options.set(DisplayOptions(contrast: .increased))
+        let increasedDark = try drawn()
+        window.appearance = NSAppearance(named: .aqua)
+        let increasedLight = try drawn()
+        options.set(DisplayOptions(contrast: .standard))
+        let standardLight = try drawn()
+        let same = controller.storePage === page
+
+        // Assert
+        #expect(FabricColor.resolved(.primaryGreen, in: .highContrastDark) != FabricColor.resolved(.primaryGreen, in: .dark))
+        #expect(standardDark.sentence == FabricColor.resolved(.metaText, in: .dark).hex)
+        #expect(standardDark.bezel == FabricColor.resolved(.primaryGreen, in: .dark).hex)
+        #expect(increasedDark.sentence == FabricColor.resolved(.metaText, in: .highContrastDark).hex)
+        #expect(increasedDark.bezel == FabricColor.resolved(.primaryGreen, in: .highContrastDark).hex)
+        #expect(increasedLight.sentence == FabricColor.resolved(.metaText, in: .highContrastLight).hex)
+        #expect(increasedLight.bezel == FabricColor.resolved(.primaryGreen, in: .highContrastLight).hex)
+        #expect(standardLight.sentence == FabricColor.resolved(.metaText, in: .light).hex)
+        #expect(standardLight.bezel == FabricColor.resolved(.primaryGreen, in: .light).hex)
+        #expect(same)
+    }
+
     /// The band is wired to the shell: View › Show Sidebar collapses the list pane and brings it back (the band has no
     /// Show Sidebar of its own, as Slack's has none), the band hears the conversation's leading edge (the list pane's
     /// trailing edge, or the rail's while the pane is collapsed) and the window's width, from which it places the search

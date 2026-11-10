@@ -347,9 +347,9 @@ struct WindowHeaderTests {
         let space = (rail.chosenTab, open.session.rail.chosen)
         rail.tabTiles[0].performClick(nil)
         let home = (rail.chosenTab, open.session.rail.chosen, open.session.listModel.filter)
-        let beepsBefore = open.window.statistics.beeps
+        let beepsBefore = open.scene.sounds.played.count
         rail.tabTiles[2].performClick(nil)
-        let mentions = (rail.chosenTab, open.window.statistics.beeps - beepsBefore)
+        let mentions = (rail.chosenTab, Array(open.scene.sounds.played.dropFirst(beepsBefore)))
         await open.close()
 
         // Assert
@@ -361,7 +361,7 @@ struct WindowHeaderTests {
         #expect(home.1 == nil)
         #expect(home.2 == .all)
         #expect(mentions.0 == .home)
-        #expect(mentions.1 == 1)
+        #expect(mentions.1 == [.beep])
     }
 
     /// The rail's + menu holds the File menu's New Message, New Group or Room…, Create Space… and Browse Public Rooms…,
@@ -550,7 +550,7 @@ struct WindowHeaderTests {
         // Act
         let explained = open.window.answerHiddenKey(alerts)
         let explanations = open.window.statistics.fullAccountExplanations
-        let beepsAfterExplaining = open.window.statistics.beeps
+        let beepsAfterExplaining = open.scene.sounds.played
         try await open.show(open.rooms[1], expecting: .held)
         let held = open.window.answerHiddenKey(jump)
         open.session.showNoRoom()
@@ -562,11 +562,11 @@ struct WindowHeaderTests {
         // Assert
         #expect(explained == .handled)
         #expect(explanations == 1)
-        #expect(beepsAfterExplaining == 0)
+        #expect(beepsAfterExplaining.isEmpty)
         #expect(informed == ["Guest accounts can't change alerts."])
         #expect(held == .handled)
         #expect(silent == .handled)
-        #expect(open.window.statistics.beeps == 2)
+        #expect(open.scene.sounds.played == [.beep, .beep])
         #expect(open.window.statistics.fullAccountExplanations == 1)
         #expect(intents.contains("sync.sharedDocumentEdit") == false)
     }

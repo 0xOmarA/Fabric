@@ -161,7 +161,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
         header.newMessage.target = self
-        header.newMessage.action = #selector(newMessage(_:))
+        header.newMessage.action = #selector(newMessageClicked(_:))
         header.unreadSwitch.target = self
         header.unreadSwitch.action = #selector(toggleUnreadFilter(_:))
         header.show(headerContent)
@@ -869,8 +869,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 4 : -4), in: sender)
     }
 
-    /// New Message does what ⌘N does.
-    @objc private func newMessage(_ sender: Any?) {
+    /// New Message does what ⌘N does. Its name is not the menu's `newMessage(_:)`: with focus in the list this controller
+    /// is in the responder chain, so an action of that name sent up the chain would come back here for ever.
+    @objc private func newMessageClicked(_ sender: Any?) {
         NSApplication.shared.sendAction(FabricMenuAction.newMessage.selector, to: nil, from: sender)
     }
 

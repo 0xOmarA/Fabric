@@ -492,6 +492,7 @@ package final class RoomRowView: FormSurfaceView {
         trailingTitles = content.trailing.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty }
         super.init(fill: nil, edge: nil, radius: 0)
         let glyph = FormKit.symbol(content.glyph, size: 12.5, weight: .semibold, ink: .metaText)
+        glyph.hideFromVoiceOver()
         let title = FormKit.label(content.name, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: .bodyText)
         let line1 = FormKit.row([glyph, title], spacing: 4)
         var parts: [(String, NSFont, ColourRole)] = []
@@ -705,6 +706,7 @@ package final class FilterChip: FormSurfaceView {
         label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .bodyText)
         super.init(fill: .cardBackground, edge: .controlEdge, radius: 6)
         let chevron = FormKit.symbol(.chevronDown, size: 9, weight: .semibold, ink: .bodyText)
+        chevron.hideFromVoiceOver()
         let row = FormKit.row([label, chevron], spacing: 6)
         addSubview(row)
         NSLayoutConstraint.activate([

@@ -54,6 +54,10 @@ nonisolated package enum FormsCopy {
     package static let namePlaceholder = "e.g. Design Review"
     /// The name field's placeholder in space mode.
     package static let spaceNamePlaceholder = "e.g. Fabric Design"
+    /// The help line under the name field, as Slack's under its channel name (`channel-management/005`).
+    package static let nameHelp = "Groups and rooms are where conversations happen around a topic. Use a name that is easy to find and understand."
+    /// The help line under the name field in space mode.
+    package static let spaceNameHelp = "Spaces gather groups and rooms around a team or a subject. Use a name that is easy to find and understand."
     /// The topic field's label.
     package static let topicLabel = "Topic"
     /// The topic field's placeholder.

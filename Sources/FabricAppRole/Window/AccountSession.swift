@@ -41,8 +41,14 @@ package final class AccountSession {
     /// How the account signed in on this Mac, from its registry row as the window last read it: the surface's row when the
     /// session opened, then the row of every `accountsChanged`, so a guest's upgrade, which registers a password and
     /// records it in the same update as the access (`RegistryAccessStatement`), shows here while the session stays open.
-    /// Change Password asks for the current password only of an account that has one (DESIGN 3.24.2).
-    package private(set) var signIn: SignInMethod
+    /// Change Password asks for the current password only of an account that has one (DESIGN 3.24.2). Observable, so
+    /// Settings redraws Change Password when a re-read row brings another method (a row from before the method was
+    /// recorded that learnt it, `AccountSettings.learnSignIn`).
+    package var signIn: SignInMethod {
+        storedSignIn.value
+    }
+    /// The sign-in method as last read.
+    private let storedSignIn: ObservedValue<SignInMethod>
     /// The window's shared parts.
     private let services: SessionServices
     /// The room list.
@@ -119,7 +125,12 @@ package final class AccountSession {
     /// The user's own display name as the server's profile holds it, read once the runtime runs and again whenever a
     /// commit changes the name the user's own member events state (a rename on another device): 3.19's account menu, the
     /// profile menu and the rail title the account with it. Nil while unread or when the profile names no one.
-    package private(set) var ownName: UserText?
+    /// Observable, so Settings' pane list names the account as soon as the read ends.
+    package var ownName: UserText? {
+        storedOwnName.value
+    }
+    /// The own display name as last read.
+    private let storedOwnName = ObservedValue<UserText?>(nil)
     /// Called after `ownName` was read.
     package var ownNameChanged: () -> Void = {}
     /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
@@ -127,6 +138,11 @@ package final class AccountSession {
     package var ownPresenceChanged: () -> Void = {}
     /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
     package private(set) var standing: RoomStandingModel?
+    /// The request popover the standing bar's Ask Again opened last (tests and diagnostics).
+    package private(set) var askAgainShown: AskToJoinPopoverController?
+    /// Shows Ask Again's request popover under its button: a transient popover, as a directory row's ([C66]); a test
+    /// replaces it so no popover window opens.
+    package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
     /// Watches the timeline for an event a navigation asked for.
     private var eventWatch: EventShownWatch?
     /// Watches the timeline for the undelivered message the Dock's Not Delivered item asked for.
@@ -153,6 +169,8 @@ package final class AccountSession {
     private let composers = NSHashTable<ComposerController>.weakObjects()
     /// The listening to the account's own profile reads, kept while the session follows the own name.
     private var ownProfileListening: OwnProfileRegistration?
+    /// The shown conversation's typing line, which follows who else is typing in it (C59).
+    package private(set) var shownTyping: ShownTyping?
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
@@ -165,7 +183,7 @@ package final class AccountSession {
         self.calls = calls
         ui = services.scopes.admit(surface.key)
         access = surface.account.access
-        signIn = surface.account.signIn
+        storedSignIn = ObservedValue(surface.account.signIn)
         self.capabilities = capabilities
         creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
         listModel = RoomListModel(
@@ -264,7 +282,9 @@ package final class AccountSession {
         guard row.key == surface.key else {
             return
         }
-        signIn = row.signIn
+        if storedSignIn.value != row.signIn {
+            storedSignIn.value = row.signIn
+        }
         access = row.access
         let current = capabilities.current
         capabilities.update(AccountCapabilities(access: row.access, versions: current.versions, policy: current.policy))
@@ -295,11 +315,16 @@ package final class AccountSession {
         }
     }
 
-    /// The person page's profile of `user`: the server's lookup with the photo the same answer names, so the page's
-    /// name and photo are one profile's. For a guest whose lookup did not name the user (a server may refuse its
-    /// token-less profile read) both come from one stored member event instead, without the error (ES 1.4.7).
+    /// The person page's profile of `user`: the server's lookup with the photo and the time zone the same answer names,
+    /// so the page's name, photo and local time are one profile's; the zone only from a server advertising v1.16, the
+    /// first version that defines `m.tz` (3.13.13). For a guest whose lookup did not name the user (a server may refuse
+    /// its token-less profile read) the name and photo come from one stored member event instead, without the error
+    /// (ES 1.4.7).
     package func personProfile(of user: UserId) async -> ServerProfile {
-        let profile = await surface.admin.profiles.profileWithPhoto(of: user)
+        var profile = await surface.admin.profiles.profileWithPhoto(of: user)
+        if !definesTimeZones {
+            profile = profile.withoutTimeZone
+        }
         guard case .guest = capabilities.current.tokenAccess else {
             return profile
         }
@@ -326,10 +351,18 @@ package final class AccountSession {
     /// only when the account's server advertises v1.16, the first version that defines `m.tz` (DESIGN [S13]'s decided
     /// exception to owner decision 15: before it a value under that key comes from an unstable implementation).
     package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
-        guard case .known(let versions) = capabilities.current.versions, versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion) else {
+        guard definesTimeZones else {
             return .beforeProfileFields
         }
         return await surface.admin.profiles.sharedTimeZone(of: user)
+    }
+
+    /// Whether the account's server advertises v1.16, the first version that defines `m.tz`.
+    private var definesTimeZones: Bool {
+        guard case .known(let versions) = capabilities.current.versions else {
+            return false
+        }
+        return versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion)
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
@@ -412,6 +445,7 @@ package final class AccountSession {
     package func stopFollowing() {
         stopped = true
         tasks.cancelAll()
+        shownTyping?.end()
         verifications.stop()
         health.stop()
         serverNotices.stop()
@@ -461,7 +495,7 @@ package final class AccountSession {
         guard name != ownName else {
             return
         }
-        ownName = name
+        storedOwnName.value = name
         ownNameChanged()
     }
 
@@ -527,13 +561,30 @@ package final class AccountSession {
     /// A space tile, Go › Space or the View menu's space chose `scope` (a space, or the whole account when the chosen
     /// tile is clicked again): it becomes the Home view's scope and the Home view shows (3.5.1).
     package func chooseScope(_ scope: RoomListFilter) {
+        let before = (filter: listModel.filter, tab: listView.tab)
         listView.scoped(scope)
         chooseFilter(scope)
+        announceView(after: before)
     }
 
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
     package func chooseView(_ tab: RailTab) {
+        let before = (filter: listModel.filter, tab: listView.tab)
         chooseFilter(listView.choose(tab, showing: listModel.filter))
+        announceView(after: before)
+    }
+
+    /// Announces the list's view or scope once it changed from `before` (DESIGN.md 3.32.6): the chosen space's name in
+    /// the Home view, else the view's ("Home", "DMs", "Mentions"); nothing when neither changed.
+    private func announceView(after before: (filter: RoomListFilter, tab: RailTab)) {
+        guard before.filter != listModel.filter || before.tab != listView.tab else {
+            return
+        }
+        var words = listView.tab.label
+        if listView.tab == .home, case .space(let space) = listModel.filter, let item = rail.displayed.first(where: { $0.id == space }) {
+            words = RoomListText.title(item.title, locale: services.locale)
+        }
+        services.poster.announce(words, from: rail.view)
     }
 
     /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail
@@ -612,9 +663,17 @@ package final class AccountSession {
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
+        shownTyping?.end()
         shown = .room(room, model, composer)
         services.timeline.show(model, history: surface.pagination)
-        services.pane.showRoom(composer: composer, bar: standingBar(for: room))
+        let pane = services.pane
+        pane.showRoom(composer: composer, bar: standingBar(for: room))
+        shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface) { [weak self, weak pane, weak composer] in
+            guard let self, let pane, let composer else {
+                return false
+            }
+            return self.drawsInWindow && pane.composer === composer
+        }
         watchStanding(of: room)
         if let window = services.pane.hostWindow {
             services.focus.register(composer.textView, as: .mainComposer(room), in: window)
@@ -673,7 +732,8 @@ package final class AccountSession {
 
     /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the
     /// server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as it was
-    /// and a sheet says why.
+    /// and a sheet says why. Ask Again opens the request popover ([C66]) under its button, and Send Request knocks
+    /// through the refuser's server with the typed message.
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
         let tasks = standingTasks
@@ -705,6 +765,25 @@ package final class AccountSession {
                             inform(AppCopy.departureRefused(refusal, of: .decline))
                         }
                     }
+                },
+                askAgain: { [weak self] anchor in
+                    guard let self, case .requestRefused(let request) = self.standing?.standing, self.standing?.room == room else {
+                        return
+                    }
+                    let via = [request.refuser.server]
+                    let popover = AskToJoinPopoverController { message in
+                        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+                        tasks.spawn {
+                            do {
+                                try await actions.knock(room, via: via, reason: text.isEmpty ? .none : .stated(text))
+                            } catch {
+                                Log.ui.error("a request to join could not be recorded: \(String(describing: error), privacy: .public)")
+                                inform(RoomAdminCopy.failure(.storage))
+                            }
+                        }
+                    }
+                    self.askAgainShown = popover
+                    self.showAsk(popover, anchor)
                 }))
     }
 
@@ -765,6 +844,8 @@ package final class AccountSession {
         guard ui.isLive else {
             return
         }
+        shownTyping?.end()
+        shownTyping = nil
         shown = .none
         standing = nil
         callPeer = .unknown

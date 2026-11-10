@@ -72,9 +72,9 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         }
         contentView = content
         title.font = FabricFont.font(.jumpPill)
-        title.setAccessibilityElement(false)
+        title.hideFromVoiceOver()
         arrow.imageScaling = .scaleNone
-        arrow.setAccessibilityElement(false)
+        arrow.hideFromVoiceOver()
         button.isBordered = false
         button.isTransparent = true
         show(.below)
@@ -90,7 +90,7 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         self.direction = direction
         arrow.image = FabricSymbol.image(SymbolUse(direction == .below ? .arrowDown : .arrowUp, 12, .semibold))
         let label = direction == .below ? L10n.a11yUnreadMentionsBelow() : L10n.a11yUnreadMentionsAbove()
-        button.setAccessibilityLabel(label)
+        button.setVoiceOverLabel(label)
         button.toolTip = label
         restyle()
         setFrameSize(intrinsicContentSize)

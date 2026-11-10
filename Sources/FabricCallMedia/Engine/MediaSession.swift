@@ -56,6 +56,11 @@ final class MediaSession {
     private var reportedMedia = RemoteMedia.nothing
     /// The ICE state last reported.
     private var reportedConnection = ReportedIceState.notReported
+
+    /// Whether ICE last reported the session connected, the only time its media can flow.
+    var isConnected: Bool {
+        reportedConnection == .reported(.connected)
+    }
     /// The power activity, from ICE connected until release.
     private(set) var power = PowerActivity.idle
     /// The quality sampler.

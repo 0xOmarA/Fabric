@@ -2,32 +2,33 @@ package import AppKit
 
 /// Where the sticky date pill sits (DESIGN C45, Slack's sticky day pill, `messages/003`, `012`, `015`): once the
 /// divider of the topmost visible day has scrolled above the top of the list, its pill stays at the place the divider's
-/// own pill takes when the divider's row is the first row, until the next day's divider pushes it up and out.
+/// own pill takes when the divider's row is the first row. It belongs to its day, as Slack's sticky pill belongs to its
+/// day's messages: its bottom never passes the day's last row, so the next day's divider pushes it up and out under the
+/// list's top edge, and while only a sliver of the day is left the pill shows no more than that sliver. It never stands
+/// beside the next day's pill.
 nonisolated package enum StickyDatePlacement {
-    /// The space kept between the sticky pill and the next divider's pill pushing it up.
-    package static let pushGap: CGFloat = 4
-
     /// The middle of the sticky pill, from the top of the visible list, for the topmost visible day whose divider's row
     /// starts at `separatorTop`, with the next day's divider row at `nextSeparatorTop` (nil for the last day), when the
     /// list shows from `visibleTop`, all in the table's flipped coordinates; nil while the divider's row starts at or
-    /// below the top, so its own pill shows, and once the next divider has pushed the pill out.
+    /// below the top, so its own pill shows, and once the day's rows have left the list. The pill may start above the
+    /// list's top, where its view clips it.
     package static func middle(separatorTop: CGFloat, nextSeparatorTop: CGFloat?, visibleTop: CGFloat) -> CGFloat? {
         guard separatorTop < visibleTop else {
             return nil
         }
         let half = TimelineRowMetrics.datePillHeight / 2
-        let resting = TimelineRowMetrics.dayRuleTop + 0.5
-        var middle = resting
+        var middle = TimelineRowMetrics.dayRuleTop + 0.5
         if let nextSeparatorTop {
-            let nextPillTop = nextSeparatorTop + resting - half - visibleTop
-            middle = min(middle, nextPillTop - pushGap - half)
+            middle = min(middle, nextSeparatorTop - visibleTop - half)
         }
         return middle + half > 0 ? middle : nil
     }
 }
 
-/// The sticky date pill's view: the divider's pill without its hairline, over the top of the list. It takes no
-/// clicks, so the rows under it keep theirs, and it is no accessibility element (each divider's row reads its day).
+/// The sticky date pill's view: the divider's pill without its hairline, over the top of the list. It clips to its
+/// bounds, which start at the list's top, so a pill being pushed out slides under the list's top edge and never draws
+/// over the channel header. It takes no clicks, so the rows under it keep theirs, and it is no accessibility element
+/// (each divider's row reads its day).
 package final class StickyDatePillView: NSView {
     /// The pill's marks and label.
     private let drawing = RowTextView()
@@ -37,6 +38,7 @@ package final class StickyDatePillView: NSView {
     /// A hidden pill.
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        clipsToBounds = true
         addSubview(drawing)
         isHidden = true
         setAccessibilityElement(false)

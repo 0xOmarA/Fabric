@@ -3,12 +3,15 @@ import FabricNotify
 import FabricPlatform
 import FabricRuntime
 import Foundation
+import FabricTestScratch
+import FabricTestScratchTesting
 import Testing
 import UserNotifications
 
 /// The presenter's mapping to UserNotifications (PN 1.8.6, 1.8.1, 1.8.7): the category table of PN 1.8.6, the content
 /// fields of a request, the delivered list read back with health tags, the permission states and the decoding of
 /// responses. Nothing here touches the notification center, which needs an application bundle.
+@Suite(.scratchDirectory)
 struct NotificationMappingTests {
     /// Every category has exactly the actions, identifiers, options and placeholder of DESIGN 3.27.2's HIG table: no
     /// category adds an Open button (the default click opens), a request without a supported method offers Ignore
@@ -53,8 +56,8 @@ struct NotificationMappingTests {
         let health = try NotificationFixture.request(category: .health, sound: .none, interruption: .passive, relevance: .other, marker: .healthNotice(tag))
 
         // Act
-        let ringContent = NotificationContentMapping.content(of: ring)
-        let healthContent = NotificationContentMapping.content(of: health)
+        let ringContent = NotificationContentMapping.content(of: ring, sounds: .played)
+        let healthContent = NotificationContentMapping.content(of: health, sounds: .played)
 
         // Assert
         #expect(ringContent.title == "Room" && ringContent.subtitle == "Sender" && ringContent.body == "Calling")
@@ -66,6 +69,45 @@ struct NotificationMappingTests {
         #expect(ringContent.userInfo as? [String: String] == ["x-fabric-open": ring.activation.text])
         #expect(healthContent.sound == nil && healthContent.interruptionLevel == .passive && healthContent.subtitle.isEmpty)
         #expect(healthContent.userInfo as? [String: String] == ["x-fabric-open": health.activation.text, "x-fabric-health": "agent|syncStalled"])
+    }
+
+    /// A suite bundle's notifications make no sound (ES 1.6.6, E5): every request, the ring and the standard sound
+    /// included, maps to content without a sound, and its presenter asks for alerts alone; the shipping app's keep their
+    /// sounds and ask for both.
+    @Test func suiteBundleNotificationsCarryNoSound() throws {
+        // Arrange
+        let requests = try [NotificationSound.ring, .standard, .none].map { sound in
+            try NotificationFixture.request(category: .ring, sound: sound, interruption: .active, relevance: .other, marker: .plain)
+        }
+
+        // Act
+        let silent = requests.map { NotificationContentMapping.content(of: $0, sounds: .silent).sound }
+        let played = requests.map { NotificationContentMapping.content(of: $0, sounds: .played).sound }
+
+        // Assert
+        #expect(silent == [nil, nil, nil])
+        #expect(played == [UNNotificationSound(named: UNNotificationSoundName("fabric-ring.caf")), .default, nil])
+        #expect(NotificationSounds.silent.authorizationOptions == [.alert])
+        #expect(NotificationSounds.played.authorizationOptions == [.alert, .sound])
+    }
+
+    /// Only an application bundle without the suite key plays notification sounds: a bundle `bundle.sh --suite`
+    /// assembled, which both roles of a suite run from, a folder that is no application bundle and this test runner's
+    /// own main bundle are silent.
+    @Test func onlyTheShippingAppsNotificationsPlaySounds() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "bundles")
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+        let suite = try NotificationFixture.bundle(
+            in: root, named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", NotificationSounds.suiteKey: "gui"])
+        let plain = try NotificationFixture.bundle(in: root, named: "Fabric.bundle", info: ["CFBundleIdentifier": "app.fabric.mac"])
+
+        // Act
+        let sounds = [shipping, suite, plain, Bundle.main].map(NotificationSounds.init(of:))
+
+        // Assert
+        #expect(sounds == [.played, .silent, .silent, .silent])
+        #expect(NotificationSounds.suiteKey == "FabricTestSuite")
     }
 
     /// The delivered list keeps Fabric's notifications with their health tag, a health notice whose tag cannot be read
@@ -178,6 +220,16 @@ enum NotificationFixture {
             threadIdentifier: "fab1.00112233445566778899aabbccddeeff.g.1", category: category,
             content: RenderedNotificationText(title: "Room", subtitle: category == .health ? nil : "Sender", body: "Calling"), sound: sound,
             interruption: interruption, activation: ActivationURL(.healthFix(.account(account))), relevance: relevance, marker: marker)
+    }
+
+    /// A bundle folder `name` in `root` whose `Info.plist` holds `info`.
+    static func bundle(in root: URL, named name: String, info: [String: String]) throws -> Bundle {
+        let folder = root.appending(path: name, directoryHint: .isDirectory)
+        let contents = folder.appending(path: "Contents", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try plist.write(to: contents.appending(path: "Info.plist"))
+        return try #require(Bundle(url: folder))
     }
 
     /// `identifier [action:title:kind, ...] placeholder`, kind being `text`, `foreground`, `destructive` or empty.

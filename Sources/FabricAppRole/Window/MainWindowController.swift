@@ -130,14 +130,18 @@ package final class MainWindowController: NSWindowController {
     package private(set) var storePageAccount: AccountKey?
     /// Whether the store page collapsed the list pane, which showing an account expands again.
     private var storePageCollapsedTheList = false
+    /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
+    /// page that contrast's colours.
+    private var storePageOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
     /// The sign-in, while no account is shown: Slack's sign-in page over the window's whole content (3.22).
     package private(set) var signInPage: NSViewController?
-    /// The shell's views the sign-in page covers (the rail, the split view and a docked call bar), hidden while it is
-    /// up so neither VoiceOver nor the key-view loop reaches what the page hides; shown again when it goes.
-    private var coveredBySignIn: [NSView] = []
+    /// Keeps the shell's views under the sign-in page while it is up (the rail, the split view, and a docked call bar
+    /// or search's suggestions added meanwhile) in a hidden holder, so nothing draws over the page and neither VoiceOver
+    /// nor the key-view loop reaches what it hides; when it goes, each view is back as its owner left it.
+    private lazy var signInCover = FieldCover(field: shell.field)
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
@@ -285,12 +289,9 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
-        // One formatting bar choice for the window's every box, the conversation's, the thread's and every edit's, kept in
-        // the window's preferences so it comes back after a relaunch.
-        let preferences = parts.preferences
-        let formatting = ComposerFormattingPreference(shown: preferences.formattingBarShown) { shown in
-            preferences.formattingBarShown = shown
-        }
+        // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
+        // kept in the window preferences so it comes back after a relaunch.
+        let formatting = parts.formatting
         pane = RoomPaneController(timeline: timeline, formatting: formatting)
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
@@ -355,6 +356,9 @@ package final class MainWindowController: NSWindowController {
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
+        window.regionKeys = { [weak self] direction in
+            self?.cycleRegions(direction) ?? .notHandled
+        }
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
@@ -378,6 +382,10 @@ package final class MainWindowController: NSWindowController {
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
         }
+        pane.showPerson = { [weak self] user, timeline in
+            self?.statistics.navigations += 1
+            self?.showProfile(user, of: timeline.account, in: timeline.room)
+        }
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
         }
@@ -391,6 +399,12 @@ package final class MainWindowController: NSWindowController {
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
+        pane.forward = { [weak self] event, timeline in
+            self?.forwardEvent(event, in: timeline)
+        }
+        pane.editPins = { [weak self] event, choice, timeline in
+            self?.editPins(event, choice, in: timeline)
+        }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
         }
@@ -403,8 +417,18 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files, placement in
-            self?.sendFiles(files, placement: placement)
+        pane.sendFiles = { [weak self] files, placement, unrecorded in
+            guard let self else {
+                files.forEach { unrecorded($0.transaction) }
+                return
+            }
+            self.sendFiles(files, placement: placement, unrecorded: unrecorded)
+        }
+        pane.threadCardTimeline = { [weak self] composer in
+            guard let self, composer === self.threadCard.composer else {
+                return nil
+            }
+            return self.threadCard.timeline.model
         }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
@@ -627,6 +651,10 @@ package final class MainWindowController: NSWindowController {
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)
         storePage = page
+        storePageOptions?.cancel()
+        storePageOptions = shell.options.observe { [weak page] options in
+            page?.contrast = options.contrast
+        }
     }
 
     /// Takes down the store page, if it is up.
@@ -636,6 +664,8 @@ package final class MainWindowController: NSWindowController {
         }
         page.removeFromSuperview()
         storePage = nil
+        storePageOptions?.cancel()
+        storePageOptions = nil
         storePageAccount = nil
         shell.rail.showsOnlyTheAccount = false
         if storePageCollapsedTheList {
@@ -646,8 +676,9 @@ package final class MainWindowController: NSWindowController {
 
     /// Shows `controller` (the sign-in) in place of an account, as Slack shows its sign-in page: over the window's whole
     /// content, under the transparent title bar, with the toolbar hidden, so nothing of an account's window shows
-    /// around it; nothing of the account shown before stays in the inspector. The shell's views under the page are hidden
-    /// while it is up, so they leave the accessibility tree and the key-view loop with it. Showing an account takes it down.
+    /// around it; nothing of the account shown before stays in the inspector. The shell's views under the page, and any
+    /// added to the shell while it is up, wait hidden under it (`FieldCover`), so they leave the accessibility tree and the
+    /// key-view loop with it and never draw over it. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
         leaveShownAccount(for: nil)
         session = nil
@@ -662,15 +693,14 @@ package final class MainWindowController: NSWindowController {
         let page = controller.view
         page.frame = shell.view.bounds
         page.autoresizingMask = [.width, .height]
-        coveredBySignIn = shell.view.subviews.filter { !$0.isHidden }
-        coveredBySignIn.forEach { $0.isHidden = true }
+        signInCover.cover(with: page)
         shell.addChild(controller)
         shell.view.addSubview(page)
         signInPage = controller
         followShownConversation()
     }
 
-    /// Takes the sign-in page down, if it is up, and shows the shell's views it covered.
+    /// Takes the sign-in page down, if it is up; the shell's views it covered are back, each as its owner left it.
     private func dismissSignInPage() {
         guard let page = signInPage else {
             return
@@ -678,8 +708,7 @@ package final class MainWindowController: NSWindowController {
         page.view.removeFromSuperview()
         page.removeFromParent()
         signInPage = nil
-        coveredBySignIn.forEach { $0.isHidden = false }
-        coveredBySignIn = []
+        signInCover.uncover()
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).
@@ -934,7 +963,7 @@ package final class SidebarController: NSViewController {
     package func showStatus(_ text: String) {
         remove()
         status.stringValue = text
-        status.setAccessibilityLabel(text)
+        status.setVoiceOverLabel(text)
         status.isHidden = false
         view.needsLayout = true
     }
@@ -1066,12 +1095,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// Conversation links Copy Link to Conversation put on the pasteboard.
+    package var conversationLinksCopied = 0
     /// Readings of the shown conversation's menu facts that changed what the menu shows.
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
-    /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
-    package var beeps = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

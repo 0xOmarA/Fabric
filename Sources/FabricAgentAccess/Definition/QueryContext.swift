@@ -85,6 +85,13 @@ package struct QueryContext: Sendable {
         return resolved
     }
 
+    /// The authenticated idempotent reads of the resolved account that touch neither store nor crypto (6.2): the
+    /// directory, people search, profiles, alias resolution and room summaries, each through the newest episode's
+    /// request sender under its own deadline. A call that resolved no account has none (`internal_fault`).
+    package func directory() async throws(ToolError) -> DirectoryReads {
+        try await account().directory()
+    }
+
     /// The conversation a room gate names, exactly as dispatch resolved and checked it, with the capabilities it read.
     /// A body uses this for a gated argument, never a second resolution, so it cannot act on another room than the
     /// gate checked; asking for an argument no room gate named is an `internal_fault`.
@@ -134,8 +141,8 @@ package struct AccountReads: Sendable, Hashable {
         try await source.visibleRoom(reference, in: memberships, under: grant)
     }
 
-    /// The homeserver reads of the account (6.2): the directory, people search and profiles, through the running
-    /// episode's request sender whoever owns the account.
+    /// The homeserver reads of the account (6.2): the directory, people search, profiles, aliases and room summaries,
+    /// through the newest episode's request sender whoever owns the account.
     package func directory() async throws(ToolError) -> DirectoryReads {
         try await source.directory(under: grant)
     }
@@ -202,6 +209,9 @@ package protocol AccountReadSource: Sendable {
     func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias
     /// `person`'s profile, as `grant`'s homeserver answers.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup
+    /// Whether a homeserver read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): no
+    /// episode's sender yet, or a rejected token whose refresh the owner has not made.
+    func awaitsOwner(under grant: AccessGrant) async -> Bool
 }
 
 /// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.

@@ -1,0 +1,417 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricCallMedia
+import FabricCore
+import FabricPlatform
+import FabricPresentation
+import FabricProtocol
+import FabricUI
+import FabricVoIP
+import QuartzCore
+import Foundation
+import Synchronization
+
+/// The operating-system side of the app's composition in a capability test: one double per row of `AppSystem`'s and
+/// `InterfaceParts`' test column, and nothing else. Each stands where macOS would answer (the display link, the
+/// Keychain's host, the save panel, the browser sheet, System Settings, VoiceOver, the call media engine), so
+/// everything above them is the shipping composition. None of them is a subject of a capability test.
+
+/// Frame sources the test drives, one per window, standing in for the display link: the composed host runs a frame
+/// whenever the newest window's scheduler asks for one (`ComposedAppHost.settle()`).
+@MainActor
+final class HandFrames: FrameSourceMaking {
+    /// The sources made, in order.
+    private(set) var sources: [HandFrameSource] = []
+
+    /// None yet.
+    init() {}
+
+    /// A hand-driven source for `view`'s window.
+    func makeSource(for view: NSView) -> any FrameSource {
+        let source = HandFrameSource()
+        sources.append(source)
+        return source
+    }
+
+    /// Whether the newest window's scheduler wants a frame.
+    var frameWanted: Bool {
+        sources.last?.running == true
+    }
+
+    /// Runs one refresh of the newest window's source.
+    func refresh() {
+        sources.last?.refresh()
+    }
+}
+
+/// A frame source the test drives: the scheduler resumes it when a client asks for a frame and pauses it when none
+/// waits, and the host runs one refresh at a time, so frames are counted rather than timed.
+@MainActor
+final class HandFrameSource: FrameSource {
+    /// The scheduler's refresh handler.
+    private var handler: (@MainActor () -> Void)?
+    /// Whether the scheduler wants refreshes.
+    private(set) var running = false
+
+    /// A paused source.
+    init() {}
+
+    /// Keeps the scheduler's handler.
+    func connect(_ handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+    }
+
+    /// The scheduler wants refreshes.
+    func resume() {
+        running = true
+    }
+
+    /// The scheduler wants none.
+    func pause() {
+        running = false
+    }
+
+    /// One refresh.
+    func refresh() {
+        handler?()
+    }
+}
+
+/// The launch milestones, in order.
+final class RecordedMilestones: LaunchRecording {
+    /// The milestones.
+    private let recorded = Mutex<[String]>([])
+
+    /// None yet.
+    init() {}
+
+    /// Records one milestone's kind.
+    func record(_ milestone: LaunchMilestone) {
+        recorded.withLock { $0.append(milestone.kind) }
+    }
+
+    /// Whether a milestone of `kind` was recorded.
+    func contains(_ kind: String) -> Bool {
+        recorded.withLock { $0.contains(kind) }
+    }
+}
+
+/// Export Logs writes nothing: no capability test exports logs yet.
+struct NoLogExport: LogExporting {
+    /// Refuses the destination.
+    func export(to destination: URL) async -> LogExportOutcome {
+        .failed(.destinationUnwritable)
+    }
+}
+
+/// The save and open panels, which choose nothing.
+struct NoFileChosen: FileChoosing {
+    /// Nothing chosen.
+    func chooseExportDestination(suggestedName: String) -> URL? {
+        nil
+    }
+
+    /// Nothing chosen.
+    func chooseImportSource() -> URL? {
+        nil
+    }
+}
+
+/// Counts the queue's requests to bring the app forward.
+@MainActor
+final class RecordedActivations: ApplicationActivating {
+    /// The requests so far.
+    private(set) var count = 0
+
+    /// None yet.
+    init() {}
+
+    /// Counts the request.
+    func activateForDestination() {
+        count += 1
+    }
+}
+
+/// The system browser sheet of OAuth and single sign-on: it records each session and never ends one, since the
+/// capability tests sign in with a password.
+@MainActor
+final class RecordedBrowser: WebAuthSessionStarting {
+    /// The sessions started, in order.
+    private(set) var requests: [WebAuthRequest] = []
+
+    /// None yet.
+    init() {}
+
+    /// Records the session.
+    func start(_ request: WebAuthRequest, ended: @escaping @MainActor (WebAuthSessionEnd) -> Void) -> Bool {
+        requests.append(request)
+        return true
+    }
+
+    /// Nothing to cancel.
+    func cancel() {}
+}
+
+/// The questions of the window's commands, each answered as the test set it beforehand and recorded.
+@MainActor
+final class ScriptedPrompts: WindowPrompting {
+    /// The answer to confirmations.
+    var confirmation = PromptAnswer.confirmed
+    /// The answer to the person prompt (New Message's "To:").
+    var person = PersonAnswer.cancelled
+    /// The questions asked, in order.
+    private(set) var confirmations: [Confirmation] = []
+    /// The messages the window told the user, in order.
+    private(set) var informations: [String] = []
+    /// The reaction the user picks when asked, when the window offers it; nil cancels the choice.
+    var reaction: String?
+    /// The reactions each choice offered, in order.
+    private(set) var reactionChoices: [[String]] = []
+    /// The conversation the user picks when Forward… asks, when the chooser offers it; nil cancels the choice.
+    var conversation: RoomId?
+    /// The conversations each Forward… chooser offered, in order.
+    private(set) var conversationChoices: [[ConversationChoice]] = []
+
+    /// Prompts that confirm until told otherwise.
+    init() {}
+
+    /// Records the question and answers it.
+    func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        confirmations.append(question)
+        answer(confirmation)
+        return .gone
+    }
+
+    /// Records the choices and picks `reaction` among them, or cancels.
+    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
+        reactionChoices.append(choices)
+        if let reaction, choices.contains(reaction) {
+            answer(.chosen(reaction))
+        } else {
+            answer(.cancelled)
+        }
+        return .gone
+    }
+
+    /// Records the choices and picks `conversation` among them, or cancels.
+    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
+        -> ShownPrompt
+    {
+        conversationChoices.append(choices)
+        if let conversation, choices.contains(where: { $0.room == conversation }) {
+            answer(.chosen(conversation))
+        } else {
+            answer(.cancelled)
+        }
+        return .gone
+    }
+
+    /// Answers the person prompt with `person`.
+    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
+        answer(person)
+        return .gone
+    }
+
+    /// Records the message.
+    func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
+        informations.append(message)
+        return .gone
+    }
+}
+
+/// Records the System Settings panes the window asked for instead of opening System Settings.
+@MainActor
+final class RecordedSettingsPanes: SystemSettingsOpening {
+    /// The panes asked for, in order.
+    private(set) var opened: [SystemSettingsPane] = []
+
+    /// None yet.
+    init() {}
+
+    /// Records `pane`.
+    func open(_ pane: SystemSettingsPane) {
+        opened.append(pane)
+    }
+}
+
+/// Records what the window posted to VoiceOver.
+@MainActor
+final class RecordedAnnouncements: AccessibilityPosting {
+    /// The texts announced, in order.
+    private(set) var spoken: [String] = []
+
+    /// None yet.
+    init() {}
+
+    /// Ignores the notification.
+    func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {}
+
+    /// Records `text`.
+    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+        spoken.append(text)
+    }
+}
+
+/// Fabric as the active application, whatever the test process's own activation is.
+@MainActor
+final class ActiveApplication: AppActivitySource {
+    /// Always active.
+    init() {}
+
+    /// Active.
+    var current: AppActivity {
+        .active
+    }
+
+    /// The activity never changes.
+    func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
+        ActivityObservation()
+    }
+}
+
+/// The call media: an engine that refuses every session, and no pictures, so the account's calls compose without
+/// WebRTC or a device. A calls capability test replaces it with an engine that answers.
+@MainActor
+final class RefusingCallMedia: CallMediaMaking {
+    /// Media with no session.
+    init() {}
+
+    /// The refusing engine, no pictures, no picked screens and no picker.
+    func media() -> CallMediaParts {
+        CallMediaParts(engine: RefusingCallEngine(), surfaces: NoCallPictures(), screens: NoPickedScreens(), picker: NoScreenPicker())
+    }
+}
+
+/// A media engine that refuses to prepare a session; every other call concerns a session it never made.
+final class RefusingCallEngine: CallMediaEngine {
+    /// An engine.
+    init() {}
+
+    /// Refuses.
+    func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
+        throw .unknownSession
+    }
+
+    /// Refuses.
+    func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SignallingPayload<SessionDescription> {
+        throw .unknownSession
+    }
+
+    /// Refuses.
+    func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        throw .unknownSession
+    }
+
+    /// Refuses.
+    func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {
+        throw .unknownSession
+    }
+
+    /// Nothing to add.
+    func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
+
+    /// Nothing held.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {}
+
+    /// Refuses.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        throw .unknownSession
+    }
+
+    /// Nothing to remove.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+
+    /// Nothing to roll back.
+    func rollback(_ session: MediaSessionID) async {}
+
+    /// Nothing muted.
+    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// Nothing described.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
+    /// Refuses.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        throw .unknownSession
+    }
+
+    /// An ended stream: no session exists.
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
+    }
+
+    /// Nothing to end.
+    func end(_ session: MediaSessionID) async {}
+}
+
+/// No pictures.
+struct NoCallPictures: CallVideoSurfaces {
+    /// None.
+    func remoteVideo(for session: MediaSessionID) -> NSView? {
+        nil
+    }
+
+    /// None.
+    func localPreview(for session: MediaSessionID) -> CALayer? {
+        nil
+    }
+
+    /// Nothing to sample.
+    func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {}
+}
+
+/// No screen picker: every pick is cancelled.
+final class NoScreenPicker: ScreenSharePicking {
+    /// A picker that shows nothing.
+    init() {}
+
+    /// Nothing chosen.
+    func pick() async -> ScreenPick {
+        .cancelled
+    }
+}
+
+/// No screen picked.
+final class NoPickedScreens: ScreenContentChoices {
+    /// Nothing picked.
+    init() {}
+
+    /// A selection that names nothing.
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection {
+        ScreenShareSelection(contentID: "unpicked")
+    }
+
+    /// Nothing to forget.
+    func forget(_ selection: ScreenShareSelection) {}
+
+    /// Nothing held.
+    func holds(_ selection: ScreenShareSelection) -> Bool {
+        false
+    }
+}
+
+/// This Mac, with fixed answers.
+struct FixedHost: HostIdentitySource {
+    /// A fixed host UUID.
+    func hostUUID() throws(HostIdentityError) -> HostUUID {
+        try HostUUID(bytes: Array(repeating: 0x15, count: 16))
+    }
+
+    /// A fixed boot session.
+    func bootSession() throws(HostIdentityError) -> BootSessionUUID {
+        try BootSessionUUID(bytes: Array(repeating: 0x51, count: 16))
+    }
+}
+
+/// Input happened a second ago, always: the user is at the Mac.
+struct RecentInput: InputIdleSource {
+    /// One second.
+    func idleNow() -> Duration {
+        .seconds(1)
+    }
+}

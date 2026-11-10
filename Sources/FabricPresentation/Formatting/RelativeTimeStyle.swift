@@ -1,5 +1,6 @@
 package import FabricCore
 package import Foundation
+internal import Synchronization
 
 /// The relative times Messages shows, in the user's locale, calendar and time zone (DESIGN.md C4, C7, D18; ES 1.8.13).
 ///
@@ -20,10 +21,23 @@ package import Foundation
 nonisolated package struct RelativeTimeStyle: Sendable, Equatable {
     /// The calendar, time zone and locale the times are formatted in.
     package let formatter: TimeFormatter
+    /// The ordinal words of the style's locale ("28th"), one formatter for every result date the style dates.
+    private let ordinals: OrdinalWords
 
     /// A style over `formatter`'s calendar and locale.
     package init(formatter: TimeFormatter) {
         self.formatter = formatter
+        ordinals = OrdinalWords(locale: formatter.locale)
+    }
+
+    /// Styles over the same calendar and locale are the same style.
+    package static func == (left: RelativeTimeStyle, right: RelativeTimeStyle) -> Bool {
+        left.formatter == right.formatter
+    }
+
+    /// How many ordinal formatters this style made (tests and diagnostics): one at most, however many dates it dates.
+    package var ordinalFormattersMade: Int {
+        ordinals.made
     }
 
     /// The day of `date` relative to `now`.
@@ -76,10 +90,7 @@ nonisolated package struct RelativeTimeStyle: Sendable, Equatable {
 
     /// `number` as an ordinal in the style's locale ("28th").
     private func ordinal(_ number: Int) -> String? {
-        let words = NumberFormatter()
-        words.locale = formatter.locale
-        words.numberStyle = .ordinal
-        return words.string(from: NSNumber(value: number))
+        ordinals.string(number)
     }
 
     /// A date line's text (C7).
@@ -152,4 +163,40 @@ nonisolated package enum RelativeDay: Sendable, Hashable, CaseIterable {
     case thisYear
     /// A year before this one.
     case earlier
+}
+
+/// A locale's ordinal numbers ("28th") from one `NumberFormatter`, made on first use and shared by every copy of the style
+/// that holds it; the lock keeps the formatter to one caller at a time.
+nonisolated final class OrdinalWords: Sendable {
+    /// The locale.
+    private let locale: Locale
+    /// The formatter once made, and how many were made.
+    private let state = Mutex<(words: NumberFormatter?, made: Int)>((nil, 0))
+
+    /// The ordinals of `locale`.
+    init(locale: Locale) {
+        self.locale = locale
+    }
+
+    /// How many formatters were made.
+    var made: Int {
+        state.withLock { $0.made }
+    }
+
+    /// `number` as an ordinal.
+    func string(_ number: Int) -> String? {
+        state.withLock { state in
+            let words: NumberFormatter
+            if let made = state.words {
+                words = made
+            } else {
+                words = NumberFormatter()
+                words.locale = locale
+                words.numberStyle = .ordinal
+                state.words = words
+                state.made += 1
+            }
+            return words.string(from: NSNumber(value: number))
+        }
+    }
 }

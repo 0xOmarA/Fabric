@@ -273,14 +273,14 @@ package final class InlineEditorView: ComposerFlippedView {
         let reason = composer.notice?.text ?? ""
         if notice.stringValue != reason {
             notice.stringValue = reason
-            notice.setAccessibilityLabel(reason)
+            notice.setVoiceOverLabel(reason)
             if !reason.isEmpty {
                 SystemAccessibilityPoster().announce(reason, from: notice)
             }
         }
         formattingButton.isOn = formatting.shown
-        formattingButton.setAccessibilityValue(formatting.shown ? "shown" : "hidden")
         formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
+        formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         if formatting.shown {
             formattingRow.show(active: composer.textView.formatsCoveringSelection(), focused: textFocused)
         }
@@ -358,7 +358,7 @@ package final class InlineEditorButton: NSButton {
         self.title = title
         isBordered = false
         setButtonType(.momentaryPushIn)
-        setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
     }
 
     /// Buttons are built in code only.

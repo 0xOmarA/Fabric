@@ -232,6 +232,12 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case copy
     /// Copy a link to the event.
     case copyLink
+    /// Send a copy of the message to a conversation the user chooses (Forward…, DESIGN.md 3.8.5).
+    case forward
+    /// Add the event to the room's pinned messages (Pin to Conversation, DESIGN.md 3.8.5).
+    case pin
+    /// Take the event off the room's pinned messages (Unpin from Conversation, DESIGN.md 3.8.5).
+    case unpin
     /// Delete (redact) an own event.
     case delete
     /// Show the event's source.
@@ -262,6 +268,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: L10n.actionEdit()
         case .copy: L10n.actionCopy()
         case .copyLink: L10n.actionCopyLink()
+        case .forward: L10n.actionsMenuForward()
+        case .pin: L10n.actionsMenuPin()
+        case .unpin: L10n.actionsMenuUnpin()
         case .delete: L10n.actionDelete()
         case .viewSource: L10n.actionViewSource()
         case .loadMissing: L10n.timelineGapLoad()
@@ -320,20 +329,27 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent:
             .local
+        // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
+        // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
+        case .forward, .pin, .unpin:
+            .local
         }
     }
 
     /// The actions a row offers a full account: reply, react and threads on content one can answer; edit on own text
-    /// messages; copy on text; links, deletion of own events and the source on every stored event; loading on gaps.
+    /// messages; copy and forward on text; pin or unpin on messages, media, locations and polls (never on state events or
+    /// removed messages); links, deletion of own events and the source on every stored event; loading on gaps.
     private static func everyAction(for item: TimelineItem) -> [TimelineRowAction] {
         switch item.content {
         case .message(let message):
             let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
             let deletion: [TimelineRowAction] = message.header.authorship == .own ? [.delete] : []
-            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink] + deletion + [.viewSource]
+            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource]
         case .media, .location, .poll:
-            let own = TimelineRowHeader.header(of: item.content)?.authorship == .own
-            return [.reply, .react, .replyInThread, .copyLink] + (own ? [.delete] : []) + [.viewSource]
+            let header = TimelineRowHeader.header(of: item.content)
+            let own = header?.authorship == .own
+            let pin = header.map { [pinning($0)] } ?? []
+            return [.reply, .react, .replyInThread, .copyLink] + pin + (own ? [.delete] : []) + [.viewSource]
         case .call:
             return [.copyLink, .viewSource]
         case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
@@ -348,6 +364,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
         }
+    }
+
+    /// Unpin from Conversation on an event the room's pinned list names, Pin to Conversation otherwise.
+    private static func pinning(_ header: EventHeader) -> TimelineRowAction {
+        header.pinned == .pinned ? .unpin : .pin
     }
 }
 
@@ -386,13 +407,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
 
     /// Whether the room's rules allow `action`: Delete (an own event's redaction) only when the account may redact
     /// its own events, a known answer, so it stays out while the rules are not read or the answer is unknown (DC 9.7's
-    /// one exception to "an unknown answer hides nothing", R078); every other action today is decided elsewhere.
+    /// one exception to "an unknown answer hides nothing", R078); Pin and Unpin, which apply at once, likewise only when
+    /// the account may send `m.room.pinned_events` (DESIGN.md 3.8.5); every other action today is decided elsewhere.
     func allows(_ action: TimelineRowAction) -> Bool {
         switch (action, self) {
-        case (.delete, .notRead): false
+        case (.delete, .notRead), (.pin, .notRead), (.unpin, .notRead): false
         case (.delete, .read(let capabilities)): capabilities.redact(.own) == .allowed
-        case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.viewSource, _), (.loadMissing, _), (.tryAgain, _),
-            (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _), (.sendAnyway, _), (.deleteUnsent, _):
+        case (.pin, .read(let capabilities)), (.unpin, .read(let capabilities)): PinnedEventsReading.mayEditPins(with: capabilities) == .allowed
+        case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.forward, _), (.viewSource, _), (.loadMissing, _),
+            (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _), (.sendAnyway, _), (.deleteUnsent, _):
             true
         }
     }

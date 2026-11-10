@@ -1,5 +1,4 @@
 import AppKit
-import FabricCore
 import Foundation
 import Testing
 
@@ -17,9 +16,17 @@ extension PlatformChecks {
     /// shell and restores every setting it changed.
     ///
     /// Every wait is on a signal: the shell's record file appearing (a file-system event), the driver's answer line,
-    /// either process's exit. Each check reads the driver's status first: with the screen locked, or Screen Recording
-    /// or Accessibility not granted, it stops at once with the exact instruction and captures nothing.
-    @Suite struct GlassShell {
+    /// either process's exit. Each check reads the driver's status first: with the screen locked, or Accessibility not
+    /// granted, it stops at once with the exact instruction and captures nothing.
+    ///
+    /// The capture is the one screen capture of the tests, an exception the product owner approved on 2026-11-09
+    /// (docs/TESTING.md section 2 "Devices"): it runs only here, in `scripts/test.sh platform --opt-in`, never in a
+    /// default or affected run (`AffectedSelectionTests.noDefaultOrAffectedRunSelectsTheGlassScreenCheck`); it
+    /// captures only the shell's own window (`WindowCapture.capturableOwner`); and it never asks for the Screen
+    /// Recording grant. Without the grant every check is skipped as not granted, so nothing raises the prompt. The
+    /// shell's windows follow `FABRIC_WINDOW_SCREEN=builtin` onto the Mac's built-in display (`expectPlacement`).
+    @Suite(.enabled(if: GlassGrant.screenRecordingIsNotRefused(), "Screen Recording not granted to Fabric Test Driver: the glass checks skip and never ask; the owner's one-time step is in Tests/Platform/ManualChecks.md"))
+    struct GlassShell {
         /// The nine items' light half: at both ends of the glass setting items 1 and 9; at the clear end items 2, 3,
         /// 4, 5 and 8; with the window inactive item 7.
         @Test func glassItemsInLightAtBothGlassEnds() async throws {
@@ -167,6 +174,19 @@ extension PlatformChecks {
     }
 }
 
+/// Whether the glass checks may capture: the driver's own reading of its Screen Recording grant, which never prompts.
+enum GlassGrant {
+    /// False only when the run's driver reports the grant missing, so the checks skip as not granted; outside the
+    /// opted-in suite, or when the driver cannot be reached, true, and the suite's opt-in trait or `GlassRun.open`
+    /// says why the check does not run.
+    static func screenRecordingIsNotRefused() -> Bool {
+        guard PlatformSuite.isOptedIn, let status = try? TestDriver.connect().currentStatus() else {
+            return true
+        }
+        return status.screenRecording != .notGranted
+    }
+}
+
 /// One check's run on its own shell: what it changes, captures and concludes.
 struct GlassRun {
     /// The driver.
@@ -242,6 +262,7 @@ struct GlassRun {
     func expect(failure: PlatformCheckError?, restored: DriverResult, items: Set<Int>, probes: Set<String>) {
         #expect(failure == nil, "\(String(describing: failure))")
         expectRestored(restored)
+        expectPlacement()
         let failed = verdicts.filter { $0.outcome == .failed }
         #expect(Set(verdicts.map(\.item)) == items)
         #expect(!verdicts.contains { $0.outcome == .notRun }, "\(verdicts.filter { $0.outcome == .notRun }.map(\.summary))")
@@ -257,6 +278,7 @@ struct GlassRun {
     func expectBroken(failure: PlatformCheckError?, restored: DriverResult, items: Set<Int>, probes: Set<String>) {
         #expect(failure == nil, "\(String(describing: failure))")
         expectRestored(restored)
+        expectPlacement()
         #expect(Set(verdicts.map(\.item)) == items)
         let held = verdicts.filter { $0.outcome != .failed }
         #expect(held.isEmpty, "a broken item held: \(held.map(\.summary))")
@@ -272,6 +294,15 @@ struct GlassRun {
             return
         }
         #expect(report.remaining.isEmpty, "settings left changed: \(report.remaining)")
+    }
+
+    /// The shell's window showed where the run asked: with `FABRIC_WINDOW_SCREEN=builtin` and the built-in display
+    /// connected beside another, on the built-in display, never the owner's external one.
+    private func expectPlacement() {
+        let shown = shell.shown.values
+        #expect(shown["screenAsked"] == GlassProbeShell.windowScreen ?? "", "the shell read \(shown["screenAsked"] ?? "nothing")")
+        let builtinAsked = shown["screenAsked"] == "builtin" && shown["builtinBeside"] == "yes"
+        #expect(!builtinAsked || shown["windowScreen"] == "builtin", "asked for the built-in display, shown on \(shown["windowScreen"] ?? "no screen")")
     }
 
     /// The items of one appearance: at both glass ends items 1 and 9, at the clear end 2, 3, 4, 5 and 8, then item 7
@@ -554,30 +585,40 @@ struct GlassProbeShell {
     let bundle: ScratchBundle
     /// The shell's process.
     let pid: Int32
+    /// The facts the shell recorded once its window was visible, where it showed among them.
+    let shown: ShellFacts
 
-    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices, with the run's
-    /// window-screen request, and waits for its window to be visible: the probe records `glassShellShown` when the window's occlusion state holds `.visible`
+    /// The run's `FABRIC_WINDOW_SCREEN` (the machine queue sets `builtin`), passed on to the shell, which LaunchServices
+    /// starts outside this process's environment.
+    static var windowScreen: String? {
+        ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]
+    }
+
+    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices and waits for its
+    /// window to be visible: the probe records `glassShellShown` when the window's occlusion state holds `.visible`
     /// and a frame has ticked.
     static func open(_ bundle: ScratchBundle) async throws(PlatformCheckError) -> GlassProbeShell {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.arguments = ["--platform-probe=glass-shell"]
-        configuration.environment = WindowScreenRequest.forwarded()
         configuration.activates = true
+        if let screen = windowScreen {
+            configuration.environment = ["FABRIC_WINDOW_SCREEN": screen]
+        }
         let application: NSRunningApplication
         do {
             application = try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
         } catch {
             throw .processFailed("LaunchServices could not open the glass shell: \(error)")
         }
-        let shell = GlassProbeShell(bundle: bundle, pid: application.processIdentifier)
+        let starting = GlassProbeShell(bundle: bundle, pid: application.processIdentifier, shown: ShellFacts(values: [:]))
         do {
-            _ = try await shell.record("the glass shell's window") { $0.kind == .glassShellShown }
+            let record = try await starting.record("the glass shell's window") { $0.kind == .glassShellShown }
+            return GlassProbeShell(bundle: bundle, pid: starting.pid, shown: ShellFacts(values: record.values))
         } catch {
             application.terminate()
             throw error
         }
-        return shell
     }
 
     /// The first record matching `predicate`, waited for on the results folder's changes; thrown when the shell exits

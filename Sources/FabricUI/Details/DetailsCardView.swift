@@ -509,31 +509,31 @@ package final class DetailsRowView: NSView {
             setAccessibilityElement(true)
             setAccessibilityRole(.staticText)
             setAccessibilityLabel([text, value].compactMap { $0 }.joined(separator: ", "))
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .disclosure(let disclosure):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel([disclosure.title, disclosure.value, disclosure.subtitle].compactMap { $0 }.joined(separator: ", "))
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .action(let text, _, _, _):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(text)
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .conversation(let conversation):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(conversation.name)
-            subviews.forEach { $0.setAccessibilityElement(false) }
+            subviews.forEach { $0.hideFromVoiceOver() }
         case .label(let label):
-            title.setAccessibilityElement(false)
+            title.hideFromVoiceOver()
             detail?.setAccessibilityLabel("\(label.label), \(label.value)")
         case .toggle:
-            title.setAccessibilityElement(false)
-            detail?.setAccessibilityElement(false)
+            title.hideFromVoiceOver()
+            detail?.hideFromVoiceOver()
             checkbox?.setAccessibilityHelp(detail?.stringValue)
         case .notificationLevel, .choice:
-            title.setAccessibilityElement(false)
+            title.hideFromVoiceOver()
         case .note:
             break
         }
@@ -627,10 +627,14 @@ package final class DetailsRowView: NSView {
                 avatar.frame = CGRect(x: inset, y: DetailsMetrics.labelRowPadding, width: DetailsMetrics.identityAvatar, height: DetailsMetrics.identityAvatar)
             }
             if let link {
+                // Slack sets "Edit" on a baseline 1 pt under the label's (`channel-header/039`: its ink 2 pt lower than
+                // a link centred on the label).
                 let size = link.attributedTitle.size()
                 let linkHeight = size.height.rounded(.up)
+                let baseline = title.frame.minY + (title.font?.ascender ?? 0) + Self.linkBaselineDrop
+                let linkAscender = DetailsType.link.ascender
                 link.frame = CGRect(
-                    x: trailing - size.width.rounded(.up), y: (title.frame.midY - linkHeight / 2).rounded(), width: size.width.rounded(.up), height: linkHeight)
+                    x: trailing - size.width.rounded(.up), y: (baseline - linkAscender).rounded(), width: size.width.rounded(.up), height: linkHeight)
             }
         case .toggle:
             let line = DetailsMetrics.rowLine
@@ -708,7 +712,7 @@ package final class DetailsRowView: NSView {
                 // The value in its ink on Slack's 22 pt lines: the topic's links in `link`, a room's `#` or padlock first.
                 let value: NSAttributedString
                 if label.linksActive, !label.isPlaceholder {
-                    value = Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link))
+                    value = Self.emphasised(Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link)), label.emphasis)
                 } else if let glyph = label.valueGlyph {
                     value = Self.leading(glyph, value: label.value, ink: ink(.bodyText))
                 } else {
@@ -764,9 +768,26 @@ package final class DetailsRowView: NSView {
         return string
     }
 
+    /// How far a label row's link ("Edit") sits under the label's baseline, as Slack's.
+    package static let linkBaselineDrop: CGFloat = 1
+
     /// The clear space the padlock's image carries after its ink: with the name's first letter's half point of side
     /// bearing, Slack's 5 pt (`channel-header/043`).
     static let lockGap: CGFloat = 4.5
+
+    /// `value` with each of `emphasis`'s runs in the row's bold or italic face, as Slack sets a topic's bold words; a run
+    /// past the value's end is left out.
+    static func emphasised(_ value: NSAttributedString, _ emphasis: [DetailsEmphasis]) -> NSAttributedString {
+        guard !emphasis.isEmpty else {
+            return value
+        }
+        let string = NSMutableAttributedString(attributedString: value)
+        for run in emphasis where run.location >= 0 && run.length > 0 && run.location + run.length <= string.length {
+            let font = FabricFont.font(size: DetailsType.row.pointSize, weight: run.bold ? .bold : .regular, design: .standard, slant: run.italic ? .italic : .upright)
+            string.addAttribute(.font, value: font, range: NSRange(location: run.location, length: run.length))
+        }
+        return string
+    }
 
     /// `text` in `ink` with its web addresses in `link`, as Slack draws a topic's links.
     static func linked(_ text: String, font: NSFont, ink: NSColor, link: NSColor) -> NSAttributedString {

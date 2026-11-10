@@ -90,7 +90,8 @@ enum AdapterNames {
 }
 
 /// The notification the adapter backend posts: a `message`-category `PresenterRequest`, so it carries Fabric's Reply
-/// and Mark as Read actions, with the checks' `fab1.` identifier and the same title and body as the direct calls'.
+/// and Mark as Read actions, with the checks' `fab1.` identifier and the same title and body as the direct calls', and no
+/// sound, because a test makes none.
 enum AdapterNotifications {
     /// The request for `identifier` posted by `role`; throws when the identifier is not in Fabric's format.
     static func request(identifier: String, role: ProbeRole) throws(IdentifierError) -> PresenterRequest {
@@ -99,7 +100,7 @@ enum AdapterNotifications {
             content: RenderedNotificationText(
                 title: "Fabric platform probe", subtitle: nil,
                 body: "Posted by the \(role.rawValue) role (pid \(ProcessInfo.processInfo.processIdentifier)) as \(identifier)."),
-            sound: .standard, interruption: .active, activation: ActivationURL(.healthFix(.agent)), relevance: .other,
+            sound: .none, interruption: .active, activation: ActivationURL(.healthFix(.agent)), relevance: .other,
             marker: .plain)
     }
 }
