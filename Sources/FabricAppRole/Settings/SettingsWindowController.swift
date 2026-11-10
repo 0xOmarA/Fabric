@@ -191,6 +191,9 @@ package final class SettingsPanes {
     private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
+    /// The approval sheets (by `AgentApproval.code`) whose answer is being written: a second answer meanwhile (an
+    /// Escape that lands while Allow is written) is ignored, so the first answer is the one written.
+    private var answering: Set<String> = []
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
     /// Whether the registry could be read the last time: while it cannot, the rows last read stay and the pane list says
@@ -256,7 +259,8 @@ package final class SettingsPanes {
         local.show(window.preferences())
     }
 
-    /// A request's notice opened Agents: the card selects `code`'s request, read again.
+    /// A request's notice opened Agents (or the person chose a row of the card): the card selects `code`'s row, read
+    /// again.
     package func selectRequest(_ code: String?) {
         showAgents { $0.selectedRequest = code }
         readAgents()
@@ -641,24 +645,50 @@ package final class SettingsPanes {
             readAgents()
         case .copySetup(let target):
             window.copyText(AgentsCopy.setup(target: target, helperPath: window.helperPath))
+        case .choose(let row):
+            showAgents {
+                if $0.selectedRequest != row {
+                    $0.agentNotStarted = false
+                }
+            }
+            selectRequest(row)
         case .review(let code):
-            review(code)
+            review(code) { parts, code, listed in await parts.approval(code, listed) }
+        case .reviewAbilities(let client):
+            review(client) { parts, client, listed in await parts.abilities(client, listed) }
         case .allow(let code, let choice):
             answer(code) { parts, accounts in await parts.allow(code, choice, accounts) }
         case .deny(let code):
-            answer(code) { parts, accounts in await parts.deny(code, accounts) }
+            if let shown = agents.facts.approval, shown.code == code, shown.subject == .newAbilities {
+                closeReview(code)
+            } else {
+                answer(code) { parts, accounts in await parts.deny(code, accounts) }
+            }
         }
     }
 
-    /// Review…: reads the request with `code` as its approval sheet draws it, for the signed-in accounts, and shows the
-    /// sheet; a request no longer waiting shows none and the apps are read again, and one waiting while the agent has
-    /// published no catalog shows none and says the agent hasn't started yet (AA 4.3).
-    private func review(_ code: String) {
+    /// Don't Allow on a review of new abilities: nothing is written, so the app keeps its grants and the new tools stay
+    /// withheld (AA 4.2); the sheet closes unless its Allow is being written.
+    private func closeReview(_ code: String) {
+        guard !answering.contains(code) else {
+            return
+        }
+        showAgents {
+            $0.approval = nil
+            $0.approvalFailed = false
+        }
+    }
+
+    /// Review…: reads the sheet with `code` (a request's, through `parts.approval`, or an app's new abilities', through
+    /// `parts.abilities`) as it draws it, for the signed-in accounts, and shows it; a request no longer waiting shows
+    /// none and the apps are read again, and one waiting while the agent has published no catalog shows none and says
+    /// the agent hasn't started yet (AA 4.3).
+    private func review(_ code: String, _ read: @escaping (SettingsAgentParts, String, [RegisteredAccount]) async -> AgentApprovalReading) {
         let parts = window.agents
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let listed = await accounts().accounts ?? []
-            let reading = await parts.approval(code, listed)
+            let reading = await read(parts, code, listed)
             let approval: AgentApproval? =
                 switch reading {
                 case .sheet(let sheet): sheet
@@ -675,32 +705,40 @@ package final class SettingsPanes {
         }
     }
 
-    /// Writes the approval sheet's answer for `code` with `write`; a kept answer closes the sheet and reads the apps
-    /// again, one that could not be kept leaves the sheet open, saying so.
-    private func answer(_ code: String, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> Bool) {
+    /// Writes the approval sheet's answer for `code` with `write`, one answer per sheet at a time: a second answer while
+    /// one is written (Escape during an in-flight Allow) is ignored, so it never overwrites the first. A kept answer, or
+    /// one that finds the request already answered, closes the sheet and reads the apps again; one that could not be
+    /// kept leaves the sheet open, saying so, and may be given again.
+    private func answer(_ code: String, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> AgentAnswerOutcome) {
+        guard answering.insert(code).inserted else {
+            return
+        }
         let parts = window.agents
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let listed = await accounts().accounts ?? []
-            let kept = await write(parts, listed.map(\.key))
+            let outcome = await write(parts, listed.map(\.key))
             guard let self else {
                 return
             }
-            if kept {
+            answering.remove(code)
+            switch outcome {
+            case .kept, .alreadyAnswered:
                 showAgents {
                     $0.approval = nil
                     $0.approvalFailed = false
                     $0.selectedRequest = nil
                 }
                 readAgents()
-            } else {
+            case .failed:
                 showAgents { $0.approvalFailed = $0.approval?.code == code }
             }
         }
     }
 
     /// Reads agent access and the apps, for the pane and the Agents row's count; only the newest read's answer is shown.
-    /// While the registry cannot be read, the apps are read for the accounts read last.
+    /// While the registry cannot be read, the apps are read for the accounts read last. Once the agent has published its
+    /// catalog, "Fabric's agent hasn't started yet." goes (AA 4.3).
     package func readAgents() {
         agentReads += 1
         let read = agentReads
@@ -710,12 +748,16 @@ package final class SettingsPanes {
             let access = await parts.access()
             let listed = await accounts().accounts ?? self?.rows ?? []
             let apps = await parts.apps(listed.map(\.key))
+            let started = await parts.agentStarted()
             guard let self, agentReads == read else {
                 return
             }
             showAgents {
                 $0.access = access
                 $0.apps = apps
+                if started {
+                    $0.agentNotStarted = false
+                }
             }
         }
     }
