@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricMedia
 package import Foundation
 
@@ -31,13 +31,20 @@ package struct PanelFileChooser: FileChoosing {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
-    /// Shows an open panel for one picture: only the image types (`PictureTypes.chooserTypes`) can be chosen.
+    /// Shows the open panel for one picture (`picturePanel()`).
     package func choosePicture() -> URL? {
+        let panel = Self.picturePanel()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// The open panel `choosePicture()` runs, configured and not shown: one file, no folder, and only the image types
+    /// (`PictureTypes.chooserTypes`) can be chosen. Tests read its configuration without running it.
+    package static func picturePanel() -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.allowedContentTypes = PictureTypes.chooserTypes
-        return panel.runModal() == .OK ? panel.url : nil
+        return panel
     }
 
     /// Shows an open panel for one file.

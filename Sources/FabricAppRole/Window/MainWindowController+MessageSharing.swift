@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricUI
+internal import FabricWork
 internal import os
 
 /// The message menu's Forward… and Pin to Conversation or Unpin from Conversation (DESIGN.md 3.8.5): Forward… asks which
@@ -15,11 +16,12 @@ extension MainWindowController {
     ///
     /// A forward that sends no copy is said where it happened, never in a sheet or a toast (DESIGN 3.0): in the notice
     /// row [C56] of the composer of the card the row is on (`forwardSource(of:)`), as the composer says a send it could
-    /// not record. A store that could not read the message or record the copy says why (`ComposerNotice.forwardFailed`),
-    /// as the composer's own send failure does; a message removed, or no longer readable, by the time the copy is made
-    /// says so (`forwardUnreadable`). A copy the send queue later refuses shows as Not Delivered in its destination
-    /// [S12]. The rows offer Forward… only while a conversation qualifies (`ForwardReachModel`), so an empty chooser
-    /// means the last one went between the row's frame and the press, and nothing is asked.
+    /// not record. A store that could not read the conversations to offer, read the message or record the copy says why
+    /// (`ComposerNotice.forwardFailed`), as the composer's own send failure does, and no chooser opens; a message
+    /// removed, or no longer readable, by the time the copy is made says so (`forwardUnreadable`). A copy the send queue
+    /// later refuses shows as Not Delivered in its destination [S12]. The rows offer Forward… only while a conversation
+    /// qualifies (`ForwardReachModel`), so a store that read and found none means the last one went between the row's
+    /// frame and the press, and nothing is asked.
     func forwardEvent(_ event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -28,7 +30,13 @@ extension MainWindowController {
         let forwarding = MessageForwarding(user: surface.account.userId, readers: surface.readers, sends: surface.sends)
         let locale = parts.locale
         session.ui.spawn { [weak self] ui in
-            let destinations = await forwarding.destinations(locale: locale)
+            let destinations: [ConversationChoice]
+            do throws(CommandSubmitFailure) {
+                destinations = try await forwarding.destinations(locale: locale)
+            } catch {
+                self?.say(.forwardFailed(error), from: timeline)
+                return
+            }
             guard !destinations.isEmpty else {
                 Log.ui.notice("Forward… found no conversation to send to")
                 return
@@ -47,17 +55,18 @@ extension MainWindowController {
     }
 
     /// Says how the forward of a row of `timeline` to the conversation named `name` ended: the toast for a copy sent,
-    /// else the reason in the notice row of the card the row is on. A failure whose card shows another conversation by
-    /// now is only logged: no card holds the row any more.
+    /// else the reason in the notice row of the card the row is on (`say(_:from:)`).
     private func report(_ outcome: ForwardOutcome, forwardedTo name: String, from timeline: TimelineKey) {
-        let notice: ComposerNotice
         switch outcome {
-        case .sent:
-            showToast(.forwarded(destination: name))
-            return
-        case .notForwardable: notice = .forwardUnreadable
-        case .failed(let failure): notice = .forwardFailed(failure)
+        case .sent: showToast(.forwarded(destination: name))
+        case .notForwardable: say(.forwardUnreadable, from: timeline)
+        case .failed(let failure): say(.forwardFailed(failure), from: timeline)
         }
+    }
+
+    /// Shows why a forward of a row of `timeline` sent no copy in the notice row of the card the row is on. A failure
+    /// whose card shows another conversation by now is only logged: no card holds the row any more.
+    private func say(_ notice: ComposerNotice, from timeline: TimelineKey) {
         guard let source = forwardSource(of: timeline) else {
             Log.ui.notice("a forward that sent no copy has no card to say so in")
             return

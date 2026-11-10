@@ -5,10 +5,11 @@ import FabricPresentation
 import FabricUI
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 
 /// Account Information's profile photo (DESIGN 3.24.2) at the view level: the control the form draws, its menu and
 /// VoiceOver actions wired to the form's actions, its "Edit" band on hover and focus, its uploading state, the photo it
-/// draws, and the Photo sheet's square.
+/// draws, the open panel Choose Photo… runs, and the Photo sheet's square.
 @MainActor
 @Suite
 struct ProfilePhotoTests {
@@ -152,6 +153,21 @@ struct ProfilePhotoTests {
         #expect(shown.picture === image)
         #expect(stale.picture == nil)
         #expect(none.picture == nil)
+    }
+
+    /// Choose Photo…'s open panel (DESIGN 3.24.2) offers one file of the image types alone and no folder: read from the
+    /// panel the production chooser runs (`PanelFileChooser.picturePanel()`), configured and never shown.
+    @Test func picturePanelOffersImagesOnly() {
+        // Arrange
+        let panel = PanelFileChooser.picturePanel()
+
+        // Act
+        let types = panel.allowedContentTypes
+        let choices = (files: panel.canChooseFiles, several: panel.allowsMultipleSelection, folders: panel.canChooseDirectories)
+
+        // Assert
+        #expect(types == [.image])
+        #expect(choices.files && !choices.several && !choices.folders)
     }
 
     /// The Photo sheet's square: a 400 by 200 picture fills the 200 pt circle with its middle 200 by 200 at zoom 1; at

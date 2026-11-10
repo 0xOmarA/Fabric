@@ -9855,9 +9855,9 @@ Each item's own gate, applied after the general rules:
   check stops at the first destination that qualifies, reading each room's memoised `RoomCapabilities`. A sent copy
   shows the "Forwarded to …" toast [C70]. A forward that sends no copy says why in the notice row [C56] of the
   composer of the card the row is on (the conversation card, or the thread card for a thread's rows), never in a sheet
-  or a toast (3.0): the store could not read the message or record the copy (the disk is full, the storage key is not
-  available, another storage failure), or the message was removed or can no longer be read by the time the copy is
-  made. Check: `ForwardFailureCompositionTests`.
+  or a toast (3.0): the store could not read the conversations to offer (no chooser opens), read the message or record
+  the copy (the disk is full, the storage key is not available, another storage failure), or the message was removed
+  or can no longer be read by the time the copy is made. Check: `ForwardFailureCompositionTests`.
 - Copy Link copies the event's permalink from the shared permalink builder (`Permalink`, FabricRichText, CR-W14-35), never
   a string assembled in the view: `https://matrix.to/#/` and the percent-encoded room ID and event ID, then up to
   three `via` servers chosen by `appendices.md` "Routing" (the server of the highest user at power 50 or more,

@@ -1,6 +1,7 @@
 import AppKit
 import FabricAccount
 import FabricCore
+import FabricMedia
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -10,7 +11,8 @@ import SwiftUI
 import Testing
 
 /// Settings' sheets in Slack's dialog idiom (3.24.2): Change Password with its fields, with the strength line under New
-/// Password, and its "Your password was changed." ending, light and dark.
+/// Password, and its "Your password was changed." ending, light and dark; and the Photo sheet Account Information
+/// presents, whose buttons VoiceOver presses.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsSheetRenders {
@@ -90,6 +92,147 @@ struct SettingsSheetRenders {
         for (output, sentence) in written {
             let lines = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.png.lastPathComponent): \(lines)")
+        }
+    }
+}
+
+extension SettingsSheetRenders {
+    /// Account Information presents the Photo sheet (3.24.2) once Choose Photo… picked a picture: SwiftUI begins it on
+    /// the window the form is in, titled Photo with Cancel and Save. VoiceOver's press of Cancel asks the form to close
+    /// it, which uploads nothing (`closePhotoSheet`), and Save asks it to send the square behind the circle as the sheet
+    /// opened it (`savePhoto`); the form closing it ends the sheet. The window reads as visible, since SwiftUI begins a
+    /// sheet only on a shown window, and holds what is begun on it instead of asking the window server
+    /// (`SheetHoldingWindow`); the buttons are pressed through SwiftUI's own accessibility elements (`DrawnTextReader`).
+    @Test func accountInformationPresentsThePhotoSheetWhoseButtonsVoiceOverPresses() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        let facts = AccountFormFacts(
+            account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
+            password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, photoEditable: true)
+        var performed: [AccountFormAction] = []
+        let form = AccountFormModel(facts: facts) { performed.append($0) }
+        let image = try #require(ViewTreeIsland.bitmapContext(width: 40, height: 20)?.makeImage())
+        let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: image)
+        let window = SheetHoldingWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: SettingsPaneViews.accountInformation(form))
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 640, height: 900))
+        host.layoutSubtreeIfNeeded()
+        await SwiftUIElements.mainQueueTurn()
+        let before = window.held.count
+
+        // Act
+        form.showPhotoSheet(draft)
+        host.layoutSubtreeIfNeeded()
+        await SwiftUIElements.mainQueueTurn()
+        let sheet = try #require(window.held.first)
+        let content = try #require(sheet.contentView)
+        content.layoutSubtreeIfNeeded()
+        let drawn = SwiftUIElements.labels(in: content)
+        let cancelled = SwiftUIElements.press(AccountFormCopy.cancel, in: content)
+        await SwiftUIElements.mainQueueTurn()
+        let afterCancel = performed
+        let saved = SwiftUIElements.press(AccountFormCopy.save, in: content)
+        await SwiftUIElements.mainQueueTurn()
+        form.showPhotoSheet(nil)
+        host.layoutSubtreeIfNeeded()
+        await SwiftUIElements.mainQueueTurn()
+        await SwiftUIElements.mainQueueTurn()
+        let ended = window.ended.map { $0 === sheet }
+        window.close()
+
+        // Assert
+        #expect(before == 0)
+        #expect(window.held.count == 1)
+        #expect(drawn.contains(AccountFormCopy.photoSheetTitle), "\(drawn)")
+        #expect(cancelled && saved)
+        #expect(afterCancel == [.closePhotoSheet])
+        #expect(performed == [.closePhotoSheet, .savePhoto(draft.openingCrop)])
+        #expect(draft.openingCrop != .whole)
+        #expect(ended == [true])
+    }
+}
+
+/// A window that stands in for one on screen for SwiftUI's sheets: it reads as visible, so a hosted `.sheet` begins on
+/// it, and it holds each sheet begun and records each one ended instead of asking the window server, so nothing shows
+/// and no modal session starts.
+private final class SheetHoldingWindow: NSWindow {
+    /// The sheets begun, in order.
+    private(set) var held: [NSWindow] = []
+    /// The sheets ended, in order.
+    private(set) var ended: [NSWindow] = []
+
+    /// Visible, as the Settings window is while its form shows.
+    override var isVisible: Bool {
+        true
+    }
+
+    /// Holds `sheetWindow`.
+    override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        held.append(sheetWindow)
+    }
+
+    /// Records `sheetWindow` ended.
+    override func endSheet(_ sheetWindow: NSWindow) {
+        ended.append(sheetWindow)
+    }
+
+    /// Records `sheetWindow` ended.
+    override func endSheet(_ sheetWindow: NSWindow, returnCode: NSApplication.ModalResponse) {
+        ended.append(sheetWindow)
+    }
+}
+
+/// SwiftUI's own accessibility elements under a hosting view, as VoiceOver reaches them once the enhanced interface is
+/// on (`DrawnTextReader.enable()`): private classes that answer the accessibility messages without declaring the
+/// protocol, so they are asked by name.
+@MainActor
+private enum SwiftUIElements {
+    /// The deepest element visited, far beyond any sheet, so a cycle cannot loop.
+    static let depthLimit = 64
+
+    /// Every element under `view`, depth first.
+    static func elements(under view: NSView) -> [NSObject] {
+        var found: [NSObject] = []
+        var pending: [(Any, Int)] = (view.accessibilityChildren() ?? []).map { ($0, 0) }
+        while !pending.isEmpty {
+            let (element, depth) = pending.removeFirst()
+            guard let node = element as? NSObject, depth < depthLimit else {
+                continue
+            }
+            found.append(node)
+            pending.insert(contentsOf: (answer(of: node, "accessibilityChildren") as? [Any] ?? []).map { ($0, depth + 1) }, at: 0)
+        }
+        return found
+    }
+
+    /// The labels and values of the elements under `view`, in tree order.
+    static func labels(in view: NSView) -> [String] {
+        elements(under: view).compactMap { (answer(of: $0, "accessibilityLabel") as? String) ?? (answer(of: $0, "accessibilityValue") as? String) }
+    }
+
+    /// Presses the button labelled `label` under `view` as VoiceOver does; whether one was there and took the press.
+    static func press(_ label: String, in view: NSView) -> Bool {
+        let button = elements(under: view).first {
+            answer(of: $0, "accessibilityRole") as? String == NSAccessibility.Role.button.rawValue && answer(of: $0, "accessibilityLabel") as? String == label
+        }
+        return (button.flatMap { answer(of: $0, "accessibilityPerformPress") } as? Bool) ?? false
+    }
+
+    /// What `node` answers for the accessibility message `key`, when it answers it.
+    static func answer(of node: NSObject, _ key: String) -> Any? {
+        node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) : nil
+    }
+
+    /// Runs the blocks the main queue holds now: SwiftUI begins and ends a sheet one main-queue turn after the update
+    /// that asks for it.
+    static func mainQueueTurn() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
         }
     }
 }

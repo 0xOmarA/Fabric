@@ -25,7 +25,7 @@ internal import os
 ///
 /// ```swift
 /// let forwarding = MessageForwarding(user: me, readers: surface.readers, sends: surface.sends)
-/// let choices = await forwarding.destinations(locale: locale)
+/// let choices = try await forwarding.destinations(locale: locale)
 /// _ = await forwarding.forward(event, to: choices[0].room)
 /// ```
 nonisolated package struct MessageForwarding: Sendable {
@@ -44,8 +44,9 @@ nonisolated package struct MessageForwarding: Sendable {
     }
 
     /// The conversations a forwarded message may go to, by name (`ForwardDestinations.rooms`, the rule the menu's Forward…
-    /// follows); none when the store cannot be read.
-    package func destinations(locale: Locale) async -> [ConversationChoice] {
+    /// follows); a store that cannot be read throws why, as `forward(_:to:)` reports it, so the press says so rather than
+    /// reading as a chooser with nothing to offer.
+    package func destinations(locale: Locale) async throws(CommandSubmitFailure) -> [ConversationChoice] {
         let user = user
         do {
             let named = try await readers.read { snapshot throws(StoreFailure) in try ForwardDestinations.rooms(of: user, in: snapshot) }.value
@@ -54,7 +55,7 @@ nonisolated package struct MessageForwarding: Sendable {
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
             Log.ui.error("the conversations to forward to could not be read: \(String(describing: error), privacy: .public)")
-            return []
+            throw CommandSubmitFailure(error)
         }
     }
 

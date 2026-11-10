@@ -110,6 +110,42 @@ struct DisplayNameAvatarCapabilityTests {
         }
     }
 
+    /// Alice picks a picture with Choose Photo… and presses the Photo sheet's Cancel: the sheet closes with nothing
+    /// staged, uploaded or published, so tuwunel's profile keeps no `avatar_url` and Account Information still offers no
+    /// Remove Photo; a Save that comes after (Try Again's action, with no sheet showing) has no picture to send.
+    @Test func photoSheetsCancelPublishesNothing() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let session = try await app.signIn(alice)
+            let staging = app.mac.paths.account(session.surface.account.key).stagingFolder.appending("profile-photo").url
+            let form = try await app.openAccountInformation()
+            try await app.settle("the photo menu offered") { form.facts.photoEditable }
+            app.files.picture = try Self.pictureFile()
+            try await Self.choosePhoto(in: form, app: app)
+            let draft = try #require(form.photoSheet)
+
+            // Act
+            await app.perform(.closePhotoSheet, on: form)
+            let closed = (sheet: form.photoSheet, uploading: form.facts.photoUploading)
+            await app.perform(.savePhoto(draft.openingCrop), on: form)
+            let afterSave = (sheet: form.photoSheet, uploading: form.facts.photoUploading)
+            try await app.settle("the form at rest") { !form.facts.photoUploading }
+
+            // Assert
+            let served = try await scenario.server.profile(of: alice.userID, as: alice)
+            let staged = (try? FileManager.default.contentsOfDirectory(atPath: staging.path(percentEncoded: false))) ?? []
+            #expect(app.files.pictureAsks == 1)
+            #expect(closed.sheet == nil && !closed.uploading)
+            #expect(afterSave.sheet == nil && !afterSave.uploading)
+            #expect(served.avatar == nil)
+            #expect(staged.isEmpty, "\(staged)")
+            #expect(!form.facts.hasPhoto && form.facts.photo == nil)
+            #expect(form.facts.failure == nil)
+        }
+    }
+
     /// Alice sets a photo, then chooses Remove Photo in Account Information: tuwunel's profile and her member event lose
     /// `avatar_url`, nio's sync brings Bob the member event without it, and Account Information draws her monogram again
     /// with Choose Photo… alone in its menu.
