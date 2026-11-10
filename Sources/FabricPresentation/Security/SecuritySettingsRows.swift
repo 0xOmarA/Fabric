@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricE2EE
+internal import FabricProtocol
 
 /// The This Mac row of Settings › Privacy & Security's encryption card (DESIGN.md 3.24.6, 3.14.11, 3.14.15): one status
 /// sentence for this Mac's standing in its account's identity, at most one button, and quiet links after it. Every way
@@ -115,12 +116,16 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
             self.init(SecurityRowCopy.recoveryMissing, fix: .setUpRecovery)
         case .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage:
             self.init(SecurityRowCopy.recoveryIncomplete, fix: .finishSettingUp)
+        case .secretEncryptedWithNonDefaultKey(.megolmBackupV1, _):
+            self.init(SecurityRowCopy.recoveryOlderKey, fix: .updateRecovery, link: .resetKeyBackup)
         case .secretEncryptedWithNonDefaultKey:
             self.init(SecurityRowCopy.recoveryOlderKey, fix: .updateRecovery)
         case .secretAlsoEncryptedUnderOtherKeys:
             self.init(SecurityRowCopy.recoveryOtherCopies, fix: .removeOtherCopies)
         case .backupKeyMismatchesBackupVersion, .backupUntrusted:
             self.init(SecurityRowCopy.backupNotTrusted, fix: .enterRecoveryKey, link: .resetKeyBackup)
+        case .backupKeyNotHeld:
+            self.init(SecurityRowCopy.backupKeyNotHeld, fix: .enterRecoveryKey, link: .resetKeyBackup)
         case .publicKeysNotPublished:
             self.init(SecurityRowCopy.setupUnfinished, fix: nil)
         case .privateKeysMismatchPublished:
@@ -136,7 +141,8 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
     ///   can be trusted here. The line says the backup waits for this Mac, with no button and no Reset Key Backup…, so
     ///   the user cannot delete a backup that is fine from a Mac that cannot judge it. Verifying this Mac (the This Mac
     ///   row's job) settles it, and a backup still untrusted after that shows the verdict's own line. While this Mac's
-    ///   standing is read they wait with it.
+    ///   standing is read they wait with it. Reset Key Backup… beside a backup key stored only under an older recovery
+    ///   key shows beside a verified Mac only, for the same reason.
     /// - Verify This Mac… shows only when a device can verify this Mac (as on the This Mac row, 3.14.11); with none the
     ///   identity-reset line has no button, and the This Mac row keeps the recovery key and Reset Identity….
     /// - The row never repeats a way out the This Mac row offers: Enter Recovery Key… and Verify This Mac… show once,
@@ -152,9 +158,9 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
         let line: KeyStorageLine =
             switch (verdict, identity) {
             case (.backupUntrusted, .thisDeviceUnverified), (.backupUntrusted, .identityChanged), (.backupKeyMismatchesBackupVersion, .thisDeviceUnverified),
-                (.backupKeyMismatchesBackupVersion, .identityChanged):
+                (.backupKeyMismatchesBackupVersion, .identityChanged), (.backupKeyNotHeld, .thisDeviceUnverified), (.backupKeyNotHeld, .identityChanged):
                 KeyStorageLine(SecurityRowCopy.backupAwaitsThisMac, fix: nil)
-            case (.backupUntrusted, .loading), (.backupKeyMismatchesBackupVersion, .loading):
+            case (.backupUntrusted, .loading), (.backupKeyMismatchesBackupVersion, .loading), (.backupKeyNotHeld, .loading):
                 KeyStorageLine(.loading)
             case (.privateKeysMismatchPublished, _) where verifiers.isEmpty:
                 KeyStorageLine(SecurityRowCopy.identityResetElsewhere, fix: nil)
@@ -164,6 +170,8 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
                 KeyStorageLine(.loading)
             case (.noSecretStorage, _):
                 KeyStorageLine(SecurityRowCopy.recoveryAwaitsThisMac, fix: nil)
+            case (.secretEncryptedWithNonDefaultKey(.megolmBackupV1, _), _):
+                KeyStorageLine(SecurityRowCopy.recoveryOlderKey, fix: .updateRecovery)
             default:
                 KeyStorageLine(verdict).withoutFixNeedingHeldIdentity
             }
@@ -239,8 +247,9 @@ nonisolated package enum KeyStorageFix: Sendable, Equatable {
 
 /// The Recovery row's quiet link (3.14.12).
 nonisolated package enum KeyStorageLink: Sendable, Equatable {
-    /// Reset Key Backup…, only for `backupKeyMismatchesBackupVersion` and `backupUntrusted`, through the destructive
-    /// consent [S30].
+    /// Reset Key Backup…, only for `backupKeyMismatchesBackupVersion`, `backupKeyNotHeld`, `backupUntrusted` and the backup
+    /// key stored only under an older recovery key (`secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, _)`, whose
+    /// older key the user may have lost, EI 1.28 step 12 c), through the destructive consent [S30].
     case resetKeyBackup
     /// Enter Recovery Key…, when recovery is set up.
     case enterRecoveryKey
@@ -396,6 +405,8 @@ nonisolated package enum SecurityRowCopy {
     package static let recoveryOtherCopies = "Copies of your keys are also stored under another key."
     /// `backupKeyMismatchesBackupVersion`, `backupUntrusted`.
     package static let backupNotTrusted = "Key backup can't be trusted on this Mac."
+    /// `backupKeyNotHeld`.
+    package static let backupKeyNotHeld = "This Mac doesn't have your key backup's key yet."
     /// `backupKeyMismatchesBackupVersion`, `backupUntrusted` on a Mac that is not verified yet.
     package static let backupAwaitsThisMac = "Key backup will work once this Mac is verified."
     /// `publicKeysNotPublished`.
