@@ -60,7 +60,7 @@ struct BackupPreferenceProgramTests {
         // Assert
         #expect(decoded == kind)
         #expect(kind.code.rawValue == 9)
-        #expect(IdentityOperationCode.allCases.map(\.rawValue) == Array(1...9))
+        #expect(IdentityOperationCode.allCases.map(\.rawValue) == Array(1...10))
         #expect(kind.jsonValue() == ["disableBackup"])
     }
 
