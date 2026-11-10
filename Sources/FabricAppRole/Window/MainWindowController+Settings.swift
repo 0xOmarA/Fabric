@@ -284,7 +284,7 @@ extension MainWindowController {
             }
             self.statistics.authenticationSheets += 1
             let server = session.surface.account.userId.server.rawValue
-            self.present(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages, server: server))
+            self.present(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages, server: server, options: self.parts.displayOptions))
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {

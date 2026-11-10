@@ -31,7 +31,7 @@ extension MainWindowController {
             }
             switch prepared {
             case .ready(let model):
-                self.present(.reauthentication(model), in: ui, controller: FormHosting.reauthentication(model))
+                self.present(.reauthentication(model), in: ui, controller: FormHosting.reauthentication(model, options: self.parts.displayOptions))
                 guard case .reauthentication(let shown) = self.form?.kind, shown === model else {
                     return
                 }

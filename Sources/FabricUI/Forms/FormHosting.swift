@@ -10,24 +10,26 @@ package import SwiftUI
 /// model of its form, so the view is always a view over one model and nothing else.
 ///
 /// ```swift
-/// window.contentViewController = FormHosting.signIn(model)
+/// window.contentViewController = FormHosting.signIn(model, options: window.options)
 /// ```
 @MainActor
 package enum FormHosting {
-    /// The sign-in pages of the setup window (DESIGN 3.22), over `model`.
-    package static func signIn(_ model: SignInModel) -> NSViewController {
-        SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
+    /// The sign-in pages of the setup window (DESIGN 3.22), over `model`, drawn with the window's display settings
+    /// `options`.
+    package static func signIn(_ model: SignInModel, options: DisplayOptionsSource) -> NSViewController {
+        SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage, options: options)
     }
 
-    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10).
-    package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        SetupReauthenticationController(model: model)
+    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10), drawn
+    /// with the window's display settings `options`.
+    package static func reauthentication(_ model: ReauthenticationModel, options: DisplayOptionsSource) -> NSViewController {
+        SetupReauthenticationController(model: model, options: options)
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each
-    /// stage a page of the sign-in window (DESIGN 3.22.12).
-    package static func authenticationStage(_ model: UIAStageModel, server: String? = nil) -> NSViewController {
-        SetupStageController(model: model, server: server)
+    /// stage a page of the sign-in window (DESIGN 3.22.12), drawn with the window's display settings `options`.
+    package static func authenticationStage(_ model: UIAStageModel, server: String? = nil, options: DisplayOptionsSource) -> NSViewController {
+        SetupStageController(model: model, server: server, options: options)
     }
 
     /// Settings → Notifications.

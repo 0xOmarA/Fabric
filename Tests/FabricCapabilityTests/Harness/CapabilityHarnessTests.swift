@@ -118,9 +118,9 @@ struct CapabilityHarnessTests {
 
     /// The app's own drawing reads the accessibility display settings the test fixed, whatever this Mac's are. The test
     /// fixes every setting the other way from this Mac's, so a part that reads the Mac's has other settings than the
-    /// fixed ones, and reads them back from what the window built: the shell's source, the search results card's, and
-    /// the settings the conversation's row of a search result flashed under. A launch that fixes none has every
-    /// setting off.
+    /// fixed ones, and reads them back from what the window built: the sign-in page's motion (its refused field's
+    /// shake and its spinners), the shell's source, the search results card's, and the settings the conversation's row
+    /// of a search result flashed under. A launch that fixes none has every setting off.
     @Test func theAppDrawsWithTheDisplaySettingsTheTestFixedNeverTheMacs() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -134,10 +134,12 @@ struct CapabilityHarnessTests {
             let message = try await bob.sendText("The ferry leaves at nine", to: room)
             let standard = try await scenario.launchApp()
             let app = try await scenario.launchApp(display: fixed)
-            let session = try await app.signIn(alice)
-            try await app.settle("the room in the list") { session.listModel.content.items.contains { $0.id == room } }
 
             // Act
+            let standardSignIn = try await standard.signInPage().motion
+            let signIn = try await app.signInPage().motion
+            let session = try await app.signIn(alice)
+            try await app.settle("the room in the list") { session.listModel.content.items.contains { $0.id == room } }
             try await app.searchMessages(for: "ferry")
             let row = try await app.openSearchResult(message)
             let window = try app.window
@@ -147,6 +149,8 @@ struct CapabilityHarnessTests {
             // Assert
             #expect(standard.parts.displayOptions !== DisplayOptionsSource.shared)
             #expect(standard.parts.displayOptions.options == .standard)
+            #expect(standardSignIn == .standard)
+            #expect(signIn == fixed.motion, "this Mac's settings: \(mac)")
             #expect(shell === app.parts.displayOptions)
             #expect(shell.options == fixed)
             #expect(card === app.parts.displayOptions)
@@ -155,22 +159,21 @@ struct CapabilityHarnessTests {
         }
     }
 
-    /// Main-queue work that queues more work at every turn keeps the composition moving: the host's settle fails once
-    /// it saw the composition move as many times as its limit allows, with the clock's report, while the work still had
-    /// turns to run. The work would have stopped by itself later, so a settle without the bound returns instead of hanging.
-    /// The main queue runs a few turns per hop, many more while the settle's task waits for a thread on a loaded Mac, so
-    /// the limit is small and the work has a hundred thousand turns per hop of it.
+    /// Main-queue work that queues more work at every turn keeps the composition moving: the host's settle fails at the
+    /// hop past its limit, with the clock's report, while the work still had turns to run. The test stands in for the main
+    /// queue, so each hop finds exactly three turns of the work, whatever the Mac's load: the bound is reached after
+    /// eleven hops and thirty-three turns, every time. The work stops by itself after sixty turns, so a settle without
+    /// the bound returns at the twenty-first hop instead of hanging.
     @Test func hostSettleFailsWhenTheMainQueueKeepsMovingTheComposition() async throws {
         // Arrange
         let time = ManualTimeSource()
         let census = ResourceCensus(activity: time.activity)
+        let queue = ChurningMainQueue(activity: time.activity, turns: 60, turnsPerHop: 3)
         let host = ComposedAppHost(
             name: "churning", root: try TestScratch.newFolder(named: "churn"), time: time, exchanges: census.counter(CensusName("net.inFlight")),
-            frames: HandFrames(), churnLimit: 10)
-        let churn = MainQueueChurn(activity: time.activity, turns: 10 * 100_000)
+            frames: HandFrames(), churnLimit: 10, mainQueueHop: { await queue.hop() })
 
         // Act
-        churn.start()
         let failure: HarnessFailure?
         do throws(HarnessFailure) {
             _ = try await host.settle()
@@ -178,57 +181,49 @@ struct CapabilityHarnessTests {
         } catch {
             failure = error
         }
-        let left = churn.remaining
-        churn.stop()
 
         // Assert
         guard case .malformed(let what, let reason) = failure else {
-            Issue.record("the settle did not fail: \(String(describing: failure))")
+            Issue.record("the settle did not fail: \(String(describing: failure)), after \(queue.hops) hops")
             return
         }
         #expect(what == "churning settle")
         #expect(reason.contains("moved the composition 10 times"))
         #expect(reason.contains("sleepers:"))
-        #expect(left > 0)
+        #expect(queue.hops == 11)
+        #expect(queue.remaining == 60 - 11 * 3)
     }
 }
 
-/// Main-queue work that queues itself again at every turn, each turn starting a tracked task, for a number of turns.
+/// The main queue of a churn test: work that queues itself again at every turn, each turn starting a tracked task, for a
+/// number of turns. Each hop of the host's settle runs the same number of turns, so how often the settle sees the
+/// composition move depends on the counts alone, never on how fast the Mac schedules threads.
 @MainActor
-final class MainQueueChurn {
+final class ChurningMainQueue {
     /// The activity each turn's task is tracked in.
     private let activity: Activity
+    /// The turns each hop runs while turns are left.
+    private let turnsPerHop: Int
     /// The turns still to run.
     private(set) var remaining: Int
+    /// The hops made so far.
+    private(set) var hops = 0
 
-    /// Churn of `turns` turns in `activity`.
-    init(activity: Activity, turns: Int) {
+    /// Work of `turns` turns in `activity`, `turnsPerHop` of them run at each hop.
+    init(activity: Activity, turns: Int, turnsPerHop: Int) {
         self.activity = activity
+        self.turnsPerHop = turnsPerHop
         remaining = turns
     }
 
-    /// Queues the first turn.
-    func start() {
-        queueTurn()
-    }
-
-    /// Runs no further turn.
-    func stop() {
-        remaining = 0
-    }
-
-    /// Queues one turn on the main queue: it starts a tracked task and queues the next turn.
-    private func queueTurn() {
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                guard self.remaining > 0 else {
-                    return
-                }
-                self.remaining -= 1
-                let turn: @MainActor () -> Void = {}
-                _ = self.activity.root("churn.turn", operation: turn)
-                self.queueTurn()
-            }
+    /// One hop to the end of the queue: the turns queued before it run, each starting a tracked task and queuing the
+    /// next, up to `turnsPerHop` of them.
+    func hop() {
+        hops += 1
+        for _ in 0..<min(turnsPerHop, remaining) {
+            remaining -= 1
+            let turn: @MainActor () -> Void = {}
+            _ = activity.root("churn.turn", operation: turn)
         }
     }
 }

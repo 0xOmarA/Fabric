@@ -95,7 +95,7 @@ nonisolated package enum SetupReauthPages {
 /// model's state marks the view for layout, and the page is worked out again before the next layout pass.
 ///
 /// ```swift
-/// window.contentViewController = SetupReauthenticationController(model: model)
+/// window.contentViewController = SetupReauthenticationController(model: model, options: window.options)
 /// ```
 package final class SetupReauthenticationController: NSViewController {
     /// The re-authentication model.
@@ -111,13 +111,14 @@ package final class SetupReauthenticationController: NSViewController {
     /// Whether the model changed since the page was worked out.
     private var isStale = false
 
-    /// A sheet over `model`.
-    package init(model: ReauthenticationModel) {
+    /// A sheet over `model`, drawn with the window's display settings `options`.
+    package init(model: ReauthenticationModel, options: DisplayOptionsSource) {
         self.model = model
         let url = model.options.homeserver.url
         server = SetupServer(name: url.host() ?? url.absoluteString)
         context = SetupContext(serverName: server.name)
-        pageView = SetupPageView(page: SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil), appIcon: nil)
+        pageView = SetupPageView(
+            page: SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil), appIcon: nil, options: options)
         super.init(nibName: nil, bundle: nil)
         pageView.onAction = { [weak self] action in
             self?.perform(action)

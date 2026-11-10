@@ -183,7 +183,7 @@ final class SetupStageDriver {
 /// worked out again before the next layout pass.
 ///
 /// ```swift
-/// let sheet = SetupStageController(model: stages, server: "example.org")
+/// let sheet = SetupStageController(model: stages, server: "example.org", options: window.options)
 /// ```
 package final class SetupStageController: NSViewController {
     /// The sheet's width: Slack's sign-in column with 60 pt beside it.
@@ -197,15 +197,15 @@ package final class SetupStageController: NSViewController {
     /// Whether the model changed since the page was worked out.
     private var isStale = false
 
-    /// A sheet over `model` for an account of `server`, dialling numbers from `region` until the pop-up says otherwise and
-    /// opening policies through `open`.
+    /// A sheet over `model` for an account of `server`, drawn with the window's display settings `options`, dialling
+    /// numbers from `region` until the pop-up says otherwise and opening policies through `open`.
     package init(
-        model: UIAStageModel, server: String?, region: PhoneRegion? = PhoneRegion(.current),
+        model: UIAStageModel, server: String?, options: DisplayOptionsSource, region: PhoneRegion? = PhoneRegion(.current),
         open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         self.model = model
         driver = SetupStageDriver(model: model, form: .sheet(server.map(SetupServer.init(name:))), region: region, open: open)
-        pageView = SetupPageView(page: driver.page(for: model.state) ?? SetupStagePages.waitingPage(form: driver.form), appIcon: nil)
+        pageView = SetupPageView(page: driver.page(for: model.state) ?? SetupStagePages.waitingPage(form: driver.form), appIcon: nil, options: options)
         super.init(nibName: nil, bundle: nil)
         pageView.onAction = { [weak self] action in
             self?.perform(action)

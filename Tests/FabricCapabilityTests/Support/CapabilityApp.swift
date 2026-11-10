@@ -194,6 +194,17 @@ final class CapabilityApp {
         return session
     }
 
+    /// The page the window's sign-in form draws, once the window shows the sign-in (no account is signed in yet).
+    func signInPage() async throws -> SetupPageView {
+        let composition = composition
+        let milestones = milestones
+        try await settle("the sign-in form") { milestones.contains("firstFrame") && composition.signIn != nil }
+        guard let flow = composition.signIn?.controller.form as? SetupFlowController else {
+            throw CapabilityFailure.noSignInForm
+        }
+        return flow.pageView
+    }
+
     /// The shown session; a test that asks before signing in has made a mistake.
     var session: AccountSession {
         get throws {
