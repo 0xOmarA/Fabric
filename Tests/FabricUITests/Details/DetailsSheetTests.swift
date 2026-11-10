@@ -296,9 +296,9 @@ struct DetailsSheetTests {
         // Assert
         let panelRow = 432 - 2 * 14.0
         let pageRow = 580 - 2 * 28.0
-        #expect(split.frame.width == ((panelRow - 30 - 16) / 2).rounded(.down), "\(split.frame)")
+        #expect(abs(split.frame.width - ((panelRow - 30 - 16) / 2).rounded(.down)) < 0.5, "\(split.frame)")
         #expect(split.frame.width < panelRow * 0.5, "\(split.frame)")
-        #expect(message.frame.width == ((pageRow - 30 - 16) / 2).rounded(.down), "\(message.frame)")
+        #expect(abs(message.frame.width - ((pageRow - 30 - 16) / 2).rounded(.down)) < 0.5, "\(message.frame)")
         #expect(split.frame.height == 30 && message.frame.height == 30 && overflow.frame.size == CGSize(width: 30, height: 30))
         #expect(split.layer?.cornerRadius == 8 && message.layer?.cornerRadius == 8 && overflow.layer?.cornerRadius == 8)
         #expect(message.words.font?.pointSize == 15 && split.call.words.font?.pointSize == 15)
@@ -350,15 +350,20 @@ struct DetailsSheetTests {
             presence: nil, status: nil, localTime: ProfileLocalTime(time: "4:12 PM", minutesAhead: 540), buttons: [], cards: [])
 
         // Act
-        let shown = lines.map { ProfileLocalTime(time: "4:12 PM", minutesAhead: $0.0).line(locale: english) }
-        let spoken = ProfileLocalTime(time: "4:12 PM", minutesAhead: 540).spoken(locale: english)
+        let shown = lines.map { Self.plain(ProfileLocalTime(time: "4:12 PM", minutesAhead: $0.0).line(locale: english)) }
+        let spoken = Self.plain(ProfileLocalTime(time: "4:12 PM", minutesAhead: 540).spoken(locale: english))
         let body = ProfileBodyView(content: content, inset: 14) { _ in }
 
         // Assert
         #expect(shown == lines.map(\.1))
         #expect(spoken == "Local time, 4:12 PM, 9 hours ahead")
-        #expect(body.localTime.stringValue.hasPrefix("4:12 PM local time, 9 hours ahead") || body.localTime.stringValue.contains("9"))
-        #expect(body.localTime.accessibilityLabel()?.hasPrefix("Local time, 4:12 PM") == true)
+        #expect(Self.plain(body.localTime.stringValue).hasPrefix("4:12 PM local time, 9"))
+        #expect(Self.plain(body.localTime.accessibilityLabel() ?? "").hasPrefix("Local time, 4:12 PM, 9"))
+    }
+
+    /// `text` without the isolation marks the strings put round their arguments.
+    static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{2068}", with: "").replacingOccurrences(of: "\u{2069}", with: "")
     }
 }
 

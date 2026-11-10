@@ -178,16 +178,19 @@ enum GlassEmulation {
     static let shadowReach: CGFloat = 12
 
     /// The views that draw over `glass` on screen and cross `rect` (window coordinates): each shown later sibling of the
-    /// glass view, or of a view holding it up to `root`, in drawing order; one that holds glass of its own (painted as a
-    /// platter of its own) gives its subviews instead.
+    /// glass view, or of a view holding it up to `root`, nearest first; a glass view is left out (its own platter is
+    /// painted in drawing order), and a view that holds glass gives its subviews instead.
     static func overlays(above glass: NSView, under root: NSView, crossing rect: NSRect) -> [NSView] {
         var found: [NSView] = []
-        func holdsGlass(_ view: NSView) -> Bool {
+        func isGlass(_ view: NSView) -> Bool {
             view is NSGlassEffectView || view is NSGlassEffectContainerView || ((view as? NSButton).map { $0.bezelStyle == .glass && $0.isBordered } ?? false)
-                || view.subviews.contains(where: holdsGlass)
+        }
+        func holdsGlass(_ view: NSView) -> Bool {
+            isGlass(view) || view.subviews.contains(where: holdsGlass)
         }
         func collect(_ view: NSView) {
-            guard !view.isHidden, view.alphaValue > 0, view.bounds.width > 0, view.bounds.height > 0,
+            // Glass is painted as a platter of its own, in drawing order, so a later glass view covers this one by itself.
+            guard !view.isHidden, view.alphaValue > 0, view.bounds.width > 0, view.bounds.height > 0, !isGlass(view),
                 view.convert(view.visibleRect, to: nil).intersects(rect)
             else {
                 return

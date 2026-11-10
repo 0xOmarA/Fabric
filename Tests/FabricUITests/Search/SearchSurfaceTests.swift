@@ -624,12 +624,10 @@ struct SearchSurfaceTests {
         // Arrange
         let results = SearchResultsHeaderView()
         results.frame = CGRect(x: 0, y: 0, width: 532, height: SearchResultsViewController.headerHeight)
-        let conversation = ConversationHeaderView()
-        conversation.frame = CGRect(x: 0, y: 0, width: 600, height: ConversationHeaderView.height)
+        let conversation = ConversationHeaderViewTests.header(showing: ConversationHeaderViewTests.room("!glass:example.org"))
 
         // Act
         results.layoutSubtreeIfNeeded()
-        conversation.layoutSubtreeIfNeeded()
         let hairline = try #require(Self.descendant(of: conversation, identifier: ShellIdentifier.headerHairline))
         let conversationEdge = hairline.convert(hairline.bounds, to: conversation)
         let resultsEdge = results.edgeFrame

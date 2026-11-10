@@ -745,7 +745,7 @@ final class SearchSkeletonRowView: SearchRowView {
 /// sentence is Slack's own feature and is left out.
 package final class SearchEmptyRowView: SearchRowView {
     /// The title's top in the row.
-    package static let titleTop: CGFloat = 52
+    package static let titleTop: CGFloat = 48
     /// The hint's widest line, Slack's 456 pt (`states/070`).
     package static let hintWidth: CGFloat = 460
     /// The title.

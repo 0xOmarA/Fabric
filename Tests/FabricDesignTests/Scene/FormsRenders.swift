@@ -391,8 +391,8 @@ enum FormsRenderFixtures {
         try! RoomId(raw)
     }
 
-    /// A window holding `popover`'s card as the screen shows it, its shadow's margin round it: no titlebar and no window
-    /// controls.
+    /// A window holding `popover`'s card as the screen shows it over the page that opened it (the directory's
+    /// `cardBackground`), its shadow's margin round it: no titlebar and no window controls.
     static func cardWindow(_ popover: CardPopover) -> NSWindow {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: popover.size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
         window.titlebarAppearsTransparent = true
@@ -401,7 +401,11 @@ enum FormsRenderFixtures {
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(button)?.removeFromSuperview()
         }
-        window.contentView = popover.frame
+        let page = FixtureWindows.swatch(frame: CGRect(origin: .zero, size: popover.size), colour: FabricColor.color(.cardBackground))
+        popover.frame.frame = page.bounds
+        popover.frame.autoresizingMask = [.width, .height]
+        page.addSubview(popover.frame)
+        window.contentView = page
         return window
     }
 

@@ -265,8 +265,10 @@ struct GlassRulesAuditTests {
         let panelColour = try #require(SRGBColour(hex: "#2B2D31"))
         #expect(underPanel.map { Self.near($0, panelColour) } == true, "\(String(describing: underPanel?.hex))")
         #expect(uncovered.map { Self.near($0, panelColour) } == false, "\(String(describing: uncovered?.hex))")
-        #expect(GlassEmulation.overlays(above: covered, under: content, crossing: covered.convert(covered.bounds, to: nil)) == [panel])
-        #expect(GlassEmulation.overlays(above: open, under: content, crossing: open.convert(open.bounds, to: nil)).isEmpty)
+        let overCovered = GlassEmulation.overlays(above: covered, under: content, crossing: covered.convert(covered.bounds, to: nil))
+        let overOpen = GlassEmulation.overlays(above: open, under: content, crossing: open.convert(open.bounds, to: nil))
+        #expect(overCovered.count == 1 && overCovered.first === panel, "\(overCovered.map { "\(type(of: $0)) \($0.frame)" })")
+        #expect(overOpen.isEmpty, "\(overOpen.map { "\(type(of: $0)) \($0.convert($0.visibleRect, to: nil))" }) over \(open.convert(open.bounds, to: nil))")
     }
 
     /// Whether `colour` is `target` within two 8-bit levels in each channel.

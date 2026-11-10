@@ -6991,6 +6991,14 @@ Additions of CR-W14-22:
   the control that opened it; the system draws the glass. One popover at a
   time: opening one closes another. Escape or a click outside closes it and
   returns focus to the control.
+- Popover card (`CardPopover`), for what Slack draws as a card of its own
+  rather than a system popover (the profile card, `people/024`; Ask to Join's
+  request, as Slack's filter popovers, `search/048`): a borderless panel, a
+  child of the window, holding the content on a white card with 8 pt
+  corners, a 1 pt `hairline` edge, `cardBackground` and the soft card shadow
+  (`cardShadow`'s soft layer), with no arrow and no system material. It is
+  transient as a popover: a click outside it, Escape, the app losing focus or
+  the window closing closes it, and its owner hears that once.
 - Popover list: 300 pt wide, up to 420 pt tall, scrolling past that. A 36 pt
   title row with the title in 13.5 pt Semibold. Then groups 8 pt apart, each
   a 28 pt header row (the group's name, a reaction's emoji and name or a poll
@@ -7004,7 +7012,7 @@ Additions of CR-W14-22:
   explanation of an undecryptable message [C40] (Restore from Recovery Key…,
   Verify This Mac…), the authenticity shield [C40] (the case's sentence and
   fix from [S8.3]).
-- The profile card [S13] uses this frame; its content is [S13]'s.
+- The profile card [S13] uses the popover card; its content is [S13]'s.
 - Reduce Transparency: the system draws it opaque.
 - Checks: `popoverListMetrics`; `onlyOnePopoverAtATime`;
   `escapeClosesThePopoverAndReturnsFocus`; render of each use.
@@ -9200,7 +9208,7 @@ of results with a server page.
 | State | Shows |
 |-------|-------|
 | Loading | The header at once; nothing for 150 ms, then [C38 Empty, loading and locked states] cards (a 28 pt rounded block and 8 pt bars at 210 and 420 pt, `skeleton`, no shimmer); tab counts appear as they resolve (`search/029`). |
-| No results | Slack's empty search (`states/070`, the 2026 gallery's search) under the coverage note: no symbol; "Nothing turned up" in 17 pt Bold `nameText`, its top 52 pt under the note, then "You may want to try using different keywords, checking for typos, or adjusting filters." in 15 pt `bodyText` on 22 pt lines, at most 460 pt wide, both centred (Slack's "Give feedback" sentence is Slack's own feature and is left out); then the server row and footnote where offered. |
+| No results | Slack's empty search (`states/070`, the 2026 gallery's search) under the coverage note: no symbol; "Nothing turned up" in 17 pt Bold `nameText`, its top 48 pt under the note, then "You may want to try using different keywords, checking for typos, or adjusting filters." in 15 pt `bodyText` on 22 pt lines, at most 460 pt wide, both centred (Slack's "Give feedback" sentence is Slack's own feature and is left out); then the server row and footnote where offered. |
 | A tab with no results | The same title and sentence, as Slack's every tab. |
 | Offline | Local results only; the note adds "Server results appear when you're back online."; the server row stays, disabled. |
 | Indexing | The note's indexing sentence. |
@@ -11321,9 +11329,10 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
     (`mutual_rooms.yaml` refuses the user's own ID with `M_INVALID_PARAM`), as are Block, Report… and Server
     Administration, and the user's own verification is [S14]'s.
   - Presence is asked once when the page opens, as for the Person kind (3.13.12).
-- Profile card ([C66]'s popover frame, `people/022`, `people/024`, both 2x; `people/023` is legacy): an `NSPopover`,
-  `.transient`, 340 pt wide (684 pixels between the captures' card edges), its arrow on the name or avatar that opened
-  it. The person's 72 pt photo, or Slack's default avatar without one (radius 12), 16 pt in; 12 pt after it the name in
+- Profile card ([C66]'s popover card, `people/022`, `people/024`, both 2x; `people/023` is legacy): Slack's own card,
+  never a system `NSPopover`: 340 pt wide (684 pixels between the captures' card edges) with 8 pt corners, a 1 pt
+  `hairline` edge on `cardBackground` and the soft card shadow, no arrow, its top level with the click and its leading
+  edge 4 pt after it; a click outside it or Escape closes it. The person's 72 pt photo, or Slack's default avatar without one (radius 12), 16 pt in; 12 pt after it the name in
   15 pt Black with the seal and Slack's 9 pt presence dot 6 pt after it, the user ID in 12 pt `metaText` under it, the
   two centred on the photo; a hairline across 21 pt under the photo; the status message (one line, truncated, after
   Slack's default speech balloon emoji) and the Local Time line (after Slack's clock) in 15 pt, their baselines 33 pt
@@ -12992,9 +13001,10 @@ guest's 44 pt header); renders of every state above, light and dark.
   bar for the same room, account and server, in [C60]'s words, so a room never offers one thing in its row and another
   in its preview. The row's outcome is one of:
   - Join.
-  - Ask to Join, which opens a popover ([C66], 300 pt wide, arrow on the button) holding [C60]'s request field
-    (placeholder "Add a message (optional)", two lines, growing to four) and Send Request, a 28 pt button in
-    `primaryGreen`; Return sends and Escape closes it.
+  - Ask to Join, which opens [C66]'s popover card (Slack's own card, `CardPopover`: 300 pt wide, under the button with
+    leading edges aligned, no arrow) holding [C60]'s request field (placeholder "Add a message (optional)", two lines,
+    growing to four) and Send Request, the dialog's 36 pt button with 15 pt Bold words in `primaryGreen`, as the same
+    action in the Ask to Join sheet; Return sends and Escape closes it.
   - A pending request: "Request sent" as line 3, with Cancel Request as the outcome button.
   - A refused request: [C60]'s caption "Your request to join wasn't accepted" as line 3, with Ask Again as the button
     while [C60]'s knock conditions still hold. When [C60] withdraws Ask Again (the room turned invite-only, or the
