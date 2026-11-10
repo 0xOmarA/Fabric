@@ -153,13 +153,13 @@ struct AccountReadOrderCompositionTests {
 }
 
 extension AccountReadOrderCompositionTests {
-    /// The signed-in account has a conversation switch set and Settings is open. Settings' refresh has read the registry
-    /// (the account still signed in) and is held; the account is then removed without a signal, and Add Account… signs
-    /// in a second account, whose own change reads are held too. The sign-in's read is the newest and applies: the
-    /// window and Settings list only the new account, and the removed account's conversation switches went with it, as
-    /// they go when a change's read sees an account leave. A sign-in that took only the signed-in rows would keep the
-    /// switches until the registry next changed; one that did not list the accounts again would leave Settings naming
-    /// the removed account.
+    /// The signed-in account has a conversation switch set and Settings is open. Add Account… signs in a second account,
+    /// held once it was created, which the window and Settings then list beside the first. The first account is
+    /// removed, and the read of that change has read the registry and is held, so both still list it. The sign-in's
+    /// own read then begins, is the newest and applies: the window and Settings list only the new account, and the
+    /// removed account's conversation switches went with it, as they go when a change's read sees an account leave. A
+    /// sign-in that took only the signed-in rows would keep the switches until the registry next changed; one that did
+    /// not list the accounts again would leave Settings naming the removed account.
     @Test func aSignInsReadThatDropsAnAccountListsSettingsAgainAndDropsItsSwitches() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -175,44 +175,47 @@ extension AccountReadOrderCompositionTests {
         window.openSettings(.notifications)
         await open.scene.settle { window.settings?.model.accounts.map(\.key) == [first] }
         let parts = try #require(window.processParts)
-        let older = HeldGate()
-        let later = HeldGate()
+        let signing = HeldGate()
+        let change = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
-        let reads = OpenSteps()
-        open.composition.accountsRead = {
-            reads.count += 1
-            await (reads.count == 1 ? older : later).pass()
+        open.composition.signInFinished = { _ in
+            await signing.pass()
         }
-        let refresh = open.scene.begin("test.refresh") { await parts.refreshAccounts() }
-        await open.scene.settle { older.waiting == 1 }
-        try await AccountLeavingCompositionTests.retireQuietly(first, in: open)
-        parts.addAccount()
+        // Add Account… as the menu runs it, inside a task of the scene's clock, so the sign-in's model counts its work
+        // there (`ModelTasks` takes the activity of the task that builds it) and the scene waits for the account's creation.
+        await open.scene.settled { parts.addAccount() }
         let signIn = try #require(open.composition.signIn)
         signIn.model.submitServer(SignInCompositionTests.server)
         await open.scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        signIn.model.signIn(user: "noor", password: "secret")
+        await open.scene.settle { signing.waiting == 1 && window.signedInAccounts.count == 2 && window.settings?.model.accounts.count == 2 }
+        let created = window.signedInAccounts.map(\.key).filter { $0 != first }
+        open.composition.accountsRead = {
+            await change.pass()
+        }
+        try await AccountLeavingCompositionTests.retire(first, in: open)
+        await open.scene.settle { change.waiting == 1 }
+        let listedWhileHeld = (window.signedInAccounts.map(\.key), window.settings?.model.accounts.map(\.key), switches.value(.readReceipts, of: room, account: first))
 
         // Act
-        signIn.model.signIn(user: "me", password: "secret")
-        await open.scene.settle {
-            guard let shown = window.session?.surface.key, shown != first else {
-                return false
-            }
-            return window.settings?.model.accounts.map(\.key) == [shown]
-        }
-        let shown = window.session?.surface.key
-        let after = (window.signedInAccounts.map(\.key), window.settings?.model.accounts.map(\.key), switches.value(.readReceipts, of: room, account: first))
-        let diagnosis = "\(signIn.model.state) \(open.scene.prompts.informations) logins \(open.scene.transport.count(.post, "/_matrix/client/v3/login")) reads \(reads.count) form \(String(describing: window.signInPage)) \(open.composition.signIn == nil)"
-        older.release()
-        later.release()
-        let refreshed = await open.scene.result(of: refresh)
+        signing.release()
+        await open.scene.settle { window.session?.surface.key == created.first && window.settings?.model.accounts.map(\.key) == created }
+        let after = (
+            window.session?.surface.key, window.signedInAccounts.map(\.key), window.settings?.model.accounts.map(\.key),
+            switches.value(.readReceipts, of: room, account: first)
+        )
+        change.release()
         await open.close()
 
         // Assert
-        #expect(shown != nil, "\(diagnosis)")
-        #expect(after.0 == [shown].compactMap { $0 })
-        #expect(after.1 == after.0)
-        #expect(after.2 == nil)
-        #expect(refreshed == .read)
+        #expect(created.count == 1)
+        #expect(Set(listedWhileHeld.0) == Set([first] + created))
+        #expect(Set(listedWhileHeld.1 ?? []) == Set([first] + created))
+        #expect(listedWhileHeld.2 == false)
+        #expect(after.0 == created.first)
+        #expect(after.1 == created)
+        #expect(after.2 == created)
+        #expect(after.3 == nil)
     }
 }
 

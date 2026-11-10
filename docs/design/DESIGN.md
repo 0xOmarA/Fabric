@@ -15021,8 +15021,9 @@ button and the primary as its green primary button (or the destructive button fo
 order, and a stage's Resend Code at the leading end. Every text is Lato. A sheet's contents are content, so nothing
 inside these sheets is glass. Return presses the primary; Escape, Cancel and × cancel. The system draws the sheet's
 glass and the window's dim. Check: `aPasswordStageIsSlacksDialogOnTheSettingsWindow`,
-`signInAgainIsSlacksDialogOnTheMainWindowThatItsCloseEnds`; `AuthenticationDialogRenders` (the stages and Sign In
-Again, light and dark, the password renders beside `channel-management/005` and `010`).
+`signInAgainIsSlacksDialogOnTheMainWindow`; `AuthenticationDialogRenders` (the stages and Sign In Again, light and
+dark, the password renders beside `channel-management/005` and `010`, and Sign In Again's × pressed as VoiceOver presses
+it closing the sheet once).
 
 - Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again): the account's avatar [C28] at 48 pt
   above the title "Sign in again as @you:example.org" (two lines at most), then AuthCopy's reassurance sentence as the
