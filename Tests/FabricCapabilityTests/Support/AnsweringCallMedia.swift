@@ -9,10 +9,11 @@ import Synchronization
 /// answer (the `calls` row of `InterfaceParts`' test column), so the registry, the signalling sends, the intake, the
 /// call window and the ring mirror above it are the shipping composition's.
 ///
-/// The engine prepares a session at once, makes the offer and answer SDPs below, and records the descriptions the
-/// signalling handed it (the peer's offer it answered, the peer's answer it accepted). A session's event stream stays
-/// open until the session ends and reports the connection only when the test says the network connected it
-/// (`connect(_:)`), so a call is connected exactly when the test says.
+/// The engine prepares a session at once, makes the offer and answer SDPs below (with a video section when the
+/// session's capture plan sends video, as WebRTC adds a video transceiver for a camera), and records the capture plans
+/// it was asked for and the descriptions the signalling handed it (the peer's offer it answered, the peer's answer it
+/// accepted). A session's event stream stays open until the session ends and reports the connection only when the
+/// test says the network connected it (`connect(_:)`), so a call is connected exactly when the test says.
 ///
 /// ```swift
 /// let media = AnsweringCallMedia()
@@ -35,10 +36,18 @@ final class AnsweringCallMedia: CallMediaMaking {
 
 /// A media engine that answers at once (see `AnsweringCallMedia`).
 final class AnsweringCallEngine: CallMediaEngine {
-    /// The offer this engine makes: one audio section, origin 1.
+    /// The offer this engine makes for a voice call: one audio section, origin 1.
     static let offerSDP = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"
-    /// The answer this engine makes: one audio section, origin 2.
+    /// The answer this engine makes for a voice call: one audio section, origin 2.
     static let answerSDP = "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"
+    /// The offer this engine makes for a session that sends video: an audio and a video section, origin 3.
+    static let videoOfferSDP =
+        "v=0\r\no=- 3 3 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"
+        + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"
+    /// The answer this engine makes for a session that sends video: an audio and a video section, origin 4.
+    static let videoAnswerSDP =
+        "v=0\r\no=- 4 4 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"
+        + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=sendrecv\r\n"
 
     /// What the engine did.
     private let state = Mutex(AnsweringEngineRecord())
@@ -49,6 +58,11 @@ final class AnsweringCallEngine: CallMediaEngine {
     /// The sessions prepared, in order.
     var prepared: [MediaSessionID] {
         state.withLock { $0.prepared }
+    }
+
+    /// The capture plans of the sessions prepared, in order.
+    var preparedCaptures: [CapturePlan] {
+        state.withLock { state in state.prepared.compactMap { state.captures[$0] } }
     }
 
     /// The sessions ended, in order.
@@ -66,32 +80,41 @@ final class AnsweringCallEngine: CallMediaEngine {
         state.withLock { $0.acceptedAnswers }
     }
 
+    /// How many event streams this engine handed out are neither finished nor released by their reader: a session's
+    /// stream ends when the session ends or when its events are asked for again.
+    var openStreams: Int {
+        state.withLock { $0.openStreams }
+    }
+
     /// Reports that the network connected `session`'s call.
     func connect(_ session: MediaSessionID) {
         let stream = state.withLock { $0.streams[session] }
         stream?.yield(.connection(.connected))
     }
 
-    /// Creates a session.
+    /// Creates a session capturing as `request` says.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
             let session = MediaSessionID(UInt64(state.prepared.count + 1))
             state.prepared.append(session)
+            state.captures[session] = request.capture
             return session
         }
     }
 
-    /// The offer.
+    /// The offer: with a video section when the session sends video.
     func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SignallingPayload<SessionDescription> {
-        SignallingPayload(SessionDescription(type: .offer, sdp: Self.offerSDP))
+        let sdp = sendsVideo(session) ? Self.videoOfferSDP : Self.offerSDP
+        return SignallingPayload(SessionDescription(type: .offer, sdp: sdp))
     }
 
-    /// Records the peer's offer and makes the answer.
+    /// Records the peer's offer and makes the answer: with a video section when the session sends video.
     func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
         state.withLock { $0.answeredOffers.append(offer.revealForEngine().sdp) }
-        return SignallingPayload(SessionDescription(type: .answer, sdp: Self.answerSDP))
+        let sdp = sendsVideo(session) ? Self.videoAnswerSDP : Self.answerSDP
+        return SignallingPayload(SessionDescription(type: .answer, sdp: sdp))
     }
 
     /// Records the peer's answer.
@@ -123,17 +146,24 @@ final class AnsweringCallEngine: CallMediaEngine {
     /// Shares nothing: these calls are never placed by sharing.
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
 
-    /// The session's events, open until the session ends; an ended session's stream ends at once.
+    /// The session's events, open until the session ends; an ended session's stream ends at once. Asking again
+    /// finishes the stream handed out before, so no reader is left waiting on a stream nothing feeds any more.
     func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
         let events = TrackedStream<CallMediaEvent>.makeStream()
-        let open = state.withLock { state in
-            guard !state.ended.contains(session) else {
-                return false
-            }
-            state.streams[session] = events.continuation
-            return true
+        state.withLock { $0.openStreams += 1 }
+        events.continuation.onTermination = { [weak self] _ in
+            self?.state.withLock { $0.openStreams -= 1 }
         }
-        if !open {
+        let opened = state.withLock { state -> (open: Bool, replaced: TrackedStream<CallMediaEvent>.Continuation?) in
+            guard !state.ended.contains(session) else {
+                return (false, nil)
+            }
+            let replaced = state.streams[session]
+            state.streams[session] = events.continuation
+            return (true, replaced)
+        }
+        opened.replaced?.finish()
+        if !opened.open {
             events.continuation.finish()
         }
         return events.stream
@@ -147,12 +177,22 @@ final class AnsweringCallEngine: CallMediaEngine {
         }
         stream?.finish()
     }
+
+    /// Whether `session`'s capture plan sends video; an unknown session sends none.
+    private func sendsVideo(_ session: MediaSessionID) -> Bool {
+        switch state.withLock({ $0.captures[session]?.video }) {
+        case .camera, .screen, .synthetic: true
+        case .none?, nil: false
+        }
+    }
 }
 
 /// What the answering engine recorded.
 private struct AnsweringEngineRecord {
     /// Sessions prepared, in order.
     var prepared: [MediaSessionID] = []
+    /// The capture plan of each session prepared.
+    var captures: [MediaSessionID: CapturePlan] = [:]
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
     /// The peer's offers answered, in order.
@@ -161,4 +201,6 @@ private struct AnsweringEngineRecord {
     var acceptedAnswers: [String] = []
     /// The open event streams, by session.
     var streams: [MediaSessionID: TrackedStream<CallMediaEvent>.Continuation] = [:]
+    /// The event streams handed out and not ended yet.
+    var openStreams = 0
 }
