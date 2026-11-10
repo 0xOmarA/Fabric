@@ -15105,22 +15105,29 @@ Check: `everySignInStateRenders` (each `SignInState` and `SignInNotice`).
 #### 3.22.10 Re-authentication, UIA and retired-session sheets
 
 The re-authentication and UIA sheets are sign-in steps, so they are drawn as pages of the sign-in window, as Slack's
-sign-in steps are (`states/001`, `states/002`): `SetupPageView` with 3.22.2's parts in a 520 pt window as tall as its
+sign-in steps are (`states/001`, `states/002`): `SetupPageView` with 3.22.2's parts in a 520 pt sheet as tall as its
 page, the 400 pt column in it, the server's 30 pt tile, the `setupTitle` title in Lato in sentence case, the body,
 Slack's 46 pt fields, the full-width aubergine primary under them and the quiet Cancel at the column's foot, on the
 page's `cardBackground` in light and dark; never a stock SwiftUI form (system font, system text field, push buttons
-and checkboxes). The retired-session sheet is a [C67] modal sheet (Slack's modal, `states/046`), 420 pt wide (C67's
-short form): the title in 22 pt Bold at the leading edge, the close × at the top trailing corner, the body line in
-`metaText`, the content, and C67's buttons at the trailing end in the HIG order. A sheet's contents are content, so
-nothing inside these sheets is glass. Return presses the primary; Escape presses Cancel. The system draws the
-sheet's glass and the window's dim.
+and checkboxes). Each is a modal sheet on the window that asked, never a window of its own: the Settings window for
+an operation started in its panes, the main window for Sign In Again, and over a sheet already up there, as Slack
+stacks its modals (`states/050`). The sheet's window is titled only so it can be a sheet: its title bar is
+transparent and holds no buttons, it is not resizable, and it takes the page's size (`FormHosting.dialogWindow`).
+The retired-session sheet is a [C67] modal sheet (Slack's modal, `states/046`), 420 pt wide (C67's short form): the
+title in 22 pt Bold at the leading edge, the close × at the top trailing corner, the body line in `metaText`, the
+content, and C67's buttons at the trailing end in the HIG order. A sheet's contents are content, so nothing inside
+these sheets is glass. Return presses the primary; Escape presses Cancel. The system draws the sheet's glass and the
+window's dim. Check: `aPasswordStageIsASignInPageInASheetOnTheSettingsWindow`,
+`signInAgainIsASignInPageInASheetOnTheMainWindow`; `AuthenticationDialogRenders` (the stages and Sign In Again in
+the sheet's window, light and dark, the password stage and Sign In Again beside `preferences/072`, and Sign In
+Again's Cancel closing the sheet once).
 
 - Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again, `SetupReauthenticationController`):
   the server's tile above the title "Sign in again", then AuthCopy's reassurance sentence as the body, then the
   methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
-  In, which over an empty password refuses it ("Enter your password.") and sends nothing; while an attempt runs the
-  page is busy with Cancel at its foot. When an app's request started it (an intent of
-  agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
+  In, which over an empty password refuses it ("Enter your password.") and sends nothing; Cancel at its foot closes
+  the sheet, and while an attempt runs the page is busy and Cancel stops the attempt. When an app's request started
+  it (an intent of agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
 - UIA prompts (deleting a device, changing the password, resetting cross-signing) as MAP §22, `SetupStageController`:
