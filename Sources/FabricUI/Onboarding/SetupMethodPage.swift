@@ -3,10 +3,11 @@ internal import FabricAccount
 internal import FabricCore
 
 /// Step 2, the method page (DESIGN 3.22.5), worked out from `SignInOptions` alone: every method, link and button comes
-/// from what the server supports, and one that it does not support is not drawn. Top to bottom: the account and
-/// password fields with Forgot Password? under them, the "or" divider only between the password fields and browser
-/// buttons, the browser buttons, Sign In with Another Device…, the notice slot, Create Account… with its lead-in, and the
-/// uncommon ways in.
+/// from what the server supports, and one that it does not support is not drawn. Top to bottom, as Slack's "Sign in to
+/// Slack" puts its provider buttons over its email form (`states/001`, `preferences/072`): the browser buttons and Sign
+/// In with Another Device…, the "or" divider only between those buttons and the password fields, the account and
+/// password fields with Forgot password? under them, Create Account… with its lead-in, and the uncommon ways in. The
+/// notice slot sits under the buttons when its notice is about one of them, under the password fields otherwise.
 nonisolated struct MethodPage {
     /// The server's methods.
     let options: SignInOptions
@@ -26,24 +27,48 @@ nonisolated struct MethodPage {
 
     /// The page.
     var page: SetupPage {
-        var parts = passwordParts
-        let browser = browserMethods
-        if options.password, !browser.isEmpty {
-            parts.append(.divider)
-        }
-        parts += browser.map(SetupPart.method)
+        var parts: [SetupPart] = Self.browserMethods(of: options, server: server).map(SetupPart.method)
         if options.oauth?.signsInWithAnotherDevice == true {
             parts.append(.method(SetupMethod(SetupCopy.anotherDevice, image: .symbol(.qrcode), action: .signInWithAnotherDevice)))
         }
-        if let notice = methodNotice {
-            parts.append(.notice(notice))
+        let hasButtons = !parts.isEmpty
+        let notice = methodNotice.map(SetupPart.notice)
+        if let notice, noticeConcernsButtons {
+            parts.append(notice)
+        }
+        if options.password, hasButtons {
+            parts.append(.divider)
+        }
+        parts += passwordParts
+        if let notice, !noticeConcernsButtons {
+            parts.append(notice)
         }
         parts += createAccountParts
         parts += otherOptionParts
         let continues = options.password ? SetupFooterButton(SetupCopy.continueButton, action: .signInWithPassword, isEnabled: canSignIn) : nil
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.signInTo(server.name), body: body, parts: parts,
-            footer: SetupPages.footer(busy: isBusy, primary: continues), isBusy: isBusy, refusalShakes: shownPasswordRefusal != nil)
+            footer: SetupPages.footer(busy: isBusy, primary: continues, primaryRuns: work == .password), isBusy: isBusy,
+            refusalShakes: shownPasswordRefusal != nil)
+    }
+
+    /// Whether the notice under the methods is about a method button (a browser method or the device grant that runs or
+    /// failed), so it sits under the buttons; a page without the password method has only buttons.
+    private var noticeConcernsButtons: Bool {
+        guard options.password else {
+            return true
+        }
+        switch work {
+        case .singleSignOn?, .oauth?, .deviceGrant?:
+            return true
+        case .password?, .signInCode?, .guest?, .creatingAccount?:
+            return false
+        case nil:
+            switch context.retry {
+            case .continueWithOAuth?, .singleSignOn?, .signInWithAnotherDevice?: return true
+            default: return false
+            }
+        }
     }
 
     /// The body: the Matrix ID step 1 gave, the insecure-connection line, or none.
@@ -117,9 +142,10 @@ nonisolated struct MethodPage {
         }
     }
 
-    /// The browser buttons: the prominent one an `oauth_aware_preferred` server offers alone, or "Continue with
-    /// example.org" for OAuth and the server's own single sign-on page, then each identity provider.
-    private var browserMethods: [SetupMethod] {
+    /// The browser buttons of `options`: the prominent one an `oauth_aware_preferred` server offers alone, or "Continue
+    /// with example.org" for OAuth and the server's own single sign-on page, then each identity provider with its
+    /// picture. The re-authentication page offers the same.
+    static func browserMethods(of options: SignInOptions, server: SetupServer) -> [SetupMethod] {
         if options.prefersOAuth {
             let method =
                 options.oauth != nil
