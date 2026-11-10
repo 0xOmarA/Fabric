@@ -13,8 +13,10 @@ internal import os
 ///
 /// 1. the process's ownership plan must admit the account (agent access 2.4: a serving agent owns only demanded
 ///    accounts), and the registry stage must be `active` or `softLoggedOut`;
-/// 2. the agent waits on a dedicated thread while a UI role holds `app.lock`, and refuses an account whose crash-loop
-///    count reached three at the store's current position and this build (`catchUpKeepsFailing`, PN 1.10.2);
+/// 2. the agent waits on a dedicated thread while a UI role holds `app.lock` (one thread for every account, `AppStandby`;
+///    a change of the plan or the registry meanwhile ends the account's wait, so its state follows at once), and
+///    refuses an account whose crash-loop count reached three at the store's current position and this build
+///    (`catchUpKeepsFailing`, PN 1.10.2);
 /// 3. EI's custody check (`StoreCustody.check`) must find the store usable;
 /// 4. the lease: the app tries the lock at once and, when another process holds it, posts `yieldRequested` and waits
 ///    on a dedicated thread while escalating by liveness (`YieldEscalation`: 10 s, or 120 s while the agent finishes a
@@ -61,6 +63,8 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     let liveness: any YieldLivenessSource
     /// The accounts this coordinator runs.
     var slots: [AccountKey: AccountSlot] = [:]
+    /// The agent's one wait for the app to quit, which every account's loop shares while the app runs.
+    let appStandby = AppStandby()
     /// Whether the process quits: once `yieldAll` ran, no loop acquires again, including the loop of an account whose
     /// `run(_:)` had not reached the coordinator yet.
     var phase = CoordinatorPhase.running
@@ -111,10 +115,12 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         slots[account]?.changed.notify()
     }
 
-    /// Wakes every account's loop.
+    /// Wakes every account's loop (the registry changed, the machine woke, the safety pass), the agent's standby while
+    /// the app runs included, so a stage the registry now holds is reported at once.
     package func changedAll() {
         for slot in slots.values {
             slot.changed.notify()
+            slot.standby.notify()
         }
     }
 
@@ -131,6 +137,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
                 runtime.requestTeardown(TeardownRequest(reason: .planChanged, lock: .release))
             }
             slot.changed.notify()
+            slot.standby.notify()
         }
     }
 
@@ -216,6 +223,9 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     /// owned and whether a backoff tries again (`AttemptWait`, CR-W13-163).
     private func attempt(context: AccountContext, slot: AccountSlot) async -> AttemptOutcome {
         let key = context.key
+        // Read in the turn the attempt starts, so a plan or registry change while the stage check reads ends the wait
+        // for the app below.
+        let standby = slot.standby.generation
         guard plan.scope.admits(key) else {
             return .wait(.until(.blocked(.outOfScope)))
         }
@@ -226,7 +236,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             if case .running = RoleLock.isAppRunning(environment.paths) {
                 set(.observing(.lowerPriority), for: key)
                 slot.retry.restart()
-                await waitForApp(slot: slot)
+                await waitForApp(slot: slot, since: standby)
                 return .retry
             }
             if let readers = try? openReaders(context), case .blocked = await crashLoop.isBlocked(key, readers: readers) {
