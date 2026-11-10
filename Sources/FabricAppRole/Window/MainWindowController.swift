@@ -494,6 +494,7 @@ package final class MainWindowController: NSWindowController {
         input.start()
         switch parts.presentation {
         case .onScreen:
+            WindowScreenPlacement.process.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
@@ -560,7 +561,6 @@ package final class MainWindowController: NSWindowController {
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
         }
-        applyRowDensity()
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()

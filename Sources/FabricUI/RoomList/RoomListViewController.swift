@@ -28,10 +28,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The window-wide services.
     private let environment: RoomListEnvironment
-    /// The row density (View > Use Compact Rows).
+    /// The density of the Home list's rows: compact, Slack's 28 pt rows, in the app (3.4.4: the Home list never draws
+    /// the list with previews, which is the DMs view's); standard for the tests that need every room's avatar drawn.
     package private(set) var density: RoomListDensity
     /// The list header.
     package let header = ListHeaderView()
+    /// The rule under the Home list's header (C32), Slack's line under its workspace name.
+    package let headerRule = ListHeaderRule()
     /// The scroll view.
     private let scrollView = ListScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -183,6 +186,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self?.observeKeyState(of: window)
         }
         container.addSubview(header)
+        container.addSubview(headerRule)
         container.addSubview(scrollView)
         container.addSubview(status)
         mentionsCapsule.isHidden = true
@@ -211,8 +215,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let statusHeight = statusText == nil ? 0 : Self.statusHeight
         let headerHeight = header.height
         header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
+        // The Home list's header ends in Slack's rule (C32); the DMs view's header has none, as Slack's DMs list.
+        let ruleHeight = header.content.kind == .directMessages ? 0 : ListHeaderRule.band
+        headerRule.isHidden = ruleHeight == 0
+        headerRule.frame = NSRect(x: 0, y: bounds.height - headerHeight - ruleHeight, width: bounds.width, height: ruleHeight)
         status.frame = NSRect(x: 0, y: 0, width: bounds.width, height: statusHeight)
-        scrollView.frame = NSRect(x: 0, y: statusHeight, width: bounds.width, height: max(bounds.height - headerHeight - statusHeight, 0))
+        scrollView.frame = NSRect(
+            x: 0, y: statusHeight, width: bounds.width, height: max(bounds.height - headerHeight - ruleHeight - statusHeight, 0))
         remeasurePreviews()
         if let tracking {
             scrollView.removeTrackingArea(tracking)
@@ -511,6 +520,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         self.filter = filter
         model?.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
+        view.needsLayout = true
         reloadRows()
     }
 
@@ -672,7 +682,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         model.loadMore()
     }
 
-    /// Shows standard or compact rows (View > Use Compact Rows): every row is drawn again at the new height.
+    /// Shows standard or compact rows (the app keeps compact; tests ask for standard rows to draw every room's avatar):
+    /// every row is drawn again at the new height.
     package func setDensity(_ density: RoomListDensity) {
         guard density != self.density else {
             return
@@ -1207,7 +1218,7 @@ package struct RoomListEnvironment {
     package let poster: any AccessibilityPosting
     /// The locale texts are formatted in.
     package let locale: Locale
-    /// The row density.
+    /// The density of the Home list's rows: compact in the app (3.4.4).
     package let density: RoomListDensity
     /// The system's sidebar size.
     package let listSize: ListSize

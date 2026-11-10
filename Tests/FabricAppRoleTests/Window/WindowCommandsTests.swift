@@ -758,6 +758,33 @@ struct WindowCommandsTests {
         #expect(enabled.isEmpty)
         #expect(end == .quit)
     }
+
+    /// While the sign-in page covers the window (no account on the Mac), View › Show Sidebar reads Show Sidebar and is
+    /// disabled (DESIGN.md 3.29.2): the list is hidden with the shell, although its split item is not collapsed, so a
+    /// press would only fold away the list the account will show.
+    @Test func sidebarItemWaitsUnderTheSignInPage() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let window = try #require(composition.window)
+        let view = try #require(window.menuBar.menu(.view))
+        let sidebar = try #require(view.items.first { $0.action == FabricMenuAction.toggleListPane.selector })
+
+        // Act
+        view.delegate?.menuNeedsUpdate?(view)
+        let covered = (page: window.signInPage != nil, collapsed: window.split.listItem.isCollapsed)
+        let title = sidebar.title
+        let enabled = window.canPerform(.toggleSidebar)
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(covered.page && !covered.collapsed)
+        #expect(title == L10n.menuShowSidebar())
+        #expect(!enabled)
+        #expect(end == .quit)
+    }
 }
 
 /// A launched window over a signed-in account of seeded rooms, with the runtime started.
