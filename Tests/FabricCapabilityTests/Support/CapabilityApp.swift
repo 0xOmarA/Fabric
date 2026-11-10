@@ -296,6 +296,8 @@ enum CapabilityFailure: Error, CustomStringConvertible {
     case missingHost(String)
     /// The Settings window or its Agents pane is not there.
     case noSettings
+    /// The Add menu's item asked the file chooser with other `visual` flags than its own (true for Photos…).
+    case chooser(String, asked: [Bool])
 
     /// What went wrong.
     var description: String {
@@ -308,6 +310,7 @@ enum CapabilityFailure: Error, CustomStringConvertible {
         case .refused(let text): "the agent refused the call: \(text)"
         case .missingHost(let path): "no FabricHost executable at \(path)"
         case .noSettings: "the Settings window shows no Agents pane"
+        case .chooser(let item, let asked): "\(item) asked the file chooser with the visual flags \(asked)"
         }
     }
 }
