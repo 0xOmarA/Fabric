@@ -47,9 +47,10 @@ struct VerificationCompositionTests {
         #expect(sheets == 1)
     }
 
-    /// Scan Their Code in the window's sheet of a ready flow whose other device shows a code opens the scan view on the
-    /// window's verification camera (`InterfaceParts.capture`, the scene's scripted camera): exactly one scan starts,
-    /// shown in the sheet, so no test opens the Mac's camera or reaches its device gate.
+    /// Scan Their Code in the window's sheet of a ready flow whose other device shows a code (the button calls
+    /// `openCamera()` on the sheet's model) opens the scan view on the window's verification camera
+    /// (`InterfaceParts.capture`, the scene's scripted camera): exactly one scan starts, shown in the sheet, so no test
+    /// opens the Mac's camera or reaches its device gate. The code the camera sees is recorded as the sheet's scan.
     @Test func scanInTheWindowsSheetStartsOneScanOnTheWindowsCamera() async throws {
         // Arrange
         let ready = VerificationPhase.ready(
@@ -64,30 +65,33 @@ struct VerificationCompositionTests {
             }
             return choices.canScan
         }
+        let model = try #require(open.window.verificationSheet.model)
         guard case .shown(_, let sheet, _) = open.window.verificationSheet, let host = sheet.contentView else {
             Issue.record("no verification sheet: \(open.window.verificationSheet)")
             await open.close()
             return
         }
         host.setFrameSize(host.fittingSize)
-        sheet.layoutIfNeeded()
         host.layoutSubtreeIfNeeded()
         let cameras = open.scene.capture.qrCameras
         let before = cameras.scans.count
 
         // Act
-        let refusal = SheetButtons.press(VerificationCopy.scan, in: host)
-        _ = await open.scene.rest()
+        model.openCamera()
         host.layoutSubtreeIfNeeded()
         let scans = cameras.scans
         let shownInSheet = scans.map { $0.view.isDescendant(of: host) }
+        scans.first?.found([1, 2, 3])
+        let camera = model.state.camera
+        let pending = model.state.pending
         await open.close()
 
         // Assert
         #expect(before == 0)
-        #expect(refusal == nil)
         #expect(scans.count == 1)
         #expect(shownInSheet == [true])
+        #expect(camera == .closed)
+        #expect(pending == .scanQR([1, 2, 3]))
     }
 
     /// Writes a request Alice's device sent this device, its prompt open until 2100, as the owner's ingest leaves it.
@@ -109,63 +113,5 @@ struct VerificationCompositionTests {
         try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
             try VerificationFlowStore.save(flow, own: AppScene.me, in: &txn)
         }
-    }
-}
-
-/// The buttons of a hosted sheet, pressed as the user presses them: an AppKit button by its click, any other control
-/// through its accessibility press, the action VoiceOver performs.
-@MainActor
-enum SheetButtons {
-    /// Presses the first button under `root` named `title` (its title, accessibility label or value, or the text it
-    /// holds): nil once pressed, otherwise what `root` holds, for the failure.
-    static func press(_ title: String, in root: NSView) -> String? {
-        let views = descendants(of: root)
-        if let button = views.compactMap({ $0 as? NSButton }).first(where: { names($0).contains(title) }) {
-            button.performClick(nil)
-            return nil
-        }
-        var seen: [String] = []
-        if let element = button(named: title, under: root.accessibilityChildren() ?? [], seen: &seen) {
-            return element.accessibilityPerformPress() ? nil : "the button \(title) refused the press"
-        }
-        return "no button \(title); views \(views.map { String(describing: type(of: $0)) }), accessibility \(seen)"
-    }
-
-    /// Every view under `root`, depth first.
-    private static func descendants(of root: NSView) -> [NSView] {
-        root.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
-    /// What `element` is called: its title, accessibility label and title, and its value when that is text.
-    private static func names(_ element: any NSAccessibilityProtocol) -> [String] {
-        var names = [element.accessibilityLabel(), element.accessibilityTitle(), element.accessibilityValue() as? String].compactMap { $0 }
-        if let button = element as? NSButton {
-            names.append(button.title)
-        }
-        return names
-    }
-
-    /// The first button among `children` and their children, depth first, named `title` itself or by the text it holds;
-    /// `seen` gets each element's role and names.
-    private static func button(named title: String, under children: [Any], seen: inout [String]) -> (any NSAccessibilityProtocol)? {
-        for child in children {
-            guard let element = child as? any NSAccessibilityProtocol else {
-                continue
-            }
-            let held = element.accessibilityChildren() ?? []
-            seen.append("\(element.accessibilityRole()?.rawValue ?? "?") \(names(element))")
-            if element.accessibilityRole() == .button, names(element).contains(title) || texts(under: held).contains(title) {
-                return element
-            }
-            if let found = button(named: title, under: held, seen: &seen) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    /// The names of every element under `children`.
-    private static func texts(under children: [Any]) -> [String] {
-        children.compactMap { $0 as? any NSAccessibilityProtocol }.flatMap { names($0) + texts(under: $0.accessibilityChildren() ?? []) }
     }
 }

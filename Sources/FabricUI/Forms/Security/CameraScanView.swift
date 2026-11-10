@@ -6,7 +6,7 @@ internal import SwiftUI
 internal import os
 
 /// Why the camera cannot scan.
-package enum CameraScanFailure: Equatable {
+nonisolated package enum CameraScanFailure: Sendable, Equatable {
     /// The user denied camera access, or a policy forbids it.
     case notAllowed
     /// No camera is available, or it cannot read QR codes.
