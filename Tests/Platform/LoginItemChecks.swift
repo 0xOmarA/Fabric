@@ -28,7 +28,7 @@ extension PlatformChecks {
         /// (designed: `requiresApproval`, rendered `needsApproval`; another code maps to the same state), whether
         /// launchd stopped the headless role meanwhile, and whether switching it on again started it. Only the switch's
         /// states and the status after switching on are asserted; the job's reaction is recorded.
-        @Test(.opensSystemSettingsOrControlCenter, .registersABackgroundItem) func backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .registersABackgroundItem, .takesFocus) func backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain() async throws {
             // Arrange
             let facts = try FactRecord("PN-M3-login-items")
             let roles = try await bundle.startBothRoles()

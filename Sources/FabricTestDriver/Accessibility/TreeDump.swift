@@ -6,8 +6,8 @@ internal import AppKit
 /// The preparation opens the surface first (a System Settings pane by URL, a menu-bar extra by pressing it) and is
 /// undone after the dump (System Settings quit, the extra pressed again), so a dump leaves nothing open. No key is
 /// posted: a key would go to whichever app has the person's focus.
-/// While the run rules out windows it cannot place (`SystemWindowGate`), neither preparation opens anything and the
-/// dump answers the gate's refusal.
+/// Both preparations take the person's focus, so while the run asks for the built-in display (`SystemWindowGate`),
+/// neither opens anything and the dump answers the gate's refusal.
 enum TreeDump {
     /// Performs the preparation of `target`, dumps the application's tree and undoes the preparation.
     static func dump(_ target: TreeDumpTarget, deadline: Deadline) -> DriverResult {

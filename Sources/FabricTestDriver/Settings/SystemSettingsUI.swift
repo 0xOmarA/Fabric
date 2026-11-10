@@ -46,8 +46,8 @@ enum SystemSettingsUI {
     }
 
     /// Opens `pane`, waits until a System Settings window satisfies `isReady`, hands that window to `body` and quits
-    /// System Settings afterwards. While the run rules out windows it cannot place (`SystemWindowGate`), it opens and
-    /// quits nothing and answers the gate's refusal.
+    /// System Settings afterwards. Opening the pane activates System Settings, so while the run asks for the built-in
+    /// display (`SystemWindowGate`) it opens and quits nothing and answers the gate's refusal.
     static func withPane(
         _ pane: String, deadline: Deadline, readyWhen isReady: (AXNode, Deadline) -> Bool = { _, _ in true },
         _ body: (AXNode) -> DriverResult

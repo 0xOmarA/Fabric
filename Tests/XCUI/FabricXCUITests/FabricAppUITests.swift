@@ -13,7 +13,7 @@ import XCTest
 /// queue sets and `scripts/gui-automation.sh` passes on): XCUI's launch activates Fabric, which takes the person's
 /// focus, and its clicks on the Help menu, the sheet's Close button and the Settings panes and its ⌘, are real pointer
 /// and key events, which move the person's pointer and land in whatever app is frontmost when they fire
-/// (docs/TESTING.md section 2 "UI"; `GlobalInputTests`, FabricToolingTests). They run only when the owner starts the run
+/// (docs/TESTING.md section 2 "UI"; lint L45). They run only when the owner starts the run
 /// at the Mac, outside the queue.
 @MainActor
 final class FabricAppUITests: XCTestCase {

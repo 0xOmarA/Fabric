@@ -16,17 +16,20 @@ import Testing
 /// `opensSystemSettingsOrControlCenter`, `showsSystemNotificationUI`, `mayShowAKeychainDialog` or
 /// `registersABackgroundItem` (registering the job through `SMAppService` may show macOS's "Background Items Added"
 /// notification, and the UI role it needs adds its tile to the Dock), a leg of AA-P7 in its facts. They run when the
-/// run does not ask (`scripts/test.sh platform --opt-in` outside the queue, the owner at the Mac) or with the built-in
-/// display alone. The backstops for a path no check skips fail instead of showing the window: the driver refuses those
-/// sessions and the history (`SystemWindowGate`), and `ScratchBundle.ensureNotificationsAuthorized` refuses to ask
-/// for the permission. `PlatformSkipTraitTests` (FabricToolingTests) fails when a check that reaches one of these
-/// windows lacks its trait.
+/// run does not ask (`scripts/test.sh platform --opt-in` outside the queue, the owner at the Mac), and with the built-in
+/// display alone unless they take the person's focus (below). The backstops for a path no check skips fail instead of
+/// showing the window: the driver refuses those sessions and the history whenever the run asks (`SystemWindowGate`),
+/// and `ScratchBundle.ensureNotificationsAuthorized` refuses to ask for the permission. `PlatformSkipTraitTests`
+/// (FabricToolingTests) fails when a check that reaches one of these windows lacks its trait.
 ///
 /// The person's focus is ruled out whenever the run asks for the built-in display, with one display or more
 /// (`focusIsRuledOut`): no process of the run activates then (`WindowScreenRequest.allowsActivation`; the scratch
-/// bundle opens with `open -g`, its roles skip their own activation, `ProbeFocus`), and a check whose subject is
-/// activation or key state, a Finder-style open or the glass shell, is skipped through `takesFocus` with the reason
-/// `skipped(takesFocus)`.
+/// bundle opens with `open -g`, its roles skip their own activation, `ProbeFocus`), the driver opens neither System
+/// Settings nor Control Center nor a menu-bar extra's panel (`SystemWindowGate`), and a check that would take the
+/// person's focus is skipped through `takesFocus` with the reason `skipped(takesFocus)`: one whose subject is activation
+/// or key state (a Finder-style open, the glass shell), one whose driver opens System Settings or Control Center, one
+/// that clicks, replies to or acts on a notification, and one that may raise a notice or a Keychain dialog, which come
+/// forward as the frontmost window.
 enum UnplacedWindows {
     /// The reason a check or leg skipped for this records.
     static let skipReason = "skipped(windowOffTheBuiltInDisplay)"
@@ -52,16 +55,20 @@ enum UnplacedWindows {
 }
 
 extension Trait where Self == ConditionTrait {
-    /// The trait of a check whose subject is activation or key state: it has a role activate itself or hand its
-    /// activation on (PN-P3's `openFreshInstance`), opens the scratch bundle as Finder does (an open that activates it),
-    /// or measures the glass shell as the frontmost app, making its window key, putting it in full screen or back in
-    /// front (`fullScreen`, `key`, `restoreFrame`). Each
-    /// takes the person's keyboard focus and puts the scratch bundle's menus in the menu bar, so the check is skipped,
-    /// with `UnplacedWindows.focusSkipReason` as its recorded reason, whenever the run asks for the built-in display
+    /// The trait of a check that takes the person's keyboard focus: its subject is activation or key state (a role
+    /// activates itself or hands its activation on, PN-P3's `openFreshInstance`; a Finder-style open, which activates the
+    /// scratch bundle; the glass shell measured as the frontmost app, its window made key, put in full screen or back in
+    /// front by `fullScreen`, `key` and `restoreFrame`); its test driver opens System Settings, which `NSWorkspace.open`
+    /// activates, or Control Center or a menu-bar extra's panel, which take the keyboard while open; it clicks a
+    /// notification, which macOS answers by activating the role that receives it (or launching the UI role in front),
+    /// replies to one, which moves the keyboard into the banner's reply field, or presses one of its actions through the
+    /// Options menu; or it may raise a notice of `UserNotificationCenter` or a Keychain dialog of `SecurityAgent`, each a
+    /// modal window that comes forward. The check is skipped, with `UnplacedWindows.focusSkipReason` as its recorded
+    /// reason, whenever the run asks for the built-in display, with one display or more
     /// (`UnplacedWindows.focusIsRuledOut`).
     static var takesFocus: Self {
         .enabled(
-            "skipped(takesFocus): the check activates the scratch bundle or makes its window key, which takes the person's focus, and the run asks for the built-in display"
+            "skipped(takesFocus): the check activates an app, makes a window key, opens System Settings or Control Center, answers a notification or raises a dialog, which takes the person's focus, and the run asks for the built-in display"
         ) {
             !UnplacedWindows.focusIsRuledOut
         }

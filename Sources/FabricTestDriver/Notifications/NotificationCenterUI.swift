@@ -17,8 +17,8 @@ enum NotificationCenterUI {
 
     /// Finds the notification, first on banners and then, if the scope allows, in the opened Notification Center (which
     /// `body` may use while it is open and which is closed afterwards). Returns the body's answer, or `notFound` when
-    /// no notification matched before the deadline. While the run rules out windows it cannot place
-    /// (`SystemWindowGate`), the history is not opened: a notification no banner shows answers the gate's refusal.
+    /// no notification matched before the deadline. While the run asks for the built-in display (`SystemWindowGate`),
+    /// the history is not opened: a notification no banner shows answers the gate's refusal.
     static func withNotification(
         _ match: NotificationMatch, scope: NotificationScope, deadline: Deadline,
         _ body: (FoundNotification) -> DriverResult
@@ -330,8 +330,9 @@ struct NotificationCenterHistory {
     /// Opens Notification Center and waits up to 1.5 s for its history; `unavailable` when the clock cannot be found or
     /// pressed, the command's deadline has passed, or the history did not appear. The wait has its own bound rather
     /// than the command's deadline, so a history opened just before the deadline is still seen, and so closed. While the
-    /// run rules out windows it cannot place (`SystemWindowGate`), it presses nothing and answers the gate's refusal:
-    /// the history is a menu-bar extra's panel, which shows where macOS puts it, on the main display.
+    /// run asks for the built-in display (`SystemWindowGate`), it presses nothing and answers the gate's refusal: the
+    /// history is a menu-bar extra's panel, which takes the keyboard while it is open and shows where macOS puts it, on
+    /// the main display.
     static func open(deadline: Deadline) -> HistoryOpening {
         if let refusal = SystemWindowGate.process.refusal(opening: "the Notification Center history") {
             return .refused(refusal)
@@ -384,7 +385,7 @@ struct NotificationCenterHistory {
 enum HistoryOpening {
     /// It is open.
     case opened(NotificationCenterHistory)
-    /// The run rules it out (`SystemWindowGate`); the gate's answer.
+    /// The run asks for the built-in display (`SystemWindowGate`); the gate's answer.
     case refused(DriverResult)
     /// It could not be opened.
     case unavailable

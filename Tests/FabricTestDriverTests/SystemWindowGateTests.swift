@@ -2,16 +2,16 @@
 import Testing
 
 /// The driver opens no System Settings pane, Control Center or menu-bar extra panel while the run asks for the
-/// built-in display beside another one (`SystemWindowGate`): those windows show where their app chooses, the main
-/// display, and nothing places them first. The gate is read over given environments and displays, so no test depends
-/// on the Mac's displays or opens anything.
+/// built-in display (`SystemWindowGate`), with one display or more: opening any of them takes the person's focus, and
+/// beside another display they also show where their app chooses, the main display. The gate is read over given
+/// environments and displays, so no test depends on the Mac's displays or opens anything.
 @MainActor
 @Suite
 struct SystemWindowGateTests {
     /// The request with the built-in display to the right of an external one refuses the session, naming what was not
-    /// opened and the recorded reason; the same request with the built-in display alone, and no request beside an
-    /// external display, let it open.
-    @Test func sessionsAreRefusedOnlyWithTheBuiltInDisplayBesideAnother() throws {
+    /// opened and the window's reason; the same request with the built-in display alone refuses it too, naming the
+    /// person's focus; no request beside an external display lets it open.
+    @Test func sessionsAreRefusedWheneverTheRunAsksForTheBuiltInDisplay() throws {
         // Arrange
         let asked = ["FABRIC_WINDOW_SCREEN": "builtin"]
         let beside = SystemWindowGate(environment: asked) { [false, true] }
@@ -19,16 +19,16 @@ struct SystemWindowGateTests {
         let unasked = SystemWindowGate(environment: [:]) { [false, true] }
 
         // Act
-        let refused = beside.refusal(opening: "Control Center")
-        let answers = (alone.refusal(opening: "Control Center"), unasked.refusal(opening: "Control Center"))
+        let refusals = (beside.refusal(opening: "Control Center"), alone.refusal(opening: "System Settings (Login Items)"))
+        let unaskedAnswer = unasked.refusal(opening: "Control Center")
 
         // Assert
-        guard case .failed(let reason) = try #require(refused) else {
-            Issue.record("the refusal is \(String(describing: refused))")
+        guard case .failed(let besideReason) = try #require(refusals.0), case .failed(let aloneReason) = try #require(refusals.1) else {
+            Issue.record("the refusals are \(String(describing: refusals))")
             return
         }
-        #expect(reason.hasPrefix("skipped(windowOffTheBuiltInDisplay): Control Center was not opened"), "\(reason)")
-        #expect(answers.0 == nil)
-        #expect(answers.1 == nil)
+        #expect(besideReason.hasPrefix("skipped(windowOffTheBuiltInDisplay): Control Center was not opened"), "\(besideReason)")
+        #expect(aloneReason.hasPrefix("skipped(takesFocus): System Settings (Login Items) was not opened"), "\(aloneReason)")
+        #expect(unaskedAnswer == nil)
     }
 }

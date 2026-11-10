@@ -5,19 +5,24 @@ internal import FabricCore
 ///
 /// Windows: a System Settings pane (`SystemSettingsUI.withPane`), Control Center (`ControlCenterUI.withFocusList`), a
 /// menu-bar extra's panel (`TreeDump`'s `pressMenuExtra`) and the Notification Center history
-/// (`NotificationCenterHistory.open`, which presses the menu-bar clock). Those apps show their windows where they
-/// choose, on the main display, and the driver cannot place them before they show. So while the run asks for the
-/// built-in display beside another one (`WindowScreenRequest.forbidsUnplacedWindows`, from the request the suite passes
-/// on when it launches the driver), each such session answers `failed`, naming `skipped(windowOffTheBuiltInDisplay)`,
-/// and opens nothing.
+/// (`NotificationCenterHistory.open`, which presses the menu-bar clock). Opening any of them takes the person's focus:
+/// `NSWorkspace.open` of a pane's URL activates System Settings, and a menu-bar extra's panel takes the keyboard while
+/// it is open. Those apps also show their windows where they choose, on the main display, and the driver cannot place
+/// them before they show. So whenever the run asks for the built-in display (`WindowScreenRequest.allowsActivation`,
+/// from the request the suite passes on when it launches the driver), with one display or more, each such session
+/// answers `failed` and opens nothing. The reason is `skipped(windowOffTheBuiltInDisplay)` while the built-in display
+/// sits beside another one (`WindowScreenRequest.forbidsUnplacedWindows`), and `skipped(takesFocus)` with the built-in
+/// display alone.
 ///
 /// The driver posts no global input at all: no key, and its pointer gestures go to the scratch bundle's process alone
-/// (`PointerEvents`). `GlobalInputTests` (FabricToolingTests) refuses a global event post anywhere in the repository.
+/// (`PointerEvents`). Lint L45 refuses a global event post anywhere in the repository.
 ///
-/// The platform checks that need these sessions are skipped before they start for the same reason
-/// (`Tests/Platform/Support/UnplacedWindows.swift`); this gate is the backstop for every other path into them (a
-/// journal restore, `ScratchBundle.ensureNotificationsAuthorized` while notifications are denied, a `dumpTree` sent by
-/// hand, a notification lookup that would fall back to the history), which then fails instead of showing the window.
+/// The platform checks that need these sessions are skipped before they start for the same reasons
+/// (`Tests/Platform/Support/UnplacedWindows.swift`: `.takesFocus` whenever the run asks, and
+/// `.opensSystemSettingsOrControlCenter` beside another display); this gate is the backstop for every other path into
+/// them (a journal restore before or after any check, `ScratchBundle.ensureNotificationsAuthorized` while
+/// notifications are denied, a `dumpTree` sent by hand, a notification lookup that would fall back to the history),
+/// which then fails instead of taking the person's focus or showing the window.
 /// `DriverBackstopTests` (FabricToolingTests) fails when a backstop stops consulting it.
 ///
 /// ```swift
@@ -42,13 +47,18 @@ struct SystemWindowGate {
         }
     }
 
-    /// The answer of a session that would open `what` while the run rules such windows out, nil while it may open it.
+    /// The answer of a session that would open `what` while the run asks for the built-in display, nil while it may
+    /// open it.
     func refusal(opening what: String) -> DriverResult? {
-        guard WindowScreenRequest.forbidsUnplacedWindows(environment, displays: displays()) else {
+        guard !WindowScreenRequest.allowsActivation(environment) else {
             return nil
         }
+        if WindowScreenRequest.forbidsUnplacedWindows(environment, displays: displays()) {
+            return .failed(
+                reason: "skipped(windowOffTheBuiltInDisplay): \(what) was not opened; it would show on the main display and take the person's "
+                    + "focus, and the run asks for the built-in display beside another one")
+        }
         return .failed(
-            reason: "skipped(windowOffTheBuiltInDisplay): \(what) was not opened; it would show on the main display, and the run asks for the "
-                + "built-in display beside another one")
+            reason: "skipped(takesFocus): \(what) was not opened; opening it takes the person's focus, and the run asks for the built-in display")
     }
 }

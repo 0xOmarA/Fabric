@@ -22,8 +22,8 @@ enum ControlCenterUI {
 
     /// Opens Control Center and the Focus list, hands the list to `body` and closes Control Center afterwards. Every
     /// failure is `failed` or `timedOut`, never `notFound`, because Do Not Disturb always exists and `restoreAll` must
-    /// not drop its entry. While the run rules out windows it cannot place (`SystemWindowGate`), it opens nothing and
-    /// answers the gate's refusal.
+    /// not drop its entry. Control Center's panel takes the keyboard while it is open, so while the run asks for the
+    /// built-in display (`SystemWindowGate`) it opens nothing and answers the gate's refusal.
     static func withFocusList(deadline: Deadline, _ body: (FocusList) -> DriverResult) -> DriverResult {
         if let refusal = SystemWindowGate.process.refusal(opening: "Control Center") {
             return refusal

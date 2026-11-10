@@ -32,7 +32,7 @@ extension PlatformChecks {
         /// EI K12: the launchd-spawned headless role updates the item the UI role created (`SecItemUpdate` status
         /// 0, as `CustodyMirror` writes the watermark), before and after a rebuild, and the UI role still reads it
         /// afterwards.
-        @Test(.mayShowAKeychainDialog, .registersABackgroundItem) func headlessRoleUpdatesAppKeychainItemSilently() async throws {
+        @Test(.mayShowAKeychainDialog, .registersABackgroundItem, .takesFocus) func headlessRoleUpdatesAppKeychainItemSilently() async throws {
             // Arrange
             let facts = try FactRecord("EI-K12-update")
             let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
@@ -65,7 +65,7 @@ extension PlatformChecks {
         /// Keychain dialog (terminated after 20 s) is recorded (backbone F24), since tests write only through
         /// LaunchServices whatever it shows. No Keychain dialog may stay on screen once a blocked write was terminated,
         /// because nobody is there to answer it.
-        @Test(.mayShowAKeychainDialog) func shellLaunchedProcessReadsButTestsWriteThroughLaunchServices() async throws {
+        @Test(.mayShowAKeychainDialog, .takesFocus) func shellLaunchedProcessReadsButTestsWriteThroughLaunchServices() async throws {
             // Arrange
             let facts = try FactRecord("EI-K13")
             let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
@@ -105,7 +105,7 @@ extension PlatformChecks {
         /// The oracle of every check above: a notice this check shows through `UserNotificationCenter` (the process
         /// that draws Keychain alerts such as a missing keychain) is listed by the driver's dialog census as a window
         /// that was not there before, with the notice's text, and is gone from it once cancelled.
-        @Test(.showsSystemNotificationUI) func dialogCensusListsANoticeUserNotificationCenterShows() throws {
+        @Test(.showsSystemNotificationUI, .takesFocus) func dialogCensusListsANoticeUserNotificationCenterShows() throws {
             // Arrange
             let facts = try FactRecord("EI-dialog-census")
             let header = "Fabric platform check \(UUID().uuidString.prefix(8))"
