@@ -11,15 +11,10 @@ internal import FabricWork
 /// The agent-access probes (agent access 17.3), W12.11's part of the probe table: what an agent host's own system checks
 /// read before agent access's tools exist.
 extension HostProbes {
-    /// `agentOperations`: every live agent-origin operation with its registered status.
-    static func agentOperations(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
-        let kinds: RegisteredKinds
-        do {
-            kinds = try AgentAccessKinds.table()
-        } catch {
-            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "agent access's kind table is invalid: \(error)"))
-        }
-        return [
+    /// `agentOperations`: every live agent-origin operation with its registered status, read through `kinds`, the host's
+    /// table (`HostController.accessKinds()`).
+    static func agentOperations(kinds: RegisteredKinds, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        [
             "operations": .array(
                 try kinds.agentOperations(in: snapshot).map { operation in
                     [
@@ -31,16 +26,11 @@ extension HostProbes {
     }
 
     /// `agentCommands`: each of `commands` as any process reads it from committed data (agent access 6.3, AA-G23): its
-    /// status through the production kind table, as `OperationStatusReader` reads the store, beside what its owner
-    /// committed, the live intent row and the end kept with its payload once the engine deleted the row. The kind is the
-    /// live intent's command kind, else the kept payload's; a command neither names reads unknown.
-    static func agentCommands(_ commands: [CommandID], _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
-        let kinds: RegisteredKinds
-        do {
-            kinds = try AgentAccessKinds.table()
-        } catch {
-            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "agent access's kind table is invalid: \(error)"))
-        }
+    /// status through `kinds`, the host's table (`HostController.accessKinds()`, the one its agent-access server
+    /// composed), as `OperationStatusReader` reads the store, beside what its owner committed: the live intent row, and
+    /// the payload kept at import with the end kept beside it once the engine deleted the row. The kind is the live
+    /// intent's command kind, else the kept payload's; a command neither names reads unknown.
+    static func agentCommands(_ commands: [CommandID], kinds: RegisteredKinds, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         var rows: [JSONValue] = []
         for command in commands {
             var kind: CommandKindID?
@@ -50,9 +40,11 @@ extension HostProbes {
                 intent = ["state": .string(intentStateName(header.state)), "reason": intentReason(of: header)]
             }
             var end: JSONValue = .null
+            var payload: JSONValue = .null
             if case .found(let kept) = try AgentCommands.payload(of: command, in: snapshot) {
                 kind = kind ?? kept.kind
                 end = keptEnd(kept.end)
+                payload = keptPayload(kept.payload)
             }
             var lookup = OperationLookup.unknown
             if let kind {
@@ -63,6 +55,7 @@ extension HostProbes {
             row["kind"] = kind.map { .string($0.rawValue) } ?? .null
             row["intent"] = intent
             row["end"] = end
+            row["payload"] = payload
             rows.append(.object(row))
         }
         return ["commands": .array(rows)]
@@ -121,6 +114,11 @@ extension HostProbes {
         case .known(let reason): reason.jsonValue()
         case .unreadable(let text): .string(text)
         }
+    }
+
+    /// A kept payload as its JSON; one whose bytes no longer parse as JSON reads `null`.
+    private static func keptPayload(_ payload: JSONDocument) -> JSONValue {
+        (try? payload.root.value()) ?? .null
     }
 
     /// A kept end as `{"state", "reason"}`.

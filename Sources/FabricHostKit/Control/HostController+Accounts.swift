@@ -96,14 +96,11 @@ extension HostController {
         if case .accessSteps = probe {
             return try await accessSteps(of: account)
         }
+        if let answer = try await kindTableProbe(probe, readers: readers) {
+            return answer
+        }
         if case .parkedAgentWork = probe {
-            let kinds: RegisteredKinds
-            do {
-                kinds = try AgentAccessKinds.table()
-            } catch {
-                throw .hostFailure("agent access's kind table is invalid: \(error)")
-            }
-            let work = ParkedAgentWork(kinds: kinds, clients: NoAgentClients(), grants: NoAgentGrantCoverage())
+            let work = ParkedAgentWork(kinds: try accessKinds(), clients: NoAgentClients(), grants: NoAgentGrantCoverage())
             do throws(StoreFailure) {
                 return HostProbes.parkedAgentWork(try await work.operations(of: account, readers: readers))
             } catch {

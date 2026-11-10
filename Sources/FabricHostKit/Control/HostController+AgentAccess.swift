@@ -274,6 +274,49 @@ extension HostController {
         }
     }
 
+    /// The kind table this host reads agent operations with (agent access 6.3): the one its agent-access server composed
+    /// while one is attached, else the one it composes, `RegistrationRelease.accessKindTable()` of the host's
+    /// `--registrations`. Every reader of operations in the host takes its table from here (the `agentOperations`,
+    /// `agentCommands` and `parkedAgentWork` probes and the `answerNeedsUser` line), so whatever changes the server's
+    /// table changes what each of them reads (AA-G23).
+    func accessKinds() throws(ControlFailure) -> RegisteredKinds {
+        if let composed = serving.kinds {
+            return composed
+        }
+        do {
+            return try environment.options.registrations.accessKindTable()
+        } catch {
+            throw .hostFailure("agent access's kind table is invalid: \(error)")
+        }
+    }
+
+    /// The probes that read agent operations through the host's kind table (17.3, 6.3), `accessKinds()`:
+    /// `agentOperations` and `agentCommands`; `nil` for any other probe.
+    func kindTableProbe(_ probe: HostProbe, readers: ReaderPool) async throws(ControlFailure) -> JSONValue? {
+        let commands: [CommandID]?
+        switch probe {
+        case .agentOperations:
+            commands = nil
+        case .agentCommands(let named):
+            commands = named
+        case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
+            .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .arrivalJournal,
+            .parkedAgentWork, .servingPlan, .agentRequests, .agentActivity, .accessDemand, .accessWork, .bridgeTransfers, .accessSteps:
+            return nil
+        }
+        let kinds = try accessKinds()
+        do throws(StoreFailure) {
+            return try await readers.read { snapshot throws(StoreFailure) in
+                guard let commands else {
+                    return try HostProbes.agentOperations(kinds: kinds, snapshot)
+                }
+                return try HostProbes.agentCommands(commands, kinds: kinds, snapshot)
+            }.value
+        } catch {
+            throw .hostFailure("the probe failed: \(error)")
+        }
+    }
+
     /// `accessWork`: each registered account store's statements and rows, and the server's catalog and grant-set reads,
     /// since the probe's last read.
     private func accessWork() async throws(ControlFailure) -> JSONValue {

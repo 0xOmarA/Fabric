@@ -27,6 +27,21 @@ package enum RegistrationRelease: Sendable, Equatable {
 }
 
 extension RegistrationRelease {
+    /// The agent-access kind registrations of a host of this release: production's in both (agent access 6.3).
+    package var accessKinds: [KindRegistration] {
+        switch self {
+        case .current, .next: AgentAccessKinds.registrations
+        }
+    }
+
+    /// The table of `accessKinds`: the one table a host reads agent operations with, in its agent-access server, its
+    /// controller and its probes, so kinds a release adds reach every reader of the host at once (AA-G23).
+    package func accessKindTable() throws(KindRegistrationError) -> RegisteredKinds {
+        try RegisteredKinds(accessKinds)
+    }
+}
+
+extension RegistrationRelease {
     /// The command kind only the next release knows; its payload is a `sync.sendRoomEvent` command's.
     package static let nextSendCommand = CommandKindID("fabric.next.sendRoomEvent")
 

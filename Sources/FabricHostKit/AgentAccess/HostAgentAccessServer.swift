@@ -122,7 +122,7 @@ enum HostAgentAccessServer {
         }
         let kinds: RegisteredKinds
         do {
-            kinds = try AgentAccessKinds.table()
+            kinds = try environment.options.registrations.accessKindTable()
         } catch {
             throw .kinds(error)
         }

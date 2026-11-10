@@ -55,6 +55,35 @@ struct AgentAccessProbeTests {
         #expect(throws: ControlFailure.badRequest("the agentCommands probe needs command IDs of 32 hex digits")) { try notHex.get() }
     }
 
+    /// The `agentCommands` probe reads through the kind table the host's agent-access server composed (6.3, AA-G23): a
+    /// deletion of devices parked on its UIA challenge, whose kind only the server's (test) table registers, reads with
+    /// no kind and no status while no server is attached, and as that kind needing the user once one composed with that
+    /// table is, so a probe that read any other table would read it unknown.
+    @Test func agentCommandsProbeReadsThroughTheServersKindTable() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "probe-kinds")
+        let operation = try await HostAgentAccessAnswerTests.parkedDeletion(in: world)
+        let line: JSONValue = ["account": .string(world.account.rawValue), "probe": "agentCommands", "commands": [.string(operation)]]
+        let unserved = await world.send("probe", line)
+        let kinds = try DeleteDevicesProbe.table()
+
+        // Act
+        let serving = try await world.serve { $0.replacing(kinds: kinds) }
+        let served = await world.send("probe", line)
+        await world.stop(serving)
+
+        // Assert
+        let before = unserved[member: "result"][member: "commands"][0]
+        let after = served[member: "result"][member: "commands"][0]
+        #expect(before[member: "command"] == .string(operation))
+        #expect(before[member: "kind"] == .null)
+        #expect(before[member: "status"] == .null)
+        #expect(before[member: "intent"][member: "state"] == "parked")
+        #expect(after[member: "kind"] == "account.deleteDevices")
+        #expect(after[member: "status"] == "needsUser")
+        #expect(after[member: "intent"][member: "state"] == "parked")
+    }
+
     /// An account store whose journal holds a placement still waiting for its highlight and a gap: the probe answers
     /// the epoch in hex, the oldest sequence, the settled watermark held before the waiting row, and both rows with
     /// their sources and flags by name.

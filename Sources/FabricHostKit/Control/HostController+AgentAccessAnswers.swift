@@ -131,13 +131,7 @@ extension HostController {
         guard let answer = arguments[JSONKey("answer")], !answer.isNull else {
             throw .badRequest("answerNeedsUser needs answer")
         }
-        let kinds: RegisteredKinds
-        if let composed = serving.kinds {
-            kinds = composed
-        } else {
-            kinds = try Self.productionKinds()
-        }
-        let source = ProcessOperationsSource(access: access, kinds: kinds, relays: AccountChangeRelays())
+        let source = ProcessOperationsSource(access: access, kinds: try accessKinds(), relays: AccountChangeRelays())
         let lookup: OperationLookupResult
         do {
             lookup = try await source.operations(for: account).operation(operation)
@@ -264,15 +258,6 @@ extension HostController {
             return nil
         }
         return challenge
-    }
-
-    /// The production command kinds, for a host whose server is not composed.
-    private static func productionKinds() throws(ControlFailure) -> RegisteredKinds {
-        do {
-            return try AgentAccessKinds.table()
-        } catch {
-            throw .hostFailure("the agent-access kinds could not be registered: \(error)")
-        }
     }
 
     /// The `operation` argument: a command's 16 bytes in hex.
