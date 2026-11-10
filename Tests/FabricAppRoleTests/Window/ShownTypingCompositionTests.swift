@@ -78,13 +78,15 @@ struct ShownTypingCompositionTests {
         // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t1", [(room, [AppScene.me])]))
         await open.scene.settle { relay.snapshot().typing[room] == [AppScene.me] }
+        let restedAlone = await open.scene.rest()
         let alone = (line.isHidden, Self.shown(in: open))
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.me, AppScene.alice])]))
-        await open.scene.settle { Self.shown(in: open) == [AppScene.alice] }
+        await open.scene.settle { Self.shown(in: open) == [AppScene.alice] && !line.isHidden }
         let beside = (line.isHidden, line.text)
         await open.close()
 
         // Assert
+        #expect(restedAlone == .resting)
         #expect(alone.0)
         #expect(alone.1 == [])
         #expect(!beside.0)
@@ -116,6 +118,7 @@ struct ShownTypingCompositionTests {
         open.scene.transport.answer(
             .get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.alice, Self.carol]), (other, [AppScene.alice])]))
         await open.scene.settle { first.shownTyping?.typing.count == 2 }
+        let restedAfterCarol = await open.scene.rest()
         let afterFirstChanged = line.text
         first.showNoRoom()
         await open.scene.settle { first.shownTyping == nil }
@@ -123,6 +126,7 @@ struct ShownTypingCompositionTests {
         await open.close()
 
         // Assert
+        #expect(restedAfterCarol == .resting)
         #expect(first !== second)
         #expect(afterFirstChanged == secondsLine)
         #expect(!afterFirstEnded.0)
@@ -150,11 +154,13 @@ struct ShownTypingCompositionTests {
         session.ui.tearDown()
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.alice, Self.carol])]))
         await open.scene.settle { session.shownTyping?.typing.count == 2 }
+        let rested = await open.scene.rest()
         let after = (line.isHidden, line.text, open.window.pane.composer === composer, session.drawsInWindow)
         session.stopFollowing()
         await open.close()
 
         // Assert
+        #expect(rested == .resting)
         #expect(!after.0)
         #expect(after.1 == before)
         #expect(after.2)
@@ -183,10 +189,12 @@ struct ShownTypingCompositionTests {
         await open.scene.settle { relay.observerCount < observersBefore }
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.alice, Self.carol])]))
         await open.scene.settle { relay.snapshot().typing[room]?.count == 2 }
+        let rested = await open.scene.rest()
         let after = (session.shownTyping == nil, follower == nil, relay.observerCount, line.isHidden)
         await open.close()
 
         // Assert
+        #expect(rested == .resting)
         #expect(after.0)
         #expect(after.1)
         #expect(after.2 < observersBefore)
