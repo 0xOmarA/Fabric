@@ -15109,14 +15109,17 @@ page's `cardBackground` in light and dark; never a stock SwiftUI form (system fo
 and checkboxes). The retired-session sheet is a [C67] modal sheet (Slack's modal, `states/046`), 420 pt wide (C67's
 short form): the title in 22 pt Bold at the leading edge, the close × at the top trailing corner, the body line in
 `metaText`, the content, and C67's buttons at the trailing end in the HIG order. A sheet's contents are content, so
-nothing inside these sheets is glass. Return presses the primary; Escape presses Cancel. The system draws the
-sheet's glass and the window's dim.
+nothing inside these sheets is glass. Return presses the primary; Escape presses Cancel wherever the focus is (the
+page's controller answers `cancelOperation`). The system draws the sheet's glass and the window's dim. Each sheet is
+titled by its page, so the Window menu and VoiceOver name the step shown.
 
 - Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again, `SetupReauthenticationController`):
   the server's tile above the title "Sign in again", then AuthCopy's reassurance sentence as the body, then the
   methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
-  In, which over an empty password refuses it ("Enter your password.") and sends nothing; while an attempt runs the
-  page is busy with Cancel at its foot. When an app's request started it (an intent of
+  In, which over an empty password refuses it ("Enter your password.") and sends nothing. Cancel is at the foot of
+  every methods page, so the sheet never holds the window, even on a server that offers no method: it closes the
+  sheet and leaves the account soft logged out with its banner; while an attempt runs the page is busy and Cancel
+  stops the attempt instead. Check: `escapeClosesEveryFormSheet`. When an app's request started it (an intent of
   agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.

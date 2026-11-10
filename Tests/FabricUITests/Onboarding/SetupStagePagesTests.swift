@@ -213,8 +213,8 @@ struct SetupStagePagesTests {
     }
 
     /// The re-authentication sheet is a sign-in page: the server's tile, "Sign in again", the browser button over the
-    /// divider and the password with Sign In under it; Sign In over an empty password refuses it and sends nothing, a
-    /// typed one runs with the primary spinning and Cancel at the foot, and a wrong password is refused under its field.
+    /// divider and the password with Sign In under it and Cancel at the foot; Sign In over an empty password refuses it
+    /// and sends nothing, a typed one runs with the primary spinning, and a wrong password is refused under its field.
     @Test func reauthenticationIsASignInPage() async throws {
         // Arrange
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
@@ -239,11 +239,70 @@ struct SetupStagePagesTests {
         // Assert
         #expect(first.header == .serverTile(Self.server) && first.title == AuthCopy.reauthTitle)
         #expect(Self.kinds(first) == ["method:\(SetupCopy.continueWith("example.org"))", "or", "field:password"], "\(Self.kinds(first))")
-        #expect(first.footer.trailing?.title == SetupCopy.signIn && first.footer.leading == nil)
+        #expect(first.footer.trailing?.title == SetupCopy.signIn && first.footer.leading?.action == .cancel)
         #expect(empty.notice == .refusal(SetupCopy.enterPassword) && sentEmpty.isEmpty)
         #expect(working.isBusy && working.footer.trailing?.isRunning == true && working.footer.leading?.action == .cancel)
         #expect(backend.methods == [.password(Passphrase("correct horse"))])
         #expect(refused.notice == .refusal(SetupCopy.wrongPassword) && refused.refusedField == .password, "\(Self.kinds(refused))")
+    }
+
+    /// Sends Escape's `cancelOperation:` to `controller`, as it reaches the sheet's controller up the responder chain with
+    /// the focus anywhere in the sheet; nothing happens when the controller does not answer it.
+    static func pressEscape(on controller: NSViewController) {
+        _ = controller.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+    }
+
+    /// Cancel never leaves the re-authentication sheet holding the window (DESIGN 3.22.10): every methods page has it at
+    /// the foot, a server's that offers no method too; it closes the sheet, Escape (`cancelOperation:`, which reaches the
+    /// controller from wherever the focus is) presses it, and while an attempt runs it stops the attempt and leaves the
+    /// sheet up.
+    @Test func reauthenticationCancelClosesTheSheetOrStopsTheAttempt() async throws {
+        // Arrange
+        let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
+        let model = ReauthenticationModel(backend: backend, options: SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)])))
+        var closes = 0
+        let controller = SetupReauthenticationController(model: model) { closes += 1 }
+        let window = SetupFlowHarness.window(showing: controller.view)
+        let none = SignInOptions(AuthFixtures.legacyProfile([]))
+        let bare = SetupReauthPages.page(.choosing(nil), options: none, server: Self.server, context: SetupContext(serverName: "example.org"), attempt: nil)
+
+        // Act
+        controller.pageView.onEdit(.password, "correct horse")
+        controller.perform(.signInWithPassword)
+        controller.perform(.cancel)
+        let stopped = (state: model.state, closes: closes)
+        controller.perform(.cancel)
+        Self.pressEscape(on: controller)
+        await model.settled()
+        window.close()
+
+        // Assert
+        #expect(bare.footer.leading?.action == .cancel && bare.footer.leading?.isEnabled == true, "\(Self.kinds(bare))")
+        #expect(stopped.state == .choosing(nil) && stopped.closes == 0, "\(stopped)")
+        #expect(closes == 2)
+    }
+
+    /// Escape on the stage sheet (`cancelOperation:`, which reaches the controller from wherever the focus is) presses its
+    /// Cancel, which ends the exchange.
+    @Test func escapeOnTheStageSheetPressesCancel() async throws {
+        // Arrange
+        let activity = Activity.tracked()
+        let stages = UIAStageModel()
+        let controller = SetupStageController(model: stages, server: "example.org", region: nil) { _ in }
+        let window = SetupFlowHarness.window(showing: controller.view)
+        let answer = Self.ask(stages, Self.password, in: activity)
+        await activity.quiescent()
+
+        // Act
+        Self.pressEscape(on: controller)
+        await activity.quiescent()
+        let answered = answer.value
+        stages.cancel()
+        await activity.quiescent()
+        window.close()
+
+        // Assert
+        #expect(answered == .cancel)
     }
 
     /// A page busy with its own request keeps Slack's aubergine primary with Slack's spinner in place of its title, and

@@ -19,9 +19,10 @@ package enum FormHosting {
         SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
     }
 
-    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10).
-    package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        SetupReauthenticationController(model: model)
+    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10). Its
+    /// Cancel, which Escape presses, stops the attempt that runs, and otherwise calls `close`.
+    package static func reauthentication(_ model: ReauthenticationModel, close: @escaping () -> Void) -> NSViewController {
+        SetupReauthenticationController(model: model, close: close)
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each

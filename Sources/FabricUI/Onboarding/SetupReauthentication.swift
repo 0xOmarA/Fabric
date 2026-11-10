@@ -13,8 +13,10 @@ nonisolated package enum ReauthAttempt: Sendable, Equatable {
 /// The re-authentication sheet of a soft-logged-out account as a page of the sign-in window (DESIGN 3.22.10), drawn as
 /// Slack's sign-in page is: the server's tile, "Sign in again", the reassurance as the body, the server's browser
 /// buttons over the "OR" divider and the password field with the aubergine Sign In under it, a wrong password refused
-/// under its field and every other notice a grey weather line. While an attempt runs the page is busy, with Cancel at
-/// the column's foot. Every method comes from the server's options, as on the method page.
+/// under its field and every other notice a grey weather line. Cancel sits at the column's foot on every methods page,
+/// so the sheet never holds the window, even on a server that offers no method: it closes the sheet, or, while an
+/// attempt runs and the page is busy, stops the attempt. Every method comes from the server's options, as on the
+/// method page.
 ///
 /// ```swift
 /// let page = SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil)
@@ -38,7 +40,8 @@ nonisolated package enum SetupReauthPages {
         }
     }
 
-    /// The methods: the browser buttons, the divider, the password field with its refusal, the notice, and Sign In.
+    /// The methods: the browser buttons, the divider, the password field with its refusal, the notice, Cancel and Sign
+    /// In.
     private static func methodsPage(
         options: SignInOptions, server: SetupServer, notice: ReauthNotice?, attempt: ReauthAttempt?, context: SetupContext
     ) -> SetupPage {
@@ -69,7 +72,7 @@ nonisolated package enum SetupReauthPages {
         let primary = attempt == .password ? signIn?.running() : signIn
         return SetupPage(
             header: .serverTile(server), title: AuthCopy.reauthTitle, body: .plain(AuthCopy.reauthExplanation), parts: parts,
-            footer: SetupFooter(leading: busy ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel) : nil, trailing: primary), isBusy: busy,
+            footer: SetupFooter(leading: SetupFooterButton(SetupCopy.cancelButton, action: .cancel), trailing: primary), isBusy: busy,
             refusalShakes: refusal != nil && context.unfilled == nil)
     }
 
@@ -91,11 +94,13 @@ nonisolated package enum SetupReauthPages {
 
 /// The re-authentication sheet (DESIGN 3.22.10, ES 1.4.5) over `ReauthenticationModel`: `SetupReauthPages`' page drawn by
 /// `SetupPageView` in a 520 pt sheet as tall as its page, in light and dark. Sign In over an empty password refuses the
-/// field and sends nothing; each method button starts its attempt, and Cancel stops the one that runs. A change of the
-/// model's state marks the view for layout, and the page is worked out again before the next layout pass.
+/// field and sends nothing; each method button starts its attempt. Cancel (and Escape, which presses it) stops the
+/// attempt that runs, and otherwise closes the sheet through `close`, leaving the account soft logged out with its
+/// banner (DESIGN 3.22.10). A change of the model's state marks the view for layout, and the page is worked out again
+/// before the next layout pass.
 ///
 /// ```swift
-/// window.contentViewController = SetupReauthenticationController(model: model)
+/// window.contentViewController = SetupReauthenticationController(model: model) { window.close() }
 /// ```
 package final class SetupReauthenticationController: NSViewController {
     /// The re-authentication model.
@@ -110,10 +115,13 @@ package final class SetupReauthenticationController: NSViewController {
     private var attempt: ReauthAttempt?
     /// Whether the model changed since the page was worked out.
     private var isStale = false
+    /// Closes the sheet.
+    private let close: () -> Void
 
-    /// A sheet over `model`.
-    package init(model: ReauthenticationModel) {
+    /// A sheet over `model`, which `close` closes.
+    package init(model: ReauthenticationModel, close: @escaping () -> Void = {}) {
         self.model = model
+        self.close = close
         let url = model.options.homeserver.url
         server = SetupServer(name: url.host() ?? url.absoluteString)
         context = SetupContext(serverName: server.name)
@@ -179,8 +187,13 @@ package final class SetupReauthenticationController: NSViewController {
         show()
     }
 
+    /// Escape, wherever the focus is in the sheet: Cancel.
+    override package func cancelOperation(_ sender: Any?) {
+        perform(.cancel)
+    }
+
     /// Sign In re-authenticates with the password (or refuses it empty), a browser button with its method, and Cancel
-    /// stops the attempt that runs.
+    /// stops the attempt that runs, or closes the sheet while none does.
     package func perform(_ action: SetupAction) {
         switch action {
         case .signInWithPassword:
@@ -199,6 +212,11 @@ package final class SetupReauthenticationController: NSViewController {
             attempt = .browser
             model.reauthenticate(singleSignOn: choice)
         case .cancel:
+            guard case .working = model.state else {
+                model.cancel()
+                close()
+                return
+            }
             model.cancel()
         default:
             return
