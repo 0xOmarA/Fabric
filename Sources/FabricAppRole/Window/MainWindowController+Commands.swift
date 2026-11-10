@@ -31,6 +31,7 @@ internal import os
 /// no command acts on them: nothing is queued while locked, and no conversation the user cannot see is left, marked or
 /// called.
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
+/// | Show Sidebar | the sign-in page does not cover the window (it hides the list with the shell) | the list pane shown or collapsed |
 /// | Help | always | the Help window |
 extension MainWindowController: MenuCommandHandling {
     /// The reactions Room › React offers, most used first, each as an annotation key carries it: a single code point with
@@ -40,16 +41,16 @@ extension MainWindowController: MenuCommandHandling {
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
         switch command {
-        case .settings, .exportLogs, .reportProblem, .showMainWindow, .toggleSidebar, .help:
+        case .settings, .exportLogs, .reportProblem, .showMainWindow, .help:
             true
+        case .toggleSidebar:
+            signInPage == nil
         case .jumpToLatest:
             messageTimeline.model != nil && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages:
             session != nil && lockedSlots.state == .active
-        case .toggleCompactRows:
-            session != nil
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
         case .toggleInspector:
@@ -108,9 +109,6 @@ extension MainWindowController: MenuCommandHandling {
         case .exportLogs, .reportProblem: presentExportLogs()
         case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
-        case .toggleCompactRows:
-            parts.preferences.compactRows.toggle()
-            applyRowDensity()
         case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
         case .newMessage: askForNewMessage()
         case .newRoom: presentCreateRoom(isSpace: false)
@@ -155,19 +153,13 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Whether `command`'s item is checked: Use Compact Rows while the rows are compact, Unread while the list's switch
-    /// is on, Show Joins and Leaves while the shown conversation's switch is on.
+    /// Whether `command`'s item is checked: Unread while the list's switch is on, Show Joins and Leaves while the shown
+    /// conversation's switch is on.
     package func isChecked(_ command: MenuCommand) -> Bool {
         switch command {
-        case .toggleCompactRows: parts.preferences.compactRows
         case .unread, .joinsAndLeaves: isMenuItemChecked(command)
         default: false
         }
-    }
-
-    /// Shows the shown account's rows at the density the preferences hold (View › Use Compact Rows).
-    func applyRowDensity() {
-        session?.list.setDensity(parts.preferences.compactRows ? .compact : .standard)
     }
 
     // MARK: Navigation
@@ -537,12 +529,16 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Shows `controller` as the sheet of the form `kind`, named `title`, built for the session of `ui`'s account, and
-    /// replaces the form shown before. The sheet goes on `parent`'s topmost sheet, or on the main window's, as Slack
-    /// opens its dialogs over the window and DESIGN.md 3.30.1 makes a form, its progress or an authentication stage a
-    /// sheet [C67]. It is never a window of its own: the sheet draws no title bar and no window buttons, since the form
-    /// draws its own title and close, and its title names it for VoiceOver. It is one of the account's sheets and ends
-    /// when the account leaves. Once the account left, nothing opens and the form shown before stays.
-    func present(_ kind: PresentedFormKind, titled title: String, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil) {
+    /// replaces the form shown before. Without `title` the controller names itself: the authentication stage and Sign In
+    /// Again take their page's title, which follows the page. The sheet goes on `parent`'s topmost sheet, or on the main
+    /// window's, as Slack opens its dialogs over the window and DESIGN.md 3.30.1 makes a form, its progress or an
+    /// authentication stage a sheet [C67]. It is never a window of its own: the sheet draws no title bar and no window
+    /// buttons, since the form draws its own title and close (or Cancel), and its title names it for VoiceOver. It is one
+    /// of the account's sheets and ends when the account leaves. Once the account left, nothing opens and the form shown
+    /// before stays.
+    func present(
+        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil
+    ) {
         if ui.isLive {
             closeForm()
         }
@@ -560,15 +556,17 @@ extension MainWindowController: MenuCommandHandling {
         statistics.formsPresented += 1
     }
 
-    /// The sheet window of a form: `controller` at the size it asks for, named `title`, its content under a hidden,
-    /// transparent title bar without the close, minimise and zoom buttons, so nothing but the form draws (the details
-    /// sheet's recipe, C67).
-    static func formSheet(for controller: NSViewController, titled title: String) -> NSWindow {
-        controller.title = title
+    /// The sheet window of a form: `controller` at the size it asks for, named `title` (or, without one, as the
+    /// controller names itself), its content under a hidden, transparent title bar without the close, minimise and zoom
+    /// buttons, so nothing but the form draws (the details sheet's recipe, C67). The sheet's title is bound to the
+    /// controller's, so the form is titled in one place.
+    static func formSheet(for controller: NSViewController, titled title: String?) -> NSWindow {
+        if let title {
+            controller.title = title
+        }
         let sheet = NSWindow(contentViewController: controller)
         let size = sheet.contentRect(forFrameRect: sheet.frame).size
         sheet.styleMask = [.titled, .fullSizeContentView]
-        sheet.title = title
         sheet.titleVisibility = .hidden
         sheet.titlebarAppearsTransparent = true
         sheet.isReleasedWhenClosed = false
@@ -657,14 +655,12 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Help
 
-    /// Help › Fabric Help.
+    /// Help › Fabric Help, placed first on the display the run asks for (`SurfacePresentation.orderFront`).
     private func openHelp() {
         let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
         help = controller
         statistics.helpOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
+        parts.presentation.orderFront(controller, as: .help)
     }
 }
 

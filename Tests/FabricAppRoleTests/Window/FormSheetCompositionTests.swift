@@ -64,8 +64,9 @@ struct FormSheetCompositionTests {
 
     /// Join Room's directory, New Group or Room, Room Info's Add People and Report Room, a space's Explore Space, an
     /// account operation's authentication stage and Sign In Again each open as a sheet on the main window named for the
-    /// form, with no title bar text and no window buttons, all through the production composition. A form window built
-    /// without a title ("Untitled" in the system's title bar) or as a window of its own fails it.
+    /// form (the stage and Sign In Again by their page's title, once), with no title bar text and no window buttons, all
+    /// through the production composition. A form window built without a title ("Untitled" in the system's title bar),
+    /// a sheet whose title differs from its controller's, or a window of its own fails it.
     @Test func everyFormOpensAsANamedSheetOnTheWindow() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -81,15 +82,15 @@ struct FormSheetCompositionTests {
         let expected: [SheetLook?] = [
             .expected("directory", FormsCopy.browseTitle), .expected("new group", FormsCopy.newGroupTitle), .expected("report", RoomCopy.reportTitle),
             .expected("invite", "\(FormsCopy.addPeopleTo) Room 0"), .expected("space explorer", FormsCopy.conversationsIn("Work")),
-            .expected("authentication stage", AuthCopy.stageTitle), .expected("sign in again", AuthCopy.reauthTitle),
+            .expected("authentication stage", SetupCopy.confirmPasswordTitle), .expected("sign in again", AuthCopy.reauthTitle),
         ]
         #expect(looks == expected, "\(looks.map { $0?.description ?? "no form" }.joined(separator: "\n"))")
     }
 
-    /// Escape closes every one of those seven sheets (DESIGN.md C67 and 3.22.10: "Escape and × cancel"), Sign In Again
+    /// Escape closes every one of those seven sheets (DESIGN.md C67 and 3.22.10: "Escape presses Cancel"), Sign In Again
     /// included while it offers its methods, so no form holds the window: the sheet hides the window's close button,
-    /// which once closed a form window. A sheet with nothing that answers Escape (Sign In Again had no ×, Cancel or
-    /// Escape while choosing) stays up and fails it.
+    /// which once closed a form window. A sheet with nothing that answers Escape (Sign In Again's page had no Cancel
+    /// while it offered its methods, and its controller no `cancelOperation`) stays up and fails it.
     @Test func escapeClosesEveryFormSheet() async throws {
         // Arrange
         let open = try await Self.launch()

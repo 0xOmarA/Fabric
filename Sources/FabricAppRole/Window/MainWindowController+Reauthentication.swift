@@ -14,8 +14,7 @@ internal import os
 /// with the store's device identity keys for the continuity check and the owner's token refresher, the one writer of the
 /// new pair, waited for while the coordinator re-acquires the soft-logged-out account), offering every method the
 /// homeserver's discovery lists. Nothing is deleted by any outcome; the sheet closes
-/// once the session resumed, the device was replaced, or another process already resumed it, and whenever the user
-/// closes it (its ×, Escape or Cancel), which leaves the account soft logged out with its banner.
+/// once the session resumed, the device was replaced, or another process already resumed it.
 extension MainWindowController {
     /// Opens the re-authentication sheet of the shown account, once it is prepared; the account's scope holds the
     /// preparation, so an account that leaves meanwhile gets no sheet and no message.
@@ -32,13 +31,7 @@ extension MainWindowController {
             }
             switch prepared {
             case .ready(let model):
-                let controller = FormHosting.reauthentication(model) { [weak self, weak model] in
-                    guard let self, case .reauthentication(let shown) = self.form?.kind, shown === model else {
-                        return
-                    }
-                    self.closeForm()
-                }
-                self.present(.reauthentication(model), titled: AuthCopy.reauthTitle, in: ui, controller: controller)
+                self.present(.reauthentication(model), in: ui, controller: FormHosting.reauthentication(model))
                 guard case .reauthentication(let shown) = self.form?.kind, shown === model else {
                     return
                 }
