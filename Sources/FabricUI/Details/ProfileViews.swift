@@ -82,7 +82,7 @@ package final class ProfileBodyView: NSView {
         DetailsType.setLined(status, content.status ?? "")
         status.toolTip = content.status
         localTime.stringValue = content.localTime?.line(locale: .autoupdatingCurrent) ?? ""
-        localTime.setAccessibilityLabel(content.localTime?.spoken(locale: .autoupdatingCurrent))
+        localTime.setVoiceOverLabel(content.localTime?.spoken(locale: .autoupdatingCurrent))
         buttons.forEach { $0.removeFromSuperview() }
         callSplit?.removeFromSuperview()
         callSplit = nil
