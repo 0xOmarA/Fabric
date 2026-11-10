@@ -1061,6 +1061,20 @@ final class ScriptedPrompts: WindowPrompting {
         return hold("person") { _ in answer(person) }
     }
 
+    /// The conversation Forward…'s chooser picks; nil cancels it.
+    var conversation: RoomId?
+    /// The conversations Forward…'s chooser offered, in order.
+    private(set) var conversationChoices: [[ConversationChoice]] = []
+
+    /// Records the offer and answers with `conversation`.
+    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
+        -> ShownPrompt
+    {
+        conversationChoices.append(choices)
+        answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
+        return .gone
+    }
+
     /// Records the message, held open while `holds`.
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)

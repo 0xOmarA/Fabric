@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "979db31907543512ddec170e0ded97ab56695dd23ca876d3fe97b914c0c3b713"
+    package static let baseDigest = "72cc80a217b09ebfc0249f8e89d3e5cde9ba58009598d54083e9efd55d768dbe"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1099,6 +1099,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Notice above the composer when a send could not be recorded because of another storage failure.
     case composerSendFailedStorage
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full.
+    case composerForwardFailedDiskFull
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the storage key is not available.
+    case composerForwardFailedKeyUnavailable
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be read or recorded because of another storage failure.
+    case composerForwardFailedStorage
+
+    /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
+    case composerForwardUnreadable
 
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
@@ -4229,6 +4241,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerSendFailedStorage:
             L10nTemplate(segments: [
                 .literal("Your message wasn't sent because of a storage problem. It's back in the composer."),
+            ])
+        case .composerForwardFailedDiskFull:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because the disk is full."),
+            ])
+        case .composerForwardFailedKeyUnavailable:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because Fabric can't unlock its storage right now."),
+            ])
+        case .composerForwardFailedStorage:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because of a storage problem."),
+            ])
+        case .composerForwardUnreadable:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because it was removed or can't be read any more."),
             ])
         case .composerSendAsText:
             L10nTemplate(segments: [
@@ -9604,6 +9632,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerSendFailedStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerSendFailedStorage, arguments: [])
+    }
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardFailedDiskFull(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardFailedDiskFull, arguments: [])
+    }
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the storage key is not available.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardFailedKeyUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardFailedKeyUnavailable, arguments: [])
+    }
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be read or recorded because of another storage failure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardFailedStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardFailedStorage, arguments: [])
+    }
+
+    /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardUnreadable, arguments: [])
     }
 
     /// Button that sends an unknown slash command as ordinary text.

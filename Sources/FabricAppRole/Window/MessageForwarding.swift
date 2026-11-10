@@ -5,7 +5,7 @@ internal import FabricRichText
 package import FabricStore
 package import FabricSync
 internal import FabricUI
-internal import FabricWork
+package import FabricWork
 package import Foundation
 internal import os
 
@@ -65,7 +65,7 @@ nonisolated package struct MessageForwarding: Sendable {
             content = try await readers.read { snapshot throws(StoreFailure) in try Self.forwardedContent(of: event, in: snapshot) }.value
         } catch {
             Log.ui.error("a forwarded message could not be read: \(String(describing: error), privacy: .public)")
-            return .failed
+            return .failed(CommandSubmitFailure(error))
         }
         guard let content, let type = ForwardDestinations.messageType else {
             return .notForwardable
@@ -76,7 +76,7 @@ nonisolated package struct MessageForwarding: Sendable {
             return .sent
         } catch {
             Log.ui.error("a forwarded message could not be recorded: \(String(describing: error), privacy: .public)")
-            return .failed
+            return .failed(error)
         }
     }
 
@@ -205,6 +205,6 @@ nonisolated package enum ForwardOutcome: Sendable, Equatable {
     case sent
     /// The message cannot be forwarded: it is not stored, not a message, not decrypted yet, or removed.
     case notForwardable
-    /// The store could not be read or the send could not be recorded.
-    case failed
+    /// The store could not be read, or the send could not be recorded, for this reason; nothing was sent.
+    case failed(CommandSubmitFailure)
 }

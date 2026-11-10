@@ -264,6 +264,12 @@ package final class ComposerController: NSObject {
         stateChanged()
     }
 
+    /// Shows `notice` for something the window did from this composer's card that did not happen (Forward…'s failures,
+    /// DESIGN.md 3.8.5). It goes as every notice does: when the user edits the text or sends.
+    package func showNotice(_ notice: ComposerNotice) {
+        setNotice(notice)
+    }
+
     /// Tells the surface the composer changed.
     func stateChanged() {
         observer?.composerStateChanged(self)
