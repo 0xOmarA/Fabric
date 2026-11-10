@@ -87,6 +87,8 @@ enum TextColor: Hashable {
     case context
     /// The appearance's link colour.
     case link
+    /// The appearance's colour for a pill's text.
+    case mention
     /// A `data-mx-color` the sender declared.
     case declared(RGBColor)
 }
