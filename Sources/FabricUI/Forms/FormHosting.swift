@@ -19,15 +19,33 @@ package enum FormHosting {
         SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
     }
 
-    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10).
-    package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        SetupReauthenticationController(model: model)
+    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10), in a
+    /// sheet on the main window (`dialogWindow`); its Cancel, while no attempt runs, calls `close`.
+    package static func reauthentication(_ model: ReauthenticationModel, close: @escaping () -> Void) -> NSViewController {
+        SetupReauthenticationController(model: model, close: close)
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each
-    /// stage a page of the sign-in window (DESIGN 3.22.12).
+    /// stage a page of the sign-in window (DESIGN 3.22.12), in a sheet on the window that asked (`dialogWindow`).
     package static func authenticationStage(_ model: UIAStageModel, server: String? = nil) -> NSViewController {
         SetupStageController(model: model, server: server)
+    }
+
+    /// The sheet window of `authenticationStage` and `reauthentication` (DESIGN 3.22.10), which the window that asked
+    /// begins as a sheet: titled only so it can be a sheet, its title bar transparent and without buttons, the page drawn
+    /// to the window's edges, not resizable, and as large as the page asks (`preferredContentSize`: 520 pt wide and as
+    /// tall as the page's column).
+    package static func dialogWindow(_ controller: NSViewController) -> NSWindow {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.setContentSize(controller.preferredContentSize)
+        return window
     }
 
     /// Settings → Notifications.
