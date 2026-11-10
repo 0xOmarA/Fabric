@@ -96,6 +96,11 @@ nonisolated package enum AgentsCopy {
         "Request \(code)"
     }
 
+    /// What VoiceOver reads for an app's row in the card: its name, then its status.
+    package static func rowLabel(_ app: AgentAppRow) -> String {
+        "\(app.name), \(app.status)"
+    }
+
     /// The help line naming the helper.
     package static func uses(_ path: String) -> String {
         "Uses \(path)"
@@ -251,7 +256,7 @@ nonisolated package enum AgentAppIcon: Sendable, Hashable {
 
     /// The image at `side` points.
     @MainActor
-    func image(side: CGFloat) -> NSImage {
+    package func image(side: CGFloat) -> NSImage {
         let image: NSImage =
             switch self {
             case .bundle(let path): NSWorkspace.shared.icon(forFile: path)
@@ -513,24 +518,74 @@ struct AgentsPane: View {
         }
     }
 
-    /// One app: its name over its status, the chosen row tinted; a click (or VoiceOver's press) chooses it, so the
-    /// pane works without the notice that names a request (AA 4.4 step 7).
+    /// One app: its name over its status, the chosen row tinted. The row is a button whose one action chooses it, so a
+    /// click, VoiceOver's press and Full Keyboard Access's Space all choose it the same way, and the pane works without
+    /// the notice that names a request (AA 4.4 step 7). VoiceOver reads it as the app's name and status, selected when
+    /// it is the chosen row.
     private func row(_ app: AgentAppRow, chosen: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsText(app.status, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+        Button {
+            model.perform(.choose(app.id))
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
+                PrefsText(app.status, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(chosen ? Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast)) : .clear)
+                    .padding(.horizontal, -6).padding(.vertical, 2)
+            )
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(chosen ? Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast)) : .clear)
-                .padding(.horizontal, -6).padding(.vertical, 2)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture { model.perform(.choose(app.id)) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
-        .accessibilityAction { model.perform(.choose(app.id)) }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AgentsCopy.rowLabel(app))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The approval sheet's icon (AA 4.5) in an image view, as AppKit's alert draws its icon: the image is read once for the
+/// icon shown, never again on each redraw of the sheet (a checkbox's change), and VoiceOver passes over it, since the
+/// title names the app.
+struct AgentAppIconView: NSViewRepresentable {
+    /// The icon.
+    let icon: AgentAppIcon
+    /// Its side in points.
+    let side: CGFloat
+
+    /// The image view, showing the icon.
+    func makeNSView(context: Context) -> AgentAppIconImageView {
+        let view = AgentAppIconImageView()
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.setAccessibilityElement(false)
+        view.show(icon, side: side)
+        return view
+    }
+
+    /// Shows the icon, reading it only when it changed.
+    func updateNSView(_ view: AgentAppIconImageView, context: Context) {
+        view.show(icon, side: side)
+    }
+
+    /// Exactly the side, square.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AgentAppIconImageView, context: Context) -> CGSize? {
+        CGSize(width: side, height: side)
+    }
+}
+
+/// The image view of the approval sheet's icon, which keeps the icon it shows.
+package final class AgentAppIconImageView: NSImageView {
+    /// The icon shown, `nil` before the first.
+    package private(set) var icon: AgentAppIcon?
+
+    /// Shows `icon` at `side` points, reading its image only when it differs from the icon shown.
+    func show(_ icon: AgentAppIcon, side: CGFloat) {
+        guard icon != self.icon else {
+            return
+        }
+        self.icon = icon
+        image = icon.image(side: side)
     }
 }
 
@@ -540,7 +595,7 @@ struct AgentsPane: View {
 /// account, "Include encrypted conversations", the two confirmations only under Read and Send, "Ask before sending files
 /// from this Mac" only while the catalog offers a tool that takes files at the chosen scope, the footnote, and Don't
 /// Allow (the default button and Escape) before Allow, so Return never grants.
-private struct AgentApprovalSheet: View {
+package struct AgentApprovalSheet: View {
     /// The request's approval.
     let approval: AgentApproval
     /// Whether the last answer could not be written.
@@ -551,15 +606,21 @@ private struct AgentApprovalSheet: View {
     @State private var choice: AgentApprovalChoice?
 
     /// The icon's side (C68's alert icon).
-    static let iconSide: CGFloat = 48
+    package static let iconSide: CGFloat = 48
+
+    /// The sheet of `approval`, saying so when its last answer could not be written; its buttons run `perform`.
+    package init(approval: AgentApproval, failed: Bool, perform: @escaping (AgentsAction) -> Void) {
+        self.approval = approval
+        self.failed = failed
+        self.perform = perform
+    }
 
     /// The sheet.
-    var body: some View {
+    package var body: some View {
         let current = choice ?? approval.initialChoice
         PrefsSheet(approval.title, close: { perform(.deny(approval.code)) }) {
             VStack(alignment: .leading, spacing: 6) {
-                Image(nsImage: approval.icon.image(side: Self.iconSide)).resizable().frame(width: Self.iconSide, height: Self.iconSide)
-                    .accessibilityHidden(true)
+                AgentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
                 ForEach(approval.lines, id: \.self) { line in
                     PrefsText(line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }

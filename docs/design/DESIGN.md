@@ -19927,7 +19927,11 @@ Known render artefacts. The critic is given this list and never fails a render f
 - The app icon renders flat from its PNG; the critic pass adds a rim and sheen in place of the system's treatment of
   the layered `.icon`.
 - SwiftUI forms render, but their accessibility tree is empty in process (ES E8); lint ES4 and the optional ES-S7
-  cover them.
+  cover them. The design process is the exception: it turns the enhanced interface on (step 6), so its SwiftUI
+  elements exist, and a check that must press a SwiftUI control in process lives there: Settings › Agents' card rows
+  and Review… are pressed as VoiceOver presses them (`AgentsPanePressTests`), so a row that loses its action fails.
+  AppKit controls inside SwiftUI (a `PrefsCheckboxRow`'s checkbox, an `NSViewRepresentable`'s view) are views, which
+  any process reads from the view tree, as `AgentApprovalSheetTests` reads the approval sheet's icon and file question.
 - Not artefacts: the field and the list frost are drawn by Fabric in `draw(_:)` and render exactly, so pixel checks
   compare them by value (2.9.11); the selected list row is Fabric's own `NSTableRowView` and renders exactly. Card
   layer shadows in `cacheDisplay` are an open probe (2.9.10); until it settles, the critic does not fail a light
