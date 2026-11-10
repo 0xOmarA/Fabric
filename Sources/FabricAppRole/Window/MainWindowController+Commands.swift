@@ -547,6 +547,36 @@ extension MainWindowController: MenuCommandHandling {
         statistics.formsPresented += 1
     }
 
+    /// Shows `controller`, the sign-in page of the form `kind` (an authentication stage, re-authentication; DESIGN
+    /// 3.22.10), as a modal sheet on `parent`, the window that asked, or on the sheet already up on it (Slack stacks its
+    /// modals), replacing the form shown before; one of the account's sheets, which ends when the account leaves. The
+    /// sheet's window is titled only so it can be a sheet: its title bar is transparent and holds no buttons, and it
+    /// takes the page's size (`FormHosting.dialogWindow`). Once the account left nothing opens.
+    func presentDialog(_ kind: PresentedFormKind, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow?) {
+        let sheet = FormHosting.dialogWindow(controller)
+        let host = parent.map(Self.frontmostSheet(of:))
+        let presentation = ui.attach(sheet, to: host, as: .form) { [weak self, weak sheet] in
+            if let sheet, self?.form?.window === sheet {
+                self?.form = nil
+            }
+        }
+        guard let presentation else {
+            return
+        }
+        closeForm()
+        form = PresentedForm(kind: kind, window: sheet, account: ui.account, presentation: presentation, sheetParent: host)
+        statistics.formsPresented += 1
+    }
+
+    /// The sheet `window` shows on top, at any depth, or `window` itself while it shows none.
+    private static func frontmostSheet(of window: NSWindow) -> NSWindow {
+        var front = window
+        while let sheet = front.attachedSheet {
+            front = sheet
+        }
+        return front
+    }
+
     /// Shows the room `model` created once it reaches `created`, and closes its window.
     private func follow(_ model: CreateRoomModel, of session: AccountSession) {
         let state = withObservationTracking {
@@ -624,16 +654,27 @@ extension MainWindowController: MenuCommandHandling {
     }
 }
 
-/// A form shown in its own window.
+/// A form shown in its own window, or as a dialog in a sheet on the window that asked.
 package struct PresentedForm {
     /// Which form.
     package let kind: PresentedFormKind
-    /// Its window.
+    /// Its window: the form's own, or the dialog's sheet.
     package let window: NSWindow
     /// The account whose session the form acts through: the form closes when that account leaves (3.19).
     package let account: AccountKey
     /// Its registration with the account's scope, which closes it when the account leaves.
     let presentation: AccountPresentation
+    /// The window a dialog's sheet was begun on, nil for a form in its own window.
+    package private(set) weak var sheetParent: NSWindow?
+
+    /// A form of `kind` in `window` for `account`, registered as `presentation`, a sheet on `sheetParent` when given.
+    init(kind: PresentedFormKind, window: NSWindow, account: AccountKey, presentation: AccountPresentation, sheetParent: NSWindow? = nil) {
+        self.kind = kind
+        self.window = window
+        self.account = account
+        self.presentation = presentation
+        self.sheetParent = sheetParent
+    }
 }
 
 /// The forms the window presents.

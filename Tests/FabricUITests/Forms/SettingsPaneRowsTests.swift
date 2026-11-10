@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricNotify
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricTestTime
@@ -94,7 +95,97 @@ struct SettingsPaneRowsTests {
         #expect(unreadRow.line == PrivacyCopy.backupLoading)
         #expect(untrustedRow.toggle == nil)
         #expect(untrustedRow.button == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
-        #expect(untrustedRow.link == .action(SecurityCopy.resetBackup, .resetBackup))
+        #expect(untrustedRow.link == .sheet(SecurityCopy.resetBackup, .resetBackup))
+    }
+
+    /// Reset Key Backup… asks for the recovery key first while recovery is set up, so the new backup key is stored under
+    /// the default key (EI 1.27): the link opens the reset's sheet, whose Continue resets with what the user typed (a
+    /// recovery key or a passphrase) and waits for something typed, and whose Reset Without Recovery Key goes on without
+    /// it, which the confirmation then says leaves the new backup openable only on this Mac. Without recovery there is no
+    /// key to ask for, and the link starts the reset at once.
+    @Test func resetKeyBackupAsksForTheRecoveryKeyFirst() {
+        // Arrange
+        let configured = Self.overview(.verified, keyStorage: .backupKeyMismatchesBackupVersion)
+        let unconfigured = Self.overview(.verified, recovery: .loaded(.notConfigured), keyStorage: .backupUntrusted)
+        let key = "EsTc 9Rz2 Kd7m Qp4x Lw8n Hy3v Bt6j Fg5c Zs2k Nr9e Xu4a Mq7w"
+
+        // Act
+        let asking = EncryptionRows.backup(configured).link
+        let direct = EncryptionRows.backup(unconfigured).link
+        let withKey = ResetBackupSheet.action(typed: key, withoutKey: false)
+        let withPassphrase = ResetBackupSheet.action(typed: "correct horse", withoutKey: false)
+        let nothingTyped = ResetBackupSheet.action(typed: "", withoutKey: false)
+        let withoutKey = ResetBackupSheet.action(typed: "", withoutKey: true)
+
+        // Assert
+        #expect(asking == .sheet(SecurityCopy.resetBackup, .resetBackup))
+        #expect(asking?.accountAction == .recoveryAndBackup)
+        #expect(direct == .action(SecurityCopy.resetBackup, .resetBackup(nil)))
+        #expect(withKey == .resetBackup(.recoveryKey(RecoveryKeyText(key))))
+        #expect(withPassphrase == .resetBackup(.passphrase(Passphrase("correct horse"))))
+        #expect(nothingTyped == nil)
+        #expect(withoutKey == .resetBackup(nil))
+        #expect(withKey?.consequences == [.oldBackupUnusable])
+        #expect(withoutKey?.consequences == [.oldBackupUnusable, .newBackupOnlyOnThisMac])
+    }
+
+    /// A backup key stored only under an older recovery key (a reset by a Mac that did not hold it, EI 1.28 step 12 c): the
+    /// Recovery row's repair sheet asks for the current key and the older one, and with both re-encrypts, obtaining the
+    /// backup key with the older one; the Key backup row offers Reset Key Backup… for a user who no longer has it. A Mac
+    /// that holds no key for a trusted backup offers the recovery key and the reset as an unreadable backup does.
+    @Test func backupKeyUnderAnOlderKeyOffersTheOlderKeyAndTheReset() throws {
+        // Arrange
+        let older = try SecretStorageKeyId("older")
+        let underOlder = Self.overview(.verified, keyStorage: .secretEncryptedWithNonDefaultKey(.megolmBackupV1, older))
+        let notHeld = Self.overview(.verified, keyStorage: .backupKeyNotHeld)
+        let offer = SecurityRepairOffer(CryptoConfigurationVerdict.secretEncryptedWithNonDefaultKey(.megolmBackupV1, older).repair)
+
+        // Act
+        let recovery = EncryptionRows.recovery(underOlder)
+        let backup = EncryptionRows.backup(underOlder)
+        let notHeldRow = EncryptionRows.backup(notHeld)
+        let withOlder = RepairSheet.action(of: offer, typed: "current words", older: "older words")
+        let withoutOlder = RepairSheet.action(of: offer, typed: "current words", older: "")
+
+        // Assert
+        #expect(recovery.button == .sheet(SecurityCopy.enterRecovery, .repair(.reencryptUnderDefault(secret: .megolmBackupV1, key: older))))
+        #expect(backup.line == PrivacyCopy.backupUnderOlderKey)
+        #expect(backup.link == .sheet(SecurityCopy.resetBackup, .resetBackup))
+        #expect(backup.toggle == nil)
+        #expect(notHeldRow.line == PrivacyCopy.backupUnreadable)
+        #expect(notHeldRow.button == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+        #expect(notHeldRow.link == .sheet(SecurityCopy.resetBackup, .resetBackup))
+        #expect(
+            withOlder
+                == .reencryptUnderDefault(
+                    defaultKey: .passphrase(Passphrase("current words")), otherKey: .passphrase(Passphrase("older words")), obtaining: .megolmBackupV1))
+        #expect(withoutOlder == .reencryptUnderDefault(defaultKey: .passphrase(Passphrase("current words")), otherKey: nil, obtaining: .megolmBackupV1))
+    }
+
+    /// A backup reset that ended because the old backup holds keys this Mac could not restore names the server's count and
+    /// offers Reset Anyway…, the same reset accepting the loss of exactly that count, which asks for confirmation again and
+    /// names the loss (EI 1.27, C73); no other end offers it.
+    @Test func consentRequiredOffersTheResetAcceptingTheCountedLoss() {
+        // Arrange
+        let entry = RecoveryEntry.passphrase(Passphrase("correct horse"))
+        let asked = SecurityActionState.finished(.resetBackup(entry), .consentRequired(keysAtRisk: 12))
+        let askedWithoutKey = SecurityActionState.finished(.resetBackup(nil), .consentRequired(keysAtRisk: 1))
+        let other = SecurityActionState.finished(.resetBackup(entry), .identityOperationEnded(.backupVersionChanged))
+
+        // Act
+        let strip = EncryptionStatus(asked)
+        let followUp = asked.followUp
+        let withoutKey = askedWithoutKey.followUp
+
+        // Assert
+        #expect(followUp == .resetBackupLosingKeys(entry, keysAtRisk: 12))
+        #expect(
+            strip == .finished(sentence: SecurityCopy.result(.consentRequired(keysAtRisk: 12)), succeeded: false, recoveryKey: nil, followUp: followUp))
+        #expect(SecurityCopy.result(.consentRequired(keysAtRisk: 12)).contains("12 message keys"))
+        #expect(followUp?.consequences == [.oldBackupUnusable, .keysOnlyInOldBackupLost(12)])
+        #expect(withoutKey?.consequences == [.oldBackupUnusable, .keysOnlyInOldBackupLost(1), .newBackupOnlyOnThisMac])
+        #expect(followUp?.needsConfirmation == true)
+        #expect(other.followUp == nil)
     }
 
     /// A first read of the security overview that failed is said, with Try Again, instead of leaving This Mac, Recovery
@@ -141,8 +232,8 @@ struct SettingsPaneRowsTests {
     @Test func statusStripSaysEveryEnd() {
         // Arrange
         let refused = SecurityActionState.finished(.enableBackup, .refused(.recoveryNotLoaded))
-        let failed = SecurityActionState.finished(.resetBackup, .failed(.internalFault))
-        let confirming = SecurityActionState.confirming(.resetBackup)
+        let failed = SecurityActionState.finished(.resetBackup(nil), .failed(.internalFault))
+        let confirming = SecurityActionState.confirming(.resetBackup(.passphrase(Passphrase("correct horse"))))
 
         // Act
         let refusedStrip = EncryptionStatus(refused)
@@ -150,9 +241,9 @@ struct SettingsPaneRowsTests {
         let confirmingStrip = EncryptionStatus(confirming)
 
         // Assert
-        #expect(refusedStrip == .finished(sentence: SecurityCopy.result(.refused(.recoveryNotLoaded)), succeeded: false, recoveryKey: nil))
-        #expect(failedStrip == .finished(sentence: SecurityCopy.result(.failed(.internalFault)), succeeded: false, recoveryKey: nil))
-        #expect(confirmingStrip == .confirming(title: SecurityCopy.confirmationTitle(.resetBackup), consequences: [SecurityCopy.consequence(.oldBackupUnusable)]))
+        #expect(refusedStrip == .finished(sentence: SecurityCopy.result(.refused(.recoveryNotLoaded)), succeeded: false, recoveryKey: nil, followUp: nil))
+        #expect(failedStrip == .finished(sentence: SecurityCopy.result(.failed(.internalFault)), succeeded: false, recoveryKey: nil, followUp: nil))
+        #expect(confirmingStrip == .confirming(title: SecurityCopy.confirmationTitle(.resetBackup(nil)), consequences: [SecurityCopy.consequence(.oldBackupUnusable)]))
         #expect(confirmingStrip.isBusy)
         #expect(EncryptionStatus(.idle) == .none)
     }

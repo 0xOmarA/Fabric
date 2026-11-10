@@ -14,7 +14,9 @@ rtl ShellRightToLeftRenders,ShellRightToLeftChild
 window AssembledWindowRenders
 replica SlackReplicaRenders
 health HealthRenders
-settings SettingsRenders,SettingsReplicaRenders,SettingsSheetRenders,AgentsPanePressTests
+dialogs AuthenticationDialogRenders
+settings SettingsRenders,SettingsReplicaRenders,SettingsSheetRenders
+agentspress AgentsPanePressTests
 sidebar SidebarRenders
 transcript TranscriptRenders
 composer ComposerRenders
