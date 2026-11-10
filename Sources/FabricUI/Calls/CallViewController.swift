@@ -255,6 +255,22 @@ package final class CallViewController: NSViewController {
         return heldLabel.isHidden ? "" : heldLabel.stringValue
     }
 
+    /// The held label's frame on the stage.
+    package var heldFrame: CGRect {
+        loadViewIfNeeded()
+        return heldLabel.frame
+    }
+
+    /// The space between the held label and the edges of what it sits on.
+    static let heldInset: CGFloat = 12
+
+    /// What the held label is centred on (3.25.8): the peer's tile while the tiles stand side by side, since the
+    /// label says what happened to the peer's picture and must belong to one tile, never lie across the gap between
+    /// two; the whole stage while the peer's screen fills it.
+    static func heldArea(peerTile: CGRect?, stage: CGRect) -> CGRect {
+        peerTile ?? stage
+    }
+
     /// The window's title: "Call with Ava Chen".
     package var windowTitle: String {
         CallStrings.windowTitle(with: name)
@@ -294,7 +310,10 @@ package final class CallViewController: NSViewController {
         heldDim.wantsLayer = true
         heldLabel.font = CallType.held
         heldLabel.alignment = .center
-        heldLabel.lineBreakMode = .byTruncatingTail
+        heldLabel.maximumNumberOfLines = 2
+        heldLabel.lineBreakMode = .byWordWrapping
+        heldLabel.cell?.wraps = true
+        heldLabel.cell?.truncatesLastVisibleLine = true
         heldLabel.textColor = FabricColor.color(.onPrimary)
         endedReason.font = CallType.status
         endedReason.alignment = .center
@@ -746,8 +765,10 @@ package final class CallViewController: NSViewController {
             tiles[tile]?.frame = frame
         }
         tiles[.peerCamera]?.frame = CallWindowLayout.peerTile(in: layout.stage)
-        let heldHeight = ceil(heldLabel.fittingSize.height)
-        heldLabel.frame = CGRect(x: 16, y: (layout.stage.midY - heldHeight / 2).rounded(), width: max(0, size.width - 32), height: heldHeight)
+        let heldArea = Self.heldArea(peerTile: roles.contains(.peer) ? participantTiles[.peer]?.frame : nil, stage: layout.stage)
+        let heldWidth = max(0, heldArea.width - 2 * Self.heldInset)
+        let heldHeight = ceil(heldLabel.sizeThatFits(CGSize(width: heldWidth, height: .greatestFiniteMagnitude)).height)
+        heldLabel.frame = CGRect(x: heldArea.minX + Self.heldInset, y: (heldArea.midY - heldHeight / 2).rounded(), width: heldWidth, height: heldHeight)
         layoutEnded(size: size, stage: layout.stage)
     }
 

@@ -105,6 +105,19 @@ package enum FormKit {
         FabricFont.font(size: 15, weight: .bold, design: .standard)
     }
 
+    /// The white title of a confirm dialog's filled primary button (Quit Anyway, a question's red or green button): 15 pt
+    /// Semibold, as Slack's white "Delete" on its red fill reads lighter than the Bold "Cancel" beside it
+    /// (`states/046`, `states/059`).
+    package static var dialogFilledFont: NSFont {
+        FabricFont.font(size: 15, weight: .semibold, design: .standard)
+    }
+
+    /// A confirm dialog's filled primary button of `style` (green or destructive): `dialogButton`'s size with
+    /// `dialogFilledFont`.
+    package static func dialogFilledButton(_ title: String, style: ContentButtonStyle) -> FormButton {
+        button(title, style: style, height: dialogButtonHeight, minimumWidth: dialogButtonMinimumWidth, font: dialogFilledFont)
+    }
+
     /// A content button of `style` ([C67]) at `height`, wide enough for its title and at least `minimumWidth`, its title
     /// in `font` (the style's when nil).
     package static func button(_ title: String, style: ContentButtonStyle, height: CGFloat = 28, minimumWidth: CGFloat = 0, font: NSFont? = nil) -> FormButton {

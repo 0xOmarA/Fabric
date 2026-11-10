@@ -7,8 +7,9 @@ package import FabricSync
 package import FabricUI
 
 /// The shown account's trouble in the window (DESIGN.md 3.20): the one tier-3 card [C37] in the conversation card's
-/// status slot, the tier-1 and tier-2 footer lines [C36] in the list pane's bottom accessory, and the locked account's
-/// two views (3.20.6) in the shell's `LockedAccountSlots`.
+/// status slot, the tier-1 and tier-2 footer lines [C36] in the list pane's bottom accessory, the notifications banner
+/// along the window's foot (Slack's permission banner, which stands for the "Notifications are off" line), and the
+/// locked account's two views (3.20.6) in the shell's `LockedAccountSlots`.
 ///
 /// The card is the highest of 3.20.4's ranking: the health cards in severity order, the suspension, the resource limit,
 /// then the active server notices (a pinned usage-limit notice stands for a resource limit, in its place). Every other
@@ -105,6 +106,7 @@ package final class WindowHealth {
             relay.target = nil
             card.show(nil)
             footer.show([])
+            showBanner(nil)
             apply(.active)
             return
         }
@@ -115,8 +117,9 @@ package final class WindowHealth {
         card.show(drawn.card)
         let lines = footer.lines
         footer.show(drawn.lines)
-        if lines.count != drawn.lines.count {
-            // The ring mirror sits 8 pt above the footer lines when they show (3.25.3).
+        let bannerChanged = showBanner(drawn.banner)
+        if lines.count != drawn.lines.count || bannerChanged {
+            // The ring mirror sits 8 pt above the footer lines when they show (3.25.3), and the banner moves the pane's foot.
             window?.placeRingMirrors()
         }
         switch session.health.restriction {
@@ -127,14 +130,32 @@ package final class WindowHealth {
         }
     }
 
-    /// The card and the lines of the facts (3.20.4's ranking and merge).
+    /// The card, the lines and the notifications banner of the facts (3.20.4's ranking and merge): a notifications
+    /// permission problem is the banner along the window's foot, never a footer line.
     package static func drawn(
         tiers: HealthTiers, restriction: RestrictionFact, notices: [ActiveServerNotice], dismissedNotices: Set<EventId>, migration: MigrationProgress,
         wording: HealthWording
+    ) -> (card: HealthCard?, lines: [HealthLine], banner: DrawnBanner?) {
+        let banner = tiers.lines.lazy.compactMap { fact -> DrawnBanner? in
+            guard case .delivery(let problem) = fact, let content = NotificationsBannerContent.of(problem) else {
+                return nil
+            }
+            return DrawnBanner(fact: fact, content: content)
+        }.first
+        let drawn = drawnCardAndLines(
+            tiers: tiers, restriction: restriction, notices: notices, dismissedNotices: dismissedNotices, migration: migration, wording: wording,
+            except: banner?.fact)
+        return (drawn.card, drawn.lines, banner)
+    }
+
+    /// The card and the lines of the facts but `banner`'s.
+    private static func drawnCardAndLines(
+        tiers: HealthTiers, restriction: RestrictionFact, notices: [ActiveServerNotice], dismissedNotices: Set<EventId>, migration: MigrationProgress,
+        wording: HealthWording, except banner: HealthBanner?
     ) -> (card: HealthCard?, lines: [HealthLine]) {
         let reason: ServerMessage? = if case .restricted(_, let reason) = restriction { reason } else { nil }
         let cards = [tiers.card].compactMap { $0 } + tiers.lines.filter { $0.tier == .card }
-        let others = tiers.lines.filter { $0.tier != .card }
+        let others = tiers.lines.filter { $0.tier != .card && $0 != banner }
         let limit: ResourceLimit? = cards.lazy.compactMap { banner -> ResourceLimit? in
             if case .delivery(.resourceLimited(let limit, _)) = banner { limit } else { nil }
         }.first
@@ -184,6 +205,30 @@ package final class WindowHealth {
         return lines
     }
 
+    /// The banner the window shows, if any.
+    private var banner: DrawnBanner?
+
+    /// Shows `drawn` along the window's foot, or takes the banner away; whether that changed anything.
+    @discardableResult
+    private func showBanner(_ drawn: DrawnBanner?) -> Bool {
+        guard drawn != banner, let window else {
+            return false
+        }
+        banner = drawn
+        guard let drawn else {
+            window.shell.footBanner = nil
+            return true
+        }
+        let relay = relay
+        window.shell.footBanner = NotificationsBannerView(content: drawn.content) {
+            relay.perform(drawn.content.fix)
+        } close: { [weak self] in
+            self?.session?.health.dismiss(drawn.fact)
+            self?.refresh()
+        }
+        return true
+    }
+
     /// The user closed `card`: a health fact stops ranking, an announcement stays closed until another is pinned.
     private func dismiss(_ card: HealthCard) {
         switch card.fact {
@@ -224,6 +269,14 @@ package final class WindowHealth {
             }
         }
     }
+}
+
+/// The notifications banner the window draws: its fact, which its ✕ dismisses, and what it says.
+package struct DrawnBanner: Equatable {
+    /// The health fact it stands for.
+    package let fact: HealthBanner
+    /// What it says and does.
+    package let content: NotificationsBannerContent
 }
 
 /// A card candidate in 3.20.4's ranking.

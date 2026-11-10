@@ -108,8 +108,8 @@ extension WindowPrompting {
     }
 }
 
-/// A checkbox a question offers with its buttons (the alert's accessory): Remove Guest Account…'s "Leave
-/// conversations", with its line under it.
+/// A checkbox a question offers above its buttons: Remove Guest Account…'s "Leave conversations", with its line under
+/// it.
 nonisolated package struct ConfirmationOption: Sendable, Equatable {
     /// The checkbox's title.
     package let title: String
@@ -135,7 +135,7 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     /// The title of the confirming button.
     package let confirmTitle: String
     /// Whether confirming destroys something that cannot be brought back (signing out deletes the account's message
-    /// keys): the confirming button is marked destructive and Return does not press it (HIG Alerts).
+    /// keys): the confirming button is Slack's red and Return does not press it (HIG Alerts).
     package let destructive: Bool
 
     /// A question from its texts.
@@ -171,8 +171,9 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
     case cancelled
 }
 
-/// The running app's questions: `NSAlert` sheets on the window, the reaction choice as a pop-up menu at the window's
-/// centre, with Cancel answering Escape. Without a window nothing can be asked, so the command is cancelled.
+/// The running app's questions: Slack's own confirm dialogs (`PromptSheet`) as sheets on the window, never the system's
+/// alert, and the reaction choice as a pop-up menu at the window's centre. Without a window nothing can be asked, so the
+/// command is cancelled.
 ///
 /// A dismissed question, message or person prompt ends its sheet as Cancel does, whether the sheet shows or still waits
 /// in the window's queue behind another sheet (`AccountUIScope.end(_:on:)`), so it never comes up after its account
@@ -193,16 +194,14 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
-        let alert = Self.alert(asking: question)
-        let shown = self.shown(alert, on: window)
-        sheets.begin(alert, on: window) { response in
-            shown.answered()
+        let sheet = Self.sheet(asking: question)
+        let shown = begin(sheet, on: window) { response in
             answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
         }
         return shown
     }
 
-    /// A yes-or-no sheet with `option`'s checkbox and its line as the alert's accessory.
+    /// A yes-or-no sheet with `option`'s checkbox and its line under the question.
     @discardableResult
     package func confirm(
         _ question: Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
@@ -211,55 +210,59 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled, option.isOn)
             return .gone
         }
-        let alert = Self.alert(asking: question)
-        let box = NSButton(checkboxWithTitle: option.title, target: nil, action: nil)
-        box.state = option.isOn ? .on : .off
-        let line = NSTextField(wrappingLabelWithString: option.line)
-        line.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        line.textColor = FabricColor.color(.metaText)
-        let accessory = NSStackView(views: [box, line])
-        accessory.orientation = .vertical
-        accessory.alignment = .leading
-        accessory.spacing = 4
-        accessory.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
-        accessory.frame = NSRect(x: 0, y: 0, width: 260, height: accessory.fittingSize.height)
-        alert.accessoryView = accessory
-        let shown = self.shown(alert, on: window)
-        sheets.begin(alert, on: window) { response in
+        let sheet = PromptSheet(question: Self.words(of: question), option: PromptOption(title: option.title, line: option.line, isOn: option.isOn))
+        _ = sheet.view
+        let box = sheet.checkbox
+        return begin(sheet, on: window) { response in
+            answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled, box?.isOn ?? option.isOn)
+        }
+    }
+
+    /// The sheet that asks `question`: Cancel outlined, then the confirming button filled. A destructive question's
+    /// confirming button is Slack's red and gives up Return, so only a deliberate click confirms it; Cancel keeps Escape.
+    package static func sheet(asking question: Confirmation) -> PromptSheet {
+        let sheet = PromptSheet(question: words(of: question))
+        _ = sheet.view
+        return sheet
+    }
+
+    /// The sheet's words of `question`, with the app's Cancel.
+    static func words(of question: Confirmation) -> PromptQuestion {
+        PromptQuestion(title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive)
+    }
+
+    /// Begins `sheet` on `window` through the window's sheets, its presses ending it there; `ended` hears the response
+    /// once. The prompt it returns ends the sheet as Cancel does when dismissed.
+    private func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
+        let holder = sheets.holder(of: window)
+        let sheetWindow = sheet.window
+        sheet.onEnd = { [weak holder, weak sheetWindow] response in
+            guard let holder, let sheetWindow else {
+                return
+            }
+            holder.endSheet(sheetWindow, returnCode: response)
+        }
+        let shown = self.shown(sheetWindow, on: window)
+        sheets.begin(sheetWindow, on: window) { response in
             shown.answered()
-            answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled, box.state == .on)
+            ended(response)
         }
         return shown
     }
 
-    /// The alert that asks `question`: the confirming button first, then Cancel. A destructive question's confirming
-    /// button is marked destructive and gives up Return, so only a deliberate click confirms it; Cancel keeps Escape.
-    package static func alert(asking question: Confirmation) -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = question.message
-        alert.informativeText = question.detail
-        let confirm = alert.addButton(withTitle: question.confirmTitle)
-        alert.addButton(withTitle: AppCopy.cancel)
-        if question.destructive {
-            confirm.hasDestructiveAction = true
-            confirm.keyEquivalent = ""
-        }
-        return alert
-    }
-
-    /// The prompt of `alert` on `window`: dismissing it ends the sheet as Cancel does.
-    private func shown(_ alert: NSAlert, on window: NSWindow) -> ShownPrompt {
-        ShownPrompt { [weak self, weak alert, weak window] in
-            guard let self, let alert, let window else {
+    /// The prompt of `sheet` on `window`: dismissing it ends the sheet as Cancel does.
+    private func shown(_ sheet: NSWindow, on window: NSWindow) -> ShownPrompt {
+        ShownPrompt { [weak self, weak sheet, weak window] in
+            guard let self, let sheet, let window else {
                 return
             }
-            end(alert, on: window)
+            end(sheet, on: window)
         }
     }
 
-    /// Ends `alert`'s sheet on `window` as Cancel does, while it is one of the window's sheets, shown or queued.
-    private func end(_ alert: NSAlert, on window: NSWindow) {
-        AccountUIScope.end(alert.window, on: sheets.holder(of: window))
+    /// Ends `sheet` on `window` as Cancel does, while it is one of the window's sheets, shown or queued.
+    private func end(_ sheet: NSWindow, on window: NSWindow) {
+        AccountUIScope.end(sheet, on: sheets.holder(of: window))
     }
 
     /// A pop-up menu of the reactions; dismissing it chooses none. The menu tracks until it closes, so nothing is left
@@ -284,8 +287,8 @@ package final class SheetPrompts: WindowPrompting {
         return .gone
     }
 
-    /// A sheet asking which conversation the copy goes to, the conversations in a pop-up button under the question, then
-    /// Forward and Cancel; without a window or a conversation nothing is chosen.
+    /// A sheet asking which conversation the copy goes to, the conversations in a menu under the question, then Cancel
+    /// and Forward; without a window or a conversation nothing is chosen.
     @discardableResult
     package func chooseConversation(
         from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
@@ -294,17 +297,18 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
-        let alert = Self.alert(asking: Confirmation(message: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirmTitle: AppCopy.forwardConfirm))
         let conversations = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
+        conversations.font = FormKit.bodyFont
         // Items are added one by one: two conversations may share a name, which `addItems(withTitles:)` would merge.
         for choice in choices {
             conversations.menu?.addItem(NSMenuItem(title: choice.name, action: nil, keyEquivalent: ""))
         }
         conversations.setVoiceOverLabel(AppCopy.forwardQuestion)
-        alert.accessoryView = conversations
-        let shown = self.shown(alert, on: window)
-        sheets.begin(alert, on: window) { response in
-            shown.answered()
+        let sheet = PromptSheet(
+            question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
+            chooser: conversations)
+        _ = sheet.view
+        return begin(sheet, on: window) { response in
             let index = conversations.indexOfSelectedItem
             guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {
                 answer(.cancelled)
@@ -312,7 +316,6 @@ package final class SheetPrompts: WindowPrompting {
             }
             answer(.chosen(choices[index].room))
         }
-        return shown
     }
 
     /// A sheet with the message and an OK button; without a window there is nobody to tell.
@@ -321,69 +324,42 @@ package final class SheetPrompts: WindowPrompting {
         guard let window else {
             return .gone
         }
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.addButton(withTitle: AppCopy.ok)
-        let shown = self.shown(alert, on: window)
-        sheets.begin(alert, on: window) { _ in
-            shown.answered()
-        }
-        return shown
+        let sheet = PromptSheet(message: message, ok: AppCopy.ok)
+        _ = sheet.view
+        return begin(sheet, on: window) { _ in }
     }
 
-    /// A sheet with one text field for the Matrix ID; text that is not a Matrix ID asks again, and dismissing the prompt
-    /// takes down whichever of its sheets shows.
+    /// A sheet with one field for the Matrix ID; text that is not a Matrix ID keeps the sheet open and asks again in its
+    /// detail, and dismissing the prompt takes the sheet down.
     @discardableResult
     package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         guard let window else {
             answer(.cancelled)
             return .gone
         }
-        let slot = AlertSlot()
-        let shown = ShownPrompt { [weak self, weak window] in
-            guard let self, let window, let alert = slot.alert else {
-                return
+        let field = FormTextBox(placeholder: AppCopy.newMessagePlaceholder)
+        let sheet = PromptSheet(
+            question: PromptQuestion(title: AppCopy.newMessageQuestion, detail: AppCopy.newMessageDetail, confirm: AppCopy.newMessageConfirm, cancel: AppCopy.cancel),
+            field: field)
+        _ = sheet.view
+        sheet.confirms = { sheet in
+            guard case .person = PersonEntry.read(field.field.stringValue) else {
+                sheet.showDetail(AppCopy.newMessageInvalid)
+                return false
             }
-            end(alert, on: window)
+            return true
         }
-        ask(on: window, detail: AppCopy.newMessageDetail, slot: slot, shown: shown, answer: answer)
-        return shown
-    }
-
-    /// Asks for the person on `window`, with `detail` under the question; `slot` holds the sheet showing.
-    private func ask(on window: NSWindow, detail: String, slot: AlertSlot, shown: ShownPrompt, answer: @escaping @MainActor (PersonAnswer) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = AppCopy.newMessageQuestion
-        alert.informativeText = detail
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.placeholderString = AppCopy.newMessagePlaceholder
-        alert.accessoryView = field
-        alert.addButton(withTitle: AppCopy.newMessageConfirm)
-        alert.addButton(withTitle: AppCopy.cancel)
-        alert.window.initialFirstResponder = field
-        slot.alert = alert
-        sheets.begin(alert, on: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else {
-                shown.answered()
+        field.onReturn = { [weak sheet] in
+            sheet?.confirmButton?.performClick(nil)
+        }
+        return begin(sheet, on: window) { response in
+            guard response == .alertFirstButtonReturn, case .person(let user) = PersonEntry.read(field.field.stringValue) else {
                 answer(.cancelled)
                 return
             }
-            switch PersonEntry.read(field.stringValue) {
-            case .person(let user):
-                shown.answered()
-                answer(.person(user))
-            case .notAMatrixID:
-                self?.ask(on: window, detail: AppCopy.newMessageInvalid, slot: slot, shown: shown, answer: answer)
-            }
+            answer(.person(user))
         }
     }
-}
-
-/// The sheet of New Message's person prompt that shows now (it asks again after text that is not a Matrix ID).
-@MainActor
-private final class AlertSlot {
-    /// The alert showing.
-    weak var alert: NSAlert?
 }
 
 /// Reads what the user typed as the person of New Message.

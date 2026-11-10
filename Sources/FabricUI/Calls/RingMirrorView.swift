@@ -8,11 +8,11 @@ internal import FabricVoIP
 ///
 /// 244 x 124 pt, radius 8, as Slack's card. One sentence, as Slack's "<name> is inviting you to a huddle": the caller's
 /// 20 pt avatar inline at its start, the name in Bold, "is inviting you to a video call" (a voice call, to see their
-/// screen) in 15 pt white, wrapping under the first line's text, past the avatar. Decline and Accept sit right-aligned
-/// along the card's bottom, 16 pt in, 8 pt apart: 34 pt rectangles of radius 6, Decline a lighter blue with white words
-/// (`ringDecline`, Slack's Not Now), Accept white with Slack's blue words after the outlined headphones (Slack's Join).
-/// Accept is the default button. Where the room refuses the user `m.call.answer` Decline is drawn alone in Accept's place
-/// at the trailing end.
+/// screen) in 15 pt white, wrapping under the first line's text, past the avatar. Slack's two buttons sit right-aligned
+/// along the card's bottom, 16 pt in, 8 pt apart: 34 pt rectangles of radius 6, "Not Now" (which declines) a lighter blue
+/// with white words (`ringDecline`), and "Join" (which answers) white with Slack's blue words after the outlined
+/// headphones. Join is the default button. Where the room refuses the user `m.call.answer` Not Now is drawn alone in
+/// Join's place at the trailing end.
 ///
 /// The mirror is silent: the system notification is the only ringing sound (PN 1.9).
 package final class RingMirrorView: NSView {
@@ -39,7 +39,7 @@ package final class RingMirrorView: NSView {
     package let avatar = AvatarView(side: RingMirrorView.avatarSide, surface: .card)
     /// The sentence.
     package let sentence = NSTextField(wrappingLabelWithString: "")
-    /// The buttons, Decline then Accept.
+    /// The buttons, Not Now (`.decline`) then Join (`.answer`).
     private var buttons: [CallControl: CallFlatButton] = [:]
     /// What the mirror shows.
     package private(set) var content: RingMirrorContent
