@@ -645,17 +645,17 @@ struct TraceGeneratorTests {
                     TraceGeneration.test("handoversLeaveNoResidue", doc: "No residue."),
                     TraceGeneration.test("handoverResidueCensusIsAtItsBaseline", doc: "The census is at its baseline."),
                 ]),
-            "Tests/FabricSystemTests/CallSystemTests.swift": TraceGeneration.suite(
+            "Tests/FabricSystemTests/Sample/CallSystemTests.swift": TraceGeneration.suite(
                 "CallSystemTests",
                 [
                     TraceGeneration.test("skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge", doc: "A skewed ring ends on time."),
                     TraceGeneration.test("ringEndsAtOnceOnAnAnswerElsewhereOrAHangup", doc: "The ring ends at once."),
                 ]),
-            "Tests/FabricNetTests/ClassifierTests.swift": TraceGeneration.suite(
+            "Tests/FabricNetTests/Sample/ClassifierTests.swift": TraceGeneration.suite(
                 "ClassifierTests", [TraceGeneration.test("retryAfterHttpDateUsesServerDate", doc: "Retry-After uses the server's date.")]),
-            "Tests/FabricIntegrationTests/RingTests.swift": TraceGeneration.suite(
+            "Tests/FabricIntegrationTests/Sample/RingTests.swift": TraceGeneration.suite(
                 "RingTests", [TraceGeneration.test("ringEndsExactlyOnAnswerCancelOrLifetime", doc: "The ring ends exactly.")]),
-            "Tests/FabricSystemTests/AgentBundleGuiTests.swift": TraceGeneration.suite(
+            "Tests/FabricSystemTests/Sample/AgentBundleGuiTests.swift": TraceGeneration.suite(
                 "AgentBundleGuiTests",
                 [
                     TraceGeneration.test("headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp", doc: "No app-only state."),
