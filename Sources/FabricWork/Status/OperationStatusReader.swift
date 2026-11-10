@@ -210,6 +210,11 @@ package struct RegisteredKinds: Sendable {
             Log.intents.fault("a succeeded intent of kind \(header.kind.rawValue, privacy: .public) has no registered success value")
             return .running(.unmeasured)
         case .parked:
+            // A kind that registers its own needs-user reason for its park (a fixture's `fixture_compare`, agent access
+            // 7.4) is read by it; any other park by the shared reading of its reason.
+            if case .needsUser(let reason) = reading {
+                return .needsUser(reason)
+            }
             switch header.parkReason {
             case .known(let reason): return .parked(reason, opening: command)
             case .absent, .unreadable: return .waiting(.forOwner)
@@ -340,7 +345,7 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
         case .followIntent: .followIntent
         case .running(let progress): .running(progress)
         case .waiting(let reason): .waiting(reason)
-        case .needsUser(let reason): declares(reason) ? .needsUser(reason) : .running(.unmeasured)
+        case .needsUser(let reason): declares(reason, reading: intent.id) ? .needsUser(reason) : .running(.unmeasured)
         case .succeeded(let success): .succeeded(RegisteredSuccessValue(RegisteredSuccess(kind: Payload.kind, success: success)))
         case .failed(let reason): .failed(reason)
         }
@@ -349,8 +354,8 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
     /// Whether the payload declares `reason` (`RegisteredCommandPayload.needsUserReasons`). A reason it does not declare
     /// is a fault in the kind, read as running, so no reason AA-T16 never checked reaches a sheet or `answerNeedsUser`,
     /// and the kind's own status test fails until it declares it.
-    private func declares(_ reason: NeedsUserReason) -> Bool {
-        guard Payload.needsUserReasons.contains(where: { $0.declares(reason) }) else {
+    private func declares(_ reason: NeedsUserReason, reading intent: IntentID) -> Bool {
+        guard Payload.needsUserReasons.contains(where: { $0.declares(reason, reading: intent) }) else {
             Log.intents.fault("kind \(Payload.kind.rawValue, privacy: .public) read a needs-user reason it does not declare")
             return false
         }
@@ -391,7 +396,7 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
         switch try Payload.reading(afterIntentOf: command, payload: decoded, after: after, in: snapshot) {
         case .succeeded(let success): return .succeeded(RegisteredSuccessValue(RegisteredSuccess(kind: Payload.kind, success: success)))
         case .notYetVisible: return .notYetVisible
-        case .needsUser(let reason): return declares(reason) ? .needsUser(reason) : .notYetVisible
+        case .needsUser(let reason): return declares(reason, reading: IntentID(command)) ? .needsUser(reason) : .notYetVisible
         case .failed(let reason): return .failed(reason)
         case .unknown: return .unknown
         }

@@ -16,8 +16,9 @@ import Testing
 /// `M_NOT_FOUND` dismisses the invitation locally and reads `invitation_gone`, as does an acceptance answered 403, also
 /// once the sync has removed the invitation. A join that carries a first message (`MembershipCommand` version 2) queues
 /// the message behind the join once the server accepted it, and its operation succeeds with the message's event, never
-/// before the message was queued; a refused join sends nothing, and a message confined to unencrypted rooms is withheld
-/// from a room the store shows encrypted.
+/// before the message was queued; a refused join sends nothing, a message confined to unencrypted rooms is withheld
+/// from a room the store shows encrypted, and a message the policy holds needs the user, its park sheet opening the
+/// send's intent, before and after the join's own intent is gone.
 @Suite(.scratchDirectory)
 struct AgentRoomCommandFailureTests {
     /// The room of the harness.
@@ -216,6 +217,58 @@ struct AgentRoomCommandFailureTests {
                         RegisteredSuccess(
                             kind: MembershipCommand.kind,
                             success: MembershipSuccess(room: Self.invited, person: SendHarness.me, membership: .join, event: try EventId("$joined-early"))))))
+    }
+
+    /// The policy holds a join's first message (its send parked `blockedByPolicy`, as the share step leaves it), as
+    /// `message_person` accepting a pending invitation with a message meets it: the operation needs the user in Fabric,
+    /// its park sheet opening the send's own intent, while the join's own intent is still there and once the engine
+    /// deleted its success, and that send is the agent's operation among the live ones (the source of the attention
+    /// notice and Settings' "Needs you"), never `running`.
+    @Test func joinsFirstMessageHeldByThePolicyNeedsTheUser() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        let agent = try await AgentSide.open(harness)
+        try await harness.invite(Self.invited, stripped: [Self.ownInvite])
+        let first = FirstMessage(transaction: try TransactionId("joined-held"), send: .random(), content: SendHarness.content("hello bob"))
+        let id = try await agent.submit(
+            MembershipCommand(room: Self.invited, action: .join(via: []), firstMessage: first, answersInvitation: true), lane: .serial(.room(Self.invited)),
+            through: harness)
+        _ = try await harness.importer.importPending()
+        _ = try await harness.settle(IntentID(id))
+        let kinds = try RegisteredKinds(RoomKindRegistrations.all)
+
+        // Act
+        try await harness.write { txn throws(StoreFailure) in
+            guard case .found(let header) = try IntentRecords.header(of: IntentID(first.send), in: txn),
+                case .found(let record) = try OutgoingRows.record(of: first.transaction, in: txn)
+            else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the first message was not queued"))
+            }
+            try OutgoingRows.setPhase(.blocked(.trustPolicy), of: record, in: &txn)
+            try IntentWrites.park(header, reason: .blockedByPolicy, in: &txn)
+        }
+        try await harness.join(Self.invited)
+        let joinWhileLive = try await harness.intent(IntentID(id))
+        let heldWhileLive = try await agent.status(of: id, MembershipCommand.kind)
+        try await harness.settle()
+        let joinOnceDone = try await harness.intent(IntentID(id))
+        let heldOnceDone = try await agent.status(of: id, MembershipCommand.kind)
+        let live = try await harness.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot) }
+
+        // Assert
+        let needs = KindStatus.needsUser(
+            NeedsUserReason(
+                wait: .forYouInFabric, sentence: "Fabric needs you to check who receives this.", destination: .parkedIntent(first.send),
+                answer: .parkSheet(.blockedByPolicy)))
+        guard case .found = joinWhileLive, case .noRow = joinOnceDone else {
+            Issue.record("the join's intent was not live and then deleted: \(joinWhileLive), \(joinOnceDone)")
+            return
+        }
+        #expect(!harness.server.requests.contains { $0.contains("/send/") })
+        #expect(heldWhileLive == .found(needs))
+        #expect(heldOnceDone == .found(needs))
+        #expect(live.map(\.command) == [first.send])
+        #expect(live.map(\.status) == [needs])
     }
 
     /// The agent accepts an invitation with a message confined to unencrypted rooms (its grant leaves encrypted

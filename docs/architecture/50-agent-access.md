@@ -5184,12 +5184,18 @@ needs-user reason a park gives a destination naming its intent and an answer `an
 sample of every `ParkReason` case (and of every `SharedDocumentKey` case for a document that needs attention), each
 list read from a mirror enum whose case an exhaustive switch reads from a reason, so a new reason does not compile
 until the leg covers it; and every reason a registered kind's own reading may return, which the kind declares in
-`RegisteredCommandPayload.needsUserReasons` (`RegisteredNeedsUser`: `.park` for a park of an intent the kind queued,
-as a direct chat's first message has, or `.record(RecordNeedsUser)` with its sheet and answer kind), read over
-`AgentAccessKinds.table()`, so a record's reason fails until the kit knows its sheet and its answer kind is
-registered. `OperationStatusReader` passes on only a declared reason (an undeclared one reads as running, with a
-fault logged; `DeclaredNeedsUserTests` in FabricWorkTests), so no reason the leg did not check reaches a sheet or
-`answerNeedsUser`. The gaps
+`RegisteredCommandPayload.needsUserReasons`, read over `AgentAccessKinds.table()`. A declaration
+(`RegisteredNeedsUser`) names a reason's shape, never its sentence, which is the kind's template: `.park`, the shared
+reason of a park that waits for the user, at an intent the kind queued (a direct chat's or a join's first message);
+`.ownPark(OwnParkNeedsUser)`, a wait reason of the kind's own at its own parked intent, answered through a park
+sheet's writer (W12.7r's `fixture_compare`); or `.record(RecordNeedsUser)`, a wait reason, a record sheet's name and
+the answer's command kind, for any record. The leg samples each declaration and requires a park sheet answer for a
+park that waits for the user, or an answer command kind that is registered. Any record destination passes it, since
+the test host resolves any `.record` destination to its name and reference (4.7); whether the app has a sheet for the
+name is the app's `everyRecordDestinationOpensASheet`, so W14.11's `verification` sheet needs no kit entry.
+`OperationStatusReader` passes on only a declared reason (an undeclared one reads as running, or as the shared reading
+of its park, with a fault logged; `DeclaredNeedsUserTests` in FabricWorkTests), so no reason the leg did not check
+reaches a sheet or `answerNeedsUser`. The gaps
 known when it was built are named in `KitCoverage.owed` with what closes each: the `messages_missing` trigger (W12.8)
 and the to-device and account-data sources (W12.7m's fixture kinds).
 

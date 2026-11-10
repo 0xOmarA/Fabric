@@ -91,10 +91,12 @@ enum KitCoverage {
         }
     }
 
-    /// The needs-user reasons of `statuses` with no destination the kit opens or no answer the host's `answerNeedsUser`
-    /// carries out (4.7): a park's destination names the intent it parked, and a record's names a sheet the kit knows
-    /// (`recordSheets`, none yet); a park sheet's answer is the password (`interactiveAuthRequired`) or a retry or
-    /// cancel of a park that waits for the user, and a command answer names a kind of `kinds`.
+    /// The needs-user reasons of `statuses` with no destination the test host resolves or no answer the host's
+    /// `answerNeedsUser` carries out (4.7): a park's destination names the intent it parked, and any record destination
+    /// resolves to its name and reference (whether the app has a sheet for that name is the app's
+    /// `everyRecordDestinationOpensASheet`, not this check); a park sheet's answer is the password
+    /// (`interactiveAuthRequired`) or a retry or cancel of a park that waits for the user, and a command answer names a
+    /// kind of `kinds`.
     static func reasonsWithoutARoute(_ statuses: [(intent: CommandID, status: KindStatus)], kinds: Set<CommandKindID>) -> [KitGap] {
         statuses.flatMap { parked -> [KitGap] in
             guard case .needsUser(let reason) = parked.status else {
@@ -103,8 +105,8 @@ enum KitCoverage {
             var gaps: [KitGap] = []
             switch reason.destination {
             case .parkedIntent(let intent) where intent == parked.intent: break
-            case .record(let sheet, _) where recordSheets.contains(sheet.rawValue): break
-            case .parkedIntent, .record: gaps.append(.reasonWithoutDestination(reason.wait.rawValue + ": " + reason.sentence))
+            case .record: break
+            case .parkedIntent: gaps.append(.reasonWithoutDestination(reason.wait.rawValue + ": " + reason.sentence))
             }
             switch reason.answer {
             case .parkSheet(let park) where park.waitsForUser: break
@@ -115,21 +117,28 @@ enum KitCoverage {
         }
     }
 
-    /// The record sheets the kit answers through `answerNeedsUser`: none yet, so a kind that declares a record's
-    /// needs-user reason (`RegisteredNeedsUser.record`) fails here until its sheet is added.
-    static let recordSheets: Set<String> = []
-
     /// The needs-user statuses the kinds of `declared` declare their own readings return: a park's, every sampled park
-    /// reason as `KindStatus.parked` gives it (`parkedStatuses`), and a record's, its reason for a sample record.
+    /// reason as `KindStatus.parked` gives it (`parkedStatuses`); a kind's own park's, its reason at the sample intent it
+    /// parks; and a record's, its reason for a sample record.
     static func declaredStatuses(_ declared: [CommandKindID: [RegisteredNeedsUser]]) throws -> [(intent: CommandID, status: KindStatus)] {
         try declared.values.flatMap { reasons in
             try reasons.flatMap { reason -> [(intent: CommandID, status: KindStatus)] in
                 switch reason {
-                case .park: try parkedStatuses()
-                case .record(let record): [(CommandID.random(), .needsUser(record.reason(for: RecordReference("kit-coverage"))))]
+                case .park:
+                    try parkedStatuses()
+                case .ownPark(let own):
+                    [Self.parkedOnItsOwnIntent(own)]
+                case .record(let record):
+                    [(CommandID.random(), .needsUser(record.reason(for: RecordReference("kit-coverage"))))]
                 }
             }
         }
+    }
+
+    /// A kind's own park's status, at a sample intent of its own.
+    private static func parkedOnItsOwnIntent(_ own: OwnParkNeedsUser) -> (intent: CommandID, status: KindStatus) {
+        let intent = CommandID.random()
+        return (intent, .needsUser(own.reason(opening: intent)))
     }
 
     /// Every sampled park reason, each parked on its own intent: what `KindStatus.parked(_:opening:)` turns into a status,

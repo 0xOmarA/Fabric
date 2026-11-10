@@ -54,8 +54,10 @@ struct KitCoverageTests {
 
     /// Each check finds the one hole of a table built with it: a gate case no fixture declares, a membership set no
     /// witness can make hold, a classification of every action as universal, a kind with no trigger, a source no kind
-    /// reads, a required array member, a needs-user reason that names another intent and a kind nobody registered, and a
-    /// kind declaring a record's reason whose sheet the kit does not know and whose answer is a kind nobody registered.
+    /// reads, a required array member, a needs-user reason that names another intent and a kind nobody registered, a
+    /// kind declaring a record's reason whose answer is a kind nobody registered (any record sheet name is a destination
+    /// the test host resolves, so only the answer is a hole, and a record answered by a registered kind has none), and a kind declaring its own park's reason answered through
+    /// the sheet of a park that does not wait for the user.
     @Test func eachCoverageCheckFindsItsHole() throws {
         // Arrange
         let declared = Set(GateCase.allCases).subtracting([.pendingInvite])
@@ -65,6 +67,8 @@ struct KitCoverageTests {
         let foreign = NeedsUserReason(
             wait: .forYouInFabric, sentence: "Kit hole.", destination: .parkedIntent(CommandID.random()), answer: .command(CommandKindID("kit.unregistered")))
         let record = RecordNeedsUser(wait: .forYouInFabric, sentence: "Kit record.", sheet: RecordSheetName("verification"), answer: CommandKindID("kit.unregistered"))
+        let confirmed = RecordNeedsUser(wait: .forYouInFabric, sentence: "Kit record.", sheet: RecordSheetName("verification"), answer: CommandKindID("kit.confirm"))
+        let ownPark = OwnParkNeedsUser(wait: WaitReasonName("kit_own_park"), sentence: "Kit park.", answer: .signedOut)
 
         // Act
         let gates = KitCoverage.gateCasesWithoutAFixture(declaredByFixtures: declared)
@@ -75,6 +79,9 @@ struct KitCoverageTests {
         let leaves = KitCoverage.leavesWithoutARule(of: "kit_tool", inputSchema: schema)
         let reasons = KitCoverage.reasonsWithoutARoute([(parked, .needsUser(foreign))], kinds: [])
         let records = KitCoverage.reasonsWithoutARoute(try KitCoverage.declaredStatuses([CommandKindID("kit.kind"): [.record(record)]]), kinds: [])
+        let answered = KitCoverage.reasonsWithoutARoute(
+            try KitCoverage.declaredStatuses([CommandKindID("kit.kind"): [.record(confirmed)]]), kinds: [confirmed.answer])
+        let ownParks = KitCoverage.reasonsWithoutARoute(try KitCoverage.declaredStatuses([CommandKindID("kit.kind"): [.ownPark(ownPark)]]), kinds: [])
 
         // Assert
         #expect(gates == [.gateCaseWithoutFixture(.pendingInvite)])
@@ -85,7 +92,9 @@ struct KitCoverageTests {
         #expect(sources == [.sourceWithoutKind(.gap)])
         #expect(leaves == [.leafWithoutRule(tool: "kit_tool", member: "shape")])
         #expect(reasons == [.reasonWithoutDestination("for_you_in_fabric: Kit hole."), .reasonWithoutAnswer("for_you_in_fabric: Kit hole.")])
-        #expect(records == [.reasonWithoutDestination("for_you_in_fabric: Kit record."), .reasonWithoutAnswer("for_you_in_fabric: Kit record.")])
+        #expect(records == [.reasonWithoutAnswer("for_you_in_fabric: Kit record.")])
+        #expect(answered == [])
+        #expect(ownParks == [.reasonWithoutAnswer("kit_own_park: Kit park.")])
     }
 
     /// The JSON view of `value`.
