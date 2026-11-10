@@ -25,7 +25,8 @@ struct ShellRightToLeftRenders {
     /// edge clear of the arrows' 84 pt floor and of the traffic lights. Inside the shell every part Fabric places by hand
     /// mirrors too (DESIGN.md 3.0): the search field's placeholder ends 29 pt before the field's right end; the list
     /// header's name ends 20 pt from the list pane's right edge with Filter and New Message at its left end, and the rows'
-    /// names end 48 pt from it; the conversation header's title stands in the card left of the star, which is at the
+    /// names end 48 pt from it (a section header's name ends there in dark and 20 pt from it in light, the owner's light
+    /// capture); the conversation header's title stands in the card left of the star, which is at the
     /// card's right end, and each tab's label lies in its tab, Messages rightmost; the messages' avatars end 20 pt from
     /// the card's right edge; "New" sits 20 pt from its left edge; and the composer's Send is at the box's left end. All
     /// read back from the renders' sidecars.
@@ -88,8 +89,6 @@ struct ShellRightToLeftRenders {
             let headerButtons = views.filter { $0.className.hasSuffix(".ListHeaderButton") }
             #expect(headerButtons.count == 2 && headerButtons.allSatisfy { $0.frame.x + $0.frame.width <= list.x + 70 }, "\(headerButtons.map(\.frame))")
             let rowNames = views.filter { $0.className.hasSuffix(".RowLabel") && $0.frame.y > 100 && $0.frame.x >= list.x && !$0.textRuns.isEmpty }
-            // The rows' names end 48 pt from the pane's right edge; a section header's name ends there in dark and 20 pt
-            // from it in light (the owner's light capture).
             let namesAt48 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 48)) < 0.5 }
             let namesAt20 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 20)) < 0.5 }
             #expect(namesAt48.count > namesAt20.count && namesAt48.count + namesAt20.count == rowNames.count, "\(rowNames.map(\.frame))")
