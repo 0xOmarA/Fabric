@@ -6,6 +6,7 @@ import FabricStore
 import FabricTestHarness
 import FabricTestScratch
 import Foundation
+import Testing
 
 /// The bundled agent of the `gui` suite (ES-S6 of ES 4.3; PN-P7, BB-A28, PN-S28, PN-S28b, PN-S35, PN-S36): the real
 /// `Fabric.app` assembled by `scripts/bundle.sh --suite gui`, its executable started by launchd in the agent role from a
@@ -25,8 +26,29 @@ enum GuiSuite {
         ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "gui"
     }
 
+    /// Whether the run leaves the suite free to take the screen: false while it asks for the built-in display
+    /// (`FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets while the owner works at the Mac).
+    static var mayTakeTheScreen: Bool {
+        WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
+    }
+
     /// The SwiftPM build folder of the suite's assemblies, outside the outer `swift test`'s locked folder.
     static let buildFolder = HarnessEnvironment.current.repositoryRoot.appending(path: "build/gui-swiftpm", directoryHint: .isDirectory)
+}
+
+extension Trait where Self == ConditionTrait {
+    /// The trait of every suite of the `gui` suite: skipped while the run asks for the built-in display
+    /// (`GuiSuite.mayTakeTheScreen`). Its checks launch the real app, which a clicked notification or a second launch
+    /// activates (the person's focus), post real notifications, which macOS shows on the main display, and copy items
+    /// into the login keychain, where macOS may show a dialog; none of that can be kept off the owner's display, so the
+    /// suite runs only when he starts it at the Mac outside the queue (`FocusSourceTests`, FabricToolingTests).
+    static var skippedUnderTheScreenRequest: Self {
+        .enabled(
+            "skipped(windowOffTheBuiltInDisplay): the gui suite takes the person's focus and shows notifications and dialogs on the main display, and the run asks for the built-in display"
+        ) {
+            GuiSuite.mayTakeTheScreen
+        }
+    }
 }
 
 /// One assembled suite bundle.

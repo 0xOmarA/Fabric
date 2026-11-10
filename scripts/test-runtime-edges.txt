@@ -69,6 +69,8 @@ Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platfor
 Sources/FabricTestDriver/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver is the one code that may name its permission requests
 Tests/FabricTestDriverTests/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver's own tests may name its permission requests
 Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant
+Sources/FabricPlatformProbe/ -> FabricToolingTests  # FocusSourceTests: the probe activates only through ProbeFocus, and hands its activation on only after that check
+Tests/FabricSystemTests/ -> FabricToolingTests  # FocusSourceTests: every gui suite skips under the window-screen request, and no system test activates an app or opens one activated
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)
@@ -76,7 +78,7 @@ Sources/FabricSync/Send/Media/Prepare/ -> FabricInteropTests/AgentAccess  # Agen
 Sources/FabricSync/Media/AttachmentReads.swift -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the in-memory attachment reads against nio (AA 7.6)
 
 # Paths nothing builds or reads, or that only opt-in, interface-driven runs use.
-Tests/XCUI/ -> not-run  # XCUITests run by scripts/gui-automation.sh, opt-in
+Tests/XCUI/ -> not-run FabricToolingTests  # XCUITests run by scripts/gui-automation.sh, opt-in; GlobalInputTests reads them for XCUI input outside a class that skips under the window-screen request
 Prototypes/ -> none  # a separate package of design prototypes; no target or test reads it
 Benchmarks/ -> none  # FabricBench report output; report-only, never gates
 .gitignore -> none  # read by git only

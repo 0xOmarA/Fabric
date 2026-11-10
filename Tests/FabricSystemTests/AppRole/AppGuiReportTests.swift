@@ -17,7 +17,7 @@ import Testing
 /// test still fails on what the scenario must do (the first page shows 60 rooms, the media scroll reaches both ends and
 /// holds media interest within five screens). Only `scripts/test.sh report` with `gui --opt-in` runs it, the owner at
 /// the Mac (the windows come on screen and the sealing items go into the login keychain).
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest, .reportRun)
 struct AppGuiReportTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: five launches, each timed from the launcher's
     /// `CLOCK_UPTIME_RAW` reading to the first frame (targets p50 250 ms, p95 350 ms), with the first page of rooms shown.

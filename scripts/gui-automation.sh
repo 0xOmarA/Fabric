@@ -107,8 +107,9 @@ if [[ $BUILD_ONLY -eq 1 ]]; then
 fi
 
 # 3. The tests, with the bundle and the scratch root passed to the runner (TEST_RUNNER_ prefixed variables reach
-# the test process without the prefix), and in both modes the run's FABRIC_WINDOW_SCREEN, which the test passes on to
-# the app it launches. What macOS starts on its own in gui-notify (the UI role a banner click starts, the agent
+# the test process without the prefix), and in both modes the run's FABRIC_WINDOW_SCREEN. Both classes skip every test
+# while it is builtin (the machine queue sets it): XCUI's launch activates the app and its clicks and keys are the
+# person's input. What macOS starts on its own in gui-notify (the UI role a banner click starts, the agent
 # SMAppService registered and the UI role that agent launches) gets no environment of the run: see docs/TESTING.md
 # section 2 "UI".
 case "$MODE" in

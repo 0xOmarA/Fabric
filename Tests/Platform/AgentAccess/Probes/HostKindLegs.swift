@@ -3,9 +3,10 @@ import Testing
 
 extension PlatformChecks.AgentAccessProbes {
     /// AA-P7's Terminal leg: a program run from a shell Terminal starts under `/usr/bin/login` measures as Terminal, a
-    /// `.terminal` host, past `login` and the shells; recorded `skipped(windowOffTheBuiltInDisplay)` when the run asks for
-    /// the built-in display beside another one (`UnplacedWindows`).
-    @Test func terminalLegNamesTerminal() async throws {
+    /// `.terminal` host, past `login` and the shells. Like every leg it registers the job, so it is skipped while the run
+    /// asks for the built-in display beside another one (`.registersABackgroundItem`); the leg's own record
+    /// `skipped(windowOffTheBuiltInDisplay)` (`UnplacedWindows`) is the backstop for Terminal's window on that path.
+    @Test(.registersABackgroundItem) func terminalLegNamesTerminal() async throws {
         // Arrange
         let leg = HostLeg.terminal
 
@@ -18,7 +19,7 @@ extension PlatformChecks.AgentAccessProbes {
 
     /// AA-P7's iTerm2 leg: as Terminal's, for iTerm2; recorded `skipped(hostAbsent)` when iTerm2 is not installed, and
     /// `skipped(windowOffTheBuiltInDisplay)` as Terminal's.
-    @Test func iTermLegNamesITerm() async throws {
+    @Test(.registersABackgroundItem) func iTermLegNamesITerm() async throws {
         // Arrange
         let leg = HostLeg.iTerm2
 
@@ -32,7 +33,7 @@ extension PlatformChecks.AgentAccessProbes {
     /// AA-P7's `ssh` leg: a program run over `ssh` into this Mac measures as the SSH session (`sshd-session`), a
     /// `.remoteSession` host; recorded `skipped(remoteLoginUnavailable)` when a key login to this Mac does not succeed
     /// without a prompt (Remote Login off, or no key the Mac accepts).
-    @Test func sshLegNamesTheRemoteSession() async throws {
+    @Test(.registersABackgroundItem) func sshLegNamesTheRemoteSession() async throws {
         // Arrange
         let leg = HostLeg.ssh
 
@@ -45,7 +46,7 @@ extension PlatformChecks.AgentAccessProbes {
 
     /// AA-P7's tmux leg: a program run inside tmux, whose server's parent is launchd, measures as tmux, a `.terminal`
     /// host; recorded `skipped(hostAbsent)` when tmux is not installed.
-    @Test func tmuxLegNamesTmux() async throws {
+    @Test(.registersABackgroundItem) func tmuxLegNamesTmux() async throws {
         // Arrange
         let leg = HostLeg.tmux
 
@@ -57,7 +58,7 @@ extension PlatformChecks.AgentAccessProbes {
     }
 
     /// AA-P7's screen leg: as tmux's, for screen.
-    @Test func screenLegNamesScreen() async throws {
+    @Test(.registersABackgroundItem) func screenLegNamesScreen() async throws {
         // Arrange
         let leg = HostLeg.screen
 
@@ -70,7 +71,7 @@ extension PlatformChecks.AgentAccessProbes {
 
     /// AA-P7's `sudo` leg: `sudo` is never stepped over, so a program run under it measures as `sudo` itself; recorded
     /// `skipped(sudoNeedsPassword)` when `sudo -n` would need a password, which the suite never types.
-    @Test func sudoLegIsNotSteppedOver() async throws {
+    @Test(.registersABackgroundItem) func sudoLegIsNotSteppedOver() async throws {
         // Arrange
         let leg = HostLeg.sudo
 
@@ -83,7 +84,7 @@ extension PlatformChecks.AgentAccessProbes {
 
     /// AA-P7's fuse leg: the probe reads the installed desktop client's Electron framework with `ElectronFuses`, which
     /// needs no session of the client; recorded `skipped(clientAbsent)` only when the client is not installed.
-    @Test func desktopClientFusesAreRead() async throws {
+    @Test(.registersABackgroundItem) func desktopClientFusesAreRead() async throws {
         // Arrange
         let facts = try FactRecord("AA-P7-fuses")
         let framework = HostLeg.desktopClientFramework

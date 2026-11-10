@@ -10,7 +10,7 @@ internal import Foundation
 ///
 /// ```swift
 /// configuration.environment = ["FABRIC_DATA_ROOT": root].merging(WindowScreenRequest.forwarded()) { _, forwarded in forwarded }
-/// try Processes.tool("/usr/bin/open", ["-n"] + WindowScreenRequest.openArguments() + [app.path()])
+/// try Processes.tool("/usr/bin/open", ["-g", "-n"] + WindowScreenRequest.openArguments() + [app.path()])
 /// ```
 nonisolated package enum WindowScreenRequest {
     /// The environment variable.
@@ -32,6 +32,14 @@ nonisolated package enum WindowScreenRequest {
     /// ruled out.
     package static func forbidsUnplacedWindows(_ environment: [String: String], displays: [Bool]) -> Bool {
         asksForBuiltin(environment) && displays.count > 1 && displays.contains(true)
+    }
+
+    /// Whether a process of the run may activate itself or an app it opens: never while `environment` asks for the
+    /// built-in display, whatever displays are attached, because activating takes the person's keyboard focus and puts
+    /// the app's menus in the menu bar, which no placement can keep off the display they are using. A check whose
+    /// subject is activation is skipped then instead (the platform suite's `.takesFocus`).
+    package static func allowsActivation(_ environment: [String: String]) -> Bool {
+        !asksForBuiltin(environment)
     }
 
     /// The request of `environment` as variables for a child process: the variable and its value when it is set,

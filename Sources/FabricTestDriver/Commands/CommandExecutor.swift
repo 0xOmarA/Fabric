@@ -252,12 +252,14 @@ extension String {
 }
 
 /// `openApplication`: LaunchServices opens a bundle, as Finder and the Dock do or as `open -n` does, passing on the
-/// driver's window-screen request (`WindowScreenRequest`), which LaunchServices would otherwise drop.
+/// driver's window-screen request (`WindowScreenRequest`), which LaunchServices would otherwise drop. The opened app is
+/// activated, as Finder's open activates it, only while the run does not ask for the built-in display
+/// (`WindowScreenRequest.allowsActivation`): an activation takes the person's focus.
 enum ApplicationOpener {
     /// Opens the bundle at `path` and waits for LaunchServices' answer.
     static func open(path: String, mode: OpenMode, deadline: Deadline) -> DriverResult {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
+        configuration.activates = WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
         configuration.createsNewApplicationInstance = mode == .newInstance
         configuration.environment = WindowScreenRequest.forwarded()
         let answer = LaunchAnswer()

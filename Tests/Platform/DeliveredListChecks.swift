@@ -9,7 +9,7 @@ extension PlatformChecks {
         /// PN-P6: a notification posted by either role is listed and removable by the other (W0-6 a, which must
         /// hold, PN 0.3); whether the rebuilt bundle lists the previous build's notification is recorded (W0-6 b,
         /// either branch is designed, PN 1.8.5).
-        @Test(.showsSystemNotificationUI, arguments: ProbeBackend.allCases)
+        @Test(.showsSystemNotificationUI, .registersABackgroundItem, arguments: ProbeBackend.allCases)
         func deliveredListIsSharedByBothRolesAndSurvivesRebuild(backend: ProbeBackend) async throws {
             // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)

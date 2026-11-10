@@ -47,16 +47,18 @@ struct InterfaceProbeRole {
             executor.handle(userInfo)
         }
         let activations = DistributedListener(name: ProbeChannel.activation(of: bundleIdentifier)) { userInfo in
-            application.activate()
+            ProbeFocus.activate()
             recorder.record(.activated, values: userInfo)
         }
         application.setActivationPolicy(.regular)
         let window = ProbeWindow.make(pid: ProcessInfo.processInfo.processIdentifier)
         // Placed before it is ordered front: it is ordered before the role activates, so it would show behind the
-        // active app's window on the other display, and the watch would move it only once it showed there.
+        // active app's window on the other display, and the watch would move it only once it showed there. While the
+        // run asks for the built-in display the role does not activate (`ProbeFocus`), so it never takes the person's
+        // focus and its window stays behind theirs.
         ProbeWindowScreen.placement().place(window)
         window.makeKeyAndOrderFront(nil)
-        application.activate()
+        ProbeFocus.activate()
         let operations = self.operations
         let launchValues = activationValues
         jobs.submit {

@@ -71,13 +71,13 @@ enum SignedBundle {
         return output.appending(path: "Fabric.app", directoryHint: .isDirectory)
     }
 
-    /// Launches the bundle through LaunchServices with `--self-test keychain <case> <run> <result>` and returns
-    /// the result lines as a dictionary.
+    /// Launches the bundle through LaunchServices with `--self-test keychain <case> <run> <result>`, never activated
+    /// (`open -g`), and returns the result lines as a dictionary.
     static func selfTest(_ bundle: URL, case name: String, run: String) throws -> [String: String] {
         let result = try TestScratch.newFolder(named: "account").appending(path: "result.txt")
         try launch(
             URL(filePath: "/usr/bin/open"),
-            ["-n", "-W", bundle.path(percentEncoded: false), "--args", "--self-test", "keychain", name, run,
+            ["-g", "-n", "-W", bundle.path(percentEncoded: false), "--args", "--self-test", "keychain", name, run,
              result.path(percentEncoded: false)])
         let text = try String(contentsOf: result, encoding: .utf8)
         return Dictionary(

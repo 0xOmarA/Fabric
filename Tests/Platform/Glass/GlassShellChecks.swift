@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import Foundation
 import Testing
 
@@ -24,12 +25,15 @@ extension PlatformChecks {
     /// default or affected run (`AffectedSelectionTests.noDefaultOrAffectedRunSelectsTheGlassScreenCheck`); it
     /// captures only the shell's own window (`WindowCapture.capturableOwner`); and it never asks for the Screen
     /// Recording grant. Without the grant every check is skipped as not granted, so nothing raises the prompt. The
-    /// shell's windows follow `FABRIC_WINDOW_SCREEN=builtin` onto the Mac's built-in display (`expectPlacement`).
+    /// shell's windows follow `FABRIC_WINDOW_SCREEN=builtin` onto the Mac's built-in display (`expectPlacement`). Every
+    /// check measures the shell as the frontmost app, with its window key, and so takes the person's focus: each is
+    /// skipped whenever the run asks for the built-in display (`.takesFocus`), and runs when the owner starts the suite
+    /// at the Mac outside the queue.
     @Suite(.enabled(if: GlassGrant.screenRecordingIsNotRefused(), "Screen Recording not granted to Fabric Test Driver: the glass checks skip and never ask; the owner's one-time step is in Tests/Platform/ManualChecks.md"))
     struct GlassShell {
         /// The nine items' light half: at both ends of the glass setting items 1 and 9; at the clear end items 2, 3,
         /// 4, 5 and 8; with the window inactive item 7.
-        @Test(.opensSystemSettingsOrControlCenter) func glassItemsInLightAtBothGlassEnds() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassItemsInLightAtBothGlassEnds() async throws {
             // Arrange
             var run = try await GlassRun.open("light")
 
@@ -42,7 +46,7 @@ extension PlatformChecks {
         }
 
         /// The nine items' dark half, as `glassItemsInLightAtBothGlassEnds` measures them in light.
-        @Test(.opensSystemSettingsOrControlCenter) func glassItemsInDarkAtBothGlassEnds() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassItemsInDarkAtBothGlassEnds() async throws {
             // Arrange
             var run = try await GlassRun.open("dark")
 
@@ -55,7 +59,7 @@ extension PlatformChecks {
         }
 
         /// Items 2 and 8 with the sidebar toggled, and items 2, 3 and 8 in full screen, in dark (R1, R3, R5, R6).
-        @Test(.opensSystemSettingsOrControlCenter) func glassLayoutItemsWithTheSidebarToggledAndInFullScreen() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassLayoutItemsWithTheSidebarToggledAndInFullScreen() async throws {
             // Arrange
             var run = try await GlassRun.open("layout")
 
@@ -69,7 +73,7 @@ extension PlatformChecks {
 
         /// Item 6 in dark: the system's opaque glass under Reduce Transparency and the bordered glass under Increase
         /// Contrast, each against the dark capture at rest.
-        @Test(.opensSystemSettingsOrControlCenter) func glassOpaqueAndBorderedFormsUnderReduceTransparencyAndIncreaseContrast() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassOpaqueAndBorderedFormsUnderReduceTransparencyAndIncreaseContrast() async throws {
             // Arrange
             var run = try await GlassRun.open("accessibility")
 
@@ -83,7 +87,7 @@ extension PlatformChecks {
 
         /// R15: the source-list table's effective row size read with System Settings' sidebar icon size at small,
         /// medium and large.
-        @Test(.opensSystemSettingsOrControlCenter) func glassProbeRowSizeFollowsTheSidebarIconSize() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassProbeRowSizeFollowsTheSidebarIconSize() async throws {
             // Arrange
             var run = try await GlassRun.open("r15")
 
@@ -101,7 +105,7 @@ extension PlatformChecks {
         /// between and around its controls; B3 a drag on its empty part moves the window and B4 a double click there
         /// acts as the title bar's (the person's Double-click a window's title bar setting). The toolbar holds nothing for
         /// a call, as Slack's title bar holds nothing for a huddle.
-        @Test func toolbarGeometryMatchesSpec() async throws {
+        @Test(.takesFocus) func toolbarGeometryMatchesSpec() async throws {
             // Arrange
             var run = try await GlassRun.open("toolbar-band")
 
@@ -116,7 +120,7 @@ extension PlatformChecks {
         }
 
         /// R2 and R17 on the dark card: the corner probe's radii and the platters' edges against the emulation's frames.
-        @Test(.opensSystemSettingsOrControlCenter) func glassProbesCornersAndPlatters() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassProbesCornersAndPlatters() async throws {
             // Arrange
             var run = try await GlassRun.open("r2-r17")
 
@@ -132,7 +136,7 @@ extension PlatformChecks {
         /// wash moved off the pane's edge item 2 fails, with square card corners item 3, with the account tile under
         /// the traffic lights item 8, with the header's capsules merged item 5, with the placeholder in the band's
         /// colour item 1, and with Send's glyph taken away item 9.
-        @Test(.opensSystemSettingsOrControlCenter) func glassItemsFailOnABrokenShell() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassItemsFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-items")
 
@@ -146,7 +150,7 @@ extension PlatformChecks {
 
         /// The broken runs of R2, R15 and R17: corners configured otherwise than reported, a table that pins its row size
         /// and platter frames moved 6 pt; each answer fails.
-        @Test(.opensSystemSettingsOrControlCenter) func glassProbesFailOnABrokenShell() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassProbesFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-probes")
 
@@ -160,7 +164,7 @@ extension PlatformChecks {
 
         /// The broken run of B1 to B4: with the band item held to 500 pt B1 fails, with a fill behind the band (a
         /// platter's stand-in) B2, and with a view over the band's empty part that keeps the mouse to itself B3 and B4.
-        @Test func toolbarBandChecksFailOnABrokenShell() async throws {
+        @Test(.takesFocus) func toolbarBandChecksFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-toolbar-band")
 
@@ -594,14 +598,16 @@ struct GlassProbeShell {
         ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]
     }
 
-    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices and waits for its
-    /// window to be visible: the probe records `glassShellShown` when the window's occlusion state holds `.visible`
-    /// and a frame has ticked.
+    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices, activated as the
+    /// checks measure it, and waits for its window to be visible: the probe records `glassShellShown` when the window's
+    /// occlusion state holds `.visible` and a frame has ticked. Every check that starts it carries `.takesFocus`; should
+    /// one start it while the run asks for the built-in display, neither the launch nor the shell activates
+    /// (`WindowScreenRequest.allowsActivation`, `ProbeFocus`).
     static func open(_ bundle: ScratchBundle) async throws(PlatformCheckError) -> GlassProbeShell {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.arguments = ["--platform-probe=glass-shell"]
-        configuration.activates = true
+        configuration.activates = WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
         if let screen = windowScreen {
             configuration.environment = ["FABRIC_WINDOW_SCREEN": screen]
         }

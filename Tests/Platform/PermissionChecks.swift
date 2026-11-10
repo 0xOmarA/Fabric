@@ -33,7 +33,7 @@ extension PlatformChecks {
         /// machine-wide record (`PlatformState.permissionRecord`, shared by every worktree and clone) is absent or
         /// names another identifier; the record is written before the first request, so the identifier is never asked
         /// twice and leaves at most one Notifications entry, which the check finally asks the driver to remove.
-        @Test(.enabled(if: PermissionCheckRecord.isPending, "PN-M8 has run on this machine; see \(PermissionCheckRecord.path)"), .opensSystemSettingsOrControlCenter, .showsSystemNotificationUI)
+        @Test(.enabled(if: PermissionCheckRecord.isPending, "PN-M8 has run on this machine; see \(PermissionCheckRecord.path)"), .opensSystemSettingsOrControlCenter, .showsSystemNotificationUI, .registersABackgroundItem)
         func onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer() async throws {
             // Arrange
             let bundle = try assembled.add(ScratchBundle.assemble(.permission))
@@ -85,7 +85,7 @@ extension PlatformChecks {
         /// PN-M9 (PN-D11, permission loss and regain): "Allow notifications" switched off in System Settings is read as
         /// `denied` by both roles and a post from the headless role is recorded; switched on again, both read
         /// `authorized` and the headless role posts. The two roles always read the same status.
-        @Test(.opensSystemSettingsOrControlCenter, .showsSystemNotificationUI) func permissionLossAndRegainReachBothRolesAlike() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .showsSystemNotificationUI, .registersABackgroundItem) func permissionLossAndRegainReachBothRolesAlike() async throws {
             // Arrange
             let facts = try FactRecord("PN-M9")
             let bundle = try assembled.add(ScratchBundle.assemble())

@@ -28,7 +28,7 @@ extension PlatformChecks {
         /// (designed: `requiresApproval`, rendered `needsApproval`; another code maps to the same state), whether
         /// launchd stopped the headless role meanwhile, and whether switching it on again started it. Only the switch's
         /// states and the status after switching on are asserted; the job's reaction is recorded.
-        @Test(.opensSystemSettingsOrControlCenter) func backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .registersABackgroundItem) func backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain() async throws {
             // Arrange
             let facts = try FactRecord("PN-M3-login-items")
             let roles = try await bundle.startBothRoles()
@@ -64,7 +64,7 @@ extension PlatformChecks {
         /// the driver demonstrably observes this bundle's tile and processes before it reports none. Weaker oracle: the
         /// Dock's own click is not performed, because keeping a tile in the Dock would change the owner's Dock; a Dock
         /// click opens through the same LaunchServices call.
-        @Test func headlessRoleStaysInvisibleAndAFinderOpenReachesTheInterface() async throws {
+        @Test(.registersABackgroundItem, .takesFocus) func headlessRoleStaysInvisibleAndAFinderOpenReachesTheInterface() async throws {
             // Arrange
             let facts = try FactRecord("PN-M3-invisibility")
             let roles = try await bundle.startBothRoles()

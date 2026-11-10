@@ -17,7 +17,7 @@ import Testing
 /// the job is loaded into the owner's launchd session); everywhere else it is skipped. The bundled agent runs on the
 /// system clocks, so its ownership is read from `agent.sqlite` with `BundledAgentScenario`'s waits; the app's milestones
 /// are its suite report's lines, awaited on the file's writes.
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn))
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AgentAccessGuiTests {
     /// AA-GUI1 `quittingTheAppKeepsAgentAccessServing`: one SDK session through the bundled bridge lists the same tools
     /// before the app launches, while the app owns the account and after the app has quit and the agent owns it again,

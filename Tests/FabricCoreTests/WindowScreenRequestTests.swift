@@ -37,6 +37,21 @@ struct WindowScreenRequestTests {
         #expect(answers == [true, true, false, false, false, false, false])
     }
 
+    /// A process of the run may activate only while the run does not ask for the built-in display, in any case of the
+    /// value; another value or none allows it. The displays play no part: the person's focus is theirs with one display.
+    @Test func activationIsAllowedOnlyWithoutTheBuiltInRequest() {
+        // Arrange
+        let environments: [[String: String]] = [
+            ["FABRIC_WINDOW_SCREEN": "builtin"], ["FABRIC_WINDOW_SCREEN": "BUILTIN"], ["FABRIC_WINDOW_SCREEN": "main"], ["HOME": "/Users/someone"],
+        ]
+
+        // Act
+        let answers = environments.map(WindowScreenRequest.allowsActivation)
+
+        // Assert
+        #expect(answers == [false, false, true, true])
+    }
+
     /// A set request is passed on as the variable and as `open --env`; nothing else of the environment goes with it.
     @Test func setRequestIsPassedOnAlone() {
         // Arrange

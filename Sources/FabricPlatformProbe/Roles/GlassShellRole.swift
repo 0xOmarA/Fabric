@@ -19,7 +19,9 @@ internal import os
 /// `awaitFrame` (the window's screen frame before a gesture: waits
 /// until the frame differs or the window is miniaturized), `restoreFrame` (a screen frame to put the window back to),
 /// `break` (a `ShellBreakage`: the deliberate breakage of one probe's subject for its broken run, kept until the shell
-/// quits) and `quit`.
+/// quits) and `quit`. The shell activates itself at launch and for `fullScreen`, `key` and `restoreFrame` only while
+/// the run does not ask for the built-in display (`ProbeFocus`); the checks that send those commands are skipped while
+/// it does (`.takesFocus`).
 @MainActor
 struct GlassShellRole {
     /// Where records go.
@@ -48,7 +50,7 @@ struct GlassShellRole {
             recorder.record(.glassShellLocked)
         }
         shell.show()
-        application.activate()
+        ProbeFocus.activate()
         await ProbeRunLoop.run(application, performing: ProbeJobs(), keepingAlive: [shell, commands, locks])
     }
 }
@@ -343,7 +345,7 @@ final class GlassShell: NSObject {
         case .fullScreen(let on):
             fullScreenTransitions = 0
             if window.styleMask.contains(.fullScreen) != on {
-                NSApplication.shared.activate()
+                ProbeFocus.activate()
                 window.makeKeyAndOrderFront(nil)
                 window.toggleFullScreen(nil)
             } else {
@@ -360,7 +362,7 @@ final class GlassShell: NSObject {
             condition = { [window, helper] in !window.isKeyWindow && helper.isKeyWindow }
         case .key:
             helper.orderOut(nil)
-            NSApplication.shared.activate()
+            ProbeFocus.activate()
             window.makeKeyAndOrderFront(nil)
             condition = { [window] in window.isKeyWindow }
         case .settle(let expectations):
@@ -381,7 +383,7 @@ final class GlassShell: NSObject {
                 window.zoom(nil)
             }
             window.setFrame(Self.appKitFrame(fromScreen: frame), display: true)
-            NSApplication.shared.activate()
+            ProbeFocus.activate()
             window.makeKeyAndOrderFront(nil)
             condition = { [window] in !window.isMiniaturized && Self.screenFrame(of: window).distance(to: frame) < 1 }
         case .breakage(let breakage):

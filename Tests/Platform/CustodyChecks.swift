@@ -32,7 +32,7 @@ extension PlatformChecks {
         /// EI K12: the launchd-spawned headless role updates the item the UI role created (`SecItemUpdate` status
         /// 0, as `CustodyMirror` writes the watermark), before and after a rebuild, and the UI role still reads it
         /// afterwards.
-        @Test(.mayShowAKeychainDialog) func headlessRoleUpdatesAppKeychainItemSilently() async throws {
+        @Test(.mayShowAKeychainDialog, .registersABackgroundItem) func headlessRoleUpdatesAppKeychainItemSilently() async throws {
             // Arrange
             let facts = try FactRecord("EI-K12-update")
             let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())

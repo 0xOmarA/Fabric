@@ -18,7 +18,7 @@ import Testing
 /// is counted in `Counts/` and in `AgentAccessBridgeChecks`. The bundled agent runs on the system clocks, so real time
 /// passes here: only `scripts/test.sh report` with `gui --opt-in` runs it, the owner at the Mac, and its waits on the
 /// bridge are bounded by this file's own `bridgeWithin`, since a report run has no watchdog.
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest, .reportRun)
 struct AgentAccessGuiReportTests {
     /// AA-B1's bundled-agent leg (`access.bundled.idle`): the CPU share in parts per million and the footprint after the
     /// window, with the preference on and off, and their difference against the 0.35 MB target.
