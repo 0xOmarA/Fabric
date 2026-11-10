@@ -1,5 +1,8 @@
 import FabricCore
+import FabricCrypto
 import FabricE2EE
+import FabricPresentation
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI

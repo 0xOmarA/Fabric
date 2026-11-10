@@ -110,17 +110,20 @@ struct RecoveryKeyKeptCapabilityTests {
         }
     }
 
-    /// Alice has recovery and a backup, then resets her identity (answering the password stage), which shows a new
-    /// recovery key; she then resets the key backup without typing a key, as the Reset Key Backup sheet lets her: the new
-    /// backup version's key is stored under the reset's new key, which the checker opens with the key the reset showed,
-    /// and the version is signed by the new master key.
+    /// Alice, in an encrypted room with Bob, has recovery and a backup, then resets her identity (answering the password
+    /// stage), which shows a new recovery key; she then resets the key backup without typing a key, as the Reset Key
+    /// Backup sheet lets her, the old backup restored first: the new backup version's key is stored under the reset's new
+    /// key, which the checker opens with the key the reset showed, and the version is signed by the new master key.
     @Test func backupResetAfterResettingTheIdentityIsStoredUnderTheResetsRecoveryKey() async throws {
-        try await SecurityPeers.run { scenario, _ in
+        try await SecurityPeers.run { scenario, peers in
             // Arrange
+            let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
+            try await app.open(room)
             let first = try await app.perform(.setUpRecovery(.randomKey))
             let enabled = try await app.perform(.enableBackup)
             let before = try await scenario.server.backupVersion(as: alice)
