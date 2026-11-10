@@ -23,6 +23,9 @@ is the build's scratch path:
 
     python3 scripts/trace/proofs/delegated-ids.py "$PWD" [.build/b]
 
+Run on the tree of commit ecacf4f79 (job 1110-144914-2473 of the machine queue): unmutated, both tests passed; each of
+the 10 mutants failed each of the 16 expectations it guards and no other, and the generator was put back.
+
 A guarded expectation is killed when its `#expect` fails.
 """
 import subprocess, sys, os
