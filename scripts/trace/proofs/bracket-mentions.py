@@ -16,6 +16,9 @@ is the build's scratch path:
 
     python3 scripts/trace/proofs/bracket-mentions.py "$PWD" [.build/b]
 
+Run on the tree of commit ec9649d9d (job 1110-190021-d0fa of the machine queue): unmutated, both tests passed; each of
+the 4 mutants failed each of the 8 expectations it guards and no other, and the generator was put back.
+
 A guarded expectation is killed when its `#expect` fails.
 """
 import subprocess, sys, os
