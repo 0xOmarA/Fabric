@@ -554,7 +554,6 @@ package final class MainWindowController: NSWindowController {
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
         }
-        applyRowDensity()
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()
