@@ -197,12 +197,13 @@ struct MenuRulesCompositionTests {
     /// `everySurfaceOffersOnlyWhatTheServerAndRoomSupport` (CR-W14-15, owner decision 15), in process: the menu bar, the
     /// header's ⋯ menu and a message's menu read against three servers (one advertising only the spec's minimum, r0.6.1
     /// and v1.1 with no `/capabilities` answer read; one advertising v1.1 alone; a full one advertising v1.12) over rooms
-    /// of versions 1, 7, 8, 10 and 12, each also with the user holding no power. An item whose server fact is missing
-    /// (Jump to Date… below v1.6) is hidden, never shown disabled; an item whose room fact fails (Reply, Add Reaction…,
-    /// Edit Last Message and the call items for a member without power) is hidden; and every item a surface shows
-    /// disabled is so for one of 3.29's temporary states (the composer's formatting items, disabled while no text field
-    /// has focus, are the focused text's and not swept here). The fault proxy's older-server rule is the integration
-    /// suite's; here the server's facts are recorded in the store as a refresh would record them.
+    /// of versions 1, 7, 8, 10 and 12, each also with the user holding no power (from version 12 the creator holds power
+    /// above every level and may not be listed in `users`, so there the power levels list no one). An item whose server
+    /// fact is missing (Jump to Date… below v1.6) is hidden, never shown disabled; an item whose room fact fails (Reply,
+    /// Add Reaction…, Edit Last Message and the call items for a member without power) is hidden; and every item a
+    /// surface shows disabled is so for one of 3.29's temporary states (the composer's formatting items, disabled while
+    /// no text field has focus, are the focused text's and not swept here). The fault proxy's older-server rule is the
+    /// integration suite's; here the server's facts are recorded in the store as a refresh would record them.
     @Test func everySurfaceOffersOnlyWhatTheServerAndRoomSupport() async throws {
         // Arrange
         let versions = ["1", "7", "8", "10", "12"]
@@ -220,7 +221,6 @@ struct MenuRulesCompositionTests {
             for (index, version) in versions.enumerated() {
                 let create = SceneState(type: "m.room.create", content: #"{"room_version":"\#(version)","creator":"@alice:fabric.test"}"#)
                 state[index * 2] = [create]
-                // From version 12 the creator holds power above every level and may not be listed in `users`.
                 let users = version == "12" ? "{}" : #"{"@alice:fabric.test":100}"#
                 state[index * 2 + 1] = [
                     create,
