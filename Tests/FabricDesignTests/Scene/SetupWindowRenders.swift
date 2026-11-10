@@ -43,7 +43,7 @@ struct SetupWindowRenders {
 
     /// The registration stages as pages of the sign-in window (3.22.12), light and dark at the window's size, each one of
     /// Slack's sign-in steps on the page's card with its title, field and aubergine Continue; and the re-authentication
-    /// and stage sheets (3.22.10) in their own windows at the sizes their pages ask for. No glass anywhere, and
+    /// and stage sheets (3.22.10) in their sheet windows at the sizes their pages ask for. No glass anywhere, and
     /// `inputError` only on the pages that refuse what was typed.
     @Test func stagePagesAndSheetsRender() async throws {
         // Arrange
@@ -451,9 +451,9 @@ struct SheetRender {
     let output: RenderOutput
 }
 
-/// The re-authentication and stage sheets (DESIGN 3.22.10) in windows like the ones the main window presents them in
-/// (titled, closable), each at the size its page asks for: the re-authentication sheet offering OAuth and the password,
-/// the same after a wrong password, and an account operation's password stage.
+/// The re-authentication and stage sheets (DESIGN 3.22.10) in the sheet window the window that asked begins them in
+/// (`FormHosting.dialogWindow`), each at the size its page asks for: the re-authentication sheet offering OAuth and the
+/// password, the same after a wrong password, and an account operation's password stage.
 @MainActor
 enum SetupSheetRenders {
     /// The states rendered.
@@ -496,9 +496,7 @@ enum SetupSheetRenders {
     private static func render(_ controller: NSViewController, state: String, title: String, into folder: RenderRunFolder) throws -> [SheetRender] {
         var outputs: [SheetRender] = []
         for appearance in RenderSet.a.appearances {
-            let window = NSWindow(contentViewController: controller)
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
+            let window = FormHosting.dialogWindow(controller)
             let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
             let key = try RenderKey(surface: "s22", state: state, appearance: appearance, size: size)
             outputs.append(SheetRender(state: state, title: title, output: try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))

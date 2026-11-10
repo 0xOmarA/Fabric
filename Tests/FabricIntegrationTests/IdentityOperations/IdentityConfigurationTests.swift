@@ -144,6 +144,7 @@ enum VerdictName {
         case .crossSigningMissingFromSecretStorage: "crossSigningMissingFromSecretStorage"
         case .backupKeyMissingFromSecretStorage: "backupKeyMissingFromSecretStorage"
         case .backupKeyMismatchesBackupVersion: "backupKeyMismatchesBackupVersion"
+        case .backupKeyNotHeld: "backupKeyNotHeld"
         case .publicKeysNotPublished: "publicKeysNotPublished"
         case .privateKeysMismatchPublished: "privateKeysMismatchPublished"
         case .secretAlsoEncryptedUnderOtherKeys: "secretAlsoEncryptedUnderOtherKeys"

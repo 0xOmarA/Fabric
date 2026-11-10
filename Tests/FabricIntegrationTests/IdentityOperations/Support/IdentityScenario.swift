@@ -80,7 +80,7 @@ struct IdentityScenario: Sendable {
     }
 
     /// Logs `account`'s user in once more, creating another device of the same user.
-    private static func login(_ account: TestAccount, on server: ScenarioServer) async throws -> TestAccount {
+    static func login(_ account: TestAccount, on server: ScenarioServer) async throws -> TestAccount {
         let response = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
