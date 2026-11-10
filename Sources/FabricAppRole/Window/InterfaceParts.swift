@@ -127,19 +127,22 @@ package struct InterfaceParts {
     }
 
     /// The running application's parts on the role's clocks `time`: display links (timed by a bench scenario's meter when
-    /// one runs), windows on screen on the display the run asks for (`WindowScreenPlacement.process`), the unified log,
-    /// the system panels and the system browser sheet; calls and alert sounds on `devices`, the Mac's own in the shipping
+    /// one runs), windows on screen on the display the run asks for (`WindowScreenPlacement.process`), the prompts as
+    /// sheets that bring an ordered-out window forward there first (`PromptWindows`), the unified log, the system panels
+    /// and the system browser sheet; calls and alert sounds on `devices`, the Mac's own in the shipping
     /// app and silent stand-ins in a suite bundle.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices
     ) -> InterfaceParts {
-        InterfaceParts(
+        let screen = WindowScreenPlacement.process
+        return InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
-            webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
+            webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
+            preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds(), screen: .process)
+            sounds: devices.alertSounds(), screen: screen)
     }
 }
 

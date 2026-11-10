@@ -58,9 +58,13 @@ extension PlacementScreen {
 /// `place(_:)`, `placeCentred(_:)` or `showWindow(_:)`, an app-modal session through `runModal(for:)`, a window already
 /// on screen that takes a new frame through `place(_:at:)`, which gives it its placed frame in one step. An open or save
 /// panel is never run as a panel of its own, which AppKit centres on the main display as it shows it: it runs as a
-/// sheet on the placed window that asked for it (`FilePanels`). The watch is no substitute: a window ordered front
-/// while Fabric is not active goes behind the active app's key window and becomes neither key nor main, so the watch
-/// would move it only once it is visible on the other display.
+/// sheet on the placed window that asked for it (`FilePanels`). While there is a target, no sheet begins on a window
+/// that is ordered out (closed, or never shown), which AppKit would run as a window of its own on the main display: the
+/// window is placed and brought forward first (the main window's Export Logs sheet; the window's prompts through the app
+/// role's `PromptWindows`, which leave a miniaturised window and a hidden app's windows alone, since a sheet waits with
+/// those). The watch is no substitute: a window ordered front while Fabric is not active goes behind the active app's
+/// key window and becomes neither key nor main, so the watch would move it only once it is visible on the other
+/// display.
 ///
 /// ```swift
 /// WindowScreenPlacement.process.place(window)          // before ordering it front: no flash on the other display

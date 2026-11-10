@@ -57,7 +57,8 @@ extension MainWindowController {
 
     /// Brings the window forward, opening it if it is closed, placed first on the display the run asks for
     /// (`InterfaceParts.screen`): the one show path of the main window after `present()` (the Dock and its menu,
-    /// Window › Fabric, the last state, the call window's name capsule).
+    /// Window › Fabric, the last state, the call window's name capsule, Export Logs before its sheet begins, an
+    /// activation before it navigates, `bringForward(toShow:)`).
     package func bringForward() {
         parts.presentation.orderFront(self, as: .mainWindow, screen: parts.screen)
     }

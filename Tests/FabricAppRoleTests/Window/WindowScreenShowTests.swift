@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -184,6 +185,50 @@ struct WindowScreenShowTests {
         #expect(window.orderedAt == [Self.farOnBuiltin, Self.farOnBuiltin])
     }
 
+    /// Help › Export Logs… and Help › Report a Problem… stay enabled after Close Window, and a sheet begun on a window
+    /// that is not on screen runs as a window of its own, which AppKit shows on the main display. Each item's sheet
+    /// begins on the main window only after the window was placed on the built-in display and ordered front.
+    @Test func exportLogsAndReportAProblemShowTheMainWindowPlacedBeforeTheirSheetBegins() throws {
+        // Arrange
+        let scene = try AppScene()
+        let exportWindow = Self.recorder()
+        let export = Self.mainWindow(of: scene, showing: exportWindow)
+        let reportWindow = Self.recorder()
+        let report = Self.mainWindow(of: scene, showing: reportWindow)
+
+        // Act
+        export.perform(.exportLogs)
+        report.perform(.reportProblem)
+
+        // Assert
+        #expect(export.exportSheet != nil && report.exportSheet != nil)
+        #expect(exportWindow.orderedAt == [Self.farOnBuiltin])
+        #expect(exportWindow.sheetsBegun == [1])
+        #expect(reportWindow.orderedAt == [Self.farOnBuiltin])
+        #expect(reportWindow.sheetsBegun == [1])
+    }
+
+    /// An activation brings the main window forward for a destination it shows, placed on the built-in display, before
+    /// it navigates there (`bringForward(toShow:)`), so a refusal the navigation says on it (an account that is not
+    /// signed in, accounts that cannot be read) begins on a window on screen; a Settings pane shows in the Settings
+    /// window, and the main window is left as it is.
+    @Test func anActivationBringsTheMainWindowForwardPlacedForWhatItShows() throws {
+        // Arrange
+        let scene = try AppScene()
+        let window = Self.recorder()
+        let controller = Self.mainWindow(of: scene, showing: window)
+        let room = Destination.room(Self.account, .room(try RoomId("!plans:fabric.test")), via: [])
+
+        // Act
+        controller.bringForward(toShow: .settings(.notifications))
+        let forSettings = window.orderedAt
+        controller.bringForward(toShow: room)
+
+        // Assert
+        #expect(forSettings.isEmpty)
+        #expect(window.orderedAt == [Self.farOnBuiltin])
+    }
+
     /// A Dock click with no window visible (`applicationShouldHandleReopen`) and the last state bring the main window
     /// back through the window's presentation, which places it before it shows on screen: off screen each records the
     /// main window shown (a plain `showWindow(_:)` would put it on screen unplaced, and record nothing).
@@ -208,20 +253,132 @@ struct WindowScreenShowTests {
         #expect(handled)
         #expect(after == before + 2)
     }
+
+    /// Prompts over the far displays for a run that asks for the built-in display, the app hidden when `hidden` says so;
+    /// their sheets begin on the window itself, which records them (`OrderRecordingWindow`).
+    static func prompts(appHidden hidden: Bool = false) -> SheetPrompts {
+        SheetPrompts(sheets: AppKitSheets(), windows: PromptWindows(screen: farPlacement()) { hidden })
+    }
+
+    /// A question, a question with an option, a message, New Message's and Forward…'s prompts asked on a window that
+    /// is ordered out (closed, or never shown) while the run asks for the built-in display: before each prompt's sheet
+    /// begins, the window is placed on the built-in display and brought forward, so AppKit never runs the sheet as a
+    /// window of its own on the main display. No question is cancelled: each waits on its sheet for the user.
+    @Test func aPromptOnAnOrderedOutWindowBringsItForwardPlacedBeforeItsSheetBegins() throws {
+        // Arrange
+        let window = Self.recorder()
+        let prompts = Self.prompts()
+        let option = ConfirmationOption(title: "Leave conversations", line: "", isOn: false)
+        let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans")]
+        var answers: [String] = []
+
+        // Act
+        prompts.confirm(AccountSheetEndingTests.question, on: window) { answers.append("\($0)") }
+        prompts.confirm(AccountSheetEndingTests.question, option: option, on: window) { answer, _ in answers.append("\(answer)") }
+        prompts.inform("The file was not sent.", on: window)
+        prompts.askForPerson(on: window) { answers.append("\($0)") }
+        prompts.chooseConversation(from: choices, on: window) { answers.append("\($0)") }
+
+        // Assert
+        #expect(window.orderedAt == Array(repeating: Self.farOnBuiltin, count: 5))
+        #expect(window.sheetsBegun == [1, 2, 3, 4, 5])
+        #expect(answers.isEmpty)
+    }
+
+    /// A window in the Dock, a window of the hidden app and a window on screen are left where they are: a prompt's
+    /// sheet begins on each as it is (on a miniaturised or hidden window it waits and shows when the window comes back),
+    /// and none of them is brought forward.
+    @Test func aPromptLeavesAMiniaturisedAHiddenAndAShownWindowWhereTheyAre() {
+        // Arrange
+        let miniaturised = Self.recorder()
+        miniaturised.saysMiniaturised = true
+        let hidden = Self.recorder()
+        let shown = Self.recorder()
+        shown.saysOnScreen = true
+
+        // Act
+        Self.prompts().inform("The file was not sent.", on: miniaturised)
+        Self.prompts(appHidden: true).inform("The file was not sent.", on: hidden)
+        Self.prompts().inform("The file was not sent.", on: shown)
+
+        // Assert
+        #expect(miniaturised.orderedAt.isEmpty && miniaturised.sheetsBegun == [0])
+        #expect(hidden.orderedAt.isEmpty && hidden.sheetsBegun == [0])
+        #expect(shown.orderedAt.isEmpty && shown.sheetsBegun == [0])
+    }
+
+    /// A message asked on a sheet (a room's details) whose window is ordered out brings forward that window, placed on
+    /// the built-in display, never the sheet on its own; the message's sheet then begins on the details sheet.
+    @Test func aPromptOnASheetBringsForwardTheWindowTheSheetIsOn() {
+        // Arrange
+        let window = Self.recorder()
+        let details = Self.recorder()
+        details.saysSheetOf = window
+
+        // Act
+        Self.prompts().inform("The room could not be changed.", on: details)
+
+        // Assert
+        #expect(window.orderedAt == [Self.farOnBuiltin])
+        #expect(details.orderedAt.isEmpty)
+        #expect(details.sheetsBegun == [0])
+    }
+
+    /// The main window, closed and ordered out, comes forward for a prompt through its controller's `showWindow(_:)`,
+    /// which opens a closed window, once it is placed on the built-in display.
+    @Test func aPromptOnTheClosedMainWindowShowsItThroughItsControllerPlacedFirst() throws {
+        // Arrange
+        let scene = try AppScene()
+        let window = Self.recorder()
+        let controller = Self.mainWindow(of: scene, showing: window)
+
+        // Act
+        Self.prompts().inform("The account is not signed in.", on: window)
+
+        // Assert
+        #expect(controller.window === window)
+        #expect(window.orderedAt == [Self.farOnBuiltin])
+        #expect(window.sheetsBegun == [1])
+    }
 }
 
 /// A window that records its frame each time it is asked to go on screen and never reaches the window server: every
-/// way of ordering it front is overridden and none calls AppKit's. `center()` puts it at `centredFrame` (AppKit's own
-/// reads the Mac's displays), and AppKit's frame saves are recorded instead of written to the defaults.
+/// way of ordering it front is overridden and none calls AppKit's, and so is beginning a sheet on it. `center()` puts
+/// it at `centredFrame` (AppKit's own reads the Mac's displays), and AppKit's frame saves are recorded instead of
+/// written to the defaults. It says it is ordered out (`isVisible` false) unless a test makes it say it is on screen,
+/// in the Dock, or a sheet of another window.
 final class OrderRecordingWindow: NSWindow {
     /// The window's frame each time it was asked to go on screen, oldest first.
     private(set) var orderedAt: [CGRect] = []
+    /// Whether it says it is on screen (`isVisible`); it never is.
+    var saysOnScreen = false
+    /// Whether it says it is in the Dock (`isMiniaturized`).
+    var saysMiniaturised = false
+    /// The window it says it is a sheet of (`sheetParent`).
+    var saysSheetOf: NSWindow?
+    /// For each sheet begun on it, oldest first, how many times the window had been asked to go on screen by then.
+    private(set) var sheetsBegun: [Int] = []
     /// Where `center()` puts the window; it stays where it is when nil.
     var centredFrame: CGRect?
     /// How many times it was centred.
     private(set) var centred = 0
     /// The names a frame save was asked for (frame autosave), oldest first.
     private(set) var saves: [String] = []
+
+    /// `saysOnScreen`.
+    override var isVisible: Bool {
+        saysOnScreen
+    }
+
+    /// `saysMiniaturised`.
+    override var isMiniaturized: Bool {
+        saysMiniaturised
+    }
+
+    /// `saysSheetOf`.
+    override var sheetParent: NSWindow? {
+        saysSheetOf
+    }
 
     /// Moves the window to `centredFrame`.
     override func center() {
@@ -256,6 +413,11 @@ final class OrderRecordingWindow: NSWindow {
     /// Records the save instead of writing it.
     override func saveFrame(usingName name: NSWindow.FrameAutosaveName) {
         saves.append(name)
+    }
+
+    /// Records that a sheet began instead of beginning it.
+    override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        sheetsBegun.append(orderedAt.count)
     }
 }
 

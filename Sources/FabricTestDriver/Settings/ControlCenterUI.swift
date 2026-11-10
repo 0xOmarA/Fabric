@@ -22,8 +22,12 @@ enum ControlCenterUI {
 
     /// Opens Control Center and the Focus list, hands the list to `body` and closes Control Center afterwards. Every
     /// failure is `failed` or `timedOut`, never `notFound`, because Do Not Disturb always exists and `restoreAll` must
-    /// not drop its entry.
+    /// not drop its entry. While the run rules out windows it cannot place (`SystemWindowGate`), it opens nothing and
+    /// answers the gate's refusal.
     static func withFocusList(deadline: Deadline, _ body: (FocusList) -> DriverResult) -> DriverResult {
+        if let refusal = SystemWindowGate.process.refusal(opening: "Control Center") {
+            return refusal
+        }
         guard let process = AXNode.application(bundleIdentifier: bundleIdentifier) else {
             return .failed(reason: "Control Center is not running")
         }

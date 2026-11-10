@@ -29,7 +29,7 @@ extension PlatformChecks {
         /// whether a banner appeared and whether the delivered list still lists it. A Focus other than Do Not Disturb
         /// that is active is the owner's: the driver never switches it, so the Do Not Disturb trials are left out and
         /// that is recorded (`focusAtStart`, `doNotDisturb`), while the controls and quiet delivery still run.
-        @Test func focusAndQuietDeliveryAreRecordedForBothRoles() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func focusAndQuietDeliveryAreRecordedForBothRoles() async throws {
             // Arrange
             let facts = try FactRecord("PN-M6")
             _ = try await bundle.startBothRoles()
@@ -87,7 +87,7 @@ extension PlatformChecks {
         /// PN-M7 (W0-10): with "Show in Notification Center" off, a notification's banner is shown and goes away;
         /// records whether `deliveredNotifications()` still lists it afterwards (either answer is designed). The banner
         /// must be seen, or its disappearance would prove nothing.
-        @Test func deliveredListAfterTheBannerWithNotificationCenterOffIsRecorded() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func deliveredListAfterTheBannerWithNotificationCenterOffIsRecorded() async throws {
             // Arrange
             let facts = try FactRecord("W0-10")
             _ = try await bundle.startBothRoles()

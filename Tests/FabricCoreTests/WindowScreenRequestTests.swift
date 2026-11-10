@@ -19,6 +19,24 @@ struct WindowScreenRequestTests {
         #expect(answers == [true, true, false, false])
     }
 
+    /// Windows the run cannot place are ruled out only when the run asks for the built-in display and it is attached
+    /// beside another display: not with the built-in display alone, not with two external displays, not without the
+    /// request.
+    @Test func unplacedWindowsAreRuledOutOnlyWithTheBuiltInDisplayBesideAnother() {
+        // Arrange
+        let asked = ["FABRIC_WINDOW_SCREEN": "builtin"]
+        let cases: [([String: String], [Bool])] = [
+            (asked, [false, true]), (asked, [true, false, false]), (asked, [true]), (asked, [false, false]), (asked, []),
+            ([:], [false, true]), (["FABRIC_WINDOW_SCREEN": "main"], [false, true]),
+        ]
+
+        // Act
+        let answers = cases.map { WindowScreenRequest.forbidsUnplacedWindows($0.0, displays: $0.1) }
+
+        // Assert
+        #expect(answers == [true, true, false, false, false, false, false])
+    }
+
     /// A set request is passed on as the variable and as `open --env`; nothing else of the environment goes with it.
     @Test func setRequestIsPassedOnAlone() {
         // Arrange

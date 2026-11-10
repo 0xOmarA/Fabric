@@ -23,6 +23,17 @@ nonisolated package enum WindowScreenRequest {
         environment[variable]?.lowercased() == builtin
     }
 
+    /// Whether a window the run cannot place before it shows must not be opened: `environment` asks for the built-in
+    /// display and `displays` (one entry per attached display, true for the Mac's built-in one) has the built-in display
+    /// beside another one. Another app opens its windows where it chooses (System Settings' panes, Control Center, a
+    /// terminal's window), and nothing of the run can move them before they show, so a run skips whatever would open one
+    /// then: the platform suite's checks that drive System Settings or Control Center and its Terminal and iTerm2 legs,
+    /// and the test driver's sessions that open them. With one display, no built-in display or no request, nothing is
+    /// ruled out.
+    package static func forbidsUnplacedWindows(_ environment: [String: String], displays: [Bool]) -> Bool {
+        asksForBuiltin(environment) && displays.count > 1 && displays.contains(true)
+    }
+
     /// The request of `environment` as variables for a child process: the variable and its value when it is set,
     /// nothing otherwise.
     package static func forwarded(from environment: [String: String] = currentEnvironment()) -> [String: String] {

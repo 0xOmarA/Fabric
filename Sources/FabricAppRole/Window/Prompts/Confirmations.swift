@@ -173,7 +173,11 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 
 /// The running app's questions: Slack's own confirm dialogs (`PromptSheet`) as sheets on the window, never the system's
 /// alert, and the reaction choice as a pop-up menu at the window's centre. Without a window nothing can be asked, so the
-/// command is cancelled.
+/// command is cancelled. While the run asks for the built-in display beside another one, a prompt on a window that is
+/// ordered out (closed, or never shown) first brings that window forward, placed on the built-in display (`windows`,
+/// `PromptWindows`), where AppKit would otherwise run the sheet as a window of its own on the main display; otherwise,
+/// and always when the run asks for no display, the prompt begins on its window as it is, closed, miniaturised or
+/// hidden, and reaches the user when the window comes back.
 ///
 /// A dismissed question, message or person prompt ends its sheet as Cancel does, whether the sheet shows or still waits
 /// in the window's queue behind another sheet (`AccountUIScope.end(_:on:)`), so it never comes up after its account
@@ -181,10 +185,13 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 package final class SheetPrompts: WindowPrompting {
     /// Where the sheets begin: AppKit's in the running app.
     private let sheets: any WindowSheets
+    /// What brings an ordered-out window forward before a prompt begins on it.
+    private let windows: PromptWindows
 
-    /// The asker, beginning its sheets through `sheets`.
-    package init(sheets: any WindowSheets = AppKitSheets()) {
+    /// The asker, beginning its sheets through `sheets` once `windows` brought their window forward where it must.
+    package init(sheets: any WindowSheets = AppKitSheets(), windows: PromptWindows) {
         self.sheets = sheets
+        self.windows = windows
     }
 
     /// A yes-or-no sheet.
@@ -231,9 +238,11 @@ package final class SheetPrompts: WindowPrompting {
         PromptQuestion(title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive)
     }
 
-    /// Begins `sheet` on `window` through the window's sheets, its presses ending it there; `ended` hears the response
-    /// once. The prompt it returns ends the sheet as Cancel does when dismissed.
+    /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought
+    /// forward where it must be (`PromptWindows.bringForward(toAskOn:)`); `ended` hears the response once. The prompt it
+    /// returns ends the sheet as Cancel does when dismissed.
     private func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
+        windows.bringForward(toAskOn: window)
         let holder = sheets.holder(of: window)
         let sheetWindow = sheet.window
         sheet.onEnd = { [weak holder, weak sheetWindow] response in
@@ -265,14 +274,16 @@ package final class SheetPrompts: WindowPrompting {
         AccountUIScope.end(sheet, on: sheets.holder(of: window))
     }
 
-    /// A pop-up menu of the reactions; dismissing it chooses none. The menu tracks until it closes, so nothing is left
-    /// to take down afterwards.
+    /// A pop-up menu of the reactions, once the window is brought forward where it must be
+    /// (`PromptWindows.bringForward(toAskOn:)`); dismissing it chooses none. The menu tracks until it closes, so nothing
+    /// is left to take down afterwards.
     @discardableResult
     package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         guard let window, let content = window.contentView else {
             answer(.cancelled)
             return .gone
         }
+        windows.bringForward(toAskOn: window)
         let menu = NSMenu(title: AppCopy.react)
         let picker = ReactionMenuTarget()
         for key in choices {

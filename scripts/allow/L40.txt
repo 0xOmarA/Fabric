@@ -25,6 +25,7 @@ Sources/FabricAppRole/Window/MainWindowController.swift:presentExportLogs  # app
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseSignedOut  # app: says that an account is not signed in on this Mac and names nothing of it
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseUnreadableAccounts  # app: says that the list of accounts cannot be read and names no account
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:begin  # scope: the questions', messages', New Message's and Forward…'s sheets, reached through AccountUIScope's confirm, inform, askForPerson and chooseConversation and the app's own questions above
+Sources/FabricAppRole/Window/Prompts/PromptWindows.swift:bringForward  # scope: the window a prompt of the window's prompts is asked on, placed on the display the run asks for and brought forward before the prompt begins while it is ordered out; reached only through the prompts above
 Sources/FabricAppRole/Window/Prompts/WindowSheets.swift:begin  # scope: AppKit's sheets, which only the scope's attach and the window's prompts begin through (each a finding of this rule)
 Sources/FabricUI/Calls/CallAlerts.swift:screenAccessRefused  # owned: an alert on the call window, which the account's call coordinator shuts down for good when its scope tears down
 Sources/FabricUI/Calls/CallWindowController.swift:present  # owned: the call window, which the account's call coordinator shuts down for good when its scope tears down (AccountSession.ownWindows)

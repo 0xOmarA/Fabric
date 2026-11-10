@@ -46,11 +46,15 @@ enum SystemSettingsUI {
     }
 
     /// Opens `pane`, waits until a System Settings window satisfies `isReady`, hands that window to `body` and quits
-    /// System Settings afterwards.
+    /// System Settings afterwards. While the run rules out windows it cannot place (`SystemWindowGate`), it opens and
+    /// quits nothing and answers the gate's refusal.
     static func withPane(
         _ pane: String, deadline: Deadline, readyWhen isReady: (AXNode, Deadline) -> Bool = { _, _ in true },
         _ body: (AXNode) -> DriverResult
     ) -> DriverResult {
+        if let refusal = SystemWindowGate.process.refusal(opening: "System Settings (\(pane))") {
+            return refusal
+        }
         defer { quit() }
         guard let url = URL(string: pane), NSWorkspace.shared.open(url) else {
             return .failed(reason: "System Settings did not open \(pane)")

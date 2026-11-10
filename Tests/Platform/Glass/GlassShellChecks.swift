@@ -29,7 +29,7 @@ extension PlatformChecks {
     struct GlassShell {
         /// The nine items' light half: at both ends of the glass setting items 1 and 9; at the clear end items 2, 3,
         /// 4, 5 and 8; with the window inactive item 7.
-        @Test func glassItemsInLightAtBothGlassEnds() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassItemsInLightAtBothGlassEnds() async throws {
             // Arrange
             var run = try await GlassRun.open("light")
 
@@ -42,7 +42,7 @@ extension PlatformChecks {
         }
 
         /// The nine items' dark half, as `glassItemsInLightAtBothGlassEnds` measures them in light.
-        @Test func glassItemsInDarkAtBothGlassEnds() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassItemsInDarkAtBothGlassEnds() async throws {
             // Arrange
             var run = try await GlassRun.open("dark")
 
@@ -55,7 +55,7 @@ extension PlatformChecks {
         }
 
         /// Items 2 and 8 with the sidebar toggled, and items 2, 3 and 8 in full screen, in dark (R1, R3, R5, R6).
-        @Test func glassLayoutItemsWithTheSidebarToggledAndInFullScreen() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassLayoutItemsWithTheSidebarToggledAndInFullScreen() async throws {
             // Arrange
             var run = try await GlassRun.open("layout")
 
@@ -69,7 +69,7 @@ extension PlatformChecks {
 
         /// Item 6 in dark: the system's opaque glass under Reduce Transparency and the bordered glass under Increase
         /// Contrast, each against the dark capture at rest.
-        @Test func glassOpaqueAndBorderedFormsUnderReduceTransparencyAndIncreaseContrast() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassOpaqueAndBorderedFormsUnderReduceTransparencyAndIncreaseContrast() async throws {
             // Arrange
             var run = try await GlassRun.open("accessibility")
 
@@ -83,7 +83,7 @@ extension PlatformChecks {
 
         /// R15: the source-list table's effective row size read with System Settings' sidebar icon size at small,
         /// medium and large.
-        @Test func glassProbeRowSizeFollowsTheSidebarIconSize() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassProbeRowSizeFollowsTheSidebarIconSize() async throws {
             // Arrange
             var run = try await GlassRun.open("r15")
 
@@ -116,7 +116,7 @@ extension PlatformChecks {
         }
 
         /// R2 and R17 on the dark card: the corner probe's radii and the platters' edges against the emulation's frames.
-        @Test func glassProbesCornersAndPlatters() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassProbesCornersAndPlatters() async throws {
             // Arrange
             var run = try await GlassRun.open("r2-r17")
 
@@ -132,7 +132,7 @@ extension PlatformChecks {
         /// wash moved off the pane's edge item 2 fails, with square card corners item 3, with the account tile under
         /// the traffic lights item 8, with the header's capsules merged item 5, with the placeholder in the band's
         /// colour item 1, and with Send's glyph taken away item 9.
-        @Test func glassItemsFailOnABrokenShell() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassItemsFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-items")
 
@@ -146,7 +146,7 @@ extension PlatformChecks {
 
         /// The broken runs of R2, R15 and R17: corners configured otherwise than reported, a table that pins its row size
         /// and platter frames moved 6 pt; each answer fails.
-        @Test func glassProbesFailOnABrokenShell() async throws {
+        @Test(.opensSystemSettingsOrControlCenter) func glassProbesFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-probes")
 

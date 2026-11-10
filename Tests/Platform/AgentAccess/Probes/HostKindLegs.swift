@@ -1,12 +1,10 @@
-import AppKit
-import FabricCore
 import Foundation
 import Testing
 
 extension PlatformChecks.AgentAccessProbes {
     /// AA-P7's Terminal leg: a program run from a shell Terminal starts under `/usr/bin/login` measures as Terminal, a
     /// `.terminal` host, past `login` and the shells; recorded `skipped(windowOffTheBuiltInDisplay)` when the run asks for
-    /// the built-in display beside another one (`HostLeg.opensWindowOffTheBuiltInDisplay`).
+    /// the built-in display beside another one (`UnplacedWindows`).
     @Test func terminalLegNamesTerminal() async throws {
         // Arrange
         let leg = HostLeg.terminal
@@ -173,31 +171,15 @@ enum HostLeg: String, CaseIterable {
         self == .terminal || self == .iTerm2
     }
 
-    /// Why this leg must not run here although its host can: it would open a window off the built-in display while the
-    /// run asks for it (`opensWindowOffTheBuiltInDisplay`); nil when it may run.
+    /// Why this leg must not run here although its host can: its host would open a window for the leg's script on the
+    /// display it chooses, the main one, while the run rules out windows it cannot place (`UnplacedWindows`; nothing
+    /// places a terminal's window before it shows without an Automation grant or a change to the user's own settings of
+    /// that host); nil when it may run. The tmux, screen, `ssh` and `sudo` legs open no window.
     private func offTheBuiltInDisplay() async -> String? {
         guard opensWindow else {
             return nil
         }
-        return await MainActor.run { Self.opensWindowOffTheBuiltInDisplay } ? "skipped(windowOffTheBuiltInDisplay)" : nil
-    }
-
-    /// Whether the Terminal and iTerm2 legs would show a window off the built-in display: the run asks for it
-    /// (`FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets) and it is attached beside another display. Each
-    /// host opens its window for the leg's script itself, on the display it chooses (the main one), and nothing can place
-    /// it before it shows without an Automation grant or a change to the user's own settings of that host; moving it
-    /// afterwards would still show it on the other display first. So those legs are skipped then; they run when the run
-    /// does not ask (`scripts/test.sh platform --opt-in` outside the queue, the owner at the Mac) or with the built-in
-    /// display alone. The tmux, screen, `ssh` and `sudo` legs open no window.
-    @MainActor static var opensWindowOffTheBuiltInDisplay: Bool {
-        let screens = NSScreen.screens
-        guard WindowScreenRequest.asksForBuiltin(ProcessInfo.processInfo.environment), screens.count > 1 else {
-            return false
-        }
-        return screens.contains { screen in
-            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            return number.map { CGDisplayIsBuiltin(CGDirectDisplayID($0.uint32Value)) != 0 } ?? false
-        }
+        return await MainActor.run { UnplacedWindows.areRuledOut } ? UnplacedWindows.skipReason : nil
     }
 
     /// `ssh` options that never prompt and never touch the user's own `known_hosts`.
