@@ -15,7 +15,7 @@ import Synchronization
 /// something outside the process ends (`outsideWaits`), the window's scheduler wants no frame (the host runs each one it
 /// asks for, as a tracked task, up to `framesAtRest` in a row), the main queue ran what was queued on it without moving
 /// anything, and the coordinator's exchanges on the wire were read while all of that held. A main queue that keeps
-/// moving the composition (work that queues more work at every turn) fails the settle after `churnAtRest` hops, as a
+/// moving the composition (work that queues more work at every turn) fails the settle after `churnLimit` hops, as a
 /// window that keeps asking for frames does. The timeline then compares
 /// those exchanges with the requests the listener holds (the rest rule, CR-W13-168) and settles again until they
 /// match, so a request or an answer still in a socket is never mistaken for rest.
@@ -38,6 +38,9 @@ final class ComposedAppHost: TimelineHost {
     let outsideWaits: Set<String>
     /// The exchanges on the wire of the compositions beside it on the same clock and listener (the Mac's agent).
     let beside: @Sendable () -> Int
+    /// The most hops a settle repeats because the main queue moved the composition (`churnAtRest` unless a test of the
+    /// bound sets fewer).
+    let churnLimit: Int
     /// Whether the composition has ended: the timeline leaves it out from then on.
     private let ended = Atomic(false)
 
@@ -58,13 +61,15 @@ final class ComposedAppHost: TimelineHost {
     ]
 
     /// The host of a composition named `name` on `root`, read from `time`, `exchanges` and `frames`, with the
-    /// exchanges of the compositions `beside` it on the same clock and listener added.
+    /// exchanges of the compositions `beside` it on the same clock and listener added; a settle fails after `churnLimit`
+    /// hops the main queue moved the composition in.
     init(
         name: String, root: URL, time: ManualTimeSource, exchanges: LiveCounter, frames: HandFrames, outsideWaits: Set<String> = appOutsideWaits,
-        beside: @escaping @Sendable () -> Int = { 0 }
+        beside: @escaping @Sendable () -> Int = { 0 }, churnLimit: Int = churnAtRest
     ) {
         self.name = name
         self.beside = beside
+        self.churnLimit = churnLimit
         signalScope = root.standardizedFileURL.path(percentEncoded: false)
         self.time = time
         self.exchanges = exchanges
@@ -100,8 +105,8 @@ final class ComposedAppHost: TimelineHost {
             }
             guard await mainQueueRanQuietly(), case .read(let count) = steadyCount() else {
                 churn += 1
-                guard churn <= Self.churnAtRest else {
-                    throw .malformed(what: "\(name) settle", reason: "the main queue moved the composition \(Self.churnAtRest) times in a row at rest: \(time.report)")
+                guard churn <= churnLimit else {
+                    throw .malformed(what: "\(name) settle", reason: "the main queue moved the composition \(churnLimit) times in a row at rest: \(time.report)")
                 }
                 continue
             }

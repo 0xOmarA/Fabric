@@ -135,15 +135,18 @@ struct CapabilityHarnessTests {
     }
 
     /// Main-queue work that queues more work at every turn keeps the composition moving: the host's settle fails once
-    /// it hopped `churnAtRest` times, with the clock's report, although the work would have stopped by itself later.
+    /// it saw the composition move as many times as its limit allows, with the clock's report, while the work still had
+    /// turns to run. The work would have stopped by itself later, so a settle without the bound returns instead of hanging.
+    /// The main queue runs a few turns per hop, many more while the settle's task waits for a thread on a loaded Mac, so
+    /// the limit is small and the work has a hundred thousand turns per hop of it.
     @Test func hostSettleFailsWhenTheMainQueueKeepsMovingTheComposition() async throws {
         // Arrange
         let time = ManualTimeSource()
         let census = ResourceCensus(activity: time.activity)
         let host = ComposedAppHost(
             name: "churning", root: try TestScratch.newFolder(named: "churn"), time: time, exchanges: census.counter(CensusName("net.inFlight")),
-            frames: HandFrames())
-        let churn = MainQueueChurn(activity: time.activity, turns: ComposedAppHost.churnAtRest + 100)
+            frames: HandFrames(), churnLimit: 10)
+        let churn = MainQueueChurn(activity: time.activity, turns: 10 * 100_000)
 
         // Act
         churn.start()
@@ -154,6 +157,7 @@ struct CapabilityHarnessTests {
         } catch {
             failure = error
         }
+        let left = churn.remaining
         churn.stop()
 
         // Assert
@@ -162,8 +166,9 @@ struct CapabilityHarnessTests {
             return
         }
         #expect(what == "churning settle")
-        #expect(reason.contains("\(ComposedAppHost.churnAtRest) times"))
+        #expect(reason.contains("moved the composition 10 times"))
         #expect(reason.contains("sleepers:"))
+        #expect(left > 0)
     }
 }
 
@@ -173,7 +178,7 @@ final class MainQueueChurn {
     /// The activity each turn's task is tracked in.
     private let activity: Activity
     /// The turns still to run.
-    private var remaining: Int
+    private(set) var remaining: Int
 
     /// Churn of `turns` turns in `activity`.
     init(activity: Activity, turns: Int) {
