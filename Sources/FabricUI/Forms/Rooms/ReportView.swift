@@ -69,12 +69,14 @@ struct ReportView: View {
 
 /// The hosting controller of a Slack dialog shown in a window of its own (the report form): the window takes the
 /// dialog's title, so the Window menu, Mission Control and VoiceOver name it, and hides it from the titlebar, which
-/// takes the dialog's `cardBackground`, so only the dialog's own title shows, as in Slack.
+/// takes the dialog's `cardBackground`, so only the dialog's own title shows, as in Slack. The hidden title bar takes no
+/// room from the dialog (no safe area), so it starts at the window's top edge, as its own padding places it.
 final class SlackDialogHostingController<Content: View>: NSHostingController<Content> {
     /// A controller of `content` titled `title`.
     init(rootView content: Content, title: String) {
         super.init(rootView: content)
         self.title = title
+        safeAreaRegions = []
     }
 
     /// Not used.

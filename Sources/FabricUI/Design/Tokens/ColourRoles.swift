@@ -38,6 +38,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case tileFill
     /// 2.6.6; used by C67 outlined buttons and sheet fields, C69
     case controlEdge
+    /// 2.6.6; used by C35: the 1 pt edge of the header's two outlined buttons, the facepile and the call split button,
+    /// and the rule between the call button's segments (Slack's: channel-header/011 #E9E9E9, owner/02 #2F3234)
+    case headerButtonEdge
     /// 2.6.6; used by C67
     case onPrimary
     /// 2.6.6; used by C38, C41, C42
@@ -344,6 +347,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .rowHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.035), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
         case .tileFill: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.08), .hex(0x2D1437, alpha: 0.09), .white(0.12))
         case .controlEdge: ColourDefinition(.hex(0x1D1A20, alpha: 0.3), .white(0.28), .hex(0x6E6874), .white(0.55))
+        case .headerButtonEdge: ColourDefinition(.hex(0xE9E9E9), .hex(0x2F3234), .hex(0x6E6874), .white(0.55))
         case .onPrimary: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .skeleton: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.06), .hex(0x2D1437, alpha: 0.1), .white(0.1))
         case .notEncryptedBadge: ColourDefinition(.hex(0x2D1437, alpha: 0.07), .white(0.09), .hex(0x2D1437, alpha: 0.07), .white(0.09))

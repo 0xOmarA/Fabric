@@ -6,12 +6,18 @@ internal import FabricPlatform
 internal import Foundation
 internal import Network
 internal import os
+internal import Synchronization
 
 /// The test host's listener (agent access 3.10): loopback TCP on a reserved port in place of the Mach service, since
 /// unattended suites register no launchd job. Each connection starts with the relay's `HostRelayPreamble`, from which
 /// the listener produces the same `PeerMeasurement` type the production listener does: the test identity
 /// `.signed(team: "TESTTEAM01", identifier: <name>)`, with the relay's real parent as the measured process. From there
 /// every check is production code, so one Python interpreter can play several clients.
+///
+/// `start()` binds the port and accepts at once (the test host). `bind()` binds it and holds every connection until
+/// `accept()`, as launchd holds the Mach service's port until the agent's composition starts its listener
+/// (`AgentAccessEndpoint.start`), so a test that composes the agent as it ships serves a client only once the composition
+/// has started agent access, never before and never without it.
 package struct HostAccessListener: MCPListener {
     /// The listener, created at init so its readiness can be awaited before clients start.
     private let listener: NWListener
@@ -24,6 +30,8 @@ package struct HostAccessListener: MCPListener {
     private let states: AsyncStream<NWListener.State>
     /// Producer of `states`.
     private let stateQueue: AsyncStream<NWListener.State>.Continuation
+    /// Whether connections are accepted yet, and the ones held until they are.
+    private let gate = AcceptGate()
 
     /// The team every test identity carries.
     static let testTeam = TeamIdentifier("TESTTEAM01")
@@ -54,12 +62,20 @@ package struct HostAccessListener: MCPListener {
         (states, stateQueue) = AsyncStream.makeStream(of: NWListener.State.self)
     }
 
-    /// Starts listening, waits until the port is bound and answers it (the system's pick for `.anyFree`).
+    /// Starts listening and accepting, waits until the port is bound and answers it (the system's pick for `.anyFree`).
     package func start() async throws(HostAccessFault) -> UInt16 {
+        let port = try await bind()
+        accept()
+        return port
+    }
+
+    /// Binds the port and waits until it is bound, answering it, holding every connection until `accept()`.
+    package func bind() async throws(HostAccessFault) -> UInt16 {
         let acceptor = acceptor
         let stateQueue = stateQueue
+        let gate = gate
         listener.newConnectionHandler = { connection in
-            acceptor.yield(connection)
+            gate.arrived(connection, to: acceptor)
         }
         listener.stateUpdateHandler = { state in
             stateQueue.yield(state)
@@ -83,6 +99,18 @@ package struct HostAccessListener: MCPListener {
         throw .cannotListen
     }
 
+    /// Accepts connections from now on, the held ones first in their order; a second call does nothing. Whether this
+    /// call opened the gate.
+    @discardableResult
+    package func accept() -> Bool {
+        gate.open(to: acceptor)
+    }
+
+    /// Whether `accept()` was called.
+    package var accepting: Bool {
+        gate.isOpen
+    }
+
     /// Stops listening and frees the port.
     package func stop() {
         listener.cancel()
@@ -93,6 +121,43 @@ package struct HostAccessListener: MCPListener {
         let accepted = accepted
         let iterator = AcceptedConnections(accepted.makeAsyncIterator())
         return AsyncStream(unfolding: { await iterator.next() })
+    }
+}
+
+/// Holds the connections that arrive before the listener accepts, then hands them on in order (`HostAccessListener`).
+private final class AcceptGate: Sendable {
+    /// Whether the gate is open, and the connections held while it was not.
+    private let state = Mutex<(open: Bool, held: [NWConnection])>((false, []))
+
+    /// Whether the gate was opened.
+    var isOpen: Bool {
+        state.withLock { $0.open }
+    }
+
+    /// A connection arrived: handed on while the gate is open, held otherwise.
+    func arrived(_ connection: NWConnection, to acceptor: TrackedStream<NWConnection>.Continuation) {
+        state.withLock { state in
+            if state.open {
+                acceptor.yield(connection)
+            } else {
+                state.held.append(connection)
+            }
+        }
+    }
+
+    /// Opens the gate, handing on the held connections in order; whether this call opened it.
+    func open(to acceptor: TrackedStream<NWConnection>.Continuation) -> Bool {
+        state.withLock { state in
+            guard !state.open else {
+                return false
+            }
+            state.open = true
+            for connection in state.held {
+                acceptor.yield(connection)
+            }
+            state.held = []
+            return true
+        }
     }
 }
 
