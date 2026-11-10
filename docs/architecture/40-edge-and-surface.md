@@ -5143,7 +5143,14 @@ makes carries the presence the client's token chose last instead of the
 `set_presence` of the request it serves: tuwunel applies `set_presence` at
 every `/sync` it answers, a client's request only once, when it starts, so a
 re-ask of a long poll issued before the user chose away would make the user
-online again (`longpoll.PresenceChoices`). Such an answer is asked again with the
+online again (`longpoll.PresenceChoices`). The listeners of one tenant (or of
+one upstream) share the choices, as they share the write count: the app and the
+agent sync one account with one token through listeners of their own, and the
+asks of a poll the agent abandoned at a yield, which stays parked at its
+listener, carry the app's `online`; with its listener's own `offline` each of
+them would change the user's presence, news for the app's next poll, whose
+answer is a write that makes the parked poll ask again, without end (CR-W13-173).
+Such an answer is asked again with the
 client's own query and `timeout=0`, at most eight times, and the first answer
 that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
 (`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a
@@ -5180,7 +5187,13 @@ every listener) while a test settles, and a presence refresh tuwunel makes at a
 `/sync` of the listener's own once the user's presence is 30 s old in real time
 (`maybe_ping_presence`'s refresh window; counting the listener's own asks would
 make two parked polls ask again for each other without end, and a long poll is
-not woken for it, but a long ask sent after it returns it at once). So a
+not woken for it, but a long ask sent after it returns it at once). A client
+whose filter asks for no presence (`"presence": {"types": []}`: Fabric's agent,
+skeleton and snapshot filters) never sees that refresh: a virtual listener
+passes every `/sync` answer on to it without `presence`, and presence alone is
+no news for it (`longpoll.excludes_presence`; tuwunel 1.9.3 reads only a
+presence filter's `senders` and `not_senders`, so it sends such a client
+presence anyway). So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A
@@ -6057,7 +6070,8 @@ the host goes through (`--homeserver`). One `Timeline`
   its start; its steps' settles do not, as the test does nothing meanwhile. Not
   seen: a counterpart that writes on its own while a settle runs, and a presence
   refresh tuwunel makes at a `/sync` of the listener's own once the user's
-  presence is 30 s old in real time (1.13.3). A parked request its host
+  presence is 30 s old in real time (1.13.3), which reaches only a host whose
+  filter keeps presence (the app; never the agent). A parked request its host
   cancelled (a yield cancels a byte-less long poll) counts on
   neither side: the host no longer has it on the wire and the listener counts
   it abandoned until its own timer ends it, so the handover settles at once.
