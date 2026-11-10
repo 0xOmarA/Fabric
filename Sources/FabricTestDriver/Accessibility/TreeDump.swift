@@ -4,7 +4,8 @@ internal import AppKit
 /// line, for finding the role, identifier and label of a control when macOS changes an interface the driver drives.
 ///
 /// The preparation opens the surface first (a System Settings pane by URL, a menu-bar extra by pressing it) and is
-/// undone after the dump (System Settings quit, the extra pressed again and Escape), so a dump leaves nothing open.
+/// undone after the dump (System Settings quit, the extra pressed again), so a dump leaves nothing open. No key is
+/// posted: a key would go to whichever app has the person's focus.
 /// While the run rules out windows it cannot place (`SystemWindowGate`), neither preparation opens anything and the
 /// dump answers the gate's refusal.
 enum TreeDump {
@@ -28,8 +29,6 @@ enum TreeDump {
             Deadline.spin(for: .milliseconds(1500))
             let result = lines(of: target, deadline: deadline)
             _ = extra.perform("AXPress")
-            Deadline.spin(for: .milliseconds(300))
-            KeyboardEvents.pressEscape()
             return result
         }
     }

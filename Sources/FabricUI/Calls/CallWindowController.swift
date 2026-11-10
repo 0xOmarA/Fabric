@@ -88,7 +88,9 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// display the run asks for when it was saved on another one (a run without the request saved it there), else its
     /// first place on the main window's screen. The ended window keeps the frame the call ended in. The panel takes its
     /// frame once (`WindowScreenPlacement.place(_:at:)`): one on screen, as the call gains video or the user switches its
-    /// size, goes straight to the frame it ends at, never by way of a saved frame on another display.
+    /// size, goes straight to the frame it ends at, never by way of a saved frame on another display. While the run asks
+    /// for the built-in display, a first place counts as placed (`PlacedFrameKeeping`): it lies on a display the run
+    /// chose (the main window's, which the placement moved, or the built-in one), so the panel saves no frame.
     private func fit() {
         let wanted = callViewController.windowSize
         guard let window, sizedFor != wanted else {
@@ -121,6 +123,9 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
             let sized = framed == .audio && saved.size != size ? CGRect(x: saved.minX, y: saved.maxY - size.height, width: size.width, height: size.height) : saved
             placement.runScreen.place(window, at: sized)
         } else {
+            if placement.runScreen.target != nil, let panel = window as? any PlacedFrameKeeping {
+                panel.wasPlaced = true
+            }
             window.setFrame(CallWindowPlacement.frame(size, for: framed, in: placement.visibleFrame), display: false)
         }
     }

@@ -44,6 +44,8 @@ package final class AccountUIScope {
     private let tasks: ModelTasks
     /// Where its sheets begin and which window holds them.
     private let sheets: any WindowSheets
+    /// What brings an ordered-out window forward before a sheet begins on it (`PromptWindows`).
+    private let windows: PromptWindows
     /// What shows now, by number.
     private var entries: [UInt64: AccountPresentation] = [:]
     /// The work in flight, by number.
@@ -54,10 +56,11 @@ package final class AccountUIScope {
     package private(set) var refusals: [AccountPresentationKind] = []
 
     /// The scope of `account`, asking through `prompts`, showing as `presentation` says on the display `screen` asks
-    /// for, beginning its sheets through `sheets` and running its work in `tasks`.
+    /// for, beginning its sheets through `sheets` once `windows` (the running app's over `screen` when nil) brought
+    /// their window forward where it must, and running its work in `tasks`.
     package init(
         account: AccountKey, prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks,
-        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process
+        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, windows: PromptWindows? = nil
     ) {
         self.account = account
         self.prompts = prompts
@@ -65,6 +68,7 @@ package final class AccountUIScope {
         self.screen = screen
         self.tasks = tasks
         self.sheets = sheets
+        self.windows = windows ?? .running(screen: screen)
     }
 
     /// What shows now, oldest first (tests and diagnostics).
@@ -168,8 +172,9 @@ package final class AccountUIScope {
 
     /// Begins `sheet` on `parent` for the account (its details sheet), laid out off screen, and registers it: at the
     /// departure the sheets on it end, then it ends, and `ended` runs, also while it is still queued behind another sheet
-    /// of `parent` (an alert that was up when it began), so it never shows after the account left. Nil once the account
-    /// left.
+    /// of `parent` (an alert that was up when it began), so it never shows after the account left. On screen, `parent`
+    /// is brought forward first where it must be (`PromptWindows.bringForward(toAskOn:)`): the sheet begins after a
+    /// read, and the window may have been closed meanwhile. Nil once the account left.
     @discardableResult
     package func attach(
         _ sheet: NSWindow, to parent: NSWindow?, as kind: AccountPresentationKind, ended: @escaping @MainActor () -> Void
@@ -195,6 +200,7 @@ package final class AccountUIScope {
             sheet.layoutIfNeeded()
             return entry
         }
+        windows.bringForward(toAskOn: parent)
         sheets.begin(sheet, on: parent)
         return entry
     }

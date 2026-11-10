@@ -173,11 +173,12 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 
 /// The running app's questions: Slack's own confirm dialogs (`PromptSheet`) as sheets on the window, never the system's
 /// alert, and the reaction choice as a pop-up menu at the window's centre. Without a window nothing can be asked, so the
-/// command is cancelled. While the run asks for the built-in display beside another one, a prompt on a window that is
-/// ordered out (closed, or never shown) first brings that window forward, placed on the built-in display (`windows`,
-/// `PromptWindows`), where AppKit would otherwise run the sheet as a window of its own on the main display; otherwise,
-/// and always when the run asks for no display, the prompt begins on its window as it is, closed, miniaturised or
-/// hidden, and reaches the user when the window comes back.
+/// command is cancelled. Before a prompt begins, its window is brought forward where it must be (`windows`,
+/// `PromptWindows`): while the run asks for the built-in display beside another one, a closed or never-shown window is
+/// placed there and shown, since AppKit would otherwise run the sheet as a window of its own on the main display. On a
+/// miniaturised window or one that went away with the hidden app the prompt waits and shows when the window comes back.
+/// With no request the prompt begins on its window as it is, as it always did: on a closed window AppKit runs it at once
+/// as a window of its own, on a miniaturised or hidden one it waits for the window.
 ///
 /// A dismissed question, message or person prompt ends its sheet as Cancel does, whether the sheet shows or still waits
 /// in the window's queue behind another sheet (`AccountUIScope.end(_:on:)`), so it never comes up after its account

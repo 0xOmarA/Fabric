@@ -21,6 +21,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     private let composition: AppComposition
     /// Where events for the role's task go.
     private let events: AppEvents
+    /// The About panel, built the first time Fabric › About Fabric is chosen and kept.
+    private var about: NSWindow?
 
     /// A delegate of `composition`, reporting to `events`.
     package init(composition: AppComposition, events: AppEvents) {
@@ -75,8 +77,12 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         .openSettings, .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .contactServerSupport,
     ]
 
-    /// Enabled as the main window's router enables the item; disabled with no main window.
+    /// About Fabric always; the app-wide actions as the main window's router enables the item, disabled with no main
+    /// window.
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(showAboutFabric(_:)) {
+            return true
+        }
         guard let selector = menuItem.action, let action = FabricMenuAction(selector: selector), Self.appWideActions.contains(action),
             let router = composition.window?.router
         else {
@@ -88,6 +94,14 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     /// Hands `action` to the main window's router.
     private func forward(_ action: FabricMenuAction, _ sender: Any?) {
         composition.window?.router.perform(action, sender: sender)
+    }
+
+    /// Fabric › About Fabric: Fabric's own About panel (`AboutPanel`), centred on the display the run asks for before
+    /// it shows, where AppKit's standard panel would show unplaced on the main display.
+    @objc package func showAboutFabric(_ sender: Any?) {
+        let window = about ?? AboutPanel.window(AboutPanel.Lines(info: Bundle.main.infoDictionary ?? [:]), icon: NSApplication.shared.applicationIconImage)
+        about = window
+        AboutPanel.show(window, on: composition.window?.parts.screen ?? .process)
     }
 
     /// Fabric › Settings….

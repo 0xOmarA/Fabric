@@ -1,17 +1,24 @@
 internal import AppKit
 internal import FabricCore
 
-/// Whether the driver may open another app's window: a System Settings pane (`SystemSettingsUI.withPane`), Control
-/// Center (`ControlCenterUI.withFocusList`) or a menu-bar extra's panel (`TreeDump`'s `pressMenuExtra`). Those apps
-/// show their windows where they choose, on the main display, and the driver cannot place them before they show. So
-/// while the run asks for the built-in display beside another one (`WindowScreenRequest.forbidsUnplacedWindows`, from
-/// the request the suite passes on when it launches the driver), each such session answers `failed`, naming
-/// `skipped(windowOffTheBuiltInDisplay)`, and opens nothing.
+/// Whether the driver may open another app's window.
+///
+/// Windows: a System Settings pane (`SystemSettingsUI.withPane`), Control Center (`ControlCenterUI.withFocusList`), a
+/// menu-bar extra's panel (`TreeDump`'s `pressMenuExtra`) and the Notification Center history
+/// (`NotificationCenterHistory.open`, which presses the menu-bar clock). Those apps show their windows where they
+/// choose, on the main display, and the driver cannot place them before they show. So while the run asks for the
+/// built-in display beside another one (`WindowScreenRequest.forbidsUnplacedWindows`, from the request the suite passes
+/// on when it launches the driver), each such session answers `failed`, naming `skipped(windowOffTheBuiltInDisplay)`,
+/// and opens nothing.
+///
+/// The driver posts no global input at all: no key, and its pointer gestures go to the scratch bundle's process alone
+/// (`PointerEvents`). `GlobalInputTests` (FabricToolingTests) refuses a global event post anywhere in the repository.
 ///
 /// The platform checks that need these sessions are skipped before they start for the same reason
 /// (`Tests/Platform/Support/UnplacedWindows.swift`); this gate is the backstop for every other path into them (a
 /// journal restore, `ScratchBundle.ensureNotificationsAuthorized` while notifications are denied, a `dumpTree` sent by
-/// hand), which then fails instead of showing the window.
+/// hand, a notification lookup that would fall back to the history), which then fails instead of showing the window.
+/// `DriverBackstopTests` (FabricToolingTests) fails when a backstop stops consulting it.
 ///
 /// ```swift
 /// if let refusal = SystemWindowGate.process.refusal(opening: "System Settings") {

@@ -367,6 +367,28 @@ import Testing
         #expect(frames.frames[.video] == left)
     }
 
+    /// While the run asks for the built-in display, a call window with no frame saved for its layout opens on a display
+    /// the run chose (here the main window's, on the built-in display) and saves no frame: its moves and its close leave
+    /// nothing saved, so the next run without the request opens it where the user's main window is.
+    @Test func callWindowWithNoSavedFrameSavesNoneWhileTheRunAsksForTheBuiltInDisplay() throws {
+        // Arrange
+        let screens = [WindowScreenPlacementTests.external, WindowScreenPlacementTests.builtin]
+        let runScreen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { screens })
+        let frames = MemoryCallWindowFrames()
+        let placement = CallWindowPlacement(frames: frames, screen: { WindowScreenPlacementTests.builtin.visibleFrame }, runScreen: runScreen)
+        let controller = Self.window(.video, placement: placement)
+        let panel = try #require(controller.window)
+
+        // Act
+        controller.windowDidMove(Notification(name: NSWindow.didMoveNotification, object: panel))
+        controller.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: panel))
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: panel))
+
+        // Assert
+        #expect(WindowScreenPlacementTests.builtin.visibleFrame.contains(panel.frame))
+        #expect(frames.frames.isEmpty)
+    }
+
     /// A call window on screen whose layout changes (the call gains video, then the user switches it to the small
     /// window) goes straight to its frame on the built-in display when the frame saved for the new layout lies on the
     /// external display: while it shows it is given no other frame, neither the saved one nor the small window's

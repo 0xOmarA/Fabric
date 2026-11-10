@@ -1,11 +1,12 @@
 import AppKit
 import FabricAPI
-import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
 import FabricUI
 import Testing
+
+@testable import FabricAppRole
 
 /// The app's windows reach the screen placed on the display the run asks for (`WindowScreenPlacement`): with
 /// `FABRIC_WINDOW_SCREEN=builtin` and the Mac's built-in display to the right of the external one, a window that would
@@ -229,6 +230,46 @@ struct WindowScreenShowTests {
         #expect(window.orderedAt == [Self.farOnBuiltin])
     }
 
+    /// The call window's name capsule shows the call's conversation and brings the main window forward placed on the
+    /// built-in display before AppKit orders it front (a plain `showWindow(_:)` would order it front where it is).
+    @Test func theCallWindowsNameCapsuleBringsTheMainWindowForwardPlaced() throws {
+        // Arrange
+        let scene = try AppScene()
+        let window = Self.recorder()
+        let controller = Self.mainWindow(of: scene, showing: window)
+
+        // Act
+        controller.showCallConversation(try RoomId("!plans:fabric.test"), of: Self.account)
+
+        // Assert
+        #expect(!window.orderedAt.isEmpty)
+        #expect(window.orderedAt.allSatisfy { $0 == Self.farOnBuiltin })
+    }
+
+    /// Fabric › About Fabric sends `showAboutFabric:` to the app delegate, which enables it, and Fabric's About panel is
+    /// centred on the built-in display before it is made key and ordered front; it shows the bundle's name, version
+    /// with build (each number isolated for bidirectional text, as every text argument of the strings is), and
+    /// copyright.
+    @Test func aboutFabricIsFabricsOwnPanelCentredOnTheBuiltInDisplayBeforeItShows() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let delegate = AppDelegate(composition: open.composition, events: AppEvents())
+        let about = open.window.menuBar.menu.items.first?.submenu?.items.first
+        let window = Self.recorder(at: CGRect(x: -59900, y: -59900, width: 800, height: 615))
+        let lines = AboutPanel.Lines(info: ["CFBundleName": "Fabric", "CFBundleShortVersionString": "1.2", "CFBundleVersion": "34", "NSHumanReadableCopyright": "© Fabric"])
+
+        // Act
+        let enabled = about.map { delegate.validateMenuItem($0) } ?? false
+        AboutPanel.show(window, on: Self.farPlacement())
+        await open.close()
+
+        // Assert
+        #expect(about?.action == #selector(AppDelegate.showAboutFabric(_:)))
+        #expect(enabled)
+        #expect(window.centred == 1 && window.orderedAt == [Self.farOnBuiltin] && window.orderedBy == ["makeKeyAndOrderFront"])
+        #expect([lines.name, lines.version, lines.copyright] == ["Fabric", "Version \u{2068}1.2\u{2069} (\u{2068}34\u{2069})", "© Fabric"])
+    }
+
     /// A Dock click with no window visible (`applicationShouldHandleReopen`) and the last state bring the main window
     /// back through the window's presentation, which places it before it shows on screen: off screen each records the
     /// main window shown (a plain `showWindow(_:)` would put it on screen unplaced, and record nothing).
@@ -254,10 +295,11 @@ struct WindowScreenShowTests {
         #expect(after == before + 2)
     }
 
-    /// Prompts over the far displays for a run that asks for the built-in display, the app hidden when `hidden` says so;
-    /// their sheets begin on the window itself, which records them (`OrderRecordingWindow`).
-    static func prompts(appHidden hidden: Bool = false) -> SheetPrompts {
-        SheetPrompts(sheets: AppKitSheets(), windows: PromptWindows(screen: farPlacement()) { hidden })
+    /// Prompts over the far displays for a run that asks for the built-in display, the app hidden as `hidden` says (nil
+    /// while it shows), queued sheets looked for among `holders`; their sheets begin on the window itself, which records
+    /// them (`OrderRecordingWindow`).
+    static func prompts(hidden: HiddenApp? = nil, holders: [NSWindow] = []) -> SheetPrompts {
+        SheetPrompts(sheets: AppKitSheets(), windows: PromptWindows(screen: farPlacement(), hiddenApp: { hidden }, sheetHolders: { holders }))
     }
 
     /// A question, a question with an option, a message, New Message's and Forward…'s prompts asked on a window that
@@ -285,9 +327,9 @@ struct WindowScreenShowTests {
         #expect(answers.isEmpty)
     }
 
-    /// A window in the Dock, a window of the hidden app and a window on screen are left where they are: a prompt's
-    /// sheet begins on each as it is (on a miniaturised or hidden window it waits and shows when the window comes back),
-    /// and none of them is brought forward.
+    /// A window in the Dock, a window that was on screen when the app hid and a window on screen are left where they
+    /// are: a prompt's sheet begins on each as it is (on a miniaturised or hidden window it waits and shows when the
+    /// window comes back), and none of them is moved or brought forward.
     @Test func aPromptLeavesAMiniaturisedAHiddenAndAShownWindowWhereTheyAre() {
         // Arrange
         let miniaturised = Self.recorder()
@@ -298,13 +340,51 @@ struct WindowScreenShowTests {
 
         // Act
         Self.prompts().inform("The file was not sent.", on: miniaturised)
-        Self.prompts(appHidden: true).inform("The file was not sent.", on: hidden)
+        Self.prompts(hidden: HiddenApp { $0 === hidden }).inform("The file was not sent.", on: hidden)
         Self.prompts().inform("The file was not sent.", on: shown)
 
         // Assert
-        #expect(miniaturised.orderedAt.isEmpty && miniaturised.sheetsBegun == [0])
-        #expect(hidden.orderedAt.isEmpty && hidden.sheetsBegun == [0])
+        #expect(miniaturised.orderedAt.isEmpty && miniaturised.sheetsBegun == [0] && miniaturised.frame == Self.farOnExternal)
+        #expect(hidden.orderedAt.isEmpty && hidden.sheetsBegun == [0] && hidden.frame == Self.farOnExternal)
         #expect(shown.orderedAt.isEmpty && shown.sheetsBegun == [0])
+    }
+
+    /// While the app is hidden, a window that was closed before the hide is placed on the built-in display before a
+    /// prompt's sheet begins on it, and is not ordered front (the app is hidden); a window that was on screen at the hide
+    /// is not moved.
+    @Test func aPromptOnAWindowClosedBeforeTheAppHidPlacesItWithoutShowingIt() {
+        // Arrange
+        let closed = Self.recorder()
+        let wasShown = Self.recorder()
+        let prompts = Self.prompts(hidden: HiddenApp { $0 === wasShown })
+
+        // Act
+        prompts.inform("The file was not sent.", on: closed)
+        prompts.inform("The file was not sent.", on: wasShown)
+
+        // Assert
+        #expect(closed.frame == Self.farOnBuiltin)
+        #expect(closed.orderedAt.isEmpty && closed.sheetsBegun == [0])
+        #expect(wasShown.frame == Self.farOnExternal)
+    }
+
+    /// A message asked on a sheet still queued behind another sheet of an ordered-out window (no sheet parent yet)
+    /// brings that window forward, placed on the built-in display; the queued sheet is neither moved nor ordered front
+    /// on its own, and the message's sheet begins on it.
+    @Test func aPromptOnAQueuedSheetBringsForwardTheWindowItWasBegunOn() {
+        // Arrange
+        let window = Self.recorder()
+        let shownSheet = Self.recorder()
+        let queued = Self.recorder()
+        window.saysSheets = [shownSheet, queued]
+
+        // Act
+        Self.prompts(holders: [shownSheet, window, queued]).inform("The room could not be changed.", on: queued)
+
+        // Assert
+        #expect(window.orderedAt == [Self.farOnBuiltin])
+        #expect(queued.orderedAt.isEmpty && queued.frame == Self.farOnExternal)
+        #expect(queued.sheetsBegun == [0])
     }
 
     /// A message asked on a sheet (a room's details) whose window is ordered out brings forward that window, placed on
@@ -325,18 +405,43 @@ struct WindowScreenShowTests {
     }
 
     /// The main window, closed and ordered out, comes forward for a prompt through its controller's `showWindow(_:)`,
-    /// which opens a closed window, once it is placed on the built-in display.
+    /// which opens a closed window (it makes the window key and orders it front), once it is placed on the built-in
+    /// display; a window without a controller is ordered front without being made key.
     @Test func aPromptOnTheClosedMainWindowShowsItThroughItsControllerPlacedFirst() throws {
         // Arrange
         let scene = try AppScene()
         let window = Self.recorder()
         let controller = Self.mainWindow(of: scene, showing: window)
+        let plain = Self.recorder()
 
         // Act
         Self.prompts().inform("The account is not signed in.", on: window)
+        Self.prompts().inform("The account is not signed in.", on: plain)
 
         // Assert
         #expect(controller.window === window)
+        #expect(window.orderedAt == [Self.farOnBuiltin])
+        #expect(window.orderedBy == ["makeKeyAndOrderFront"])
+        #expect(window.sheetsBegun == [1])
+        #expect(plain.orderedBy == ["orderFront"])
+    }
+
+    /// The account's details sheet, begun after a read, brings its window forward placed on the built-in display when
+    /// the window was closed meanwhile, before the sheet begins on it.
+    @Test func theDetailsSheetBringsItsClosedWindowForwardPlacedBeforeItBegins() {
+        // Arrange
+        let scope = AccountUIScope(
+            account: Self.account, prompts: ScriptedPrompts(), presentation: .onScreen, tasks: ModelTasks(), screen: Self.farPlacement(),
+            windows: PromptWindows(screen: Self.farPlacement()))
+        let window = Self.recorder()
+        let details = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        details.isReleasedWhenClosed = false
+
+        // Act
+        let entry = scope.attach(details, to: window, as: .detailsSheet) {}
+
+        // Assert
+        #expect(entry != nil)
         #expect(window.orderedAt == [Self.farOnBuiltin])
         #expect(window.sheetsBegun == [1])
     }
@@ -356,6 +461,10 @@ final class OrderRecordingWindow: NSWindow {
     var saysMiniaturised = false
     /// The window it says it is a sheet of (`sheetParent`).
     var saysSheetOf: NSWindow?
+    /// The sheets it says it holds, shown then queued (`sheets`).
+    var saysSheets: [NSWindow] = []
+    /// The call that asked it to go on screen each time, oldest first.
+    private(set) var orderedBy: [String] = []
     /// For each sheet begun on it, oldest first, how many times the window had been asked to go on screen by then.
     private(set) var sheetsBegun: [Int] = []
     /// Where `center()` puts the window; it stays where it is when nil.
@@ -380,6 +489,11 @@ final class OrderRecordingWindow: NSWindow {
         saysSheetOf
     }
 
+    /// `saysSheets`.
+    override var sheets: [NSWindow] {
+        saysSheets
+    }
+
     /// Moves the window to `centredFrame`.
     override func center() {
         centred += 1
@@ -391,22 +505,26 @@ final class OrderRecordingWindow: NSWindow {
     /// Records the frame instead of ordering the window.
     override func makeKeyAndOrderFront(_ sender: Any?) {
         orderedAt.append(frame)
+        orderedBy.append("makeKeyAndOrderFront")
     }
 
     /// Records the frame instead of ordering the window.
     override func orderFront(_ sender: Any?) {
         orderedAt.append(frame)
+        orderedBy.append("orderFront")
     }
 
     /// Records the frame instead of ordering the window.
     override func orderFrontRegardless() {
         orderedAt.append(frame)
+        orderedBy.append("orderFrontRegardless")
     }
 
     /// Records the frame instead of ordering the window in; ordering it out does nothing.
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWindow: Int) {
         if place != .out {
             orderedAt.append(frame)
+            orderedBy.append("order")
         }
     }
 

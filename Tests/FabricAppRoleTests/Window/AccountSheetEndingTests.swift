@@ -90,7 +90,9 @@ struct AccountSheetEndingTests {
         let sheets = QueuedSheets()
         let alert = Self.sheet()
         sheets.begin(alert, on: window) { _ in }
-        let scope = AccountUIScope(account: Self.account, prompts: SheetPrompts(sheets: sheets, windows: .unrequested), presentation: .onScreen, tasks: ModelTasks(), sheets: sheets)
+        let scope = AccountUIScope(
+            account: Self.account, prompts: SheetPrompts(sheets: sheets, windows: .unrequested), presentation: .onScreen, tasks: ModelTasks(), sheets: sheets,
+            screen: WindowScreenPlacement(environment: [:], screens: { [] }), windows: .unrequested)
         let details = Self.sheet()
         var ended = 0
         scope.attach(details, to: window, as: .detailsSheet) { ended += 1 }
@@ -114,14 +116,14 @@ struct AccountSheetEndingTests {
     /// With a run that asks for no display, a prompt asked on a window that is not on screen (closed, miniaturised,
     /// hidden with the app, or never shown) begins its sheet on that window as it is, as it always did: a question, a
     /// question with an option, a message, New Message's and Forward…'s prompts each wait on their sheet, none is
-    /// cancelled or dropped, and the window is not brought forward, so a message that arrives while the window is away
-    /// reaches the user when it comes back.
+    /// cancelled or dropped, and the window is not brought forward (AppKit runs a sheet begun on a closed window at once
+    /// as a window of its own, and one on a miniaturised or hidden window when the window comes back).
     @Test func aPromptOnAWindowThatIsNotOnScreenBeginsThereWhenTheRunAsksForNoDisplay() throws {
         // Arrange
         let window = WindowScreenShowTests.recorder()
         let sheets = QueuedSheets()
         let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
-        let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })) { false })
+        let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })))
         let option = ConfirmationOption(title: "Leave conversations", line: "", isOn: false)
         let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans")]
         var answers: [String] = []
@@ -164,7 +166,7 @@ struct AccountSheetEndingTests {
 extension PromptWindows {
     /// For a run that asks for no display, whatever the Mac's displays: no window is ever brought forward.
     static var unrequested: PromptWindows {
-        PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { [] })) { false }
+        PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { [] }))
     }
 }
 

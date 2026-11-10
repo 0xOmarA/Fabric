@@ -14,7 +14,7 @@ extension PlatformChecks {
     @Suite struct SharedIdentity {
         /// PN-P5 (F-PN12, F-PN13): the launchd-spawned headless role reads `.authorized`, posts, and reads the item
         /// the UI role created through LaunchServices, before and after a rebuild and re-sign.
-        @Test(arguments: ProbeBackend.allCases)
+        @Test(.showsSystemNotificationUI, .mayShowAKeychainDialog, arguments: ProbeBackend.allCases)
         func headlessRoleSharesPermissionAndKeychainAcrossRebuilds(backend: ProbeBackend) async throws {
             // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)

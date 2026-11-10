@@ -240,7 +240,10 @@ struct ScratchBundle {
 
     /// Authorises notifications for the bundle without the owner: nothing when they already are; the UI role's
     /// request answered "Allow" by `FabricTestDriver` while undecided; "Allow notifications" switched on in System
-    /// Settings (journaled, so `restoreAll` switches it off again) while denied.
+    /// Settings (journaled, so `restoreAll` switches it off again) while denied. While the run rules out windows it
+    /// cannot place (`UnplacedWindows.areRuledOut`) neither is done: the permission prompt and System Settings show on
+    /// the main display, so an undecided permission fails the check, naming `UnplacedWindows.skipReason`, before the
+    /// request is sent, and a denied one fails at the driver's refusal (`SystemWindowGate`).
     ///
     /// The "Allow" answer is one of the suite's two permanent changes (PN 4.2, `Tests/Platform/ManualChecks.md`): macOS
     /// cannot forget a decided permission, so the first platform run on a Mac leaves `app.fabric.mac.platformtest`
@@ -252,6 +255,11 @@ struct ScratchBundle {
         case "authorized":
             return
         case "notDetermined":
+            if await MainActor.run(body: { UnplacedWindows.areRuledOut }) {
+                throw .processFailed(
+                    "\(UnplacedWindows.skipReason): the notification permission of \(identity.bundleIdentifier) is undecided, and asking for it "
+                        + "shows its prompt on the main display; run the suite once outside the queue to decide it")
+            }
             let driver = try TestDriver.connect()
             let token = send("requestAuthorization", to: .app)
             _ = try driver.answerPermissionPrompt(appName: identity.displayName, answer: .allow, timeout: .seconds(20))

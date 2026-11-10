@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "979db31907543512ddec170e0ded97ab56695dd23ca876d3fe97b914c0c3b713"
+    package static let baseDigest = "ba26ed5d97e8171b3dbd6227bdc9e813450df52bd7687b63cc9d954d40051ef4"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -460,6 +460,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Application menu item that shows the About panel.
     case menuAbout
+
+    /// The About panel's version line: the app's version, then its build in parentheses.
+    case aboutVersion
 
     /// Application menu item that opens Settings.
     case menuSettings
@@ -3354,6 +3357,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuAbout:
             L10nTemplate(segments: [
                 .literal("About Fabric"),
+            ])
+        case .aboutVersion:
+            L10nTemplate(segments: [
+                .literal("Version "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(")"),
             ])
         case .menuSettings:
             L10nTemplate(segments: [
@@ -7883,6 +7894,16 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuAbout(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuAbout, arguments: [])
+    }
+
+    /// The About panel's version line: the app's version, then its build in parentheses.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - build: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func aboutVersion(version: String, build: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.aboutVersion, arguments: [.plain(version), .plain(build)])
     }
 
     /// Application menu item that opens Settings.

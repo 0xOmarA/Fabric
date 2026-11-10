@@ -50,21 +50,22 @@ extension PlacementScreen {
 /// position the user chose: a window it moves stops saving its frame for the rest of the process (its frame autosave
 /// name is cleared before the move, which keeps the frame saved under it; the call window, which saves its own frames,
 /// is told through `PlacedFrameKeeping`), so the frame saved before comes back in the next run without the request. A
-/// window it did not have to move (already on the built-in display, or no request) saves its frame as always, and so
-/// does a window that opens on the built-in display with no frame saved yet (a call window's first frame while no main
-/// window is open).
+/// window it did not have to move (already on the built-in display, or no request) saves its frame as always. A call
+/// window with no frame saved for its layout opens on a display the run chose (the main window's, which the placement
+/// moved, or the built-in one) and, while there is a target, saves none either (`CallWindowController`).
 ///
 /// Every show path places its window before ordering it front, never after: a window or window controller through
 /// `place(_:)`, `placeCentred(_:)` or `showWindow(_:)`, an app-modal session through `runModal(for:)`, a window already
 /// on screen that takes a new frame through `place(_:at:)`, which gives it its placed frame in one step. An open or save
 /// panel is never run as a panel of its own, which AppKit centres on the main display as it shows it: it runs as a
-/// sheet on the placed window that asked for it (`FilePanels`). While there is a target, no sheet begins on a window
-/// that is ordered out (closed, or never shown), which AppKit would run as a window of its own on the main display: the
-/// window is placed and brought forward first (the main window's Export Logs sheet; the window's prompts through the app
-/// role's `PromptWindows`, which leave a miniaturised window and a hidden app's windows alone, since a sheet waits with
-/// those). The watch is no substitute: a window ordered front while Fabric is not active goes behind the active app's
-/// key window and becomes neither key nor main, so the watch would move it only once it is visible on the other
-/// display.
+/// sheet on the placed window that asked for it (`FilePanels`). While there is a target, a sheet begun on a window that
+/// is ordered out (closed, or never shown) would run as a window of its own on the main display, so the window is placed
+/// and brought forward first: the main window's Export Logs and Report a Problem sheets, and the window's prompts and
+/// the account's details sheet through the app role's `PromptWindows` (which leaves a miniaturised window and a window
+/// that was on screen when the app hid alone, since a sheet waits with those, and only places a window closed before
+/// the app hid). docs/TESTING.md section 2 "UI" lists the sheets that begin without that step. The watch is no
+/// substitute: a window ordered front while Fabric is not active goes behind the active app's key window and becomes
+/// neither key nor main, so the watch would move it only once it is visible on the other display.
 ///
 /// ```swift
 /// WindowScreenPlacement.process.place(window)          // before ordering it front: no flash on the other display

@@ -1,5 +1,4 @@
 internal import AppKit
-internal import CoreGraphics
 
 /// Banners, alerts and the Notification Center history, driven through the Accessibility tree of the
 /// `NotificationCenter` process (`com.apple.notificationcenterui`), which draws them all, including the notification
@@ -18,7 +17,8 @@ enum NotificationCenterUI {
 
     /// Finds the notification, first on banners and then, if the scope allows, in the opened Notification Center (which
     /// `body` may use while it is open and which is closed afterwards). Returns the body's answer, or `notFound` when
-    /// no notification matched before the deadline.
+    /// no notification matched before the deadline. While the run rules out windows it cannot place
+    /// (`SystemWindowGate`), the history is not opened: a notification no banner shows answers the gate's refusal.
     static func withNotification(
         _ match: NotificationMatch, scope: NotificationScope, deadline: Deadline,
         _ body: (FoundNotification) -> DriverResult
@@ -34,7 +34,11 @@ enum NotificationCenterUI {
         case .banner:
             return .notFound(what: "a banner showing \"\(match.text)\" of \(match.appName)")
         case .bannerOrNotificationCenter:
-            guard let history = NotificationCenterHistory.open(deadline: deadline) else {
+            let opening = NotificationCenterHistory.open(deadline: deadline)
+            guard case .opened(let history) = opening else {
+                if case .refused(let refusal) = opening {
+                    return refusal
+                }
                 return .failed(reason: "Notification Center could not be opened through the menu-bar clock")
             }
             defer { history.close() }
@@ -147,8 +151,9 @@ enum NotificationCenterUI {
         return roots.lazy.flatMap { $0.descendants(maxDepth: 8, limit: 800, within: deadline) }
     }
 
-    /// Presses Reply, types `text` into the field that appears and sends it (the Send button, else the field's confirm
-    /// action, else the Return key).
+    /// Presses Reply, types `text` into the field that appears and sends it with the field's own controls: the Send
+    /// button, else the field's confirm action. A field that offers neither is reported, never sent with a key: a key
+    /// the driver posted would go to whichever app has the person's focus.
     ///
     /// On macOS 27 the banner's Reply action answers an Accessibility error although it opens the reply field, so the
     /// press counts as refused only when no field appears afterwards.
@@ -179,8 +184,7 @@ enum NotificationCenterUI {
         if field.actionNames.contains("AXConfirm"), field.perform("AXConfirm") == .success {
             return .pressed("\(pressed), AXConfirm")
         }
-        KeyboardEvents.pressReturn()
-        return .pressed("\(pressed), Return key")
+        return .unavailable(offered: ["no Send button and no AXConfirm on the reply field, which offers \(field.actionNames)"])
     }
 
     /// The reply field: inside the notification if it is there, else anywhere in the notification process.
@@ -323,25 +327,30 @@ struct NotificationCenterHistory {
         Self.isOpen(within: .after(milliseconds: 1000)) ? Self.processWindows() : []
     }
 
-    /// Opens Notification Center and waits up to 1.5 s for its history; nothing when the clock cannot be found or
+    /// Opens Notification Center and waits up to 1.5 s for its history; `unavailable` when the clock cannot be found or
     /// pressed, the command's deadline has passed, or the history did not appear. The wait has its own bound rather
-    /// than the command's deadline, so a history opened just before the deadline is still seen, and so closed.
-    static func open(deadline: Deadline) -> NotificationCenterHistory? {
+    /// than the command's deadline, so a history opened just before the deadline is still seen, and so closed. While the
+    /// run rules out windows it cannot place (`SystemWindowGate`), it presses nothing and answers the gate's refusal:
+    /// the history is a menu-bar extra's panel, which shows where macOS puts it, on the main display.
+    static func open(deadline: Deadline) -> HistoryOpening {
+        if let refusal = SystemWindowGate.process.refusal(opening: "the Notification Center history") {
+            return .refused(refusal)
+        }
         guard !deadline.hasPassed, let clock = MenuExtras.item("com.apple.menuextra.clock", within: deadline) else {
-            return nil
+            return .unavailable
         }
         let history = NotificationCenterHistory(clock: clock)
         guard !isOpen(within: deadline) else {
-            return history
+            return .opened(history)
         }
         guard clock.perform("AXPress") == .success else {
-            return nil
+            return .unavailable
         }
         let wait = Deadline.after(milliseconds: 1500)
         guard wait.poll({ isOpen(within: wait) ? true : nil }) != nil else {
-            return nil
+            return .unavailable
         }
-        return history
+        return .opened(history)
     }
 
     /// Whether the history is shown now: a window of the notification process holds the widgets' "Edit Widgets"
@@ -371,22 +380,12 @@ struct NotificationCenterHistory {
     }
 }
 
-/// Key presses posted as system events, the last resort when an interface offers no Accessibility action.
-enum KeyboardEvents {
-    /// Presses and releases Return.
-    static func pressReturn() {
-        press(virtualKey: 36)
-    }
-
-    /// Presses and releases Escape.
-    static func pressEscape() {
-        press(virtualKey: 53)
-    }
-
-    /// Posts a key down and a key up for `virtualKey` to the HID event tap (needs the Accessibility grant).
-    private static func press(virtualKey: CGKeyCode) {
-        [true, false].forEach { down in
-            CGEvent(keyboardEventSource: nil, virtualKey: virtualKey, keyDown: down)?.post(tap: .cghidEventTap)
-        }
-    }
+/// What opening the Notification Center history came to.
+enum HistoryOpening {
+    /// It is open.
+    case opened(NotificationCenterHistory)
+    /// The run rules it out (`SystemWindowGate`); the gate's answer.
+    case refused(DriverResult)
+    /// It could not be opened.
+    case unavailable
 }

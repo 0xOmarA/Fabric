@@ -8,8 +8,8 @@ internal import Foundation
 /// extras under `AXExtrasMenuBar`), unless its window is already shown. The Focus module is the toggle whose identifier
 /// names the Focus modes (`controlcenter-focus-modes…`) or whose label names Focus or Do Not Disturb; its "show
 /// details" action lists every Focus as a toggle labelled with the Focus's name, "Do Not Disturb" among them, each on
-/// while that Focus is active. Control Center is closed again (its extra pressed a second time, Escape if it stays
-/// open) on every path.
+/// while that Focus is active. Control Center is closed again on every path: its extra pressed a second time, then the
+/// cancel action of a window that stays open. No key is posted: a key would go to whichever app has the person's focus.
 enum ControlCenterUI {
     /// Control Center's bundle identifier.
     static let bundleIdentifier = "com.apple.controlcenter"
@@ -62,16 +62,15 @@ enum ControlCenterUI {
         }
     }
 
-    /// Closes Control Center: its extra again while its window is shown, then Escape if a window remains.
+    /// Closes Control Center: its extra again while its window is shown, then `AXCancel` on each window that remains
+    /// and offers it.
     private static func close(_ process: AXNode, within deadline: Deadline) {
         guard !process.windows.isEmpty else {
             return
         }
         _ = MenuExtras.item(menuExtra, within: deadline.capped(atMilliseconds: 2000)).map { $0.perform("AXPress") }
         _ = Deadline.after(milliseconds: 1000).poll { process.windows.isEmpty ? true : nil }
-        if !process.windows.isEmpty {
-            KeyboardEvents.pressEscape()
-        }
+        process.windows.filter { $0.actionNames.contains("AXCancel") }.forEach { _ = $0.perform("AXCancel") }
     }
 }
 
