@@ -517,7 +517,11 @@ struct SidebarListTests {
         let previews = lines.map { RoomListText.preview(.event($0)) }
 
         // Assert
-        #expect(previews == ["You joined", "You left", "Ben Ortiz was invited", "Ava Chen started a video call", "You started a call"])
+        #expect(
+            previews == [
+                "\u{2068}You\u{2069} joined", "\u{2068}You\u{2069} left", "\u{2068}Ben Ortiz\u{2069} was invited",
+                "\u{2068}Ava Chen\u{2069} started a video call", "\u{2068}You\u{2069} started a call",
+            ])
     }
 
     /// In light the section headers take the owner's light capture (owner-01; DESIGN.md 3.4.3): the name in 15 pt Bold
