@@ -94,27 +94,19 @@ extension CapabilityApp {
         await act { sheet.perform(action) }
     }
 
-    /// The phase of `sheet`'s flow as the signed-in account's store holds it (the verification machine's state), nil
-    /// while it is not stored.
-    func flowPhase(of sheet: VerificationSheetModel) async -> VerificationPhase? {
-        guard let account = try? session.surface.account, let coordinator = composition.process?.runtime.coordinator,
-            let runtime = await coordinator.runtime(of: account.key)
-        else {
-            return nil
-        }
-        let reader = VerificationFlowReader(device: OwnDevice(user: account.userId, device: account.deviceId, account: account.key))
-        let flow = sheet.flowID
-        let phase = try? await runtime.readers.read { snapshot throws(StoreFailure) -> VerificationPhase? in try reader.flow(flow, in: snapshot)?.phase }
-        return phase?.value ?? nil
+    /// The phase of `sheet`'s flow as the encryption card's overview reads it from the account's store (the
+    /// verification machine's state, `SecurityOverview.flows`), nil while the overview lists no such flow.
+    func flowPhase(of sheet: VerificationSheetModel) -> VerificationPhase? {
+        (try? securityOverview())??.flows.first { $0.id == sheet.flowID }?.phase
     }
 
     /// Settles until the flow of `sheet`, still comparing, holds the other side's MAC (`SasDisplay.earlyMac`): the MAC
     /// that came before this Mac's user confirmed, which the confirmation then checks. A test settles here before it
     /// presses Confirm, so the flow runs one fixed order whatever the time the MAC took to arrive.
     func settleTheirMac(on sheet: VerificationSheetModel) async throws {
-        try await settle("the other side's MAC received while comparing", untilAsync: {
-            if case .sasComparing(let display)? = await self.flowPhase(of: sheet) { display.earlyMac != nil } else { false }
-        })
+        try await settle("the other side's MAC received while comparing") {
+            if case .sasComparing(let display)? = flowPhase(of: sheet) { display.earlyMac != nil } else { false }
+        }
     }
 
     // MARK: Devices
