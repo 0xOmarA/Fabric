@@ -64,25 +64,25 @@ struct FormHostingTests {
         size.width > 0 && size.height > 0 && size.width.isFinite && size.height.isFinite
     }
 
-    /// Every sheet of the sign-in family renders in its first screen and in the methods screen.
+    /// Every sheet of the sign-in family renders: the sign-in window's pages, the re-authentication sheet and the stage
+    /// sheet, which waits for its first stage.
     @Test func authenticationFormsRender() throws {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let completion = ScriptedAccountCompletion(.failure(.identifiers))
         let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil, time: ManualTimeSource().timeSource)
         let stages = UIAStageModel()
-        let registration = RegistrationModel(backend: backend, accounts: completion, hosts: AuthFixtures.hosts, stages: stages, deviceName: nil)
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let reauth = ReauthenticationModel(backend: ScriptedReauthBackend { .deviceReplaced }, options: options)
 
         // Act
         let sizes = [
-            Self.fittingSize(FormHosting.signIn(signIn)), Self.fittingSize(FormHosting.registration(registration)),
-            Self.fittingSize(FormHosting.reauthentication(reauth)), Self.fittingSize(FormHosting.authenticationStage(stages)),
+            Self.fittingSize(FormHosting.signIn(signIn)), Self.fittingSize(FormHosting.reauthentication(reauth)),
+            Self.fittingSize(FormHosting.authenticationStage(stages, server: "example.org")),
         ]
 
         // Assert
-        #expect(sizes[0...2].allSatisfy(Self.isRendered))
+        #expect(sizes.allSatisfy(Self.isRendered), "\(sizes)")
     }
 
     /// The settings panes render.

@@ -209,7 +209,7 @@ nonisolated package enum AuthCopy {
         case .collectRegistrationToken: "Enter the registration token the server's administrator gave you."
         case .collectEmailAddress: "Enter the email address to verify."
         case .awaitEmailValidation: "Follow the link in the email, then continue."
-        case .collectPhoneNumber: "Enter the phone number to verify and its two-letter country code."
+        case .collectPhoneNumber: "Enter the phone number to verify."
         case .awaitPhoneValidation(let pending):
             switch pending.code {
             case .submitURL: "Enter the code in the text message sent to \(pending.number.number)."
@@ -278,8 +278,8 @@ nonisolated package enum AuthCopy {
         }
     }
 
-    /// Title of the re-authentication sheet.
-    package static let reauthTitle = "Sign In Again"
+    /// Title of the re-authentication sheet, in sentence case as Slack's page titles are.
+    package static let reauthTitle = "Sign in again"
     /// Explanation on the re-authentication sheet.
     package static let reauthExplanation = "The server ended this session. Your messages and keys stay on this Mac; sign in again as the same user."
     /// Result when the session resumed.

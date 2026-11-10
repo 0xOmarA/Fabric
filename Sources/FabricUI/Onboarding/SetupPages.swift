@@ -113,9 +113,10 @@ nonisolated package enum SetupPages {
             ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel)
             : context.openedByAddAccount ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel) : nil
         let continues = SetupFooterButton(SetupCopy.continueButton, action: .submitServer, isEnabled: !busy)
+        let primary = busy ? continues.running() : continues
         return SetupPage(
             header: .appIcon, title: SetupCopy.signInTitle, body: .plain(SetupCopy.serverBody), parts: parts,
-            footer: SetupFooter(leading: leading, trailing: continues), isBusy: busy)
+            footer: SetupFooter(leading: leading, trailing: primary), isBusy: busy)
     }
 
     /// Step 1's notice for an unusable entry or a failed lookup (3.22.13): weather lines, since Fabric cannot tell a
@@ -255,11 +256,12 @@ nonisolated package enum SetupPages {
             footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .register, isEnabled: !busy)), isBusy: busy)
     }
 
-    /// A footer with Back (Cancel while busy) and `primary`.
-    static func footer(busy: Bool, primary: SetupFooterButton?) -> SetupFooter {
+    /// A footer with Back (Cancel while busy) and `primary`, which runs while the page is busy unless `primaryRuns` says
+    /// another of the page's requests is the one running.
+    static func footer(busy: Bool, primary: SetupFooterButton?, primaryRuns: Bool = true) -> SetupFooter {
         SetupFooter(
             leading: busy ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel) : SetupFooterButton(SetupCopy.backButton, action: .back),
-            trailing: primary)
+            trailing: busy && primaryRuns ? primary?.running() : primary)
     }
 
     /// A notice other than a refusal of input, as a weather line with Try Again where the same request can work and
