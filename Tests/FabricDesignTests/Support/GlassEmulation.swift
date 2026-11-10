@@ -177,6 +177,12 @@ enum GlassEmulation {
     /// How far a painted platter's shadow reaches past its rect.
     static let shadowReach: CGFloat = 12
 
+    /// The part of `view` its containers show, in window coordinates. `visibleRect` alone is not enough: a view that does
+    /// not clip to its bounds (the default since macOS 14) reports everything its containers show as visible.
+    static func shownRect(of view: NSView) -> NSRect {
+        view.convert(view.visibleRect.intersection(view.bounds), to: nil)
+    }
+
     /// The views that draw over `glass` on screen and cross `rect` (window coordinates): each shown later sibling of the
     /// glass view, or of a view holding it up to `root`, nearest first; a glass view is left out (its own platter is
     /// painted in drawing order), and a view that holds glass gives its subviews instead.
@@ -191,7 +197,7 @@ enum GlassEmulation {
         func collect(_ view: NSView) {
             // Glass is painted as a platter of its own, in drawing order, so a later glass view covers this one by itself.
             guard !view.isHidden, view.alphaValue > 0, view.bounds.width > 0, view.bounds.height > 0, !isGlass(view),
-                view.convert(view.visibleRect, to: nil).intersects(rect)
+                shownRect(of: view).intersects(rect)
             else {
                 return
             }
@@ -543,7 +549,7 @@ enum Platters {
         guard let context = NSGraphicsContext.current?.cgContext, let image = try? WindowRenderer.snapshot(view, scale: scale) else {
             return
         }
-        let shown = view.convert(view.visibleRect, to: nil).intersection(clip)
+        let shown = GlassEmulation.shownRect(of: view).intersection(clip)
         guard !shown.isEmpty else {
             return
         }
