@@ -1,5 +1,6 @@
 import FabricAgentAccess
 import FabricAgentAccessFixtures
+import FabricCore
 import FabricJSON
 import FabricRuntime
 import FabricTestHarness
@@ -18,7 +19,8 @@ import Testing
 enum ArgumentsGeneric {
     /// Each required member missing, each bound member of a wrong type, an unknown member, each bounded string one
     /// character too long, each enum member a value it does not list and each patterned identifier malformed: every one
-    /// is `invalid_argument` naming the member's path, the refused text is not in the answer, and nothing is sent. The
+    /// is `invalid_argument` naming the member's path, the refused text is not in the answer, nothing is sent, and nio's
+    /// bob, syncing before and after the calls, receives nothing: no room event, invitation or to-device message. The
     /// rate bucket of the tool's class is taken before the arguments are decoded (5.9 steps 5 and 6), so the calls go
     /// out from a fresh approved client every `Malformation.callsPerClient` calls, within every class's burst.
     static func malformedArgumentsAreRefusedWithoutEffect(
@@ -34,6 +36,7 @@ enum ArgumentsGeneric {
             let bound = try await kit.bind(toolCase, for: tool)
             let malformations = Malformation.all(of: bound.arguments, for: tool)
             let mark = try await kit.requestMark()
+            let nio = try await kit.nioMark()
 
             // Act
             var answers: [String: MalformedAnswer] = [:]
@@ -48,16 +51,20 @@ enum ArgumentsGeneric {
             }
             try await kit.settle()
             let requests = try await kit.stateChangingRequests(since: mark)
+            let received = try await kit.nioNews(since: nio)
 
             // Assert
             #expect(!malformations.isEmpty)
             #expect(answers == Dictionary(uniqueKeysWithValues: malformations.map { ($0.name, MalformedAnswer(refusedAt: $0.path)) }))
             #expect(requests == [])
+            #expect(received == [])
         }
     }
 
     /// A client approved Read Only lists only the tools whose base scope is Read Only and is refused a send tool with
-    /// `scope_insufficient`; an unapproved client is refused every tool with `client_not_approved`; nothing is sent.
+    /// `scope_insufficient`; an unapproved client is refused every tool with `client_not_approved`, twice, which leaves
+    /// one request row of it, and lists every tool of the catalog in catalog order with no account named, as the
+    /// listing before approval is the same whatever accounts this Mac holds (4.4 step 6); nothing is sent.
     static func scopeIsEnforcedInEveryLayer(
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
@@ -79,22 +86,33 @@ enum ArgumentsGeneric {
             let readAnswer = ToolCallAnswer(try await reader.callTool(tool.name, arguments: bound.arguments))
             try await reader.disconnect()
             await reader.stop()
-            let stranger = try await kit.connect(as: "stranger", era: era)
-            let strangerAnswer = ToolCallAnswer(try await stranger.callTool(tool.name, arguments: bound.arguments))
+            let stranger = try await kit.connect(as: Self.stranger, era: era)
+            let strangerListing = try await stranger.listing()
+            let strangerAnswers = [
+                ToolCallAnswer(try await stranger.callTool(tool.name, arguments: bound.arguments)),
+                ToolCallAnswer(try await stranger.callTool(tool.name, arguments: bound.arguments)),
+            ]
             try await stranger.disconnect()
             await stranger.stop()
             try await kit.settle()
             let requests = try await kit.stateChangingRequests(since: mark)
+            let strangerRows = try await kit.requestRows(named: Self.stranger)
 
             // Assert
             #expect(readListing.contains(tool.name) == !sends)
             if sends {
                 #expect(readAnswer == ToolCallAnswer(isError: true, leadingCode: "scope_insufficient"))
             }
-            #expect(strangerAnswer == ToolCallAnswer(isError: true, leadingCode: "client_not_approved"))
+            #expect(strangerAnswers == Array(repeating: ToolCallAnswer(isError: true, leadingCode: "client_not_approved"), count: 2))
+            #expect(strangerRows == 1)
+            #expect(try strangerListing.decode([String].self, at: "tools") == catalog.descriptors.map(\.name.rawValue))
+            #expect(try strangerListing.decode([String].self, at: "raw").allSatisfy { !$0.contains(kit.world.alice.user.userID.rawValue) })
             #expect(requests == [])
         }
     }
+
+    /// The identity of AA-G5's unapproved client.
+    private static let stranger = "stranger"
 }
 
 /// One malformed arguments object (AA-G3) and the member path its refusal must name.
