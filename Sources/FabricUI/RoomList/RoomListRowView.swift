@@ -987,10 +987,10 @@ struct AvatarSourceReference {
 
 /// How tall room rows are (ES 1.8.4; DESIGN.md 3.4.4).
 nonisolated package enum RoomListDensity: Sendable, Equatable {
-    /// Slack's list with previews (Settings: Use Compact Rows off): each row as tall as its preview, 73 pt with one
-    /// line, 94 pt with two, 68 pt with none (`StandardRowGeometry`).
+    /// Slack's list with previews, its DMs list: each row as tall as its preview, 73 pt with one line, 94 pt with two,
+    /// 68 pt with none (`StandardRowGeometry`). The DMs view draws it.
     case standard
-    /// The default: 28 pt rows with the name alone (24 small, 32 large).
+    /// Slack's Home list: 28 pt rows with the name alone (24 small, 32 large), the only rows the Home list draws.
     case compact
 
     /// The height of a row at `listSize` whose preview lays out on `previewLines` lines (standard rows only).
