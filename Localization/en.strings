@@ -191,8 +191,8 @@
 /* The button that answers an incoming call. */
 "callAnswer" = "Answer";
 
-/* The button that declines an incoming call. */
-"callDecline" = "Decline";
+/* The button that declines an incoming call: Slack's Not Now on its invitation card. */
+"callDecline" = "Not Now";
 
 /* The device menu entry that follows the system camera. */
 "callDefaultCamera" = "System default camera";
@@ -370,12 +370,6 @@
 /* The button that closes the screen recording alert without opening System Settings. */
 "callScreenAccessCancel" = "Cancel";
 
-/* VoiceOver's value of the toolbar's in-call item while the call rings for the peer. */
-"callInCallValueCalling" = "Calling";
-
-/* VoiceOver's value of the toolbar's in-call item while the call connects. */
-"callInCallValueConnecting" = "Connecting";
-
 /* Tooltip of the call window's name capsule, which opens the call's conversation. */
 "callShowConversation" = "Show Conversation";
 
@@ -401,8 +395,8 @@
 /* The ring mirror's kind line for a call placed by sharing a screen. */
 "ringScreenSharing" = "Screen Sharing";
 
-/* The ring mirror's button that answers the call. */
-"ringAccept" = "Accept";
+/* The ring mirror's button that answers the call: Slack's Join on its invitation card. */
+"ringAccept" = "Join";
 
 /* VoiceOver's announcement and the group label of the ring mirror for a video call. */
 /* @args person:user */
@@ -431,10 +425,6 @@
 /* Accessibility label of the in-call item and the call capsule's avatar. */
 /* @args person:user */
 "inCallLabel" = "Call with %1$@";
-
-/* Tooltip of the in-call item while it answers the call. */
-/* @args person:user */
-"inCallAnswerFrom" = "Answer the Call from %1$@";
 
 /* The title of a room's media gallery window. */
 "galleryTitle" = "Media and files";

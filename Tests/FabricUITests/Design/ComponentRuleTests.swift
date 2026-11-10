@@ -119,9 +119,9 @@ struct ComponentRuleTests {
 
     /// C37's anatomy at 640 pt: a 12 pt continuous corner; 12 pt top, 14 pt leading, 12 pt trailing (36 pt with a
     /// close button) and 12 pt bottom; the glyph's ink centred in its 20 pt column with its top on the title's cap
-    /// height; the text column 12 pt after it; the title 13 pt Bold and the body 13 pt; system push buttons of regular
-    /// size, 8 pt apart, trailing, with no key equivalent; the close button a 20 pt cell 8 pt from the top and trailing
-    /// edges.
+    /// height; the text column 12 pt after it; the title 13 pt Bold and the body 13 pt; Slack's outlined buttons, never
+    /// the system's push bezel: 28 pt tall, radius 6, a 1 pt edge, the title in 13 pt Lato Bold, 8 pt apart, trailing,
+    /// with no key equivalent; the close button a 20 pt cell 8 pt from the top and trailing edges.
     @Test func bannerGeometryMatchesSpec() throws {
         // Arrange
         let text = BannerText(title: "Your Session Ended", body: "Sign in again to keep receiving messages on this Mac.")
@@ -143,7 +143,9 @@ struct ComponentRuleTests {
             #expect(abs(height - (bottom + 12)) <= 0.5, "height \(height), content bottom \(bottom)")
             #expect(banner.buttons.last?.frame.maxX == 640 - trailing, "\(banner.buttons.map(\.frame))")
             #expect(banner.buttons.count == 2 && banner.buttons[1].frame.minX - banner.buttons[0].frame.maxX == 8)
-            #expect(banner.buttons.allSatisfy { $0.bezelStyle == .push && $0.controlSize == .regular && $0.keyEquivalent.isEmpty })
+            #expect(banner.buttons.allSatisfy { $0.keyEquivalent.isEmpty && !$0.isBordered && $0.style == .outlined && $0.frame.height == 28 })
+            #expect(banner.buttons.allSatisfy { $0.titleFont.fontName == "Lato-Bold" && $0.titleFont.pointSize == 13 }, "\(banner.buttons.map(\.titleFont))")
+            #expect(banner.buttons.allSatisfy { $0.layer?.cornerRadius == 6 && $0.style.hasEdge })
             let image = try #require(banner.glyph.image)
             let ink = try #require(SymbolInk.bounds(of: image))
             let inkMidX = banner.glyph.frame.minX + ink.midX

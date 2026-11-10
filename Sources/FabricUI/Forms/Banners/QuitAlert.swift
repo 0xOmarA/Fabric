@@ -5,7 +5,8 @@ package import FabricRuntime
 /// (`states/046`, [S30]) rather than as the system's alert: Slack's modal anatomy (`FormSheetView`), titled "Fabric
 /// can't notify you while it's closed" in 22 pt Bold with the close ×, no app icon. One reason: its sentence in 15 pt,
 /// Slack's checkbox "Don't ask again" under it, and the footer's fix outlined, Cancel outlined and Quit Anyway, the
-/// default, in Slack's red with Slack's focus ring (quitting is what loses the notifications). Several reasons: one row per reason (its warning
+/// default, in Slack's red with Slack's focus ring and its white title in 15 pt Semibold, as Slack's "Delete" reads
+/// lighter than its Bold "Cancel" (quitting is what loses the notifications). Several reasons: one row per reason (its warning
 /// glyph, its sentence, its fix as a small outlined button trailing and its own "Don't ask again" under the sentence),
 /// and the footer's Cancel and Quit Anyway. The close ×, Escape and Cancel cancel.
 ///
@@ -97,7 +98,7 @@ package final class QuitAlert: FormSheetController {
         cancel.target = self
         cancel.action = #selector(cancelPressed)
         cancel.keyEquivalent = "\u{1b}"
-        let quit = FormKit.dialogButton(BannerCopy.quitAnyway, style: .destructive)
+        let quit = FormKit.dialogFilledButton(BannerCopy.quitAnyway, style: .destructive)
         quit.target = self
         quit.action = #selector(quitPressed)
         quit.keyEquivalent = "\r"
@@ -298,10 +299,10 @@ package final class QuitCheckbox: NSView {
     /// The words.
     package let words: NSTextField
     /// Told after each turn.
-    var onToggle: () -> Void = {}
+    package var onToggle: () -> Void = {}
 
     /// A checkbox reading `title`, off.
-    init(title: String) {
+    package init(title: String) {
         box = DetailsCheckbox(isOn: false, label: title)
         words = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
         super.init(frame: .zero)
@@ -331,7 +332,8 @@ package final class QuitCheckbox: NSView {
 
     /// Whether it is ticked.
     package var isOn: Bool {
-        box.isOn
+        get { box.isOn }
+        set { box.isOn = newValue }
     }
 
     /// A click on the words turns the box, as a click on the square does.
