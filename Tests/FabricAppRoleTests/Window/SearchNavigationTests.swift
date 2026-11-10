@@ -373,7 +373,7 @@ struct SearchNavigationTests {
         let circle = search.besideClose
         func placed() -> (width: CGFloat, circle: CGRect, more: CGRect, star: CGRect) {
             header.layoutSubtreeIfNeeded()
-            return (header.bounds.width, circle.frame, header.more.frame, header.starCapsule.convert(header.starCapsule.bounds, to: header))
+            return (header.bounds.width, circle.frame, header.more.frame, header.star.frame)
         }
 
         // Act
