@@ -1,3 +1,4 @@
+import FabricCore
 import Foundation
 
 /// The suite's handle on `FabricTestDriver` (PN 4.2): the signed `build/Fabric Test Driver.app`, started through
@@ -38,7 +39,8 @@ struct TestDriver {
         return try launch(channel)
     }
 
-    /// Starts a driver on `channel` through LaunchServices (`open -g -n`) and waits for its `hello`.
+    /// Starts a driver on `channel` through LaunchServices (`open -g -n`) and waits for its `hello`. The run's
+    /// window-screen request is passed on, so the apps the driver opens get it too.
     static func launch(_ channel: URL) throws(PlatformCheckError) -> TestDriver {
         guard FileManager.default.fileExists(atPath: bundle.appending(path: "Contents/Info.plist").path(percentEncoded: false)) else {
             throw .processFailed("no test driver at \(bundle.path(percentEncoded: false)); run scripts/bundle-test-driver.sh")
@@ -50,7 +52,9 @@ struct TestDriver {
         }
         let earlier = (try? helloLines(in: channel).count) ?? 0
         try Processes.tool(
-            "/usr/bin/open", ["-g", "-n", bundle.path(percentEncoded: false), "--args", "--channel", channel.path(percentEncoded: false)])
+            "/usr/bin/open",
+            ["-g", "-n"] + WindowScreenRequest.openArguments()
+                + [bundle.path(percentEncoded: false), "--args", "--channel", channel.path(percentEncoded: false)])
         let deadline = ContinuousClock.now + .seconds(15)
         while ContinuousClock.now < deadline {
             if let hello = try helloLines(in: channel).dropFirst(earlier).last {

@@ -71,18 +71,20 @@ enum ShellScreen {
 }
 
 /// Where the shell shows its windows: with `FABRIC_WINDOW_SCREEN=builtin` (the machine queue's setting, passed on by
-/// the glass checks) and the Mac's built-in display connected beside another, on the built-in display, so the on-screen
-/// check never draws on the owner's external display; otherwise where AppKit puts them, the main screen.
+/// the glass checks; `WindowScreenRequest`, read as `ProbeWindowScreen` reads it for every UI role of the probe) and the
+/// Mac's built-in display connected beside another, on the built-in display, so the on-screen check never draws on the
+/// owner's external display; otherwise where AppKit puts them, the main screen. The probe's `WindowScreenWatch` keeps
+/// them there afterwards.
 @MainActor
 enum ShellPlacement {
-    /// The `FABRIC_WINDOW_SCREEN` the shell was started with, if any.
+    /// The `FABRIC_WINDOW_SCREEN` the shell was started with, or took on from the suite's results folder, if any.
     static var asked: String? {
-        ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]
+        ProbeWindowScreen.environment()[WindowScreenRequest.variable]
     }
 
     /// The built-in display when the run asks for it and it is connected beside another, nil otherwise.
     static func screen() -> NSScreen? {
-        asked == "builtin" ? builtinBeside() : nil
+        WindowScreenRequest.asksForBuiltin(ProbeWindowScreen.environment()) ? builtinBeside() : nil
     }
 
     /// The built-in display when it is connected beside another display, nil otherwise.
@@ -93,8 +95,7 @@ enum ShellPlacement {
 
     /// Whether `screen` is the Mac's built-in display.
     static func isBuiltin(_ screen: NSScreen) -> Bool {
-        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        return number.map { CGDisplayIsBuiltin($0.uint32Value) != 0 } ?? false
+        PlacementScreen.isBuiltin(screen)
     }
 
     /// A window of `size` centred across `visible` with its title bar at the top of it, below the menu bar.

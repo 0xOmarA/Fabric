@@ -1,6 +1,7 @@
 import AppKit
 import FabricPlatform
 import FabricRuntime
+import FabricTestTime
 import ServiceManagement
 import Testing
 
@@ -55,6 +56,53 @@ struct LaunchAndRegistrationTests {
         #expect(open.createsNewApplicationInstance)
         #expect(open.activates)
         #expect(open.arguments == ["--activation", "12"])
+    }
+
+    /// A cold launch from a process with the window-screen request sets it, and only it, in the launched UI role,
+    /// which LaunchServices would otherwise start without it.
+    @Test func coldLaunchPassesTheWindowScreenRequestOn() {
+        // Arrange
+        let environment = ["FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone"]
+        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 3)), environment: environment)
+
+        // Act
+        let open = configuration.openConfiguration()
+
+        // Assert
+        #expect(open.environment == ["FABRIC_WINDOW_SCREEN": "builtin"])
+    }
+
+    /// Without the request a cold launch sets no variable.
+    @Test func coldLaunchWithoutTheRequestSetsNoVariable() {
+        // Arrange
+        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 3)), environment: ["HOME": "/Users/someone"])
+
+        // Act
+        let open = configuration.openConfiguration()
+
+        // Assert
+        #expect(open.environment.isEmpty)
+    }
+
+    /// The headless role's launcher opens a UI role with the window-screen request of the environment it was built over
+    /// (the process's, which launchd gives the agent's job), so the UI role it starts through LaunchServices still
+    /// opens its windows on the built-in display; a launcher over an environment without the request sets nothing.
+    @MainActor
+    @Test func launcherPassesOnTheRequestOfItsEnvironment() {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let asking = ApplicationLauncher(time: time, environment: ["FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone"])
+        let bare = ApplicationLauncher(time: time, environment: ["HOME": "/Users/someone"])
+        let activation = ActivationLaunch.request(ActivationSequence(value: 4))
+
+        // Act
+        let asked = asking.configuration(for: activation).openConfiguration()
+        let unasked = bare.configuration(for: activation).openConfiguration()
+
+        // Assert
+        #expect(asked.environment == ["FABRIC_WINDOW_SCREEN": "builtin"])
+        #expect(asked.arguments == ["--activation", "4"])
+        #expect(unasked.environment.isEmpty)
     }
 
     /// Each ServiceManagement status maps to the registrar's, and the item is the channel's agent plist.

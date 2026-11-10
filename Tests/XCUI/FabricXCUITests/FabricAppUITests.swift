@@ -13,7 +13,8 @@ final class FabricAppUITests: XCTestCase {
     /// The app under test, launched on the scratch root.
     private var app: XCUIApplication!
 
-    /// Launches the app of `FABRIC_XCUI_APP` on `FABRIC_XCUI_ROOT`, or skips when the runner did not provide them.
+    /// Launches the app of `FABRIC_XCUI_APP` on `FABRIC_XCUI_ROOT`, or skips when the runner did not provide them; the
+    /// run's `FABRIC_WINDOW_SCREEN` is passed on, so the app's windows open on the display it asks for.
     override func setUp() async throws {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
@@ -23,6 +24,9 @@ final class FabricAppUITests: XCTestCase {
         app = XCUIApplication(url: URL(filePath: path, directoryHint: .isDirectory))
         app.launchArguments = ["--no-agent-registration"]
         app.launchEnvironment = ["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "xcui"]
+        if let screen = environment["FABRIC_WINDOW_SCREEN"] {
+            app.launchEnvironment["FABRIC_WINDOW_SCREEN"] = screen
+        }
         app.launch()
     }
 

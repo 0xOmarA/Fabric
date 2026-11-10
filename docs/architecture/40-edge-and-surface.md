@@ -3640,8 +3640,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 - Data: DC's `RoomListPage` in `RoomListOrder` order, filtered by indexed
   queries (space, people, unread, favourites). Launch reads DC's first page (60 rows, `RoomListRepository.firstPage`);
   the rest load on the next frame.
-- View-based `NSTableView` with fixed row heights (52 pt comfortable, 32 pt
-  compact), cell reuse, names and previews pre-truncated off-main, avatars from
+- View-based `NSTableView` with row heights by row kind (the Home list's 28 pt
+  rows; the DMs view's rows with previews, as tall as their preview; no density
+  setting, DESIGN.md D5), cell reuse, names and previews pre-truncated off-main, avatars from
   `MediaRepository` (crop96 or crop32, available offline). A row subscribes to
   its room's avatar through the session's `RepositoryRoomAvatars` and gives it
   back when it shows another room, is reused, or is let go without reuse; it

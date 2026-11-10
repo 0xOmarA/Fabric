@@ -749,7 +749,7 @@ here with their sources; where a section names a feature differently (3.24's
 | Locked account's hidden interface, suspended account's card | client-server API, account locking (v1.12) and suspension (v1.13); ES 1.4.5 | [S3], [S20], [S31] |
 | Contact Server Support | `support.yaml` (v1.10), ES 3.1 | [S29], [S30] |
 | Consents and outcomes of signing out everywhere and deactivation | `logout.yaml` (`logout_all`), `account_deactivation.yaml` (`erase` v1.10), EI 1.34 | [S30] (the buttons and their gates: [S24], 3.24.1, 3.24.2) |
-| Display density | ES 1.8.4 | [C34 Sidebar row], [S24] Appearance (3.24.9), [S29] |
+| Display density | ES 1.8.4 | [C34 Sidebar row]: the Home list's 28 pt rows and the DMs view's rows with previews; no setting since round 3 of the Slack match (D5) |
 | Message text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24] Appearance (3.24.9), [S29] |
 | Message times | ES 1.8.9 | [D19], [C40 Message row] |
 | Keyboard navigation (Back, Forward, Previous and Next Conversation, Previous and Next Unread, the first nine favourites) and F6 between regions (new in revision 3) | ES 1.8.8 | [S29] |
@@ -879,7 +879,7 @@ Structural changes from revision 2, each with the decision that now holds it:
   top tile [D8], [D39].
 - The list is Slack's sectioned list on a 28 pt pitch instead of 86 pt rows
   with previews; the pinned grid of favourites becomes the Favourites section;
-  standard density keeps previews [D5], [D45].
+  previews live in the DMs view's rows [D5], [D45].
 - Unread is a Bold row with a count pill instead of a dot, so the list shows
   numbers [D9].
 - Bubbles are gone. Every message is a row with a 36 pt avatar, a heavy name,
@@ -941,7 +941,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D2 | Retired: no bubbles, so no sent-bubble gradient. | Slack's rows have no bubbles. | Retired 2026-10-28, with owner decision 5. |
 | D3 | Your own messages in an unencrypted room look like any other row. The room says it is not encrypted in three places: the "Not encrypted" badge (a 20 pt capsule, 11.5 pt Semibold, `shield.slash`) after the name, the intro line "Messages here are not encrypted." at the start of history, and "(not encrypted)" at the end of the composer placeholder. | There are no bubbles to colour. The placeholder says it every time the person types, which is when it matters. | Revised 2026-10-28 by the product owner (owner decision 24; replaces owner decision 9's green bubbles). |
 | D4 | Composer placeholders: "Message #design-review" in a room, "Message Ava Chen" in a DM, "Message #glass-experiments (not encrypted)" in an unencrypted room, "Reply…" in a thread card. | Slack's placeholder names the destination; Fabric adds the one fact that differs. | Revised 2026-10-28 (was: "Message", "Unencrypted Message", "Reply"). |
-| D5 | List rows are 28 pt compact rows by default, without previews: 14 pt names, an 18 pt glyph column, 20 pt avatars for people. The density setting (ES 1.8.4) switches to standard rows with previews (36 pt avatars, 56 to 64 pt rows), which the DMs tab always uses. | Slack's density; ES keeps the setting for both. | Revised 2026-10-28 (was: 86 pt rows, 52 pt compact rows). [CP2] |
+| D5 | The Home list draws Slack's 28 pt rows only, without previews: names, a glyph column, 20 pt avatars for people. The DMs view draws Slack's list with previews (standard rows, 36 pt avatars, as tall as their preview). There is no density setting: View › Use Compact Rows and Appearance's Conversation list are retired. | Slack's Home list is always one-line 28 pt rows (owner-01, sidebar/041); a Home list with previews is Messages', not Slack's. | Revised 2026-11-10, round 3 of the Slack match (was: a density setting, ES 1.8.4, that switched the Home list to standard rows); revised 2026-10-28 (was: 86 pt rows, 52 pt compact rows). [CP2] |
 | D6 | Retired: no title chip. The room's name is plain text in the header's title row [C35 Channel header]. | Slack's header; titles never sit on glass (GLASS §3). | Retired 2026-10-28; P1's result no longer applies. |
 | D7 | Room details are a centred window-modal sheet with About, Members and Settings tabs, Room Settings merged into Settings, opened from the title's chevron, the ⋯ menu's Conversation Details… and ⌥⌘I [S13]. A person's profile opens in the right card (400 pt, the thread card's slot); a click on a name opens the profile card popover. | Slack's channel details and profile panel; the inspector column was Messages'. | Revised 2026-10-28 (was: a 300 pt inspector column). |
 | D8 | Top-level spaces are rail tiles under the tabs, on a 48 pt pitch, scrolling when they overflow: 36 pt rounded squares (radius 10) with the space's avatar, or, without one, its monogram (first letter on the hue its room ID picks, 2.6.11); Slack's double ring on the chosen one; a dot for unread and a count pill for mentions; the name in a tooltip. Choosing one scopes the current tab; Home with no space chosen is the whole account. Go to Space… reaches them by keyboard [D50]. | Where Slack people look for their workspaces; ring, dot and count answer "where am I". | Revised 2026-10-28 by the owner (owner decision 20; replaces owner decision 10). |
@@ -1402,8 +1402,8 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 Density rules:
 
 - Fabric draws Slack's Clean message layout only: 36 pt avatars and a name row on the first row of each run. Slack's
-  Compact message layout is not offered. The list keeps Fabric's own density setting (ES 1.8.4): compact rows without
-  previews by default, standard rows with previews, and the DMs view always standard (3.4.4).
+  Compact message layout is not offered. The list has no density setting either (D5): the Home list draws Slack's
+  28 pt rows and the DMs view Slack's rows with previews (3.4.4).
 - Runs follow C40: consecutive messages from one sender (by user ID), with nothing drawn between them, on one local
   day, each sent less than 300 s after the run's previous message (`TranscriptRules.runInterval`, injectable),
   broken by a date divider, the New line, a system row, a local notice, a rich reply and a pinned message. This
@@ -1574,7 +1574,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `listTrailingGlyph` | 14 (12 small, 16 large) | the trailing slot's glyphs | [C34] |
 | `listCountPill` | 18 high, at least 25 wide, 7 pt padding (16 small, 20 large) | the count and mention pills, a capsule 1.4 times its height even for one digit (Slack's badge, sidebar/041 and the gallery capture: 25 x 18 pt for one digit); the minimum scales with the list size | [C29], [C34]; [SM18] |
 | `unreadDot` / `invitationDot` | 6 / 8 | the unread dot under Differentiate Without Color and the hollow dot; the invitation dot | [C29] |
-| `standardRow` | 64, avatar 36 (56 and 32 small, 72 and 40 large) | standard density and the DMs view; text from x 62 | [C34]; [SM65] |
+| `standardRow` | 64, avatar 36 (56 and 32 small, 72 and 40 large) | the DMs view's rows; text from x 62 | [C34]; [SM65] |
 | `mentionsRow` | 76, avatar 28 | the Mentions view | [C34] |
 | `iconOnlyPill` | 40 wide | an icon-only row's pill holding a 20 pt avatar or glyph | [C34] |
 | `healthLine` | 28; 36 with a progress bar | at most two lines, then "N more…" | [C36] |
@@ -1789,12 +1789,13 @@ pane. Every role here is a theme role, because it sits on the theme's pane.
 | `listMeta` [T] | #E6C0EB | #B8A8BC | #F4DAF6 | #CFC2D4 | pane, `listHover` | 4.5:1 text, 3:1 glyphs. L 7.83, hover 6.60; D 7.62 m, hover 6.66; L IC 7.00 on hover, D IC 8.02 | C29 hollow dot, typing dots; C32, C33, C34, C36, C38; 2.2 `listSection`, `listScopeTopic`, `listRowSuffix`, `standardRowTime` |
 | `listMuted` [T] | the row at 72% opacity | same | the row at 80% | same | pane | de-emphasis, never under 3:1 [D24]. L 6.04, D 4.90; under IC 4.5:1: L 7.16, D 7.14 | C34 muted and held rows |
 | `listHover` [T] | white 6% | white 5% | white 9% | white 8% | pane; renders L #592F5B, D #322136 | | C29, C32, C33, C34 hover pills |
-| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #F5CFF9 | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 5.46, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
+| `listSelected` [T], `listSelectedText` [T] | #FAEDFF, text #2A0F2D | #7D3886, text #EDBBF7 | #FFFFFF with the 1 pt `listSelectedEdge`, #2A0F2D | #7D3886, #FFFFFF | pane | text L 15.46, D 4.69, L IC 17.43, D IC 7.55 m; pill on the pane L 11.13, D 2.36 m (2.6.12) | C28, C29, C34; 2.2 `listRowSelected`; the list focus ring on the pill (see `listFocusRing`) |
 | `listSelectedInactive` [T], `listSelectedInactiveText` [T] | white 16%, renders #6B456D; text #FFFFFF | #3A2D3E, text #E8DDEB | white 16%, #FFFFFF | #3A2D3E, #FFFFFF | pane | L 7.79, D 9.83 m, L IC 7.35, D IC 12.92 | C29, C34 window not key |
 | `listSelectedEdge` [T] | none | none | #2A0F2D, 1 pt inside the pill | white 90%, 1 pt inside the pill | `listSelected` | against the pill L IC 17.43, D IC 6.45; against the dark pane 15.20 | C34 |
 | `listFocusRing` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | pane, `listHover`; on `listSelected` the ring takes `listSelectedText` | ring 3:1. L 12.55, hover 10.58; D 15.38, hover 13.43; L IC 9.07 on the opaque pane's hover, D IC 13.66 on hover; on the pill, in `listSelectedText`: L 15.46, D 7.55, L IC 17.43, D IC 7.55 m | C34 keyboard focus on list rows, 2 pt, inset 2 pt, radius 6 (3.32.5; new role, 2.6.15) |
 | `listCountPill` [T], `listCountText` [T] | #E9BCFA, digits #3B0D48 | #CDA1DB, digits #2E0E38 | #F0CCFC, #3B0D48 | #DDB8E8, #2E0E38 | pane, `listHover`; inverted on `listSelected` (C29) | digits L 9.75, D 7.86 m, L IC 11.03, D IC 9.79 m; pill on the pane L 7.79, hover 6.57; D 8.23 m, hover 6.91 | C29 count and "@" pills, invitation dot, icon-only marks |
 | `listTile` [T] | white 14% with a 1 pt white 18% edge | white 8% with a 1 pt #80648C 25% edge | white 14%, edge 30% | fill as dark, edge 50% | pane | `listText` on it L 6.70, D 6.60, L IC 6.82 (2.6.16) | C28 count tile, C36 progress track |
+| `listRule` [T] | white 13% | white 18% | white 30% | white 36% | pane | decorative: it separates the header from the list, which the header's own height already does (Slack's: light #704072 on #5A295B and #663B68 on #502552, about white 13%, sidebar/041 and 047; dark #423F47 to #533E58 on #22122C, about white 18%, owner-02) | C32 the rule under the Home list's header |
 | `listDropTarget` [T] | white 8% | white 8% | white 12% | white 12% | pane; a refusing section draws it at 50% | | C33 |
 | `listSkeleton` [T] | white 8% | white 8% | white 12% | white 12% | pane | | C34, C38 |
 | `listMentionPill` [T], `listMentionText` [T] | #FBE7A6, text #5A4300 | #F2B634 22%, text #F2C94C | #F5D46B, #3D2D00 | #F2B634 28%, #FFE6A6 | pane; the dark pill renders #54382D | L 7.63, D 6.68 | C34 Mentions rows |
@@ -2075,7 +2076,7 @@ Checked by `textPairsMeetContrast` over `ContrastRules.pairs`, in the four appea
 - One non-text figure stays under 3:1 on purpose and is not a registered pair: the dark selected pill against the pane,
   #7D3886 on #231127, 2.36:1 m. It is Slack's exact value; reaching 3:1 would take about #9A4AA5, the hot magenta the
   owner rejected. The selection is also carried by the row turning Semibold, its text changing from #BFAFC4 to
-  #F5CFF9, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
+  #EDBBF7, VoiceOver's selected state, and under Increase Contrast a white edge at 15.20:1 against the pane. [D24]
   calls muted rows the one exemption; this is a second one, and 1.7 should name it (2.6.16).
 
 The dark selection #7D3886 is Slack's measured selected row (ten captures within two levels, `measured-new-dark.md`),
@@ -2083,9 +2084,10 @@ kept on purpose. Where 3.0, 2.9.4, 3.4, D42 and rubric G18 call the dark selecti
 Slack's", they mean no lighter and no more saturated than #7D3886: OKLCH L at most 0.469 and chroma at most 0.145
 (`darkSelectionNoBrighterThanSlack`, 2.6.13). It reads muted because the list around it is near-black, not because it
 is greyer than Slack's; a greyer fill would be a selection Slack does not draw. The selected text is Slack's pale
-pink-white, never white: #F5CFF9 (OKLCH 0.899, chroma 0.070), between the owner's dark capture (owner-02, a flat #EDBBF7
-core) and the browser captures (sidebar/042, 046 and dark-extra/001, cores #FAD7FD to #FDD4FE), weighted towards the
-owner's; Increase Contrast keeps #FFFFFF.
+pink-white, never white: #EDBBF7 (OKLCH 0.856, chroma 0.097), the flat core of the owner's dark capture (owner-02, 67
+of the selected name's brightest pixels), which wins over the browser captures (sidebar/042, 046 and dark-extra/001,
+cores #FAD7FD to #FDD4FE) as the strongest evidence (round 3 of the Slack match); 4.69:1 on the pill. Increase Contrast
+keeps #FFFFFF.
 
 The stand-ins used only by the HTML renders, never shipped:
 
@@ -2168,7 +2170,7 @@ the rejected values into the roles named and asserts that each fails.
 |------|------------|-------------------------------------------|---------------------------|--------|
 | `railBadge` | #CC9ED6; same | rail badge #CC9ED6 | 0.760, 0.093, 320 | ΔE00 0 |
 | `listCountPill` | #CDA1DB; #DDB8E8 | unread count badge #CDA1DB | 0.769, 0.094, 318 | ΔE00 0; D IC chroma 0.077 |
-| `listSelectedText` | #F5CFF9; #FFFFFF | selected row text #FCD3FF | 0.915, 0.073, 324 | ΔE00 1.30; D IC chroma 0 |
+| `listSelectedText` | #EDBBF7; #FFFFFF | the owner's capture's selected row text #EDBBF7 (owner-02) | 0.856, 0.097, 321 | ΔE00 0; D IC chroma 0 |
 | `railGlyph` | #FBEFFF; #FFFFFF | rail label text #FFEAFF | 0.960, 0.036, 326 | chroma 0.025, a near-white; ΔE00 3.66 |
 | `railDot` | #FBEFFF; same | rail label text #FFEAFF; no capture shows a dot in dark | 0.960, 0.036, 326 | as `railGlyph` |
 | `railRing` | #EDE3F0; same | rail label text #FFEAFF; no capture shows the ring in dark | 0.960, 0.036, 326 | L 0.927, chroma 0.020 |
@@ -2176,7 +2178,7 @@ the rejected values into the roles named and asserts that each fails.
 | First renders' count pill #E6B1F8, as `listCountPill` or `railBadge` | | #CDA1DB, #CC9ED6 | | rejected: ΔE00 5.74 and 6.58; L 0.832 and chroma 0.112, both above |
 | First renders' space tile #D571CC, as `railBadge`, `listCountPill` or `railRing` | | #CC9ED6, #CDA1DB, #FFEAFF | | rejected: chroma 0.168; ΔE00 11.5 and 12.2 |
 | First renders' rail badge #F1D5F8, as `railBadge` | | #CC9ED6 | | rejected: ΔE00 13.7; L 0.907 above, chroma 0.056 over 0.03 |
-| Slack's own text #FCD3FF, as `listSelectedText` | | #FCD3FF | | admitted by ΔE00 0; drawn until round 2 of the Slack match, which moved it to #F5CFF9, towards the owner-02 capture's flat #EDBBF7 core (its selected row never reaches white, brightest #F8D8F9) |
+| Slack's browser text #FCD3FF and round 2's #F5CFF9, as `listSelectedText` | | #EDBBF7 | | rejected: ΔE00 6.12 and 5.74; L 0.915 and 0.899 above, chroma 0.073 and 0.070 over 0.03. #FCD3FF was drawn until round 2 of the Slack match moved it to #F5CFF9, towards the owner-02 capture's flat #EDBBF7 core (its selected row never reaches white, brightest #F8D8F9); round 3 draws that core itself, so the owner's capture is the reference |
 
 #### 2.6.14 The retired option: variant A, the lilac frost
 
@@ -2260,7 +2262,7 @@ What changed when B became the shipped light values:
 | Dark IC values | only the a11y render's | every role | four values per role; derived here and computed above |
 | Ring gap | `#5C2066`, `#340C38` | dropped | C28 cuts marks out, so the gap shows the field itself |
 | Menu highlight | painted in the mockups | system | `NSMenu` draws its own; the search scope control is Fabric's own chips (3.6.3) |
-| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #F5CFF9, 5.46:1 m; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. Round 1 drew #FCD3FF; round 2 measured the text cores again (owner-02 a flat #EDBBF7 over 68 of 82 core pixels; 042 #FAD7FD, 046 #FDD4FE, dark-extra/001 #FAD6FE) and drew #F5CFF9, nearer the owner's capture. The fill stays Slack's #7D3886 (2.6.12) |
+| Dark `listSelectedText` | #FFFFFF, 7.55:1 | #EDBBF7, 4.69:1 m; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. Round 1 drew #FCD3FF; round 2 measured the text cores again (owner-02 a flat #EDBBF7 over 68 of 82 core pixels; 042 #FAD7FD, 046 #FDD4FE, dark-extra/001 #FAD6FE) and drew #F5CFF9, nearer the owner's capture; round 3 (2026-11-10) draws the owner's capture's core #EDBBF7 itself, since the owner's own captures are the strongest evidence. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
 | `prefsChoiceFill`, `checkboxOn`; new `prefsChoiceMark` | `systemBlue` with a white check | Slack's own #0076FF (light) and its pale #A0C2F6 under a #0F1626 check (dark) | macOS 26's `systemBlue` draws #0088FF, a lighter blue than Slack's measured choices (`preferences/005`, `056`), and Slack's current dark choices are pale blue with a dark check (`search/055`) |
@@ -2315,7 +2317,7 @@ and the drift limits:
 |-------|------|-------|
 | Field | `ThemeGradient` (an angle and up to four colour stops); up to five `ThemeLift`s (a centre and radii at 1440 x 900, a colour, alpha stops); a `ThemeVeil` (brightness and saturation factors) | `fieldBase`, `fieldGlow`, `fieldInactiveVeil` |
 | Rail | colours with alpha | `railGlyph`, `railLabel`, `railTileSelected`, `railTileHover`, `railCreateFill`, `railHairline`, `railBadge`, `railBadgeText`, `railDot`, `railRing`, `railSkeleton`, `accountTile`, `accountTileText`, `presenceOnTheme` |
-| List pane | three `ThemeWashStop`s (colour, alpha, location); colours with alpha; one opacity | `listWash`, `listWashOpaque`, `listTextUnread`, `listText`, `listMeta`, `listMuted`, `listHover`, `listSelected`, `listSelectedText`, `listSelectedInactive`, `listSelectedInactiveText`, `listSelectedEdge`, `listFocusRing`, `listCountPill`, `listCountText`, `listTile`, `listDropTarget`, `listSkeleton`, `listMentionPill`, `listMentionText`, `listPresence`, `listFailure` |
+| List pane | three `ThemeWashStop`s (colour, alpha, location); colours with alpha; one opacity | `listWash`, `listWashOpaque`, `listTextUnread`, `listText`, `listMeta`, `listMuted`, `listHover`, `listSelected`, `listSelectedText`, `listSelectedInactive`, `listSelectedInactiveText`, `listSelectedEdge`, `listFocusRing`, `listCountPill`, `listCountText`, `listTile`, `listRule`, `listDropTarget`, `listSkeleton`, `listMentionPill`, `listMentionText`, `listPresence`, `listFailure` |
 | Card marks | colours | `tabUnderline`, `jumpFlashTint`, `jumpFlashBar` |
 | Drift limits | per mode and region: a hue band, a chroma floor, lightness and chroma ceilings; the neutral limit | 2.6.13 |
 
@@ -3170,8 +3172,9 @@ Some sections still cite these components by name, with or without the `C:` pref
 | [Inline error line] | C69's inline error line, drawn as below |
 
 The inline error line, which part 2's C69 names without drawing, is drawn once for every surface that cites it (3.6.6,
-3.13.18, 3.24): an outline `exclamationmark.triangle` at 13 pt in `metaText` (2.8's "beside a failing control"), 6 pt,
-one sentence in 13/18 pt `metaText` saying what failed and ending with a period, then a small outlined Try Again
+3.13.18, 3.24): Slack's 12 × 10 pt outline triangle in `metaText` (2.8's "beside a failing control"), the same
+mark the sign-in pages' field error line draws (3.22.2, `RefusalTriangle`), standing on the sentence's baseline 3.5 pt
+before its ink, then one sentence in 13/18 pt `metaText` saying what failed and ending with a period, then a small outlined Try Again
 button (C67, 22 pt) 8 pt after the sentence when both fit the width the line is given, otherwise under the sentence,
 leading-aligned, 6 pt below it. It sits where the failure happened: under the row, field or photo, or inside the card
 in place of what could not load. It is never red: `failure` belongs to a send that definitely failed (3.0, [C48]),
@@ -3628,9 +3631,10 @@ Metrics by the system's sidebar size (3.0):
     default avatar at the slot's top leading corner and a 13 pt chip with the number of other members over its bottom
     trailing corner: in light a white (`listTextUnread`) chip with dark (`listCountText`) digits; in dark a chip of the
     pane's own colour (`listWashOpaque`) with white (`listTextUnread`) digits, as Slack's (sidebar/036, 056). On the
-    selected pill the chip follows the row: in light a chip of `listSelectedText` under digits of `listSelected`, in
-    dark a chip of the pill's own colour under `listSelectedText` digits (the receded pair while the window is not
-    key), and the 14 pt avatar takes the pill as its surface. A group with its own `m.room.avatar` shows that photo
+    selected pill the chip follows the row in both modes: a chip of the pill's own colour under `listSelectedText`
+    digits, a notch in the avatar as Slack's chip is on a light surface (shell/020) and a dark one (sidebar/036); while
+    the window is not key, dark takes the receded pair and light a `listSelectedInactiveText` chip under pane-coloured
+    digits, and the 14 pt avatar takes the pill as its surface. A group with its own `m.room.avatar` shows that photo
     at the row's avatar size instead of the mark (C28 rule 3). Checks: `groupGlyphChipTakesSlacksColoursInEachMode`,
     `groupGlyphFollowsTheSelectedPill`, `groupWithItsOwnPhotoShowsIt`.
   - The server notices room: its 20 pt monogram with the seal badge [C28].
@@ -3674,7 +3678,7 @@ States of a compact row (3.4.4 gives when each applies):
 | Keyboard focus | 2.4's focus ring, inset 2 pt, radius 6 |
 | Drag source | the row keeps its place at 50 percent while the system's drag image of the row follows the pointer (3.4.7) |
 
-Standard row (64 pt), the DMs view at every density, and the Home list with View > Use Compact Rows off:
+Standard row (64 pt), the DMs view's rows (the Home list never draws them, D5):
 
 ```
  x 8  16          52  62                                        pane − 16
@@ -7170,8 +7174,8 @@ Additions of CR-W14-22:
     it concerns (`states/036`).
   - Example card: "Here's an example:" in `prefsHelp`, 6 pt, then a card
     (radius 8, a 1 pt `hairline`, 12 pt padding) that draws real components
-    at the setting's value: a message row [C40] for the text size, a list
-    row [C34] for the density (`preferences/040`).
+    at the setting's value: a message row [C40] for the text size
+    (`preferences/040`).
   - Key caps inside help text: 12 pt text on a rounded rect (radius 4) of
     `reactionFill` with a 1 pt `hairline` (`preferences/059`).
 - In Settings every change applies when it is made (no Apply, no Save);
@@ -7948,6 +7952,13 @@ specified here; the DMs and Mentions views and the scope are [S5].
   ⌘N does, disabled while the account is locked.
 - Icon-only list (56 pt): the header shows New Message alone, centred; the
   scope's name is the pane's tooltip.
+- The rule: in the Home view, of the whole account or a space, a 1 pt
+  `listRule` line under the header, 7 pt below its foot and inset 8 pt from
+  both sides of the pane, with 12 pt clear under it before the list, as
+  Slack's line under its workspace name (owner-02: 57 pt below the pane's top
+  under a 50 pt header, 8 pt insets; sidebar/041 and 047: 12 pt clear around
+  it). The list scrolls below it. The DMs view's header has none, as Slack's
+  DMs list (sidebar/011). Check: `homeHeaderEndsInSlacksRule`.
 
 Check: `listHeaderShowsScopeNameAndTopic` (the whole account, a space with a
 topic, a space without one, DMs; the chevron in the whole account and a space,
@@ -8001,14 +8012,21 @@ Sections in this order, each shown only when it holds a row:
   Invitations.
 - In a space scope every section holds only rooms the space lists, directly
   or through its subspaces.
-- Section header [C33 Section header], Slack's (sidebar/039, sidebar/046 and
-  the owner's dark capture, all at 1x): 28 pt, 10 pt of space above each
-  section but the first. Slack's filled caret, 7 pt wide and 4.5 pt deep,
-  pointing down (right when collapsed), centred 30 pt from the pane's leading
-  edge on the rows' glyph column, then the name's text at x 48, on the rows'
-  names, in 15 pt Regular `listText`, the read rows' colour; a collapsed
-  section holding an unread row reads 15 pt Bold `listTextUnread`. No section
-  carries a symbol.
+- Section header [C33 Section header], Slack's: 28 pt, 10 pt of space above
+  each section but the first. In dark, as the owner's dark capture and
+  sidebar/039 and 046 (all at 1x): Slack's filled caret, 7 pt wide and 4.5 pt
+  deep, pointing down (right when collapsed), centred 30 pt from the pane's
+  leading edge on the rows' glyph column, then the name's text at x 48, on the
+  rows' names, in 15 pt Regular `listText`, the read rows' colour; a
+  collapsed section holding an unread row reads 15 pt Bold `listTextUnread`.
+  In light, as the owner's light capture (owner-01: "Direct Messages" and
+  "Channels" bold white, starting where the rows' avatars do, no triangle):
+  the name's text at x 20, flush with the rows' glyph column, in 15 pt Bold
+  `listTextUnread`, and no caret at rest; the caret shows centred at x 13,
+  before the name, while the header is hovered or holds the keyboard cursor,
+  as Slack's hovered header shows its triangle one column before the name
+  (sidebar/059), and always on a collapsed section, so its state reads. No
+  section carries a symbol. Check: `lightSectionHeadersTakeTheOwnersLightCapture`.
   A click anywhere on the header collapses or expands the section; Left and
   Right do the same when it has focus. Up and Down put the keyboard cursor
   on a header, and VoiceOver is told the header took focus, so it reads the
@@ -8045,10 +8063,12 @@ echo; in a space scope only the space's rooms).
 
 #### 3.4.4 Rows
 
-[C34 Sidebar row]. Two densities: compact, the default, and standard (View >
-Use Compact Rows unchecked; Settings > Appearance › Conversation list
-(3.24.9), ES 1.8.4). The
-default changes from revision 2's 86 pt standard rows [D5] to compact.
+[C34 Sidebar row]. Two kinds: compact rows, the Home list's, and standard rows,
+the DMs view's (3.5.5). The Home list draws compact rows only, as Slack's Home
+list is always one-line 28 pt rows (owner-01, sidebar/041); there is no density
+setting (D5: View › Use Compact Rows and Appearance's Conversation list were
+retired in round 3 of the Slack match). Check:
+`homeListDrawsSlacksRowsAndOffersNoDensityItem`.
 
 Compact row, 28 pt on the medium sidebar size (3.0):
 
@@ -8144,7 +8164,13 @@ when the latest message is collapsed by 3.8.3's `notCrossSigned` row; owner
 decision 16, answer 5), Leaving… ("Leaving…"), and held rows ("You left this
 conversation", "You were removed from this conversation" or "You were banned
 from this conversation", with the reason on the second line in quotation
-marks, truncated at the tail).
+marks, truncated at the tail), and a latest event the summary previews as
+nothing (DC 10.3), said as its transcript row says it: a member's join, an own
+leave, someone else's invitation and an unencrypted call invite ("You joined",
+"Ben Ortiz was invited", "Ava Chen started a video call"), so a conversation
+with no message yet keeps its preview line, as every row of Slack's DMs list
+has (sidebar/009, 011). Check: `membershipChangesAndCallsAreDescribedInTheRoomList`,
+`latestEventLinesReadAsTheTranscriptSaysThem`.
 
 Icon-only row (56 pt list): the glyph or avatar centred in a 40 x 28 pt pill;
 a highlight shows as a 14 pt "@" pill at its top trailing corner, any other
@@ -8551,7 +8577,7 @@ selection (`sidebar/042`).
 
 | Feature | Basis |
 |---------|-------|
-| Conversation list, order, density | ES 1.8.4; DESIGN rev 2 1.5 "Display density" |
+| Conversation list, order, row kinds (no density setting, D5) | ES 1.8.4; DESIGN rev 2 1.5 "Display density" |
 | Unread, mention and muted marks | `receipts.md`, `push.md`; DC's counts; PN 1.11.2 |
 | Favourites with order | `tags.md` `m.favourite`; W3.4 |
 | Low Priority | `tags.md` `m.lowpriority`; CR-W14-34 |
@@ -8730,7 +8756,7 @@ subspaces, one holding a third; a room in two subspaces);
   and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
-  [C34 Sidebar row] at every density (Slack's DMs list, `people/001`), by
+  [C34 Sidebar row] (Slack's DMs list, `people/001`), by
   their latest activity, the most recent first, as Slack's DMs list is
   (sidebar/009: 5:41 PM, 4:45 PM, 11:12 AM, Yesterday, Tuesday, Apr 24),
   whatever section the Home list puts them in, so a favourite or Low
@@ -14672,8 +14698,10 @@ bottom, each present only where its page says.
   as Fabric writes no all-caps (2.2), where Slack writes "OR".
 - Link buttons: `.buttonStyle(.link)` in `link`, underlined on hover, at the sizes each page gives.
 - Notice slot: 12 pt under the field or method it concerns, the column's width, holding at most one of: a status line
-  (a 12 pt spinning `NSProgressIndicator`, 6 pt, then 13 pt Regular `metaText`, such as "Looking up example.org…"); a
-  refusal of input as Slack's field error line (`states/030` at 2x: the outline `exclamationmark.triangle`, its ink
+  (Slack's 12 pt spinner, `SetupSpinner`: a ring in `metaText` at 25 percent with a quarter of it at full strength
+  turning once every 0.8 s, standing still under Reduce Motion, never AppKit's spoked wheel; 6 pt, then the words in
+  `metaText`, such as "Looking up example.org…"; the words alone while the page's primary carries the spinner); a
+  refusal of input as Slack's field error line (`states/030` at 2x: Slack's 12 × 10 pt outline triangle, its ink
   1.5 pt in from the box's leading edge and standing on the baseline, and the sentence in 13 pt on 18 with its ink
   17 pt in and its capitals 12.5 pt under the box, both `inputError`); a weather line (3.21.1) in the same geometry in
   `metaText`; or the callout, Slack's yellow note (gallery `02-desktop-onboarding/01`): `signInNoteFill`,
@@ -14682,8 +14710,12 @@ bottom, each present only where its page says.
   in. A new
   notice replaces the old one.
 - Busy state: while a request the page sent is running, the page's inputs and method buttons are disabled (a temporary
-  state), the notice slot shows its status line, the footer's primary is disabled, and the leading button reads
-  Cancel, which cancels the request and returns the page to its state before it. Outside the busy state the primary
+  state), the notice slot shows its status line, and the leading button reads Cancel, which cancels the request and
+  returns the page to its state before it. The primary keeps Slack's aubergine and cannot be pressed: while its own
+  request runs (signing in, looking the server up, a stage's answer) it draws Slack's spinner, 20 pt in `onPrimary`,
+  in place of its title, as Slack's sign-in button does; while another of the page's requests runs (a browser method)
+  its title stays at 60 percent. It never turns grey for a request; Slack's grey disabled button is only for a primary
+  that waits on the user (the terms not all ticked). Outside the busy state the primary
   is always pressable, as Slack's sign-in and sign-up buttons stay aubergine over empty fields (`states/003`): pressed
   over an empty field it sends nothing and refuses that field with the sentence that asks for it ("Enter your
   password.", "Enter the sign-in code.", "Enter an email address.", "Enter a user name.", "Enter the code.", "Enter a
@@ -14735,46 +14767,50 @@ probe rule below).
               │ E │                         server tile, 48 pt
               ╰───╯
        Sign in to example.org               title
+  [        (E) Continue with example.org ]  method buttons, 44 pt, outlined, each with
+  [        (◦) Google                    ]  the picture the server sends for it
+  [            Example SSO               ]
+  [        ▦  Sign In with Another Device… ]
+  ────────────────── OR ──────────────────
   ╭──────────────────────────────────╮
   │ Matrix ID, Email or Phone Number │      account field (step 1 gave a server address)
   ╰──────────────────────────────────╯
   ╭──────────────────────────────────╮
   │ Password                         │
   ╰──────────────────────────────────╯
-                      Forgot Password?      13 pt link, right-aligned
-  ────────────────── or ──────────────────
-  [        (E) Continue with example.org ]  method buttons, 36 pt, outlined
-  [        (◦) Google                    ]
-  [            Example SSO               ]
-  [        ▦  Sign In with Another Device… ]
-     New to example.org? Create Account…    13 pt, centred
-        Other Sign-In Options ⌄             13 pt pull-down
- ──────────────────────────────────────────
-  [ Back ]                    [ Continue ]  Continue only with the password method
+                      Forgot password?      15 pt link, right-aligned
+  [            Continue                  ]  aubergine primary, only with the password method
+     New to example.org? Create Account…    centred
+        Other Sign-In Options ⌄             pull-down
+                    Back                    quiet text button
 ```
 
 - Header: the server's tile. Title "Sign in to example.org" (Slack's "Sign in to" with the workspace's name, here the
   server's). Body, when step 1 gave a Matrix ID: that ID in Semibold `labelColor`, so the user sees which account the
   password is for; when step 1 gave a server address: no body. An insecure local server adds a line under the title in
   place of the body: the outline triangle in `bannerWarningGlyph` and `AuthCopy.insecureWarning` in 13 pt `metaText`.
-- Order, top to bottom, each item drawn only when its own bullet below allows it (Apple Account's sign-in page: the
-  field, then two secondary links, "Forgot Password?" and "Create Apple Account"; Slack's: methods, an "or" divider,
-  then helper lines ending in links):
+- Order, top to bottom, each item drawn only when its own bullet below allows it (Slack's "Sign in to Slack",
+  `states/001` and `preferences/072`: the provider buttons, an "OR" divider, the email field and its primary, then
+  helper lines ending in links):
   1. The server's tile and name (the header and title above).
-  2. The methods, in this order, each drawn when `SignInOptions` offers it: the account field and the password field;
-     the "Continue with example.org" method button and the identity provider buttons; Sign In with Another Device….
+  2. The methods, in this order, each drawn when `SignInOptions` offers it: the "Continue with example.org" method
+     button, the identity provider buttons and Sign In with Another Device…; then the account field and the password
+     field.
      One rule decides the password method (the account field, the password field and the footer's Continue): it is
      drawn exactly when `GET /login` lists `m.login.password` and no flow carries `oauth_aware_preferred: true`.
      Whether `GET /auth_metadata` answers neither adds nor removes it, because "a homeserver may support one of those
      two APIs, or both" (`_index.md` "Client Authentication"), and only `oauth_aware_preferred` asks a client to offer
      one flow alone. So a server with both APIs that lists `m.login.password` without the flag gets the password
      fields and, below them, "Continue with example.org" for its OAuth 2.0 API, as Fabric's `SignInOptions` offers
-     today; signing in with the password gives a legacy session. A page with the password fields and any browser
-     button below them ("Continue with example.org", for OAuth or for an SSO flow that lists no providers, or the
-     provider buttons) has the "or" divider between the two: the password fields first, then the divider, then the
-     browser buttons. The divider is drawn only there; no other pair of methods gets one.
-  3. Forgot Password?, a 13 pt link button right-aligned 6 pt under the password field, the place Apple gives it, so
-     it sits above the divider when providers follow.
+     today; signing in with the password gives a legacy session. A page with the password fields and any method button
+     above them ("Continue with example.org", for OAuth or for an SSO flow that lists no providers, the provider buttons,
+     Sign In with Another Device…) has the "OR" divider between the two, as Slack's: the buttons first, then the
+     divider (its hairline 35 pt under the last button and 35 pt over the account field, `preferences/072`), then the
+     password fields and Continue. The divider is drawn only there; no other pair of methods gets one. The notice slot
+     sits under the buttons when its notice is about one of them (a browser method or the device grant that runs or
+     failed), under the password fields otherwise.
+  3. Forgot password?, a 15 pt link button right-aligned under the password field, the place Apple and Slack give
+     it.
   4. Create Account…, centred 20 pt under the last method: the lead-in "New to example.org?" in 13 pt `metaText`, then
      "Create Account…" as a 13 pt Semibold link button on the same line (Slack's helper line ending in a link,
      `states/004`). The lead-in is static text, not part of the link.
@@ -14882,7 +14918,7 @@ wait, and the gave-up line.
 
 #### 3.22.6 Create Account page
 
-Route 3's page. Header: the server's tile. Title "Create Account". Body "Choose a name and password for your account
+Route 3's page. Header: the server's tile. Title "Create account". Body "Choose a name and password for your account
 on **example.org**." Then:
 
 - User Name: a text field whose trailing end shows ":example.org" inside the field in the field's font at Semibold,
@@ -14907,7 +14943,7 @@ and the limit sentence.
 
 The first of the uncommon ways in (item 5), present only when the server's `m.login.token` flow has `get_login_token:
 true` (v1.7, `login.yaml`) and no flow carries `oauth_aware_preferred: true`. Its page: header the server's tile;
-title "Enter Sign-In Code"; body "Enter the code from a device where you're signed in to **example.org**."; one text
+title "Enter sign-in code"; body "Enter the code from a device where you're signed in to **example.org**."; one text
 field whose text is set in `recoveryKey` (15 pt monospaced), centred (the token's length varies, so there are no fixed
 cells); Continue. A refused code reads "This code is incorrect or has expired." under the field, a refusal of input.
 The name keeps it apart from the OAuth device grant's "Sign In with Another Device…", which is unchanged. Check:
@@ -14947,7 +14983,7 @@ password fields is probed like any other, because the password it resets is the 
   without the password method.
 - Forgot Password? continues in the same window, one step per page, Back and Continue in the footer
   (`password_management.yaml`), each page headed by the server's tile:
-  1. "Reset Your Password", with the field following the probe's media. Email only: "Enter the email address on your
+  1. "Reset your password", with the field following the probe's media. Email only: "Enter the email address on your
      account at **example.org**.", one field "Email Address", `.textContentType(.emailAddress)`; Continue with text
      that is not an email address shows "Enter an email address." under the field and sends nothing. Phone only:
      "Enter the phone number on your account at **example.org**.", the region pop-up (the Mac's region selected) over
@@ -14957,16 +14993,16 @@ password fields is probed like any other, because the password it resets is the 
      text reads as a number. An email address goes to `/account/password/email/requestToken`; a number goes to
      `/account/password/msisdn/requestToken` with `country` from the pop-up and `phone_number` as typed, so a person
      abroad picks the region a national number is dialled from, as on the registration phone page.
-  2. For an email address, "Check Your Email": "If example.org has an account with **alice@example.org**, it sent a
+  2. For an email address, "Check your email": "If example.org has an account with **alice@example.org**, it sent a
      link there. Open the link, then click Continue.", the address shown in full as the user typed it, with Resend
      Email as a 13 pt link button centred 12 pt under the body. The sentence promises no account, because the spec
      lets a server send a sign-up email instead of answering `M_THREEPID_NOT_FOUND`. For a phone number, or when the
-     token response has `submit_url`, "Enter the Code": "If example.org has an account with **+44 7700 900123**, it
+     token response has `submit_url`, "Enter the code": "If example.org has an account with **+44 7700 900123**, it
      sent a code there.", one text field in `recoveryKey` type, centred, `.textContentType(.oneTimeCode)`, whose text
      is passed through unchanged, and Resend Code as a 13 pt link button right-aligned 6 pt under it. A phone number
      whose response has no `submit_url` reads "If example.org has an account with **+44 7700 900123**, it sent a text
      message there. Follow its link, then click Continue." with no field.
-  3. "Choose a New Password": New Password and Verify Password with the Create Account page's help line, and a
+  3. "Choose a new password": New Password and Verify Password with the Create Account page's help line, and a
      checkbox "Sign out of your other devices" (3.24.2's wording), 16 pt under the fields, on by default
      (`logout_devices`). The default differs from Change Password's on purpose: the spec defaults `logout_devices` to
      true, and a forgotten password may be one someone else now knows, while Change Password is used by someone signed
@@ -15002,7 +15038,7 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
   weather line). The OAuth flow is unchanged (ES-S1 in W13.2).
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
-  header the server's tile; title "Sign In with Another Device"; body "Scan with a device where you're signed in"; the
+  header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
   `controlEdge` in dark), made by the CoreImage generator; 16 pt under it the code in 28 pt Semibold monospaced digits
   (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; then the status line "Waiting…" with the
@@ -15014,24 +15050,29 @@ Check: `everySignInStateRenders` (each `SignInState` and `SignInNotice`).
 
 #### 3.22.10 Re-authentication, UIA and retired-session sheets
 
-All three are [C67] modal sheets (Slack's modal, `states/046`), 420 pt wide (C67's short form): the title in 22 pt
-Bold at the leading edge, the close × at the top trailing corner, the body line in `metaText`, the content, and C67's
-buttons at the trailing end, Cancel as C67's outlined secondary button (28 pt, radius 6, 1 pt `controlEdge`) and the
-primary as C67's green primary button (or C67's destructive button for a destructive action), in the HIG order. A
-sheet's contents are content, so nothing inside these sheets is glass. Return presses the primary; Escape and × cancel.
-The system draws the sheet's glass and the window's dim.
+The re-authentication and UIA sheets are sign-in steps, so they are drawn as pages of the sign-in window, as Slack's
+sign-in steps are (`states/001`, `states/002`): `SetupPageView` with 3.22.2's parts in a 520 pt window as tall as its
+page, the 400 pt column in it, the server's 30 pt tile, the `setupTitle` title in Lato in sentence case, the body,
+Slack's 46 pt fields, the full-width aubergine primary under them and the quiet Cancel at the column's foot, on the
+page's `cardBackground` in light and dark; never a stock SwiftUI form (system font, system text field, push buttons
+and checkboxes). The retired-session sheet is a [C67] modal sheet (Slack's modal, `states/046`), 420 pt wide (C67's
+short form): the title in 22 pt Bold at the leading edge, the close × at the top trailing corner, the body line in
+`metaText`, the content, and C67's buttons at the trailing end in the HIG order. A sheet's contents are content, so
+nothing inside these sheets is glass. Return presses the primary; Escape presses Cancel. The system draws the
+sheet's glass and the window's dim.
 
-- Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again): the account's avatar [C28] at 48 pt
-  above the title "Sign in again as @you:example.org" (two lines at most), then AuthCopy's reassurance sentence as the
-  body, then the method in the body's column, built from 3.22.2's parts at the sheet's width: the password field, or
-  the "Continue with example.org" method button. Primary: Sign In. When an app's request started it (an intent of
+- Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again, `SetupReauthenticationController`):
+  the server's tile above the title "Sign in again", then AuthCopy's reassurance sentence as the body, then the
+  methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
+  In, which over an empty password refuses it ("Enter your password.") and sends nothing; while an attempt runs the
+  page is busy with Cancel at its foot. When an app's request started it (an intent of
   agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
-- UIA prompts (deleting a device, changing the password, resetting cross-signing) as MAP §22: one field per sheet, the
-  stage's title, Cancel and the primary. A stage appears only when the flow the planner chose names it. During
-  registration each stage is a page of the sign-in window (3.22.12); for an account operation it is this sheet on the
-  window that asked.
+- UIA prompts (deleting a device, changing the password, resetting cross-signing) as MAP §22, `SetupStageController`:
+  one stage per page, the stage's title, Cancel and the primary, the pages of 3.22.12. A stage appears only when the
+  flow the planner chose names it. During registration each stage is a page of the sign-in window (3.22.12); for an
+  account operation it is this sheet on the window that asked, headed by its account's server.
 - Retired or revoked device (MAP §22): the sheet explains that old messages stay readable, with Sign In Again (the
   primary) and Remove from This Mac… (destructive consent), and the keys-at-risk line where 3.30 gives it. Check:
   `dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing` (ES C59).
@@ -15042,7 +15083,7 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
 
 - The method page offers Continue as Guest… as the second of the uncommon ways in (item 5) when the server's legacy
   registration may be used and the server speaks Matrix v1.2 or later.
-- The guest page (Slack's join step, `states/011`, `states/012`): header the server's tile; title "Join as a Guest";
+- The guest page (Slack's join step, `states/011`, `states/012`): header the server's tile; title "Join as a guest";
   two sentences as the body (a guest can read and join rooms that allow guests without a password; it lives only on
   this Mac and can't be signed into again once removed); one text field, placeholder "Name (optional)"; Continue. A
   server that refuses guests gets "example.org doesn't allow guests." as a weather line under the field, and back on
@@ -15100,13 +15141,20 @@ in process where they are built (`registerAnsweredUserInUseBeforeAnyStageIsNotOf
 #### 3.22.12 Registration and UIA stages
 
 A stage appears only when the flow the planner chose names it. During registration each stage is a page in this
-window's column (header the server's tile, Back in the footer, which ends the exchange); for an account operation it
-is the UIA sheet of 3.22.10 on the window that asked, with Cancel. The stages added here:
+window's column, drawn by the window's own page view on its card (header the server's tile, Back at the column's foot,
+which ends the exchange and brings the Create account page back); for an account operation it is the UIA sheet of
+3.22.10 on the window that asked, with Cancel. Every stage page is one of Slack's sign-in steps (`SetupStagePages`):
+the password ("Confirm your password"), the registration token ("Enter your registration token", refused as "This
+token is incorrect or has expired."), the email address ("Add an email address", then "Check your email"), the
+terms, the phone number and a browser step ("Continue in your browser"), each with a sentence-case title, its one
+control and the aubergine Continue. Continue over an empty password, token, address or number sends nothing and
+refuses the field ("Enter your password.", "Enter the registration token.", "Enter an email address.", "Enter a phone
+number."); while its answer is on its way the page keeps showing, busy, its primary spinning. The stages added here:
 
 - Terms (`m.login.terms`, `_index.md` "Terms of service at registration", `m.login.terms_params.yaml`): title "Terms
-  and Conditions", body "example.org asks you to agree to these before creating your account.", then one row per
-  policy, 32 pt apart: a checkbox (`.toggleStyle(.checkbox)`, `.controlSize(.large)`, the system's font) titled "I
-  agree to the" and the policy's name 4 pt after it as a link at the checkbox title's size that opens, in the default
+  and conditions", body "example.org asks you to agree to these before creating your account.", then one row per
+  policy: Slack's checkbox (3.22.2) titled "I agree to the", which ticks that policy, and the policy's name 4 pt after
+  it as a link at the checkbox title's size that opens, in the default
   browser, the translation for the user's first preferred language that the policy has. Matching reads a translation's
   code with "_" as "-" (the schema allows `en_US` for `en-US`) and compares case-insensitively: for each of
   `Locale.preferredLanguages` in order, a translation with the same tag, then one with the same language subtag
@@ -15123,14 +15171,14 @@ is the UIA sheet of 3.22.10 on the window that asked, with Cancel. The stages ad
   no rows and reads "example.org sent terms Fabric can't show, so registration stopped." as a weather line, with Back
   only, and nothing is submitted.
 - Phone number (`m.login.msisdn`, `_index.md`; `registration.yaml` `/register/msisdn/requestToken`), following Apple
-  Account's "Email or Phone Number" and code pages and Slack's code page (`states/005`). Page 1: title "Add a Phone
-  Number", body "example.org will send a code by text message.", the region pop-up (each region with its calling code
+  Account's "Email or Phone Number" and code pages and Slack's code page (`states/005`). Page 1: title "Add a phone
+  number", body "example.org will send a code by text message.", the region pop-up (each region with its calling code
   as Apple Account's phone field shows it, "United Kingdom (+44)"; names from `Locale`, calling codes from a table of
   the ITU-T E.164 country codes that Fabric ships, sorted by name, the Mac's region selected) and 12 pt under it a
   text field, placeholder "Phone Number", `.textContentType(.telephoneNumber)`; Continue shows the status line as step
   1 does. The table is `Sources/FabricPresentation/Session/CallingCodes.swift`, a static region-to-code list in
   W14.11's own folder (no resource, so no `Package.swift` change); the account field and the reset page use the same
-  pop-up. Page 2: title "Enter the Code", body "Enter the code sent to **+44 7700 900123**.", one text field in
+  pop-up. Page 2: title "Enter the code", body "Enter the code sent to **+44 7700 900123**.", one text field in
   `recoveryKey` type, centred, `.textContentType(.oneTimeCode)`, a Resend Code link button (13 pt, right-aligned 6 pt
   under the field, where Forgot Password? sits), Continue. A wrong code shows "That code isn't right." under the
   field, a refusal of input; the field shakes (three horizontal swings of 6 pt over 0.3 s) only without Reduce Motion.
@@ -15239,7 +15287,7 @@ In the sign-in window after the account exists, one page each, in this order, ea
    "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items.",
    buttons Continue, which registers the background item (`SMAppService`) and opens the approval where macOS needs it,
    then Not Now. Each system prompt is explained first, never shown cold.
-4. Done. Title "You're Signed In". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
+4. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
    closes the sign-in window and brings the main window forward.
 
 Layout: 3.22.1's window with each page drawn as Slack's onboarding step (`states/012` at 1x, gallery
@@ -15264,7 +15312,7 @@ its title 55 pt after the button before it. Escape presses the skip and Return t
   skeleton rows, "Loading conversations…" in the footer), never a blocking progress screen (ES 1.4.3 segments). The
   sign-in window stays in front until Done or until the user closes it; closing it counts as skipping the remaining
   pages.
-- VoiceOver: the kicker is read after the title ("Get Notified, step 3 of 3").
+- VoiceOver: the kicker is read after the title ("Get notified, step 3 of 3").
 Check: `firstRunStepsAreSkippableAndLeaveFooterLines` (each page skipped leaves its line or badge; with every gate
 off, only Get Notified and Done show); `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `firstRunKickerCountsOnlyItsPages` (new; accounts with and without other devices and recovery: the kicker reads the
@@ -15295,7 +15343,7 @@ Changes of meaning, each settled by the owner's 2026-10-28 direction or by the p
 - The toolbar-pane window and Messages' classic form (D13, owner decision 4) are retired. Owner decision 4 was a look
   decision of the Messages direction; the owner replaced that look on 2026-10-28. The pane list is a sidebar list,
   and every pane uses the stacked layout below, never a right-aligned label column.
-- General is split the way Slack splits it. Its rows move to Appearance (text size, list density), Messages & Media
+- General is split the way Slack splits it. Its rows move to Appearance (text size; the list density is retired, D5), Messages & Media
   (read receipts, joins and leaves, link previews) and Advanced (the Return key). The old Media pane's rows join
   Messages & Media. The table "Where revision 2's rows went" below resolves every "Settings › General" citation.
 - Accounts are rows at the top of the pane list, one per signed-in account, in place of the Mail-style list inside an
@@ -15326,7 +15374,7 @@ Where revision 2's rows went:
 | Revision 2 | Revision 3 |
 |------------|------------|
 | General › Text size | Appearance › Text size (3.24.9) |
-| General › display density (Standard, Compact) | Appearance › Conversation list (3.24.9) |
+| General › display density (Standard, Compact) | none: retired with the Home list's standard rows (D5) |
 | General › Send read receipts | Messages & Media › Read receipts (3.24.7) |
 | General › Show Joins and Leaves | Messages & Media › Conversations (3.24.7) |
 | General › Link previews in unencrypted conversations | Messages & Media › Link previews (3.24.7) |
@@ -16415,16 +16463,6 @@ hint of one: one Aubergine theme ships (owner decision 22), and themes stay data
   │ (AC) Ava Chen  9:41 AM                                                         │
   │      The new header spacing works. Can we ship it Thursday?                    │
   ╰───────────────────────────────────────────────────────────────────────────────╯
-  ─────────────────────────────────────────────────────────────────────────────────
-  Conversation list
-  (•) Compact
-  ( ) Standard
-      Shows a preview of the latest message under each name.
-  Here's an example:
-  ╭───────────────────────────────────────────────────────────────────────────────╮
-  │  # design-review                                                         2    │
-  │  (BO) Ben Ortiz                                                                │
-  ╰───────────────────────────────────────────────────────────────────────────────╯
 ```
 
 - Text size [D36]: a slider with seven tick marks and a small and a large "A" at its ends (the A's in `metaText`, 11
@@ -16436,12 +16474,7 @@ hint of one: one Aubergine theme ships (owner decision 22), and themes stay data
   VoiceOver: the slider reads "Text size" with its value as the step's body size ("14 points, default"). Checks:
   `textSizeSliderHasSevenSteps`; `textSizeExampleFollowsTheSlider` (the card's row is the [C40] layout at each step,
   and ⌘+ moves the slider).
-- Conversation list (ES 1.8.4's density): a radio group, "Compact" (the default, 3.4.4) and "Standard" with the help
-  line "Shows a preview of the latest message under each name." It is the same value as View › Use Compact Rows (3.29).
-  Under it, an example card drawn on the list pane's surface (`listPane`, the one place Settings shows the theme's
-  colour, because the example is the real row) with two [C34 Sidebar row]s in the chosen density: "# design-review"
-  with a count of 2, and Ben Ortiz with his presence. Check: `densityRadiosMatchUseCompactRows` (choosing either
-  changes the main window's list and the View menu item's checkmark, and the menu item moves the radios).
+- No Conversation list row: the list has no density setting (D5).
 
 #### 3.24.10 Calls
 
@@ -18080,7 +18113,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
-| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Use Compact Rows, Show Times, Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
+| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Show Times, Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
 | Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Add Reaction… ⌘T, Edit Last Message ⌘E \| Add to Favourites, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M \| Move to Low Priority, Tags › \| Copy Link to Conversation \| Start Video Call, Start Voice Call, Share My Screen… \| Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Favourite › \| Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T \| Back ⌘[, Forward ⌘] \| Verify Ava Chen… \| Leave Conversation…, or over a held conversation Forget Conversation… or Remove from List… |
 | Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window \| Bring All to Front |
 | Help | the Help search field (system) \| Fabric Help, Keyboard Shortcuts ⌘/ \| Export Logs…, Report a Problem… \| Contact Server Support… |
@@ -18135,8 +18168,10 @@ Changed from revision 2, each for the reason given:
   over a held conversation, over a preview and over an upgraded room).
 - Titles that flip keep one item and one selector: Mark as Read or Mark as Unread, Hide Alerts or Show Alerts, Add to
   Favourites or Remove from Favourites, Move to Low Priority or Remove from Low Priority, Show Sidebar or Hide Sidebar,
-  Show Details or Hide Details. The title follows the state when the menu opens. Check: `mainMenuFollowsTheSpecTable`;
-  `viewMenuTitlesFollowTheListPaneAndTheDetails`.
+  Show Details or Hide Details. The title follows the state when the menu opens. While the sign-in page covers the
+  window (3.22) the list is hidden with the shell, so the item reads Show Sidebar and is disabled, a temporary state:
+  a press would only fold away the list the account will show. Check: `mainMenuFollowsTheSpecTable`;
+  `viewMenuTitlesFollowTheListPaneAndTheDetails`; `sidebarItemWaitsUnderTheSignInPage`.
 - Under a sheet. While a sheet or alert is up on the main window, the items that act on that window are disabled (a
   temporary state), because the sheet is the key window and Fabric routes no window command through the application
   delegate. The Fabric, Window and Help menus keep working. Check: `windowItemsDisableUnderASheet` (new: with the
@@ -18157,7 +18192,8 @@ Changed from revision 2, each for the reason given:
 - View's other items: Home, the five space items (each titled with the space's name, the first five tiles in rail
   order; fewer spaces give fewer items), Unread (a checkmark item), Direct Messages, Mentions and Go to Space… are
   [S5]'s (3.5.9). They are disabled while the account is locked [S20]; Go to Space… is disabled while the account has
-  no space. Use Compact Rows is the list density (3.4.4); Show Times shows every continuation time (D19, [C40]); Show
+  no space. There is no Use Compact Rows: the list has no density setting (D5). Show Times shows every continuation
+  time (D19, [C40]); Show
   Joins and Leaves is the shown conversation's switch from its details ([S13], 3.8.2), disabled with no conversation
   shown. Bigger, Smaller and Actual Size step `TranscriptScale` (2.1), each disabled at its end. Check:
   `viewMenuKeysChooseViewsScopesAndFilters` (3.5); `largestTextStepNeverClips` (3.0).

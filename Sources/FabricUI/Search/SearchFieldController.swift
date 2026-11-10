@@ -580,11 +580,18 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         guard !suggestions.isHidden, let host else {
             return
         }
-        if host.subviews.last !== suggestions {
+        if !Self.standsFrontmost(suggestions, in: host) {
             host.addSubview(suggestions, positioned: .above, relativeTo: nil)
         }
         suggestions.frame = Self.frame(of: field.convert(field.bounds, to: host), height: suggestions.contentHeight, in: host)
         suggestions.layoutSubtreeIfNeeded()
+    }
+
+    /// Whether `panel` already stands over everything else of `host`: last in `host`, or last among the views a page
+    /// covering `host` keeps waiting under it (`FieldCover`'s hidden holder, a view of `host`), where it is back on top
+    /// when the page goes. Adding it again then would only move it out from under the page and back on every refresh.
+    package static func standsFrontmost(_ panel: NSView, in host: NSView) -> Bool {
+        host.subviews.last === panel || host.subviews.contains { $0.isHidden && $0.subviews.last === panel }
     }
 
     /// Hides the panel.

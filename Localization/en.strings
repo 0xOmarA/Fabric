@@ -834,9 +834,6 @@
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
 
-/* View menu item that switches the list to compact rows. */
-"menuUseCompactRows" = "Use Compact Rows";
-
 /* View menu item that shows each message's time in the transcript. */
 "menuShowTimes" = "Show Times";
 

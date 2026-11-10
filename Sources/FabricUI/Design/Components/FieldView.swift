@@ -150,6 +150,15 @@ package final class FieldView: NSView, FieldDrawer {
         needsDisplay = true
     }
 
+    /// A view placed above or below another while a page covers the field waits under the page in that place among the
+    /// covered views (`FieldCover`), so it is in its place when the page goes.
+    override package func addSubview(_ view: NSView, positioned place: NSWindow.OrderingMode, relativeTo otherView: NSView?) {
+        if let cover, cover.place(view, place, relativeTo: otherView) {
+            return
+        }
+        super.addSubview(view, positioned: place, relativeTo: otherView)
+    }
+
     /// A view added while a page covers the field waits under the page (`FieldCover`).
     override package func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)

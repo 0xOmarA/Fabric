@@ -19,19 +19,15 @@ package enum FormHosting {
         SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
     }
 
-    /// The registration form.
-    package static func registration(_ model: RegistrationModel) -> NSViewController {
-        NSHostingController(rootView: RegistrationView(model: model))
-    }
-
-    /// The re-authentication sheet of a soft-logged-out account.
+    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10).
     package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        NSHostingController(rootView: ReauthenticationView(model: model))
+        SetupReauthenticationController(model: model)
     }
 
-    /// The interactive-authentication sheet of an operation that parked for the user.
-    package static func authenticationStage(_ model: UIAStageModel) -> NSViewController {
-        NSHostingController(rootView: UIAStageView(model: model).padding(24).frame(width: 440))
+    /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each
+    /// stage a page of the sign-in window (DESIGN 3.22.12).
+    package static func authenticationStage(_ model: UIAStageModel, server: String? = nil) -> NSViewController {
+        SetupStageController(model: model, server: server)
     }
 
     /// Settings → Notifications.

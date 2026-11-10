@@ -1,3 +1,4 @@
+import FabricCore
 import Foundation
 
 /// The platform suite's bundle under PN's scratch identifier `app.fabric.mac.platformtest` (PN 0.3): assembled and
@@ -70,11 +71,17 @@ struct ScratchBundle {
         return bundle
     }
 
-    /// Writes `backend` to the results folder, where every role reads it at launch (the probe's `ProbeBackend.read`).
+    /// Writes `backend` to the results folder, where every role reads it at launch (the probe's `ProbeBackend.read`),
+    /// and the run's window-screen request beside it when it is set (`WindowScreenRequest.fileName`): launchd starts
+    /// the headless role from the job `SMAppService` registered, with none of the run's environment, so the probe
+    /// reads the request from the file and passes it on to the UI roles the headless role launches (`ProbeWindowScreen`).
     private func nameBackend() throws(PlatformCheckError) {
         do {
             try FileManager.default.createDirectory(at: results, withIntermediateDirectories: true)
             try Data(backend.rawValue.utf8).write(to: results.appending(path: ProbeBackend.fileName), options: .atomic)
+            if let request = WindowScreenRequest.forwarded()[WindowScreenRequest.variable] {
+                try Data(request.utf8).write(to: results.appending(path: WindowScreenRequest.fileName), options: .atomic)
+            }
         } catch {
             throw .fileFailed("cannot name the probe backend: \(error)")
         }
@@ -100,9 +107,9 @@ struct ScratchBundle {
         try Repository.plistString("FabricBuildID", in: app.appending(path: "Contents/Info.plist"))
     }
 
-    /// Starts a UI-role instance through LaunchServices (`open -n`).
+    /// Starts a UI-role instance through LaunchServices (`open -n`), passing on the run's window-screen request.
     func openInterface() throws(PlatformCheckError) {
-        try Processes.tool("/usr/bin/open", ["-n", app.path()])
+        try Processes.tool("/usr/bin/open", ["-n"] + WindowScreenRequest.openArguments() + [app.path()])
     }
 
     /// Runs a one-shot probe through LaunchServices (`open -n … --args`) and waits up to 20 s for its record, whose
@@ -111,7 +118,7 @@ struct ScratchBundle {
     @discardableResult
     func runThroughLaunchServices(_ probe: String) throws(PlatformCheckError) -> ProbeRecord {
         let earlier = Set(try records().filter { $0.kind == .oneShotResult }.map(\.pid))
-        try Processes.tool("/usr/bin/open", ["-n", app.path(), "--args", "--platform-probe=\(probe)"])
+        try Processes.tool("/usr/bin/open", ["-n"] + WindowScreenRequest.openArguments() + [app.path(), "--args", "--platform-probe=\(probe)"])
         let deadline = ContinuousClock.now + .seconds(20)
         while ContinuousClock.now < deadline {
             let record = try records().first { record in
