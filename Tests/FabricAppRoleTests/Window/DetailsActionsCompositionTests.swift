@@ -960,13 +960,14 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { window.details.panel?.content.localTime == expected() }
         let later = window.details.panel?.content.localTime
         let laterExpected = expected()
+        let instant = TimeFormatter.date(of: window.parts.echoClock.now())
         await open.close()
 
         // Assert
         #expect(first == firstExpected)
         #expect(later == laterExpected)
         #expect(later?.time != first?.time)
-        let ahead = (tokyo.secondsFromGMT(for: Date()) - TimeZone.autoupdatingCurrent.secondsFromGMT(for: Date())) / 60
+        let ahead = (tokyo.secondsFromGMT(for: instant) - TimeZone.autoupdatingCurrent.secondsFromGMT(for: instant)) / 60
         #expect(later?.minutesAhead == ahead)
     }
 

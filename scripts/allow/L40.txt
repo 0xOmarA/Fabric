@@ -50,6 +50,7 @@ Sources/FabricUI/Forms/Settings/AccountForm.swift:pictureFromPanel  # files: the
 Sources/FabricUI/Forms/Security/SecuritySettingsView.swift:body  # unshown: the stand-alone security section, which only tests host (Settings shows Privacy & Security's own card)
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseExportDestination  # files: the save panel of a key export
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseImportSource  # files: the open panel of a key import
+Sources/FabricUI/Design/Components/CardPopover.swift:show  # owned: Slack's card panel, a child window of the window that opened it, shown only through AccountUIScope.show (a person's profile card, closed when the account leaves) and FormPopovers.show (Ask to Join, inside a form window the scope closes with its child windows), each itself a finding of this rule
 Sources/FabricUI/Frame/SurfacePresentation.swift:orderFront  # owned: the on-screen half of SurfacePresentation, whose every caller is itself a finding of this rule
 Sources/FabricUI/Media/AVMediaViewer.swift:show  # owned: the player windows, which the account's MediaViewing closes for good when its scope tears down
 Sources/FabricUI/Media/QuickLookPresenter.swift:show  # owned: the Quick Look windows, which the account's MediaViewing closes for good when its scope tears down
