@@ -203,6 +203,21 @@ struct WindowScreenPlacementTests {
         #expect(Self.builtin.visibleFrame.contains(window.frame))
     }
 
+    /// `showWindow(_:)` (the on-screen half of `SurfacePresentation.orderFront`, and the account scope's windows) moves a
+    /// window controller's window on the external display to the built-in one before it shows it: the frame the window
+    /// has as it is asked to show already lies there.
+    @Test func showWindowPlacesTheWindowBeforeItShows() {
+        // Arrange
+        let controller = ShowRecordingController(window: Self.window(CGRect(x: 880, y: 400, width: 800, height: 615)))
+        let placement = Self.placement()
+
+        // Act
+        placement.showWindow(controller)
+
+        // Assert
+        #expect(controller.shownAt == [CGRect(x: 2916, y: 197, width: 800, height: 615)])
+    }
+
     /// The watch moves a window that became main on the external display, as it moves one that became key.
     @Test func watchPlacesAWindowThatBecameMain() {
         // Arrange
@@ -285,5 +300,16 @@ struct WindowScreenPlacementTests {
 
         // Assert
         #expect(watch == nil)
+    }
+}
+
+/// A window controller that records its window's frame each time it is asked to show it, and never shows it.
+final class ShowRecordingController: NSWindowController {
+    /// The window's frame at each show, oldest first.
+    private(set) var shownAt: [CGRect] = []
+
+    /// Records the frame instead of showing the window.
+    override func showWindow(_ sender: Any?) {
+        shownAt.append(window?.frame ?? .null)
     }
 }

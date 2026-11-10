@@ -6,7 +6,8 @@ package import AppKit
 /// trailing corner of that screen's visible frame, 16 pt in, where Slack floats its mini window. Both stay inside the
 /// visible frame, so nothing of the window, its control row or End lies under the Dock or the menu bar. Each layout's
 /// frame is saved when the user moves or resizes the window and when it closes, and the next window of that layout
-/// opens where the last one was left.
+/// opens where the last one was left; when the run asks for the built-in display (`WindowScreenPlacement`) and that
+/// frame lies on another display, the window opens moved onto the built-in one, before it ever shows.
 ///
 /// ```swift
 /// let placement = CallWindowPlacement(frames: DefaultsCallWindowFrames(), screen: { mainWindow.screen?.visibleFrame })
@@ -19,8 +20,9 @@ package struct CallWindowPlacement {
     package let frames: any CallWindowFrames
     /// The visible frame of the main window's screen, when a main window is open.
     private let screen: () -> CGRect?
-    /// The display the run asks windows to open on (`WindowScreenPlacement`), used while no main window is open.
-    private let runScreen: WindowScreenPlacement
+    /// The display the run asks windows to open on (`WindowScreenPlacement`): where a window opens while no main
+    /// window is open, and where a window restored to a frame saved on another display is moved.
+    package let runScreen: WindowScreenPlacement
 
     /// A placement keeping frames in `frames` and opening windows on the screen whose visible frame `screen` gives, or
     /// while it gives none, on the display `runScreen` asks for.

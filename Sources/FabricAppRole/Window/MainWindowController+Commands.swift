@@ -623,14 +623,12 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Help
 
-    /// Help › Fabric Help.
+    /// Help › Fabric Help, placed first on the display the run asks for (`SurfacePresentation.orderFront`).
     private func openHelp() {
         let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
         help = controller
         statistics.helpOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
+        parts.presentation.orderFront(controller, as: .help)
     }
 }
 

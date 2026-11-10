@@ -51,6 +51,7 @@ Sources/FabricUI/Forms/Security/SecuritySettingsView.swift:body  # unshown: the 
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseExportDestination  # files: the save panel of a key export
 Sources/FabricUI/Forms/Security/FileChoosing.swift:chooseImportSource  # files: the open panel of a key import
 Sources/FabricUI/Frame/SurfacePresentation.swift:orderFront  # owned: the on-screen half of SurfacePresentation, whose every caller is itself a finding of this rule
+Sources/FabricUI/Frame/WindowScreenPlacement.swift:showWindow  # owned: a window controller shown once its window is placed on the display the run asks for, whose every caller is itself a finding of this rule
 Sources/FabricUI/Media/AVMediaViewer.swift:show  # owned: the player windows, which the account's MediaViewing closes for good when its scope tears down
 Sources/FabricUI/Media/QuickLookPresenter.swift:show  # owned: the Quick Look windows, which the account's MediaViewing closes for good when its scope tears down
 Sources/FabricUI/Onboarding/SetupWindow.swift:showWindow  # app: the setup window before any account exists

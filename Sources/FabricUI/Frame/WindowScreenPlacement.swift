@@ -46,9 +46,14 @@ extension PlacementScreen {
 ///
 /// The variable is read in every process: it changes where windows appear, never what any of them shows or stores.
 ///
+/// Every show path places its window before ordering it front. The watch is no substitute: a window ordered front while
+/// Fabric is not active goes behind the active app's key window and becomes neither key nor main, so the watch would
+/// move it only once it is visible on the other display.
+///
 /// ```swift
-/// WindowScreenPlacement.process.place(window)   // before ordering it front: no flash on the other display
+/// WindowScreenPlacement.process.place(window)          // before ordering it front: no flash on the other display
 /// window.makeKeyAndOrderFront(nil)
+/// WindowScreenPlacement.process.showWindow(settings)   // a window controller's window, placed, then shown
 /// ```
 package struct WindowScreenPlacement {
     /// Whether the environment asked for the built-in display.
@@ -99,6 +104,15 @@ package struct WindowScreenPlacement {
         }
         window.setFrame(moved, display: window.isVisible)
         return true
+    }
+
+    /// Places `controller`'s window (`place(_:)`), then shows it (`NSWindowController.showWindow(_:)`), opening it when
+    /// it is closed.
+    package func showWindow(_ controller: NSWindowController) {
+        if let window = controller.window {
+            place(window)
+        }
+        controller.showWindow(nil)
     }
 
     /// The visible frame windows of their own open in (a ring panel's corner, a call window's first frame): the
