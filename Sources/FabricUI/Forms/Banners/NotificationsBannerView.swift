@@ -1,0 +1,169 @@
+package import AppKit
+internal import FabricNotify
+package import FabricRuntime
+
+/// The notifications banner along the window's foot (DESIGN.md 3.20.2), Slack's permission banner (`states/038` light,
+/// `dark-extra/004` dark): while Fabric may not show notifications, a 48 pt band under the list pane and the cards, from
+/// the list pane's leading edge to the window's trailing gutter, 4 pt of field above and below it, radius 6, in
+/// `footBanner`. Centred in it: Slack's bell, then the sentence in 15 pt Lato Bold `footBannerInk` and the link in 15 pt
+/// Lato Bold `footBannerLink` (underlined in dark, as Slack's); the close ✕ trailing, centred 20 pt from the band's
+/// trailing edge. The link carries out the fix; the ✕ hides the banner for this launch. It replaces the list pane's
+/// "Notifications are off for Fabric" footer line.
+///
+/// ```swift
+/// let banner = NotificationsBannerView(content: .of(.notificationsNotAuthorized(.denied))!) { … } close: { … }
+/// shell.footBanner = banner
+/// ```
+package final class NotificationsBannerView: NSView {
+    /// The band's height (`states/038`: 96 px at 2x).
+    package static let height: CGFloat = 48
+    /// The space between the bell and the sentence, and between the sentence and the link.
+    static let gap: CGFloat = 6
+    /// The close ✕'s centre from the band's trailing edge.
+    static let closeCentre: CGFloat = 20
+    /// The close ✕'s cell.
+    static let closeSide: CGFloat = 28
+
+    /// What the banner says and does.
+    package let content: NotificationsBannerContent
+    /// Slack's bell.
+    package let bell = NSTextField(labelWithString: "\u{1F514}")
+    /// The sentence.
+    package let sentence = NSTextField(labelWithString: "")
+    /// The link, which carries out the fix.
+    package let link = NSButton(title: "", target: nil, action: nil)
+    /// The close ✕.
+    package let close: ContentButton
+    /// The link's press.
+    private let onLink: () -> Void
+    /// The close ✕'s press.
+    private let onClose: () -> Void
+
+    /// A banner saying `content`; the link calls `link`, the ✕ calls `close`.
+    package init(content: NotificationsBannerContent, link: @escaping () -> Void, close: @escaping () -> Void) {
+        self.content = content
+        onLink = link
+        onClose = close
+        self.close = ContentButton(symbol: SymbolUse(.xmark, 14), label: BannerCopy.closeBanner, ink: .footBannerInk)
+        super.init(frame: CGRect(x: 0, y: 0, width: 1_000, height: Self.height))
+        wantsLayer = true
+        layer?.cornerRadius = FabricMetric[.cardRadius]
+        layer?.cornerCurve = .continuous
+        bell.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
+        bell.hideFromVoiceOver()
+        sentence.font = Self.font
+        sentence.lineBreakMode = .byTruncatingTail
+        sentence.stringValue = content.sentence
+        sentence.hideFromVoiceOver()
+        self.link.isBordered = false
+        self.link.setButtonType(.momentaryChange)
+        (self.link.cell as? NSButtonCell)?.highlightsBy = []
+        self.link.title = content.link
+        self.link.target = self
+        self.link.action = #selector(linkPressed)
+        self.link.identifier = NSUserInterfaceItemIdentifier("notificationsBanner.link")
+        self.close.target = self
+        self.close.action = #selector(closePressed)
+        self.close.identifier = NSUserInterfaceItemIdentifier("notificationsBanner.close")
+        [bell, sentence, self.link, self.close].forEach(addSubview)
+        identifier = NSUserInterfaceItemIdentifier("notificationsBanner")
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(content.sentence)
+        paint()
+    }
+
+    /// Banners are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The sentence's and the link's font: 15 pt Lato Bold.
+    package static var font: NSFont {
+        FabricFont.font(size: 15, weight: .bold, design: .standard)
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The bell, the sentence and the link centred as one line, the sentence giving way first; the ✕ trailing.
+    override package func layout() {
+        super.layout()
+        let height = bounds.height
+        let closeX = bounds.width - Self.closeCentre - Self.closeSide / 2
+        close.frame = CGRect(x: closeX, y: ((height - Self.closeSide) / 2).rounded(), width: Self.closeSide, height: Self.closeSide)
+        let bellSize = bell.fittingSize
+        let linkSize = link.attributedTitle.size()
+        let sentenceSize = sentence.fittingSize
+        let room = max(0, closeX - 8 - 16)
+        let fixed = bellSize.width + Self.gap + Self.gap + ceil(linkSize.width)
+        let sentenceWidth = min(ceil(sentenceSize.width), max(0, room - fixed))
+        let total = fixed + sentenceWidth
+        var x = max(16, ((bounds.width - total) / 2).rounded())
+        bell.frame = CGRect(x: x, y: ((height - bellSize.height) / 2).rounded(), width: bellSize.width, height: bellSize.height)
+        x = bell.frame.maxX + Self.gap
+        sentence.frame = CGRect(x: x, y: ((height - sentenceSize.height) / 2).rounded(), width: sentenceWidth, height: sentenceSize.height)
+        x = sentence.frame.maxX + Self.gap
+        let linkHeight = ceil(linkSize.height)
+        link.frame = CGRect(x: x, y: ((height - linkHeight) / 2).rounded(), width: ceil(linkSize.width), height: linkHeight)
+    }
+
+    /// The colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
+    }
+
+    /// Whether the link is underlined: in dark, as Slack's white link on its deep blue band.
+    package private(set) var linkUnderlined = false
+
+    /// The band's fill, the words' and the ✕'s colours.
+    private func paint() {
+        let appearance = DesignAppearance(effectiveAppearance)
+        layer?.backgroundColor = FabricColor.resolved(.footBanner, in: appearance).color.cgColor
+        sentence.textColor = FabricColor.color(.footBannerInk)
+        linkUnderlined = appearance == .dark || appearance == .highContrastDark
+        var attributes: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: FabricColor.color(.footBannerLink)]
+        if linkUnderlined {
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        link.attributedTitle = NSAttributedString(string: content.link, attributes: attributes)
+        needsLayout = true
+    }
+
+    /// The link: the fix.
+    @objc private func linkPressed() {
+        onLink()
+    }
+
+    /// The ✕: the banner goes for this launch.
+    @objc private func closePressed() {
+        onClose()
+    }
+}
+
+/// What the notifications banner says and what its link does, for a notifications permission problem.
+nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
+    /// The sentence.
+    package let sentence: String
+    /// The link's words.
+    package let link: String
+    /// What the link does.
+    package let fix: BannerButton
+
+    /// The banner of `problem`, or nil for any other problem: Fabric asks for the permission it was never given, and
+    /// opens System Settings where the person turned notifications or their alerts off.
+    package static func of(_ problem: DeliveryProblem) -> NotificationsBannerContent? {
+        guard case .notificationsNotAuthorized(let authorization) = problem, let fix = BannerContent.button(for: problem) else {
+            return nil
+        }
+        let sentence =
+            switch authorization {
+            case .notDetermined: BannerCopy.notificationsBannerAsk
+            case .denied, .alertsOff, .authorized: BannerCopy.notificationsBannerOff
+            }
+        return NotificationsBannerContent(sentence: sentence, link: BannerCopy.notificationsBannerLink, fix: fix)
+    }
+}
