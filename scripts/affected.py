@@ -79,7 +79,11 @@ belongs to the file-scope type or extension around the literal (every file-scope
 at file scope), and every file whose code names that type reads the doc too, through as many helpers as it takes
 (SpecTables reads DESIGN.md, so MainMenuTests, which calls SpecTables, reads it). A test file's read selects its area
 or target; production and test-support code read only through the test files that name their types. Excluded
-fixtures, the opt-in platform checks and DOC_READ_EXEMPT are left out.
+fixtures, the opt-in platform checks and DOC_READ_EXEMPT are left out. A doc is a docs path git tracks, or an
+untracked file under docs/ that git does not ignore (doc_files): a literal naming an ignored file, such as the
+build/test-report.md that every scripts/test.sh run writes and the runner's tests name inside a scratch repository, is
+no read. The scan sees literals only: a test that walks the whole tree must leave docs/ out, as
+PermissionRequestOptionTests does (exempt for naming docs/ to skip it), or have its own docs edge.
 
 --test-targets prints only the package's test targets, one name per line, from the same (cached) dump: the unit
 bundles `scripts/test.sh unit` may launch, so a bundle left in the build folder by a removed or renamed target, or by a
@@ -147,9 +151,10 @@ FILE_SCOPE_DECLARATION = re.compile(r'(?m)^(?:[@A-Za-z_][A-Za-z0-9_()]*\s+)*(?:l
 # A member an extension declares, which a read inside the extension belongs to.
 MEMBER_DECLARATION = re.compile(r'(?:func|var|let|case|struct|class|enum|actor)\s+([A-Za-z_][A-Za-z0-9_]*)')
 # Files whose code names doc paths as data, never to open them: the mapper's own tests hand doc paths to it as the
-# changed paths and write docs into scratch repositories.
+# changed paths and write docs into scratch repositories, and the permission option test names docs/ to skip it.
 DOC_READ_EXEMPT = {
     'Tests/FabricToolingTests/AffectedSelectionTests.swift': 'the mapper\'s tests name doc paths as changed paths',
+    'Tests/FabricToolingTests/PermissionRequestOptionTests.swift': 'names docs/ only to leave it out of its whole-tree scan',
 }
 
 
@@ -637,7 +642,19 @@ class SwiftFile:
 
 
 def doc_files(repo):
-    """The docs paths of the work tree: every file under docs/ (git-ignored and hidden files left out)."""
+    """The docs paths of the work tree that exist on disk. In a work tree of its own, git's view: every tracked docs
+    path (docs/** and Markdown outside Sources/, Tests/ and scripts/) and the untracked files under docs/ that git does
+    not ignore, so build output such as the runner's build/test-report.md, a git-ignored file at the root, is never a
+    doc. A folder that is no work tree of its own (a fixture without git) has the files under docs/, hidden ones left
+    out."""
+    try:
+        top = git(repo, 'rev-parse', '--show-toplevel').strip()
+    except AffectedError:
+        top = None
+    if top and os.path.realpath(top) == os.path.realpath(repo):
+        tracked = [p for p in git(repo, 'ls-files', '-z', '--cached').split('\0') if p and is_docs(p)]
+        new = [p for p in git(repo, 'ls-files', '-z', '--others', '--exclude-standard', '--', 'docs').split('\0') if p]
+        return sorted(p for p in set(tracked + new) if os.path.isfile(os.path.join(repo, p)))
     out = []
     for dirpath, dirnames, filenames in os.walk(os.path.join(repo, 'docs')):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith('.'))
@@ -675,15 +692,17 @@ def doc_reads(repo, graph, areas, files=None):
     rules of the module docstring (Doc reads)."""
     files = scanned_swift_files(repo, graph) if files is None else files
     docs = doc_files(repo)
+    known_docs = set(docs)
     reads_by_file = {}
     holder_docs = {}
     pending = []
 
     def resolve(named, closed):
-        """The docs a literal names: the file itself, the files of the folder it names, or (continued by an
-        interpolation) every doc it begins."""
+        """The docs of doc_files a literal names: the file itself, the files of the folder it names, or (continued by
+        an interpolation) every doc it begins. A literal naming any other file, such as an ignored build/ report a
+        test writes in a scratch repository, names no doc."""
         normal = os.path.normpath(named) if closed else named
-        if closed and is_docs(normal) and not normal.startswith('../') and os.path.isfile(os.path.join(repo, normal)):
+        if closed and normal in known_docs:
             return {normal}
         if not normal.startswith('docs') or '..' in normal.split('/'):
             return set()

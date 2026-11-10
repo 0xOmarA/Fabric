@@ -500,6 +500,58 @@ struct AffectedFixtureTests {
         #expect(unread.suites == [:])
     }
 
+    /// In a git work tree a doc is what git tracks (or an untracked file under docs/ git does not ignore): a test
+    /// naming an ignored build/x.md that exists on disk, as the runner's tests name build/test-report.md (which every
+    /// scripts/test.sh run writes at the root), or an untracked DRAFT.md at the root, reads no doc, so the mapping
+    /// succeeds; the tracked docs/GUIDE.md and a new docs/NEW.md its helper opens are still read and selected.
+    @Test func ignoredOrUntrackedMarkdownATestNamesIsNoDocRead() async throws {
+        // Arrange
+        let fixture = try AffectedFixture.make()
+        try fixture.write(AffectedFixture.docReaders.merging([
+            "scripts/test-runtime-edges.txt": AffectedFixture.edges + AffectedFixture.guideEdge
+                + "docs/NEW.md -> FabricIntegrationTests/Login  # GuideTable\n",
+            ".gitignore": "/build/\n/.build/\n/graph.json\n",
+            "Tests/FabricSyncTests/SyncEngine/ReportTests.swift": #"""
+                import Foundation
+
+                enum ScratchReport {
+                    static let report = URL(filePath: NSTemporaryDirectory()).appending(path: "build/x.md")
+                    static let draft = URL(filePath: NSTemporaryDirectory()).appending(path: "DRAFT.md")
+                }
+
+                struct ReportTests {
+                    @Test func writesTheReport() { _ = (ScratchReport.report, ScratchReport.draft) }
+                }
+
+                """#,
+        ]) { _, edge in edge })
+        try await fixture.git(["init", "-q"])
+        try await fixture.git(["add", "-A"])
+        try await fixture.git(["commit", "-q", "-m", "Fixture"])
+        try fixture.write([
+            "build/x.md": "# Report\n", "DRAFT.md": "# Draft\n",
+            "docs/NEW.md": "# New\n",
+            "Tests/FabricIntegrationTests/Login/NewTable.swift": #"""
+                enum NewTable {
+                    static let path = "docs/NEW.md"
+                }
+
+                """#,
+        ])
+
+        // Act
+        let report = try await fixture.mapAllowingFailure(["build/x.md"])
+        let draft = try await fixture.mapAllowingFailure(["DRAFT.md"])
+        let guide = try await fixture.map(["docs/GUIDE.md"])
+        let new = try await fixture.map(["docs/NEW.md"])
+
+        // Assert
+        #expect(report.status == 0, "\(report.standardError)")
+        #expect(draft.status == 0, "\(draft.standardError)")
+        #expect(guide.selection == ["FabricIntegrationTests/Login", "FabricIntegrationTests/SyncEngine"])
+        #expect(new.selection == ["FabricIntegrationTests/Login"])
+    }
+
     /// A docs edge that names a target none of whose tests read the doc is stale and stops the mapper, so an edge
     /// cannot outlive the test it was written for.
     @Test func docsEdgeNamingATargetThatDoesNotReadTheDocFailsTheMapping() async throws {
@@ -747,6 +799,10 @@ enum SourceReferences {
     /// This file: its expectations name executables, repository files and peers as data, never to use them.
     static let oracleFile = "Tests/FabricToolingTests/AffectedSelectionTests.swift"
 
+    /// Files whose docs/ literals are no reads, as scripts/affected.py's DOC_READ_EXEMPT has them (besides this file):
+    /// the permission option test names docs/ only to leave it out of its scan of every tracked file.
+    static let docReadExempt: Set<String> = ["Tests/FabricToolingTests/PermissionRequestOptionTests.swift"]
+
     /// The Swift test files the oracle reads, with their code, read once per process like ``AffectedRepository``.
     static func testFiles() async throws -> [TestSource] {
         try await testFilesOnce.value()
@@ -810,7 +866,9 @@ enum SourceReferences {
         var reads: Set<RuntimeRead> = []
         for file in try await testFiles() {
             let referrer = referrer(of: file.path, map: map)
-            reads.formUnion(try namedPaths(in: file.code, tracked: trackedSet).map { RuntimeRead(referrer: referrer, path: $0) })
+            let named = try namedPaths(in: file.code, tracked: trackedSet)
+                .filter { !(docReadExempt.contains(file.path) && $0.hasPrefix("docs/")) }
+            reads.formUnion(named.map { RuntimeRead(referrer: referrer, path: $0) })
         }
         return reads
     }
@@ -1044,6 +1102,15 @@ struct AffectedFixture {
             let url = root.appending(path: path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Runs git in the fixture with the fixed identity and configuration of ``Tooling/gitIsolation``, failing the
+    /// test's setup when git fails.
+    func git(_ arguments: [String]) async throws {
+        let result = try await Tooling.run(URL(filePath: "/usr/bin/git"), arguments: ["-C", root.path(percentEncoded: false)] + arguments)
+        guard result.status == 0 else {
+            throw ToolingError.scratchSetupFailed("git \(arguments.joined(separator: " ")): \(result.standardError)")
         }
     }
 
