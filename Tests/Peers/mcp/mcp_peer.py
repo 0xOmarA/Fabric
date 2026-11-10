@@ -13,7 +13,7 @@ revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violati
 schema_report, which tests read at teardown.
 
 Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
-status, schema_report, server_lines, disconnect.
+status, schema_report, validate, same_json, server_lines, disconnect.
 
 `server_lines {"from": n}` answers every line the server wrote to the SDK from the n-th on, oldest first, each as
 `{"method": <the request it answers, or the notification's own method>, "message": <the JSON value>}`, and `next`,
@@ -376,6 +376,21 @@ class Peer:
     async def cmd_schema_report(self, args):
         return {"checked": ORACLE.checked, "violations": ORACLE.violations, "null_ids": ORACLE.null_ids, "icons": ORACLE.icons}
 
+    async def cmd_validate(self, args):
+        """`instance` checked against the 2020-12 `schema` with `jsonschema` (AA-G2): every error's JSON Pointer and
+        message, none when the instance validates."""
+        validator = Draft202012Validator(args["schema"])
+        errors = sorted(validator.iter_errors(args.get("instance")), key=lambda error: list(error.absolute_path))
+        return {"errors": [{"path": json_pointer(error.absolute_path), "message": error.message} for error in errors]}
+
+    async def cmd_same_json(self, args):
+        """Whether `text` parses as JSON equal to `value` (AA-G2's text mirror of a structured result)."""
+        try:
+            parsed = json.loads(args["text"])
+        except ValueError:
+            return {"same": False}
+        return {"same": parsed == args.get("value")}
+
     async def cmd_server_lines(self, args):
         start = int(args.get("from", 0))
         return {"lines": SERVER_LINES[start:], "next": len(SERVER_LINES)}
@@ -540,6 +555,11 @@ def schema_faults(tools):
             except SchemaError as error:
                 faults.append({"tool": tool.name, "schema": member, "message": error.message})
     return faults
+
+
+def json_pointer(path):
+    """The JSON Pointer of a `jsonschema` error's absolute path."""
+    return "".join("/" + str(part).replace("~", "~0").replace("/", "~1") for part in path)
 
 
 def raw_bytes(step):

@@ -94,18 +94,18 @@ final class MCPScenario: Sendable {
             let built: WorldParts
             switch start {
             case .appSignedIn:
-                let signingIn = try await rig.launch(.app, arguments: HostSeededFault.arguments)
+                let signingIn = try await rig.launch(.app)
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
-                running = try await rig.launch(.app, arguments: HostSeededFault.arguments)
+                running = try await rig.launch(.app)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
             case .agentSignedInThenApp:
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: agent, parts: parts, second: second)
                 try await rig.settle()
-                running = try await rig.launch(.app, arguments: HostSeededFault.arguments)
+                running = try await rig.launch(.app)
             case .agentOwns:
                 let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
@@ -145,10 +145,11 @@ final class MCPScenario: Sendable {
     /// gets its own identity.
     ///
     /// With `profile`, the client connects in the profile's era with its declarations (17.3's `ClientProfile`), and
-    /// `era` is not read.
+    /// `era` is not read. With `accounts`, the grant covers those accounts only, as the sheet's account checkboxes
+    /// leave them (4.2); every account the request verifies on otherwise.
     func client(
         _ scope: GrantScope, era: MCPClientEra = .modern, profile: ClientProfile? = nil, encrypted: EncryptedConversations = .included,
-        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk
+        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk, accounts: [AccountKey]? = nil
     ) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
@@ -168,7 +169,11 @@ final class MCPScenario: Sendable {
             let options: JSONObject = [
                 "encrypted": .string(encrypted.rawValue), "newPeople": .string(newPeople.rawValue), "joining": .string(joining.rawValue),
             ]
-            _ = try await app.command("approveAgentClient", ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)])
+            var approval: JSONObject = ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)]
+            if let accounts {
+                approval["accounts"] = .array(accounts.map { .string($0.rawValue) })
+            }
+            _ = try await app.command("approveAgentClient", .object(approval))
         }
         try await rig.settle()
         return try await connect(as: identity, era: era, declaring: declaration)
@@ -446,7 +451,7 @@ final class MCPScenario: Sendable {
     private func answerStepWithoutRunningApp(_ step: String) async throws {
         try await rig.settle()
         let mark = try await requestMark()
-        let launched = try await rig.launch(.app, arguments: HostSeededFault.arguments)
+        let launched = try await rig.launch(.app)
         try await rig.settle()
         let appMark = try await launched.listener.logMark()
         let agentMark = try await agent.listener.logMark()
@@ -471,7 +476,7 @@ final class MCPScenario: Sendable {
             try await body(running)
             return
         }
-        let launched = try await rig.launch(.app, arguments: HostSeededFault.arguments)
+        let launched = try await rig.launch(.app)
         try await body(launched)
         try await launched.quit()
     }
@@ -535,21 +540,28 @@ enum GrantScope: String, Sendable {
 }
 
 /// The catalog the agent host serves (agent access 7, 17.3): production's (`--agent-access on`) or production's followed
-/// by the fixtures' (`--agent-access fixtures`).
+/// by the fixtures' (`--agent-access fixtures`), the latter also with a seeded fault switched on (`--seeded-fault`,
+/// 17.5).
 enum ServedCatalog: Sendable {
     /// The catalog that ships.
     case production
     /// Production's tools, then `FabricAgentAccessFixtures`'.
     case withFixtures
+    /// `withFixtures` with the agent host's `--seeded-fault` naming this fault, so a generic test is shown failing on it.
+    case withFixturesSeeding(HostSeededFault)
 
-    /// The agent host's options, with the seeded fault switched on in this task (`HostSeededFault`).
+    /// The agent host's options.
     var arguments: [String] {
         let access =
             switch self {
             case .production: "on"
-            case .withFixtures: "fixtures"
+            case .withFixtures, .withFixturesSeeding: "fixtures"
             }
-        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"] + HostSeededFault.arguments
+        var arguments = ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"]
+        if case .withFixturesSeeding(let fault) = self {
+            arguments += ["--seeded-fault", fault.rawValue]
+        }
+        return arguments
     }
 }
 
