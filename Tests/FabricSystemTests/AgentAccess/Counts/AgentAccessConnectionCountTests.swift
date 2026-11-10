@@ -100,12 +100,24 @@ struct AgentAccessConnectionCountTests {
     /// the first call warms hold their texts. The second demand's ownership shows in it as one lease tracked, and once
     /// that demand is released and two more hours have passed the census is the no-account census again: an ownership
     /// leaves nothing of the account in the agent, not even a residue that sends no request.
+    ///
+    /// The first call is made while the app still owns the account, and the app quits after it, so the call's demand
+    /// then makes the agent own the account. Until the owner's runtime is in place, the agent reads an account through
+    /// its own reader pool, which keeps every statement it prepares: a call that starts an ownership reads its cursor's
+    /// keys there, and so does the listing its client makes after the call (the account's facts), unless the start got
+    /// further first. A first call made while the app owns the account reads everything there, so the pool's texts are
+    /// final before the census is read, and the second call's start cannot add one, however its reads and the start
+    /// interleave.
+    ///
+    /// The agent's first ownership then waits for the app's `app.lock`, a wait outside the rig that a settle cannot see
+    /// end, so the test waits for the agent's `owning` transition before any clock moves. No clock moved since the call,
+    /// so its window is still open and the agent owns the account; otherwise a late handover could let the window and
+    /// the linger pass first, and the agent's first ownership, with its one-time statements, would be the second call's.
     @Test func connectedClientsOwnNoAccountWithDeliveryOff() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
             // Arrange
             let identities = try await kit.approvedIdentities(4)
             try await kit.writeBackgroundDelivery(.off)
-            try await kit.quitApp()
             try await kit.restartAgentAlone()
             var clients: [MCPClientPeer] = []
             for identity in identities {
@@ -113,6 +125,10 @@ struct AgentAccessConnectionCountTests {
             }
             _ = try await clients[0].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
             try await kit.settle()
+            try await kit.quitApp()
+            _ = try await kit.agent.waitForOwning(kit.world.alice.key)
+            try await kit.settle()
+            let firstCalled = try await kit.servingPlan()
             try await kit.rig.advance(by: .seconds(300))
             _ = try await kit.idleStretch()
             let ownsNone = try await kit.residueCensus()
@@ -133,6 +149,7 @@ struct AgentAccessConnectionCountTests {
             }
 
             // Assert
+            #expect(firstCalled == "own")
             #expect(whileCalled == "own")
             #expect(afterwards != "own")
             #expect(stretch.requests == [:])
