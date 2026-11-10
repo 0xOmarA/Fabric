@@ -51,6 +51,28 @@ extension MainWindowController {
         toasts.show(toast, bottomInset: pane.composerSurface.frame.maxY, options: shell.options.options)
     }
 
+    /// A toast's departure after its time on screen, slept on the window's clock (`time`) in the window's `tasks`, so a
+    /// test's manual clock decides when it goes; the departure cancels that sleep.
+    static func toastSchedule(on tasks: ModelTasks, time: TimeSource) -> (Duration, @escaping @MainActor () -> Void) -> ToastDeparture {
+        { duration, fire in
+            let clock = OpenedClock.continuous(of: time)
+            let departure = tasks.spawnCancellable {
+                do throws(CancellationError) {
+                    try await clock.sleep(for: duration)
+                } catch {
+                    return
+                }
+                fire()
+            }
+            return ToastDeparture { departure.cancel() }
+        }
+    }
+
+    /// A toast's announcement through the window's `poster`, from `body`, the view the toasts show over.
+    static func toastAnnouncer(_ poster: any AccessibilityPosting, from body: NSView) -> (String) -> Void {
+        { text in poster.announce(text, from: body) }
+    }
+
     /// Pin to Conversation or Unpin from Conversation on `event` of `timeline`; a refusal by the room's power levels, or a
     /// store that cannot record the edit, is said.
     func editPins(_ event: EventId, _ choice: PinChoice, in timeline: TimelineKey) {

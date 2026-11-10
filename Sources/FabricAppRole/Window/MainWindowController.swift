@@ -238,20 +238,7 @@ package final class MainWindowController: NSWindowController {
     /// The conversation card's toasts (C70): over the card's body, 12 pt above the composer, announced through the
     /// window's poster and gone after `ToastView.onScreen` on the window's clock (`parts.time`).
     package private(set) lazy var toasts = ToastPresenter(
-        host: pane.body,
-        schedule: { [tasks, time = parts.time] duration, fire in
-            let clock = OpenedClock.continuous(of: time)
-            let departure = tasks.spawnCancellable {
-                do throws(CancellationError) {
-                    try await clock.sleep(for: duration)
-                } catch {
-                    return
-                }
-                fire()
-            }
-            return ToastDeparture { departure.cancel() }
-        },
-        announce: { [poster = parts.poster, body = pane.body] text in poster.announce(text, from: body) })
+        host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
     /// The unsent messages whose Send as File runs now (DESIGN 3.12.3), by transaction ID (random per item, so unique
