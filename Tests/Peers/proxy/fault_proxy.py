@@ -229,9 +229,10 @@ class Listener:
         # Stray requests answered 421 per ``METHOD path``; kept apart from the counters, which a test may reset.
         self.strays = {}
         self.previous = {}
-        # The presence each access token last set, as the server applied it (``longpoll.PresenceChoices``): the asks a
-        # listener makes after a ``/sync`` request began carry it instead of the request's own ``set_presence``.
-        self.presence = longpoll.PresenceChoices()
+        # The presence each access token last set, as the server applied it, shared with the tenant's other listeners
+        # (``longpoll.PresenceChoices``): the asks a listener makes after a ``/sync`` request began carry it instead of
+        # the request's own ``set_presence``.
+        self.presence = host.presence_for(tenant, self.upstream)
         # The handler tasks of the requests this listener handles now, cancelled when it closes.
         self.tasks = set()
         # An event set at thaw while the listener is frozen, ``None`` while it is not.
@@ -973,8 +974,9 @@ def _token(request):
 
 
 class ProxyHost:
-    """The process's listeners, the upstream session they share, which tenant each claimed token belongs to and the
-    write counts the listeners of one tenant (or of one upstream, for listeners without a tenant) share."""
+    """The process's listeners, the upstream session they share, which tenant each claimed token belongs to, and the
+    write counts and presence choices the listeners of one tenant (or of one upstream, for listeners without a tenant)
+    share."""
 
     def __init__(self, catalog):
         self.catalog = catalog
@@ -983,17 +985,29 @@ class ProxyHost:
         self.token_owners = {}
         self.session = None
         self._writes = {}
+        self._presence = {}
 
     def writes_for(self, tenant, upstream):
         """The write count of the listeners of ``tenant``, or of ``upstream`` for a listener without a tenant
         (``longpoll.Writes``): a tenant's users share rooms only with each other, so another tenant's writes are no news
         for them, and a server of a test's own has no tenant but one upstream."""
-        key = ("tenant", tenant) if tenant is not None else ("upstream", upstream)
+        key = _share_key(tenant, upstream)
         writes = self._writes.get(key)
         if writes is None:
             writes = longpoll.Writes()
             self._writes[key] = writes
         return writes
+
+    def presence_for(self, tenant, upstream):
+        """The presence choices of the listeners of ``tenant``, or of ``upstream`` for a listener without a tenant
+        (``longpoll.PresenceChoices``): the hosts of one account (the app and the agent) send one access token through
+        listeners of their own, so a choice either made is the token's latest at every listener that asks for it."""
+        key = _share_key(tenant, upstream)
+        choices = self._presence.get(key)
+        if choices is None:
+            choices = longpoll.PresenceChoices()
+            self._presence[key] = choices
+        return choices
 
     async def start(self):
         self.session = aiohttp.ClientSession(
@@ -1069,6 +1083,12 @@ class ProxyHost:
             await self.session.close()
             self.session = None
         return cancelled
+
+
+def _share_key(tenant, upstream):
+    """What the listeners sharing a write count and presence choices have in common: their tenant, or their upstream
+    when they have none."""
+    return ("tenant", tenant) if tenant is not None else ("upstream", upstream)
 
 
 class ControlLoop:

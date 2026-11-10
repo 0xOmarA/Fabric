@@ -417,6 +417,32 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
             [(ask["since"], ask["timeout"]) for ask in self.server.asks],
             [("s1", "0"), ("s1", "90000"), ("s2", "90000"), ("s1", "0")])
 
+    async def test_asks_of_a_poll_parked_at_one_listener_carry_the_presence_the_token_chose_at_another(self):
+        # Arrange: the agent's poll (offline, no presence in its filter), abandoned when it yielded, stays parked at its
+        # listener; the app, which syncs with the same token through a listener of its own, sets the user online.
+        app_listener = self.other_listener(tenant=None)
+        app_listener._forward = self.server.forward
+        agent_query = {"since": "s1", "timeout": "30000", "set_presence": "offline", "filter": AGENT_LIVE_FILTER}
+        poll = asyncio.ensure_future(
+            self.listener._ask_upstream(None, self.sync_context(agent_query), b"", UPSTREAM + SYNC, 30_000))
+        await self.told_no_news(poll)
+        await self.parked(poll)
+        app_sync = asyncio.ensure_future(
+            app_listener._ask_upstream(None, self.sync_context({"since": "s1", "timeout": "0"}), b"", UPSTREAM + SYNC, None))
+        await self.server.asked(3)
+
+        # Act
+        self.server.answer(2, own_presence(next_batch="s2"))
+        await app_sync
+        await self.asked_unless_answered(4, poll)
+
+        # Assert
+        self.assertEqual(self.server.asks[1:], [
+            {"since": "s1", "timeout": "90000", "set_presence": "offline", "filter": AGENT_LIVE_FILTER},
+            {"forwarded": "GET " + SYNC},
+            {"since": "s1", "timeout": "0", "set_presence": "online", "filter": AGENT_LIVE_FILTER},
+        ])
+
     async def test_presence_a_client_keeps_goes_to_it_from_the_first_ask(self):
         # Arrange
         poll = self.poll(sync_filter=LIVE_FILTER)
