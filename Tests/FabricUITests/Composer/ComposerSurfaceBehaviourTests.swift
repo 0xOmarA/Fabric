@@ -23,7 +23,7 @@ struct ComposerSurfaceBehaviourTests {
     }
 
     /// The autocomplete panel sits 6 pt above the composer's glass and shows its rows on the panel: the list fills the
-    /// panel edge to edge (Slack's rows have no padding above or below), both 36 pt suggestions are in view and each
+    /// panel edge to edge (Slack's rows have no padding above or below), both 32 pt suggestions are in view and each
     /// row's title starts 16 pt in, where a row without a picture starts it.
     @Test func autocompletePanelShowsItsRowsOnThePanel() async throws {
         // Arrange
@@ -51,9 +51,9 @@ struct ComposerSurfaceBehaviourTests {
         // Assert
         #expect(panel.frame.minY == glass.maxY + 6)
         #expect(panel.frame.minX >= glass.minX && panel.frame.maxX <= glass.maxX)
-        #expect(panel.frame.size == CGSize(width: 320, height: 2 * 36))
-        #expect(content.bounds.size == CGSize(width: 320, height: 72))
-        #expect(list.frame == CGRect(x: 0, y: 0, width: 320, height: 72))
+        #expect(panel.frame.size == CGSize(width: 320, height: 2 * 32))
+        #expect(content.bounds.size == CGSize(width: 320, height: 64))
+        #expect(list.frame == CGRect(x: 0, y: 0, width: 320, height: 64))
         #expect(table.numberOfRows == 2)
         #expect(visible.contains(table.rect(ofRow: 0)) && visible.contains(table.rect(ofRow: 1)))
         #expect(table.tableColumns.first.map { $0.width >= 300 } == true)

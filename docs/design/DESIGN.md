@@ -6173,7 +6173,7 @@ of the message's More actions menu [C65].
   bottom edge is 6 pt above the composer's glass, so it never covers the
   composer; its leading edge is 12 pt before the trigger character's x,
   clamped to the card's 16 pt insets. 320 pt wide for `@`, `#` and `:`, 380
-  pt for `/`, never wider than the composer. Up to eight 36 pt rows show,
+  pt for `/`, never wider than the composer. Up to eight 32 pt rows show,
   then it scrolls. With no result it closes; there is no "No results" row.
 - Selection: Slack's full-bleed `suggestionSelection` bar with white words,
   drawn by the row itself (`AutocompleteRowView`), so the never-key panel
@@ -6183,10 +6183,11 @@ of the message's More actions menu [C65].
   sits on `suggestionMatch`, Slack's pale yellow, and on the chosen row on
   `suggestionMatchSelected` in `suggestionMatchSelectedText`.
 - Rows (3.11.9 gives each row's words; the metrics are these):
-  - Every row is 36 pt: a 24 pt picture 16 pt in, the title in 15 pt 12 pt
-    after it, a detail in 13 pt `metaText` 8 pt after the title, cut first
+  - Every row is 32 pt (`composer/030` at 2x measures 64 px; `message-actions/060`
+    57.6 px at the 1.76x its 15 pt titles give): a 20 pt picture 16 pt in, the
+    title in 15 pt 8 pt after it, a detail in 13 pt `metaText` 8 pt after the title, cut first
     (`SuggestionCell`).
-  - `@`: the person's 24 pt avatar ([C28]); the display name; the user ID as
+  - `@`: the person's 20 pt avatar ([C28]); the display name; the user ID as
     the detail. Choosing inserts a pill and
     adds the user to `m.mentions`. The "@room" row (`megaphone` in a 20 pt
     `tileFill` tile, "@room" Semibold, "Notify everyone in this conversation"
@@ -6194,9 +6195,9 @@ of the message's More actions menu [C65].
     `notifications.room` level (50 when absent), and while that is unknown,
     since below it an `m.mentions.room` notifies no one ([C41];
     `push.md` `sender_notification_permission`).
-  - `#`: the room's 24 pt avatar; the address.
+  - `#`: the room's 20 pt avatar; the address.
     Choosing inserts a link pill.
-  - `:`: the 24 pt emoji or pack image, Slack's `:name:`, and for a pack
+  - `:`: the emoji or pack image in the 20 pt picture, Slack's `:name:`, and for a pack
     image the pack's name as the detail. The emoji come from the generated
     emoji table ([C50]), ordered as Slack's list: an equal short name, then
     those starting with the text, then those holding it; choosing one
@@ -10703,21 +10704,21 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
   with a 1 pt `hairline` edge at a 6 pt radius, its rows edge to edge, anchored to the composer, never key. Its
   bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is 12 pt before
   the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for `@`, `#` and
-  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 36 pt are visible, then it scrolls. With no
+  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt are visible, then it scrolls. With no
   result it closes; there is no "No results" row.
 - Selection: Slack's full-bleed `suggestionSelection` bar with white words, drawn by the row itself, so a panel that is
   never key never shows the system's grey selection; first row selected on open. Return, Tab or a click chooses;
   Escape closes the panel and keeps the typed text; typing refines. The typed part of each title sits on Slack's pale
   yellow (`suggestionMatch`), and on the chosen row on its deeper yellow (`suggestionMatchSelected`) in dark blue
   (`suggestionMatchSelectedText`).
-- `@` rows (36 pt): a 24 pt avatar [C28] 16 pt in; the display name in 15 pt, 12 pt after it; the user ID in 13 pt
+- `@` rows (32 pt): a 20 pt avatar [C28] 16 pt in; the display name in 15 pt, 8 pt after it; the user ID in 13 pt
   `metaText`, 8 pt after it, cut first. Choosing inserts a pill and
   adds the user to `m.mentions`. An "@room" row (`megaphone` in a 20 pt tile, "@room" Semibold, "Notify everyone in
   this conversation" in secondary) is listed only where the user's power reaches the room's `notifications.room` level
   (default 50), and while it is unknown; a lower user's `@room` would notify no one (`push.md`
   `.m.rule.is_room_mention`). Check: `roomMentionListedOnlyWithPower`.
-- `#` rows (36 pt): the room's 24 pt avatar; the address in 15 pt. Choosing inserts a link pill to the address (the room ID with `via` servers where it has none).
-- `:` rows (36 pt): the 24 pt emoji or pack image, Slack's `:name:` in 15 pt (`message-actions/060`), and for pack
+- `#` rows (32 pt): the room's 20 pt avatar; the address in 15 pt. Choosing inserts a link pill to the address (the room ID with `via` servers where it has none).
+- `:` rows (32 pt): the emoji or pack image in the 20 pt picture, Slack's `:name:` in 15 pt (`message-actions/060`), and for pack
   images the pack's name in `metaText`. The emoji come from the generated emoji table ([C50]); choosing one inserts the
   emoji itself, as text.
   Emote rules (`image_packs.md` "Emote picker suggestions"; CR-W14-22), all kept:

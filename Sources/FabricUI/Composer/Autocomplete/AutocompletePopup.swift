@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The autocomplete popup (C58, Slack's `message-actions/060` and `composer/005`): a borderless, non-activating panel in
-/// `suggestionFill` at a 6 pt radius with a `hairline` edge, holding a list of 36 pt rows: the 24 pt emoji or avatar, the
+/// `suggestionFill` at a 6 pt radius with a `hairline` edge, holding a list of 32 pt rows: the 20 pt emoji or avatar, the
 /// title in 15 pt with the typed part on Slack's pale yellow, and a grey detail after it. The keyboard row is a
 /// full-bleed `suggestionSelection` bar with white words, its typed part on the deeper yellow in dark blue, drawn by the
 /// row itself, so it reads the same in a panel that is never key. The list never becomes key, so every key keeps going
@@ -163,17 +163,17 @@ package final class AutocompleteRowView: NSTableRowView {
     override package func drawSelection(in dirtyRect: NSRect) {}
 }
 
-/// One suggestion's row (Slack's `message-actions/060`): the 24 pt emoji or avatar 16 pt in, the title in 15 pt 12 pt
-/// after it with the typed part on `suggestionMatch`, and the detail in 13 pt `metaText` 8 pt after the title, cut
-/// first. While chosen the words are white and the typed part sits on `suggestionMatchSelected` in
+/// One suggestion's row (Slack's `message-actions/060` and `composer/030`): the 20 pt emoji or avatar 16 pt in, the
+/// title in 15 pt 8 pt after it with the typed part on `suggestionMatch`, and the detail in 13 pt `metaText` 8 pt after
+/// the title, cut first. While chosen the words are white and the typed part sits on `suggestionMatchSelected` in
 /// `suggestionMatchSelectedText`.
 package final class SuggestionCell: NSView {
     /// The row's leading inset.
     package static let inset: CGFloat = 16
     /// The picture's side.
-    package static let picture: CGFloat = 24
+    package static let picture: CGFloat = 20
     /// The picture to the title.
-    package static let pictureGap: CGFloat = 12
+    package static let pictureGap: CGFloat = 8
     /// The title to the detail.
     package static let detailGap: CGFloat = 8
     /// The title's font.
@@ -290,7 +290,7 @@ package final class SuggestionCell: NSView {
         let hasPicture = suggestion.leading != .none
         let picture = CGRect(x: Self.inset, y: centre - Self.picture / 2, width: Self.picture, height: Self.picture)
         avatar?.frame = picture
-        emoji.frame = picture.insetBy(dx: -4, dy: -1)
+        emoji.frame = picture.insetBy(dx: -4, dy: -3)
         let leading = hasPicture ? picture.maxX + Self.pictureGap : Self.inset
         let available = max(bounds.width - leading - Self.inset, 0)
         let titleWidth = min(label.attributedStringValue.size().width.rounded(.up) + 4, available)
@@ -302,7 +302,7 @@ package final class SuggestionCell: NSView {
 
 /// Where the autocomplete panel sits (DESIGN.md 3.11.9): its bottom edge 6 pt above the composer's glass, so it never
 /// covers the composer; its leading edge 12 pt before the caret, kept inside the composer's width; 320 pt wide, or
-/// 380 pt for commands, never wider than the composer; up to eight of Slack's 36 pt rows before it scrolls, edge to edge
+/// 380 pt for commands, never wider than the composer; up to eight of Slack's 32 pt rows before it scrolls, edge to edge
 /// with no padding, so the chosen row's bar is full-bleed. Without the composer's frame it hangs below the caret's line.
 nonisolated package struct SuggestionPlacement: Sendable, Equatable {
     /// The panel's frame on screen, when the caret or the composer is known.
@@ -312,8 +312,9 @@ nonisolated package struct SuggestionPlacement: Sendable, Equatable {
     package static let width: CGFloat = 320
     /// The panel's width for commands.
     package static let commandWidth: CGFloat = 380
-    /// A row's height, Slack's (`message-actions/060`).
-    package static let rowHeight: CGFloat = 36
+    /// A row's height, Slack's: `composer/030` (2x) measures 64 px a row, and `message-actions/060` 57.6 px at the 1.76x
+    /// its 15 pt `:large_blue_circle:` (204 px) gives.
+    package static let rowHeight: CGFloat = 32
     /// The rows shown before the list scrolls.
     package static let visibleRows = 8
     /// The panel's corner radius, Slack's.
