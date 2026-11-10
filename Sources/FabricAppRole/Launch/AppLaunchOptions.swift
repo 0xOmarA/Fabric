@@ -19,7 +19,6 @@ package import Foundation
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
-/// | `FABRIC_WINDOW_SCREEN=builtin` (environment) | the main window goes on the Mac's built-in display when one is connected, so a suite run beside the user's own display keeps its window off it |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -53,8 +52,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let call: SuiteCallChoice
     /// The Mac's devices in the shipping app, silent stand-ins in a suite bundle.
     package let devices: AppDevices
-    /// The display the main window goes on.
-    package let screen: SuiteScreenChoice
     /// Whether the owner is at the Mac for a scenario that takes the focus (`app.idleCPU`).
     package let attendance: PerfAttendance
 
@@ -67,7 +64,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     /// Options from their parts.
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
-        selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices, screen: SuiteScreenChoice = .standard,
+        selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended
     ) {
         self.root = root
@@ -79,7 +76,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.signIn = signIn
         self.call = call
         self.devices = devices
-        self.screen = screen
         self.attendance = attendance
     }
 
@@ -125,7 +121,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .some(let room): .voice(room: room)
             case .none: .none
             }
-        let screen: SuiteScreenChoice = environment["FABRIC_WINDOW_SCREEN"] == "builtin" ? .builtIn : .standard
         let attendance: PerfAttendance =
             switch scenario {
             case .scenario where arguments.dropFirst().contains(PerfAttendance.ownerPresentArgument): .ownerPresent
@@ -133,7 +128,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             }
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, screen: screen, attendance: attendance)
+            signIn: signIn, call: call, devices: .silent, attendance: attendance)
     }
 
     /// The data root's paths.
@@ -251,14 +246,6 @@ nonisolated package enum SuiteCallChoice: Sendable, Equatable {
     case none
     /// A voice call in this room, to its other member.
     case voice(room: RoomId)
-}
-
-/// The display a suite bundle puts its main window on.
-nonisolated package enum SuiteScreenChoice: Sendable, Equatable {
-    /// Where the window's saved frame or AppKit puts it (every production bundle).
-    case standard
-    /// The Mac's built-in display, when one is connected.
-    case builtIn
 }
 
 /// The self-test a suite bundle runs instead of the UI (ES-S2; CR-W12-88).

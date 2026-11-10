@@ -486,28 +486,13 @@ package final class MainWindowController: NSWindowController {
         input.start()
         switch parts.presentation {
         case .onScreen:
-            Self.place(window, on: parts.screen)
+            WindowScreenPlacement.process.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
         }
         split.splitView.layoutSubtreeIfNeeded()
         split.splitView.setPosition(MainSplitViewController.listWidth, ofDividerAt: 0)
-    }
-
-    /// Moves `window` onto the Mac's built-in display, centred in its visible frame, when `screen` asks for it and one is
-    /// connected; otherwise leaves it where its saved frame put it.
-    static func place(_ window: NSWindow, on screen: SuiteScreenChoice) {
-        guard case .builtIn = screen,
-            let builtIn = NSScreen.screens.first(where: { screen in
-                (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map { CGDisplayIsBuiltin($0.uint32Value) != 0 } ?? false
-            }), window.screen != builtIn
-        else {
-            return
-        }
-        let visible = builtIn.visibleFrame
-        let size = NSSize(width: min(window.frame.width, visible.width), height: min(window.frame.height, visible.height))
-        window.setFrame(NSRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2, width: size.width, height: size.height), display: false)
     }
 
     /// The parts every account session of this window uses.
@@ -568,7 +553,6 @@ package final class MainWindowController: NSWindowController {
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
         }
-        applyRowDensity()
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()

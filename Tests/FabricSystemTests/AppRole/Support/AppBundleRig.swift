@@ -42,7 +42,8 @@ enum AppBundleRig {
     }
 
     /// Launches a new instance of `bundle` through LaunchServices on `root`, opening `urls`, reporting to `report`, with
-    /// the suite settings of `environment` added.
+    /// the suite settings of `environment` added, and the run's window-screen request passed on (LaunchServices gives
+    /// the app none of this process's environment, so its windows would open on the main display).
     @MainActor
     static func open(
         _ bundle: GuiAgentBundle, root: URL, keychainRun: String, report: URL, urls: [URL] = [], arguments: [String] = [],
@@ -54,7 +55,7 @@ enum AppBundleRig {
         configuration.arguments = ["--no-agent-registration"] + arguments
         configuration.environment = [
             "FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun, "FABRIC_APP_REPORT": report.path(percentEncoded: false),
-        ].merging(environment) { _, added in added }
+        ].merging(WindowScreenRequest.forwarded()) { _, forwarded in forwarded }.merging(environment) { _, added in added }
         if urls.isEmpty {
             return try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
         }

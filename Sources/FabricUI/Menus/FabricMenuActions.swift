@@ -45,8 +45,6 @@ package import AppKit
     @objc optional func showPeople(_ sender: Any?)
     /// View › Mentions ⌃⌘9.
     @objc optional func showMentions(_ sender: Any?)
-    /// View › Use Compact Rows.
-    @objc optional func toggleCompactRows(_ sender: Any?)
     /// View › Show Times.
     @objc optional func toggleShowTimes(_ sender: Any?)
     /// View › Show Joins and Leaves.
@@ -177,8 +175,6 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case showPeople
     /// `showMentions(_:)`.
     case showMentions
-    /// `toggleCompactRows(_:)`.
-    case toggleCompactRows
     /// `toggleShowTimes(_:)`.
     case toggleShowTimes
     /// `toggleJoinsAndLeaves(_:)`.
