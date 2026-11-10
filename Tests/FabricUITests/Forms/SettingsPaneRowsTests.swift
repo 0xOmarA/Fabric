@@ -411,4 +411,22 @@ struct SettingsPaneRowsTests {
         #expect(facts.pendingRequests == 1)
         #expect(AgentsFacts(access: .known(false), apps: .reading, helperPath: helper).enabled == false)
     }
+
+    /// What Review… does on a chosen row of the apps card (agent access 4.4 step 7, 4.2): a waiting request opens its
+    /// approval sheet and an app with new abilities its review, while a decided app and a damaged request offer none.
+    @Test func onlyWaitingRequestsAndNewAbilitiesOfferReview() {
+        // Arrange
+        let rows = [
+            AgentAppRow(id: "K7Q-42F", name: "Claude Code", status: AgentsCopy.waiting, request: "K7Q-42F"),
+            AgentAppRow(id: "ab", name: "Claude Desktop", status: AgentsCopy.newAbilities, newAbilities: true),
+            AgentAppRow(id: "cd", name: "Zed", status: AgentsCopy.canRead),
+            AgentAppRow(id: "ef", name: AgentsCopy.damagedRequest, status: AgentsCopy.damagedRequestStatus),
+        ]
+
+        // Act
+        let reviews = rows.map(\.review)
+
+        // Assert
+        #expect(reviews == [.review("K7Q-42F"), .reviewAbilities("ab"), nil, nil])
+    }
 }

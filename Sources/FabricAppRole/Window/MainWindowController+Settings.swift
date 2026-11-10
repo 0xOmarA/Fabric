@@ -293,9 +293,10 @@ extension MainWindowController {
                 return
             }
             self.statistics.authenticationSheets += 1
+            // The stage is a sheet on the window that asked (DESIGN.md 3.22.10): Settings while it is open.
             let server = session.surface.account.userId.server.rawValue
             let controller = FormHosting.authenticationStage(stages, server: server)
-            self.presentDialog(.authentication(stages), in: session.ui, controller: controller, on: self.operationWindow)
+            self.present(.authentication(stages), in: session.ui, controller: controller, on: self.operationWindow)
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {

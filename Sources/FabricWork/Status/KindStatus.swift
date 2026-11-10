@@ -119,6 +119,92 @@ package enum NeedsUserAnswer: Sendable, Hashable {
     case command(CommandKindID)
 }
 
+/// A needs-user reason a kind's own reading may return (agent access 4.7), declared in the kind's registration
+/// (`RegisteredCommandPayload.needsUserReasons`). The reader passes on only a declared reason and AA-T16 checks every
+/// declared one's destination and answer, so each reason the framework routes to a sheet and to `answerNeedsUser` was
+/// checked. A declaration names the reason's shape, never its text: its wait reason, what its destination opens and how
+/// it is answered; the sentence is the kind's (4.7's "a Fabric sentence template"), so a kind may word it per value. A
+/// kind's own parked intent read the shared way needs no declaration: the reader reads that park itself
+/// (`KindStatus.parked`).
+package enum RegisteredNeedsUser: Sendable, Hashable {
+    /// A park's shared reason, as `KindStatus.parked` gives it for a park that waits for the user, for an intent the
+    /// kind queued (a direct chat's or a join's first message, whose park sheet opens the send's intent).
+    case park
+    /// The kind's own reason for a park of its own intent: a wait reason of its own (`fixture_compare`), opened at that
+    /// intent and answered through the park sheet's writer.
+    case ownPark(OwnParkNeedsUser)
+    /// A record the kind drives, in a state only the user can move (a verification flow's emoji).
+    case record(RecordNeedsUser)
+
+    /// Whether `reason`, which the kind read for the intent `reading` (its command's own), is one this declaration covers.
+    /// `.park`: a park sheet answer for a park that waits for the user, at any parked intent, with that park's shared
+    /// wait reason. `.ownPark`: the declared wait reason and park, at `reading` itself. `.record`: the declared wait
+    /// reason, sheet and answer kind, for any record.
+    package func declares(_ reason: NeedsUserReason, reading: IntentID) -> Bool {
+        switch (self, reason.destination, reason.answer) {
+        case (.park, .parkedIntent(let intent), .parkSheet(let park)):
+            guard case .needsUser(let shared) = KindStatus.parked(park, opening: intent) else {
+                return false
+            }
+            return reason.wait == shared.wait
+        case (.ownPark(let own), .parkedIntent(let intent), .parkSheet(let park)):
+            return IntentID(intent) == reading && park == own.answer && reason.wait == own.wait
+        case (.record(let record), .record(let sheet, _), .command(let answer)):
+            return sheet == record.sheet && answer == record.answer && reason.wait == record.wait
+        case (.park, _, _), (.ownPark, _, _), (.record, _, _):
+            return false
+        }
+    }
+}
+
+/// A kind's own needs-user reason for a park of its own intent, as its kind declares it (agent access 4.7): everything
+/// but the intent it opens.
+package struct OwnParkNeedsUser: Sendable, Hashable {
+    /// The wire wait reason, the kind's own (`fixture_compare`).
+    package let wait: WaitReasonName
+    /// Fabric's sentence, which the kind may word per value.
+    package let sentence: String
+    /// The park whose sheet's writer answers it (`answerParkedIntent`).
+    package let answer: ParkReason
+
+    /// A declaration from its parts.
+    package init(wait: WaitReasonName, sentence: String, answer: ParkReason) {
+        self.wait = wait
+        self.sentence = sentence
+        self.answer = answer
+    }
+
+    /// The reason a reading returns for the parked intent of `command`, with the declared sentence.
+    package func reason(opening command: CommandID) -> NeedsUserReason {
+        NeedsUserReason(wait: wait, sentence: sentence, destination: .parkedIntent(command), answer: .parkSheet(answer))
+    }
+}
+
+/// A record's needs-user reason as its kind declares it (agent access 4.7): everything but the record it opens.
+package struct RecordNeedsUser: Sendable, Hashable {
+    /// The wire wait reason.
+    package let wait: WaitReasonName
+    /// Fabric's sentence, which the kind may word per record.
+    package let sentence: String
+    /// The record sheet the app opens, which the interface package that builds it registers in `RecordSheets`.
+    package let sheet: RecordSheetName
+    /// The engine command kind the sheet's confirming control submits.
+    package let answer: CommandKindID
+
+    /// A declaration from its parts.
+    package init(wait: WaitReasonName, sentence: String, sheet: RecordSheetName, answer: CommandKindID) {
+        self.wait = wait
+        self.sentence = sentence
+        self.sheet = sheet
+        self.answer = answer
+    }
+
+    /// The reason a reading returns for `record`, with the declared sentence.
+    package func reason(for record: RecordReference) -> NeedsUserReason {
+        NeedsUserReason(wait: wait, sentence: sentence, destination: .record(sheet, record), answer: .command(answer))
+    }
+}
+
 /// A kind's success value (agent access 6.3): the kind registers its own `Success` type, so a new success shape edits
 /// no shared enum. Opaque here; the payload type that registered it opens it.
 package struct RegisteredSuccess: Sendable, Hashable {
