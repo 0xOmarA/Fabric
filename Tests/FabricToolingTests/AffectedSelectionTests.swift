@@ -75,7 +75,7 @@ struct AffectedSelectionTests {
     }
 
     /// A test that names a repository file in code (`scripts/large-tables.txt`, `Tests/Fixtures/spec/`,
-    /// `Sources/Fabric/main.swift`) reads it at run time, so a change to that file selects the test's area or target.
+    /// `Sources/Fabric/main.swift`, `docs/design/DESIGN.md`) reads it at run time, so a change to that file selects the test's area or target.
     /// Folder names count for every file under them, except under Sources/, where tests name fixture folders of the
     /// same shape. The opt-in platform checks are left out: no suite of `all` runs them.
     @Test func everyRepositoryFileATestReadsSelectsThatTest() async throws {
@@ -90,6 +90,7 @@ struct AffectedSelectionTests {
         // Assert
         #expect(reads.contains(RuntimeRead(referrer: "FabricSyncTests", path: "scripts/large-tables.txt")))
         #expect(reads.contains(RuntimeRead(referrer: "FabricUITests/Design", path: "Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json")))
+        #expect(reads.contains(RuntimeRead(referrer: "FabricDesignTests/Harness", path: "docs/design/DESIGN.md")))
         #expect(missing == [])
     }
 
@@ -192,6 +193,51 @@ struct AffectedSelectionTests {
         // Assert
         #expect(result.tier == "docs-only")
         #expect(result.lint)
+        #expect(result.selection == [])
+        #expect(result.suites == [:])
+    }
+
+    /// A doc the tests read is no docs-only change: an edit to DESIGN.md (the 2026-11-10 symbol-table break, whose
+    /// docs-only diff ran lint alone) selects the design areas that read it, so the design suite's pattern runs
+    /// StructureAuditTests' symbol-table check, and the ui suite's runs the token and menu tests that read its
+    /// tables through SpecTables. Lint runs as for any doc.
+    @Test func designDocChangeSelectsTheTestsThatReadIt() async throws {
+        // Arrange
+        let symbolTable = TestID(
+            module: "FabricDesignTests", suites: ["StructureAuditTests"], function: "symbolTableMatchesDesignSectionTwoEight()",
+            file: "StructureAuditTests.swift")
+        let tokens = TestID(
+            module: "FabricUITests", suites: ["DesignTokenTests"], function: "designTokensMatchTheSpecTables()", file: "DesignTokenTests.swift")
+        let menuTrace = TestID(
+            module: "FabricUITests", suites: ["MainMenuTests"], function: "mainMenuFollowsTheSpecTable()", file: "MainMenuTests.swift")
+
+        // Act
+        let result = try await AffectedRepository.map(["docs/design/DESIGN.md"], perPath: true)
+        let design = try SwiftTestingSelection(words: ["--filter", result.suites["design"] ?? "^$"])
+        let ui = try SwiftTestingSelection(words: ["--filter", result.suites["ui"] ?? "^$"])
+
+        // Assert
+        #expect(result.tier == "normal")
+        #expect(result.lint)
+        #expect(result.paths?["docs/design/DESIGN.md"]?.kind == "docs-read")
+        #expect(result.selection == ["FabricDesignTests/Harness", "FabricUITests/Design", "FabricUITests/Menus"])
+        #expect(design.selects(symbolTable))
+        #expect([tokens, menuTrace].filter(ui.selects) == [tokens, menuTrace])
+        #expect(Set(result.suites.keys) == ["design", "ui"])
+    }
+
+    /// A doc no test reads stays lint-only: the change is docs-only and selects no suite.
+    @Test func docNoTestReadsStaysLintOnly() async throws {
+        // Arrange
+        let paths = ["docs/TESTING.md"]
+
+        // Act
+        let result = try await AffectedRepository.map(paths, perPath: true)
+
+        // Assert
+        #expect(result.tier == "docs-only")
+        #expect(result.lint)
+        #expect(result.paths?["docs/TESTING.md"]?.kind == "docs")
         #expect(result.selection == [])
         #expect(result.suites == [:])
     }
@@ -407,6 +453,69 @@ struct AffectedFixtureTests {
 
         // Assert
         #expect(result.selection == ["FabricIntegrationTests/SyncEngine", "FabricSyncTests/SyncEngine"])
+    }
+
+    /// A test that reads a doc without a docs edge selecting it stops the mapper, whatever the change: the Login
+    /// helper opens docs/GUIDE.md and the SyncEngine test reads it through the helper's type, so both areas are named;
+    /// a comment, prose in a literal and a quote inside a multi-line literal are no reads.
+    @Test func docReaderWithoutAnEdgeFailsTheMapping() async throws {
+        // Arrange
+        let fixture = try AffectedFixture.make()
+        try fixture.write(AffectedFixture.docReaders)
+
+        // Act
+        let result = try await fixture.mapAllowingFailure(["Sources/FabricAccount/Account.swift"])
+
+        // Assert
+        #expect(result.status == 2)
+        #expect(result.standardError.contains(
+            "FabricIntegrationTests/Login reads docs/GUIDE.md (Tests/FabricIntegrationTests/Login/GuideTable.swift), but no path edge"))
+        #expect(result.standardError.contains(
+            "FabricIntegrationTests/SyncEngine reads docs/GUIDE.md (Tests/FabricIntegrationTests/SyncEngine/GuideTests.swift), but no path edge"))
+        #expect(!result.standardError.contains("FabricSyncTests"))
+        #expect(!result.standardError.contains("NOTES.md"))
+    }
+
+    /// With the edge, a change to the doc selects the areas that read it, as a normal change that also lints; a doc
+    /// no test reads stays docs-only and runs lint alone.
+    @Test func docEdgeSelectsItsReadersAndAnUnreadDocStaysLintOnly() async throws {
+        // Arrange
+        let fixture = try AffectedFixture.make()
+        try fixture.write(AffectedFixture.docReaders.merging([
+            "scripts/test-runtime-edges.txt": AffectedFixture.edges + AffectedFixture.guideEdge,
+        ]) { _, edge in edge })
+
+        // Act
+        let read = try await fixture.map(["docs/GUIDE.md"])
+        let unread = try await fixture.map(["docs/NOTES.md"])
+
+        // Assert
+        #expect(read.tier == "normal")
+        #expect(read.lint)
+        #expect(read.selection == ["FabricIntegrationTests/Login", "FabricIntegrationTests/SyncEngine"])
+        #expect(read.suites.keys.sorted() == ["integration"])
+        #expect(unread.tier == "docs-only")
+        #expect(unread.lint)
+        #expect(unread.selection == [])
+        #expect(unread.suites == [:])
+    }
+
+    /// A docs edge that names a target none of whose tests read the doc is stale and stops the mapper, so an edge
+    /// cannot outlive the test it was written for.
+    @Test func docsEdgeNamingATargetThatDoesNotReadTheDocFailsTheMapping() async throws {
+        // Arrange
+        let fixture = try AffectedFixture.make()
+        let stale = "docs/GUIDE.md -> FabricIntegrationTests/Login FabricIntegrationTests/SyncEngine FabricAccountTests  # stale\n"
+        try fixture.write(AffectedFixture.docReaders.merging(["scripts/test-runtime-edges.txt": AffectedFixture.edges + stale]) { _, edge in edge })
+
+        // Act
+        let result = try await fixture.mapAllowingFailure(["Sources/FabricAccount/Account.swift"])
+
+        // Assert
+        #expect(result.status == 2)
+        #expect(result.standardError.contains(
+            "the docs edge docs/GUIDE.md -> FabricAccountTests, but no test of FabricAccountTests reads docs/GUIDE.md"))
+        #expect(!result.standardError.contains("FabricIntegrationTests/Login reads"))
     }
 
     /// `scripts/test.sh affected` maps the work tree's change against develop and runs each suite that holds a
@@ -726,7 +835,7 @@ enum SourceReferences {
     /// A repository path opening a string literal and followed by the closing quote or the start of an interpolation
     /// (a lookahead, so the capture is the path alone). Compiled once per process.
     private static let pathLiteral = Result<NSRegularExpression, any Error> {
-        try NSRegularExpression(pattern: #""((?:Sources|Tests|scripts|Packaging|Localization)/[A-Za-z0-9_./-]*)(?="|\\\()"#)
+        try NSRegularExpression(pattern: #""((?:Sources|Tests|scripts|Packaging|Localization|docs)/[A-Za-z0-9_./-]*)(?="|\\\()"#)
     }
 
     /// Python peers test code starts or drives: by file name (`call_peer.py`, or `"call_peer"` for a name with an
@@ -853,6 +962,45 @@ struct AffectedFixture {
         "Tests/FabricToolingTests/ScriptTests.swift": "@Test func lints() {}\n",
     ]
 
+    /// Two docs and the code around them: a helper of the Login area that opens docs/GUIDE.md, a SyncEngine test
+    /// that reads it through the helper's type, and a FabricSyncTests test that only names the doc in a comment, in
+    /// prose and inside a multi-line literal (none a read).
+    static let docReaders = [
+        "docs/GUIDE.md": "# Guide\n",
+        "docs/NOTES.md": "# Notes\n",
+        "Tests/FabricIntegrationTests/Login/GuideTable.swift": #"""
+            import Foundation
+
+            enum GuideTable {
+                static let root = URL(filePath: #filePath).deletingLastPathComponent()
+                static var text: String { (try? String(contentsOf: root.appending(path: "docs/GUIDE.md"), encoding: .utf8)) ?? "" }
+            }
+
+            """#,
+        "Tests/FabricIntegrationTests/SyncEngine/GuideTests.swift": #"""
+            struct GuideTests {
+                @Test func readsTheGuide() { #expect(!GuideTable.text.isEmpty) }
+            }
+
+            """#,
+        "Tests/FabricSyncTests/SyncEngine/ProseTests.swift": #"""
+            // Opens "docs/GUIDE.md" in a comment only; GuideTable is named here too.
+            struct ProseTests {
+                @Test func notes() {
+                    let message = "see docs/GUIDE.md for the steps"
+                    let quoted = """
+                        "docs/GUIDE.md"
+                        """
+                    _ = (message, quoted)
+                }
+            }
+
+            """#,
+    ]
+
+    /// The docs edge of `docReaders`: the two areas that read docs/GUIDE.md.
+    static let guideEdge = "docs/GUIDE.md -> FabricIntegrationTests/Login FabricIntegrationTests/SyncEngine  # GuideTable and GuideTests\n"
+
     /// A fixture in a new scratch folder.
     static func make() throws -> AffectedFixture {
         let root = try Tooling.makeScratchDirectory()
@@ -888,6 +1036,26 @@ struct AffectedFixture {
             arguments += ["--graph", graph.path(percentEncoded: false)]
         }
         return try await AffectedScript.run(repository: root, arguments: arguments)
+    }
+
+    /// Writes `files` (path to text) into the fixture, replacing what is there.
+    func write(_ files: [String: String]) throws {
+        for (path, text) in files {
+            let url = root.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Maps `paths` in the fixture through the dump given with --graph, for a run that may fail: its exit status and
+    /// standard error.
+    func mapAllowingFailure(_ paths: [String]) async throws -> ProcessResult {
+        let graph = root.appending(path: "graph.json")
+        try Self.dump.write(to: graph, atomically: true, encoding: .utf8)
+        return try await Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: ["-I", Tooling.script("affected.py").path(percentEncoded: false), "--repo", root.path(percentEncoded: false),
+                        "--graph", graph.path(percentEncoded: false), "--paths"] + paths)
     }
 
     /// The SHA-256 of `data` in hexadecimal, the name scripts/affected.py gives the cached dump of a manifest.

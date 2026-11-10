@@ -21,7 +21,9 @@ Path to selection, first rule that applies:
   change what every test runs on. They are reported as wide, never expanded through the graph: the caller applies the
   tier rule (docs/TESTING.md section 6). Only their own tests are selected (the module's own test target, the areas and
   edges that name the path; FabricToolingTests for the scripts and the manifest).
-- docs: docs/** and Markdown outside Sources/ and Tests/ run lint only.
+- docs: docs/** and Markdown outside Sources/, Tests/ and scripts/ run lint, and the tests that read the doc: the
+  path edges of scripts/test-runtime-edges.txt covering it (kind `docs-read`, a normal change for the tier rule). A
+  doc no edge covers (kind `docs`) runs lint only.
 - source: Sources/<T>/ selects the test targets in the reverse dependency closure of T (graph plus runtime edges). An
   area-mapped target runs only the areas whose modules the change touches; a module's own test target runs whole when
   none of its areas does. An area-mapped target that the graph reaches but no area matches is reported as narrowed out
@@ -66,6 +68,18 @@ their own durations meet their class targets (null when the suite holds no new t
 names its function in its file (`^Target\\.Type/(?:[^/]+/)*name\\([^/]*\\)/File\\.swift:`), so the suite's other tests do
 not run twice. --json-output also writes the JSON plan to a file while --format shell prints the `admit-*` lines
 scripts/test.sh reads.
+
+Doc reads (docs/TESTING.md section 6): before mapping, the script reads the Swift code of every target for the docs
+files it opens, and fails (status 2) when a test target or area reads a doc that no path edge selects it for, or when
+a docs edge names anything but test targets and areas, covers no doc, or names one that does not read every doc the
+edge covers. So the docs edges can neither miss a reader nor outlive one. A file reads a doc when a string literal of
+its code (comments and the text of other literals left out) is the doc's path, a folder holding it (`"docs"`,
+`"docs/design"`) or the text before an interpolation (`"docs/design/\\(name)"`), optionally after `../`. The read
+belongs to the file-scope type or extension around the literal (every file-scope declaration of the file for a literal
+at file scope), and every file whose code names that type reads the doc too, through as many helpers as it takes
+(SpecTables reads DESIGN.md, so MainMenuTests, which calls SpecTables, reads it). A test file's read selects its area
+or target; production and test-support code read only through the test files that name their types. Excluded
+fixtures, the opt-in platform checks and DOC_READ_EXEMPT are left out.
 
 --test-targets prints only the package's test targets, one name per line, from the same (cached) dump: the unit
 bundles `scripts/test.sh unit` may launch, so a bundle left in the build folder by a removed or renamed target, or by a
@@ -123,6 +137,25 @@ ALLOW_ENTRY = re.compile(r'^[\t ]*(.*?)[\t ]+#[\t ]*(.*?)[\t ]*$')
 
 # Edge targets that are not test targets.
 SPECIAL_TOKENS = {'lint', 'none', 'not-run'}
+
+# A string literal of Swift code that may name a doc: a path under docs/ (or `docs` itself) or a Markdown file, after
+# any `../`, closed by its quote or continued by an interpolation (plain or raw). Group 1 is the path; the match starts
+# at the opening quote.
+DOC_LITERAL = re.compile(r'"(?:\.\./)*((?:docs(?:/[A-Za-z0-9_./-]*)?|[A-Za-z0-9_./-]+\.md))(?=(")|\\\(|\\#+\()')
+# A declaration at file scope (column 0, after modifiers and attributes) a read outside every type belongs to.
+FILE_SCOPE_DECLARATION = re.compile(r'(?m)^(?:[@A-Za-z_][A-Za-z0-9_()]*\s+)*(?:let|var|func)\s+([A-Za-z_][A-Za-z0-9_]*)')
+# A member an extension declares, which a read inside the extension belongs to.
+MEMBER_DECLARATION = re.compile(r'(?:func|var|let|case|struct|class|enum|actor)\s+([A-Za-z_][A-Za-z0-9_]*)')
+# Files whose code names doc paths as data, never to open them: the mapper's own tests hand doc paths to it as the
+# changed paths and write docs into scratch repositories.
+DOC_READ_EXEMPT = {
+    'Tests/FabricToolingTests/AffectedSelectionTests.swift': 'the mapper\'s tests name doc paths as changed paths',
+}
+
+
+def is_docs(path):
+    """True for a docs path: docs/** and Markdown outside Sources/, Tests/ and scripts/."""
+    return path.startswith('docs/') or (path.endswith('.md') and not path.startswith(('Sources/', 'Tests/', 'scripts/')))
 
 
 class AffectedError(Exception):
@@ -524,8 +557,10 @@ class Mapper:
             flags['wide'] = True
             flags['lint'] = path in ('scripts/lint.sh', 'scripts/lib/swift-flags.sh')
             self.own_tests(selection, path, module, 'own tests of the wide path %s' % path)
-        elif path.startswith('docs/') or (path.endswith('.md') and not path.startswith(('Sources/', 'Tests/', 'scripts/'))):
-            kind = 'docs'
+        elif is_docs(path):
+            # A doc the tests read selects them through its edges (only test targets and areas: check_doc_reads),
+            # and its tier is a normal change's.
+            kind = 'docs-read' if edge_tokens else 'docs'
             flags['lint'] = True
         elif module:
             kind = 'source'
@@ -547,6 +582,187 @@ class Mapper:
         if kind == 'edge' and set(edge_tokens) == {'none'}:
             kind = 'none'
         return kind, flags
+
+
+class SwiftFile:
+    """One Swift file the doc-read scan reads: its text, and its code (comments and literal text blanked) and file-scope
+    types on demand, since blanking is slow and most files never need it."""
+
+    def __init__(self, path, text):
+        self.path = path
+        self.text = text
+        self._code = None
+        self._types = None
+
+    def code(self):
+        """The text with comments and the contents of string literals blanked (blank_swift), offsets kept."""
+        if self._code is None:
+            self._code = blank_swift(self.text)
+        return self._code
+
+    def holders(self, offset):
+        """The names a read at `offset` belongs to: the file-scope type around it, the members an extension around it
+        declares (an extension of URL is no read of every file naming URL), or every file-scope declaration of the file
+        for an offset outside all of them."""
+        code = self.code()
+        if self._types is None:
+            self._types = top_level_types(code)
+        for name, start, end, _ in self._types:
+            if start <= offset < end:
+                if not code.startswith('extension', start):
+                    return [name]
+                return self.members(code, code.find('{', start), end)
+        return [name for name, _, _, _ in self._types] + FILE_SCOPE_DECLARATION.findall(code)
+
+    @staticmethod
+    def members(code, opening, end):
+        """The names of the functions, properties, cases and types declared directly in the body at `opening`."""
+        names = []
+        depth = 0
+        index = opening
+        while index < end:
+            char = code[index]
+            if char == '{':
+                depth += 1
+            elif char == '}':
+                depth -= 1
+            elif depth == 1:
+                found = MEMBER_DECLARATION.match(code, index)
+                if found and (index == 0 or not (code[index - 1].isalnum() or code[index - 1] == '_')):
+                    names.append(found.group(1))
+                    index = found.end()
+                    continue
+            index += 1
+        return names
+
+
+def doc_files(repo):
+    """The docs paths of the work tree: every file under docs/ (git-ignored and hidden files left out)."""
+    out = []
+    for dirpath, dirnames, filenames in os.walk(os.path.join(repo, 'docs')):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith('.'))
+        out.extend(os.path.relpath(os.path.join(dirpath, name), repo) for name in sorted(filenames)
+                   if not name.startswith('.'))
+    return out
+
+
+def scanned_swift_files(repo, graph):
+    """The Swift files whose code may open a doc while a suite of `all` runs: every file of every target of the
+    package but what Package.swift excludes from it and the opt-in platform checks, less DOC_READ_EXEMPT. Production
+    and test-support code count through the tests that name their types."""
+    files = []
+    seen = set()
+    for target in sorted(graph.kind, key=lambda name: (-len(graph.folder[name]), name)):
+        if target in NOT_RUN:
+            continue
+        for dirpath, dirnames, filenames in os.walk(os.path.join(repo, graph.folder[target])):
+            relative = os.path.relpath(dirpath, repo)
+            dirnames[:] = sorted(d for d in dirnames
+                                 if not d.startswith('.') and not graph.excluded(target, os.path.join(relative, d)))
+            for name in sorted(filenames):
+                path = os.path.join(relative, name)
+                if (not name.endswith('.swift') or path in seen or path in DOC_READ_EXEMPT
+                        or graph.excluded(target, path)):
+                    continue
+                seen.add(path)
+                with open(os.path.join(dirpath, name), encoding='utf-8', errors='replace') as handle:
+                    files.append(SwiftFile(path, handle.read()))
+    return files
+
+
+def doc_reads(repo, graph, areas, files=None):
+    """Which test targets and areas read which docs: {doc: {(target, area or None): sorted reading files}}, under the
+    rules of the module docstring (Doc reads)."""
+    files = scanned_swift_files(repo, graph) if files is None else files
+    docs = doc_files(repo)
+    reads_by_file = {}
+    holder_docs = {}
+    pending = []
+
+    def resolve(named, closed):
+        """The docs a literal names: the file itself, the files of the folder it names, or (continued by an
+        interpolation) every doc it begins."""
+        normal = os.path.normpath(named) if closed else named
+        if closed and is_docs(normal) and not normal.startswith('../') and os.path.isfile(os.path.join(repo, normal)):
+            return {normal}
+        if not normal.startswith('docs') or '..' in normal.split('/'):
+            return set()
+        prefix = normal if not closed else normal.rstrip('/') + '/'
+        return {doc for doc in docs if doc.startswith(prefix)}
+
+    def record(source, offset, named):
+        """`source` reads `named` docs at `offset`: so do the names that hold the offset."""
+        reads_by_file.setdefault(source.path, set()).update(named)
+        for name in source.holders(offset):
+            known = holder_docs.setdefault(name, set())
+            if not named <= known:
+                known.update(named)
+                pending.append(name)
+
+    for source in files:
+        if '"docs' not in source.text and '.md"' not in source.text and '"../' not in source.text:
+            continue
+        for match in DOC_LITERAL.finditer(source.text):
+            named = resolve(match.group(1), match.group(2) is not None)
+            # A quote the blanked code keeps opens a literal of the code, not one inside a comment or another literal.
+            if named and source.code()[match.start()] == '"':
+                record(source, match.start(), named)
+    while pending:
+        name = pending.pop()
+        named = set(holder_docs[name])
+        use = re.compile(r'(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])' % re.escape(name))
+        for source in files:
+            if name not in source.text:
+                continue
+            for match in use.finditer(source.code()):
+                record(source, match.start(), named)
+    reads = {}
+    for path, named in reads_by_file.items():
+        target = graph.test_target_of(path) if path.startswith('Tests/') else None
+        if target is None:
+            continue
+        area = areas.area_of(graph, target, path) if areas.has(target) else None
+        for doc in named:
+            reads.setdefault(doc, {}).setdefault((target, area), set()).add(path)
+    return {doc: {key: sorted(value) for key, value in by.items()} for doc, by in reads.items()}
+
+
+def check_doc_reads(repo, graph, areas, edges, files=None):
+    """Fails when a test target or area reads a doc that no path edge selects it for, or when a docs edge names
+    anything but test targets and areas, covers no doc, or names one that does not read every doc it covers."""
+    reads = doc_reads(repo, graph, areas, files)
+    mapper = Mapper(repo, graph, areas, edges)
+    problems = []
+    for doc in sorted(reads):
+        selection = Selection()
+        mapper.map_path(doc, selection)
+        for (target, area), readers in sorted(reads[doc].items(), key=lambda item: (item[0][0], item[0][1] or '')):
+            selected = selection.targets.get(target, ())
+            if selected is None or (area is not None and area in selected):
+                continue
+            referrer = target if area is None else '%s/%s' % (target, area)
+            problems.append('%s reads %s (%s), but no path edge of scripts/test-runtime-edges.txt selects %s for it: '
+                            'add `%s -> %s  # why`' % (referrer, doc, ', '.join(readers), referrer, doc, referrer))
+    docs = doc_files(repo)
+    for source, tokens in edges.paths:
+        if not is_docs(source):
+            continue
+        covered = [doc for doc in docs if doc == source or (source.endswith('/') and doc.startswith(source))]
+        if not covered:
+            problems.append('scripts/test-runtime-edges.txt: the docs edge %s covers no doc' % source)
+        for token in tokens:
+            if token in SPECIAL_TOKENS or token.startswith('@'):
+                problems.append('scripts/test-runtime-edges.txt: the docs edge %s names %s; a docs edge names the test '
+                                'targets and areas that read the doc' % (source, token))
+                continue
+            target, _, area = token.partition('/')
+            unread = [doc for doc in covered
+                      if not any(t == target and (not area or a == area) for t, a in reads.get(doc, {}))]
+            if unread:
+                problems.append('scripts/test-runtime-edges.txt: the docs edge %s -> %s, but no test of %s reads %s'
+                                % (source, token, token, ', '.join(unread[:3]) + (' and more' if len(unread) > 3 else '')))
+    if problems:
+        raise AffectedError('docs edges do not match the tests that read docs:\n  ' + '\n  '.join(problems))
 
 
 def test_files(repo, graph, target, folder, recursive):
@@ -1246,6 +1462,7 @@ def main(argv):
             areas = AreaMap(json.load(handle), graph)
         with open(args.edges or os.path.join(repo, 'scripts', 'test-runtime-edges.txt'), encoding='utf-8') as handle:
             edges = Edges(handle.read(), graph, areas)
+        check_doc_reads(repo, graph, areas, edges)
         result = compute(repo, paths, graph, areas, edges, args.per_path)
     except (AffectedError, OSError, ValueError) as error:
         sys.stderr.write('affected.py: %s\n' % error)
