@@ -74,6 +74,13 @@ struct SecurityActionStatusView: View {
                 } label: {
                     Text(SecurityCopy.done)
                 }
+                if let followUp = model.state.followUp {
+                    Button {
+                        model.begin(followUp)
+                    } label: {
+                        Text(SecurityCopy.resetAnyway)
+                    }
+                }
             }
         }
     }

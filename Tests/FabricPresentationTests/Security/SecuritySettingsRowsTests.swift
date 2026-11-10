@@ -12,7 +12,7 @@ import Testing
 /// or a fix that does not match their account.
 struct SecuritySettingsRowsTests {
     /// `keyStorageLineAndRepairFollowTheVerdict`: every verdict gives its own sentence and at most one fix; Reset Key
-    /// Backup… is the link only for the two backup verdicts; recovery that is set up (a backup turned off by preference
+    /// Backup… is the link only for the backup verdicts and the backup key stored only under an older recovery key; recovery that is set up (a backup turned off by preference
     /// included) offers Change Recovery Key… with Enter Recovery Key… as its link; an unfinished setup, whose repair no
     /// action performs, offers no button.
     @Test func keyStorageLineAndRepairFollowTheVerdict() throws {
@@ -25,9 +25,11 @@ struct SecuritySettingsRowsTests {
             (.crossSigningMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet.", .finishSettingUp, nil),
             (.backupKeyMissingFromSecretStorage, "Your recovery key doesn't hold all your keys yet.", .finishSettingUp, nil),
             (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, key), "Some keys are stored under an older recovery key.", .updateRecovery, nil),
+            (.secretEncryptedWithNonDefaultKey(.megolmBackupV1, key), "Some keys are stored under an older recovery key.", .updateRecovery, .resetKeyBackup),
             (.secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, [key]), "Copies of your keys are also stored under another key.", .removeOtherCopies, nil),
             (.backupKeyMismatchesBackupVersion, "Key backup can't be trusted on this Mac.", .enterRecoveryKey, .resetKeyBackup),
             (.backupUntrusted, "Key backup can't be trusted on this Mac.", .enterRecoveryKey, .resetKeyBackup),
+            (.backupKeyNotHeld, "This Mac doesn't have your key backup's key yet.", .enterRecoveryKey, .resetKeyBackup),
             (.publicKeysNotPublished(try IntentID(bytes: Array(repeating: 7, count: 16))), "Setting up encryption didn't finish.", nil, nil),
             (.privateKeysMismatchPublished([]), "Your identity was reset on another device.", .verifyThisMac, nil),
         ]
@@ -76,7 +78,7 @@ struct SecuritySettingsRowsTests {
             .consistent, .backupDisabledByPreference, .noSecretStorage, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage,
             .secretEncryptedWithNonDefaultKey(.crossSigningMaster, key), .secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, [key]),
             .backupKeyMismatchesBackupVersion, .backupUntrusted, .publicKeysNotPublished(try IntentID(bytes: Array(repeating: 7, count: 16))),
-            .privateKeysMismatchPublished([]),
+            .privateKeysMismatchPublished([]), .backupKeyNotHeld, .secretEncryptedWithNonDefaultKey(.megolmBackupV1, key),
         ]
         let unverifiedBoth = identities[6]
         let unverifiedRecovery = identities[8]
