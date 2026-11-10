@@ -44,12 +44,7 @@ struct UntrustedTextGenericTests {
             // Act
             var findings: Set<UntrustedTextFinding> = []
             for toolCase in HostileIdentifiers.reads {
-                do {
-                    findings.formUnion(try await kit.untrustedTextFindings(of: toolCase, client: client, markers: tokens))
-                } catch {
-                    Issue.record("DIAG \(toolCase.tool): \(error)")
-                    throw error
-                }
+                findings.formUnion(try await kit.untrustedTextFindings(of: toolCase, client: client, markers: tokens))
             }
             let read = try await client.callTool("read_messages", arguments: ["conversation": .string(plain.rawValue), "limit": 3])
             try await client.disconnect()
