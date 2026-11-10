@@ -108,6 +108,11 @@ struct AgentAccessConnectionCountTests {
     /// further first. A first call made while the app owns the account reads everything there, so the pool's texts are
     /// final before the census is read, and the second call's start cannot add one, however its reads and the start
     /// interleave.
+    ///
+    /// The agent's first ownership then waits for the app's `app.lock`, a wait outside the rig that a settle cannot see
+    /// end, so the test waits for the agent's `owning` transition before any clock moves. No clock moved since the call,
+    /// so its window is still open and the agent owns the account; otherwise a late handover could let the window and
+    /// the linger pass first, and the agent's first ownership, with its one-time statements, would be the second call's.
     @Test func connectedClientsOwnNoAccountWithDeliveryOff() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
             // Arrange
@@ -121,6 +126,9 @@ struct AgentAccessConnectionCountTests {
             _ = try await clients[0].callTool("fixture_numbers", arguments: ["from": 0, "count": 1])
             try await kit.settle()
             try await kit.quitApp()
+            _ = try await kit.agent.waitForOwning(kit.world.alice.key)
+            try await kit.settle()
+            let firstCalled = try await kit.servingPlan()
             try await kit.rig.advance(by: .seconds(300))
             _ = try await kit.idleStretch()
             let ownsNone = try await kit.residueCensus()
@@ -141,6 +149,7 @@ struct AgentAccessConnectionCountTests {
             }
 
             // Assert
+            #expect(firstCalled == "own")
             #expect(whileCalled == "own")
             #expect(afterwards != "own")
             #expect(stretch.requests == [:])
