@@ -77,6 +77,8 @@ Seventh pass (after the sixth review):
   budget that names another row of its table ("the Main thread row's count") takes that row's tests, the timeline window
   ("DC, ES tests (counts)") DC 18.3's row by hand (POINTED_ROWS), and a test an owed query's reason names (the plan
   check it is not among) is not its test.
+- The capability tests' own support (Tests/FabricCapabilityTests/Support/, such as the answering call engine's tests)
+  is test support: its tests are no capability's and enter no row.
 """
 import json, os, re, sys, collections
 
@@ -218,6 +220,9 @@ for line in read_text('scripts/support-self-tests.txt').split('\n'):
     HARNESS_PATHS += [p for p in line.split('->', 1)[1].split() if p.startswith('Tests/')]
 HARNESS_PATHS += ['Tests/FabricToolingTests/LintEngineTests.swift', 'Tests/FabricToolingTests/LintRobustnessTests.swift',
                   'Tests/FabricToolingTests/LintTemporaryFolderTests.swift', 'Tests/FabricToolingTests/LintParityTests.swift']
+# The capability tests' own support (CapabilityApp, CapabilityServer, the answering call engine): its tests check the
+# doubles the capability tests drive, never a capability or a row.
+HARNESS_PATHS += ['Tests/FabricCapabilityTests/Support/']
 HARNESS_REFS = {'FabricCoreTests/armedFailRuleMakesOnlyItsOccurrenceFail'}
 FIXTURE_PAIR = ['FabricToolingTests/lintRejectsEachRuleOnItsFixture', 'FabricToolingTests/lintAcceptsEachRuleOnItsConformingFixture']
 

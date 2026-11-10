@@ -62,7 +62,8 @@ lists those reports without it. Four kinds of test never enter a row by citation
 DESIGN.md's C-numbers (its doc comment says "DESIGN" or writes `[C14]`; or, in an interface target, it cites C28 to C70,
 DESIGN's current components, as "C40's", at its start or beside words of that component's name; or, in FabricUITests and
 FabricDesignTests, it cites one of those without the words of PLAN 3's mode of that number), the test support's own
-tests (`scripts/support-self-tests.txt`, and the fault-injection rule's `armedFailRuleMakesOnlyItsOccurrenceFail`), the
+tests (`scripts/support-self-tests.txt`, the capability tests' own `Tests/FabricCapabilityTests/Support/`, and the
+fault-injection rule's `armedFailRuleMakesOnlyItsOccurrenceFail`), the
 lint engine's tests, and the generated suites of AA 17.5's generic tests (`Generic/Generated/`, which the AA-G rows
 name). A row of section 12 lists the capability tests (`FabricCapabilityTests`) whose suite's doc comment names it
 ("trace row CAP-send"; in a suite that names several, the test whose name starts with the row's capability), and only a

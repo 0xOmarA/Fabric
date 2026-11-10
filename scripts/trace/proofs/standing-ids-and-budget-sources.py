@@ -16,22 +16,32 @@ puts every file back byte for byte after each:
 - G3: an owed query lists the test its owed reason names (DC 10.6's filtered list and the plan check);
 - G4: a report-only query that no scenario measures says the release report measures it;
 - G5: BB 9.1's "none: a storage figure, not work" is no longer report only;
-- G6: BB-BUD and DC-Q rows are not budgets (no n/a, a "regression" test owed).
+- G6: BB-BUD and DC-Q rows are not budgets (no n/a, a "regression" test owed);
+- H1: the capability tests' own support (Tests/FabricCapabilityTests/Support/) is no longer test support (its double's
+  self-test names no CAP row, so the generator stops);
+- H2: the refusal of a capability test whose suite names a row section 12 lacks no longer names that row.
 
 Run from the repository root through the machine queue after `swift build --build-tests` (each mutant runs
-`swift test --skip-build`; the generator and L43 are scripts, so a mutant needs no build):
+`swift test --skip-build`; the generator and L43 are scripts, so a mutant needs no build). The second argument, when
+given, is the build's scratch path:
 
-    python3 scripts/trace/proofs/standing-ids-and-budget-sources.py "$PWD"
+    python3 scripts/trace/proofs/standing-ids-and-budget-sources.py "$PWD" [.build/b]
+
+A guarded expectation is killed when its `#expect` fails, or, for one that reads a generator run, when that run throws
+with the text given (the test then stops at the throw).
 """
 import subprocess, sys, os
 W = sys.argv[1]
+SCRATCH = ['--scratch-path', sys.argv[2]] if len(sys.argv) > 2 else []
 os.chdir(W)
 GEN = 'scripts/trace/gen_trace.py'
 TRACE = 'scripts/lint/lib/Lint/Trace.pm'
 STAND = 'traceGeneratorTakesARowIdInATestColumnAsItsTestsOnlyWhenItStandsOnItsOwn'
 BUDGETS = 'traceGeneratorReadsTheBackbonesBudgetsAndTheDataCoresQueries'
 RULE = 'traceRuleReadsTheBackbonesBudgetTableAndTheDataCoresQueries'
-FILTER = 'TraceGeneratorTests/(%s|%s)|TraceTableRuleTests/%s' % (STAND, BUDGETS, RULE)
+CAPABILITIES = 'traceGeneratorListsTheCapabilityTestsOfEachCapability'
+FILTER = 'TraceGeneratorTests/(%s|%s|%s)|TraceTableRuleTests/%s' % (STAND, BUDGETS, CAPABILITIES, RULE)
+MARKERS = ('Expectation failed: ', 'Caught error: ')
 mutants = [
     ('S1', GEN, "        if re.match(r\"['’]s\\b\", after):\n", "        if False:\n", ['rows["BB-A6"]', 'rows["C78"]']),
     ('S2', GEN, "        if inside is not None and names_a_thing(inside):\n", "        if False:\n", ['rows["PN-BUD1"]']),
@@ -59,14 +69,22 @@ mutants = [
      ['rows["BB-BUD5"]']),
     ('G6', GEN, "BUDGET = re.compile(r'^(?:(?:DC|EI|ES|AA)-B|PN-BUD|BB-BUD|DC-Q)\\d+$')",
      "BUDGET = re.compile(r'^(?:(?:DC|EI|ES|AA)-B|PN-BUD)\\d+$')", ['rows["BB-BUD5"]', 'rows["DC-Q1"]', 'rows["DC-Q3"]']),
+    ('H1', GEN, "HARNESS_PATHS += ['Tests/FabricCapabilityTests/Support/']\n", "",
+     ['gen_trace.py exited 1: gen_trace.py: a capability test maps to no row of section 12']),
+    ('H2', GEN, "            errors.append('%s: its suite names %s, which section 12 has no row for' % (t['ref'], ', '.join('CAP-' + k for k in unknown)))\n",
+     "            errors.append(t['ref'])\n", ['refusal?.description.contains']),
 ]
 
 originals = {path: open(path, encoding='utf-8').read() for path in (GEN, TRACE)}
 
 
 def failures():
-    r = subprocess.run(['swift', 'test', '--skip-build', '--filter', FILTER], capture_output=True, text=True)
-    return [line for line in (r.stdout + r.stderr).splitlines() if 'Expectation failed: ' in line], r.returncode
+    r = subprocess.run(['swift', 'test'] + SCRATCH + ['--skip-build', '--filter', FILTER], capture_output=True, text=True)
+    return [line for line in (r.stdout + r.stderr).splitlines() if any(m in line for m in MARKERS)], r.returncode
+
+
+def kills(expectation, line):
+    return any((m + expectation) in line for m in MARKERS)
 
 
 ok = True
@@ -81,11 +99,11 @@ for name, path, old, new, guarded in mutants:
     finally:
         open(path, 'w', encoding='utf-8').write(originals[path])
     for expectation in guarded:
-        killed = any(('Expectation failed: ' + expectation) in line for line in failed)
+        killed = any(kills(expectation, line) for line in failed)
         ok = ok and killed
         print('%s: %s -> %s' % (name, expectation, 'killed' if killed else 'SURVIVED'), flush=True)
-    others = [line for line in failed if not any(('Expectation failed: ' + e) in line for e in guarded)]
+    others = [line for line in failed if not any(kills(e, line) for e in guarded)]
     if others:
-        print('%s: also failed: %s' % (name, '; '.join(line.split('Expectation failed: ')[1][:60] for line in others)), flush=True)
+        print('%s: also failed: %s' % (name, '; '.join(line[max(line.find(m) for m in MARKERS):][:80] for line in others)), flush=True)
 subprocess.run(['git', 'status', '--short', '--', GEN, TRACE])
 sys.exit(0 if ok else 1)

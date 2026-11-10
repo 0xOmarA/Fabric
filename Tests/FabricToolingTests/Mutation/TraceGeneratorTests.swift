@@ -783,7 +783,8 @@ struct TraceGeneratorTests {
     /// Section 12 lists each capability's capability tests (FabricCapabilityTests): those whose suite names its row, and
     /// in a suite that names several rows the test whose name starts with the row's capability. Only a capability
     /// without one carries the W15.2 gap, and a narrower test of the behaviour elsewhere is never a capability's. A
-    /// capability test whose suite names a row section 12 lacks stops the generator.
+    /// capability test whose suite names a row section 12 lacks stops the generator; a test of the capability tests'
+    /// own support (`Support/`, a double's self-test) is no capability's and stops nothing.
     @Test func traceGeneratorListsTheCapabilityTestsOfEachCapability() async throws {
         // Arrange
         let files = [
@@ -801,6 +802,9 @@ struct TraceGeneratorTests {
                 ]),
             "Tests/FabricIntegrationTests/SendPathTests.swift": TraceGeneration.suite(
                 "SendPathTests", [TraceGeneration.test("sendsTheMessageThroughTheRuntime", doc: "The runtime sends.")]),
+            "Tests/FabricCapabilityTests/Support/SampleEngineDoubleTests.swift": TraceGeneration.suite(
+                "SampleEngineDoubleTests", doc: "The engine double the send capability tests drive.",
+                [TraceGeneration.test("sendEngineDoubleEndsEveryStreamItHandsOut", doc: "The double ends its streams.")]),
         ]
         var unknown = files
         unknown["Tests/FabricCapabilityTests/Sample/TeleportCapabilityTests.swift"] = TraceGeneration.suite(
@@ -819,6 +823,7 @@ struct TraceGeneratorTests {
                     tests: ["FabricCapabilityTests/editInPlaceReachesNioAndTuwunel", "FabricCapabilityTests/editFromNioReplacesTheTextInTheOpenTimeline"],
                     gap: ""))
         #expect(rows["CAP-react"] == GeneratedTraceRow(tests: [], gap: "W15.2: no capability test drives it through the production composition"))
-        await #expect(throws: TraceGenerationFailed.self) { try await TraceGeneration.rows(unknown) }
+        let refusal = await #expect(throws: TraceGenerationFailed.self) { try await TraceGeneration.rows(unknown) }
+        #expect(refusal?.description.contains("its suite names CAP-teleport, which section 12 has no row for") == true)
     }
 }
