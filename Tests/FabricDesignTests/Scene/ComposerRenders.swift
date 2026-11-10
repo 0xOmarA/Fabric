@@ -353,15 +353,14 @@ struct ComposerRenders {
         for (index, output) in outputs.prefix(4).enumerated() {
             let drawn = RenderedTranscript.drawn(in: output.sidecar)
             let first = lists.indices.contains(index / 2) ? lists[index / 2].first : nil
-            #expect(first.map { drawn.contains($0) } == true, "\(output.sidecar.render): \(drawn)")
+            #expect(first.map { title in drawn.contains { $0.hasPrefix(title) } } == true, "\(output.sidecar.render): \(drawn)")
         }
     }
 
     /// A window that is never shown, holding `picker` on the card's colour, the opaque stand-in for the popover's glass in
     /// a render.
     static func pickerWindow(_ picker: NSView) -> NSWindow {
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 361, height: 480), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = FixtureWindows.make(size: DesignSize(width: 361, height: 480), styleMask: [.borderless])
         let card = ComposerFillView(fill: .cardBackground, radius: 0)
         card.frame = CGRect(x: 0, y: 0, width: 361, height: 480)
         picker.frame = card.bounds

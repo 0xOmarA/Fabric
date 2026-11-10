@@ -436,7 +436,7 @@ extension RoomPaneController: TimelineActionHandling {
         }
     }
 
-    /// Edits `message` in place in its row (DESIGN.md C61, Slack's `composer/047`), with focus in the editor; the
+    /// Edits `message` in place in its row (DESIGN.md C61, Slack's `message-actions/033`), with focus in the editor; the
     /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
         guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {

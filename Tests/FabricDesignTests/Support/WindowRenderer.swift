@@ -53,7 +53,10 @@ enum WindowRenderer {
             GlassFrameBackground.underpaint(passes.plain, appearance: window.effectiveAppearance)
             GlassFrameBackground.underpaint(passes.critic, appearance: window.effectiveAppearance)
         }
-        WindowCorners.clear(passes.critic, radius: windowCorner)
+        if window.styleMask.contains(.titled) {
+            // A borderless window (the composer's suggestions panel, a popover's content) draws its own shape.
+            WindowCorners.clear(passes.critic, radius: windowCorner)
+        }
         guard let srgb = passes.critic.converting(to: .sRGB, renderingIntent: .default),
             let plain = passes.plain.converting(to: .sRGB, renderingIntent: .default)?.cgImage
         else {

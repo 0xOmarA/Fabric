@@ -144,7 +144,7 @@ package final class ComposerController: NSObject {
         stateChanged()
     }
 
-    /// A composer that edits `message` in place (DESIGN.md C61, Slack's `composer/047`): the same room, timeline,
+    /// A composer that edits `message` in place (DESIGN.md C61, Slack's `message-actions/033`): the same room, timeline,
     /// suggestions, clocks and questions, loaded with the message, and a draft store that keeps nothing, so neither its
     /// keystrokes nor its sent edit touch this composer's text or saved draft.
     package func makeEditor(for message: EditableMessage) -> ComposerController {

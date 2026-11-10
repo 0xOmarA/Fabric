@@ -224,7 +224,8 @@ struct RenderAuditTests {
 
     /// Glass whose width ends in half a point (the message box beside the profile panel is 531.5 pt wide) keeps its
     /// content in the critic pass: its content's snapshot is taken at 2x as any other is, never refused for the half
-    /// pixel, so the platter is never painted empty over the box.
+    /// pixel, so the platter is never painted empty over the box. The red swatch's centre lies at x 400 + 20 + 40 + 100
+    /// and, from the top, 900 - (20 + 10 + 20 + 30), at 2x.
     @Test func glassHalfAPointWideKeepsItsContent() throws {
         // Arrange
         let window = FixtureWindows.make()
@@ -248,7 +249,6 @@ struct RenderAuditTests {
         let output = try WindowRenderer.render(window, RenderRequest(key: key), into: run)
 
         // Assert
-        // The swatch's centre: x 400 + 20 + 40 + 100, y from the top 900 - (20 + 10 + 20 + 30), at 2x.
         let pixels = output.criticPixels
         let centre = try #require(pixels.colour(x: 560 * pixels.scale, y: 820 * pixels.scale))
         #expect(centre.deltaE(to: red) < 3, "\(centre)")
