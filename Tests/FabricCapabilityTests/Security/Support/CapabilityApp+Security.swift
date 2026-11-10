@@ -35,19 +35,30 @@ extension CapabilityApp {
         try securityOverview()?.identity
     }
 
+    /// The default key the account's secret storage names as sync stored it (`m.secret_storage.default_key`), which the
+    /// app reads apart from the server's own copy.
+    func syncedDefaultKey() async throws -> DefaultKeyRead {
+        let readers = try session.surface.readers
+        return try await readers.read { snapshot throws(StoreFailure) in try SecretStorageReading.contents(in: snapshot).defaultKey }.value
+    }
+
     /// Settles until This Mac reads `wanted` on the encryption card.
     func settle(identity what: String, _ wanted: @escaping (OwnIdentityState) -> Bool) async throws {
         try await settle(what) { (try? self.ownIdentity()).flatMap { $0.map(wanted) } ?? false }
     }
 
     /// Clicks the encryption card's control for `action` (`SecurityActionModel.begin`), confirms its question when it
-    /// asks one, and settles until the action ended; how it ended.
+    /// asks one, answers the server's password stage with `password` when given (an action that replaces the published
+    /// identity asks it), and settles until the action ended; how it ended.
     @discardableResult
-    func perform(_ action: SecurityAction) async throws -> SecurityResult {
+    func perform(_ action: SecurityAction, password: String? = nil) async throws -> SecurityResult {
         let actions = try session.settings.securityActions
         await act { actions.begin(action) }
         if case .confirming = actions.state {
             await act { actions.confirm() }
+        }
+        if let password {
+            try await answerPasswordStage(with: password)
         }
         try await settle("the security action \(action) ending") {
             if case .finished = actions.state { true } else { false }
@@ -81,6 +92,29 @@ extension CapabilityApp {
     /// Presses the sheet's button for `action`.
     func press(_ action: VerificationAction, on sheet: VerificationSheetModel) async {
         await act { sheet.perform(action) }
+    }
+
+    /// The phase of `sheet`'s flow as the signed-in account's store holds it (the verification machine's state), nil
+    /// while it is not stored.
+    func flowPhase(of sheet: VerificationSheetModel) async -> VerificationPhase? {
+        guard let account = try? session.surface.account, let coordinator = composition.process?.runtime.coordinator,
+            let runtime = await coordinator.runtime(of: account.key)
+        else {
+            return nil
+        }
+        let reader = VerificationFlowReader(device: OwnDevice(user: account.userId, device: account.deviceId, account: account.key))
+        let flow = sheet.flowID
+        let phase = try? await runtime.readers.read { snapshot throws(StoreFailure) -> VerificationPhase? in try reader.flow(flow, in: snapshot)?.phase }
+        return phase?.value ?? nil
+    }
+
+    /// Settles until the flow of `sheet`, still comparing, holds the other side's MAC (`SasDisplay.earlyMac`): the MAC
+    /// that came before this Mac's user confirmed, which the confirmation then checks. A test settles here before it
+    /// presses Confirm, so the flow runs one fixed order whatever the time the MAC took to arrive.
+    func settleTheirMac(on sheet: VerificationSheetModel) async throws {
+        try await settle("the other side's MAC received while comparing", untilAsync: {
+            if case .sasComparing(let display)? = await self.flowPhase(of: sheet) { display.earlyMac != nil } else { false }
+        })
     }
 
     // MARK: Devices

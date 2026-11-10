@@ -102,4 +102,60 @@ extension IdentityOperationTests {
             #expect(device.sender.hookFailures == [])
         }
     }
+
+    /// The race Fabric's removal leaves (EI 1.27 "Creating a version"): backup is turned on without the recovery key while
+    /// `m.megolm_backup.v1` still holds the key of a deleted version, and after Fabric's last read of that document,
+    /// right before its removal goes out, another device creates a newer version (which wins) and writes its key under the
+    /// default key. The removal takes that copy too. At its read-back Fabric finds the newer version current and yields:
+    /// it deletes its own version and, holding no default key to read the newer version's key with, ends
+    /// `backupKeyUnavailable` after its reads, the newer version the only one. Secret storage then holds no backup key
+    /// (the other device still holds it, and its verdict offers to store it); the other device's own read-back after the
+    /// removal stores it again, and secret storage opens the newer version.
+    @Test
+    func enableBackupWithoutTheDefaultKeyYieldsToANewerVersionWhoseKeyItsRemovalTook() async throws {
+        try await IdentityScenario.with(winnerKeyWait: WinnerKeyWait(pause: .milliseconds(200), looks: 3)) { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let old = try await scenario.enableBackup(identity)
+            try await scenario.driver.send("delete_backup", ["version": .string(old.rawValue)])
+            let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let device = scenario.device
+            let newer = Recorded<WinnerBackup>()
+            device.sender.before(RequestMatch(.setAccountData, targetContains: "m.megolm_backup.v1")) {
+                let created = try WinnerBackup(try await scenario.driver.send("create_backup"))
+                newer.record(created)
+                try await Self.store(created, keyId: keyId, identity: identity, in: scenario)
+            }
+            let mark = device.sender.requests.count
+
+            // Act
+            let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: nil))
+            let status = try await device.status(run.id)
+            let afterRemoval = SecretEntries(content: try await scenario.accountData("m.megolm_backup.v1")).keyIds
+            let lost = try await scenario.checker.check(keys: [identity.keyBase64])
+            let winner = try #require(newer.first)
+            try await Self.store(winner, keyId: keyId, identity: identity, in: scenario)
+            let restored = try await scenario.checker.check(keys: [identity.keyBase64])
+
+            // Assert
+            let sent = device.sender.requests.dropFirst(mark)
+            #expect(status == .ended(.backupKeyUnavailable))
+            #expect(sent.filter { $0.operation == .postRoomKeysVersion }.count == 1)
+            #expect(sent.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
+            #expect(sent.filter { $0.operation == .setAccountData && $0.target.contains("m.megolm_backup.v1") }.count == 1)
+            #expect(afterRemoval == [])
+            #expect(lost.backup?.version == winner.version)
+            #expect(lost.problems.contains("m.megolm_backup.v1 has no copy under the default key"), "\(lost.problems)")
+            #expect(restored.backup?.version == winner.version)
+            #expect(restored.problems.filter { !$0.contains("not signed by the published master key") } == [], "\(restored.problems)")
+            #expect(device.sender.hookFailures == [])
+        }
+    }
+
+    /// The other device stores `backup`'s key under `keyId` as `m.megolm_backup.v1`, replacing the document.
+    private static func store(_ backup: WinnerBackup, keyId: String, identity: EstablishedIdentity, in scenario: IdentityScenario) async throws {
+        try await scenario.driver.send(
+            "store_secret",
+            ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(backup.privateKey)])
+    }
 }

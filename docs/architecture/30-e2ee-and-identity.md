@@ -3068,7 +3068,7 @@ R3-NOTIFICATIONS-06):
 
 | # | Step | Placement | Destroys | Retry and crash rule |
 |---|------|-----------|----------|----------------------|
-| 1 | Generate master, self-signing and user-signing keys and a new secret-storage key N (no backup key: the backup is carried forward, step 12); record the current default key ID O (or none) as seen; seal into `identity_operation.material` | local | nothing | rerun only if step 2 never started |
+| 1 | Generate master, self-signing and user-signing keys and a new secret-storage key N with its key ID (chosen with N, as `setupRecovery` and `changeRecoveryKey` to a new key choose theirs, so the security pane holds N as the default key once the operation succeeded, before sync brings it back) (no backup key: the backup is carried forward, step 12); record the current default key ID O (or none) as seen; seal into `identity_operation.material` | local | nothing | rerun only if step 2 never started |
 | 2 | `POST /keys/device_signing/upload` with the new public keys | remote, parks `interactiveAuthRequired` (UIA or `m.oauth` with `org.matrix.cross_signing_reset`) | replaces published keys | identical bytes on retry; identical re-upload needs no UIA (T4) |
 | 3 | `/keys/query`: published master equals generated | readBack | | mismatch: typed failure `resetSuperseded`, operation parks with diagnostics |
 | 4 | Sign this device with the new self-signing key, `POST /keys/signatures/upload`, read back | remote, readBack | | idempotent; planned only once this device's keys are published: until then the step (and a refusal) waits while an upload of them is live, and ends `deviceSignatureNotVisible` once none is left (1.12) |
