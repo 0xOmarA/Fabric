@@ -155,8 +155,33 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case invitation(from: UserText)
     /// A room the account asked to join ("Request sent", DESIGN.md C34).
     case requestSent
+    /// The latest event is a membership change or a call, which DC's summary leaves to presentation to describe by its
+    /// type (DC 10.3): "You joined", "Ben Ortiz was invited", "Ava Chen started a video call", as its transcript row
+    /// says it, so a conversation with no message yet still has its preview line, as every row of Slack's DMs list has.
+    case event(LatestEventLine)
     /// Nothing to preview.
     case none
+}
+
+/// What a room's latest event says when it is a membership change or a call (`RoomPreview.event`).
+nonisolated package enum LatestEventLine: Sendable, Hashable {
+    /// A member joined.
+    case joined(PreviewPerson)
+    /// A member left.
+    case left(PreviewPerson)
+    /// Someone else was invited.
+    case invited(PreviewPerson)
+    /// A call was placed, with video or not.
+    case callStarted(PreviewPerson, video: Bool)
+}
+
+/// Who a latest event line names: the account's own user ("You"), or a member by their name in the room (their user
+/// ID while the room names nobody).
+nonisolated package enum PreviewPerson: Sendable, Hashable {
+    /// The account's own user.
+    case you
+    /// Another member.
+    case named(UserText)
 }
 
 /// A room row's badge (ES 1.8.4: counts from DC; `atLeast` shows "n+").

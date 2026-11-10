@@ -3,9 +3,9 @@ package import AppKit
 /// A group direct conversation's leading glyph on a compact row, Slack's group DM mark (shell/020): the first other
 /// member's 14 pt avatar at the top leading corner of the 20 pt slot, and over its bottom trailing corner a 13 pt rounded
 /// chip holding the number of other members, "9+" above nine: dark digits on a white chip in light (shell/020), white
-/// digits on a chip of the pane's own colour in dark (sidebar/036, 056). On a selected row the chip follows the pill as
-/// the row's text does: in light the chip takes the selected text's dark plum under digits in the pill's colour, in dark
-/// the chip takes the pill's own colour under the selected text's colour.
+/// digits on a chip of the pane's own colour in dark (sidebar/036, 056). On a selected row the chip follows the pill in
+/// both modes: the pill's own colour under the selected text's colour, a notch cut into the avatar as Slack's chip is on
+/// a light surface (shell/020: the surface's near-white under dark digits) and on a dark one (sidebar/036).
 package final class GroupGlyphView: NSView {
     /// The first other member's avatar.
     package let avatar: AvatarView
@@ -95,10 +95,11 @@ package final class GroupGlyphView: NSView {
         applyColours()
     }
 
-    /// The chip's and the digits' roles in `appearance` on `row`, as Slack's: in light a chip of the row's text colour
-    /// under digits of the surface's colour (on the pane a white chip under dark digits, shell/020); in dark the chip
-    /// takes the surface's own colour and the digits the row's text colour (on the pane the pane's colour and the unread
-    /// white, sidebar/036, 056), so on the selected pill the chip never shows as a near-white or near-black square.
+    /// The chip's and the digits' roles in `appearance` on `row`, as Slack's: on the pane in light a white chip under
+    /// dark digits (shell/020), and on the inactive pill a chip of its text colour under digits of the pane's; in dark
+    /// the chip takes the surface's own colour and the digits the row's text colour (on the pane the pane's colour and
+    /// the unread white, sidebar/036, 056). On the selected pill both modes take the dark rule, the pill's colour under
+    /// the selected text's, so the chip is a notch in the avatar and never a near-black or near-white square on the pill.
     package static func roles(in appearance: DesignAppearance, on row: MarkRow = .unselected) -> (chip: ThemeColourRole, digits: ThemeColourRole) {
         let (surface, text): (ThemeColourRole, ThemeColourRole) =
             switch row {
@@ -106,7 +107,7 @@ package final class GroupGlyphView: NSView {
             case .selected: (.listSelected, .listSelectedText)
             case .selectedInactive: (appearance.isDark ? .listSelectedInactive : .listWashOpaque, .listSelectedInactiveText)
             }
-        if appearance.isDark {
+        if appearance.isDark || row == .selected {
             return (surface, text)
         }
         return row == .unselected ? (.listTextUnread, .listCountText) : (text, surface)
