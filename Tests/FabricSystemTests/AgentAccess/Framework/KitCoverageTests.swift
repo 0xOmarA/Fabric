@@ -18,14 +18,15 @@ import Testing
 struct KitCoverageTests {
     /// Every gate case has a declaring fixture and every declared gate a witness that makes it hold; every
     /// `AccountAction`'s classification names a side a falsifier reaches; every event kind has a trigger and every journal
-    /// source a kind; every required member's leaf has a synthesis rule; every needs-user reason a park gives has a
-    /// destination and an answer `answerNeedsUser` carries out, over samples that read back as every `ParkCase` and, for a
-    /// document that needs attention, every `DocumentCase`.
+    /// source a kind; every required member's leaf has a synthesis rule; every needs-user reason a park gives, and every
+    /// one a registered kind declares its readings return, has a destination and an answer `answerNeedsUser` carries out,
+    /// over samples that read back as every `ParkCase` and, for a document that needs attention, every `DocumentCase`.
     @Test func kitCoversEveryGateCaseEventKindAndLeaf() throws {
         // Arrange
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
         let fixtures = try AccessCatalog(entries: FixtureCatalog.entries)
-        let kinds = try AgentAccessKinds.table().commandKinds
+        let table = try AgentAccessKinds.table()
+        let kinds = table.commandKinds
         let reasons = try KitCoverage.parkReasons()
         let documents = reasons.compactMap { reason -> DocumentCase? in
             if case .documentNeedsAttention(let key) = reason { DocumentCase(key) } else { nil }
@@ -40,7 +41,7 @@ struct KitCoverageTests {
         gaps += try KitCoverage.misclassifiedActions(AccountActionWitness.of)
         gaps += KitCoverage.kindsWithoutATrigger(catalog.eventKinds.map(\.name.rawValue), triggers: Set(EventTrigger.allCases.map(\.kind)))
         gaps += KitCoverage.sourcesWithoutAKind(catalog.eventKinds.map(\.arrivals.sources))
-        gaps += KitCoverage.reasonsWithoutARoute(try KitCoverage.parkedStatuses(), kinds: kinds)
+        gaps += KitCoverage.reasonsWithoutARoute(try KitCoverage.parkedStatuses() + KitCoverage.declaredStatuses(table.needsUserReasons), kinds: kinds)
 
         // Assert
         #expect(Set(gaps).subtracting(KitCoverage.owed).map(\.description).sorted() == [])
@@ -48,11 +49,13 @@ struct KitCoverageTests {
         #expect(try KitCoverage.parkedStatuses().contains { if case .needsUser = $0.status { true } else { false } })
         #expect(Set(reasons.map(ParkCase.init)) == Set(ParkCase.allCases))
         #expect(Set(documents) == Set(DocumentCase.allCases))
+        #expect(table.needsUserReasons.values.contains { $0.contains(.park) })
     }
 
     /// Each check finds the one hole of a table built with it: a gate case no fixture declares, a membership set no
     /// witness can make hold, a classification of every action as universal, a kind with no trigger, a source no kind
-    /// reads, a required array member, and a needs-user reason that names another intent and a kind nobody registered.
+    /// reads, a required array member, a needs-user reason that names another intent and a kind nobody registered, and a
+    /// kind declaring a record's reason whose sheet the kit does not know and whose answer is a kind nobody registered.
     @Test func eachCoverageCheckFindsItsHole() throws {
         // Arrange
         let declared = Set(GateCase.allCases).subtracting([.pendingInvite])
@@ -61,6 +64,7 @@ struct KitCoverageTests {
         let parked = CommandID.random()
         let foreign = NeedsUserReason(
             wait: .forYouInFabric, sentence: "Kit hole.", destination: .parkedIntent(CommandID.random()), answer: .command(CommandKindID("kit.unregistered")))
+        let record = RecordNeedsUser(wait: .forYouInFabric, sentence: "Kit record.", sheet: RecordSheetName("verification"), answer: CommandKindID("kit.unregistered"))
 
         // Act
         let gates = KitCoverage.gateCasesWithoutAFixture(declaredByFixtures: declared)
@@ -70,6 +74,7 @@ struct KitCoverageTests {
         let sources = KitCoverage.sourcesWithoutAKind([Set(ArrivalSource.allCases).subtracting([.gap])])
         let leaves = KitCoverage.leavesWithoutARule(of: "kit_tool", inputSchema: schema)
         let reasons = KitCoverage.reasonsWithoutARoute([(parked, .needsUser(foreign))], kinds: [])
+        let records = KitCoverage.reasonsWithoutARoute(try KitCoverage.declaredStatuses([CommandKindID("kit.kind"): [.record(record)]]), kinds: [])
 
         // Assert
         #expect(gates == [.gateCaseWithoutFixture(.pendingInvite)])
@@ -80,6 +85,7 @@ struct KitCoverageTests {
         #expect(sources == [.sourceWithoutKind(.gap)])
         #expect(leaves == [.leafWithoutRule(tool: "kit_tool", member: "shape")])
         #expect(reasons == [.reasonWithoutDestination("for_you_in_fabric: Kit hole."), .reasonWithoutAnswer("for_you_in_fabric: Kit hole.")])
+        #expect(records == [.reasonWithoutDestination("for_you_in_fabric: Kit record."), .reasonWithoutAnswer("for_you_in_fabric: Kit record.")])
     }
 
     /// The JSON view of `value`.

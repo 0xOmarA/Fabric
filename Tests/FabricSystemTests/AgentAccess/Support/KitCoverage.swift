@@ -12,7 +12,9 @@ import FabricWork
 /// fixture and every declared gate a witness that makes its fact hold; every `AccountAction` a classification a
 /// falsifier really reaches; every event kind a trigger and every journal source a kind; every required member's leaf a
 /// synthesis rule; and every needs-user reason a destination and an answer the host's `answerNeedsUser` can carry out,
-/// over a sample of every `ParkReason` case that an exhaustive switch keeps complete (`ParkCase`). The leak-probe leg (every `AgentReadable` type has a probe in the generated index) is W12.8's.
+/// over a sample of every `ParkReason` case that an exhaustive switch keeps complete (`ParkCase`) and every reason a
+/// registered kind declares its own readings return (`RegisteredCommandPayload.needsUserReasons`, the only ones the
+/// reader passes on). The leak-probe leg (every `AgentReadable` type has a probe in the generated index) is W12.8's.
 enum KitCoverage {
     /// The gaps the kit knows it has today, each closed by the package named, so AA-T16 fails on any other: the
     /// `messages_missing` trigger (the proxy cutting a sync short in the muted room, 17.6, not built yet; W12.8's AA-S10
@@ -113,9 +115,22 @@ enum KitCoverage {
         }
     }
 
-    /// The record sheets the kit answers through `answerNeedsUser`: none yet, so a kind whose user step is a record's
-    /// state fails here until its sheet's answer is added.
+    /// The record sheets the kit answers through `answerNeedsUser`: none yet, so a kind that declares a record's
+    /// needs-user reason (`RegisteredNeedsUser.record`) fails here until its sheet is added.
     static let recordSheets: Set<String> = []
+
+    /// The needs-user statuses the kinds of `declared` declare their own readings return: a park's, every sampled park
+    /// reason as `KindStatus.parked` gives it (`parkedStatuses`), and a record's, its reason for a sample record.
+    static func declaredStatuses(_ declared: [CommandKindID: [RegisteredNeedsUser]]) throws -> [(intent: CommandID, status: KindStatus)] {
+        try declared.values.flatMap { reasons in
+            try reasons.flatMap { reason -> [(intent: CommandID, status: KindStatus)] in
+                switch reason {
+                case .park: try parkedStatuses()
+                case .record(let record): [(CommandID.random(), .needsUser(record.reason(for: RecordReference("kit-coverage"))))]
+                }
+            }
+        }
+    }
 
     /// Every sampled park reason, each parked on its own intent: what `KindStatus.parked(_:opening:)` turns into a status,
     /// the needs-user reasons among them.

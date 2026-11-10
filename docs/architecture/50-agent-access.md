@@ -1851,7 +1851,8 @@ emoji comparison of a verification. These are framework work now, not per tool:
   - the destination is a `NeedsUserDestination` (FabricWork, beside `KindStatus`, CR-W12-50):
     `.parkedIntent(CommandID)`, which the app maps to the sheet the interface already shows for that park (the UIA
     sheet, the identity-gate sheet, the unverified-devices sheet), or `.record(RecordSheetName, RecordReference)`.
-    A `RecordSheetName` is an open set of names (FabricWork), each declared by the kind registration that uses it.
+    A `RecordSheetName` is an open set of names (FabricWork), each declared by the kind registration that uses it
+    (`needsUserReasons`, whose reasons are the only ones the reader passes on from a kind's own reading).
     The app resolves a name through `RecordSheets` (FabricRuntime), a table the interface packages fill as they build
     each record sheet (the verification sheet registers `verification`, W14.11, before any kind declares it), so a
     kind whose user step is a record's state needs no framework or app change. `FabricHost` does not link the
@@ -5148,7 +5149,13 @@ compile); every kind a trigger and every `ArrivalSource` a kind; every required 
 needs-user reason a park gives a destination naming its intent and an answer `answerNeedsUser` carries out, over a
 sample of every `ParkReason` case (and of every `SharedDocumentKey` case for a document that needs attention), each
 list read from a mirror enum whose case an exhaustive switch reads from a reason, so a new reason does not compile
-until the leg covers it. The gaps
+until the leg covers it; and every reason a registered kind's own reading may return, which the kind declares in
+`RegisteredCommandPayload.needsUserReasons` (`RegisteredNeedsUser`: `.park` for a park of an intent the kind queued,
+as a direct chat's first message has, or `.record(RecordNeedsUser)` with its sheet and answer kind), read over
+`AgentAccessKinds.table()`, so a record's reason fails until the kit knows its sheet and its answer kind is
+registered. `OperationStatusReader` passes on only a declared reason (an undeclared one reads as running, with a
+fault logged; `DeclaredNeedsUserTests` in FabricWorkTests), so no reason the leg did not check reaches a sheet or
+`answerNeedsUser`. The gaps
 known when it was built are named in `KitCoverage.owed` with what closes each: the `messages_missing` trigger (W12.8)
 and the to-device and account-data sources (W12.7m's fixture kinds).
 
