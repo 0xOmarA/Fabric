@@ -18,6 +18,9 @@ package enum SecurityInputSheet: Identifiable, Equatable {
     case exportKeys
     /// Choose a file and the passphrase to read the room keys from.
     case importKeys
+    /// Type the recovery key or passphrase the new backup key is stored under before the backup is reset, or go on
+    /// without it.
+    case resetBackup
 
     /// The sheet's title, in sentence case as Slack titles its dialogs.
     static func title(of sheet: SecurityInputSheet) -> String {
@@ -27,6 +30,7 @@ package enum SecurityInputSheet: Identifiable, Equatable {
         case .enterRecovery, .repair: SecurityPaneCopy.enterRecoveryTitle
         case .exportKeys: SecurityPaneCopy.exportKeysTitle
         case .importKeys: SecurityPaneCopy.importKeysTitle
+        case .resetBackup: SecurityPaneCopy.resetBackupTitle
         }
     }
 
@@ -39,6 +43,7 @@ package enum SecurityInputSheet: Identifiable, Equatable {
         case .repair: "repair"
         case .exportKeys: "exportKeys"
         case .importKeys: "importKeys"
+        case .resetBackup: "resetBackup"
         }
     }
 }
@@ -84,12 +89,17 @@ package struct SecurityInputSheetView: View {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry
+            case .resetBackup: resetEntry
             case .repair(let offer): repairEntry(offer)
             case .exportKeys, .importKeys: transfer
             }
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
+            if sheet == .resetBackup {
+                Button(SecurityCopy.resetWithoutKey) { start(withoutKey: true) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .accessibilityLabel(SecurityCopy.resetWithoutKey).disabled(actions.isBusy)
+            }
             Button(SecurityCopy.confirm) { start() }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(SecurityCopy.confirm).disabled(!canStart)
         }
@@ -110,6 +120,14 @@ package struct SecurityInputSheetView: View {
     /// The recovery key or passphrase field.
     private var recoveryEntry: some View {
         field(SecurityCopy.recoveryKeyField, $secret, content: .password)
+    }
+
+    /// The recovery key or passphrase the new backup key is stored under, with what going on without it means.
+    private var resetEntry: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            recoveryEntry
+            PrefsText(SecurityCopy.resetBackupKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+        }
     }
 
     /// The current recovery key or passphrase, and the older one when the repair moves keys stored under it.
@@ -153,13 +171,14 @@ package struct SecurityInputSheetView: View {
         switch sheet {
         case .exportKeys: chooser.chooseExportDestination(suggestedName: SecurityPaneCopy.exportFileName)
         case .importKeys: chooser.chooseImportSource()
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .repair: nil
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .repair, .resetBackup: nil
         }
     }
 
-    /// Starts the sheet's action and closes the sheet.
-    private func start() {
-        if let action = Self.action(of: sheet, secret: secret, older: older, randomKey: randomKey, file: file) {
+    /// Starts the sheet's action and closes the sheet; `withoutKey` resets the backup without the recovery key.
+    private func start(withoutKey: Bool = false) {
+        let chosen: SecurityAction? = withoutKey ? .resetBackup(nil) : Self.action(of: sheet, secret: secret, older: older, randomKey: randomKey, file: file)
+        if let action = chosen {
             actions.begin(action)
         }
         close()
@@ -175,6 +194,7 @@ package struct SecurityInputSheetView: View {
         case .setUpRecovery: return choice.map { .setUpRecovery($0) }
         case .changeRecoveryKey: return choice.map { .changeRecoveryKey($0) }
         case .enterRecovery: return entry.map { .enterRecovery($0) }
+        case .resetBackup: return entry.map { .resetBackup($0) }
         case .repair(let offer):
             guard let entry else {
                 return nil
