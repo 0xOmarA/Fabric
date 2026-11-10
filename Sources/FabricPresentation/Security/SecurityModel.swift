@@ -196,7 +196,7 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
         switch keyStorage {
         case .consistent, .backupDisabledByPreference: true
         case .loading, .noSecretStorage, .secretEncryptedWithNonDefaultKey, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage,
-            .backupKeyMismatchesBackupVersion, .publicKeysNotPublished, .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys,
+            .backupKeyMismatchesBackupVersion, .backupKeyNotHeld, .publicKeysNotPublished, .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys,
             .backupUntrusted:
             false
         }

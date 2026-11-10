@@ -13,6 +13,12 @@
 #
 # FabricToolingTests (AffectedSelectionTests) fails when a test target launches a built executable without a target
 # edge, or reads a repository path, a peer or a peer command family without a path edge covering it.
+#
+# Docs (docs/**) a test reads have path edges too: a doc with one selects its readers (and lint), a doc without one
+# runs lint only. scripts/affected.py scans the Swift code of every target for the docs it opens, following the types
+# that open them into every test that names them, and refuses to map anything (status 2) while a test target or area
+# reads a doc no edge selects it for, or while a docs edge names a target or area that does not read every doc it
+# covers (docs/TESTING.md section 6).
 
 # Executables the tests launch from the build products folder, and the self-tests of test-support modules whose
 # test target is not named after them.
@@ -53,6 +59,8 @@ Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks
 Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackCheckTests and SelfTestTests decode the bundled ring sound (CR-W12-88)
 Packaging/AppIcon-1024.png -> FabricDesignTests/Scene FabricAgentAccessTests  # SetupWindowRenders draws step 1's header from the app icon's light export; ServerIconDataTests checks the server icon's stamp against it (AA 3.6)
 Packaging/AppIcon-Dark-1024.png -> FabricDesignTests/Scene  # SetupWindowRenders draws step 1's header from the app icon's dark export
+docs/design/ -> FabricDesignTests/Harness  # StructureAuditTests checks SymbolAudit against DESIGN.md 2.8 and RenderMatrixTests the render matrix against its surfaces; CriticPacketTests opens docs/design as a reference library the packet must refuse
+docs/design/DESIGN.md -> FabricUITests/Design FabricUITests/Menus  # SpecTables reads DESIGN.md's tables: DesignTokenTests compares the tokens with them, MainMenuTests the menu trace rows of 1.5
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
 scripts/bundle.sh -> FabricAccountTests FabricSystemTests/AgentRole FabricSystemTests/AppRole FabricPlatformChecks  # bundle rigs build the app with it
 scripts/bundle-test-driver.sh -> FabricPlatformChecks  # assembles the platform checks' interface driver

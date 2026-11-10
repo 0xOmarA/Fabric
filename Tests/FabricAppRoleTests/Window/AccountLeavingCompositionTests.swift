@@ -227,6 +227,32 @@ struct AccountLeavingCompositionTests {
         #expect(afterTheSecondLeft >= 1)
     }
 
+    /// The lookup the window's `menuWindow` makes over the window of the event at hand and the key window
+    /// (`menuWindow(eventWindow:keyWindow:)`): a pop-up clicked in the Settings window while the main window is key opened
+    /// in the Settings window, so it is registered with the account of Settings' pane; a menu whose event names no window
+    /// (one opened from the keyboard, or no event at all) opened in the key window; with neither, in no window. A lookup
+    /// that preferred the key window would register a Settings pop-up with the main window's account, which the pane does
+    /// not name. Neither window is shown or has a window device.
+    @Test func theMenuWindowIsTheWindowOfTheEventElseTheKeyWindow() {
+        // Arrange
+        let settingsWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 640), styleMask: [.titled], backing: .buffered, defer: true)
+        let mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: true)
+        for window in [settingsWindow, mainWindow] {
+            window.isReleasedWhenClosed = false
+        }
+
+        // Act
+        let found = (
+            MainWindowController.menuWindow(eventWindow: settingsWindow, keyWindow: mainWindow),
+            MainWindowController.menuWindow(eventWindow: nil, keyWindow: mainWindow), MainWindowController.menuWindow(eventWindow: nil, keyWindow: nil)
+        )
+
+        // Assert
+        #expect(found.0 === settingsWindow)
+        #expect(found.1 === mainWindow)
+        #expect(found.2 == nil)
+    }
+
     /// The Dock menu, which names every signed-in account's conversations, is open while the first account is shown, and
     /// the second account is removed: its tracking ends. The menu the Dock builds carries the identifier that registers
     /// it with every signed-in account's scope.

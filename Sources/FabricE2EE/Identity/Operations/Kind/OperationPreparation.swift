@@ -66,7 +66,8 @@ struct OperationPreparation {
             guard payload.facts.target != nil else {
                 return .failed(.localFault)
             }
-        case .bootstrapCrossSigning, .adoptIdentity, .enableBackup, .disableBackup, .resetBackup, .resetIdentity, .removeOtherCopies:
+        case .bootstrapCrossSigning, .adoptIdentity, .adoptBackupKey, .enableBackup, .disableBackup, .resetBackup, .resetIdentity,
+            .removeOtherCopies:
             return .failed(.localFault)
         }
         return try flow.advance(next, in: &txn)

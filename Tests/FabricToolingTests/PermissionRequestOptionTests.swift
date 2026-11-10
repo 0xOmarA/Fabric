@@ -5,10 +5,12 @@ import Testing
 /// The permission request options raise a system prompt (the test driver's Screen Recording and Accessibility requests,
 /// the platform probe's notification request), so only the owner's one-time setup commands start them (DESIGN.md 4.4;
 /// docs/TESTING.md section 2 "Devices", product owner 2026-11-09): no script, test or tool of the repository passes
-/// one. The driver that parses its two options and prose (Markdown, text lists such as allowlist reasons) may name
-/// them; anywhere else only the exact lines `PermissionRequestOption.lines` lists may, each of which parses an option
-/// or checks the owner's instruction text, never starts the request. The scripts, the driver and its tests, the probe
-/// and the platform checks that start them select this test when they change (scripts/test-runtime-edges.txt).
+/// one. The driver that parses its two options and prose (anything under docs/, Markdown, text lists such as allowlist
+/// reasons) may name them; anywhere else only the exact lines `PermissionRequestOption.lines` lists may, each of which
+/// parses an option or checks the owner's instruction text, never starts the request. Nothing under docs/ runs (its
+/// JSON files are review records), so docs/ is prose whatever the extension, and a docs change never needs this test.
+/// The scripts, the driver and its tests, the probe and the platform checks that start them select this test when they
+/// change (scripts/test-runtime-edges.txt).
 @Suite(.scratchDirectory)
 struct PermissionRequestOptionTests {
     /// Every line of the work tree that names an option lies in the driver or in prose, or is one of the exact lines
@@ -71,8 +73,10 @@ enum PermissionRequestOption {
         ],
     ]
 
-    /// Whether `line` of `path` may name an option: a line of the driver, of prose, or one `lines` lists.
+    /// Whether `line` of `path` may name an option: a line of the driver, of prose (docs/, Markdown, text lists), or one
+    /// `lines` lists.
     static func mayName(_ path: String, line: String) -> Bool {
-        path.hasPrefix(folder) || path.hasSuffix(".md") || path.hasSuffix(".txt") || lines[path]?.contains(line) == true
+        let prose = path.hasPrefix("docs/") || path.hasSuffix(".md") || path.hasSuffix(".txt")
+        return path.hasPrefix(folder) || prose || lines[path]?.contains(line) == true
     }
 }

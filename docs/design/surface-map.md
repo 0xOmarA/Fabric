@@ -1646,7 +1646,11 @@ as a notification.
   up.", "Your recovery key doesn't hold all your keys yet.", …) and at most
   one fix button per verdict, as System Settings shows an account problem.
   Reset Key Backup… appears only here, beside Enter Recovery Key… for an
-  untrusted or mismatched backup, through the destructive consent.
+  untrusted, mismatched or unheld backup, and beside Update Recovery… when the
+  backup key is under an older recovery key: it asks for the recovery key
+  first (or goes on without it), then runs through the destructive consent;
+  a reset that would lose keys only the old backup holds offers Reset
+  Anyway…, whose consent names their count.
 - Key backup is a checkbox, "Back up message keys", under the recovery row,
   following `m.key_backup` (unset follows whether Fabric actually backs up);
   unchecking asks "Turn Off Key Backup?" first.
