@@ -13,8 +13,8 @@ import Testing
 /// The shown conversation's typing line through the production composition (DESIGN C59; `ShownTyping`): who else types
 /// in the shown room, from the account's `m.typing` list as sync delivers it, drawn under the conversation's composer and
 /// nowhere else. A switch to another room clears it; the user's own typing never shows; a session the window no longer
-/// shows never writes into the strip, and ending its line leaves another session's line alone; once the account left,
-/// the line and its typing model are gone.
+/// shows, or whose account left, never writes into the strip, and ending its line leaves another session's line alone;
+/// once the account's followers stopped, the line and its typing model are gone.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ShownTypingCompositionTests {
@@ -127,6 +127,38 @@ struct ShownTypingCompositionTests {
         #expect(afterFirstChanged == secondsLine)
         #expect(!afterFirstEnded.0)
         #expect(afterFirstEnded.1 == secondsLine)
+    }
+
+    /// The window still shows the account's Room 0, with Alice typing, when the account's UI scope ends (it left: the
+    /// scope tears down, `AccountUIScope.tearDown()`), before its followers stop. Carol starts typing beside Alice: the
+    /// session's line follows her, but a session whose account left no longer draws in the window, so the strip keeps
+    /// Alice alone, although the pane still holds the room's composer.
+    @Test func aSessionWhoseAccountLeftNeverWritesTheStrip() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        await open.openRoom(open.rooms[0])
+        let session = open.session
+        let room = open.rooms[0]
+        let line = open.window.pane.composerSurface.typingLine
+        let composer = open.window.pane.composer
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t1", [(room, [AppScene.alice])]))
+        await open.scene.settle { Self.shown(in: open) == [AppScene.alice] && !line.isHidden }
+        let before = line.text
+
+        // Act
+        session.ui.tearDown()
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t2", [(room, [AppScene.alice, Self.carol])]))
+        await open.scene.settle { session.shownTyping?.typing.count == 2 }
+        let after = (line.isHidden, line.text, open.window.pane.composer === composer, session.drawsInWindow)
+        session.stopFollowing()
+        await open.close()
+
+        // Assert
+        #expect(!after.0)
+        #expect(after.1 == before)
+        #expect(after.2)
+        #expect(!after.3)
     }
 
     /// The account leaves while its conversation shows Alice typing (`stopFollowing`): the line is cleared and the
