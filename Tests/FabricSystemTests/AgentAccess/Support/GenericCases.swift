@@ -288,11 +288,14 @@ extension MCPScenario {
         }
     }
 
-    /// The scenario's value of `value`, as a case's setup gives it and its probe reads it back.
+    /// The scenario's value of `value`, as a case's setup gives it and its probe reads it back: under AA-G17 the setup
+    /// marker followed by the value (`markSetupValues(with:)`).
     func value(of value: SetupValue) -> String {
-        switch value {
-        case .tenantName(let base): rig.tenant.name(base)
-        }
+        let plain =
+            switch value {
+            case .tenantName(let base): rig.tenant.name(base)
+            }
+        return setupValueMarker.map { "\($0) \(plain)" } ?? plain
     }
 
     /// The attachment events of `room` as nio's bob reads them whose bytes he downloads, decrypting an encrypted one,

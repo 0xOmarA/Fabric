@@ -31,8 +31,8 @@ enum WorldPart: Sendable, Hashable, CaseIterable {
     /// Public rooms in the directory beside the public room, none of which alice joined.
     case directoryEntries
     /// Marker texts in every untrusted position (`UntrustedMarkers`, AA-G17): nio's bob writes a message, a file's
-    /// name, his display name, the plain room's name and topic and an invitation's reason; alice's scratch rooms are
-    /// named with markers too, as another of her clients would name them.
+    /// name, his display name, the plain room's name and topic and an invitation's reason; alice's own display name and
+    /// her scratch rooms' names hold markers too, as another of her clients or agents would set them.
     case untrustedMarkers
     /// A room bob created and alice joined whose messages together pass the result budget (`LongMessageRoom`, AA-G15).
     case longMessageRoom
@@ -272,8 +272,8 @@ actor WorldParts {
     }
 
     /// Plants `markers` (AA-G17): through nio's bob a message and a file in the plain room, his display name, the plain
-    /// room's name and topic, and a room he creates and invites alice to with a reason; through alice at the server the
-    /// scratch rooms' names. Returns the invitation's room.
+    /// room's name and topic, and a room he creates and invites alice to with a reason; through alice at the server her
+    /// own display name and the scratch rooms' names. Returns the invitation's room.
     private func plant(_ markers: UntrustedMarkers) async throws -> RoomId {
         let bob = try await nio(.bob)
         let plain = world.plainRoom.rawValue
@@ -304,6 +304,9 @@ actor WorldParts {
                 .put, "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.name/", body: ["name": .string(markers.text(.scratchRoomName) + " \(index + 1)")],
                 as: world.alice.user)
         }
+        let alice = world.alice.user
+        try await request(
+            .put, "/_matrix/client/v3/profile/\(alice.userID.rawValue)/displayname", body: ["displayname": .string(markers.text(.ownDisplayName))], as: alice)
         return invitation
     }
 

@@ -268,7 +268,8 @@ struct GenericKitTests {
     /// plain and the encrypted room (the mention, reply, thread reply, edit, reaction, image and long message among
     /// them, nio decrypting every message of the encrypted room's), the pending invitation, the public room under its alias and in the
     /// directory with the directory entries, the knock-only room alice is not in, the room alice left, the room she
-    /// muted, the untrusted markers (the plain room named with its marker, the invitation that carries a marker reason)
+    /// muted, the untrusted markers (the plain room named with its marker, alice's own display name a marker, the
+    /// invitation that carries a marker reason)
     /// and the long-message room alice joined. Parts built after the seeding write into the seeded rooms (the markers'
     /// message and bob's new display name), so the seeded messages are the server's in their recorded order, not
     /// necessarily its newest.
@@ -287,6 +288,9 @@ struct GenericKitTests {
             let bob = try await kit.nio(.bob)
             let decrypted = try await bob.roomEvents(in: encrypted).filter { $0.type == "m.room.message" && $0.decrypted }.count
             let markers = try await parts.untrustedMarkers()
+            let ownName = try await kit.rig.tenant.request(
+                RawAdminRequest(method: .get, path: "/_matrix/client/v3/profile/\(alice.userID.rawValue)/displayname"), as: kit.world.bob
+            ).requiring(status: 200..<300, path: "profile").document().root.decode(String.self, at: "displayname")
 
             // Assert
             #expect(try await kit.roomEvents(in: encrypted).contains { $0.type == "m.room.encryption" && $0.isState })
@@ -308,6 +312,7 @@ struct GenericKitTests {
             #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.leftRoom)) == "leave")
             #expect(try await kit.roomPushRuleActions(parts.room(.mutedRoom)) == [])
             #expect(try await kit.stateText("m.room.name", member: "name", in: kit.world.plainRoom) == markers.text(.roomName))
+            #expect(ownName == markers.text(.ownDisplayName))
             #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.untrustedMarkers)) == "invite")
             #expect(try await kit.membershipAsBobReadsIt(of: alice.userID, in: parts.room(.longMessageRoom)) == "join")
         }

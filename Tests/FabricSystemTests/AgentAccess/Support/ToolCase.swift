@@ -162,6 +162,8 @@ enum EffectProbe: Sendable, Hashable {
 
 /// A value a case's setup gives the world and its probe reads back (agent access 17.4), symbolic over the scenario, so
 /// the setup and the probe name the same value when the case runs and no value of an earlier case can pass for it.
+/// A setup writes every text a tool may read back (a message, a name, an invitation's reason) as one of these: AA-G17
+/// makes each carry a marker (`MCPScenario.markSetupValues(with:)`), so the text the case's tool reads is checked.
 enum SetupValue: Sendable, Hashable {
     /// `base` made unique to the scenario's tenant (`TestTenant.name`).
     case tenantName(String)

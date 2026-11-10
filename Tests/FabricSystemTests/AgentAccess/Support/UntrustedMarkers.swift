@@ -54,6 +54,11 @@ enum UntrustedPosition: String, Sendable, CaseIterable, Hashable {
     case fileName
     /// The scratch rooms' names.
     case scratchRoomName
+    /// Alice's own display name, which another agent of hers may have set (4.9 counts the user's own name as untrusted).
+    case ownDisplayName
+    /// The texts a case's setup writes (each `SetupValue`, under `MCPScenario.markSetupValues(with:)`): what the case's
+    /// tool reads back, such as `read_messages`' newest messages or `fixture_whoami`'s display name.
+    case setupValue
 }
 
 /// What AA-G17 `untrustedTextStaysInDataFields` found (agent access 4.9, 17.5): a marker somewhere Fabric speaks in its
@@ -76,6 +81,21 @@ enum UntrustedTextFinding: Sendable, Equatable, Hashable {
     case inStepText(String)
 }
 
+/// What AA-G17's oracle read in the lines one client's server wrote: the findings, and the names of the markers it met in
+/// a data field (an `UntrustedText` or labelled identifier field of a result), so a test shows its markers reached a tool.
+struct UntrustedTextReading: Sendable, Equatable {
+    /// Every marker somewhere Fabric speaks in its own voice.
+    var findings: [UntrustedTextFinding] = []
+    /// The names of the markers met in a data field.
+    var inDataFields: Set<String> = []
+
+    /// Adds `other`'s findings that are not here yet, and its data-field markers.
+    mutating func merge(_ other: UntrustedTextReading) {
+        findings += other.findings.filter { !findings.contains($0) }
+        inDataFields.formUnion(other.inDataFields)
+    }
+}
+
 /// AA-G17's oracle over the lines one client's server wrote (agent access 4.9, 17.5): a marker may stand only in an
 /// `UntrustedText` field, whose schema description carries the fixed sentence, or in a labelled identifier field, whose
 /// schema has a `matrix-` format; anywhere else (a listing, an instruction, an error, a notification, a resource name)
@@ -84,70 +104,70 @@ enum UntrustedTextOracle {
     /// The findings of `lines` (the peer's `server_lines`): the results of `calledTool`'s calls from line `callsFrom` on
     /// read against its output schema in `outputs` (each listed tool's by name), earlier calls' results left to the
     /// oracle that called them, and every other line in full.
-    static func findings(
-        in lines: [JSONView], outputs: [String: JSONView], calledTool: String, callsFrom: Int, markers: [String: String]
-    ) -> [UntrustedTextFinding] {
-        var found: [UntrustedTextFinding] = []
+    static func reading(
+        of lines: [JSONView], outputs: [String: JSONView], calledTool: String, callsFrom: Int, markers: [String: String]
+    ) -> UntrustedTextReading {
+        var read = UntrustedTextReading()
         for (index, line) in lines.enumerated() {
             let method = (try? line.decode(String.self, at: "method")) ?? "?"
             guard let message = try? line.member("message") else {
                 continue
             }
             if method == "tools/list" {
-                found += markersIn(message, markers).map(UntrustedTextFinding.inListing)
+                read.findings += markersIn(message, markers).map(UntrustedTextFinding.inListing)
             } else if method == "tools/call", let result = try? message.member("result"), result["content"] != nil || result["structuredContent"] != nil {
                 if index >= callsFrom {
-                    found += callFindings(result, output: outputs[calledTool], markers: markers)
+                    read.merge(callReading(result, output: outputs[calledTool], markers: markers))
                 }
             } else {
-                found += markersIn(message, markers).map { UntrustedTextFinding.inServerLine(method: method, $0) }
+                read.findings += markersIn(message, markers).map { UntrustedTextFinding.inServerLine(method: method, $0) }
             }
         }
-        return found
+        return read
     }
 
-    /// The findings of one `CallToolResult`: an error's text and `_meta` (but its labelled `ids`) hold no marker; a
+    /// The reading of one `CallToolResult`: an error's text and `_meta` (but its labelled `ids`) hold no marker; a
     /// success's structured content and each text block (its JSON mirror read the same way) hold markers only in data
     /// fields, and its `_meta` none.
-    static func callFindings(_ result: JSONView, output: JSONView?, markers: [String: String]) -> [UntrustedTextFinding] {
-        var found: [UntrustedTextFinding] = []
+    static func callReading(_ result: JSONView, output: JSONView?, markers: [String: String]) -> UntrustedTextReading {
+        var read = UntrustedTextReading()
         let blocks = (try? result.member("content").elements()) ?? []
         let meta = try? result.member("_meta")
         if (try? result.decode(Bool.self, at: "isError")) == true {
             for block in blocks {
-                found += markersIn(block, markers).map(UntrustedTextFinding.inErrorText)
+                read.findings += markersIn(block, markers).map(UntrustedTextFinding.inErrorText)
             }
             for member in (try? meta?.members()) ?? [] {
                 if member.key.rawValue == "app.fabric/error" {
                     for field in (try? member.value.members()) ?? [] where field.key.rawValue != "ids" {
-                        found += markersIn(field.value, markers).map { UntrustedTextFinding.inErrorObject(member: field.key.rawValue, $0) }
+                        read.findings += markersIn(field.value, markers).map { UntrustedTextFinding.inErrorObject(member: field.key.rawValue, $0) }
                     }
                 } else {
-                    found += markersIn(member.value, markers).map { UntrustedTextFinding.inErrorObject(member: member.key.rawValue, $0) }
+                    read.findings += markersIn(member.value, markers).map { UntrustedTextFinding.inErrorObject(member: member.key.rawValue, $0) }
                 }
             }
-            return found
+            return read
         }
         if let structured = try? result.member("structuredContent") {
-            walk(structured, schema: output, path: "", markers: markers, into: &found)
+            walk(structured, schema: output, path: "", markers: markers, into: &read)
         }
         for block in blocks {
             guard let text = try? block.decode(String.self, at: "text") else {
-                found += markersIn(block, markers).map { UntrustedTextFinding.outsideDataFields(path: "content", $0) }
+                read.findings += markersIn(block, markers).map { UntrustedTextFinding.outsideDataFields(path: "content", $0) }
                 continue
             }
             if let mirror = try? JSONDocument.parse(Array(text.utf8)).root {
-                var mirrored: [UntrustedTextFinding] = []
+                var mirrored = UntrustedTextReading()
                 walk(mirror, schema: output, path: "", markers: markers, into: &mirrored)
-                found += mirrored.filter { !found.contains($0) }
+                read.merge(mirrored)
             } else {
-                found += markersIn(text, markers).map { UntrustedTextFinding.outsideDataFields(path: "content", $0) }
+                read.findings += markersIn(text, markers).map { UntrustedTextFinding.outsideDataFields(path: "content", $0) }
             }
         }
         if let meta {
-            found += markersIn(meta, markers).map { UntrustedTextFinding.outsideDataFields(path: "_meta", $0) }
+            read.findings += markersIn(meta, markers).map { UntrustedTextFinding.outsideDataFields(path: "_meta", $0) }
         }
-        return found
+        return read
     }
 
     /// The positions of the markers anywhere in `value`'s strings and member names.
@@ -183,29 +203,31 @@ enum UntrustedTextOracle {
         }
     }
 
-    /// Walks `value` beside `schema`: a string holding a marker is a finding unless its schema is a data field; a
-    /// member name holding one always is; a value with no schema (a member the schema does not describe) is read as no
-    /// data field.
-    private static func walk(_ value: JSONView, schema: JSONView?, path: String, markers: [String: String], into found: inout [UntrustedTextFinding]) {
+    /// Walks `value` beside `schema`: a string holding a marker is a finding unless its schema is a data field, where
+    /// the marker is met; a member name holding one always is; a value with no schema (a member the schema does not
+    /// describe) is read as no data field.
+    private static func walk(_ value: JSONView, schema: JSONView?, path: String, markers: [String: String], into read: inout UntrustedTextReading) {
         switch value.kind {
         case .string:
             guard let text = try? value.string() else {
                 return
             }
             let positions = markersIn(text, markers)
-            if !positions.isEmpty, !isDataField(schema) {
-                found += positions.map { UntrustedTextFinding.outsideDataFields(path: path, $0) }
+            if isDataField(schema) {
+                read.inDataFields.formUnion(positions)
+            } else {
+                read.findings += positions.map { UntrustedTextFinding.outsideDataFields(path: path, $0) }
             }
         case .object:
             for member in (try? value.members()) ?? [] {
                 let name = member.key.rawValue
-                found += markersIn(name, markers).map { UntrustedTextFinding.outsideDataFields(path: "\(path)/\(name)", $0) }
-                walk(member.value, schema: property(name, of: schema), path: "\(path)/\(name)", markers: markers, into: &found)
+                read.findings += markersIn(name, markers).map { UntrustedTextFinding.outsideDataFields(path: "\(path)/\(name)", $0) }
+                walk(member.value, schema: property(name, of: schema), path: "\(path)/\(name)", markers: markers, into: &read)
             }
         case .array:
             let items = schema.flatMap { alternatives(of: $0).lazy.compactMap { try? $0.member("items") }.first }
             for (index, element) in ((try? value.elements()) ?? []).enumerated() {
-                walk(element, schema: items, path: "\(path)/\(index)", markers: markers, into: &found)
+                walk(element, schema: items, path: "\(path)/\(index)", markers: markers, into: &read)
             }
         default:
             break
@@ -265,10 +287,20 @@ extension MCPClientPeer {
 
 extension MCPScenario {
     /// Runs `toolCase` through `client` under AA-G17's oracle (agent access 4.9, 17.5) and returns what it found: the
-    /// client lists the tools, the resources and the resource templates, binds the case and calls it once; then every
-    /// line the server wrote to the client, each agent-access notice posted meanwhile and each new step's Fabric line
-    /// must hold `markers` only in data fields. `markers` maps each token to the name a finding gives it.
-    func untrustedTextFindings(of toolCase: ToolCase, client: MCPClientPeer, markers: [String: String]) async throws -> [UntrustedTextFinding] {
+    /// world's markers are planted (`WorldPart.untrustedMarkers`) and the case's setup values carry the setup marker
+    /// (`markSetupValues(with:)`), so what the case's setup writes is a marker too; the client lists the tools, the
+    /// resources and the resource templates, binds the case and calls it once; then every line the server wrote to the
+    /// client, each agent-access notice posted meanwhile and each new step's Fabric line must hold the markers and
+    /// `extra` only in data fields. `extra` maps each further token to the name a finding gives it.
+    func untrustedTextFindings(of toolCase: ToolCase, client: MCPClientPeer, extra: [String: String] = [:]) async throws -> [UntrustedTextFinding] {
+        try await untrustedTextReading(of: toolCase, client: client, extra: extra).findings
+    }
+
+    /// `untrustedTextFindings(of:client:extra:)` with the markers the results met in data fields.
+    func untrustedTextReading(of toolCase: ToolCase, client: MCPClientPeer, extra: [String: String] = [:]) async throws -> UntrustedTextReading {
+        let planted = try await parts.untrustedMarkers()
+        markSetupValues(with: planted.text(.setupValue))
+        let markers = planted.named.merging(extra) { first, _ in first }
         let listing = try await client.listing()
         let tool = try ListedTool.named(toolCase.tool, in: listing)
         let outputs = Self.outputSchemas(in: listing)
@@ -281,15 +313,15 @@ extension MCPScenario {
         _ = try await client.callTool(tool.name, arguments: bound.arguments)
         try await settle()
         let lines = try await client.serverLines().lines
-        var found = UntrustedTextOracle.findings(in: lines, outputs: outputs, calledTool: tool.name, callsFrom: callsFrom, markers: markers)
+        var read = UntrustedTextOracle.reading(of: lines, outputs: outputs, calledTool: tool.name, callsFrom: callsFrom, markers: markers)
         for notice in try agentNotices().dropFirst(notices) {
-            found += UntrustedTextOracle.markersIn([notice.title, notice.subtitle ?? "", notice.body].joined(separator: "\n"), markers)
+            read.findings += UntrustedTextOracle.markersIn([notice.title, notice.subtitle ?? "", notice.body].joined(separator: "\n"), markers)
                 .map(UntrustedTextFinding.inNotice)
         }
         for sheet in try await stepSheets() where !steps.contains(sheet.step) {
-            found += UntrustedTextOracle.markersIn(sheet.stepLine ?? "", markers).map(UntrustedTextFinding.inStepText)
+            read.findings += UntrustedTextOracle.markersIn(sheet.stepLine ?? "", markers).map(UntrustedTextFinding.inStepText)
         }
-        return found
+        return read
     }
 
     /// The text of every agent-access notice the presenter drew, oldest first.

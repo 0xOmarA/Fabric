@@ -299,6 +299,10 @@ package enum JSONRewrite: Sendable, Equatable {
     /// left them out (a server may omit an empty array or object; the sweep's `spec-minimum` profile does); everything
     /// above them must exist, so a room the response does not carry is never made up.
     case appendCreating(path: String, values: [JSONValue])
+    /// Sets the value at a path without `*`, creating every object on the way that the response left out: the one
+    /// change that makes up what the server never sent, such as an invitation to a room the server does not know (a
+    /// hostile server's room ID, AA-G17).
+    case insert(path: String, value: JSONValue)
     /// Moves the matched member into the object at `to`, such as a joined room into `rooms/leave`.
     case moveKey(path: String, to: String)
     /// Copies the matched member (or `value`) into the object at `to`.
@@ -318,6 +322,7 @@ package enum JSONRewrite: Sendable, Equatable {
         case .flip(let path): ["op": "flip", "path": .string(path)]
         case .append(let path, let values): ["op": "append", "path": .string(path), "values": .array(values)]
         case .appendCreating(let path, let values): ["op": "append", "path": .string(path), "values": .array(values), "create": true]
+        case .insert(let path, let value): ["op": "insert", "path": .string(path), "value": value]
         case .moveKey(let path, let to): ["op": "move_key", "path": .string(path), "to": .string(to)]
         case .copyKey(let path, let to, let value):
             .object(
