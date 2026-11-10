@@ -95,11 +95,14 @@ package final class ContentButton: NSButton {
     package let ink: ColourRole
     /// The 1 pt `controlEdge`, drawn inside the bounds.
     private let edge = InsideEdgeLayer()
+    /// The title's font: the style's, or the one the button was made with (a banner's Lato Bold action).
+    package let titleFont: NSFont
 
-    /// A text button of `style`.
-    package init(title: String, style: ContentButtonStyle) {
+    /// A text button of `style`, its title in `font` (the style's when nil).
+    package init(title: String, style: ContentButtonStyle, font: NSFont? = nil) {
         self.style = style
         ink = style.ink
+        titleFont = font ?? style.font
         super.init(frame: .zero)
         self.title = title
         configure()
@@ -109,6 +112,7 @@ package final class ContentButton: NSButton {
     package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
         style = .plain
         self.ink = ink
+        titleFont = ContentButtonStyle.plain.font
         super.init(frame: .zero)
         title = ""
         image = FabricSymbol.image(symbol)
@@ -129,7 +133,7 @@ package final class ContentButton: NSButton {
         bezelStyle = .regularSquare
         wantsLayer = true
         layer?.addSublayer(edge)
-        font = style.font
+        font = titleFont
         if style == .green {
             keyEquivalent = "\r"
         }
@@ -186,7 +190,7 @@ package final class ContentButton: NSButton {
         let ink = FabricColor.resolved(ink, in: appearance).color
         contentTintColor = ink
         attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: style.font, .foregroundColor: ink, .paragraphStyle: Self.centred])
+            string: title, attributes: [.font: titleFont, .foregroundColor: ink, .paragraphStyle: Self.centred])
     }
 
     /// A centred paragraph.
