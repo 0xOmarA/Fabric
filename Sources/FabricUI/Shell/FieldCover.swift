@@ -3,7 +3,9 @@ package import AppKit
 /// A page over the field's whole content, as the sign-in covers the main window (DESIGN.md 3.22). While it is up, the
 /// field's other views wait in one hidden holder under the page, so nothing draws over or beside the page and neither
 /// VoiceOver nor the key-view loop reaches what it hides. A view added to the field while the page is up (the docked
-/// call bar, search's suggestions, the space column) joins them as it arrives, so it never draws over the page.
+/// call bar, search's suggestions, the space column) joins them as it arrives, so it never draws over the page; one
+/// placed above or below a waiting view (the space column above the rail) takes that place among them, so it is back
+/// there when the page goes.
 ///
 /// The cover never sets a covered view's own `isHidden`: the holder is what is hidden, so whatever a view's owner does
 /// with the view meanwhile (search closing its suggestions, a call's bar leaving) is what the view shows once the page
@@ -62,6 +64,20 @@ package final class FieldCover {
             field?.addSubview(view, positioned: .below, relativeTo: holder)
         }
         holder.removeFromSuperview()
+    }
+
+    /// Places `view` among the waiting views `place` of `other`, or at their top or bottom when `other` is nil, while the
+    /// page is up; false when the field adds it itself: no page is up, or `view` is the page or the holder.
+    func place(_ view: NSView, _ place: NSWindow.OrderingMode, relativeTo other: NSView?) -> Bool {
+        guard let holder, view !== page, view !== holder else {
+            return false
+        }
+        if let other, !holder.subviews.contains(where: { $0 === other }) {
+            holder.addSubview(view)
+        } else {
+            holder.addSubview(view, positioned: place, relativeTo: other)
+        }
+        return true
     }
 
     /// A view was added to the field: while the page is up, it waits under it with the others.

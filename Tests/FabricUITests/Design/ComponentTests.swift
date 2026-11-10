@@ -277,6 +277,24 @@ struct ComponentTests {
         #expect(glyph.map { FabricColor.components(of: $0, in: .light) } == meta)
     }
 
+    /// The inline error line and a Settings field's entry error draw Slack's 12 × 10 pt field error triangle, the sign-in
+    /// pages' own (`RefusalTriangle`), standing on the sentence's baseline, never the taller SF Symbol at 13 pt (C69).
+    @Test func inlineErrorLinesDrawSlacksTriangle() {
+        // Arrange
+        let line = InlineErrorLineView(sentence: "Fabric couldn't load the members.", retry: nil, appearance: .light)
+
+        // Act
+        line.setFrameSize(NSSize(width: 420, height: 40))
+        line.layoutSubtreeIfNeeded()
+        let glyph = line.glyph.frame
+        let baseline = line.sentence.frame.minY + line.sentence.firstBaselineOffsetFromTop
+
+        // Assert
+        #expect(line.glyph.image?.size == RefusalTriangle.size)
+        #expect(glyph.size == RefusalTriangle.size && abs(glyph.maxY - baseline) <= 0.5, "\(glyph) on \(baseline)")
+        #expect(PrefsFieldRow.errorGlyph().size == RefusalTriangle.size)
+    }
+
     /// C62's floating jumps say where they go: the capsule's words, tooltip and VoiceOver label read "1 New Message"
     /// for one and "12 New Messages" after an update to twelve, it widens to fit the longer words and stays a 28 pt
     /// capsule, its button takes keyboard focus without a bezel; Go Up and the mention jump read "Go Up" and
