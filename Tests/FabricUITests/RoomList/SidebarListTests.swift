@@ -523,7 +523,8 @@ struct SidebarListTests {
     /// In light the section headers take the owner's light capture (owner-01; DESIGN.md 3.4.3): the name in 15 pt Bold
     /// `listTextUnread` from x 20, flush with the rows' glyph column, and no caret at rest; the caret shows centred at
     /// x 13, before the name, while the header is hovered or holds the keyboard cursor, and always on a collapsed
-    /// section. Dark keeps the owner's dark capture: the caret at x 30 at rest and the Regular name at x 48.
+    /// section. Dark keeps the owner's dark capture: the caret at x 30 at rest and the Regular name at x 48. The header
+    /// reads no field of the pointer events it is handed, so one move event stands in for entering and leaving.
     @Test func lightSectionHeadersTakeTheOwnersLightCapture() throws {
         // Arrange
         let make = { (collapsed: Bool, name: NSAppearance.Name) -> SidebarSectionHeaderView in
@@ -533,7 +534,6 @@ struct SidebarListTests {
             view.layoutSubtreeIfNeeded()
             return view
         }
-        // The header reads no field of the pointer events it is handed; a move event stands in for both.
         let pointer = try #require(
             NSEvent.mouseEvent(
                 with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
