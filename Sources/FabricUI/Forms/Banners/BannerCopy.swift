@@ -33,6 +33,15 @@ nonisolated package enum BannerCopy {
         }
     }
 
+    /// The notifications banner's sentence while Fabric has never been allowed to show notifications (3.20.2).
+    package static let notificationsBannerAsk = "Fabric needs your permission to show notifications."
+    /// The notifications banner's sentence while notifications or their alerts are off for Fabric in System Settings.
+    package static let notificationsBannerOff = "Notifications are off for Fabric."
+    /// The notifications banner's link, as Slack's "Enable notifications" (`states/038`).
+    package static let notificationsBannerLink = "Turn on notifications"
+    /// The notifications banner's close ✕, for VoiceOver and its tooltip.
+    package static let closeBanner = "Close"
+
     /// The label of a banner's button.
     package static func label(of button: BannerButton) -> String {
         switch button {

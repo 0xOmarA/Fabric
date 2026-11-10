@@ -85,7 +85,9 @@ struct QuitAlertTests {
     /// the confirm anatomy (`FormSheetView`, 480 pt wide, the 22 pt title with the close ×), its fill `cardBackground`,
     /// Cancel outlined and Quit Anyway in Slack's raspberry, #CE365C in light and #E01E5A in dark (`states/046`,
     /// `states/059`), with Slack's focus ring round it, as Slack's dialog opens with its primary button focused: 36 pt
-    /// tall where layout places it, the ring's 1 pt line and 4 pt halo outside; the close × cancels as Cancel does.
+    /// tall where layout places it, the ring's 1 pt line and 4 pt halo outside; the close × cancels as Cancel does. Quit
+    /// Anyway's white title is 15 pt Semibold, as Slack's "Delete" on its red reads lighter than the Bold "Cancel"
+    /// (`states/046`), and the outlined buttons keep 15 pt Bold.
     @Test func quitDialogIsSlacksConfirmDialog() async throws {
         // Arrange
         let loginItem = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
@@ -104,6 +106,7 @@ struct QuitAlertTests {
             outset: quitAnyway.frame.height - quitAnyway.surface.height
         )
         let others = quit.buttons.dropLast().map(\.drawsFocusRing)
+        let fonts = quit.buttons.map(\.titleFont)
         sheet.close.performClick(nil)
 
         // Assert
@@ -113,6 +116,7 @@ struct QuitAlertTests {
         #expect(quitAnyway.fill == .destructiveFill && reds == [0xCE365C, 0xE01E5A])
         #expect(ring.drawn && ring.placed == FormKit.dialogButtonHeight && ring.outset == 2 * (SlackFocus.edge + SlackFocus.halo), "\(ring)")
         #expect(others == [false, false])
+        #expect(fonts == [FormKit.dialogButtonFont, FormKit.dialogButtonFont, FabricFont.font(size: 15, weight: .semibold, design: .standard)])
         #expect(model.state == .decided(.cancel))
     }
 

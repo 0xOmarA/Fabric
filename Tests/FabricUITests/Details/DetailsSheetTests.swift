@@ -233,6 +233,8 @@ struct DetailsSheetTests {
     /// The profile's call split button acts by segment, as the header's does: the call segment sends Call and the
     /// chevron only opens the call menu; disabled, both segments are; ringing, the call segment reads Join and the
     /// chevron is gone; the split shares the buttons row as Slack's profile buttons do, the square overflow after it.
+    /// Ready and ringing alike, the call segment draws Slack's outlined headphones, 16 pt wide, as every call surface
+    /// does, never SF's phone.
     @Test func profileCallSplitButtonActsBySegment() throws {
         // Arrange
         var commands: [DetailsCommand] = []
@@ -247,8 +249,10 @@ struct DetailsSheetTests {
         body.layoutSubtreeIfNeeded()
         let split = try #require(body.callSplit)
         split.onMenu = { _ in menus += 1 }
+        let headphones = SlackGlyph.headphones.size(width: DetailsCallSplitButton.glyphWidth)
 
         // Act
+        let ready = (symbol: split.call.symbol, glyph: split.call.drawnGlyph?.size)
         split.chevron.performClick(nil)
         let afterChevron = (commands: commands, menus: menus)
         split.call.performClick(nil)
@@ -257,7 +261,7 @@ struct DetailsSheetTests {
         body.show(content(.menu(.disabled)))
         let disabled = body.callSplit.map { (call: $0.call.isEnabled, chevron: $0.chevron.isEnabled) }
         body.show(content(.join(JoinItem(purpose: .answer, enablement: .enabled))))
-        let ringing = body.callSplit.map { (title: $0.call.label, chevronHidden: $0.chevron.isHidden, symbol: $0.call.symbol) }
+        let ringing = body.callSplit.map { (title: $0.call.label, chevronHidden: $0.chevron.isHidden, symbol: $0.call.symbol, glyph: $0.call.drawnGlyph?.size) }
 
         // Assert
         #expect(afterChevron.commands.isEmpty)
@@ -269,6 +273,9 @@ struct DetailsSheetTests {
         #expect(disabled?.chevron == false)
         #expect(ringing?.title == L10n.headerJoinCall())
         #expect(ringing?.chevronHidden == true)
-        #expect(ringing?.symbol == .phoneFill)
+        #expect(ringing?.symbol == .headphones)
+        #expect(ringing?.glyph == headphones)
+        #expect(ready.symbol == .headphones)
+        #expect(ready.glyph == headphones)
     }
 }
