@@ -16,7 +16,9 @@ import Testing
 /// its own press, without the notice that names a request, and the chosen row's Review… opens the approval sheet. The
 /// pane is SwiftUI, whose accessibility elements exist only while an assistive client asks for the enhanced interface,
 /// which this process turns on as its renders do (`DrawnTextReader.enable`), so the press reaches the row's own action
-/// and a row that lost it fails here.
+/// and a row that lost it fails here. The suite has the design target's `Press` folder to itself: its area in
+/// scripts/area-map.json names the pane's and the Settings composition's folders, so a change to either runs it under
+/// `scripts/test.sh affected`, though `all` and the health run leave the design suite out (DESIGN.md 5.4).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AgentsPanePressTests {
