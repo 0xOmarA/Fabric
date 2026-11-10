@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricPresentation
+import FabricUI
 import Testing
 
 /// The question before Sign Out… (3.24.2, EI 1.11's logout confirmation): the sign-out deletes every message key this
@@ -39,23 +40,24 @@ struct SignOutQuestionTests {
         #expect([unbacked, waiting, backedUp, noRecovery, noKeys, unread].allSatisfy { $0.destructive })
     }
 
-    /// The sign-out alert's Sign Out button is marked destructive and does not take Return, so the alert that can delete
-    /// message keys is never confirmed by a stray Return; Cancel keeps Escape. A question that destroys nothing keeps
-    /// Return on its confirming button.
+    /// The sign-out question's Sign Out button is Slack's red and does not take Return, so the question that can delete
+    /// message keys is never confirmed by a stray Return; Cancel, outlined before it, keeps Escape. A question that
+    /// destroys nothing has Slack's green confirming button, which keeps Return.
     @Test func destructiveQuestionsGiveUpReturn() {
         // Arrange
         let signOut = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
         let plain = Confirmation(message: "Leave?", detail: "", confirmTitle: "Leave")
 
         // Act
-        let destructive = SheetPrompts.alert(asking: signOut)
-        let ordinary = SheetPrompts.alert(asking: plain)
+        let destructive = SheetPrompts.sheet(asking: signOut)
+        let ordinary = SheetPrompts.sheet(asking: plain)
 
         // Assert
-        #expect(destructive.buttons.map(\.title) == ["Sign Out", "Cancel"])
-        #expect(destructive.buttons[0].hasDestructiveAction)
-        #expect(destructive.buttons[0].keyEquivalent.isEmpty)
-        #expect(destructive.buttons[1].keyEquivalent == "\u{1b}")
-        #expect(ordinary.buttons[0].keyEquivalent == "\r")
+        #expect(destructive.buttons.map(\.title) == ["Cancel", "Sign Out"])
+        #expect(destructive.buttons.map(\.style) == [.outlined, .destructive])
+        #expect(destructive.confirmButton?.keyEquivalent.isEmpty == true)
+        #expect(destructive.cancelButton?.keyEquivalent == "\u{1b}")
+        #expect(ordinary.buttons.map(\.style) == [.outlined, .green])
+        #expect(ordinary.confirmButton?.keyEquivalent == "\r")
     }
 }

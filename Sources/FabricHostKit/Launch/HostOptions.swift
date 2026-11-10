@@ -70,8 +70,8 @@ struct HostOptions: Sendable {
     /// Whether the host serves agent access through the production composition, and on which loopback port (agent
     /// access 17.3, W12.7e's part).
     let agentAccess: HostAgentAccess
-    /// The mistake a generic test is shown failing on, `nil` (the default) for none (`--seeded-fault`, agent access
-    /// 17.5; its cases in `SeededFaults.swift`).
+    /// The fault a generic test is shown failing on, `nil` (the default) for none (`--seeded-fault`, agent access 17.5;
+    /// its cases are `SeededFault`'s, in `SeededFaults.swift`).
     let seededFault: SeededFault?
 
     /// The options of `arguments` (without the executable's own path).
@@ -84,8 +84,10 @@ struct HostOptions: Sendable {
             throw .missing("--root")
         }
         let root = URL(filePath: rootText, directoryHint: .isDirectory)
+        let role = try HostRole(parsing: roleText)
+        let agentAccess = try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits"))
         let options = HostOptions(
-            role: try HostRole(parsing: roleText),
+            role: role,
             paths: FabricPaths(root: root, cachesRoot: root.appending(path: "caches", directoryHint: .isDirectory)),
             build: try values.take("build-id").map(Self.build(parsing:)) ?? BuildStamp(bytes: [1]),
             notificationCenter: values.take("notification-center").map { URL(filePath: $0, directoryHint: .notDirectory) }
@@ -101,8 +103,7 @@ struct HostOptions: Sendable {
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            agentAccess: try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits")),
-            seededFault: try values.take("seeded-fault").map(SeededFault.init(parsing:)))
+            agentAccess: agentAccess, seededFault: try SeededFault(parsing: values.take("seeded-fault"), role: role, access: agentAccess))
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }

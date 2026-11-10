@@ -4936,7 +4936,8 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   `--registrations fixtures`, which comes with W12.7g's fixture kinds, and `approveAgentClient`'s `consented`, which
   comes with W12.7i (CR-W12-113). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
   --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only),
-  `--seeded-fault <name>` (17.5's seeded faults, W12.7i; its cases in `SeededFaults.swift`); control
+  `--seeded-fault <name>` (17.5's seeded faults, W12.7i and W12.7s; its cases, and which host serves each, in
+  `SeededFaults.swift`); control
   lines
   `approveAgentClient {client, scope, accounts, options, consented}` (`consented`: the classes the grant consents to,
   each one `scope` admits, every one of them when absent, so a test writes a grant as an older release left it, AA-G1
@@ -5122,15 +5123,48 @@ reads the facts as owner), each withholding exactly the tools of the other class
 AA-G3's nio side (bob syncs before and after the malformed calls and receives no room event, invitation or to-device
 message); AA-G5's unapproved client, refused twice, leaving one request row (`agentRequests`) and listing every catalog
 tool in catalog order with no account named. `Generic/SeededFaultGenericTests.swift` runs AA-G4 and AA-G5 unchanged
-on `fixture_step` under their seeded faults (`FabricHost --seeded-fault`, cases in
-`Sources/FabricHostKit/Launch/SeededFaults.swift`, the kit's `HostSeededFault` task-local passing it to every host a
-scenario launches): `wrong-annotation` serves `fixture_step` as reaching a state, so the listing calls it idempotent,
-and `unenforced-scope` makes the app's `approveAgentClient` write Read and Send whatever the line names; each body must
-record a failed expectation of its own and nothing else. AA-G2 and AA-G6 to AA-G23 but AA-G14 are W12.7s
+on `fixture_step` under their seeded faults, switched on by the kit's task-local `HostSeededFault.switchedOn` (below):
+`wrong-annotation` serves `fixture_step` as reaching a state, so the listing calls it idempotent, and `unenforced-scope`
+makes the app's `approveAgentClient` write Read and Send whatever the line names; each body must record a failed
+expectation of its own and nothing else. AA-G2 and AA-G6 to AA-G23 but AA-G14 are W12.7s
 to W12.7y's over the fixture catalog, one body file each, sized so that no row's admission passes 2,700 s, and AA-G14,
 which reads `get_conversation`'s available actions, is W12.8's (CR-W12-113). AA-I4 `pagingCoversEveryItemOnce`
 (`Framework/AgentAccessPagingTests.swift`) reads the first page of `tools/list` and of `fixture_numbers`, restarts the
 agent and follows both cursors to the end (the MCP peer's `list_tools_page` reads one page).
+
+As built (W12.7s): AA-G2, AA-G7, AA-G18 and AA-G20 are the body files `SchemasGeneric`, `AuditGeneric`, `TokensGeneric`
+and `AccountsGeneric` over every registered case in both eras. AA-G2 reads the MCP peer's `check_schema` faults for the
+case's tool, checks 5.2's rules on its input schema, validates the bound arguments and every successful structured
+result with `jsonschema` (the peer's `validate`) and compares the result with its text mirror (`same_json`). AA-G7 names
+each client's rows by the `approval:approved` row its approval left, and expects for the case's call (twice for a read,
+one counted row), the call with an unknown member (`failed:invalid_argument`, no account), a Read Only client's call of
+a send tool and an unapproved client's call exactly their rows, with no argument text in `agent.sqlite` or its log.
+AA-G18 sends each token the case's call gave (with a `limit` its smallest page) back the way the answer says ("Pass as
+<input>", `get_operation` for an operation handle) from a second approved client and changed in one character; the
+token's own client does not follow it, since an older `read_messages` page reaches the gap before alice's join, whose
+fill waits on the agent's manual clock. AA-G20 runs in `StandardWorld(.twoAccounts)` with a client granted alice only
+(`kit.client(..., accounts:)`).
+
+The seeded faults (W12.7i's and W12.7s's; W12.7t to W12.7y add theirs beside them). The host's `--seeded-fault` names
+one case of `SeededFault` (`Sources/FabricHostKit/Launch/SeededFaults.swift`), and each case says where its mistake
+lives. A host refuses a fault it cannot serve, so a test cannot think it seeded a fault no host served:
+
+| Fault | Generic test | Acts in | The host needs |
+|-------|--------------|---------|----------------|
+| `schema-mismatch` | AA-G2 | a fixture variant | `--agent-access fixtures` |
+| `wrong-annotation` | AA-G4 | a fixture variant | `--agent-access fixtures` |
+| `unenforced-scope` | AA-G5 | the app host's `approveAgentClient` | `--host-role app`, agent access on or off |
+| `missing-audit-row` | AA-G7 | the agent-access host (a trigger on `access_activity` that drops the rows of calls that succeeded) | `--agent-access on` or `fixtures` |
+| `leaked-token` | AA-G18 | a fixture variant | `--agent-access fixtures` |
+
+The fixture variants are one enum, `FixtureSeededFault` (`Sources/FabricAgentAccessFixtures/SeededFaults/`), each
+served in its fixture's place under the fixture's wire name (`FixtureCatalog.entries(seeding:)`). The kit's
+`HostSeededFault` (`Support/HostSeededFault.swift`) names the same cases with the host role each acts in. A test
+switches one on in either of two ways: `MCPScenario.with(catalog: .withFixturesSeeding(fault))` for a body that takes
+the catalog (the `*GenericFaultTests`), or the task-local `HostSeededFault.switchedOn` around a generic body that starts
+its own scenario (`SeededFaultGenericTests`). Either way the scenario passes `--seeded-fault` only to the hosts of the
+fault's role, app or agent, every time it launches one. `*GenericFaultTests` and `SeededFaultGenericTests` show each
+oracle finding its fault.
 
 Twins run without a server: AA-T8 (catalog rules) in `FabricAgentAccessTests`, and AA-T16 (every gate case has a
 witness, every event kind a trigger, every leaf type a synthesis rule, every `AgentReadable` type a leak probe in the

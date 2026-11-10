@@ -63,7 +63,14 @@ struct GenericKitTests {
                 GenericCases.all.flatMap { toolCase in eras.map { "\(body.name).\(function) \(toolCase.testDescription) \($0.rawValue)" } }
             }
         }
-        #expect(bodies.map(\.name) == ["AnnotationsGeneric", "ArgumentsGeneric"])
+        #expect(bodies.map(\.name) == [
+            "AccountsGeneric",
+            "AnnotationsGeneric",
+            "ArgumentsGeneric",
+            "AuditGeneric",
+            "SchemasGeneric",
+            "TokensGeneric",
+        ])
         #expect(bodies.allSatisfy { !$0.functions.isEmpty && !$0.declaresTests })
         #expect(generated.filter { providers[$0.provider] == nil }.map(\.provider) == [])
         #expect(covered.sorted() == expected.sorted())
