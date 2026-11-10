@@ -63,7 +63,7 @@ nonisolated package enum SetupCopy {
     /// The password field.
     package static let passwordPlaceholder = "Password"
     /// Forgot Password?.
-    package static let forgotPassword = "Forgot Password?"
+    package static let forgotPassword = "Forgot password?"
     /// The divider's word, lowercase (2.2: no all-caps).
     package static let or = "or"
     /// The OAuth method's label.
@@ -126,7 +126,7 @@ nonisolated package enum SetupCopy {
     package static let continueInTheBrowser = "Continue in the browser."
 
     /// Use a Sign-In Code…'s title.
-    package static let signInCodeTitle = "Enter Sign-In Code"
+    package static let signInCodeTitle = "Enter sign-in code"
     /// Its body, the server emphasised.
     package static func signInCodeBody(_ server: String) -> String {
         "Enter the code from a device where you're signed in to \(server)."
@@ -138,8 +138,39 @@ nonisolated package enum SetupCopy {
     /// The terms row's checkbox, before the policy's name.
     package static let agreePrefix = "I agree to the"
 
+    /// An interactive-authentication stage's title (DESIGN 3.22.12): the password.
+    package static let confirmPasswordTitle = "Confirm your password"
+    /// The registration token's title.
+    package static let registrationTokenTitle = "Enter your registration token"
+    /// A refused registration token.
+    package static let registrationTokenRefused = "This token is incorrect or has expired."
+    /// Continue over an empty registration token.
+    package static let enterRegistrationToken = "Enter the registration token."
+    /// The terms stage's title.
+    package static let termsTitle = "Terms and conditions"
+    /// The terms stage's body during registration, the server emphasised.
+    package static func termsBody(_ server: String) -> String {
+        "\(server) asks you to agree to these before creating your account."
+    }
+    /// The email stage's title.
+    package static let addEmailTitle = "Add an email address"
+    /// The phone stage's title.
+    package static let addPhoneTitle = "Add a phone number"
+    /// The phone stage's body, the server emphasised.
+    package static func phoneStageBody(_ server: String) -> String {
+        "\(server) will send a code by text message."
+    }
+    /// The phone stage's body when the sheet does not know the server.
+    package static let phoneStageBodyNoServer = "Your server will send a code by text message."
+    /// The texted link's title, when the server checks the number itself.
+    package static let checkMessagesTitle = "Check your messages"
+    /// A browser step's title.
+    package static let browserStepTitle = "Continue in your browser"
+    /// The sheet's title while it waits for the server and has shown no stage yet.
+    package static let confirmItsYouTitle = "Confirm it's you"
+
     /// The guest page's title.
-    package static let guestTitle = "Join as a Guest"
+    package static let guestTitle = "Join as a guest"
     /// The guest page's two sentences.
     package static let guestBody =
         "A guest can read and join rooms that allow guests, without a password. It lives only on this Mac and can't be signed into again once removed."
@@ -151,7 +182,7 @@ nonisolated package enum SetupCopy {
     }
 
     /// The device grant page's title.
-    package static let deviceGrantTitle = "Sign In with Another Device"
+    package static let deviceGrantTitle = "Sign in with another device"
     /// The device grant page's body.
     package static let deviceGrantBody = "Scan with a device where you're signed in"
     /// The device grant's status line.
@@ -162,7 +193,7 @@ nonisolated package enum SetupCopy {
     package static let settingUp = "Setting up your account…"
 
     /// The Create Account page's title.
-    package static let createAccountTitle = "Create Account"
+    package static let createAccountTitle = "Create account"
     /// The Create Account page's body.
     package static func createAccountBody(_ server: String) -> String {
         "Choose a name and password for your account on \(server)."
@@ -205,7 +236,7 @@ nonisolated package enum SetupCopy {
     }
 
     /// Forgot Password?'s step 1 title.
-    package static let resetTitle = "Reset Your Password"
+    package static let resetTitle = "Reset your password"
     /// The email field.
     package static let emailAddress = "Email Address"
     /// The phone field.
@@ -247,9 +278,9 @@ nonisolated package enum SetupCopy {
         "\(server) doesn't offer password reset. Contact your server's administrator."
     }
     /// Step 2's title for a code.
-    package static let enterTheCode = "Enter the Code"
+    package static let enterTheCode = "Enter the code"
     /// Step 2's title for an email's link.
-    package static let checkEmail = "Check Your Email"
+    package static let checkEmail = "Check your email"
     /// Step 2's body for a code; it promises no account.
     package static func sentCode(_ server: String, to address: String) -> String {
         "If \(server) has an account with \(address), it sent a code there."
@@ -291,7 +322,7 @@ nonisolated package enum SetupCopy {
         "\(server) asks you to wait before trying again."
     }
     /// Step 3's title.
-    package static let newPasswordTitle = "Choose a New Password"
+    package static let newPasswordTitle = "Choose a new password"
     /// The first new-password field.
     package static let newPasswordPlaceholder = "New Password"
     /// The checkbox under the new password (3.24.2's wording).
@@ -308,7 +339,7 @@ nonisolated package enum SetupCopy {
         "Step \(number) of \(count)"
     }
     /// Verify This Mac's title.
-    package static let verifyTitle = "Verify This Mac"
+    package static let verifyTitle = "Verify this Mac"
     /// Verify This Mac's body.
     package static let verifyBody = "Confirm it's you so this Mac can read your encrypted messages."
     /// Verify This Mac's first method.
@@ -318,7 +349,7 @@ nonisolated package enum SetupCopy {
     /// Verify This Mac's leading footer button.
     package static let skipForNow = "Skip for Now"
     /// Keep Your Messages Safe's title.
-    package static let keepSafeTitle = "Keep Your Messages Safe"
+    package static let keepSafeTitle = "Keep your messages safe"
     /// Keep Your Messages Safe's body.
     package static let keepSafeBody = "Save your recovery key. It lets you read your messages on a new device if you lose this Mac."
     /// The field asking for the recovery key's last group.
@@ -332,7 +363,7 @@ nonisolated package enum SetupCopy {
     /// Keep Your Messages Safe's leading footer button.
     package static let later = "Later"
     /// Get Notified's title.
-    package static let notifyTitle = "Get Notified"
+    package static let notifyTitle = "Get notified"
     /// Get Notified's body.
     package static let notifyBody = "Fabric can notify you about new messages, even when it's closed."
     /// The Login Items step's body, explaining the system's prompt before it appears.
@@ -343,7 +374,7 @@ nonisolated package enum SetupCopy {
     /// Get Notified's primary.
     package static let turnOnNotifications = "Turn On Notifications"
     /// Done's title.
-    package static let doneTitle = "You're Signed In"
+    package static let doneTitle = "You're signed in"
     /// Done's body, the Matrix ID emphasised.
     package static func doneBody(_ user: String) -> String {
         "\(user) is ready on this Mac."

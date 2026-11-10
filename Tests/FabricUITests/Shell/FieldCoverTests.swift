@@ -107,4 +107,65 @@ struct FieldCoverTests {
         #expect(!after.bar, "the bar that left came back")
         #expect(after.rail && after.split)
     }
+
+    /// A view placed above a waiting view while the page is up, as the shell places the space column above the rail,
+    /// waits in that place among the covered views, out of reach, and is back right above the rail, under the split view
+    /// and search's panel, once the page goes (it used to land last, over the split view and the panel).
+    @Test func viewPlacedAboveAWaitingViewKeepsItsPlace() {
+        // Arrange
+        let (shell, window) = Self.shell()
+        let field = shell.field
+        let suggestions = Self.openSuggestions(over: field)
+        let cover = FieldCover(field: field)
+        let page = NSView(frame: field.bounds)
+        cover.cover(with: page)
+        field.addSubview(page)
+
+        // Act
+        let column = NSView(frame: NSRect(x: 0, y: 0, width: 60, height: 400))
+        field.addSubview(column, positioned: .above, relativeTo: shell.rail)
+        let reachableWhileUp = Self.reachable(column, in: field)
+        let topWhileUp = field.subviews.last
+        cover.uncover()
+        page.removeFromSuperview()
+        let views = [shell.rail, column, shell.split.view, suggestions]
+        let order = field.subviews.map { view in views.firstIndex { $0 === view } }
+        window.close()
+
+        // Assert
+        #expect(!reachableWhileUp)
+        #expect(topWhileUp === page)
+        #expect(order == [0, 1, 2, 3], "the field's views came back as \(order)")
+    }
+
+    /// Search's panel waiting frontmost under the page stands frontmost, so a refresh of search while the page is up
+    /// leaves it where it waits instead of moving it out from under the page and back; once a later view waits over it,
+    /// or the page went and a view stands over it, it is raised again.
+    @Test func suggestionsWaitingOnTopUnderThePageAreLeftWhereTheyWait() {
+        // Arrange
+        let (shell, window) = Self.shell()
+        let field = shell.field
+        let suggestions = Self.openSuggestions(over: field)
+        let cover = FieldCover(field: field)
+        let page = NSView(frame: field.bounds)
+        cover.cover(with: page)
+        field.addSubview(page)
+
+        // Act
+        let waiting = SearchFieldController.standsFrontmost(suggestions, in: field)
+        let bar = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: ShellRootController.dockBarHeight))
+        shell.dockBar = bar
+        let underBar = SearchFieldController.standsFrontmost(suggestions, in: field)
+        cover.uncover()
+        page.removeFromSuperview()
+        let afterUnderBar = SearchFieldController.standsFrontmost(suggestions, in: field)
+        field.addSubview(suggestions, positioned: .above, relativeTo: nil)
+        let raised = SearchFieldController.standsFrontmost(suggestions, in: field)
+        window.close()
+
+        // Assert
+        #expect(waiting, "the panel waiting on top under the page reads as needing to be added again")
+        #expect(!underBar && !afterUnderBar)
+        #expect(raised)
+    }
 }
