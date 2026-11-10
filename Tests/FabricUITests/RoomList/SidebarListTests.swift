@@ -635,7 +635,7 @@ struct SidebarListTests {
         #expect(!atRest && !left)
         #expect(hovered.0 && abs(hovered.1 - 13) <= 0.5)
         #expect(focused)
-        #expect(collapsed.caretShown && collapsed.caretPointsRight && abs(collapsed.chevronFrame.midX - 13) <= 0.5)
+        #expect(collapsed.caretShown && collapsed.caretPointsAhead && abs(collapsed.chevronFrame.midX - 13) <= 0.5)
         #expect(dark.caretShown && abs(dark.chevronFrame.midX - 30) <= 0.5)
         #expect(abs(dark.titleFrame.minX + 2 - 48) <= 0.5)
         #expect(dark.titleFont == FabricFont.font(.listRow, list: .medium))
