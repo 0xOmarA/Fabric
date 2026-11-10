@@ -56,7 +56,7 @@ package enum SymbolAudit {
         "message.fill", "mic.fill", "mic.slash.fill", "music.note", "nosign", "number", "paintbrush", "paperplane.fill", "pencil",
         "person.2", "person.badge.minus", "person.badge.plus", "person.badge.shield.checkmark", "person.crop.circle",
         "person.crop.circle.badge.exclamationmark", "person.crop.circle.badge.plus", "person.fill", "phone",
-        "phone.arrow.down.left", "phone.down.fill", "phone.fill", "photo.fill", "photo.on.rectangle",
+        "phone.arrow.down.left", "phone.down.fill", "photo.fill", "photo.on.rectangle",
         "pin", "pin.fill", "pin.slash", "play.fill", "plus", "plus.circle", "qrcode", "qrcode.viewfinder",
         "rectangle.on.rectangle", "rectangle.portrait.and.arrow.right", "server.rack", "shield.slash",
         "sportscourt", "square.3.layers.3d", "square.and.arrow.down", "square.and.arrow.up", "square.and.pencil", "square.grid.2x2", "star",
