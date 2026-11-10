@@ -17,7 +17,7 @@ import Testing
 /// exists, and, run on a device that holds no key of the backup, leaves the old copy for an adoption by the old recovery
 /// key or a reset of the backup with the counted consent. A device that holds no key of a trusted backup is told so.
 extension IdentityOperationTests {
-    /// The reviewer's path: the phone holds the replaced version's key and changes the recovery key. The phone's held key
+    /// A device that missed a backup reset changes the recovery key: the phone holds the replaced version's key, which
     /// opens no current version, so it is not written under the new key, and the old key's copy of the current version's
     /// key stays (it is the only one): the checker finds it under the old key only, and both devices' verdicts say the
     /// backup key is under an older recovery key, never `consistent`. The phone then repairs it: the old recovery key

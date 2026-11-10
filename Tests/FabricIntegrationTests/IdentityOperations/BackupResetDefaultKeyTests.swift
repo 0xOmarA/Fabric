@@ -41,8 +41,8 @@ extension IdentityOperationTests {
         }
     }
 
-    /// The reviewer's case: the user resets the backup without the recovery key (the pane holds none after a relaunch,
-    /// and the user goes on without typing it). The new version's key cannot be stored, so the reset removes the old
+    /// A reset of the backup without the recovery key after a relaunch (the pane holds none, and the user goes on
+    /// without typing it). The new version's key cannot be stored, so the reset removes the old
     /// version's copy from `m.megolm_backup.v1` instead of leaving a key that opens no current version: secret storage
     /// then holds no backup key, the checker reports exactly that, and Fabric's verdict is
     /// `backupKeyMissingFromSecretStorage`, so the app asks for the recovery key. Once the user enters it, the verdict's
