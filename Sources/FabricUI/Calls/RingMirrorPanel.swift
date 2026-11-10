@@ -7,8 +7,9 @@ package enum RingMirrorAnchor {
     /// `origin` in the window's coordinates (its leading edge 8 pt after the rail, its bottom 8 pt above the list
     /// pane's footer lines or its bottom edge), so it moves with the window.
     case window(NSWindow, origin: CGPoint)
-    /// The bottom trailing corner of the active screen's visible frame, 16 pt in, while no main window is open, shown
-    /// and on the active Space; never under the system's ring banner at the top trailing corner.
+    /// The bottom trailing corner of the active screen's visible frame (the built-in display's when the run asks for it,
+    /// `WindowScreenPlacement`), 16 pt in, while no main window is open, shown and on the active Space; never under the
+    /// system's ring banner at the top trailing corner.
     case screen
 
     /// The mirror's frame origin over a main window whose rail spans `rail` and whose list pane's footer lines (or
@@ -36,10 +37,17 @@ package final class RingMirrorPanel {
     package let row: RingMirrorView
     /// The panel.
     package let panel: NSPanel
+    /// The display the run asks windows to open on (`WindowScreenPlacement`), whose corner `.screen` takes.
+    private let runScreen: WindowScreenPlacement
 
-    /// A panel for the ring `content` naming `name` with `face`; presses go to `onPress`.
-    package init(content: RingMirrorContent, name: UserText, face: AvatarContent, onPress: @escaping (CallControl) -> Void) {
+    /// A panel for the ring `content` naming `name` with `face`, at `.screen` in the corner of the display `runScreen`
+    /// asks for; presses go to `onPress`.
+    package init(
+        content: RingMirrorContent, name: UserText, face: AvatarContent, runScreen: WindowScreenPlacement = .process,
+        onPress: @escaping (CallControl) -> Void
+    ) {
         room = content.facts.room
+        self.runScreen = runScreen
         row = RingMirrorView(content: content, name: name, face: face, onPress: onPress)
         panel = MirrorPanel(
             contentRect: CGRect(origin: .zero, size: RingMirrorView.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -86,7 +94,7 @@ package final class RingMirrorPanel {
             panel.appearance = nil
             host = nil
             panel.parent?.removeChildWindow(panel)
-            guard let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
+            guard let visible = runScreen.targetVisibleFrame ?? (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
                 return
             }
             panel.setFrameOrigin(CGPoint(x: visible.maxX - 16 - RingMirrorView.size.width, y: visible.minY + 16))

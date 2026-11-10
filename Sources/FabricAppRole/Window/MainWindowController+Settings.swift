@@ -13,7 +13,7 @@ internal import Foundation
 
 /// The window's Settings window, health banner and authentication sheet (ES 1.8.11): Settings shows the shown account's
 /// panes over the process's parts the composition handed over (`WindowProcessParts`), and each account's
-/// authentication sheet is the window's form, Slack's dialog in a sheet on the window that asked, while an operation
+/// authentication sheet is the window's form, a sign-in page in a sheet on the window that asked, while an operation
 /// waits for the user.
 extension MainWindowController {
     /// Opens Settings on `pane`, for `account` when the opener names one and else for the account this window shows, so
@@ -31,7 +31,8 @@ extension MainWindowController {
         showSettingsWindow(on: settingsModel.pane)
     }
 
-    /// Builds the Settings window once and shows it on `pane`, or waits for the process's parts.
+    /// Builds the Settings window once and shows it on `pane` (placed first on the display the run asks for,
+    /// `SurfacePresentation.orderFront`), or waits for the process's parts.
     func showSettingsWindow(on pane: SettingsPane) {
         guard let process = processParts else {
             settingsPending = true
@@ -42,9 +43,7 @@ extension MainWindowController {
         controller.showAccounts()
         controller.opened(pane)
         statistics.settingsOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
+        parts.presentation.orderFront(controller, as: .settings)
     }
 
     /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
@@ -273,8 +272,8 @@ extension MainWindowController {
         return window
     }
 
-    /// Wires `session`'s Settings and health to the window: the authentication sheet as the form, Slack's dialog on the
-    /// window that asked (`operationWindow`), the card and the footer lines while the session is shown.
+    /// Wires `session`'s Settings and health to the window: the authentication sheet as the form, a sheet on the window
+    /// that asked (`operationWindow`) headed by the account's server, the card and the footer lines while the session is shown.
     func attach(_ session: AccountSession) {
         let account = session.surface.key
         session.calls.coordinator.showConversation = { [weak self] room in
@@ -294,7 +293,9 @@ extension MainWindowController {
                 return
             }
             self.statistics.authenticationSheets += 1
-            self.presentDialog(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages), on: self.operationWindow)
+            let server = session.surface.account.userId.server.rawValue
+            let controller = FormHosting.authenticationStage(stages, server: server)
+            self.presentDialog(.authentication(stages), in: session.ui, controller: controller, on: self.operationWindow)
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {

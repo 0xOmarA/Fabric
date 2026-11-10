@@ -457,11 +457,12 @@ struct ParkedAuthenticationCompositionTests {
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.terms", "session": "terms"])
     }
 
-    /// A device sign-out whose server asks for the password shows the stage as Slack's dialog in a sheet on the Settings
-    /// window, where the sign-out started (DESIGN 3.22.10), not in a window of its own: titled only to be a sheet, with
-    /// no title bar buttons, not resizable, as wide as Slack's short dialog and as tall as it. The password answers the
-    /// stage, the sheet ends and the device is signed out.
-    @Test func aPasswordStageIsSlacksDialogOnTheSettingsWindow() async throws {
+    /// A device sign-out whose server asks for the password shows the stage as a sign-in page (`SetupStageController`,
+    /// headed by the account's server) in a sheet on the Settings window, where the sign-out started (DESIGN 3.22.10),
+    /// not in a window of its own: titled only to be a sheet, with no title bar buttons, not resizable, 520 pt wide and
+    /// exactly as large as the page asks. The password typed into the page and its Continue answer the stage, the sheet
+    /// ends and the device is signed out.
+    @Test func aPasswordStageIsASignInPageInASheetOnTheSettingsWindow() async throws {
         // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
@@ -475,14 +476,17 @@ struct ParkedAuthenticationCompositionTests {
         await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
         await Self.drainMainQueue()
         let form = try #require(open.window.form)
-        let fitting = form.window.contentViewController?.view.fittingSize
+        let page = try #require(form.window.contentViewController as? SetupStageController)
+        let server = SetupServer(name: open.account.userId.server.rawValue)
         let shown = (
             Self.showsAuthenticationSheet(form, of: stages), form.sheetParent === settingsWindow, form.window.styleMask,
-            form.window.titlebarAppearsTransparent, fitting?.width, form.window.frame.height - (fitting?.height ?? 0)
+            form.window.titlebarAppearsTransparent, form.window.frame.size, page.preferredContentSize, page.pageView.page.header,
+            page.pageView.page.title
         )
 
         // Act
-        stages.submitPassword("correct horse")
+        page.pageView.onEdit(.password, "correct horse")
+        page.perform(.submitStage)
         await open.scene.settle { sessions.state.notice != nil }
         await Self.drainMainQueue()
         let ended = open.window.form == nil
@@ -495,8 +499,9 @@ struct ParkedAuthenticationCompositionTests {
         #expect(shown.1)
         #expect(shown.2 == [.titled, .fullSizeContentView])
         #expect(shown.3)
-        #expect(shown.4 == 420)
-        #expect(shown.5 == 0)
+        #expect(shown.4 == shown.5 && shown.5.width == SetupStageController.width, "window \(shown.4), page \(shown.5)")
+        #expect(shown.6 == .serverTile(server))
+        #expect(shown.7 == SetupCopy.confirmPasswordTitle)
         #expect(ended)
         #expect(notice == .signedOut(count: 1))
         guard case .object(let auth)? = Self.auth(of: bodies.last) else {
@@ -504,6 +509,7 @@ struct ParkedAuthenticationCompositionTests {
             return
         }
         #expect(auth["type"] == "m.login.password")
+        #expect(auth["password"] == "correct horse")
     }
 
     /// Launches the window for an identity reset: the server has no cross-signing keys and no backup, so the reset

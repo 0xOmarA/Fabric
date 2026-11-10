@@ -555,11 +555,11 @@ extension MainWindowController: MenuCommandHandling {
         statistics.formsPresented += 1
     }
 
-    /// Shows `controller`, Slack's dialog of the form `kind` (an authentication stage, re-authentication; DESIGN
+    /// Shows `controller`, the sign-in page of the form `kind` (an authentication stage, re-authentication; DESIGN
     /// 3.22.10), as a modal sheet on `parent`, the window that asked, or on the sheet already up on it (Slack stacks its
     /// modals), replacing the form shown before; one of the account's sheets, which ends when the account leaves. The
     /// sheet's window is titled only so it can be a sheet: its title bar is transparent and holds no buttons, and it
-    /// takes the dialog's size (`FormHosting.dialogWindow`). Once the account left nothing opens.
+    /// takes the page's size (`FormHosting.dialogWindow`). Once the account left nothing opens.
     func presentDialog(_ kind: PresentedFormKind, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow?) {
         let sheet = FormHosting.dialogWindow(controller)
         let host = parent.map(Self.frontmostSheet(of:))
@@ -653,14 +653,12 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Help
 
-    /// Help › Fabric Help.
+    /// Help › Fabric Help, placed first on the display the run asks for (`SurfacePresentation.orderFront`).
     private func openHelp() {
         let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
         help = controller
         statistics.helpOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
+        parts.presentation.orderFront(controller, as: .help)
     }
 }
 

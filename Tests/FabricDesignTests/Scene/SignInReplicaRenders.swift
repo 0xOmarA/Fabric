@@ -2,10 +2,12 @@ import AppKit
 import FabricAPI
 @testable import FabricAccount
 import FabricCore
+import FabricMedia
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
+import ImageIO
 import Testing
 
 /// Fabric's sign-in page replaying Slack's sign-in captures at each capture's own scale, for a side-by-side comparison
@@ -19,9 +21,10 @@ import Testing
 /// 2. Gallery `02-desktop-onboarding/01` (the 2026 sign-up page): step 1 with "example.org" typed and the callout of a
 ///    server whose settings did not load, Slack's yellow note with its "Change" link.
 /// 3. `preferences/072` ("Sign in to Slack", 1x): the method page of a server offering the password and two identity
-///    providers named Google and Apple, after step 1 gave a Matrix ID. Fabric puts the password first and the providers
-///    under "OR", as Slack's current pages do (`states/002`); the page is taller than the capture, so it is drawn 640 pt
-///    tall and the side-by-side scales it to the capture's height.
+///    providers named Google and Apple, each with the picture the server serves for it (as matrix.org's providers
+///    have), after step 1 gave a Matrix ID. Fabric puts the providers first, each picture before its name, then "OR" and
+///    the password, as Slack's sign-in page does; the page is taller than the capture, so it is drawn 640 pt tall and
+///    the side-by-side scales it to the capture's height.
 /// 4. Gallery `02-desktop-onboarding/05` and `states/012`: first run's pages as Slack's onboarding step, Keep Your
 ///    Messages Safe's Copy and Save to File… among them as Slack's "Copy Invite Link".
 /// 5. `states/004`: Create Account's user name with its server straight after the placeholder.
@@ -69,10 +72,17 @@ struct SignInReplicaRenders {
     @Test func signInWithProviders() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "signin-replica")
+        let google = try MxcUri("mxc://example.org/google")
+        let apple = try MxcUri("mxc://example.org/apple")
         let options = SetupRenderPages.legacy([
             LoginFlow(type: .password),
-            LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "google", name: UserText("Google")), IdentityProvider(id: "apple", name: UserText("Apple"))]),
+            LoginFlow(
+                type: .sso,
+                identityProviders: [
+                    IdentityProvider(id: "google", name: UserText("Google"), icon: google), IdentityProvider(id: "apple", name: UserText("Apple"), icon: apple),
+                ]),
         ]).applying(.offered(.email), gaveUp: false).applying(registration: .notOffered, gaveUp: false)
+            .applying(picture: ProviderPictures.picture(.google), of: google).applying(picture: ProviderPictures.picture(.apple), of: apple)
         var context = SetupContext(serverName: "example.org", values: [.server: "@noor:example.org"])
         context.enteredUser = "@noor:example.org"
         let page = SetupPages.page(for: .choosing(options, nil), context: context)
@@ -86,7 +96,8 @@ struct SignInReplicaRenders {
         #expect(render.methods.count == 2)
         #expect(render.methods.allSatisfy { $0.width == 400 && $0.height == 44 })
         #expect(render.methods.count == 2 && render.methods[1].minY - render.methods[0].maxY == 16)
-        #expect(render.primary.maxY < (render.methods.first?.minY ?? 0))
+        #expect((render.methods.last?.maxY ?? .infinity) < render.primary.minY, "the providers come before the password, as Slack's do")
+        #expect(page.methods.allSatisfy { if case .picture = $0.image { true } else { false } }, "each provider leads with its picture")
     }
 
     /// Gallery `02-desktop-onboarding/05` (the 2026 desktop onboarding step, 1.39 px per pt, its window 1280 × 654 pt):
@@ -160,6 +171,57 @@ struct SignInReplicaRenders {
         #expect(render.field.width == 400 && render.field.height == 46)
     }
 
+    /// `preferences/072` beside the registration token stage (3.22.12): a sign-in step of the same anatomy as Slack's,
+    /// the server's tile, the Lato title, the 46 pt field the column's width and the aubergine Continue 19 pt under it.
+    @Test func registrationTokenStageBesideSlacksSignIn() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "signin-replica")
+        let page = try #require(try SetupRenderPages.stages().first { $0.0 == "stage-token" }?.1)
+
+        // Act
+        let render = try Self.render(
+            page, state: "stage-token", reference: "preferences/072-sign-in-email-entry-light.jpg", size: DesignSize(width: 840, height: 640), into: folder)
+
+        // Assert
+        #expect(render.field.width == 400 && render.field.height == 46)
+        #expect(render.primary == CGRect(x: 220, y: render.field.maxY + 19, width: 400, height: 44), "\(render.primary)")
+    }
+
+    /// `states/005` ("Check your email for a code", 1x) beside the texted code's stage: the code in its centred field
+    /// with Resend Code under it and Continue.
+    @Test func phoneCodeStageBesideSlacksCodePage() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "signin-replica")
+        let page = try #require(try SetupRenderPages.stages().first { $0.0 == "stage-phone-code-refused" }?.1)
+
+        // Act
+        let render = try Self.render(
+            page, state: "stage-phone-code-refused", reference: "states/005-magic-code-entry-check-email-light.jpg", size: DesignSize(width: 813, height: 603),
+            into: folder)
+
+        // Assert
+        #expect(render.field.width == 400 && render.field.height == 46)
+        #expect(render.primary.width == 400 && render.primary.minY > render.field.maxY)
+    }
+
+    /// `preferences/072` beside the re-authentication page (3.22.10): the server's browser button over "OR", then the
+    /// password and Sign In, as Slack's providers sit over its email form.
+    @Test func reauthenticationBesideSlacksSignIn() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "signin-replica")
+        let options = try SetupRenderPages.oauth(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)])
+        let server = SetupServer(name: "example.org")
+        let page = SetupReauthPages.page(.choosing(nil), options: options, server: server, context: SetupContext(serverName: "example.org"), attempt: nil)
+
+        // Act
+        let render = try Self.render(
+            page, state: "reauth", reference: "preferences/072-sign-in-email-entry-light.jpg", size: DesignSize(width: 840, height: 640), into: folder)
+
+        // Assert
+        #expect(render.methods.count == 1 && render.methods.allSatisfy { $0.width == 400 && $0.height == 44 })
+        #expect((render.methods.last?.maxY ?? .infinity) < render.field.minY && render.field.maxY < render.primary.minY)
+    }
+
     /// Renders `page` light at `size` in the production setup window, its fields holding `values` and `focusing` being
     /// edited, writes the side-by-side beside it when the capture is on this Mac, and reads the frames the checks need.
     static func render(
@@ -212,4 +274,59 @@ struct SignInReplica {
     let callout: CGRect?
     /// The provider buttons, top to bottom.
     let methods: [CGRect]
+}
+
+/// The pictures a server serves for its identity providers (`sso_login_flow.yaml`'s `icon`), drawn for the renders as
+/// matrix.org's providers carry theirs: Fabric draws a provider's picture only when the server sends one, never from
+/// `brand` (owner decision 16, answer 1), so a render with pictures needs a server that sends them.
+enum ProviderPictures {
+    /// The providers the renders picture.
+    enum Mark {
+        /// A four-colour ring with its bar, Google's colours.
+        case google
+        /// A black disc with a leaf, Apple's black.
+        case apple
+        /// A near-black disc, GitHub's.
+        case github
+        /// An orange diamond, GitLab's.
+        case gitlab
+    }
+
+    /// The decoded picture of `mark`, 36 px square, painted pixel by pixel as the corpus paints its media.
+    static func picture(_ mark: Mark) -> DecodedImage? {
+        let bytes = CorpusFileBytes.png(width: 36, height: 36) { pixel in
+            let dx = Double(pixel.x) - 17.5
+            let dy = Double(pixel.y) - 17.5
+            let distance = (dx * dx + dy * dy).squareRoot()
+            let clear = CorpusColour(red: 0, green: 0, blue: 0, alpha: 0)
+            switch mark {
+            case .google:
+                if dx > 0, abs(dy) < 3, distance < 16 {
+                    return CorpusColour(red: 66, green: 133, blue: 244)
+                }
+                guard distance >= 9, distance < 16 else {
+                    return clear
+                }
+                let angle = atan2(dy, dx) * 180 / .pi
+                switch angle {
+                case -40..<0: return clear
+                case 0..<45: return CorpusColour(red: 66, green: 133, blue: 244)
+                case 45..<135: return CorpusColour(red: 52, green: 168, blue: 83)
+                case -135 ..< -40: return CorpusColour(red: 234, green: 67, blue: 53)
+                default: return CorpusColour(red: 251, green: 188, blue: 5)
+                }
+            case .apple:
+                let leaf = Double(pixel.x) > 18 && Double(pixel.x) < 24 && pixel.y < 7
+                return distance < 13 && pixel.y > 6 || leaf ? CorpusColour(red: 0, green: 0, blue: 0) : clear
+            case .github:
+                return distance < 17 ? CorpusColour(red: 36, green: 41, blue: 46) : clear
+            case .gitlab:
+                return abs(dx) + abs(dy) < 17 ? CorpusColour(red: 226, green: 67, blue: 41) : clear
+            }
+        }
+        guard let source = CGImageSourceCreateWithData(Data(bytes) as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            return nil
+        }
+        return DecodedImage(image: image)
+    }
 }

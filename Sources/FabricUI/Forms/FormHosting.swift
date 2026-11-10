@@ -19,25 +19,22 @@ package enum FormHosting {
         SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
     }
 
-    /// The registration form.
-    package static func registration(_ model: RegistrationModel) -> NSViewController {
-        NSHostingController(rootView: RegistrationView(model: model))
-    }
-
-    /// The re-authentication sheet of a soft-logged-out account, in Slack's dialog (DESIGN 3.22.10); `close` closes it.
+    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10), in a
+    /// sheet on the main window (`dialogWindow`); its Cancel, while no attempt runs, calls `close`.
     package static func reauthentication(_ model: ReauthenticationModel, close: @escaping () -> Void) -> NSViewController {
-        dialog(ReauthenticationView(model: model, close: close))
+        SetupReauthenticationController(model: model, close: close)
     }
 
-    /// The interactive-authentication sheet of an operation that parked for the user, in Slack's dialog (DESIGN
-    /// 3.22.10): the window's modal for an account operation, the setup window's stage form during registration.
-    package static func authenticationStage(_ model: UIAStageModel) -> NSViewController {
-        dialog(UIAStageView(model: model))
+    /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each
+    /// stage a page of the sign-in window (DESIGN 3.22.12), in a sheet on the window that asked (`dialogWindow`).
+    package static func authenticationStage(_ model: UIAStageModel, server: String? = nil) -> NSViewController {
+        SetupStageController(model: model, server: server)
     }
 
-    /// The sheet window of a Slack dialog (`authenticationStage`, `reauthentication`; DESIGN 3.22.10): titled only so it
-    /// can be a sheet, its title bar transparent and without buttons, the dialog drawn to the window's edges, and as large
-    /// as the dialog.
+    /// The sheet window of `authenticationStage` and `reauthentication` (DESIGN 3.22.10), which the window that asked
+    /// begins as a sheet: titled only so it can be a sheet, its title bar transparent and without buttons, the page drawn
+    /// to the window's edges, not resizable, and as large as the page asks (`preferredContentSize`: 520 pt wide and as
+    /// tall as the page's column).
     package static func dialogWindow(_ controller: NSViewController) -> NSWindow {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
         window.titlebarAppearsTransparent = true
@@ -47,17 +44,8 @@ package enum FormHosting {
         }
         window.isReleasedWhenClosed = false
         window.contentViewController = controller
-        window.setContentSize(controller.view.fittingSize)
+        window.setContentSize(controller.preferredContentSize)
         return window
-    }
-
-    /// A Slack dialog's controller: as wide as the dialog and as tall as its content (`PrefsSheet` fills any height it is
-    /// offered), with no safe area, so the sheet window that holds it, whose content runs under its title bar, takes the
-    /// dialog's own size (not the dialog and the title bar's height) and follows it as its content changes.
-    private static func dialog(_ view: some View) -> NSViewController {
-        let controller = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true))
-        controller.safeAreaRegions = []
-        return controller
     }
 
     /// Settings → Notifications.

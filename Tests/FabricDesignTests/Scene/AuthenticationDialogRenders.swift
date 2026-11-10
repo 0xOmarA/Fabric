@@ -8,33 +8,41 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The dialogs an account operation asks through (DESIGN 3.22.10) as the window shows them, in Slack's dialog: an
-/// interactive-authentication stage (the password, refused once; the terms; a browser step) and Sign In Again (its
-/// methods, and a refused password), light and dark, each from the production controller in the production sheet
-/// window (`FormHosting`). Each render
-/// is checked from its sidecar: the stage's title is the sheet's heading at Slack's 28 by 24 pt inset, the dialog is
-/// 420 pt wide (the short form), and its buttons are Slack's 36 pt. The password renders are also written beside Slack's
-/// Create a channel dialog (`channel-management/005` light, `010` dark), resampled to 2x, top-aligned, so a point
-/// measures the same on both sides; a Mac without the captures gets the renders alone (DESIGN.md 5.6).
+/// The sheets an account operation asks through (DESIGN 3.22.10) as the window shows them: an interactive-authentication
+/// stage (the password, refused once; the terms; a browser step) and Sign In Again (its methods, and a refused
+/// password), light and dark, each the production sign-in page controller (`FormHosting.authenticationStage`,
+/// `FormHosting.reauthentication`) in the production sheet window (`FormHosting.dialogWindow`). Each render is checked:
+/// 520 pt wide and exactly as tall as the page asks (a window that also counted its title bar would be 28 pt taller), the
+/// page's title, its sentence and the quiet Cancel at the foot drawn (read from the sidecar), Slack's 400 by 44 pt
+/// aubergine primary, and nothing glass. The light password stage and Sign In Again are also written beside Slack's
+/// sign-in page (`preferences/072`, a 1x capture cropped to the sheet's width around its 400 pt column and resampled to
+/// 2x, top-aligned), so a point measures the same on both sides; a Mac without the capture gets the renders alone
+/// (DESIGN.md 5.6). Slack has no dark capture of its sign-in page, so the dark renders stand alone.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AuthenticationDialogRenders {
     /// The stages: the password, the password the server refused, the terms and a browser step.
-    @Test func authenticationStagesRenderAsSlacksDialog() async throws {
+    @Test func authenticationStagesRenderAsSignInPagesInTheSheet() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s"))
         let terms = try Self.termsPolicies()
-        let stages: [(state: String, request: UIAStageRequest, said: String)] = [
-            ("confirm-password", UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none), "Confirm Your Password"),
+        let stages: [(state: String, request: UIAStageRequest, title: String, said: String)] = [
+            (
+                "confirm-password", UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none),
+                SetupCopy.confirmPasswordTitle, AuthCopy.stage(UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none))
+            ),
             (
                 "confirm-password-refused", UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .rejected(.forbidden)),
-                "The server did not accept that"
+                SetupCopy.confirmPasswordTitle, SetupCopy.wrongPassword
             ),
-            ("accept-terms", UIAStageRequest(session: nil, step: .acceptTerms(terms), previousAttempt: .none), "Terms of Service"),
-            ("continue-in-browser", UIAStageRequest(session: nil, step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none), "Continue in Browser"),
+            ("accept-terms", UIAStageRequest(session: nil, step: .acceptTerms(terms), previousAttempt: .none), SetupCopy.termsTitle, "Terms of Service"),
+            (
+                "continue-in-browser", UIAStageRequest(session: nil, step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none),
+                SetupCopy.browserStepTitle, AuthCopy.stage(UIAStageRequest(session: nil, step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none))
+            ),
         ]
-        var written: [(RenderOutput, String, String)] = []
+        var written: [DialogSheetRender] = []
 
         // Act
         for entry in stages {
@@ -47,14 +55,10 @@ struct AuthenticationDialogRenders {
                 }
                 activity.root("test.uiaExchange", operation: asking)
                 await activity.quiescent()
-                let window = FormHosting.dialogWindow(FormHosting.authenticationStage(model))
-                window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
-                let key = try RenderKey(surface: "s22-dialogs", state: entry.state, appearance: appearance)
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                written.append((output, AuthCopy.stageTitle(entry.request), entry.said))
-                if entry.state == "confirm-password" {
-                    try Self.sideBySide(output, appearance: appearance, state: entry.state)
-                }
+                let controller = FormHosting.authenticationStage(model, server: "example.org")
+                let render = try Self.render(controller, state: entry.state, title: entry.title, said: entry.said, appearance: appearance, into: folder)
+                written.append(render)
+                render.close()
                 model.cancel()
                 await activity.quiescent()
             }
@@ -62,118 +66,91 @@ struct AuthenticationDialogRenders {
 
         // Assert
         #expect(written.count == stages.count * 2)
-        for (output, title, said) in written {
-            Self.expectSlacksDialog(output, title: title)
-            #expect(RenderedText.contains(said, in: output.sidecar), "\(said) not drawn in \(output.png.lastPathComponent)")
-        }
+        written.forEach(Self.expectSignInPageInTheSheet)
     }
 
-    /// Sign In Again with the password, and after the server refused it. Its close ×, pressed as VoiceOver presses it in
-    /// the rendered window, closes the sheet once (the window's `closeForm`).
-    @Test func signInAgainRendersAsSlacksDialog() async throws {
+    /// Sign In Again with the server's browser method and the password, and after the server refused the password. Its
+    /// Cancel, pressed while no attempt runs, closes the sheet once.
+    @Test func signInAgainRendersAsASignInPageInTheSheet() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
-        let profile = HomeserverProfile(
-            baseURL: try HomeserverURL(validating: "https://example.org"), identityServer: .none, versions: SupportedVersions(versions: ["v1.1", "v1.11"]),
-            auth: .legacy(LoginFlows(flows: [LoginFlow(type: .password)])))
+        let options = try SetupRenderPages.oauth(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)])
         let states: [(state: String, refused: Bool, said: String)] = [
             ("sign-in-again", false, AuthCopy.reauthExplanation),
-            ("sign-in-again-refused", true, AuthCopy.reauthNotice(.signIn(.wrongCredentials))),
+            ("sign-in-again-refused", true, SetupCopy.wrongPassword),
         ]
-        var written: [(RenderOutput, String)] = []
+        var written: [DialogSheetRender] = []
         let closes = CloseCount()
-        var pressed: Bool?
+        var closedOnce: Bool?
 
         // Act
         for entry in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
-                let model = ReauthenticationModel(backend: RefusingReauthentication(), options: SignInOptions(profile))
+                let model = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
+                let controller = FormHosting.reauthentication(model) { closes.count += 1 }
+                let page = try #require(controller as? SetupReauthenticationController)
                 if entry.refused {
-                    model.reauthenticate(password: "wrong")
+                    page.pageView.onEdit(.password, "wrong")
+                    page.perform(.signInWithPassword)
                     await model.settled()
                 }
-                let window = FormHosting.dialogWindow(FormHosting.reauthentication(model) { closes.count += 1 })
-                window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
-                let key = try RenderKey(surface: "s22-dialogs", state: entry.state, appearance: appearance)
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                written.append((output, entry.said))
-                if !entry.refused {
-                    try Self.sideBySide(output, appearance: appearance, state: entry.state)
+                let render = try Self.render(controller, state: entry.state, title: AuthCopy.reauthTitle, said: entry.said, appearance: appearance, into: folder)
+                written.append(render)
+                if closedOnce == nil {
+                    page.pageView.leadingButton?.performClick(nil)
+                    closedOnce = closes.count == 1
                 }
-                if pressed == nil, let content = window.contentView {
-                    pressed = Self.pressButton(labelled: PrefsSheetCopy.close, under: content)
-                }
+                render.close()
             }
         }
 
         // Assert
-        #expect(pressed == true)
+        #expect(closedOnce == true)
         #expect(closes.count == 1)
         #expect(written.count == states.count * 2)
-        for (output, said) in written {
-            Self.expectSlacksDialog(output, title: AuthCopy.reauthTitle)
-            #expect(RenderedText.contains(said, in: output.sidecar), "\(said) not drawn in \(output.png.lastPathComponent)")
-        }
+        written.forEach(Self.expectSignInPageInTheSheet)
     }
 
-    /// Expects `output` to draw Slack's short dialog titled `title`, in the window the app shows it in: 420 pt wide, the
-    /// title its heading at the dialog's 28 pt side and 24 pt top insets, every footer button 36 pt tall, and the window
-    /// ending 24 pt under the footer (a window that also counted its title bar would end 28 pt lower, blank).
-    private static func expectSlacksDialog(_ output: RenderOutput, title: String) {
-        let name = output.png.lastPathComponent
-        #expect(output.sidecar.render.size.width == 420, "\(name) is \(output.sidecar.render.size.width) pt wide")
-        let headings = output.sidecar.drawnText.filter { $0.role == "AXHeading" }
-        #expect(headings.map(\.text) == [title], "\(name) headings: \(headings.map(\.text))")
-        if let heading = headings.first {
-            #expect(heading.frame.x == 28, "\(name) title at x \(heading.frame.x)")
-            #expect(abs(heading.frame.y - 24) <= 1, "\(name) title at y \(heading.frame.y)")
+    /// Renders `controller` in the sheet window the app begins (`FormHosting.dialogWindow`) in `appearance`, writes the
+    /// side-by-side of the light password stage and Sign In Again, and reads what the checks need.
+    private static func render(
+        _ controller: NSViewController, state: String, title: String, said: String, appearance: FabricTestHarness.DesignAppearance,
+        into folder: RenderRunFolder
+    ) throws -> DialogSheetRender {
+        let window = FormHosting.dialogWindow(controller)
+        window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
+        let pageView = try #require(controller.view as? SetupPageView)
+        pageView.layoutSubtreeIfNeeded()
+        let key = try RenderKey(surface: "s22-dialogs", state: state, appearance: appearance)
+        let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        if appearance == .light, state == "confirm-password" || state == "sign-in-again" {
+            try sideBySide(output, state: state)
         }
-        let buttons = output.sidecar.drawnText.filter { $0.role == NSAccessibility.Role.button.rawValue && $0.text != "Close" }
-        #expect(!buttons.isEmpty, "\(name) draws no button")
-        for button in buttons {
-            #expect(button.frame.height == 36, "\(name) \(button.text) is \(button.frame.height) pt tall")
-        }
-        if let footer = buttons.map({ $0.frame.y + $0.frame.height }).max() {
-            let height = Double(output.sidecar.render.size.height)
-            #expect(abs(height - footer - 24) <= 1, "\(name) is \(height) pt tall, its footer ends at \(footer)")
-        }
+        return DialogSheetRender(
+            window: window, output: output, title: title, said: said, asked: controller.preferredContentSize, primary: pageView.trailingButton?.frame)
     }
 
-    /// Presses the button labelled `label` among `root`'s accessibility descendants as VoiceOver presses it, and returns
-    /// what the press answered, nil when no such button is there. Hosted SwiftUI's elements are private classes that
-    /// answer the accessibility messages without declaring the protocol (the render turned them on), so they are asked by
-    /// name, as `DrawnTextReader` asks them.
-    private static func pressButton(labelled label: String, under root: NSView) -> Bool? {
-        var pending: [Any] = root.accessibilityChildren() ?? []
-        var visited = 0
-        while let next = pending.popLast(), visited < 5_000 {
-            visited += 1
-            guard let node = next as? NSObject else {
-                continue
-            }
-            let answer = { (key: String) in node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) : nil }
-            if answer("accessibilityRole") as? String == NSAccessibility.Role.button.rawValue, answer("accessibilityLabel") as? String == label {
-                return answer("accessibilityPerformPress") as? Bool
-            }
-            pending += answer("accessibilityChildren") as? [Any] ?? []
-        }
-        return nil
+    /// Expects `render` to draw its sign-in page in the sheet: 520 pt wide and exactly the page's height, its title,
+    /// sentence and Cancel, the 400 by 44 pt primary, and no glass.
+    private static func expectSignInPageInTheSheet(_ render: DialogSheetRender) {
+        let sidecar = render.output.sidecar
+        let name = render.output.png.lastPathComponent
+        #expect(Double(sidecar.render.size.width) == Double(SetupStageController.width), "\(name) is \(sidecar.render.size.width) pt wide")
+        #expect(Double(sidecar.render.size.height) == Double(render.asked.height), "\(name) is \(sidecar.render.size.height) pt tall, its page asks \(render.asked.height)")
+        #expect(!RenderedText.frames(of: render.title, in: sidecar).isEmpty, "\(name) does not draw its title")
+        #expect(RenderedText.contains(render.said, in: sidecar), "\(render.said) not drawn in \(name)")
+        #expect(RenderedText.contains(SetupCopy.cancelButton, in: sidecar), "\(name) draws no Cancel")
+        #expect(render.primary.map { $0.width == 400 && $0.height == 44 } == true, "\(name) primary: \(String(describing: render.primary))")
+        #expect(GlassAudit.findings(in: sidecar).isEmpty, "\(name)")
     }
 
-    /// Writes the side-by-side PNG of `output` beside Slack's Create a channel dialog in `appearance`, when the capture
-    /// is on this Mac: `channel-management/005` (light, a 1.85x capture) or `010` (dark, about 1.23x), each cropped to
-    /// the dialog and resampled to 2x.
-    private static func sideBySide(_ output: RenderOutput, appearance: FabricTestHarness.DesignAppearance, state: String) throws {
-        let (reference, crop, scale): (String, CGRect, CGFloat) =
-            switch appearance {
-            case .dark: ("channel-management/010-create-channel-modal-step1-name-dark.png", CGRect(x: 15, y: 43, width: 650, height: 369), 2 * 527 / 650)
-            case .light: ("channel-management/005-create-channel-modal-step1-name-light.png", CGRect(x: 54, y: 46, width: 972, height: 552), CroppedSideBySide.dialogCaptureScale)
-            }
-        let capture = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(reference)")
-        let mode = appearance == .dark ? "dark" : "light"
-        let target = output.png.deletingLastPathComponent().appending(path: "\(state).\(mode).side-by-side.png")
+    /// Writes the side-by-side PNG of `output` beside Slack's sign-in page (`preferences/072`, 1x), cropped to the sheet's
+    /// 520 pt around its 400 pt column and resampled to 2x, when the capture is on this Mac.
+    private static func sideBySide(_ output: RenderOutput, state: String) throws {
+        let capture = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/preferences/072-sign-in-email-entry-light.jpg")
+        let target = output.png.deletingLastPathComponent().appending(path: "\(state).light.side-by-side.png")
         if FileManager.default.fileExists(atPath: capture.path(percentEncoded: false)) {
-            try CroppedSideBySide.write(reference: capture, crop: crop, scale: scale, render: output.png, to: target)
+            try CroppedSideBySide.write(reference: capture, crop: CGRect(x: 153, y: 0, width: 520, height: 586), scale: 2, render: output.png, to: target)
         }
     }
 
@@ -188,17 +165,32 @@ struct AuthenticationDialogRenders {
     }
 }
 
+/// One sheet's render, its window, and what its checks read.
+@MainActor
+private struct DialogSheetRender {
+    /// The sheet window rendered, kept open until the test is done with its page.
+    let window: NSWindow
+    /// What the renderer wrote.
+    let output: RenderOutput
+    /// The page's title.
+    let title: String
+    /// A sentence the page must draw.
+    let said: String
+    /// The size the page asked its window for.
+    let asked: CGSize
+    /// The primary's frame in the column, when the page has one.
+    let primary: CGRect?
+
+    /// Closes the window, letting its page go.
+    func close() {
+        window.contentViewController = nil
+        window.close()
+    }
+}
+
 /// How many times a sheet's close ran.
 @MainActor
 private final class CloseCount {
     /// The closes so far.
     var count = 0
-}
-
-/// A server that refuses every password re-authentication as a wrong password.
-private struct RefusingReauthentication: ReauthenticationBackend {
-    /// Refuses.
-    func reauthenticate(with method: ReauthMethod) async throws(ReauthFailure) -> ReauthOutcome {
-        throw .signIn(.wrongCredentials)
-    }
 }

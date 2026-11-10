@@ -55,10 +55,12 @@ struct ReauthenticationCompositionTests {
         #expect(row.access == AccessToken("reauthenticated-token"))
     }
 
-    /// Sign In Again opens Slack's dialog in a sheet on the main window (DESIGN 3.22.10), not a window of its own: titled
-    /// only to be a sheet, with no title bar buttons, not resizable, and as wide as Slack's short dialog. A window of its
-    /// own (`present(_:in:controller:)`) would be begun on no window, titled, closable and resizable.
-    @Test func signInAgainIsSlacksDialogOnTheMainWindow() async throws {
+    /// Sign In Again opens its sign-in page (`SetupReauthenticationController`, headed by the homeserver's tile) in a sheet
+    /// on the main window (DESIGN 3.22.10), not a window of its own: titled only to be a sheet, with no title bar buttons,
+    /// not resizable, 520 pt wide and exactly as large as the page asks. A window of its own (`present(_:in:controller:)`)
+    /// would be begun on no window, titled, closable and resizable. The sheet has no close button, so the page's Cancel,
+    /// pressed while no attempt runs, ends it.
+    @Test func signInAgainIsASignInPageInASheetOnTheMainWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         Self.scriptAuthorisationServer(on: open.scene.transport, account: open.account, keys: try await Self.identityKeys(of: open))
@@ -67,16 +69,22 @@ struct ReauthenticationCompositionTests {
             throw ReauthenticationSceneError.noRegistryRow
         }
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
+        let server = SetupServer(name: open.account.homeserver.url.host() ?? "")
 
         // Act
         try #require(open.composition.bannerActions).perform(.reauthenticate)
         await open.commandsSettled()
         let form = try #require(open.window.form)
         let isReauthentication = if case .reauthentication = form.kind { true } else { false }
+        let page = try #require(form.window.contentViewController as? SetupReauthenticationController)
         let shown = (
-            form.sheetParent === open.window.window, form.window.styleMask, form.window.titlebarAppearsTransparent,
-            form.window.contentViewController?.view.fittingSize.width
+            form.sheetParent === open.window.window, form.window.styleMask, form.window.titlebarAppearsTransparent, form.window.frame.size,
+            page.preferredContentSize, page.pageView.page.header, page.pageView.page.title
         )
+        let cancel = try #require(page.pageView.leadingButton)
+        let cancelTitle = cancel.title
+        cancel.performClick(nil)
+        let ended = open.window.form == nil
         await open.close()
 
         // Assert
@@ -84,7 +92,11 @@ struct ReauthenticationCompositionTests {
         #expect(shown.0)
         #expect(shown.1 == [.titled, .fullSizeContentView])
         #expect(shown.2)
-        #expect(shown.3 == 420)
+        #expect(shown.3 == shown.4 && shown.4.width == SetupStageController.width, "window \(shown.3), page \(shown.4)")
+        #expect(shown.5 == .serverTile(server))
+        #expect(shown.6 == AuthCopy.reauthTitle)
+        #expect(cancelTitle == SetupCopy.cancelButton)
+        #expect(ended)
     }
 
     /// The identity keys of the Olm account the store of `open`'s account holds, which the own `/keys/query` of a

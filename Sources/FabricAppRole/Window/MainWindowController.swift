@@ -493,6 +493,7 @@ package final class MainWindowController: NSWindowController {
         input.start()
         switch parts.presentation {
         case .onScreen:
+            WindowScreenPlacement.process.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
