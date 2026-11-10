@@ -30,6 +30,11 @@ package enum IdentityOperationKind: Sendable, Equatable, JSONCodable {
     case changeRecoveryKey(RecoveryKeyChange)
     /// A device adopts the existing identity after a valid recovery key.
     case adoptIdentity
+    /// A device adopts only the backup key from `m.megolm_backup.v1` under the key the user entered, when it opens the
+    /// current version: the repair that obtains the backup key from an older recovery key, whose cross-signing copies
+    /// are gone or belong to a replaced identity (EI 1.26 `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`,
+    /// 1.28 step 12 c).
+    case adoptBackupKey
     /// Create a backup version (user action).
     case enableBackup
     /// Turn key backup off (user action): only `m.key_backup` becomes `{enabled: false}`; no backup version and no
@@ -51,6 +56,7 @@ package enum IdentityOperationKind: Sendable, Equatable, JSONCodable {
         case .setupRecovery: .setupRecovery
         case .changeRecoveryKey: .changeRecoveryKey
         case .adoptIdentity: .adoptIdentity
+        case .adoptBackupKey: .adoptBackupKey
         case .enableBackup: .enableBackup
         case .disableBackup: .disableBackup
         case .resetBackup: .resetBackup
@@ -70,6 +76,7 @@ package enum IdentityOperationKind: Sendable, Equatable, JSONCodable {
         case ("setupRecovery", 2): self = .setupRecovery(try RecoveryKeyChoice(json: parts[1]))
         case ("changeRecoveryKey", 2): self = .changeRecoveryKey(try RecoveryKeyChange(json: parts[1]))
         case ("adoptIdentity", 1): self = .adoptIdentity
+        case ("adoptBackupKey", 1): self = .adoptBackupKey
         case ("enableBackup", 1): self = .enableBackup
         case ("disableBackup", 1): self = .disableBackup
         case ("resetBackup", 2): self = .resetBackup(try BackupResetConsent(json: parts[1]))
@@ -87,6 +94,7 @@ package enum IdentityOperationKind: Sendable, Equatable, JSONCodable {
         case .setupRecovery(let choice): ["setupRecovery", choice.jsonValue()]
         case .changeRecoveryKey(let change): ["changeRecoveryKey", change.jsonValue()]
         case .adoptIdentity: ["adoptIdentity"]
+        case .adoptBackupKey: ["adoptBackupKey"]
         case .enableBackup: ["enableBackup"]
         case .disableBackup: ["disableBackup"]
         case .resetBackup(let consent): ["resetBackup", consent.jsonValue()]
@@ -239,13 +247,16 @@ enum IdentityOperationCode: Int64, PersistedCode, CaseIterable, Sendable {
     case removeOtherCopies = 8
     /// `disableBackup`.
     case disableBackup = 9
+    /// `adoptBackupKey`.
+    case adoptBackupKey = 10
 
     /// Whether the operation publishes cross-signing keys it generated, so its journal row means "generated
     /// keys not yet confirmed published" until its confirmation step (EI 1.26 `publicKeysNotPublished`).
     var publishesIdentity: Bool {
         switch self {
         case .bootstrapCrossSigning, .resetIdentity: true
-        case .setupRecovery, .changeRecoveryKey, .adoptIdentity, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies: false
+        case .setupRecovery, .changeRecoveryKey, .adoptIdentity, .adoptBackupKey, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies:
+            false
         }
     }
 }

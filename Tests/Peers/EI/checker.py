@@ -10,7 +10,9 @@ consistent when (EI 1.26, C67, C71):
   published public key of its role, and no copy under any other key ID;
 - when a backup version exists: its auth data carries a valid signature by the published master key, and the
   `m.megolm_backup.v1` copy under the default key decrypts to the private key of the version's public key,
-  with no copy under any other key ID.
+  with no copy under any other key ID;
+- when no backup version exists: `m.megolm_backup.v1` has no copy under any key ID other than the default (no
+  copy opens a version, and one under another key is a backup key nobody can use or repair, EI 1.26).
 
 Commands: configure, check, decrypt_with, shutdown.
 """
@@ -164,6 +166,10 @@ class Checker:
                 problems.append("backup version not signed by the published master key")
             secrets[BACKUP_SECRET] = self.judge_secret(BACKUP_SECRET, default_id, default_key, auth_data.get("public_key"), problems)
             backup_report = {"version": backup.get("version"), "count": backup.get("count"), "signed_by_master": signed}
+        else:
+            stray = sorted(key_id for key_id in ((self.account_data(BACKUP_SECRET) or {}).get("encrypted") or {}) if key_id != default_id)
+            if stray:
+                problems.append(f"{BACKUP_SECRET} has copies under other keys {stray} and no backup version exists")
         return {
             "published": published, "default_key": default_id, "secrets": secrets, "backup": backup_report,
             "problems": problems, "consistent": not problems,
