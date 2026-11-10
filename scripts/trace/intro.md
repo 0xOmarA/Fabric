@@ -44,12 +44,18 @@ own, every test of each row its prose only mentions, which carries a W15.3 gap (
 those its rows name and those whose doc comment cites it, not those of the rows it names in turn; no count limits what a
 row lists). A test column names a row when its id stands on its own: alone or in a list of ids (`BB-A4, BB-A5`), in a
 bracket of its own after prose ("no such thread (BB-A28)"), as "C59 tests", or as a budget's count ("ES-B16's count",
-"ES-B1's other counts", BB 9.1's "the Main thread row's count"). An id that says where a named test or scenario lives,
-or gives context, is only a mention, like the prose's: a possessive before a named test or a narrower noun (PN-S3's
-`handoverAtEveryPipelinePointLosesAndDuplicatesNothing`, BB-A23's held commit), an id beside a named test in one bracket
-((BB-A6, `handoversKeepAtMostOneSyncInFlight`)) or right before one (PN-S28c `idleHoursLeaveNoResidue`), an id with a
-narrower noun ("C52 wake test", "thumbnail and key-query tests of C51"), and an id after a named scenario or test in its
-clause (`app.mediaScroll` ... is its report (ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of ES-B1, ...).
+"ES-B1's other counts", BB 9.1's "the Main thread row's count"). An id whose own words name part of that row's tests
+and no test of it hands the row that part: a narrower noun ("C52 wake test"), "<noun> tests of <id>" (ES 2.1's C75:
+"thumbnail and key-query tests of C51") or a possessive before a noun other than a count (BB-A7's "PN-S3's cases at
+`sync.afterParse` ...", PN-S46's "PN-T14's quarantine, repair and coalescing interleavings", PN-BUD6's "BB-A23's held
+commit"). Since the design does not say which of them it means, the row lists every test of that row, whatever its own
+count, with the W15.3 gap for tests of a row its text mentions. An id that only says where a named test or scenario
+lives, or gives context, is only a mention, like the prose's: a possessive before a named test, or before a noun that a
+test or suite of its clause names (PN-S3's `handoverAtEveryPipelinePointLosesAndDuplicatesNothing`, PN-S28b's report
+(`AgentSoakGuiReportTests`)), any of the forms above followed by the test it means ("C52 wake test (`name`)"), an id
+beside a named test in one bracket ((BB-A6, `handoversKeepAtMostOneSyncInFlight`)) or right before one (PN-S28c
+`idleHoursLeaveNoResidue`), and an id after a named scenario or test in its clause (`app.mediaScroll` ... is its report
+(ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of ES-B1, ...).
 For the rest, a search: lint rules by their fixtures and every test of the rule test files that names the
 rule, operations by the tests that build their endpoint type, modules and some decisions by test name or by the types
 the decision names, PN-BUD17 by the setting it states. The requirements of REQUIREMENTS.md and BB 0.1's design rules

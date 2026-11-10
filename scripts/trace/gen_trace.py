@@ -69,7 +69,7 @@ Sixth pass (after the fifth review):
   comment names; only a capability without one carries the W15.2 gap.
 
 Seventh pass (after the sixth review):
-- A row id in a test cell gives that row's tests only when it stands on its own (standing_ids); one that says where a
+- A row id in a test cell gives that row's tests only when it stands on its own (test_cell_ids); one that says where a
   named test or scenario lives, or gives context (a possessive before a named test or a narrower noun, an id beside or
   right before a named test, "C52 wake test", an id after a named scenario or test in its clause) is a mention, as the
   prose's are. Law cells are read the same way.
@@ -79,6 +79,16 @@ Seventh pass (after the sixth review):
   check it is not among) is not its test.
 - The capability tests' own support (Tests/FabricCapabilityTests/Support/, such as the answering call engine's tests)
   is test support: its tests are no capability's and enter no row.
+
+Eighth pass (after the seventh review):
+- A row id whose own words in a test cell name part of that row's tests and no test of it (test_cell_ids' delegated
+  ids: a narrower noun, "C52 wake test"; "<noun> tests of <id>", C75's "thumbnail and key-query tests of C51"; "<id>'s
+  <noun>" other than a count, BB-A7's "PN-S3's cases at `sync.afterParse` ...", PN-S46's "PN-T14's quarantine, repair
+  and coalescing interleavings") gives every test of that row whatever the row's own count, with the W15.3 gap for
+  tests of a row its text mentions; before, such an id gave them only to a row with fewer than two tests of its own, so
+  C75, BB-A7, PN-S46, PN-S55, PN-BUD6 and AA-B2 dropped them silently. The same words followed by the test they mean
+  ("the key-query tests of C51 (`name`)", "PN-S28b's report (`AgentSoakGuiReportTests`)") only locate it, and a
+  scenario or pipeline point (`sync.afterParse`) names no test. Law cells are read the same way.
 """
 import json, os, re, sys, collections
 
@@ -747,19 +757,59 @@ def coordinated(clause):
     return re.fullmatch(r'\s*(?:\(\)|\[\])?\s*(?:and|or)\s+', clause[last.end():]) is not None
 
 
-def standing_ids(text):
-    """The row ids a test cell names as the row's test reference: an id that stands on its own, alone or in a list of
-    ids ("BB-A4, BB-A5"), in a bracket of its own after prose ("no such thread (BB-A28)"), as "<id> tests" or as
-    "<id>'s count" or "<id>'s other counts" (the gating count of a budget is its tests). An id that only says where a named test or scenario
-    lives, or gives context, is a mention as the prose's are (row_tests): a possessive before a named test or a
-    narrower noun (PN-S3's `handover...`, BB-A23's held commit, ES-B14's count (`InlineImageTests/...`)); an id beside
-    a named test in the same bracket ((BB-A6, `handoversKeepAtMostOneSyncInFlight`)) or right before one (PN-S28c
-    `idleHoursLeaveNoResidue`, PN-P7 (`AgentBundleGuiTests/...`)); an id with a narrower noun ("C52 wake test",
-    "thumbnail and key-query tests of C51"); and an id after a named scenario or test in its clause, or in a bracket
-    right after one (`app.mediaScroll` ... is its report (ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of
-    ES-B1, ...; `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28)). A list of ids joined by commas or
-    "and" is read as one: what comes before its first id or after its last id judges them all, but a named test
-    right after the list is only its last id's."""
+def names_a_test(text):
+    """Whether a text names a test or a suite (`name`, `Suite/name`, `SuiteTests`), not only a scenario or a pipeline
+    point (`sync.afterParse`, which PN-S3's cases are at)."""
+    return any(NAME_RE.fullmatch(m.group(0)) or SUITE_RE.fullmatch(m.group(0)) for m in re.finditer(r'`[^`]*`', text))
+
+
+def clause_after(text, depths, at):
+    """The text from `at` to the end of its clause at `at`'s bracket depth, nested brackets kept: a clause ends at a
+    `;`, a `:`, a `,` that is not a digit group (2,000), a sentence's end or the close of its bracket."""
+    level, k, ticks = (depths[at] if at < len(depths) else 0), at, False
+    while k < len(text):
+        ch = text[k]
+        if ch == '`':
+            ticks = not ticks
+        elif not ticks:
+            if depths[k] < level:
+                break
+            if depths[k] == level and (ch in ';:' or (ch == ',' and not (text[k - 1:k].isdigit() and text[k + 1:k + 2].isdigit()))
+                                       or (ch == '.' and (k + 1 == len(text) or text[k + 1].isspace()))):
+                break
+        k += 1
+    return text[at:k]
+
+
+# "<noun> tests of <id>" (C75's "thumbnail and key-query tests of C51"): part of that row's tests, none named.
+TESTS_OF = re.compile(r'\b(?!(?:the|all|every|its)\b)[a-z][\w-]*\s+tests?\s+of\s+$')
+# "<id> <noun> test" (ES 2.3's "I C52 wake test"): a narrower noun.
+NARROWER_TEST = re.compile(r'\s+(?!tests?\b)(?:[a-z][\w-]*\s+){1,3}tests?\b')
+
+
+def test_cell_ids(text):
+    """The row ids a test cell names, as (standing, delegated).
+
+    Standing: the row's test reference, an id that stands on its own, alone or in a list of ids ("BB-A4, BB-A5"), in a
+    bracket of its own after prose ("no such thread (BB-A28)"), as "<id> tests" or as "<id>'s count" or "<id>'s other
+    counts" (the gating count of a budget is its tests): the row takes that row's tests as named.
+
+    Delegated: an id whose own words name part of that row's tests and no test of it, a narrower noun ("C52 wake test"),
+    "<noun> tests of <id>" ("thumbnail and key-query tests of C51") or "<id>'s <noun>" other than a count (BB-A7's
+    "PN-S3's cases at `sync.afterParse` ...", PN-S46's "PN-T14's quarantine, repair and coalescing interleavings",
+    PN-BUD6's "BB-A23's held commit"): the row takes that row's tests whatever its own count, with the W15.3 gap for
+    tests of a row its text mentions (row_tests), since the design hands it part of them without naming which.
+
+    Neither (a mention, as the prose's are): an id that only says where a named test or scenario lives, or gives
+    context: a possessive before a named test, or one whose noun a test or suite names (PN-S3's `handover...`, ES-B14's
+    count (`InlineImageTests/...`), PN-S28b's report (`AgentSoakGuiReportTests`)); an id beside a named test in the same
+    bracket ((BB-A6, `handoversKeepAtMostOneSyncInFlight`)) or right before one (PN-S28c `idleHoursLeaveNoResidue`,
+    PN-P7 (`AgentBundleGuiTests/...`)); and an id after a named scenario or test in its clause, or in a bracket right
+    after one (`app.mediaScroll` ... is its report (ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of ES-B1,
+    ...; `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28)).
+
+    A list of ids joined by commas or "and" is read as one: what comes before its first id or after its last id judges
+    them all, but a named test right after the list is only its last id's."""
     text = expand_ranges(text)
     depths = bracket_depths(text)
     runs = []
@@ -768,28 +818,42 @@ def standing_ids(text):
             runs[-1].append(m)
         else:
             runs.append([m])
-    standing = set()
+    standing, delegated = set(), set()
     for run in runs:
         first, last = run[0], run[-1]
         after = text[last.end():]
+        span = bracket_after(after, 0)
+        located = span is not None and names_a_test(after[span[0]:span[1] + 1])
+        if TESTS_OF.search(text[:first.start()]):
+            # Part of the rows' tests, unless a bracket right after names the test it means.
+            if not located:
+                delegated |= set(m.group(1) for m in run)
+            continue
         if re.match(r"['’]s\b", after):
             rest = after[2:]
             count = re.match(r'\s+(?:other\s+)?counts?\b', rest)
-            span = bracket_after(rest, count.end()) if count else None
-            if not count or (span and names_a_thing(rest[span[0]:span[1] + 1])):
+            if count:
+                span = bracket_after(rest, count.end())
+                if span and names_a_thing(rest[span[0]:span[1] + 1]):
+                    continue
+                ids = run
+            else:
+                # A possessive before a named thing locates it; one before a noun that no test or suite of its clause
+                # names hands the row part of the rows' tests.
+                if not re.match(r'\s*`', rest) and not names_a_test(clause_after(text, depths, last.end() + 2)):
+                    delegated |= set(m.group(1) for m in run)
                 continue
-            ids = run
         else:
-            if re.match(r'\s+(?!tests?\b)(?:[a-z][\w-]*\s+){1,3}tests?\b', after):
+            narrower = NARROWER_TEST.match(after)
+            if narrower:
+                if not names_a_test(clause_after(text, depths, last.end() + narrower.end())):
+                    delegated |= set(m.group(1) for m in run)
                 continue
             ids = run
-            span = bracket_after(after, 0)
             if re.match(r'\s*`', after) and names_a_thing(after[:after.find('`', after.find('`') + 1) + 1]):
                 ids = run[:-1]
             elif span and names_a_thing(after[span[0]:span[1] + 1]):
                 ids = run[:-1]
-        if re.search(r'\b(?!(?:the|all|every|its)\b)[a-z][\w-]*\s+tests?\s+of\s+$', text[:first.start()]):
-            continue
         inside = enclosing_bracket(text, depths, first.start())
         if inside is not None and names_a_thing(inside):
             continue
@@ -804,7 +868,7 @@ def standing_ids(text):
             at = opened
         if not follows:
             standing |= set(m.group(1) for m in ids)
-    return standing
+    return standing, delegated
 
 
 def rows_in_words(rid, text):
@@ -823,38 +887,44 @@ def rows_in_words(rid, text):
 
 
 def cell_rows(rid):
-    """The rows a row's test cells name as its test references (standing_ids); for a test cell that reads "as above"
-    (PN 2.3's MP1 to MP9, MP11), also the rows of the row's mechanism cell."""
-    ids = set()
+    """The rows a row's test cells name, as (standing, delegated) (test_cell_ids): the standing ones are its test
+    references, with, for a test cell that reads "as above" (PN 2.3's MP1 to MP9, MP11), the rows of the row's mechanism
+    cell; the delegated ones hand it part of their tests without naming one."""
+    ids, delegated = set(), set()
     for text in own_test_texts(rid):
-        ids |= standing_ids(text) | rows_in_words(rid, text)
+        standing, handed = test_cell_ids(text)
+        ids |= standing | rows_in_words(rid, text)
+        delegated |= handed
     if test_cells(rid).strip() == 'as above':
         ids |= set(referenced_ids((REQ_BY_ID[rid]['cells'] + [''])[1]))
-    return ids
+    return ids, delegated - ids
 
 
 def row_tests(rid):
     """A row's tests: its own (direct_tests), then every own test of each row its test cells name on its own (cell_rows,
-    standing_ids), whatever its own count, found as that row found it; and, only when it has fewer than two tests of its
-    own, every own test of each row its prose or its test cells only mention, as a suggestion (`ref`, a W15.3 gap). A row's own tests are those the documents
-    name in its rows and those whose doc comment cites it, never those of the rows it names in turn. A row written as
-    "<id> variant" gives none of its tests: the variant is a test of its own, which the Gap names."""
+    test_cell_ids' standing ids), whatever its own count, found as that row found it; every own test of each row whose
+    own words in a test cell hand it part of that row's tests without naming one ("thumbnail and key-query tests of
+    C51", "PN-S3's cases at ...", "C52 wake test"), whatever its own count, as a suggestion (`ref`, a W15.3 gap); and,
+    only when it has fewer than two tests of its own, every own test of each row its prose or its test cells only
+    mention, as a suggestion too. A row's own tests are those the documents name in its rows and those whose doc comment
+    cites it, never those of the rows it names in turn. A row written as "<id> variant" gives none of its tests: the
+    variant is a test of its own, which the Gap names."""
     direct = direct_tests(rid)
     found = Found().merge(direct)
     found.missing = list(direct.missing)
     found.unrecorded = list(direct.unrecorded)
-    in_test_cell = cell_rows(rid)
+    in_test_cell, delegated = cell_rows(rid)
     texts = row_texts.get(rid, []) + [own_text(rid)]
     variants = variant_ids(' '.join(texts))
     found.variants = sorted(variants - {rid})
     suggest = len(found.tests) < 2
     mentioned = referenced_ids(' '.join(texts))
-    for ref_id in list(dict.fromkeys(mentioned + sorted(in_test_cell - set(mentioned)))):
+    for ref_id in list(dict.fromkeys(mentioned + sorted((in_test_cell | delegated) - set(mentioned)))):
         if ref_id == rid or ref_id in variants:
             continue
         if ref_id in in_test_cell:
             found.merge(direct_tests(ref_id))
-        elif suggest:
+        elif ref_id in delegated or suggest:
             found.merge(direct_tests(ref_id), 'ref')
     return found
 
@@ -1391,12 +1461,14 @@ def make_row(rid):
         named = named_tests(text, rid=rid)
         found.add(named.tests, 'named')
         found.missing, found.unrecorded = named.missing, named.unrecorded
-        # A row the cell names on its own gives every test it has; one it only mentions (standing_ids), a suggestion.
-        standing, suggest = standing_ids(text), len(found.tests) < 2
+        # A row the cell names on its own gives every test it has; one whose words hand the law part of its tests
+        # (test_cell_ids' delegated ids) gives its own as suggestions whatever the law's count, and one it only
+        # mentions, suggestions while the law has fewer than two tests.
+        (standing, delegated), suggest = test_cell_ids(text), len(found.tests) < 2
         for x in referenced_ids(text):
             if x in standing:
                 found.merge(row_tests(x))
-            elif suggest:
+            elif x in delegated or suggest:
                 found.merge(direct_tests(x), 'ref')
         if not found.tests:
             extras.append('the matrix names "%s" but no test' % clean(re.sub(r'`', '', text), 120))

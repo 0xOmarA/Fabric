@@ -525,9 +525,10 @@ struct TraceGeneratorTests {
     /// counts"). An id that says where a named test or scenario lives, or gives context, is a mention as the prose's
     /// are, so a row with two tests of its own lists none of its tests and one with fewer lists them with the W15.3 gap:
     /// a possessive before a named test (BB-A6's "PN-S3's `handover...`", C78's "ES-B14's count (`name`)"), an id
-    /// beside a named test in one bracket ("(BB-A6, `name`)") or right before one ("cycles: PN-S28c `name`"), an id with a
-    /// narrower noun ("I C52 wake test"), and an id after a named scenario or test in its clause ("`app.mediaScroll` is
-    /// its report (ES-S4)", "`AppGuiReportTests` runs the `app.*` scenarios of ES-B14 and ES-B16").
+    /// beside a named test in one bracket ("(BB-A6, `name`)") or right before one ("cycles: PN-S28c `name`"), and an id
+    /// after a named scenario or test in its clause ("`app.mediaScroll` is its report (ES-S4)", "`AppGuiReportTests`
+    /// runs the `app.*` scenarios of ES-B14 and ES-B16"). An id with a narrower noun ("I C52 wake test") hands the row
+    /// part of its tests, so a row without tests of its own lists them with that gap too (the next test has the rest).
     @Test func traceGeneratorTakesARowIdInATestColumnAsItsTestsOnlyWhenItStandsOnItsOwn() async throws {
         // Arrange
         let files = [
@@ -682,6 +683,179 @@ struct TraceGeneratorTests {
         #expect(
             rows["C83"]
                 == GeneratedTraceRow(tests: ["FabricUITests/firstFrameMakesZeroRequests", "FabricUITests/catchUpAppliesAtMostOnceToTheUIPerFrame"], gap: ""))
+    }
+
+    /// A row id whose own words in a test column name part of that row's tests and no test of it hands the row those
+    /// tests: a row with two tests of its own lists every test of the named row too, with the W15.3 gap for tests of a
+    /// row its text mentions. The forms: "<noun> tests of <id>" (ES 2.1's C75: "I thumbnail and key-query tests of
+    /// C51", and law 5's "the wake tests of C52"), "<id>'s <noun>" other than a count (BB-A7's "PN-S3's cases at
+    /// `sync.afterParse` ...", PN-S46's "PN-T14's quarantine, repair and coalescing interleavings") and a narrower noun
+    /// ("I C52 wake test"). The same words with the test they mean named after them only locate it, so the row lists
+    /// that test alone: "the key-query tests of C51 (`name`)", "PN-S28b's report (`name`)", "C52 wake test (`name`)".
+    @Test func traceGeneratorGivesARowTheTestsOfARowItsTestColumnHandsItPartOfWithTheMentionsGap() async throws {
+        // Arrange
+        let files = [
+            "docs/PLAN.md": """
+                # Plan
+
+                ## 3. Failure-mode regression tests by package
+
+                | Mode | Package |
+                |------|---------|
+                | C51 | W5.1 |
+                | C52 | W5.1 |
+                | C53 | W5.1 |
+                | C54 | W5.1 |
+                | C75 | W12.1 |
+                | C76 | W12.1 |
+                | C80 | W12.1 |
+
+                """,
+            "docs/ARCHITECTURE.md": """
+                # Architecture
+
+                ### 4.1 Laws
+
+                | Law | Mechanism | Regression tests |
+                |-----|-----------|------------------|
+                | 5 A wake is a new network epoch | Network epochs | `lawWakeEpochIsCountedOnce`, `lawWakeEpochIsLoggedOnce`; the wake tests of C52 |
+
+                ### 4.2 Critical failure modes
+
+                | Mode | Mechanism | Regression tests |
+                |------|-----------|------------------|
+                | C51 Missing retries | Breakers | `deadRemoteServerYieldsAtMostTwoKeyQueries`, `thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour` |
+                | C52 Sleep and wake | Network epochs | `wakeCancelsBlackHoledLongPollAndReissues`, `interfaceChangeReissuesTheLongPollAtOnce` |
+                | C53 Lost wake | Epochs | `epochChangeNeverRestartsAFlowingBody`, `wakeCancelsTheRequestIssuedBeforeSleep`; I C52 wake test |
+                | C54 Missed wake | Epochs | `epochCountsEachInterfaceChange`, `epochLogsEachWakeOfTheMac`; C52 wake test (`wakeCancelsBlackHoledLongPollAndReissues`) |
+                | C75 Request storms | Admission | S `idleRequestsAreExactlyOneLongPollPerPeriod`; I `paginateLineFillsTheVisibleGap`; I thumbnail and key-query tests of C51 |
+                | C76 Retry storms | Admission | `retryStormIsPausedByTheBreaker`, `retryStormIsLoggedOnlyOnce`; the key-query tests of C51 (`deadRemoteServerYieldsAtMostTwoKeyQueries`) |
+                | C80 Agent leaks | Three layers | `headlessRoleHoldsNoAppOnlyState`, `handoversLeaveNoResidueInTheAgent`, with the footprint over hours as PN-S28b's report (`agentFootprintStaysFlatOverHours`) |
+
+                """,
+            "docs/architecture/00-backbone.md": """
+                # Backbone
+
+                ## 11. Backbone acceptance tests
+
+                | # | Test | Target | Counterparts | Asserts |
+                |---|------|--------|--------------|---------|
+                | BB-A7 | `newOwnerDecryptsARotatedRoomKeyAroundAYield`, `agentReceivedOlmSessionUsedByAppAfterHandover`; the Olm steps of a batch are PN-S3's cases at `sync.afterParse` and `e2ee.afterToDevice` | FabricSystemTests | none | The new owner decrypts. |
+
+                """,
+            "docs/architecture/10-process-and-notifications.md": """
+                # Process and notifications
+
+                ### 4.2 Tests
+
+                | # | Test | Asserts |
+                |---|------|---------|
+                | PN-T14 | `horizonEligibilityIsPlacementOnce`, `mentionRacingABootstrapChunkIsNotifiedOnce` | Each mention once. |
+                | PN-S3 | `handoverAtEveryPipelinePointLosesAndDuplicatesNothing`, `everyPointAHandoverReachesHasHandoverCases` | Nothing is lost. |
+                | PN-S28b | `agentFootprintStaysFlatOverHours`, `agentFootprintStaysFlatAfterACatchUp` | A flat footprint. |
+                | PN-S46 | `mentionsPlacedByARepairAndALiveSegmentAreNotifiedOnce` and `quarantinedMentionIsNotifiedOnceByAFill` and PN-T14's quarantine, repair and coalescing interleavings (CR-W13-84) | Each mention once. |
+
+                """,
+            "Tests/FabricIntegrationTests/Sample/StormTests.swift": TraceGeneration.suite(
+                "StormTests",
+                [
+                    TraceGeneration.test("deadRemoteServerYieldsAtMostTwoKeyQueries", doc: "Two key queries at most."),
+                    TraceGeneration.test("thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour", doc: "Five requests an hour."),
+                    TraceGeneration.test("idleRequestsAreExactlyOneLongPollPerPeriod", doc: "One long poll."),
+                    TraceGeneration.test("paginateLineFillsTheVisibleGap", doc: "The gap is filled."),
+                    TraceGeneration.test("retryStormIsPausedByTheBreaker", doc: "The breaker pauses."),
+                    TraceGeneration.test("retryStormIsLoggedOnlyOnce", doc: "One log line."),
+                ]),
+            "Tests/FabricIntegrationTests/Sample/WakeTests.swift": TraceGeneration.suite(
+                "WakeTests",
+                [
+                    TraceGeneration.test("wakeCancelsBlackHoledLongPollAndReissues", doc: "A wake cancels the long poll."),
+                    TraceGeneration.test("interfaceChangeReissuesTheLongPollAtOnce", doc: "An interface change reissues."),
+                    TraceGeneration.test("epochChangeNeverRestartsAFlowingBody", doc: "A flowing body is kept."),
+                    TraceGeneration.test("wakeCancelsTheRequestIssuedBeforeSleep", doc: "The old request is cancelled."),
+                    TraceGeneration.test("epochCountsEachInterfaceChange", doc: "Each change counts."),
+                    TraceGeneration.test("epochLogsEachWakeOfTheMac", doc: "Each wake is logged."),
+                    TraceGeneration.test("lawWakeEpochIsCountedOnce", doc: "The epoch counts once."),
+                    TraceGeneration.test("lawWakeEpochIsLoggedOnce", doc: "The epoch is logged once."),
+                ]),
+            "Tests/FabricSystemTests/Sample/HandoverTests.swift": TraceGeneration.suite(
+                "HandoverTests",
+                [
+                    TraceGeneration.test("newOwnerDecryptsARotatedRoomKeyAroundAYield", doc: "The new owner decrypts."),
+                    TraceGeneration.test("agentReceivedOlmSessionUsedByAppAfterHandover", doc: "The session is used."),
+                    TraceGeneration.test("handoverAtEveryPipelinePointLosesAndDuplicatesNothing", doc: "Every point."),
+                    TraceGeneration.test("everyPointAHandoverReachesHasHandoverCases", doc: "Every point has its cases."),
+                    TraceGeneration.test("headlessRoleHoldsNoAppOnlyState", doc: "No app-only state."),
+                    TraceGeneration.test("handoversLeaveNoResidueInTheAgent", doc: "No residue."),
+                    TraceGeneration.test("agentFootprintStaysFlatOverHours", doc: "Flat over hours."),
+                    TraceGeneration.test("agentFootprintStaysFlatAfterACatchUp", doc: "Flat after a catch-up."),
+                ]),
+            "Tests/FabricNotifyTests/Sample/WriterOrderTests.swift": TraceGeneration.suite(
+                "WriterOrderTests",
+                [
+                    TraceGeneration.test("horizonEligibilityIsPlacementOnce", doc: "Placement once."),
+                    TraceGeneration.test("mentionRacingABootstrapChunkIsNotifiedOnce", doc: "Once against a chunk."),
+                    TraceGeneration.test("mentionsPlacedByARepairAndALiveSegmentAreNotifiedOnce", doc: "Once in any order."),
+                    TraceGeneration.test("quarantinedMentionIsNotifiedOnceByAFill", doc: "Once by a fill."),
+                ]),
+        ]
+        let c51 = ["FabricIntegrationTests/deadRemoteServerYieldsAtMostTwoKeyQueries", "FabricIntegrationTests/thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour"]
+        let c52 = ["FabricIntegrationTests/wakeCancelsBlackHoledLongPollAndReissues", "FabricIntegrationTests/interfaceChangeReissuesTheLongPollAtOnce"]
+
+        // Act
+        let rows = try await TraceGeneration.rows(files)
+
+        // Assert
+        let mentioned = "W15.3: tests of a row its text mentions; confirm each fails when it breaks"
+        #expect(
+            rows["C75"]
+                == GeneratedTraceRow(
+                    tests: ["FabricIntegrationTests/idleRequestsAreExactlyOneLongPollPerPeriod", "FabricIntegrationTests/paginateLineFillsTheVisibleGap"] + c51,
+                    gap: mentioned))
+        #expect(
+            rows["LAW-5"]
+                == GeneratedTraceRow(
+                    tests: ["FabricIntegrationTests/lawWakeEpochIsCountedOnce", "FabricIntegrationTests/lawWakeEpochIsLoggedOnce"] + c52, gap: mentioned))
+        #expect(
+            rows["BB-A7"]
+                == GeneratedTraceRow(
+                    tests: [
+                        "FabricSystemTests/newOwnerDecryptsARotatedRoomKeyAroundAYield", "FabricSystemTests/agentReceivedOlmSessionUsedByAppAfterHandover",
+                        "FabricSystemTests/handoverAtEveryPipelinePointLosesAndDuplicatesNothing", "FabricSystemTests/everyPointAHandoverReachesHasHandoverCases",
+                    ], gap: mentioned))
+        #expect(
+            rows["PN-S46"]
+                == GeneratedTraceRow(
+                    tests: [
+                        "FabricNotifyTests/mentionsPlacedByARepairAndALiveSegmentAreNotifiedOnce", "FabricNotifyTests/quarantinedMentionIsNotifiedOnceByAFill",
+                        "FabricNotifyTests/horizonEligibilityIsPlacementOnce", "FabricNotifyTests/mentionRacingABootstrapChunkIsNotifiedOnce",
+                    ], gap: mentioned))
+        #expect(
+            rows["C53"]
+                == GeneratedTraceRow(
+                    tests: ["FabricIntegrationTests/epochChangeNeverRestartsAFlowingBody", "FabricIntegrationTests/wakeCancelsTheRequestIssuedBeforeSleep"] + c52,
+                    gap: mentioned))
+        #expect(
+            rows["C76"]
+                == GeneratedTraceRow(
+                    tests: [
+                        "FabricIntegrationTests/retryStormIsPausedByTheBreaker", "FabricIntegrationTests/retryStormIsLoggedOnlyOnce",
+                        "FabricIntegrationTests/deadRemoteServerYieldsAtMostTwoKeyQueries",
+                    ], gap: ""))
+        #expect(
+            rows["C80"]
+                == GeneratedTraceRow(
+                    tests: [
+                        "FabricSystemTests/headlessRoleHoldsNoAppOnlyState", "FabricSystemTests/handoversLeaveNoResidueInTheAgent",
+                        "FabricSystemTests/agentFootprintStaysFlatOverHours",
+                    ], gap: ""))
+        #expect(
+            rows["C54"]
+                == GeneratedTraceRow(
+                    tests: [
+                        "FabricIntegrationTests/epochCountsEachInterfaceChange", "FabricIntegrationTests/epochLogsEachWakeOfTheMac",
+                        "FabricIntegrationTests/wakeCancelsBlackHoledLongPollAndReissues",
+                    ], gap: ""))
     }
 
     /// BB 9.1's budget table, the single source of every budget, gives `BB-BUD<n>` rows (its laws above are not
