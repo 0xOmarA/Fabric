@@ -6,8 +6,8 @@ import FabricTestHarness
 import Foundation
 
 /// One command as the host's `agentCommands` probe reads it from committed data (agent access 6.3, 17.3): its
-/// registered status with the success, failure and wait it holds, beside its owner's commit, the live intent row and
-/// the end kept with its payload once the engine deleted the row.
+/// registered status with the success, failure and wait it holds, beside its owner's commit: the live intent row, the
+/// payload kept at import and the end kept with it once the engine deleted the row.
 struct CommandReading: Sendable, Equatable, CustomStringConvertible {
     /// The command ID in hex.
     let command: String
@@ -27,6 +27,8 @@ struct CommandReading: Sendable, Equatable, CustomStringConvertible {
     let intent: CommittedState?
     /// The end kept beside the payload.
     let end: CommittedState?
+    /// The command's payload as its owner kept it at import, `nil` when none is kept.
+    let payload: JSONValue?
 
     /// One `commands` element of the probe's answer.
     init(_ view: JSONView) throws {
@@ -39,6 +41,7 @@ struct CommandReading: Sendable, Equatable, CustomStringConvertible {
         wait = try? view.decode(String.self, at: "wait")
         intent = try? CommittedState(view.member("intent"))
         end = try? CommittedState(view.member("end"))
+        payload = Self.present(try? view.member("payload").value())
     }
 
     /// `value` unless it is JSON's `null`.
@@ -51,7 +54,7 @@ struct CommandReading: Sendable, Equatable, CustomStringConvertible {
         let parts: [(String, String?)] = [
             ("kind", kind), ("status", status), ("result", result.map { String(decoding: $0.encoded(), as: UTF8.self) }), ("resultKind", resultKind),
             ("failure", failure.map { String(decoding: $0.encoded(), as: UTF8.self) }), ("wait", wait), ("intent", intent?.description),
-            ("end", end?.description),
+            ("end", end?.description), ("payload", payload.map { String(decoding: $0.encoded(), as: UTF8.self) }),
         ]
         return "\(command) {" + parts.map { "\($0.0): \($0.1 ?? "-")" }.joined(separator: ", ") + "}"
     }
@@ -92,6 +95,10 @@ enum OperationStatusFinding: Sendable, Equatable {
     case resultNotTheKinds(point: String, command: String, kind: String?, resultKind: String?)
     /// The success value names, at `member`, what the server does not hold: the value read, then the server's.
     case resultNotAtTheServer(point: String, command: String, member: String, result: String, server: String)
+    /// The success value names, at `member`, what neither the command's kept payload nor the server's answer to the
+    /// command's own request committed (`CommittedAnswers`): the value read, then what was committed (`none` when the
+    /// command made no such request, or its kind has no rule tying the member to one).
+    case resultNotTheCommitted(point: String, command: String, member: String, result: String, committed: String)
     /// At the last reading, once every step was allowed and every request answered, the non-owner read no status of a
     /// command the case made, or read the command not at all.
     case unreadAtTheEnd(command: String)
@@ -115,6 +122,8 @@ private struct OperationStatusReading {
     var readings: [(point: String, commands: [CommandReading])] = []
     /// What was found wrong so far.
     var findings: [OperationStatusFinding] = []
+    /// The answers the owners' listeners recorded so far (`CommittedAnswers`), each once.
+    var answers: [RecordedResponse] = []
 }
 
 /// The holds AA-G23 puts on one host's listener (agent access 17.5): the answer of the next state-changing request of
@@ -162,6 +171,145 @@ struct OperationStatusHolds: Sendable {
     }
 }
 
+/// What the server answered the requests a command sends, as the owner's listener saw them (agent access 6.3's
+/// successes, AA-G23): a `record` rule on each owning host's listener keeps every answer to a request of
+/// `OperationStatusHolds`' shapes, so an event-valued success is compared with what the server answered the command's
+/// own request, never only with an event that exists. A command's own request is named by its kept payload:
+///
+/// | Kind | The success's `event` (and `room`) |
+/// |------|------------------------------------|
+/// | `sync.sendRoomEvent` | the `event_id` answered to the `PUT` of a send into the payload's `room` with the payload's `txn` |
+/// | `sync.setState` | the `event_id` answered to the `PUT` of the payload's `type` and `key` into its `room` |
+/// | `sync.openDM` | `room` a `room_id` answered to a `POST /createRoom`; `event`, present exactly when the payload has a `message`, the `event_id` answered to the send of the message's `txn` into that room |
+/// | `sync.membership` | `room` the payload's; `event`, present exactly when the payload has a `message`, as `sync.openDM`'s |
+/// | `sync.markRead` | `room` and `event` the payload's |
+///
+/// Any other kind whose success names an `event` is a finding: no rule ties it to a request, so it cannot be checked.
+enum CommittedAnswers {
+    /// Records every answer to a command's request at `host`'s listener.
+    static func record(at host: ProcessRigHost) async throws {
+        for match in [OperationStatusHolds.puts, OperationStatusHolds.posts] {
+            _ = try await host.listener.addRule(match, .record)
+        }
+    }
+
+    /// Adds what `host`'s listener recorded that `answers` does not hold yet.
+    static func collect(at host: ProcessRigHost, into answers: inout [RecordedResponse]) async throws {
+        for answer in try await host.listener.recordedResponses() where !answers.contains(answer) {
+            answers.append(answer)
+        }
+    }
+
+    /// What is wrong with `read`'s success value `result` against its kept payload and `answers`: each member the table
+    /// above names that the success names otherwise, or leaves out.
+    static func findings(of read: CommandReading, result: JSONValue, answers: [RecordedResponse], point: String) -> [OperationStatusFinding] {
+        let value = text(in: result)
+        let payload = text(in: read.payload ?? .null)
+        let message: (String) -> String? = { key in
+            guard case .object(let object)? = read.payload, let member = object[JSONKey("message")] else {
+                return nil
+            }
+            return text(in: member)(key)
+        }
+        let answered = Answered(answers)
+        var expected: [(member: String, committed: [String])] = []
+        switch read.kind {
+        case "sync.sendRoomEvent":
+            expected = [("room", [payload("room")].compactMap { $0 }), ("event", answered.sends(into: payload("room"), txn: payload("txn")))]
+        case "sync.setState":
+            expected = [
+                ("room", [payload("room")].compactMap { $0 }), ("type", [payload("type")].compactMap { $0 }), ("key", [payload("key")].compactMap { $0 }),
+                ("event", answered.states(in: payload("room"), type: payload("type"), key: payload("key"))),
+            ]
+        case "sync.openDM":
+            expected = [("room", answered.createdRooms)]
+            if message("txn") != nil || value("event") != nil {
+                expected.append(("event", answered.sends(into: value("room"), txn: message("txn"))))
+            }
+        case "sync.membership":
+            expected = [("room", [payload("room")].compactMap { $0 })]
+            if message("txn") != nil || value("event") != nil {
+                expected.append(("event", answered.sends(into: payload("room"), txn: message("txn"))))
+            }
+        case "sync.markRead":
+            expected = [("room", [payload("room")].compactMap { $0 }), ("event", [payload("event")].compactMap { $0 })]
+        default:
+            if value("event") != nil {
+                expected = [("event", [])]
+            }
+        }
+        return expected.compactMap { member, committed in
+            let named = value(member)
+            if let named, committed.contains(named) {
+                return nil
+            }
+            return .resultNotTheCommitted(
+                point: point, command: read.command, member: member, result: named ?? "none", committed: committed.isEmpty ? "none" : committed.joined(separator: " "))
+        }
+    }
+
+    /// The string at `key` of an object value, `nil` for anything else.
+    static func text(in value: JSONValue) -> (String) -> String? {
+        { key in
+            guard case .object(let object) = value, case .string(let text)? = object[JSONKey(key)] else {
+                return nil
+            }
+            return text
+        }
+    }
+}
+
+/// The server's successful answers among recorded ones, by the request they answered: each path split into its
+/// percent-decoded segments, so `["", "_matrix", "client", "v3", "rooms", room, "send", type, txn]` names a send.
+private struct Answered {
+    /// Each successful answer's path segments and body.
+    let answers: [(segments: [String], body: String)]
+
+    /// The successful ones of `recorded`.
+    init(_ recorded: [RecordedResponse]) {
+        answers = recorded.filter { (200..<300).contains($0.status) }.map { answer in
+            (answer.path.split(separator: "/", omittingEmptySubsequences: false).map { String($0).removingPercentEncoding ?? String($0) }, answer.body)
+        }
+    }
+
+    /// The `event_id`s answered to a send of `txn` into `room`, of any event type (an encrypted room's sends are
+    /// `m.room.encrypted`).
+    func sends(into room: String?, txn: String?) -> [String] {
+        guard let room, let txn else {
+            return []
+        }
+        return member("event_id") { $0.count == 9 && Array($0[..<6]) == Self.rooms + [room] && $0[6] == "send" && $0[8] == txn }
+    }
+
+    /// The `event_id`s answered to a state event of `type` and `key` put into `room`; an empty key may end the path.
+    func states(in room: String?, type: String?, key: String?) -> [String] {
+        guard let room, let type, let key else {
+            return []
+        }
+        return member("event_id") { segments in
+            guard segments.count >= 8, Array(segments[..<8]) == Self.rooms + [room, "state", type] else {
+                return false
+            }
+            return segments.count == 8 ? key.isEmpty : segments.count == 9 && segments[8] == key
+        }
+    }
+
+    /// The `room_id`s answered to a room creation.
+    var createdRooms: [String] {
+        member("room_id") { $0 == ["", "_matrix", "client", "v3", "createRoom"] }
+    }
+
+    /// The client API's rooms path, up to the room.
+    private static let rooms = ["", "_matrix", "client", "v3", "rooms"]
+
+    /// The `key` of each answer whose path `matches`.
+    private func member(_ key: String, where matches: ([String]) -> Bool) -> [String] {
+        answers.filter { matches($0.segments) }.compactMap { answer in
+            try? JSONDocument.parse(Array(answer.body.utf8)).root.decode(String.self, at: JSONKey(key))
+        }
+    }
+}
+
 /// The cases AA-G23 drives (agent access 17.5): a case whose tool submits a command; a tool that only reads or waits
 /// prepares no kind, so it has no operation whose status a process could read.
 enum OperationStatusCases {
@@ -199,7 +347,9 @@ extension MCPScenario {
     /// its runtime held, which opens the root and the account's store but never acquires the account, and quits after
     /// the reading). The non-owner's reading must equal the owner's, whose intent row and kept end are what the intent
     /// committed; its status must be one that commit allows (`allowedStatuses`), a failure must carry the committed
-    /// shared reason, and a success must hold a value of the command's own kind naming what the server holds. Once every
+    /// shared reason, and a success must hold a value of the command's own kind naming what the command committed (the
+    /// event the server answered the command's own request with, `CommittedAnswers`, recorded at every owner's
+    /// listener) and what the server holds. Every host the run launches registers the scenario's kinds. Once every
     /// step was allowed and every request answered, every command the case made must read a status: a probe or a reader
     /// that reads nothing would otherwise agree with itself and pass.
     func operationStatusRun(of toolCase: ToolCase, client: MCPClientPeer) async throws -> OperationStatusRun {
@@ -208,6 +358,7 @@ extension MCPScenario {
         let owner = runningApp ?? agent
         var reading = OperationStatusReading(before: Set(try await liveAgentCommands(through: owner)))
         let posted = try postedSteps()
+        try await CommittedAnswers.record(at: owner)
         let holds = try await OperationStatusHolds.add(at: owner)
         let answer = try await client.callTool(tool.name, arguments: bound.arguments)
         try await settle()
@@ -264,29 +415,33 @@ extension MCPScenario {
             }
             return
         }
-        let launched = try await rig.launch(.app)
+        let launched = try await rig.launch(.app, arguments: catalog.launchRegistrations)
         try await settle()
+        try await CommittedAnswers.record(at: launched)
         let holds = try await OperationStatusHolds.add(at: launched)
         _ = try await launched.command("answerAgentStep", ["step": .string(step), "account": .string(world.alice.key.rawValue), "allow": true])
         try await settle()
         try await read(at: "\(point) allowed", owner: launched, into: &reading)
         try await releaseEachHeld(holds, at: launched, point: point, into: &reading)
         try await holds.remove()
+        try await CommittedAnswers.collect(at: launched, into: &reading.answers)
         try await launched.quit()
         try await settle()
         try await read(at: "\(point) after the app quit", owner: agent, into: &reading)
     }
 
-    /// One reading: adds the live agent-origin intents `owner` lists that the case did not start with to the commands,
-    /// reads them in `owner` and in a process that does not own the account, and adds what is wrong.
+    /// One reading: adds the live agent-origin intents `owner` lists that the case did not start with to the commands and
+    /// what `owner`'s listener recorded to the answers, reads the commands in `owner` and in a process that does not own
+    /// the account, and adds what is wrong.
     private func read(at point: String, owner: ProcessRigHost, into reading: inout OperationStatusReading) async throws {
+        try await CommittedAnswers.collect(at: owner, into: &reading.answers)
         for command in try await liveAgentCommands(through: owner) where !reading.before.contains(command) && !reading.commands.contains(command) {
             reading.commands.append(command)
         }
         let owned = try await agentCommands(reading.commands, through: owner)
         let read = try await nonOwnerReading(of: reading.commands, owner: owner)
         reading.readings.append((point, read))
-        reading.findings += try await findings(at: point, owner: owned, nonOwner: read)
+        reading.findings += try await findings(at: point, owner: owned, nonOwner: read, answers: reading.answers)
     }
 
     /// The command IDs of alice's live agent-origin intents, as `host`'s `agentOperations` probe lists them.
@@ -302,7 +457,7 @@ extension MCPScenario {
         if owner !== agent {
             return try await agentCommands(commands, through: agent)
         }
-        let reader = try await rig.launch(.app, arguments: ["--runtime", "held"])
+        let reader = try await rig.launch(.app, arguments: ["--runtime", "held"] + catalog.launchRegistrations)
         let read: Swift.Result<[CommandReading], any Error>
         do {
             read = .success(try await agentCommands(commands, through: reader))
@@ -321,8 +476,11 @@ extension MCPScenario {
         return try answer.member("commands").elements().map(CommandReading.init)
     }
 
-    /// What is wrong with the non-owner's readings at `point`, measured against the owner's.
-    private func findings(at point: String, owner: [CommandReading], nonOwner: [CommandReading]) async throws -> [OperationStatusFinding] {
+    /// What is wrong with the non-owner's readings at `point`, measured against the owner's and, for a success, against
+    /// the server's `answers` to the command's own requests (`CommittedAnswers`).
+    private func findings(at point: String, owner: [CommandReading], nonOwner: [CommandReading], answers: [RecordedResponse]) async throws
+        -> [OperationStatusFinding]
+    {
         var findings: [OperationStatusFinding] = []
         for (owned, read) in zip(owner, nonOwner) {
             if owned != read {
@@ -344,6 +502,7 @@ extension MCPScenario {
                     findings.append(.resultNotTheKinds(point: point, command: read.command, kind: read.kind, resultKind: read.resultKind))
                 }
                 if let result = read.result {
+                    findings += CommittedAnswers.findings(of: read, result: result, answers: answers, point: point)
                     findings += try await serverFindings(of: result, point: point, command: read.command)
                 }
             }
@@ -425,5 +584,18 @@ extension MCPScenario {
         }
         let digits = Array("0123456789abcdef")
         return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0f)]] })
+    }
+}
+
+extension ServedCatalog {
+    /// The `--registrations` option among the agent host's `arguments`, which every host AA-G23 launches takes too (the
+    /// app it launches to answer a step, the held app it reads through), so each registers the kinds the agent serves;
+    /// none when `arguments` names none.
+    var launchRegistrations: [String] {
+        let arguments = self.arguments
+        guard let flag = arguments.firstIndex(of: "--registrations"), arguments.indices.contains(flag + 1) else {
+            return []
+        }
+        return Array(arguments[flag...flag + 1])
     }
 }
