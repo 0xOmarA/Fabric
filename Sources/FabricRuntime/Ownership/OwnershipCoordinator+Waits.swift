@@ -4,6 +4,7 @@ package import FabricStore
 internal import FabricSync
 internal import Foundation
 internal import os
+internal import Synchronization
 
 /// The coordinator's waits and bookkeeping: the registry stage check, the waits for the app to quit and for a
 /// change or a backoff, the `ownershipUnavailable` timer, the hand-over to a waiting wipe, and the published state.
@@ -47,24 +48,26 @@ extension OwnershipCoordinator {
             census: environment.resources)
     }
 
-    /// Waits until no UI role holds `app.lock`, the process quits (`yieldAll`) or the calling task is cancelled.
+    /// Waits until no UI role holds `app.lock`, the process quits (`yieldAll`), the plan or the registry changed after
+    /// `standby` (the slot's `standby` generation the attempt read when it started), or the calling task is cancelled.
     ///
-    /// The lock wait blocks a dedicated thread in `flock` that no cancellation reaches, so it runs as abandonable work
-    /// (`AbandonableWork`): a quit or a cancellation ends the wait at once, and the abandoned thread lets go of the
-    /// shared lock as soon as it gets it. The quit is read from the slot's `quit` signal, whose generation stays 0 until
-    /// the process quits, so a quit that came while the attempt read the registry, before this wait began, ends it too.
-    /// Nothing else ends it: what the account waits on does not matter while the app runs, and the attempt after the app
-    /// quits reads it all again (a change ending the wait would leave a blocked thread behind at every change).
-    func waitForApp(slot: AccountSlot) async {
-        let paths = environment.paths
+    /// The lock wait blocks a dedicated thread in `flock` that no cancellation reaches, so it is the process's one
+    /// `AppStandby`, shared by every account's loop and started only when none runs: this wait waits for its signal,
+    /// which a quit, a change or a cancellation leaves at once, and the next wait takes up the same thread, so a change
+    /// never leaves a blocked thread behind. A change of the plan or the registry ends it so the attempt reads them
+    /// again while the app runs, and the account's state says at once that it is out of scope or not ownable (agent
+    /// access 2.4, PN 1.3.2); the app's commits (`changed(_:)`) do not, as nothing they change matters before the app
+    /// quits. The quit is read from the slot's `quit` signal, whose generation stays 0 until the process quits, so a
+    /// quit that came while the attempt read the registry, before this wait began, ends it too.
+    func waitForApp(slot: AccountSlot, since standby: Int) async {
+        let released = appStandby.released
+        let generation = appStandby.begin(paths: environment.paths, activity: environment.time.activity)
         let quit = slot.quit
-        let census = environment.resources
+        let changed = slot.standby
         await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
-            group.addTask("ownership.appQuit") {
-                _ = await AbandonableWork.run(
-                    "ownership.appQuit.lock", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }, census: census)
-            }
+            group.addTask("ownership.appQuit") { await released.wait(since: generation) }
             group.addTask("ownership.appQuit.quit") { await quit.wait(since: 0) }
+            group.addTask("ownership.appQuit.change") { await changed.wait(since: standby) }
             await group.next()
             group.cancelAll()
         }
@@ -143,6 +146,9 @@ final class AccountSlot {
     var runtime: AccountRuntime?
     /// Woken by every change the loop may wait on.
     let changed = WakeSignal()
+    /// Woken by a change of the plan or the registry, which ends the agent's wait for the app (`waitForApp`) so the
+    /// state follows while the app runs; the app's commits leave it alone.
+    let standby = WakeSignal()
     /// Notified once when the process quits, ending any wait for the lock (its generation is 0 until then).
     let quit = WakeSignal()
     /// Wipes waiting for the runtime's hand-over.
@@ -156,6 +162,48 @@ final class AccountSlot {
 
     /// An empty slot.
     init() {}
+}
+
+/// The agent's standby while the app runs (backbone 3.3): one dedicated thread blocks in `flock(app.lock, LOCK_SH)`
+/// until the app lets go, for every account's loop of the process. A loop that finds the app running starts it unless
+/// it runs (`begin`) and waits for `released`; a loop that stops waiting (a change, a quit) leaves the thread to the
+/// next wait, so the process never blocks more than one thread on `app.lock`. The thread is a tracked root of the
+/// process's activity, an external wait while it blocks (`RoleLock.appStandbyWaitSource`), and outlives a quitting
+/// process's loops only until the app quits, when it lets go of the shared lock at once.
+///
+/// ```swift
+/// let generation = standby.begin(paths: paths, activity: activity)
+/// await standby.released.wait(since: generation)   // the app quit (or the lock cannot be taken at all)
+/// ```
+final class AppStandby: Sendable {
+    /// Notified each time the thread returns: the app let go of `app.lock`.
+    let released = WakeSignal()
+    /// Whether the thread runs.
+    private let running = Mutex(false)
+
+    /// No thread yet.
+    init() {}
+
+    /// Starts the thread unless it runs, and returns the generation of `released` to wait from, read before a thread
+    /// this call starts can return, so its release is never missed.
+    func begin(paths: FabricPaths, activity: Activity) -> Int {
+        let (generation, starts) = running.withLock { running -> (Int, Bool) in
+            let generation = released.generation
+            guard !running else {
+                return (generation, false)
+            }
+            running = true
+            return (generation, true)
+        }
+        if starts {
+            activity.root("ownership.appStandby") { [self] in
+                await RoleLock.waitForAppToQuit(paths)
+                running.withLock { $0 = false }
+                released.notify()
+            }
+        }
+        return generation
+    }
 }
 
 /// Whether the coordinator's process still runs its accounts.
