@@ -134,7 +134,7 @@ struct AppKitBeepGuardTests {
         let observation = window.observe(\.title) { _, _ in }
         defer { observation.invalidate() }
         let key = try Self.key("w")
-        let runtimeClass = String(cString: class_getName(object_getClass(window)))
+        let runtimeClass = NSStringFromClass(try #require(object_getClass(window)))
 
         // Act
         let (_, beeps) = AppKitBeeps.expecting {
