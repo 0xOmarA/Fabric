@@ -19,12 +19,13 @@ struct LintCapabilitySubjectRuleTests {
     /// A capability test that builds its subject is found: an initialiser call, a static factory, `.init(`, a generic
     /// type's initialiser and a production type the test did not declare itself, each named by its type and line, and
     /// the harness's capability folder too; so is each other way Swift names the type (a module-qualified name, an
-    /// implicit member with a declared type, the test's own typealias of it), and a helper of another test-support target
-    /// the tests reach (the harness outside its capability folder, the doubles, the test store, the host kit) that builds
-    /// one, found at the helper's line. The root the allowlist lists, the test's own double named like a production
-    /// type, a generic parameter, harness types and types qualified by a test-support module, a helper's construction the
-    /// allowlist lists for its folder, a helper no test reaches, comments, strings and other test targets are not; an
-    /// allowlist entry without a tag is.
+    /// implicit member with a declared type, the test's own typealias of it, a test-support target's typealias of it,
+    /// plain or qualified by that target), and a helper of another test-support target the tests reach (the harness
+    /// outside its capability folder, the doubles, the test store, the host kit) that builds one, directly or through
+    /// another target's typealias, found at the helper's line. The root the allowlist lists, the test's own double named
+    /// like a production type, a generic parameter, harness types and types qualified by a test-support module, a
+    /// test-support target's typealias of its own double, a helper's construction the allowlist lists for its folder, a
+    /// helper no test reaches, comments, strings and other test targets are not; an allowlist entry without a tag is.
     @Test(arguments: Self.fixtures)
     func capabilityTestsNeverConstructTheirSubject(fixture: BoundaryFixture) async throws {
         // Arrange

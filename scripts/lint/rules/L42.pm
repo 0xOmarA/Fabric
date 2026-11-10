@@ -11,24 +11,30 @@
 #   module), or a production type's nested type, `JSONObject.Member(`, which the finding names `JSONObject.Member`;
 # - an implicit member with a declared type, `let engine: SendEngine = .init(` or `= .open(` (any factory above), a
 #   parameter's default value included;
-# - any of them through a typealias the scanned files declare (`typealias Uploader = FabricCore.Uploader`), named by
-#   the production type it stands for.
+# - any of them through a typealias the scanned files declare (`typealias Uploader = FabricCore.Uploader`), or one a
+#   followed helper target declares (`package typealias Engine = SendEngine` in FabricTestDoubles), named by the
+#   production type it stands for.
 #
 # The types are read from every Swift file of Sources/ outside the test-side targets (Lint::SwiftText's test support,
 # FabricHostKit, FabricAgentAccessFixtures and the executables FabricBench, FabricHost and FabricPlatformProbe): each
 # `struct`, `enum`, `class`, `actor` and `typealias` declared there. A type the scanned files declare themselves as a
 # `struct`, `enum`, `class` or `actor` (a double named like a production nested type) is theirs, not a subject, and so
-# is a generic parameter in the file that declares it; their own typealias of a production type is that type.
+# is a generic parameter in the file that declares it; their own typealias of a production type is that type. A name
+# that no production target declares and the scope neither declares nor aliases is looked up among the typealiases of
+# every followed target (below), whether or not the file links it, and one that stands for a production type is that
+# type; a name qualified by a test-side target (`FabricTestDoubles.Engine`) is that target's own type unless that
+# target or the scope aliases it.
 #
 # Helpers: a capability test reaches code of the test-support libraries it links (every test-side target but the
 # executables: FabricTestHarness outside Capability/, FabricTestDoubles, FabricTestStore, FabricHostKit and the rest), so
 # the rule follows it there. Each file of those targets is cut into its top-level declarations (a type, an extension, a
 # function, a global), each named by its name (an extension by the type it extends). A declaration is reached when a
 # scanned file names it, or a reached declaration does; a construction in a reached declaration is a finding at the
-# helper's own line, judged against the types that helper's target declares itself, and its text names the scanned
-# file that reached it and the name it reached it through. Reaching is by name, so it over-approximates (an extension
-# of a type the tests name is reached whether or not they call it), never under: a helper method called on a value
-# whose type no reached code names is the one way past it.
+# helper's own line, judged against the types that helper's target declares itself and the typealiases above, and its
+# text names the scanned file that reached it and the name it reached it through. Reaching is by name, so it
+# over-approximates (an extension of a type the tests name is reached whether or not they call it), never under. What
+# it cannot see is code reached without a name: a helper method called on a value whose type no reached code names,
+# and a type built through a metatype value (`kind.init(`).
 #
 # Matched on the code view (comments gone, string contents blanked), so a doc comment that names a call is none. Each
 # finding's symbol is the type, so one allowlist entry lifts the type for a whole folder:
@@ -167,18 +173,36 @@ sub chunks {
 # subject($name, $qualifier, $scope, $world): the production type a construction of `name` through `qualifier` builds in
 # a scope ({ own, aliases } of the scanned folders or of a helper target), as [symbol, declaring type], or undef when it
 # builds none. A nested type built through its production outer type is named `Outer.Name`, declared where `Outer` is.
+# A name no production target declares, that the scope neither declares nor aliases, resolves through the typealiases
+# of the followed targets (`$world->{linked}`), each in its own target's scope; one qualified by a test-side target
+# resolves only through that target's typealiases or the scope's own.
 sub subject {
     my ($name, $qualifier, $scope, $world, $depth) = @_;
-    return undef if ($depth // 0) > 8;
+    $depth //= 0;
+    return undef if $depth > 8;
     my @qualifier = @$qualifier;
     if (@qualifier) {
         return $world->{declared}{$name} ? [$name, $name] : undef if $world->{modules}{ $qualifier[0] };
-        return undef if $TEST_SIDE{ $qualifier[0] };
+        if ($TEST_SIDE{ $qualifier[0] }) {
+            my $target = $world->{helpers}{ $qualifier[0] } // {};
+            return undef if $target->{own}{$name};
+            return subject($name, [], $target, $world, $depth + 1) if $target->{aliases}{$name};
+            return subject($name, [], $scope, $world, $depth + 1) if !$scope->{own}{$name} && $scope->{aliases}{$name};
+            return undef;
+        }
     }
     if (!$scope->{own}{$name} && (my $alias = $scope->{aliases}{$name})) {
-        return subject($alias->[1], $alias->[0], $scope, $world, ($depth // 0) + 1);
+        return subject($alias->[1], $alias->[0], $scope, $world, $depth + 1);
     }
-    return undef unless $world->{declared}{$name};
+    if (!$world->{declared}{$name}) {
+        return undef if $scope->{own}{$name};
+        for my $linked (@{ $world->{linked}{$name} || [] }) {
+            my ($target, $alias) = @$linked;
+            my $found = subject($alias->[1], $alias->[0], $world->{helpers}{$target}, $world, $depth + 1);
+            return $found if $found;
+        }
+        return undef;
+    }
     my $outer = $qualifier[-1];
     return ["$outer.$name", $outer] if defined $outer && $world->{declared}{$outer} && !$scope->{own}{$outer};
     return $scope->{own}{$name} ? undef : [$name, $name];
@@ -268,6 +292,12 @@ return {
                     push @pieces, { rel => $rel, target => $value->{target}, chunk => $chunk };
                     push @{ $by_name{ $chunk->{name} } }, $#pieces;
                 }
+            }
+        }
+        $world{helpers} = \%helpers;
+        for my $target (sort keys %helpers) {
+            for my $alias (sort keys %{ $helpers{$target}{aliases} || {} }) {
+                push @{ $world{linked}{$alias} }, [$target, $helpers{$target}{aliases}{$alias}];
             }
         }
         my $owner = sub {
