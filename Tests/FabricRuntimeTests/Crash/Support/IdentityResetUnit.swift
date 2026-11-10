@@ -86,10 +86,25 @@ struct IdentityResetUnit {
     /// Fabric enables key backup unlocked by `recoveryKey`: a version signed by the master key and this device, its key
     /// in secret storage under the default key. The account data is mirrored into the store first, as sync would.
     func enableBackup(_ recoveryKey: RecoveryKeyText) async throws {
+        let unlocked = try await unlock(recoveryKey)
+        try await expectSuccess(of: try PreparedIdentityOperation.enableBackup(defaultKey: unlocked), "enableBackup")
+    }
+
+    /// Fabric resets the key backup with `consent`, the new key written under the default key `recoveryKey` unlocks,
+    /// and runs it with a new engine per round until it settles; throws `stuck` when a round ends quiescent with the
+    /// reset neither settled nor parked. The account data is mirrored into the store first, as sync would.
+    func resetBackup(_ consent: BackupResetConsent, _ recoveryKey: RecoveryKeyText) async throws -> SettledOperation {
+        let unlocked = try await unlock(recoveryKey)
+        let id = try await start(try PreparedIdentityOperation.resetBackup(consent, defaultKey: unlocked))
+        let outcome = try await drive(id)
+        return SettledOperation(outcome: outcome, status: try await status(id))
+    }
+
+    /// The default key `recoveryKey` unlocks, read from secret storage's account data once it is mirrored into the store.
+    private func unlock(_ recoveryKey: RecoveryKeyText) async throws -> UnlockedSecretStorageKey {
         try await mirrorAccountData()
         let contents = try await read { snapshot throws(StoreFailure) in try SecretStorageReading.contents(in: snapshot) }
-        let unlocked = try RecoveryValidator.unlock(.recoveryKey(recoveryKey), against: contents).get()
-        try await expectSuccess(of: try PreparedIdentityOperation.enableBackup(defaultKey: unlocked), "enableBackup")
+        return try RecoveryValidator.unlock(.recoveryKey(recoveryKey), against: contents).get()
     }
 
     /// Runs `prepared` to its end and fails unless it succeeded.
@@ -216,7 +231,7 @@ struct IdentityResetUnit {
     }
 
     /// Runs `body` on a fresh snapshot.
-    private func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+    func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await CryptoStore.read(try bound.fixture.readers(), body)
     }
 }
@@ -233,6 +248,14 @@ struct HaltedRun: Sendable {
     let requestsAfterEnd: Int
     /// The live intents (pending, awaiting observation or parked) once it had ended.
     let liveIntentsAfterEnd: Int64
+}
+
+/// One operation run to its end without a halt.
+struct SettledOperation: Sendable {
+    /// How it ended.
+    let outcome: IntentOutcome
+    /// The journal's account of the end.
+    let status: IdentityOperationStatus
 }
 
 /// The point a crash scope's `halt` fired at, recorded by its halt handler.

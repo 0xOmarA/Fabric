@@ -174,7 +174,8 @@ struct OperationLocalSteps {
     /// loss. A restore that finished earlier does not count: keys another device uploaded since then would be lost
     /// (C73), so the restore starts afresh. When nothing can restore the old version (no held key opens it, or the
     /// store does not know it as the current version) there is nothing to wait for, and the keys-held check that
-    /// follows asks for consent.
+    /// follows asks for consent. A store that knows no room has none to restore: the restart seeds no row, and the
+    /// wait reads that version as finished (`BackupProgressRows.restoreFinished`).
     private func awaitRestore(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {

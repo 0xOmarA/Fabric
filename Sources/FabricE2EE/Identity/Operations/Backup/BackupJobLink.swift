@@ -66,13 +66,18 @@ package protocol BackupProgressWaiting: Sendable {
 
 /// The restore and upload state as the jobs' rows show it, read on one snapshot.
 package enum BackupProgressRows {
-    /// Whether the full restore of `version` has rows and none of them is still pending (`restore_progress.state`
-    /// 1 pending, 2 done, 3 failed; EI 1.5).
+    /// Whether the full restore of `version` has no room left to fetch: it has rows and none of them is still pending
+    /// (`restore_progress.state` 1 pending, 2 done, 3 failed; EI 1.5). A restore starts with a pending row for every
+    /// room the store knows, so a version without rows has not started while the store knows a room, and has finished
+    /// when it knows none: the restart of a store without rooms seeds no row, and the restore job, finding no room to
+    /// seed, fetches nothing. A wait that read it as not started would never end (`resetBackup` restoring first on an
+    /// account with no rooms yet). A room the store learns of before the wait reads makes the job seed the version, and
+    /// the wait then goes on until that room is fetched.
     package static func restoreFinished<Source: CryptoStateSource & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> RestoreProgress
     {
         guard let counts = try source.query(RestoreCounts.ofVersion, version.rawValue).first, counts.total > 0 else {
-            return .notStarted
+            return try RestoreProgressStore.hasRoomsToSeed(in: source) ? .notStarted : .finished
         }
         return counts.pending == 0 ? .finished : .running(pendingRooms: counts.pending)
     }
@@ -103,11 +108,11 @@ package enum BackupProgressRows {
 
 /// How far a version's full restore got.
 package enum RestoreProgress: Sendable, Equatable {
-    /// No row exists for the version.
+    /// No row exists for the version, and the store knows a room to restore.
     case notStarted
     /// Rooms are still pending.
     case running(pendingRooms: Int64)
-    /// Every room is done or failed.
+    /// Every room is done or failed, or the store knows no room, so nothing is left to fetch.
     case finished
 }
 
