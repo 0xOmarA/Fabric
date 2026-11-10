@@ -10,10 +10,12 @@ import Testing
 /// the Mac's language or region. The same session runs four times, each in an app `FabricHost` started in one locale
 /// (`--locale`, which sets the process's region and first language as a Mac set to them does): `en_US_POSIX`, the
 /// baseline, then `tr_TR` (dotless i, comma decimals), `ar_EG` and `fa_IR` (their own digits, right to left). Each run
-/// is a new user of the same tuwunel in front of its own fault-proxy listener, which keeps every request byte as it
-/// arrived (`FaultProxy.captureWire()`): the sign-in sheet's discovery and a refused email sign-in with capital I's,
-/// the password sign-in, the first sync and the key upload, a message with digits and Turkish letters, a profile, the
-/// room directory, a page of history and a long poll that ends on the listener's clock.
+/// is a new user of the same tuwunel, on a Mac of its own (`ProcessRig.anotherMac`: its own registry, stores and
+/// keychain file, so no host starts with an earlier run's account and syncs it into this run's requests), in front of
+/// its own fault-proxy listener, which keeps every request byte as it arrived (`FaultProxy.captureWire()`): the
+/// sign-in sheet's discovery and a refused email sign-in with capital I's, the password sign-in, the first sync and
+/// the key upload, a message with digits and Turkish letters, a profile, the room directory, a page of history and a
+/// long poll that ends on the listener's clock.
 ///
 /// A run's requests are compared with the baseline's after the values that differ between any two runs are replaced
 /// by their names (`LocaleWire.normalized`): the user, room, device, tokens and listener port of the run, transaction
@@ -114,11 +116,12 @@ enum LocaleWire {
         locale.split(separator: "_").prefix(2).joined(separator: "-")
     }
 
-    /// Runs the session in `locale` on a new host and a new user, and returns what the host sent.
+    /// Runs the session in `locale` on a new host, on a Mac of its own, with a new user, and returns what the host sent.
     static func run(_ locale: String, on rig: ProcessRig) async throws -> LocaleRun {
         let user = try await rig.tenant.registerUser(prefix: "locale")
         let room = try await rig.room(createdBy: user, joining: [])
-        let host = try await rig.launch(.app, arguments: ["--locale", locale])
+        let mac = try rig.anotherMac(named: "locale-\(locale)")
+        let host = try await rig.launch(.app, on: mac, arguments: ["--locale", locale])
         try await host.listener.captureWire()
         try await host.listener.addRule(.exactPath("/_matrix/client/v3/login", method: .post), .record)
         let status = try await host.command("status", [:])
