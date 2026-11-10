@@ -30,6 +30,9 @@ package enum CryptoConfigurationVerdict: Sendable, Equatable {
     case backupKeyMissingFromSecretStorage
     /// The held backup key does not derive the version's public key.
     case backupKeyMismatchesBackupVersion
+    /// Backup is enabled and its version is trusted, but this device holds no key that opens it: it can neither restore
+    /// nor back up (a key in `m.megolm_backup.v1` that opens no current version is never adopted, EI 1.26).
+    case backupKeyNotHeld
     /// Held private keys are not the published ones because publication never completed.
     case publicKeysNotPublished(IntentID)
     /// Held private keys differ from the published ones (a reset elsewhere).
@@ -49,7 +52,7 @@ package enum CryptoConfigurationVerdict: Sendable, Equatable {
         case .noSecretStorage: .setupRecovery
         case .secretEncryptedWithNonDefaultKey(let secret, let key): .reencryptUnderDefault(obtaining: secret, from: key)
         case .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage: .storeHeldSecrets
-        case .backupKeyMismatchesBackupVersion: .adoptBackupKeyOrResetBackup
+        case .backupKeyMismatchesBackupVersion, .backupKeyNotHeld: .adoptBackupKeyOrResetBackup
         case .publicKeysNotPublished(let operation): .resumeOperation(operation)
         case .privateKeysMismatchPublished(let usages): .dropStaleKeysAndReverify(usages)
         case .secretAlsoEncryptedUnderOtherKeys(let secret, let keys): .removeOtherCopies(secret, keys)
@@ -110,7 +113,9 @@ package enum CryptoConfigurationVerdict: Sendable, Equatable {
         }
     }
 
-    /// The verdict about the backup, when backup is enabled and something about it is wrong.
+    /// The verdict about the backup, when backup is enabled and something about it is wrong: `consistent` needs the
+    /// version trusted and its key held, so a trusted version this device holds no key for is `backupKeyNotHeld`, never
+    /// `consistent` (a copy in `m.megolm_backup.v1` exists, but it may open no current version).
     private static func backupVerdict(_ configuration: AccountCryptoConfiguration) -> CryptoConfigurationVerdict? {
         guard case .version(let version, let standing) = configuration.backup, configuration.preference != .disabled else {
             return nil
@@ -121,6 +126,9 @@ package enum CryptoConfigurationVerdict: Sendable, Equatable {
         }
         if case .untrusted = standing {
             return .backupUntrusted
+        }
+        if case .notHeld = heldBackup {
+            return .backupKeyNotHeld
         }
         if configuration.secretStorage.entries(of: .megolmBackupV1).entries.isEmpty {
             return .backupKeyMissingFromSecretStorage
@@ -138,11 +146,14 @@ package enum ConfigurationRepair: Sendable, Equatable {
     /// `setupRecovery` (EI 1.28).
     case setupRecovery
     /// `changeRecoveryKey(.currentDefault)` with the user's default key, re-encrypting every held secret; for a
-    /// secret this device does not hold, entering the key it is under (`adoptIdentity`) first obtains it.
+    /// secret this device does not hold, entering the key it is under first obtains it (`adoptIdentity` for a
+    /// cross-signing secret, `adoptBackupKey` for `m.megolm_backup.v1`). For `m.megolm_backup.v1`, `resetBackup` with
+    /// consent is the way out when that key is lost (EI 1.28 step 12 c).
     case reencryptUnderDefault(obtaining: SecretName, from: SecretStorageKeyId)
     /// `changeRecoveryKey(.currentDefault)` with the user's default key: the held private keys written under it.
     case storeHeldSecrets
-    /// `adoptIdentity` with the user's key (the backup key from secret storage), or `resetBackup` with consent.
+    /// `adoptIdentity` with the user's key (the backup key from secret storage), or `resetBackup` with consent: the repair
+    /// of `backupKeyMismatchesBackupVersion` and `backupKeyNotHeld`.
     case adoptBackupKeyOrResetBackup
     /// Resume the identity operation that generated the keys.
     case resumeOperation(IntentID)
