@@ -18239,12 +18239,14 @@ Changed from revision 2, each for the reason given:
 - Under a sheet. While a sheet or alert is up on the main window, the items that act on that window are disabled (a
   temporary state). The sheet is the key window, but AppKit still searches the main window's responder chain and its
   delegate after the sheet's, so the window's menu router disables every item but the Fabric, Window and Help menus'
-  (`FabricMenuAction.appWide`) while a sheet is attached, and the composer under the sheet answers no item. The Fabric,
-  Window and Help menus keep working. One window item stays enabled under the sheet it stands for: while the details
-  sheet is attached, View > Hide Details ⌥⌘I closes it, since ⌥⌘I toggles the details (3.13.1). Check:
-  `windowItemsDisableUnderASheet` (new: with the leave alert up, the Conversation, View and Format items are disabled
-  and Window > Fabric ⌘0 is enabled); `hideDetailsStaysEnabledUnderTheDetailsSheet` (new: with the details sheet
-  attached, Hide Details is the one enabled window item and closes the sheet).
+  (`FabricMenuAction.appWide`) while a sheet is attached, and the composer under the sheet answers no item, nor does the
+  sign-in page's container, which answers Back ⌘[ before the router (Help > Export Logs… puts a sheet over the sign-in
+  page). The Fabric, Window and Help menus keep working. One window item stays enabled under the sheet it stands for:
+  while the details sheet is attached, View > Hide Details ⌥⌘I closes it, since ⌥⌘I toggles the details (3.13.1).
+  Check: `windowItemsDisableUnderASheet` (new: with the leave alert up, the Conversation, View and Format items are
+  disabled and Window > Fabric ⌘0 is enabled; with a sheet over the sign-in page while its form leads back, Back ⌘[ is
+  disabled and goes nowhere); `hideDetailsStaysEnabledUnderTheDetailsSheet` (new: with the details sheet attached,
+  Hide Details is the one enabled window item and closes the sheet).
 - No toolbar and tab items. The View menu has no Show Toolbar and no Customize Toolbar…: the toolbar holds
   navigation and search and does not allow customization (3.3.2). Fabric sets `NSWindow.allowsAutomaticWindowTabbing
   = false` before its first window, so AppKit adds no tab items. There is no New Window and no Open in New Window

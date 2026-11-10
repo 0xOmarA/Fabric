@@ -21,7 +21,10 @@ struct MenuRulesCompositionTests {
     /// acts on the window is disabled, the View and Conversation items and the Format items the composer answers among
     /// them, while Window › Fabric ⌘0 and the other app-wide items stay enabled. Once the alert is answered, the items are
     /// enabled again as they were. The sheet is the key window, so AppKit searches its responder chain first and then
-    /// the window's; the sweep finds each item's target that way.
+    /// the window's; the sweep finds each item's target that way. The same holds on the sign-in page while its form leads
+    /// back somewhere: with a sheet up over it (Help › Export Logs… puts one there), Conversation › Back ⌘[, which the
+    /// page's container answers before the window's router, is disabled and goes nowhere, and every other window item
+    /// is disabled too; once the sheet ends, Back is enabled again.
     @Test func windowItemsDisableUnderASheet() async throws {
         // Arrange
         let open = try await RichWindow.launch()
@@ -41,6 +44,30 @@ struct MenuRulesCompositionTests {
         let sheetsAfter = open.scene.sheets.sheets.count
         let after = MenuSweep(window: open.window).entries(from: window.firstResponder)
         await open.close()
+        let scene = try AppScene()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signedOut = try #require(composition.window)
+        let signInWindow = try #require(signedOut.window)
+        let page = try #require(signedOut.signInPage as? SignInContainer)
+        let (form, field) = Self.formWithAField()
+        let backs = BackCount()
+        page.show(form, back: { backs.count += 1 })
+        signInWindow.makeFirstResponder(field)
+        let signInBefore = MenuSweep(window: signedOut).entries(from: signInWindow.firstResponder)
+        let exportSheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        scene.sheets.begin(exportSheet, on: signInWindow)
+        let signInUnder = MenuSweep(window: signedOut, sheet: exportSheet).entries(from: signInWindow.firstResponder)
+        let backUnder = try #require(signInUnder.first { $0.action == .goBack })
+        if let target = backUnder.target, backUnder.enabled {
+            NSApplication.shared.sendAction(FabricMenuAction.goBack.selector, to: target, from: backUnder.item)
+        }
+        let backsUnder = backs.count
+        scene.sheets.endSheet(exportSheet, returnCode: .cancel)
+        let signInAfter = MenuSweep(window: signedOut).entries(from: signInWindow.firstResponder)
+        _ = await scene.quit(composition, run: run)
 
         // Assert
         let enabledUnder = Self.enabledFabricItems(under)
@@ -60,6 +87,13 @@ struct MenuRulesCompositionTests {
         #expect(under.first { $0.action == .openSettings }?.enabled == true)
         #expect(sheetsAfter == 0)
         #expect(Self.enabledFabricItems(after) == Self.enabledFabricItems(before))
+        #expect(signInBefore.first { $0.action == .goBack }?.enabled == true)
+        #expect(backUnder.target is SignInContainer && !backUnder.enabled, "\(backUnder)")
+        #expect(backsUnder == 0)
+        let signInAppWide = Set(signInUnder.filter { $0.action.map(FabricMenuAction.appWide.contains) == true }.map(\.path))
+        let signInEnabledUnder = Self.enabledFabricItems(signInUnder)
+        #expect(signInEnabledUnder.isSubset(of: signInAppWide), "\(signInEnabledUnder.subtracting(signInAppWide).sorted())")
+        #expect(signInAfter.first { $0.action == .goBack }?.enabled == true)
     }
 
     /// `hideDetailsStaysEnabledUnderTheDetailsSheet` (3.29.2, 3.13.1): with the shown room's details sheet attached to
@@ -278,10 +312,7 @@ struct MenuRulesCompositionTests {
         let controller = try #require(composition.window)
         let window = try #require(controller.window)
         let page = try #require(controller.signInPage as? SignInContainer)
-        let form = NSViewController()
-        form.view = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let field = NSTextField(frame: NSRect(x: 20, y: 20, width: 200, height: 24))
-        form.view.addSubview(field)
+        let (form, field) = Self.formWithAField()
         let backs = BackCount()
         page.show(form, back: { backs.count += 1 })
         window.makeFirstResponder(field)
@@ -451,6 +482,15 @@ struct MenuRulesCompositionTests {
             L10n.menuJumpToLatest(): "at the latest", L10n.menuActualSize(): "at the standard size",
         ]
         return reasons[title]
+    }
+
+    /// A sign-in form holding one text field, and that field, for the sign-in page's container to show.
+    static func formWithAField() -> (NSViewController, NSTextField) {
+        let form = NSViewController()
+        form.view = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let field = NSTextField(frame: NSRect(x: 20, y: 20, width: 200, height: 24))
+        form.view.addSubview(field)
+        return (form, field)
     }
 
     /// The enabled Fabric items of `entries`, by path.
