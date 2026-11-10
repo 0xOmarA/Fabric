@@ -2138,9 +2138,10 @@ There is therefore no `crashSafe` file anywhere in the presentation path, and
 backbone 2.4's `CorruptionPolicy.recreate` concerns PN only for `agent.sqlite`
 (1.10.2). Nothing in the account store is pruned on the strength of
 crash-safe state (1.7.1 retention reads only the account store), a power cut
-loses at most the records of the adds since the last pass, and those are
-recovered from the delivered list without a second add (1.8.4), so no
-notification is lost or re-alerted (round 2: R2-INTEGRITY-05).
+loses at most the records of the adds since the store's last power-safe commit
+(a record makes no sync of its own, 1.8.3), and those are recovered from the
+delivered list without a second add (1.8.4), so no notification is lost or
+re-alerted (round 2: R2-INTEGRITY-05).
 
 #### 1.8.3 The presentation reconciler
 
@@ -2179,22 +2180,23 @@ serial executor off the main thread. One pass:
    withdrawn, so the next candidate or quarantine starts a new generation
 ```
 
-Steps 1 to 5 of two passes never overlap: a pass that starts while another
-lists, plans or adds waits for it. Step 6, the power-safe record commit, runs
-after its pass has let the next one in (CR-W13-173): the records commit one at
-a time in the order of their passes, and until a record has committed, the
-revisions it records are left out of every later pass's adds, records and
-rejections (the pass that added them records them; a newer revision of the
-same row is a change that add did not show, and stays). So a slow commit, as
-attack X2's parallel writers make one (BB-A23), delays only the record, never
-the next adds. A record that never commits (its task cancelled at a yield, a
-kill, a failed commit) leaves its adds in the delivered list, where the next
-pass records them without a second add (step 5, 1.8.4). The loop commits each
-record in a tracked child while it waits for its next trigger; a failed record
-ends that loop at its next turn as a failed pass would, and the supervisor's
-restart of the same reconciler starts without it; a pass called directly
-returns once its record has committed; the pass's activity assertion (1.2.4)
-lasts until its record has committed.
+Passes never overlap, their records included: a pass that starts while
+another runs waits for it, so no pass plans while the adds of another are
+unrecorded, and a row's dismissal is learned only from a record that committed
+(1.8.4). Step 6 commits through the owner's writer, which the sync's batches
+commit through too, without a sync of its own (`CommitFlush.deferred`,
+backbone 2.4; CR-W13-173): the record holds the writer for its writes alone,
+never for the `F_FULLFSYNC` that attack X2's parallel writers stretch to p95
+92 ms (F4, BB-A23), so neither a batch that commits behind it nor the next pass
+waits for a sync of the record's. The only power-safe commit before an add is
+the sync's commit of the batch that decided it. SQLite still syncs the header
+of a log it restarts after a checkpoint copied every frame, so a record that
+is the first commit after such a checkpoint (at most one per 4,000 frames, DC
+2.1) syncs once. A power cut can lose a record that no later commit synced;
+its adds are then found again from the delivered list (1.8.4). A record that
+never commits (a kill, a failed commit) leaves its adds in the delivered list
+too, where the next pass records them without a second add (step 5); a pass's
+activity assertion (1.2.4) lasts until its record has committed.
 
 A pass keeps decisions, not rows. During a large catch-up `L` and `D` both
 hold tens of thousands of entries (every message of a 30,000-event flood that
@@ -2267,16 +2269,21 @@ ever adds (round 3: R3-NOTIFICATIONS-05).
   that list is complete, whichever role added the notification (round 2:
   R2-NOTIFICATIONS-10).
 - Power loss: decisions and records are in the power-safe account store. A
-  power cut can lose only the records of adds made since the last pass
-  committed; at restart those rows are inherited and, because Notification
-  Center persists delivered notifications, found in `D` and recorded without a
-  second add (a row updated since its unrecorded add is added again quietly,
-  in place, so the OS never keeps the older revision; CR-W7-12). A row whose add the OS itself lost is re-added silently. The
-  worst case is one silent copy of a notification the user dismissed in the
-  seconds between its add and the power cut.
+  record commits without a sync of its own (1.8.3), so a power cut can lose
+  the records that no later commit synced: those of the adds since the last
+  power-safe commit of the store, which the next sync batch makes (or a
+  checkpoint). Decisions are never lost with them: every decision commits in a
+  power-safe batch, and a lost record only takes the log's unsynced end with
+  it. At restart those rows are inherited and, because Notification Center
+  persists delivered notifications, found in `D` and recorded without a second
+  add (a row updated since its unrecorded add is added again quietly, in place,
+  so the OS never keeps the older revision; CR-W7-12). A row whose add the OS
+  itself lost is re-added silently, as every inherited row is stale. The worst
+  case is one silent copy of a notification the user dismissed between its add
+  and the power cut, before the store's next power-safe commit.
 - Cost: no import commit and no mark commit before an add: the add follows the
-  batch commit that decided it, and one power-safe commit per pass records up
-  to 64 adds (budgets in 1.15).
+  batch commit that decided it, and one commit per pass, with no sync of its
+  own, records up to 64 adds (budgets in 1.15).
 
 #### 1.8.5 Owner changes, updates and logout
 
@@ -3064,7 +3071,7 @@ run-17 package still owes names that package (BB CR-W13-99).
 | Call invite with key present → ring `add` | p95 1 s; key delayed by d: d + 1 s | The ring is added in the pass after its commit, before the batch's earlier messages; a key inside the grace rings at the exact instant of the manual clock (owed by run-17 S-CALLS) | the release report |
 | Ledger work per batch, 200 new events in 50 rooms | p95 3 ms | `LedgerReductionWorkTests`: steps at most linear in the marked rooms, and each marked room's open candidates read exactly once (`LedgerMemory.candidateRowsRead`, CR-W13-69) | FabricBench |
 | Push evaluation per event, spec defaults plus 50 user rules | p95 20 µs | `GlobMatcherWorkTests`: at most 11 position-set operations per character of a glob's value (CR-W13-69) | FabricBench |
-| Reconciler pass with 20 adds (excluding the OS calls) | p95 5 ms: one power-safe commit records them; no commit precedes an add; under the X2 parallel-writer load (BB-A23) the record commit may take p95 92 ms, which delays only the record, never the add | `ReconcilerWorkTests`: two snapshots and one record transaction per pass, 20 adds (CR-W13-69); BB-A23's held commit (`ReconcilerWorkTests/nextPassAddsWhileTheRecordCommitOfThePassBeforeIsHeld`: with a pass's record commit held, the next pass adds, CR-W13-173) | FabricBench; `notify.posterAdds.diskLoad` (`PosterUnderDiskLoadReportTests`: an agent-role host's notifications under the X2 writers) |
+| Reconciler pass with 20 adds (excluding the OS calls) | p95 5 ms: one commit with no sync of its own records them; no commit precedes an add; under the X2 parallel-writer load (BB-A23), where a power-safe commit takes p95 92 ms, the record holds the owner's writer through no sync, so no batch and no pass waits for one of the record's | `ReconcilerWorkTests`: two snapshots and one record transaction per pass, 20 adds (CR-W13-69); BB-A23's poster (`ReconcilerWorkTests/eachPassRecordsWithoutASyncWhileTheBatchThatDecidedItsAddsSyncsTheLog`: each pass's record syncs nothing in the test VFS's ledger while the batch that decided its adds syncs the log once in full; `passStartedWhileARecordIsHeldWaitsForItSoANotificationDismissedMeanwhileIsNeverAddedAgain`, CR-W13-173) | FabricBench; `notify.posterAdds.diskLoad` (`PosterUnderDiskLoadReportTests`: an agent-role host's rounds of 20 messages under the X2 writers, each timed from the sends to its twentieth add as the center's journal reports it, never to the pass's end, which follows the record) |
 | Reconciler pass with 500 delivered | p95 20 ms | `ReconcilerWorkTests`: no add, removal, record or transaction, steps at most linear in the live rows (CR-W13-69) | FabricBench |
 | Catch-up ranking at a final segment, 2,000 pending candidates in 300 rooms | p95 10 ms | `FinalSegmentRankerCensusTests`: the ranking's held candidates are metered and back at zero after the segment (CR-W13-70); the ranking equals ranking the whole response at once (`FinalSegmentRankerTests`) | FabricBench |
 | App launch → `owning`, agent responsive | backbone 9.1: p95 300 ms when the agent has no response receiving bytes; otherwise that response's completion plus 300 ms (1.3.3) | The handover's event trace: a request without a byte is cancelled at the yield and the app owns with generation + 1 and no clock advance (BB-A33 (a), `ByteLessYieldSystemTests/yieldCancelsARequestWithoutBytesAndTheAppOwnsWithNoClockAdvance`); a flowing response is delivered once and the app owns only after it (BB-A33 (b), `TakeoverTraceSystemTests/flowingResponseIsFinishedByTheYieldingAgentAndDeliveredOnce`) | `LargeCatchUpReportTests` (BB-A22) |

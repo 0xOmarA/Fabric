@@ -15,8 +15,9 @@ import Testing
 ///
 /// What gates BB-A23 is counted in the normal suites: the echo is published while the submission's inbox commit is held,
 /// with no sync of the TestVFS ledger before it (`SendEchoMechanismTests/tenSendsShowTheirEchoesWhileTheirInboxCommitIsHeldAndNothingIsSyncedFirst`),
-/// and a reconciler pass's record commit, held, holds back no later pass's adds
-/// (`ReconcilerWorkTests/nextPassAddsWhileTheRecordCommitOfThePassBeforeIsHeld`), so under the load only the record waits.
+/// and a reconciler pass's record makes no sync of its own while the batch that decided its adds syncs the log
+/// (`ReconcilerWorkTests/eachPassRecordsWithoutASyncWhileTheBatchThatDecidedItsAddsSyncsTheLog`), so under the load no
+/// record holds the owner's writer through a sync.
 ///
 /// The test still fails when the scenario returns no echo or the load never completed a pass (the figure would then be an
 /// unloaded one). Only `scripts/test.sh report --opt-in` runs it (`gui`, the bench bundle), the owner at the Mac.
