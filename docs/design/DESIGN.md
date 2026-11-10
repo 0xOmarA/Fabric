@@ -1294,8 +1294,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsBody` (checkbox and radio titles, read-only values) | 15 regular, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout |
 | `prefsHelp` (help under a control, "Here's an example:") | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
 | `prefsLabel` (the label line over a pop-up, field or value, a radio group's label) | 15 bold, one line, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout; Slack's "What to notify you about" (`preferences/003`) |
-| `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list; Slack's dark labels measure #F8F8F8 (`preferences/004`) |
-| `prefsNavAccount` (an account row's display name) | 15 regular, one line, line height 19.5 | no | `nameText`; selected `prefsNavSelectedText` | 3.24 pane list, as Slack's sidebar person rows set names |
+| `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `prefsNavText`; selected `prefsNavSelectedText` | 3.24 pane list; Slack's labels measure #0F0F0F in light and #FFFFFF in dark (`preferences/003`, `004`) |
+| `prefsNavAccount` (an account row's display name) | 15 regular, one line, line height 19.5 | no | `prefsNavText`; selected `prefsNavSelectedText` | 3.24 pane list, as Slack's sidebar person rows set names |
 | `prefsNavAccountDetail` (an account row's user ID, or "Guest", after the name on its baseline) | 12 regular, one line, line height 16 | no | `metaText`; selected `prefsNavSelectedText` | 3.24 pane list |
 | `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
 | `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
@@ -1860,8 +1860,10 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
 | `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's pane list, on `cardBackground` | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
 | `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, its keyboard focus ring, and the IC inner edge (new role, 2.6.15) |
+| `prefsNavFocusRing` | #1264A3 | #1D9BD1 | #0B4F84 | #5CC0E6 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | ring 3:1. L 6.22, D 5.37, L IC 8.52, D IC 8.16; on `prefsNavHover` L 5.65, D 4.28, L IC 7.14, D IC 5.79 | 3.24 the keyboard's 2 pt ring round Add Account…'s pill: Slack's focus blue, #1264A3 in light (`channel-management/032`, whose 1 pt focus line measures #2E629E) and #1D9BD1 in dark (`channel-management/010`, `042`, whose 1 pt focus line measures #2A9BC2 on #1A1D21); `prefsNavSelected`'s dark #004E76 gives 1.89:1 on the dark card and D IC #0A5F8C 2.44:1, under a focus ring's 3:1 (new role, 2.6.15) |
 | `prefsNavHover` | #F4F4F4 | #2B2F32 | #EBEBEB | #33373B | the Settings window's pane list, on `cardBackground` | decorative; `nameText` on it L 15.64, D 12.81, L IC 17.62, D IC 12.00; the `prefsNavGlyph` glyphs L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane list's hover pill: Slack's Preferences hover grey, which measures #F4F4F4 and #2B2F32 (`preferences/003`, `004`); `rowHover` is plum-tinted and darker in dark (new role, 2.6.15) |
 | `prefsNavGlyph` | #575757 | #B4B7BB | #404040 | #CCCFD3 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | glyph 3:1. L 7.23, D 8.40, L IC 10.37, D IC 10.82; on `prefsNavHover` L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane rows' symbols: Slack's Preferences glyph grey, a neutral grey whose stroke cores measure #545454 to #5A5A5A in light (`preferences/003`, `026`, `028`, `040`) and #B1B5B8 to #B6B7BB in dark (`004`, `027`); `metaText` is plum-tinted, lighter in light and darker in dark (new role, 2.6.15) |
+| `prefsNavText` | #0F0F0F | #FFFFFF | #000000 | #FFFFFF | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | 4.5:1. L 19.17, D 16.91, L IC 21.00, D IC 16.91; on `prefsNavHover` L 17.43, D 13.50, L IC 17.62, D IC 12.00 | 3.24 the pane list's labels (pane names, account names, Add Account…): Slack's Preferences row ink, whose cores measure #0F0F0F in light and #FFFFFF in dark (`preferences/003`, `004`); `nameText` is plum-tinted (#1D1C1D) and greyer in dark (new role, 2.6.15) |
 | `filterChipChosen` | #1264A3 | #499FCD | #0B4F84 | #5CC0E6 | card | its words 4.5:1: L 6.22, D 7.06, L IC 8.52, D IC 10.06 | C64 the results card's chosen scope chip, as Slack fills an active search filter (`search/024` #1264A3, `search/023` #499FCD) |
 | `filterChipChosenText` | #FFFFFF | #0B0100 | #FFFFFF | #0B0100 | `filterChipChosen` | as `filterChipChosen` | C64 the chosen scope chip's words and padlock (`search/023` #0B0100) |
 | `prefsChoiceFill` | #0076FF | #A0C2F6 | #005FCC | #B5D1FA | card | 3:1 for the mark, and `prefsChoiceMark` on it: L 4.17, D 9.92, L IC 5.98, D IC 13.47 | C69 and the room forms' radios: a checked checkbox's fill and a chosen radio's ring and dot, Slack's own choice blue drawn by Fabric, never the system blue (macOS 26 draws `systemBlue` #0088FF): light measures #0076FF (`preferences/005`, `056`, `channel-management/006`; `channel-header/043` #0275FF), dark Slack's pale blue under a dark check (`search/055`: the box's inside #9ABDF5, the radio's dot #A6C8F8); neither the link blue #1264A3 nor the magenta of the older `003`, `040` captures is used |
@@ -2262,6 +2264,7 @@ What changed when B became the shipped light values:
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
 | `prefsChoiceFill`, `checkboxOn`; new `prefsChoiceMark` | `systemBlue` with a white check | Slack's own #0076FF (light) and its pale #A0C2F6 under a #0F1626 check (dark) | macOS 26's `systemBlue` draws #0088FF, a lighter blue than Slack's measured choices (`preferences/005`, `056`), and Slack's current dark choices are pale blue with a dark check (`search/055`) |
+| `prefsNavFocusRing` | the Add Account… ring in `prefsNavSelected` | its own role, #1264A3 and #1D9BD1, IC #0B4F84 and #5CC0E6 | round 2 of the Slack match (2026-11-09): the selection's dark #004E76 measured 1.89:1 on the dark card (D IC #0A5F8C 2.44:1), so a keyboard user in dark could hardly see the ring; Slack's dark focus blue is #1D9BD1 |
 | `presenceOnline`, `presenceAway`, `inputError`, `inputErrorEdge`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, `callBandLight`, `callBandDark`, `callControlOff`, `callPill`, `callLeave`, `callDockLeave`, `ringAcceptInk` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
 
 Revision 2's roles retire with the Messages look: `bubbleSentTop` and the other bubble roles, `bubbleSelected`,
@@ -6278,7 +6281,7 @@ of the message's More actions menu [C65].
 | Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent"), as the join conditions below allow |
 | Writing a request | Cancel, the field "Add a message (optional)", Send Request; Return sends, Escape or Cancel goes back to Ask to Join (CR-W14-22) |
 | Request pending (own membership `knock`) | caption "Request sent" and Cancel Request (CR-W14-22) |
-| Request not accepted (the knock ended in a leave someone else sent) | caption "Your request to join wasn't accepted" and Ask Again while the knock conditions hold (CR-W14-22) |
+| Request not accepted (the knock ended in a leave someone else sent, as its `prev_content` or, when the server leaves that out, the store's knock says) | caption "Your request to join wasn't accepted" and Ask Again while the knock conditions hold (a join rule the store does not know is trusted, and a refused knock takes the failure path); Ask Again opens [C66]'s request popover, whose Send Request knocks through the refuser's server with the message; with no Ask Again the caption stands alone (CR-W14-22). Check: `refusedRequestShowsInTheBarWithAskAgain` |
 | Needs an invitation (join rule `invite` or `private`; a knock or restricted rule the user's server or the room's version can't use; a restricted room whose allow list is known and empty) | caption "You need an invitation to join this conversation", no button (CR-W14-22) |
 | Restricted room, the user in none of the allowed rooms | caption "Only members of Fabric Team can join this conversation", naming an allowed room or space, no button (CR-W14-22) |
 | Room version the server doesn't offer | caption "example.org can't join this conversation", no button (CR-W14-22) |
@@ -13308,7 +13311,14 @@ opens the same sheet in space mode, titled "Create Space". Return presses the st
 closes the sheet, sending nothing.
 
 - Step 1, Name: "Name" in 15 pt Bold (Slack's dialog label, `channel-management/005`) over a 45.5 pt field (radius 8, 1 pt `controlEdge`, the
-  `focusRing` while focused, placeholder "e.g. Design Review", in space mode "e.g. Fabric Design"); 16 pt; "Topic"
+  `focusRing` while focused, placeholder "e.g. Design Review", in space mode "e.g. Fabric Design"), with no leading `#`
+  (a Matrix room's name is free text, not a handle; its address is chosen on step 2); under it Slack's help line in
+  13 pt `prefsDescriptionText`, at most two lines 18.5 pt apart, its first glyphs 7.5 pt under the field's edge
+  (`channel-management/005`, `010`): "Groups
+  and rooms are where conversations happen around a topic. Use a name that is easy to find and understand.", in space
+  mode "Spaces gather groups and rooms around a team or a subject. Use a name that is easy to find and understand."
+  The sheet opens with the name field focused, so it shows the focus look as Slack's focused field does
+  (`channel-management/010`). Check: `newGroupStepOneHasSlacksHelpLineUnderTheName`; 16 pt; "Topic"
   over a field two lines tall (56 pt) that grows to four. Both may stay empty. Footer: Next in `primaryGreen`. As in
   Slack's dialog, the first label's cap sits 33 pt under the title's baseline (24 pt from the title, or the subtitle
   of steps 2 and 3, to the body) and every field's edge 22 pt under its label's baseline (19 pt from the label's
@@ -15361,7 +15371,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
  │  o  Advanced       │                                                                  │
  │                    │                                                                  │
  └────────────────────┴──────────────────────────────────────────────────────────────────┘ y 640
-   pane list: 221 pt, flat    content column: opaque cardBackground, 32 pt insets, 496 pt measure
+   pane list: 221 pt, flat    content column: opaque cardBackground, 28.5 and 32 pt insets, 496 pt measure
    on the same surface, no    o: the pane's SF Symbol
    divider; [ ] the selection
 ```
@@ -15413,23 +15423,29 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 - Account rows come first: one per signed-in account, in the order the accounts were added (the account menu's order,
   [S19]). Slack has one account per window and no such rows, so they take its sidebar person-row language with the
   pane rows' metrics: a 32 pt row, [C28 Avatar and monogram] at 20 pt (`listRowAvatar`) centred on the glyph column,
-  then the display name in `prefsNavAccount` (15 Regular, `nameText`) and, 6 pt after it on the same baseline, the user
-  ID in `prefsNavAccountDetail` (12 Regular, `metaText`), so two accounts with one display name read apart. The name
-  keeps its width first and truncates at its tail; the user ID keeps at least 56 pt and truncates in the middle, and
-  its tooltip is the whole user ID. A guest account's detail reads "Guest"; an account with no display name shows its
-  user ID once, as the name, truncated in the middle. Choosing a row shows that account's form (3.24.2 to 3.24.4) and
+  then the display name in `prefsNavAccount` (15 Regular, `prefsNavText`), alone and whole as Slack's person rows show
+  a name. Only where another listed account has the same display name does the user ID follow, 6 pt after it on the
+  same baseline, in `prefsNavAccountDetail` (12 Regular, `metaText`), so the two read apart; then the name keeps its
+  width first and truncates at its tail and the user ID keeps at least 56 pt and truncates in the middle. The row's
+  tooltip and what VoiceOver reads are always the whole user ID. A guest account's detail reads "Guest"; an account
+  with no display name shows its user ID once, as the name, truncated in the middle. The name is the one Settings'
+  profile read holds, else the account's own name the account menu and the rail read (3.19), and the list follows it
+  as soon as it is read, whichever pane is open. Choosing a row shows that account's form (3.24.2 to 3.24.4) and
   makes it the window's chosen account (below). Check: `settingsAccountRowsFollowTheRegistry` (one row per account in
   the registry's order, rows appear and go with sign-in and sign-out, a guest's detail, two accounts with one display
   name told apart by their user IDs).
-- "Add Account…" follows, a 32 pt row in Slack's "Add channels" language: a 20 pt rounded tile in `tileFill` at the
-  avatars' radius holding an 11 pt `plus` in `metaText`, on the glyph column, then the label in `prefsNavRow`. It is a
-  command row, never selected: a click or VoiceOver's press opens the sign-in window [S22] and the list keeps its
-  selection. Check: `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`.
+- "Add Account…" follows, a 32 pt row in Slack's "Add channels" language: a 20 pt rounded tile in the list's neutral
+  `prefsNavHover` grey at the avatars' radius holding an 11 pt `plus` in `prefsNavGlyph`, on the glyph column (never the
+  plum-tinted `tileFill` and `metaText`), then the label in `prefsNavRow`. It is a command row, never selected: a click,
+  VoiceOver's press, or Return or Space while the arrow keys rest on it opens the sign-in window [S22] and the list keeps
+  its selection. Check: `addAccountTileIsTheListsNeutralGrey`. Check: `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`.
 - A 1 pt `hairline` along the selections' span (16 pt to the list's trailing edge), 8 pt above and below, as Slack's
   sidebar separates its groups.
 - Pane rows, 32 pt each: a 13 pt SF Symbol (Slack's glyphs are 13 to 14 pt across and 13 pt tall) in `prefsNavGlyph`,
   Slack's neutral glyph grey (monochrome, as Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4),
-  then the pane's name in `prefsNavRow`. Check: `paneGlyphsAreSlacksGrey`. In order:
+  then the pane's name in `prefsNavRow`, in Slack's row ink `prefsNavText`. Slack's own outline icons are its artwork;
+  Fabric draws the SF Symbol that names the same thing in their outline style, size and grey (2.8). Check:
+  `paneGlyphsAreSlacksGrey`, `paneLabelsAreSlacksInk`. In order:
 
   | Row | Symbol | `SettingsPane` | Section |
   |-----|--------|----------------|---------|
@@ -15464,11 +15480,15 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   else carries a badge. Check: `settingsNavBadgesFollowTheirFacts` (the pill counts pending requests and goes at
   zero; the dot shows exactly while an account's `SecurityOverview` reports this Mac unverified).
 - Keyboard: ↑ and ↓ move the selection to the previous or next account or pane row and choose it at once, passing
-  over Add Account… and the hairline and staying at either end; type-select works on names; Tab leaves the list.
-  VoiceOver: the list reads "Settings sections" with one row for each account, Add Account… and each pane, never the
+  over the hairline and staying at either end; they also rest on Add Account…, which then draws the keyboard's 2 pt
+  ring in `prefsNavFocusRing` round its pill (Slack's focus blue, 3:1 on the card in all four appearances, where the
+  selection's dark blue is not) while the selection stays where it was, and Return or Space opens sign-in
+  from there; type-select works on names; Tab leaves the list.
+  VoiceOver: the list reads as a list, "Settings sections", with one row for each account, Add Account… and each pane, never the
   hairline; rows read "Ava Chen, @ava:example.org, account", "Guest account" for a guest, "Add Account…", "Agents, 1
   request waiting", "Privacy & Security, this Mac isn't verified", and the chosen row reads as selected. Check:
-  `upAndDownMoveTheSelectionPastAddAccountWithAFocusRing`, `voiceOverReadsEveryAccountAndPaneInTheList`;
+  `upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing`, `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`,
+  `aLoneAccountShowsItsWholeName`;
   `AccessibilityAudit` (these labels).
 
 ##### Pane layout
@@ -15483,8 +15503,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   `hairline` across the column closes the header in every scroll position, as Slack's Preferences header does. An
   account's header is taller (3.24.2). Check: `everyPaneUsesThePreferencesLayout` (header height, title position and
   the hard edge read back from the accessory).
-- Body: the pane's sections in one scroll view under the header, 32 pt from the column's leading and trailing edges,
-  so the measure is 496 pt; 20 pt above the first section and 32 pt below the last. The scroll view's top edge is the
+- Body: the pane's sections in one scroll view under the header, 28.5 pt from the column's leading edge (a section
+  title's first ink 250 pt from the window's leading edge, as Slack's, `preferences/003`) and 32 pt from its trailing
+  edge, the measure 496 pt; 20 pt above the first section and 32 pt below the last. The scroll view's top edge is the
   header's hard edge, so rows that scroll under it are cut cleanly.
 - A section, built from [C69] Preferences rows: its title in `prefsSectionTitle` (15/20 Bold, `bodyText`); an optional
   description 4 pt under it in `prefsDescription` (15/22 Regular, `prefsDescriptionText`, Slack's description ink);
@@ -15896,8 +15917,12 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   `findMeCheckboxesBindThroughTheIdentityServer`, `contactsRowFollowsThreePidChanges`.
 - Password section (legacy): Change Password… opens a [C67] sheet "Change Password", in the order of Apple's own:
   Current Password (drawn when this account signed in with a password: the registry row's sign-in method, EI 1.5, is
-  not "without a password", which a login token, single sign-on and a guest's registration record; a row from before
-  the method was recorded draws it), New Password and Verify Password (secure
+  not "without a password", which a login token, single sign-on, OAuth and a guest's registration record; the guest
+  upgrade records the password it registers, and every re-authentication on the row records the way it signed in this
+  time, so a password account that signs in again through single sign-on stops being asked and the other way round; a
+  row from before the method was recorded draws it until Settings reads the server's sign-in methods, `GET /login`,
+  and records "without a password" when they offer no password; the open sheet follows the row), New Password and
+  Verify Password (secure
   fields, `.textContentType(.newPassword)` on the last two), under New Password the help line "Use at least 8
   characters with upper- and lower-case letters, a number and a symbol." (client-server `_index.md` "Password
   management": "Clients SHOULD enforce that the password provided is suitably complex. The password SHOULD include a
@@ -15911,7 +15936,10 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   it. A refused current password reads "The password is incorrect." under that field. The sheet ends with "Your
   password was changed." and Done, or with `M_WEAK_PASSWORD`'s "example.org says this password is too weak." under New
   Password. Checks: `changePasswordRowFollowsTheCapability`, `changePasswordSendsLogoutDevicesOnlyWhenChecked`,
-  `currentPasswordOnlyForAPasswordSignIn`.
+  `currentPasswordOnlyForAPasswordSignIn`, `changePasswordAsksForTheCurrentPasswordOnlyAfterAPasswordSignIn`,
+  `aGuestsUpgradeMakesChangePasswordAskForTheCurrentPassword`,
+  `aGuestsUpgradeOnAnotherDeviceSignsInTheNewAccountWithItsPassword`, `aReauthenticationByAnotherWayChangesWhatChangePasswordAsksFor`,
+  `aRowFromBeforeTheMethodWasRecordedLearnsItFromTheServersSignInMethods`.
 - Account section (OAuth), in place of the Password section, titled "Account". With an account page it holds Manage
   Account… with `arrow.up.forward.app` trailing, which opens the page with no action, and one help sentence, never two
   (3.30): "Change your password, email and phone on example.org's website." when Deactivate Account… is drawn, and

@@ -270,6 +270,15 @@ package final class AccountUIScope {
         }
     }
 
+    /// Offers the conversations of `choices` on `window` for the account (Forward…); as `confirm`.
+    package func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseConversation(from: choices, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Asks on `window` for the person to write to for the account; as `confirm`.
     package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
         ask(.question) { [prompts] answered in

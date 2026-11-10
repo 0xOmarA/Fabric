@@ -298,6 +298,7 @@ package actor EventHub {
             positions = pass.positions
             found += pass.events
             more = pass.more
+            skipped &+= pass.skipped
             if !found.isEmpty || clock.now >= deadline {
                 return try await answer(request, positions: positions, found: found, tokens: tokens, skipped: skipped, more: more)
             }
@@ -318,12 +319,14 @@ package actor EventHub {
                 positions = next.positions
                 found += next.events
                 more = next.more
+                skipped &+= next.skipped
                 if !found.isEmpty, found.count < request.maxEvents {
                     try? await clock.sleep(until: min(clock.now.advanced(by: Self.gather), deadline))
                     let gathered = try await collect(request, expanded: expanded, from: positions, room: request.maxEvents &- found.count)
                     positions = gathered.positions
                     found += gathered.events
                     more = gathered.more
+                    skipped &+= gathered.skipped
                 }
             }
         }
@@ -435,15 +438,34 @@ package actor EventHub {
     /// more event the wait would return (`more`), reading at most one more journal page per account; rows it could not
     /// look at count as more, so `more_available` is never missed, only rarely said of rows that hold nothing for the
     /// wait.
+    ///
+    /// A position taken before its account's journal was written (no epoch: the account had no grant yet, or the app
+    /// had not written its first row) takes the journal's epoch once the journal is written, before the pass reads its
+    /// rows, so the cursor the wait seals resumes after them in that journal instead of reading it again from its first
+    /// row (8.5); rows pruned before the pass read them are counted as skipped.
     private func collect(
         _ request: EventWaitRequest, expanded: Set<EventKindName>, from positions: [AccountKey: EventPosition], room: Int
     ) async throws(ToolError) -> CollectedPass {
         var positions = positions
         var events: [CollectedEvent] = []
         var more = false
+        var skipped: Int64 = 0
         for grant in request.accounts.sorted(by: { $0.account.rawValue < $1.account.rawValue }) {
             guard !more, var position = positions[grant.account] else {
                 continue
+            }
+            if position.epoch == nil {
+                let state = try await journal.state(of: grant.account)
+                if case .open(let current, _) = state {
+                    switch try EventCursor.start(from: position, in: state) {
+                    case .after(let seq):
+                        position = EventPosition(epoch: current, seq: seq)
+                    case .skipped(let seq, let lost):
+                        position = EventPosition(epoch: current, seq: seq)
+                        skipped &+= lost
+                    }
+                    positions[grant.account] = position
+                }
             }
             let ignoredSenders = await ignored.ignored(on: grant.account)
             var readAfter = position.seq
@@ -478,7 +500,7 @@ package actor EventHub {
             }
             positions[grant.account] = position
         }
-        return CollectedPass(events: events, positions: positions, more: more)
+        return CollectedPass(events: events, positions: positions, more: more, skipped: skipped)
     }
 
     /// The event `arrival` gives this request, if any, with its fold: an ignored sender and a room the grant cannot see
@@ -617,4 +639,6 @@ private struct CollectedPass: Sendable {
     let positions: [AccountKey: EventPosition]
     /// Whether the pass filled its room and more events of the wait were waiting after it.
     let more: Bool
+    /// The rows pruned before the pass read them, of a journal first written after the wait's position was taken.
+    let skipped: Int64
 }

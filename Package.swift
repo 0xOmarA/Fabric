@@ -274,7 +274,7 @@ let suiteTests: [Target] = [
         depending: [
             "FabricAppRole", "FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricNet", "FabricAPI",
             "FabricStore", "FabricSync", "FabricNotify", "FabricCallMedia", "FabricVoIP", "FabricRichText", "FabricProtocol", "FabricTestHarness",
-            "FabricTestDoubles", "FabricTestStore",
+            "FabricTestDoubles", "FabricTestStore", "FabricAgentRole", "FabricHostKit", "FabricMCP",
         ]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation", "FabricHostKit"]),
     testTarget(
