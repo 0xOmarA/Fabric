@@ -340,6 +340,32 @@ import Testing
         #expect(video.map(visible.contains) == true && audio.map(visible.contains) == true)
     }
 
+    /// A call window the run's placement moved off the external display saves no frame: the moves AppKit reports (the
+    /// placement's own, and any later one) and the close leave the frame the user left on the external display for the
+    /// next run without the request.
+    @Test func callWindowThePlacementMovedNeverSavesItsFrame() throws {
+        // Arrange
+        let screens = [WindowScreenPlacementTests.external, WindowScreenPlacementTests.builtin]
+        let runScreen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { screens })
+        let frames = MemoryCallWindowFrames()
+        let left = CGRect(x: 800, y: 400, width: 960, height: 600)
+        frames.save(WindowScreenPlacementTests.window(left), as: .video)
+        let placement = CallWindowPlacement(frames: frames, runScreen: runScreen)
+        let controller = Self.window(.video, placement: placement)
+        let panel = try #require(controller.window)
+
+        // Act
+        controller.windowDidMove(Notification(name: NSWindow.didMoveNotification, object: panel))
+        panel.setFrameOrigin(CGPoint(x: 2900, y: 250))
+        controller.windowDidMove(Notification(name: NSWindow.didMoveNotification, object: panel))
+        controller.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: panel))
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: panel))
+
+        // Assert
+        #expect(panel.frame.origin == CGPoint(x: 2900, y: 250))
+        #expect(frames.frames[.video] == left)
+    }
+
     /// A call window of `media`, connected, placed by `placement`.
     private static func window(_ media: FabricVoIP.CallMedia, placement: CallWindowPlacement) -> CallWindowController {
         let content = CallWindowContent(.test(.connected(.good), media: media))

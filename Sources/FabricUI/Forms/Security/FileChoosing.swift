@@ -14,17 +14,22 @@ package protocol FileChoosing {
     func chooseImportSource() -> URL?
 }
 
-/// The system open and save panels.
+/// The system open and save panels, each on the display the run asks for (`WindowScreenPlacement`).
 package struct PanelFileChooser: FileChoosing {
-    /// A chooser that shows the system panels.
-    package init() {}
+    /// Where the panels open.
+    private let screen: WindowScreenPlacement
+
+    /// A chooser that shows the system panels on the display `screen` asks for.
+    package init(screen: WindowScreenPlacement = .process) {
+        self.screen = screen
+    }
 
     /// Shows a save panel with `suggestedName`.
     package func chooseExportDestination(suggestedName: String) -> URL? {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = suggestedName
         panel.canCreateDirectories = true
-        return panel.runModal() == .OK ? panel.url : nil
+        return screen.runModal(panel) == .OK ? panel.url : nil
     }
 
     /// Shows an open panel for one file.
@@ -32,6 +37,6 @@ package struct PanelFileChooser: FileChoosing {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        return panel.runModal() == .OK ? panel.url : nil
+        return screen.runModal(panel) == .OK ? panel.url : nil
     }
 }

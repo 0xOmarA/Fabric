@@ -53,10 +53,11 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         }
     }
 
-    /// A Dock click with no visible window brings the main window back.
+    /// A Dock click with no visible window brings the main window back, placed first on the display the run asks for
+    /// (`MainWindowController.bringForward()`).
     package func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         autoreleasepool {
-            composition.window?.showWindow(nil)
+            composition.window?.bringForward()
         }
         return true
     }

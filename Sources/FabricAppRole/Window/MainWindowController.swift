@@ -259,7 +259,7 @@ package final class MainWindowController: NSWindowController {
         self.parts = parts
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
-        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks)
+        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, screen: parts.screen)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
@@ -475,7 +475,8 @@ package final class MainWindowController: NSWindowController {
         ]
     }
 
-    /// Puts the window on screen (unless the composition keeps windows off screen) and starts tracking its attention.
+    /// Puts the window on screen (unless the composition keeps windows off screen), placed first on the display the run
+    /// asks for (`InterfaceParts.screen`), and starts tracking its attention.
     package func present() {
         guard let window else {
             return
@@ -486,7 +487,7 @@ package final class MainWindowController: NSWindowController {
         input.start()
         switch parts.presentation {
         case .onScreen:
-            WindowScreenPlacement.process.place(window)
+            parts.screen.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
@@ -865,12 +866,10 @@ extension MainWindowController: DestinationNavigating {
         showStoreUnavailable(AppCopy.storeUnavailable, of: row)
     }
 
-    /// Brings the window forward as it was.
+    /// Brings the window forward as it was, placed first on the display the run asks for (`bringForward()`).
     package func showLastState() {
         parts.recording.record(.navigated(.lastState))
-        if case .onScreen = parts.presentation {
-            showWindow(nil)
-        }
+        bringForward()
     }
 
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An

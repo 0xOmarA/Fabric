@@ -1087,7 +1087,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
     }
 
-    /// The system's open panel as a sheet on `window`, for images and movies or any file.
+    /// The system's open panel as a sheet on `window`, for images and movies or any file; with no window, a panel of its
+    /// own on the display the run asks for.
     private static func openPanel(visual: Bool, window: NSWindow?, chosen: @escaping @MainActor ([URL]) -> Void) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
@@ -1104,7 +1105,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if let window {
             panel.beginSheetModal(for: window, completionHandler: finish)
         } else {
-            panel.begin(completionHandler: finish)
+            WindowScreenPlacement.process.begin(panel, completionHandler: finish)
         }
     }
 }

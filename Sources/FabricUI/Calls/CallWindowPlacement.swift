@@ -7,7 +7,8 @@ package import AppKit
 /// visible frame, so nothing of the window, its control row or End lies under the Dock or the menu bar. Each layout's
 /// frame is saved when the user moves or resizes the window and when it closes, and the next window of that layout
 /// opens where the last one was left; when the run asks for the built-in display (`WindowScreenPlacement`) and that
-/// frame lies on another display, the window opens moved onto the built-in one, before it ever shows.
+/// frame lies on another display, the window opens moved onto the built-in one, before it ever shows, and saves no
+/// frame from then on, so the frame the user left is still there for the next run.
 ///
 /// ```swift
 /// let placement = CallWindowPlacement(frames: DefaultsCallWindowFrames(), screen: { mainWindow.screen?.visibleFrame })

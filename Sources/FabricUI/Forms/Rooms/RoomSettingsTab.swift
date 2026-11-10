@@ -771,11 +771,12 @@ package final class SettingsEditSheet: FormSheetController {
     }
 
     /// The file the system's open panel gives for one file, nil when cancelled or when it is not an image AppKit reads.
+    /// The panel opens on the display the run asks for.
     private static func photoFromPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK else {
+        guard WindowScreenPlacement.process.runModal(panel) == .OK else {
             return nil
         }
         return panel.url

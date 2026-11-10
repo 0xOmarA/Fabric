@@ -107,7 +107,10 @@ if [[ $BUILD_ONLY -eq 1 ]]; then
 fi
 
 # 3. The tests, with the bundle and the scratch root passed to the runner (TEST_RUNNER_ prefixed variables reach
-# the test process without the prefix), and the run's FABRIC_WINDOW_SCREEN, which the test passes on to the app.
+# the test process without the prefix), and in both modes the run's FABRIC_WINDOW_SCREEN, which the test passes on to
+# the app it launches. What macOS starts on its own in gui-notify (the UI role a banner click starts, the agent
+# SMAppService registered and the UI role that agent launches) gets no environment of the run: see docs/TESTING.md
+# section 2 "UI".
 case "$MODE" in
     gui-automation)
         run env TEST_RUNNER_FABRIC_XCUI_APP="$APP" TEST_RUNNER_FABRIC_XCUI_ROOT="$ROOT" \
@@ -121,6 +124,7 @@ case "$MODE" in
         fi
         [[ -n "$BANNER" ]] || usage "gui-notify needs --banner: the text of a message the installed Fabric will notify"
         run env TEST_RUNNER_FABRIC_XCUI_BANNER="$BANNER" TEST_RUNNER_FABRIC_XCUI_BUNDLE_ID="$identifier" \
+            ${FABRIC_WINDOW_SCREEN:+TEST_RUNNER_FABRIC_WINDOW_SCREEN="$FABRIC_WINDOW_SCREEN"} \
             "${XCODEBUILD[@]}" test -only-testing:FabricXCUITests/NotificationClickUITests
         status=$? ;;
 esac

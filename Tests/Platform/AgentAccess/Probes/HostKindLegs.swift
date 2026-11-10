@@ -1,9 +1,12 @@
+import AppKit
+import FabricCore
 import Foundation
 import Testing
 
 extension PlatformChecks.AgentAccessProbes {
     /// AA-P7's Terminal leg: a program run from a shell Terminal starts under `/usr/bin/login` measures as Terminal, a
-    /// `.terminal` host, past `login` and the shells.
+    /// `.terminal` host, past `login` and the shells; recorded `skipped(windowOffTheBuiltInDisplay)` when the run asks for
+    /// the built-in display beside another one (`HostLeg.opensWindowOffTheBuiltInDisplay`).
     @Test func terminalLegNamesTerminal() async throws {
         // Arrange
         let leg = HostLeg.terminal
@@ -15,7 +18,8 @@ extension PlatformChecks.AgentAccessProbes {
         leg.expectDocumentedAnswer(outcome)
     }
 
-    /// AA-P7's iTerm2 leg: as Terminal's, for iTerm2; recorded `skipped(hostAbsent)` when iTerm2 is not installed.
+    /// AA-P7's iTerm2 leg: as Terminal's, for iTerm2; recorded `skipped(hostAbsent)` when iTerm2 is not installed, and
+    /// `skipped(windowOffTheBuiltInDisplay)` as Terminal's.
     @Test func iTermLegNamesITerm() async throws {
         // Arrange
         let leg = HostLeg.iTerm2
@@ -164,6 +168,38 @@ enum HostLeg: String, CaseIterable {
         }
     }
 
+    /// Whether this leg's host opens a window for the leg's script: Terminal and iTerm2 do.
+    private var opensWindow: Bool {
+        self == .terminal || self == .iTerm2
+    }
+
+    /// Why this leg must not run here although its host can: it would open a window off the built-in display while the
+    /// run asks for it (`opensWindowOffTheBuiltInDisplay`); nil when it may run.
+    private func offTheBuiltInDisplay() async -> String? {
+        guard opensWindow else {
+            return nil
+        }
+        return await MainActor.run { Self.opensWindowOffTheBuiltInDisplay } ? "skipped(windowOffTheBuiltInDisplay)" : nil
+    }
+
+    /// Whether the Terminal and iTerm2 legs would show a window off the built-in display: the run asks for it
+    /// (`FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets) and it is attached beside another display. Each
+    /// host opens its window for the leg's script itself, on the display it chooses (the main one), and nothing can place
+    /// it before it shows without an Automation grant or a change to the user's own settings of that host; moving it
+    /// afterwards would still show it on the other display first. So those legs are skipped then; they run when the run
+    /// does not ask (`scripts/test.sh platform --opt-in` outside the queue, the owner at the Mac) or with the built-in
+    /// display alone. The tmux, screen, `ssh` and `sudo` legs open no window.
+    @MainActor static var opensWindowOffTheBuiltInDisplay: Bool {
+        let screens = NSScreen.screens
+        guard WindowScreenRequest.asksForBuiltin(ProcessInfo.processInfo.environment), screens.count > 1 else {
+            return false
+        }
+        return screens.contains { screen in
+            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            return number.map { CGDisplayIsBuiltin(CGDirectDisplayID($0.uint32Value)) != 0 } ?? false
+        }
+    }
+
     /// `ssh` options that never prompt and never touch the user's own `known_hosts`.
     private static func sshOptions(scratch: URL) -> [String] {
         [
@@ -230,7 +266,11 @@ enum HostLeg: String, CaseIterable {
     func run(listening: () async throws -> PlatformChecks.AgentAccessProbes.Listening) async throws -> LegOutcome {
         let facts = try FactRecord("AA-P7-\(rawValue)")
         let scratch = try Repository.scratchFolder(named: "aa-p7-\(rawValue)")
-        if let reason = unavailable(scratch: scratch) {
+        var skip = unavailable(scratch: scratch)
+        if skip == nil {
+            skip = await offTheBuiltInDisplay()
+        }
+        if let reason = skip {
             try facts.note("outcome", reason)
             try facts.finish()
             return .skipped(reason)

@@ -40,20 +40,31 @@ extension PlacementScreen {
 /// queue sets it for every job, so runs and tests keep their windows off the external display someone works on) and a
 /// built-in display connected beside another one, every top-level window is moved onto the built-in display, keeping
 /// its size and its place within the visible frame (a centred window stays centred, one in a corner stays in that
-/// corner), shrunk only when it would not fit. A window on no display at all (built away from every screen) stays
-/// where it is: it shows on none. Sheets, child windows, popovers, menus and panels above the modal level follow their parent
-/// and are never moved. With the variable unset, with one display, or with no built-in display, nothing moves.
+/// corner), shrunk only when it would not fit. A window that lies mostly on the built-in display but reaches onto
+/// another one is pulled inside the built-in display's visible frame. A window on no display at all (built away from
+/// every screen) stays where it is: it shows on none. Sheets, child windows, popovers, menus and panels above the modal
+/// level follow their parent and are never moved. With the variable unset, with one display, or with no built-in
+/// display, nothing moves.
 ///
-/// The variable is read in every process: it changes where windows appear, never what any of them shows or stores.
+/// The variable is read in every process. It changes where windows appear, never what any of them shows, and never a
+/// position the user chose: a window it moves stops saving its frame for the rest of the process (its frame autosave
+/// name is cleared before the move, which keeps the frame saved under it; the call window, which saves its own frames,
+/// is told through `PlacedFrameKeeping`), so the frame saved before comes back in the next run without the request. A
+/// window it did not have to move (already on the built-in display, or no request) saves its frame as always, and so
+/// does a window that opens on the built-in display with no frame saved yet (a call window's first frame while no main
+/// window is open).
 ///
-/// Every show path places its window before ordering it front. The watch is no substitute: a window ordered front while
-/// Fabric is not active goes behind the active app's key window and becomes neither key nor main, so the watch would
-/// move it only once it is visible on the other display.
+/// Every show path places its window before ordering it front: a window or window controller through `place(_:)`,
+/// `placeCentred(_:)` or `showWindow(_:)`, an app-modal session through `runModal(for:)`, an open or save panel through
+/// `runModal(_:)` or `begin(_:completionHandler:)`. The watch is no substitute: a window ordered front while Fabric is
+/// not active goes behind the active app's key window and becomes neither key nor main, so the watch would move it only
+/// once it is visible on the other display.
 ///
 /// ```swift
 /// WindowScreenPlacement.process.place(window)          // before ordering it front: no flash on the other display
 /// window.makeKeyAndOrderFront(nil)
 /// WindowScreenPlacement.process.showWindow(settings)   // a window controller's window, placed, then shown
+/// WindowScreenPlacement.process.runModal(panel)        // an open panel, centred on the target display, then run
 /// ```
 package struct WindowScreenPlacement {
     /// Whether the environment asked for the built-in display.
@@ -83,27 +94,45 @@ package struct WindowScreenPlacement {
     }
 
     /// The frame a window whose frame is `frame` moves to, or nil when it stays: no target, it lies on no display, or
-    /// it already lies mostly on the target display.
+    /// it lies on the target display alone. A window lying mostly on another display is carried over (`moved`); one
+    /// lying mostly on the target that reaches onto another display is pulled inside the target's visible frame
+    /// (`pulledInside`), so no part of it shows on the other display.
     package func frame(for frame: CGRect) -> CGRect? {
         guard let target else {
             return nil
         }
         let overlaps = screens().map { ($0, Self.area(of: $0.frame.intersection(frame))) }.filter { $0.1 > 0 }
-        guard let source = overlaps.max(by: { $0.1 < $1.1 })?.0, source != target else {
+        guard let source = overlaps.max(by: { $0.1 < $1.1 })?.0 else {
             return nil
         }
-        return Self.moved(frame, from: source.visibleFrame, into: target.visibleFrame)
+        guard source == target else {
+            return Self.moved(frame, from: source.visibleFrame, into: target.visibleFrame)
+        }
+        guard overlaps.contains(where: { $0.0 != target }) else {
+            return nil
+        }
+        let pulled = Self.pulledInside(frame, target.visibleFrame)
+        return pulled == frame ? nil : pulled
     }
 
     /// Moves `window` onto the target display when it is a top-level window elsewhere (see `followsParent(_:)`); true
-    /// when it moved. A window in full screen stays where it is.
+    /// when it moved. A window in full screen stays where it is. A window it moves stops saving its frame
+    /// (`keepSavedFrame(of:)`), before the move, so the move itself is never saved either.
     @discardableResult
     package func place(_ window: NSWindow) -> Bool {
         guard !Self.followsParent(window), !window.styleMask.contains(.fullScreen), let moved = frame(for: window.frame) else {
             return false
         }
+        Self.keepSavedFrame(of: window)
         window.setFrame(moved, display: window.isVisible)
         return true
+    }
+
+    /// Centres `window` (`NSWindow.center()`), then places it (`place(_:)`): with a target it ends centred on the
+    /// target display, with none it is centred where AppKit centres it (a form, the verification window, a dialog).
+    package func placeCentred(_ window: NSWindow) {
+        window.center()
+        place(window)
     }
 
     /// Places `controller`'s window (`place(_:)`), then shows it (`NSWindowController.showWindow(_:)`), opening it when
@@ -113,6 +142,32 @@ package struct WindowScreenPlacement {
             place(window)
         }
         controller.showWindow(nil)
+    }
+
+    /// Runs an app-modal session on `window` (`NSApplication.runModal(for:)`) once it is centred on the target display
+    /// (`placeCentred(_:)`) and shown there: the session starts on a window that is already visible, so AppKit shows it
+    /// nowhere else first. Returns how the session ended.
+    @discardableResult
+    package func runModal(for window: NSWindow) -> NSApplication.ModalResponse {
+        placeCentred(window)
+        window.makeKeyAndOrderFront(nil)
+        return NSApp.runModal(for: window)
+    }
+
+    /// Runs `panel` app-modal (`NSSavePanel.runModal()`) once it has its frame centred on the target display
+    /// (`placeCentred(_:)`); returns how it ended. The panel is not ordered front first (AppKit sets an open or save
+    /// panel up as it runs it), so should AppKit still show it elsewhere, the process's watch moves it
+    /// (`WindowScreenWatch`).
+    package func runModal(_ panel: NSSavePanel) -> NSApplication.ModalResponse {
+        placeCentred(panel)
+        return panel.runModal()
+    }
+
+    /// Shows `panel` without a parent window (`NSSavePanel.begin(completionHandler:)`) once it has its frame centred on
+    /// the target display (`placeCentred(_:)`), as `runModal(_:)` does; `completionHandler` hears how it ended.
+    package func begin(_ panel: NSSavePanel, completionHandler: @escaping (NSApplication.ModalResponse) -> Void) {
+        placeCentred(panel)
+        panel.begin(completionHandler: completionHandler)
     }
 
     /// The visible frame windows of their own open in (a ring panel's corner, a call window's first frame): the
@@ -128,6 +183,18 @@ package struct WindowScreenPlacement {
             || NSStringFromClass(type(of: window)).contains("Popover")
     }
 
+    /// Stops `window` saving its frame from now on, so neither the frame the placement gives it nor any later one of
+    /// this process replaces the frame saved before: its frame autosave name is cleared (the saved frame stays in the
+    /// defaults), and a window that saves its frame itself hears that it was placed (`PlacedFrameKeeping`).
+    private static func keepSavedFrame(of window: NSWindow) {
+        if !window.frameAutosaveName.isEmpty {
+            window.setFrameAutosaveName("")
+        }
+        if let keeping = window as? any PlacedFrameKeeping {
+            keeping.wasPlaced = true
+        }
+    }
+
     /// `frame` moved from the visible frame `source` into `target`: the same size (shrunk to fit), at the same
     /// fraction of the free room on each axis, rounded and clamped inside `target`.
     package static func moved(_ frame: CGRect, from source: CGRect, into target: CGRect) -> CGRect {
@@ -135,6 +202,16 @@ package struct WindowScreenPlacement {
         let height = min(frame.height, target.height)
         let x = axis(frame.minX, frame.width, in: source.minX, source.width, to: target.minX, target.width, size: width)
         let y = axis(frame.minY, frame.height, in: source.minY, source.height, to: target.minY, target.height, size: height)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// `frame` pulled inside `target` by the least movement: the same size (shrunk to fit), each edge that lies outside
+    /// brought to `target`'s edge.
+    package static func pulledInside(_ frame: CGRect, _ target: CGRect) -> CGRect {
+        let width = min(frame.width, target.width)
+        let height = min(frame.height, target.height)
+        let x = min(max(frame.minX, target.minX), target.maxX - width)
+        let y = min(max(frame.minY, target.minY), target.maxY - height)
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
@@ -154,6 +231,14 @@ package struct WindowScreenPlacement {
     private static func area(of rect: CGRect) -> CGFloat {
         rect.isNull ? 0 : rect.width * rect.height
     }
+}
+
+/// A window that saves its frame itself rather than through frame autosave (the call window, whose controller keeps
+/// one frame per layout, `CallWindowPlacement`): `WindowScreenPlacement` marks it when it moves it, and from then on it
+/// saves no frame, so the placement's frame never replaces the one the user left.
+protocol PlacedFrameKeeping: NSWindow {
+    /// Whether `WindowScreenPlacement` moved the window: from then on it saves no frame.
+    var wasPlaced: Bool { get set }
 }
 
 /// The hook that keeps a process's windows on `WindowScreenPlacement`'s target: every window that becomes visible

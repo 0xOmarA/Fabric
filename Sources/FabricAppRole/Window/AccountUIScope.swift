@@ -160,8 +160,7 @@ package final class AccountUIScope {
             closed()
         }
         if case .onScreen = presentation {
-            window.center()
-            screen.place(window)
+            screen.placeCentred(window)
             window.makeKeyAndOrderFront(nil)
         }
         return entry
@@ -523,18 +522,24 @@ package final class AccountScopes {
     private let tasks: ModelTasks
     /// Where the scopes' sheets begin.
     private let sheets: any WindowSheets
+    /// The display the scopes' windows are placed on before they show.
+    private let screen: WindowScreenPlacement
     /// The live scopes, by account.
     private var live: [AccountKey: AccountUIScope] = [:]
     /// The accounts that may have a live scope: the ones the window lists as signed in, less the ones that left since.
     private var listed: Set<AccountKey> = []
 
-    /// The scopes of a window asking through `prompts`, showing as `presentation` says, beginning their sheets through
-    /// `sheets` and running their work in `tasks`.
-    package init(prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks, sheets: any WindowSheets = AppKitSheets()) {
+    /// The scopes of a window asking through `prompts`, showing as `presentation` says on the display `screen` asks for,
+    /// beginning their sheets through `sheets` and running their work in `tasks`.
+    package init(
+        prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks, sheets: any WindowSheets = AppKitSheets(),
+        screen: WindowScreenPlacement = .process
+    ) {
         self.prompts = prompts
         self.presentation = presentation
         self.tasks = tasks
         self.sheets = sheets
+        self.screen = screen
     }
 
     /// The live scope of `account`, made the first time it is asked for while the window lists the account as signed in;
@@ -544,7 +549,7 @@ package final class AccountScopes {
         if let scope = live[account], scope.isLive {
             return scope
         }
-        let scope = AccountUIScope(account: account, prompts: prompts, presentation: presentation, tasks: tasks, sheets: sheets)
+        let scope = AccountUIScope(account: account, prompts: prompts, presentation: presentation, tasks: tasks, sheets: sheets, screen: screen)
         guard listed.contains(account) else {
             scope.tearDown()
             return scope

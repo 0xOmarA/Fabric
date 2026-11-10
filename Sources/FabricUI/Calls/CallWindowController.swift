@@ -14,7 +14,8 @@ package import FabricCore
 /// window of one size has no resize edge: AppKit gives none of its edges a resize direction, so none shows a resize
 /// cursor. The call's media chooses the size until the user switches it with the title's size button. Each size's frame
 /// is saved as the user moves or resizes the window and when it closes, and the next window of that size opens there
-/// (`CallWindowPlacement`). Closing the panel only hides it: the session belongs to the registry, and ending the call is
+/// (`CallWindowPlacement`); a panel the run's placement moved saves none, so a run that asks for the built-in display
+/// never replaces the frame the user left (`WindowScreenPlacement`). Closing the panel only hides it: the session belongs to the registry, and ending the call is
 /// End's request (V4). The controller reports the close to its owner, which forgets the window of an ended call.
 package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// The room of the call.
@@ -121,9 +122,10 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Saves the frame of the layout the panel has.
+    /// Saves the frame of the layout the panel has, unless the run's placement moved the panel (`PlacedFrameKeeping`):
+    /// a frame on the display the run asks for is never saved over the one the user left.
     private func saveFrame() {
-        guard let window, let framedAs else {
+        guard let window, let framedAs, !((window as? any PlacedFrameKeeping)?.wasPlaced ?? false) else {
             return
         }
         placement.frames.save(window, as: framedAs)
@@ -192,8 +194,12 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
 
 /// The call window's panel: dark in both appearances (3.25.4). Whatever appearance it is given keeps its contrast and
 /// takes its dark form, so the window stays dark when the system's appearance is light, and Increase Contrast still
-/// reaches it.
-final class CallPanel: NSPanel {
+/// reaches it. Its controller saves its frames itself, so it notes when the run's placement moved it
+/// (`PlacedFrameKeeping`), and the controller saves none from then on.
+final class CallPanel: NSPanel, PlacedFrameKeeping {
+    /// Whether the run's placement moved the panel (`WindowScreenPlacement`).
+    var wasPlaced = false
+
     /// The appearance, always a dark one.
     override var appearance: NSAppearance? {
         get { super.appearance }

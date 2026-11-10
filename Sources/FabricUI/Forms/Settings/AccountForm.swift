@@ -906,12 +906,12 @@ private struct ProfilePhoto: View {
     }
 
     /// The picture file the system's open panel gives for one file, nil when cancelled; a file that is not a picture
-    /// Fabric reads ends in the photo's failure line.
+    /// Fabric reads ends in the photo's failure line. The panel opens on the display the run asks for.
     private static func pictureFromPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK else {
+        guard WindowScreenPlacement.process.runModal(panel) == .OK else {
             return nil
         }
         return panel.url

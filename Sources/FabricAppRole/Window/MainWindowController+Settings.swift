@@ -42,7 +42,7 @@ extension MainWindowController {
         controller.showAccounts()
         controller.opened(pane)
         statistics.settingsOpened += 1
-        parts.presentation.orderFront(controller, as: .settings)
+        parts.presentation.orderFront(controller, as: .settings, screen: parts.screen)
     }
 
     /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
