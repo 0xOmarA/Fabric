@@ -52,8 +52,9 @@ struct SettingsSheetRenders {
     /// The security sheets and the report form in Slack's dialog (j06, 3.24.6, ES 1.8.1): Set up recovery with Slack's
     /// radios, Enter recovery key and Export message keys with labelled fields in Slack's input chrome, and Report with
     /// its sentence, Slack's text area and its buttons, light and dark. Each reads its sentence-case title and its
-    /// controls, and none draws a system radio group, secure field bezel or push button: the radios are Slack's marks
-    /// on `NSButton`s with no title, and every button is a hosted SwiftUI button in Slack's style.
+    /// controls (a radio's title is its mark's accessibility label), and none draws a system radio group, secure field
+    /// bezel or push button: the radios are Slack's marks on `NSButton`s with no title, and every button is a hosted
+    /// SwiftUI button in Slack's style.
     @Test func securitySheetsAndReportRenderInSlacksDialog() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings-sheets")
@@ -87,7 +88,8 @@ struct SettingsSheetRenders {
         // Assert
         #expect(outputs.count == sheets.count * 2)
         for (output, words, state) in outputs {
-            let texts = RenderedText.texts(in: output.sidecar)
+            let labels = output.sidecar.views.compactMap { $0.accessibility?.label }
+            let texts = RenderedText.texts(in: output.sidecar) + labels
             for word in words {
                 #expect(RenderedText.contains(word, in: texts), "\(state): \(word) not drawn in \(texts)")
             }
