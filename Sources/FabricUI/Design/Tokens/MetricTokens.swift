@@ -127,7 +127,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case headerBadgeGap
     /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
     case headerTopicGap
-    /// 2.3: between the header's buttons (the container's `spacing` is 0, C35)
+    /// 2.3: between the header's buttons (C35)
     case headerCapsuleGap
     /// 2.3: between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label
     case tabGap
@@ -177,7 +177,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listPillRadius
     /// 2.4: a section's drop-target block, inset 4
     case dropTargetRadius
-    /// 2.4: the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle
+    /// 2.4: the hover fills of the header's bare buttons (the star, the bell, Find and More) and of its title button
     case headerButtonRadius
     /// 2.4: the 2 pt selected-tab underline
     case tabUnderlineRadius
@@ -295,7 +295,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case headerHeight
     /// 2.5: the plain favourite button at x 18
     case headerStar
-    /// 2.5: the facepile and call split buttons, and the bell and Find buttons, each its own glass shape 28 high with 8 corners; More is a plain button
+    /// 2.5: the facepile and call split buttons, Slack's outlined boxes 28 high with 8 corners and a 1 pt `headerButtonEdge`; the star, the bell, Find and More are bare 28 pt buttons
     case headerCapsule
     /// 2.5: three at most, each overlapping the previous by 5
     case facepileAvatar
