@@ -588,9 +588,14 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The pointer entered: the timeline shows its hover bar over the row, the Add Reaction pill shows and the row reveals
-    /// its hover fill and a continuation's gutter time.
+    /// its hover fill and a continuation's gutter time. While another row's message menu card shows, the card covers the
+    /// transcript and the pointer only crosses this row on its way to the card's items: the row stays as it is, and the
+    /// menu's row keeps its hover and the bar (Slack's do, `message-actions/015`).
     package override func mouseEntered(with event: NSEvent) {
         pointerInside = true
+        if configuration?.handler?.menuCovers(self) == true {
+            return
+        }
         setHovering(true)
     }
 
@@ -895,6 +900,8 @@ package protocol TimelineRowHandling: AnyObject {
     func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool
     /// Whether `row` keeps its hover look although the pointer left it: its message menu is open (`message-actions/015`).
     func holdsHover(of row: TimelineRowView) -> Bool
+    /// Whether another row's message menu card shows over the transcript, so the pointer crossing `row` does not hover it.
+    func menuCovers(_ row: TimelineRowView) -> Bool
 }
 
 /// Whether a row holds focus.

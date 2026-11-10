@@ -6971,7 +6971,9 @@ Additions of CR-W14-22:
   "Delete message…" alone at the bottom in `destructive` red. The hover
   bar's ⋮ opens it beside itself, the card's trailing edge at the ⋮, as
   Slack's does; a secondary click opens it at the pointer. While it shows,
-  the row keeps its hover fill and the bar its pressed ⋮. ↑ ↓ move, → opens a
+  the row keeps its hover fill and the bar its pressed ⋮, also when the
+  pointer crosses other rows on its way to an item (they take no hover
+  until the card closes). ↑ ↓ move, → opens a
   submenu (Seen by) beside its row, Return chooses, Escape, a click outside
   or a scroll close it. Words are Slack's sentence case: Edit message;
   Add reaction…, Reply in thread, Reply, Forward message…; Copy link, Copy
@@ -7131,7 +7133,12 @@ Additions of CR-W14-22:
   time in 12 pt `metaText`, the words); then Cancel, outlined, and Delete in
   `destructiveButton` (#E01E5A) with white Lato Bold 15, 36 pt tall, 12 pt
   apart at the trailing edge. Return deletes, as Slack's focused Delete does;
-  Escape, ✕, Cancel and a click on the scrim cancel.
+  Escape, ✕, Cancel and a click on the scrim cancel. The modal holds the
+  keyboard as a sheet does: Delete has it first, Tab and Shift-Tab move it
+  round ✕, Cancel and Delete and never to the window behind, Return and Space
+  press the button that has it, other keys stay with the modal (menu
+  shortcuts still work), and closing gives the keyboard back to the view
+  that had it (the composer or the row).
 - The main window's questions and messages (the window's prompts: Leave
   this room?, Join this room?, Forget, Remove Guest Account…, Clear Media
   Cache…, a guest's "Needs a full account", New Message, Forward…, and the

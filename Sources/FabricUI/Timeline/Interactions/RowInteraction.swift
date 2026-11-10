@@ -34,6 +34,8 @@ extension TimelineRowHandling {
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool { false }
     /// Whether `row` keeps its hover look; a handler that shows no menu card never holds it.
     package func holdsHover(of row: TimelineRowView) -> Bool { false }
+    /// Whether another row's menu card covers `row`; a handler that shows no menu card never covers one.
+    package func menuCovers(_ row: TimelineRowView) -> Bool { false }
 }
 
 /// The hover bar's cells for one row (DESIGN.md C51): absent where the row does not offer the action (owner decision 15),

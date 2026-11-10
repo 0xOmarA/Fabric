@@ -77,24 +77,38 @@ extension TimelineViewController {
         menuItem != nil && menuItem == row.item?.id
     }
 
+    /// Whether another row's message menu card covers `row`: while it shows, the pointer crossing `row` neither hovers it
+    /// nor moves the bar.
+    package func menuCovers(_ row: TimelineRowView) -> Bool {
+        menuItem != nil && menuItem != row.item?.id
+    }
+
     /// The message menu card closed: More is no longer pressed, and the row and bar keep their hover only while the
-    /// pointer is over one of them.
+    /// pointer is over one of them; a row the pointer went into while the card covered it takes the hover now.
     private func messageMenuClosed() {
         let held = menuItem
         menuItem = nil
         menuCard = nil
         hoverBar.pressMore(false)
-        guard let held, let index = displayed.firstIndex(where: { $0.id == held }),
-            let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
-        else {
-            return
-        }
-        if !row.pointerInside, !hoverBar.pointerInside {
+        if let held, let index = displayed.firstIndex(where: { $0.id == held }),
+            let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView,
+            !row.pointerInside, !hoverBar.pointerInside
+        {
             row.setHovering(false)
             if hoveredItem == held {
                 hideHoverBar()
             }
         }
+        guard !hoverBar.pointerInside else {
+            return
+        }
+        var under: TimelineRowView?
+        table.enumerateAvailableRowViews { view, _ in
+            if under == nil, let row = view as? TimelineRowView, row.pointerInside, !row.hovering {
+                under = row
+            }
+        }
+        under?.setHovering(true)
     }
 
     /// Places the bar over the hovered row, or hides it when the row left the list or its visible part. The row is found

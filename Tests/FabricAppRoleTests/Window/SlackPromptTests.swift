@@ -94,6 +94,56 @@ struct SlackPromptTests {
         window.close()
     }
 
+    /// The modal holds the keyboard while it shows and gives it back when it closes, as the sheet it replaced did: Delete
+    /// has it first; Tab and Shift-Tab move it round ✕, Cancel and Delete, never to the composer behind; a typed letter is
+    /// the modal's; Return presses the button that has it (Cancel here). After Cancel, and after Delete, the composer has
+    /// the keyboard again.
+    @Test func deleteModalHoldsTheKeyboardAndGivesItBack() throws {
+        // Arrange
+        let (window, content) = Self.window()
+        let composer = NSTextView(frame: NSRect(x: 20, y: 20, width: 400, height: 40))
+        content.addSubview(composer)
+        window.makeFirstResponder(composer)
+        let prompts = SheetPrompts(sheets: QueuedSheets())
+        let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Padding.")
+        var answers: [PromptAnswer] = []
+
+        // Act
+        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        let card = try #require(DeleteMessageModal.showing(in: window)).card
+        let first = window.firstResponder
+        let typed = card.key(try Self.key(0, "a", in: window))
+        _ = card.key(try Self.key(48, "\t", in: window))
+        let afterTab = window.firstResponder
+        _ = card.key(try Self.key(48, "\t", shift: true, in: window))
+        let afterBackTab = window.firstResponder
+        _ = card.key(try Self.key(48, "\t", in: window))
+        _ = card.key(try Self.key(48, "\t", in: window))
+        let onCancel = window.firstResponder
+        _ = card.key(try Self.key(36, "\r", in: window))
+        let afterCancel = window.firstResponder
+        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        try #require(DeleteMessageModal.showing(in: window)).card.deleteButton.performClick(nil)
+        let afterDelete = window.firstResponder
+
+        // Assert
+        #expect(first === card.deleteButton)
+        #expect(typed && composer.string.isEmpty)
+        #expect(afterTab === card.closeButton && afterBackTab === card.deleteButton && onCancel === card.cancelButton)
+        #expect(answers == [.cancelled, .confirmed])
+        #expect(afterCancel === composer, "\(String(describing: afterCancel))")
+        #expect(afterDelete === composer, "\(String(describing: afterDelete))")
+        window.close()
+    }
+
+    /// A key-down of `code` typing `text`.
+    static func key(_ code: UInt16, _ text: String, shift: Bool = false, in window: NSWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+    }
+
     /// An offscreen window with a plain content view.
     static func window() -> (NSWindow, NSView) {
         _ = NSApplication.shared

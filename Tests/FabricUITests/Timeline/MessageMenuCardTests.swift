@@ -60,6 +60,44 @@ struct MessageMenuCardTests {
         await store.release()
     }
 
+    /// While the card shows, the pointer crosses other rows on its way to an item; the card covers them but their tracking
+    /// areas still fire. A row the pointer enters then neither takes the hover nor moves the bar: the menu's row keeps its
+    /// fill and the bar stays over it with More pressed, as Slack's do (`message-actions/015`). Once the card closes, the
+    /// row under the pointer takes the hover and the bar.
+    @Test func crossingAnotherRowWhileTheCardShowsKeepsTheMenusRowHovered() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!cross:example.org")
+        try await store.join(room, name: "Cross", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync([
+            ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_101_000),
+            ListsMessage("$m2", in: room, from: ListsStore.alice, body: "theirs", at: 1_700_000_102_000),
+        ])
+        let window = TimelineWindow(store: store, today: SteppedDay(.known(try DayStamp(year: 2023, month: 11, day: 14))))
+        _ = await window.show(room)
+        let rows = window.rowViews().values
+        let held = try #require(rows.first { $0.item?.id == .item(.event(try EventId("$m1"))) })
+        let crossed = try #require(rows.first { $0.item?.id == .item(.event(try EventId("$m2"))) })
+        held.mouseEntered(with: try Self.event(.mouseEntered, in: window.window))
+        window.timeline.hoverCellChosen(.more, anchor: try #require(window.timeline.hoverBar.cellButtons.last))
+        let card = try #require(MenuCard.showing(in: window.window))
+        held.mouseExited(with: try Self.event(.mouseExited, in: window.window))
+
+        // Act
+        crossed.mouseEntered(with: try Self.event(.mouseEntered, in: window.window))
+        let whileShown = (held.hovering, crossed.hovering, window.timeline.hoveredItem, window.timeline.hoverBar.isHidden, window.timeline.hoverBar.isMorePressed)
+        _ = card.view.key(try Self.key(53, "\u{1b}", in: window.window))
+        await window.timeline.tasks.untilRunning(atMost: 0)
+
+        // Assert
+        #expect(whileShown.0 && !whileShown.1, "held \(whileShown.0), crossed \(whileShown.1)")
+        #expect(whileShown.2 == held.item?.id && !whileShown.3 && whileShown.4)
+        #expect(!held.hovering && crossed.hovering)
+        #expect(window.timeline.hoveredItem == crossed.item?.id && !window.timeline.hoverBar.isHidden && !window.timeline.hoverBar.isMorePressed)
+        window.close()
+        await store.release()
+    }
+
     /// The card's keyboard is Slack's: an item's single key chooses it ("e" chooses Edit), ↓ and Return choose the next
     /// enabled item, a disabled one is skipped, and the card closes before the item's action runs; a submenu's row opens
     /// its own card beside it with →.

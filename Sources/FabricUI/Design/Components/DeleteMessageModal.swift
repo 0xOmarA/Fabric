@@ -27,6 +27,9 @@ nonisolated package struct MessagePreview: Sendable, Equatable {
 /// cannot be undone." in Lato 15; the message's bordered preview (its sender's avatar, name in Lato Bold 15, time, and
 /// text); then Cancel, outlined, and Delete, Slack's red `destructiveButton` with white Lato Bold 15, 36 pt tall, at
 /// the trailing edge. Return deletes, as Slack's focused Delete does; Escape, ✕, Cancel and a click on the scrim cancel.
+/// The modal holds the keyboard while it shows, as a sheet would: Delete has it first, Tab and Shift-Tab move it between
+/// ✕, Cancel and Delete and never to the window behind, Return and Space press the button that has it, and no other key
+/// reaches the window behind (menu shortcuts still do). Closing gives the keyboard back to the view that had it.
 ///
 /// ```swift
 /// DeleteMessageModal.show(preview, in: window) { confirmed in if confirmed { redact() } }
@@ -46,6 +49,8 @@ package final class DeleteMessageModal {
     private var monitor: Any?
     /// Hears the answer, once.
     private var answer: ((Bool) -> Void)?
+    /// The responder that had the keyboard before the modal took it, given back when it closes.
+    private weak var previousResponder: NSResponder?
 
     /// A modal of `preview` in `window`.
     private init(preview: MessagePreview, window: NSWindow, answer: @escaping (Bool) -> Void) {
@@ -86,6 +91,7 @@ package final class DeleteMessageModal {
             return modal.card.key(event) ? nil : event
         }
         shown[ObjectIdentifier(window)] = modal
+        modal.previousResponder = Self.owner(of: window.firstResponder)
         window.makeFirstResponder(modal.card.deleteButton)
         AccessibilityNotificationIsland.post(.created, for: modal.card)
         return modal
@@ -93,6 +99,15 @@ package final class DeleteMessageModal {
 
     /// Whether the modal still shows.
     package private(set) var isShown = false
+
+    /// The responder to give the keyboard back to for `responder`: a text field's, not the window's shared field editor
+    /// it was editing through.
+    private static func owner(of responder: NSResponder?) -> NSResponder? {
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSResponder {
+            return field
+        }
+        return responder
+    }
 
     /// Takes the modal down, answering `confirmed`.
     package func close(confirmed: Bool) {
@@ -105,8 +120,13 @@ package final class DeleteMessageModal {
             NSEvent.removeMonitor(monitor)
         }
         monitor = nil
-        if let window, Self.shown[ObjectIdentifier(window)] === self {
-            Self.shown[ObjectIdentifier(window)] = nil
+        if let window {
+            if Self.shown[ObjectIdentifier(window)] === self {
+                Self.shown[ObjectIdentifier(window)] = nil
+            }
+            // A view that left the window's content since cannot take the keyboard back; the window keeps it then.
+            let gone = (previousResponder as? NSView).map { view in window.contentView.map { !view.isDescendant(of: $0) } ?? true } ?? false
+            window.makeFirstResponder(gone ? nil : previousResponder)
         }
         let listener = answer
         answer = nil
@@ -147,7 +167,7 @@ package final class DeleteMessageCardView: NSView {
     /// Cancel.
     package let cancelButton: SlackModalButton
     /// ✕.
-    package let closeButton = NSButton()
+    package let closeButton: NSButton = ModalCloseButton()
     /// The sender's avatar in the preview.
     private let avatar = AvatarView(side: 20, surface: .card)
     /// Hears the answer.
@@ -295,18 +315,36 @@ package final class DeleteMessageCardView: NSView {
     /// The card takes its own clicks, so a click on it never reaches the scrim.
     package override func mouseDown(with event: NSEvent) {}
 
-    /// Return deletes; Escape cancels.
-    func key(_ event: NSEvent) -> Bool {
-        switch event.keyCode {
-        case 36, 76:
-            onAnswer(true)
-            return true
-        case 53:
-            onAnswer(false)
-            return true
-        default:
+    /// The buttons that take the keyboard, in Tab's order.
+    var focusOrder: [NSButton] {
+        [closeButton, cancelButton, deleteButton]
+    }
+
+    /// The modal's keys, which never reach the window behind: Return and Space press the button with the keyboard (Return
+    /// presses Delete when none has it), Escape cancels, Tab and Shift-Tab move the keyboard round the buttons; every
+    /// other key is taken, apart from menu shortcuts (Command keys), which go on to the menus.
+    package func key(_ event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.command) {
             return false
         }
+        let window = FormKit.window(of: self)
+        let focused = focusOrder.first { $0 === window?.firstResponder }
+        switch event.keyCode {
+        case 36, 76:
+            (focused ?? deleteButton).performClick(nil)
+        case 49:
+            focused?.performClick(nil)
+        case 53:
+            onAnswer(false)
+        case 48:
+            let order = focusOrder
+            let step = event.modifierFlags.contains(.shift) ? order.count - 1 : 1
+            let next = order[((focused.flatMap { button in order.firstIndex { $0 === button } } ?? order.count - 1) + step) % order.count]
+            window?.makeFirstResponder(next)
+        default:
+            break
+        }
+        return true
     }
 
     /// Delete was pressed.
@@ -322,6 +360,15 @@ package final class DeleteMessageCardView: NSView {
     /// The card's texts and parts for VoiceOver.
     package override func accessibilityChildren() -> [Any]? {
         [closeButton, cancelButton, deleteButton]
+    }
+}
+
+/// The modal's ✕, which takes the keyboard as the modal's other buttons do.
+@MainActor
+private final class ModalCloseButton: NSButton {
+    /// It takes the keyboard whether or not the Mac's keyboard navigation is on.
+    override var acceptsFirstResponder: Bool {
+        isEnabled
     }
 }
 
@@ -394,5 +441,11 @@ package final class SlackModalButton: NSButton {
     /// Drawn from the top.
     package override var isFlipped: Bool {
         true
+    }
+
+    /// The modal's button takes the keyboard whether or not the Mac's keyboard navigation is on, so the modal always holds
+    /// it (a borderless button otherwise refuses it without that setting).
+    package override var acceptsFirstResponder: Bool {
+        isEnabled
     }
 }
