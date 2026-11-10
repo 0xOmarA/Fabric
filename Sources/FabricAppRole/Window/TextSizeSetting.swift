@@ -60,9 +60,6 @@ package protocol WindowPreferences: AnyObject {
     /// The automatic download limit in bytes (Settings › Media, ES 1.5.6): a display setting, so it lives beside the text
     /// size and survives a damaged `ui.sqlite`.
     var automaticDownloadLimit: Int64 { get set }
-    /// Whether the conversation list's rows are compact (View › Use Compact Rows, DESIGN.md 3.4.4), the default; the
-    /// standard rows otherwise.
-    var compactRows: Bool { get set }
     /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7), shown until the person hides it, as
     /// Slack's is; one choice for every box, kept across launches.
     var formattingBarShown: Bool { get set }
@@ -91,8 +88,6 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the automatic download limit, in bytes.
     private static let downloadLimitKey = "FabricAutomaticDownloadLimit"
-    /// The key of the row density: true for compact rows.
-    private static let compactRowsKey = "FabricCompactRows"
     /// The key of the formatting bar's choice: true while the bar shows.
     private static let formattingBarKey = "FabricFormattingBarShown"
 
@@ -117,16 +112,6 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         }
         set {
             defaults.set(newValue, forKey: Self.skinToneKey)
-        }
-    }
-
-    /// The stored density, compact when none is stored.
-    package var compactRows: Bool {
-        get {
-            defaults.object(forKey: Self.compactRowsKey) == nil ? true : defaults.bool(forKey: Self.compactRowsKey)
-        }
-        set {
-            defaults.set(newValue, forKey: Self.compactRowsKey)
         }
     }
 
@@ -189,8 +174,6 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package let quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
-    /// Whether rows are compact.
-    package var compactRows = true
     /// Whether the formatting bar shows.
     package var formattingBarShown = true
     /// The emoji picker's default skin tone.

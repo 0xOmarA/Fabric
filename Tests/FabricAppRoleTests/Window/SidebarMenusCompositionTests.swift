@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
@@ -10,7 +11,7 @@ import Foundation
 import Testing
 
 /// The sidebar's menus through the production composition (DESIGN.md 3.4.4, 3.5.2): the space menu a tile and the list
-/// header open, its items under the gates of the space's Space Info, and View › Use Compact Rows.
+/// header open, its items under the gates of the space's Space Info, and the Home list's Slack rows with no density item.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarMenusCompositionTests {
@@ -72,30 +73,30 @@ struct SidebarMenusCompositionTests {
         #expect(guestHeader == [L10n.menuSpaceDetails(), L10n.detailsLeaveSpace()])
     }
 
-    /// View › Use Compact Rows is answered once an account is shown: checked while rows are compact (the default), it
-    /// switches the list to standard rows and back, unchecked between, and keeps the choice in the window's
-    /// preferences.
-    @Test func useCompactRowsSwitchesTheListsDensity() async throws {
+    /// The Home list draws Slack's rows (DESIGN.md 3.4.4, round 3 of the Slack match): one-line 28 pt rows, never the
+    /// list with previews, also over rooms whose latest message would give a preview; and the View menu offers no
+    /// density item, since View › Use Compact Rows is retired with the Home list's standard rows.
+    @Test func homeListDrawsSlacksRowsAndOffersNoDensityItem() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        let window = open.window
-        let item = try #require(ExportLogsMenuTests.items(of: window.menuBar.menu).first { $0.action == FabricMenuAction.toggleCompactRows.selector })
-        let read = { () -> (Bool, NSControl.StateValue, RoomListDensity, Bool) in
-            let enabled = window.router.validateMenuItem(item)
-            return (enabled, item.state, open.session.list.density, window.parts.preferences.compactRows)
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        let list = open.session.list
+        await open.scene.settle { list.rows.contains { if case .room = $0 { true } else { false } } }
 
         // Act
-        let initial = read()
-        window.router.perform(.toggleCompactRows, sender: item)
-        let standard = read()
-        window.router.perform(.toggleCompactRows, sender: item)
-        let compact = read()
+        let heights = list.rows.indices.compactMap { index -> CGFloat? in
+            guard case .room = list.rows[index] else {
+                return nil
+            }
+            return list.tableView(list.table, heightOfRow: index)
+        }
+        let previews = list.rows.compactMap { row -> RoomPreview? in if case .room(let item, _) = row { item.preview } else { nil } }
+        let view = try #require(open.window.menuBar.menu(.view))
+        let titles = view.items.map(\.title)
         await open.close()
 
         // Assert
-        #expect(initial == (true, .on, .compact, true))
-        #expect(standard == (true, .off, .standard, false))
-        #expect(compact == (true, .on, .compact, true))
+        #expect(heights.count == 2 && heights.allSatisfy { $0 == 28 }, "\(heights)")
+        #expect(previews.contains { if case .text = $0 { true } else { false } }, "the rooms carry no preview the list could show: \(previews)")
+        #expect(!titles.contains("Use Compact Rows"))
     }
 }

@@ -200,6 +200,13 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case bannerInfoFill
     /// 2.6.10; used by C37
     case bannerInfoGlyph
+    /// 2.6.10; used by 3.20.2's notifications banner along the window's foot: Slack's pale cyan permission banner
+    /// (`states/038`) in light, its deep blue foot banner (`dark-extra/004`) in dark
+    case footBanner
+    /// 2.6.10; used by the notifications banner's sentence and close glyph
+    case footBannerInk
+    /// 2.6.10; used by the notifications banner's link: Slack's blue in light, white underlined in dark
+    case footBannerLink
     /// 2.6.10; used by C42, C43, C56; 3.25
     case mediaDim
     /// 2.6.10; used by C43, C45, C51, C62, C70; the "Unread mentions" capsule (3.4.8)
@@ -420,6 +427,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .bannerWarningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))
         case .bannerInfoFill: ColourDefinition(.hex(0xE8F2FC), .hex(0x1D9BD1, alpha: 0.14), .hex(0xDCEBFA), .hex(0x1D9BD1, alpha: 0.18))
         case .bannerInfoGlyph: ColourDefinition(.hex(0x0F5C99), .hex(0x4CB4DE), .hex(0x0A4778), .hex(0x9AD6F2))
+        case .footBanner: ColourDefinition(.hex(0xE4F8FF), .hex(0x014D77), .hex(0xD2F1FF), .hex(0x003D60))
+        case .footBannerInk: ColourDefinition(.hex(0x1D1C1D), .hex(0xFFFFFF), .hex(0x000000), .hex(0xFFFFFF))
+        case .footBannerLink: ColourDefinition(.hex(0x1264A3), .hex(0xFFFFFF), .hex(0x0B4F84), .hex(0xFFFFFF))
         case .mediaDim: ColourDefinition(.black(0.35), .black(0.35), .black(0.5), .black(0.5))
         case .floatingPillOpaque: ColourDefinition(.hex(0xF4F2F6), .hex(0x2A2D31), .hex(0xF4F2F6), .hex(0x2A2D31))
         case .glassLabel: ColourDefinition(.system(.label), .system(.label), .system(.label), .system(.label))

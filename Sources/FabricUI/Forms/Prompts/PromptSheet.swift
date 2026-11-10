@@ -1,0 +1,260 @@
+package import AppKit
+
+/// One of the main window's questions or messages (the app role's `SheetPrompts`) drawn as Slack draws its own confirm
+/// dialogs, never the
+/// system's alert (DESIGN.md 3.30.1; `states/046`, `states/049`, `states/051`, `states/055`, `states/058`, `states/059`):
+/// [C67]'s modal anatomy (`FormSheetView`), 480 pt wide on `cardBackground`, the question in 22 pt Lato Bold with the
+/// close ×, the detail in 15 pt `bodyText`, then the question's own control (Slack's checkbox with its line in 13 pt
+/// `metaText`, New Message's 45.5 pt field, Forward…'s conversation menu), and the footer's buttons trailing: Cancel
+/// outlined, then the confirming button filled, Slack's green, or its red for a question that destroys something. The
+/// filled button's white title is 15 pt Semibold, as Slack's reads lighter than its Bold "Cancel". A message has one
+/// green OK and no close × (`states/058`); Escape closes it as OK does.
+///
+/// Return presses the confirming button, except a destructive one, which only a deliberate click confirms (HIG
+/// Alerts); Escape, the close × and Cancel cancel. A press ends the sheet through `onEnd` with the response the
+/// window's sheets answer: `.alertFirstButtonReturn` to confirm, `.cancel` otherwise.
+///
+/// ```swift
+/// let sheet = PromptSheet(question: PromptQuestion(title: "Leave this room?", detail: "", confirm: "Leave", cancel: "Cancel"))
+/// sheet.onEnd = { response in holder.endSheet(sheet.window, returnCode: response) }
+/// ```
+package final class PromptSheet: FormSheetController {
+    /// The sheet's width.
+    package static let width: CGFloat = 480
+
+    /// The footer's buttons, leading to trailing: Cancel (none for a message), then the confirming button.
+    package private(set) var buttons: [FormButton] = []
+    /// The confirming button: the question's, OK for a message.
+    package private(set) var confirmButton: FormButton?
+    /// Cancel, for a question.
+    package private(set) var cancelButton: FormButton?
+    /// The detail under the question, when it has one.
+    package private(set) var detailLabel: NSTextField?
+    /// The question's checkbox, when it asks with one.
+    package private(set) var checkbox: QuitCheckbox?
+    /// The line under the checkbox.
+    package private(set) var checkboxLine: NSTextField?
+    /// New Message's field.
+    package private(set) var field: FormTextBox?
+    /// Forward…'s conversation menu.
+    package private(set) var chooser: NSPopUpButton?
+    /// Ends the sheet with a response; the asker sets it before the sheet begins.
+    package var onEnd: @MainActor (NSApplication.ModalResponse) -> Void = { _ in }
+    /// Decides whether the confirming button may end the sheet; New Message's checks the typed Matrix ID and shows the
+    /// sentence that asks again when it is not one.
+    package var confirms: @MainActor (PromptSheet) -> Bool = { _ in true }
+
+    /// What the sheet asks.
+    private let kind: PromptSheetKind
+    /// The sheet's window: what the window's sheets begin, and what renders draw.
+    package private(set) lazy var window: NSWindow = makeWindow()
+
+    /// A sheet asking `question`, with `option`'s checkbox when given.
+    package init(question: PromptQuestion, option: PromptOption? = nil) {
+        kind = .question(question, option)
+        super.init()
+        onCancel = { [weak self] in self?.onEnd(.cancel) }
+    }
+
+    /// A sheet asking `question` with `control` under its detail (New Message's field, Forward…'s menu).
+    package init(question: PromptQuestion, field: FormTextBox) {
+        kind = .field(question)
+        super.init()
+        self.field = field
+        onCancel = { [weak self] in self?.onEnd(.cancel) }
+    }
+
+    /// A sheet asking `question` with the conversations of `choices` in a menu under its detail.
+    package init(question: PromptQuestion, chooser: NSPopUpButton) {
+        kind = .chooser(question)
+        super.init()
+        self.chooser = chooser
+        onCancel = { [weak self] in self?.onEnd(.cancel) }
+    }
+
+    /// A sheet telling `message`, with one OK.
+    package init(message: String, ok: String) {
+        kind = .message(message, ok)
+        super.init()
+        onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Builds the sheet.
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        var body: [NSView] = []
+        let title: String
+        let closeLabel: String
+        switch kind {
+        case .question(let question, let option):
+            title = question.title
+            closeLabel = question.cancel
+            body = detail(question.detail)
+            if let option {
+                let box = QuitCheckbox(title: option.title)
+                box.isOn = option.isOn
+                checkbox = box
+                let line = FormKit.label(option.line, font: FormKit.helpFont, ink: .metaText, lines: 0)
+                checkboxLine = line
+                // The line hangs under the checkbox's words, past the square and its 8 pt gap.
+                let indented = NSView()
+                indented.translatesAutoresizingMaskIntoConstraints = false
+                indented.addSubview(line)
+                NSLayoutConstraint.activate([
+                    line.leadingAnchor.constraint(equalTo: indented.leadingAnchor, constant: DetailsCheckbox.side + 8),
+                    line.trailingAnchor.constraint(equalTo: indented.trailingAnchor),
+                    line.topAnchor.constraint(equalTo: indented.topAnchor),
+                    line.bottomAnchor.constraint(equalTo: indented.bottomAnchor),
+                ])
+                let column = FormKit.column([box, indented], spacing: 4)
+                FormKit.fillWidth(column)
+                body.append(column)
+            }
+            footer(question)
+        case .field(let question):
+            title = question.title
+            closeLabel = question.cancel
+            body = detail(question.detail) + [field].compactMap { $0 }
+            footer(question)
+        case .chooser(let question):
+            title = question.title
+            closeLabel = question.cancel
+            body = detail(question.detail) + [chooser].compactMap { $0 }
+            footer(question)
+        case .message(let message, let ok):
+            title = message
+            closeLabel = ok
+            let button = FormKit.dialogFilledButton(ok, style: .green)
+            button.target = self
+            button.action = #selector(confirmPressed)
+            button.keyEquivalent = "\r"
+            confirmButton = button
+            buttons = [button]
+        }
+        show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: field?.field)
+        if case .message = kind {
+            // Slack's one-button alert has no close × (`states/058`); Escape still closes it as OK does.
+            sheet?.close.isHidden = true
+        }
+    }
+
+    /// The detail in 15 pt `bodyText`, or nothing for an empty one.
+    private func detail(_ text: String) -> [NSView] {
+        guard !text.isEmpty else {
+            return []
+        }
+        let label = FormKit.label(text, font: FormKit.bodyFont, ink: .bodyText, lines: 0)
+        detailLabel = label
+        return [label]
+    }
+
+    /// Cancel outlined, then the confirming button filled: green, or red where it destroys something.
+    private func footer(_ question: PromptQuestion) {
+        let title = question.confirm
+        let destructive = question.destructive
+        let cancel = FormKit.dialogButton(question.cancel, style: .outlined)
+        cancel.target = self
+        cancel.action = #selector(cancelPressed)
+        cancel.keyEquivalent = "\u{1b}"
+        let confirm = FormKit.dialogFilledButton(title, style: destructive ? .destructive : .green)
+        confirm.target = self
+        confirm.action = #selector(confirmPressed)
+        confirm.keyEquivalent = destructive ? "" : "\r"
+        cancelButton = cancel
+        confirmButton = confirm
+        buttons = [cancel, confirm]
+    }
+
+    /// Shows `text` as the detail, in place of the one shown (New Message's sentence that asks again).
+    package func showDetail(_ text: String) {
+        detailLabel?.stringValue = text
+        view.layoutSubtreeIfNeeded()
+        if let sheet {
+            preferredContentSize = sheet.fittingSize
+        }
+    }
+
+    /// The confirming button: ends the sheet confirmed, where `confirms` lets it.
+    @objc private func confirmPressed() {
+        guard confirms(self) else {
+            return
+        }
+        onEnd(.alertFirstButtonReturn)
+    }
+
+    /// Cancel.
+    @objc private func cancelPressed() {
+        onEnd(.cancel)
+    }
+
+    /// The sheet's window: titled only so it can be a sheet, its title bar transparent and its buttons removed, sized to
+    /// the sheet.
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(contentViewController: self)
+        window.styleMask = [.titled, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
+        window.isReleasedWhenClosed = false
+        return window
+    }
+}
+
+/// The words of a question a `PromptSheet` asks.
+nonisolated package struct PromptQuestion: Sendable, Equatable {
+    /// The question, the sheet's title.
+    package let title: String
+    /// What confirming does, under the title; empty for none.
+    package let detail: String
+    /// The confirming button's title.
+    package let confirm: String
+    /// Cancel's title.
+    package let cancel: String
+    /// Whether confirming destroys something: the button is Slack's red and gives up Return.
+    package let destructive: Bool
+
+    /// A question from its words.
+    package init(title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false) {
+        self.title = title
+        self.detail = detail
+        self.confirm = confirm
+        self.cancel = cancel
+        self.destructive = destructive
+    }
+}
+
+/// The checkbox a `PromptSheet` asks with: its words, the line under it, and whether it starts ticked.
+nonisolated package struct PromptOption: Sendable, Equatable {
+    /// The checkbox's words.
+    package let title: String
+    /// The line under it.
+    package let line: String
+    /// Whether it starts ticked.
+    package let isOn: Bool
+
+    /// An option from its parts.
+    package init(title: String, line: String, isOn: Bool) {
+        self.title = title
+        self.line = line
+        self.isOn = isOn
+    }
+}
+
+/// What a `PromptSheet` asks.
+private enum PromptSheetKind {
+    /// A yes-or-no question, with an optional checkbox.
+    case question(PromptQuestion, PromptOption?)
+    /// A question with a text field under it.
+    case field(PromptQuestion)
+    /// A question with a menu of choices under it.
+    case chooser(PromptQuestion)
+    /// A message with one OK.
+    case message(String, String)
+}

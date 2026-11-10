@@ -37,6 +37,9 @@ package final class AccountUIScope {
     private let prompts: any WindowPrompting
     /// Whether windows and sheets reach the screen.
     private let presentation: SurfacePresentation
+    /// The display the run asks windows to open on (`WindowScreenPlacement`): each window is placed there before it
+    /// shows.
+    private let screen: WindowScreenPlacement
     /// The window's command work, which the work in flight runs in (so a test's `commandsSettled` waits for it).
     private let tasks: ModelTasks
     /// Where its sheets begin and which window holds them.
@@ -50,15 +53,16 @@ package final class AccountUIScope {
     /// The presentations refused because the account had left, in order (tests and diagnostics).
     package private(set) var refusals: [AccountPresentationKind] = []
 
-    /// The scope of `account`, asking through `prompts`, showing as `presentation` says, beginning its sheets through
-    /// `sheets` and running its work in `tasks`.
+    /// The scope of `account`, asking through `prompts`, showing as `presentation` says on the display `screen` asks
+    /// for, beginning its sheets through `sheets` and running its work in `tasks`.
     package init(
         account: AccountKey, prompts: any WindowPrompting, presentation: SurfacePresentation, tasks: ModelTasks,
-        sheets: any WindowSheets = AppKitSheets()
+        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process
     ) {
         self.account = account
         self.prompts = prompts
         self.presentation = presentation
+        self.screen = screen
         self.tasks = tasks
         self.sheets = sheets
     }
@@ -105,8 +109,9 @@ package final class AccountUIScope {
         return register(kind, takeDown: close)
     }
 
-    /// Shows `controller`'s window for the account (on screen in the running app) and registers it: at the departure it
-    /// closes, with any sheet on it, and `closed` runs. Nil once the account left: nothing shows.
+    /// Shows `controller`'s window for the account (on screen in the running app, placed first on the display the run
+    /// asks for) and registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the
+    /// account left: nothing shows.
     @discardableResult
     package func open(
         _ controller: NSWindowController, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}
@@ -122,25 +127,26 @@ package final class AccountUIScope {
             closed()
         }
         if case .onScreen = presentation {
-            controller.showWindow(nil)
+            screen.showWindow(controller)
         }
         return entry
     }
 
-    /// Brings forward `controller`'s window, one the scope already shows for the account (a gallery opened again);
-    /// nothing once the account left.
+    /// Brings forward `controller`'s window, one the scope already shows for the account (a gallery opened again),
+    /// placed first on the display the run asks for; nothing once the account left.
     package func reopen(_ controller: NSWindowController) {
         guard isLive else {
             refuse(.work)
             return
         }
         if case .onScreen = presentation {
-            controller.showWindow(nil)
+            screen.showWindow(controller)
         }
     }
 
-    /// Puts `window` in the middle of the screen and in front for the account (a form, the verification window) and
-    /// registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the account left.
+    /// Puts `window` in the middle of the screen (moved onto the display the run asks for) and in front for the account
+    /// (a form, the verification window) and registers it: at the departure it closes, with any sheet on it, and
+    /// `closed` runs. Nil once the account left.
     @discardableResult
     package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
         guard isLive else {
@@ -155,6 +161,7 @@ package final class AccountUIScope {
         }
         if case .onScreen = presentation {
             window.center()
+            screen.place(window)
             window.makeKeyAndOrderFront(nil)
         }
         return entry
