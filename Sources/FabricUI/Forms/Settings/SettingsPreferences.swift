@@ -23,8 +23,8 @@ nonisolated package enum MediaCacheUse: Sendable, Hashable {
 
 /// The app-wide rows of Settings that live on this Mac and work today (3.24.7, 3.24.9, 3.24.10): their values, kept in
 /// the app's user defaults by the composition. The rows of the documents that nothing in the app follows yet (read
-/// receipts, link previews, joins and leaves, the Return key, formatting, View Source, the list density) are left out
-/// until they work, by the window's own rule (owner decision 15).
+/// receipts, link previews, joins and leaves, the Return key, formatting, View Source) are left out until they work, by
+/// the window's own rule (owner decision 15).
 nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Appearance › Text size: the step nearest the window's text size.
     package var textScale: TranscriptScale
@@ -151,7 +151,7 @@ package final class SettingsLocalModel: Observable {
         actions.write(previous, next)
     }
 
-    /// The values changed elsewhere (View › Bigger, View › Use Compact Rows): the panes follow without writing.
+    /// The values changed elsewhere (View › Bigger): the panes follow without writing.
     package func show(_ values: SettingsPreferenceValues) {
         guard values != storedValues else {
             return
@@ -207,7 +207,7 @@ struct PrefsErrorLine: View {
     /// The glyph and the sentence.
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(nsImage: FabricSymbol.image(PrefsFieldRow.errorSymbol) ?? NSImage()).renderingMode(.template)
+            Image(nsImage: PrefsFieldRow.errorGlyph()).renderingMode(.template)
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
             PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
