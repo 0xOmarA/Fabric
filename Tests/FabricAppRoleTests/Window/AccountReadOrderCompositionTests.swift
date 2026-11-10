@@ -152,6 +152,73 @@ struct AccountReadOrderCompositionTests {
     }
 }
 
+extension AccountReadOrderCompositionTests {
+    /// The signed-in account has a conversation switch set and Settings is open. Add Account… signs in a second account,
+    /// held once it was created, which the window and Settings then list beside the first. The first account is
+    /// removed, and the read of that change has read the registry and is held, so both still list it. The sign-in's
+    /// own read then begins, is the newest and applies: the window and Settings list only the new account, and the
+    /// removed account's conversation switches went with it, as they go when a change's read sees an account leave. A
+    /// sign-in that took only the signed-in rows would keep the switches until the registry next changed; one that did
+    /// not list the accounts again would leave Settings naming the removed account. Add Account… runs as the menu runs
+    /// it, inside a task of the scene's clock, so the sign-in's model counts its work there (`ModelTasks` takes the
+    /// activity of the task that builds it) and the scene waits for the account's creation.
+    @Test func aSignInsReadThatDropsAnAccountListsSettingsAgainAndDropsItsSwitches() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let first = open.account.key
+        let room = open.rooms[0]
+        let switches = window.parts.conversations
+        switches.set(.readReceipts, of: room, account: first, to: false)
+        SignInCompositionTests.scriptHomeserver(on: open.scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/login", status: 200,
+            body: #"{"user_id":"@noor:fabric.test","access_token":"noor-token","device_id":"NOORDEVICE"}"#)
+        window.openSettings(.notifications)
+        await open.scene.settle { window.settings?.model.accounts.map(\.key) == [first] }
+        let parts = try #require(window.processParts)
+        let signing = HeldGate()
+        let change = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        open.composition.signInFinished = { _ in
+            await signing.pass()
+        }
+        await open.scene.settled { parts.addAccount() }
+        let signIn = try #require(open.composition.signIn)
+        signIn.model.submitServer(SignInCompositionTests.server)
+        await open.scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        signIn.model.signIn(user: "noor", password: "secret")
+        await open.scene.settle { signing.waiting == 1 && window.signedInAccounts.count == 2 && window.settings?.model.accounts.count == 2 }
+        let created = window.signedInAccounts.map(\.key).filter { $0 != first }
+        open.composition.accountsRead = {
+            await change.pass()
+        }
+        try await AccountLeavingCompositionTests.retire(first, in: open)
+        await open.scene.settle { change.waiting == 1 }
+        let listedWhileHeld = (window.signedInAccounts.map(\.key), window.settings?.model.accounts.map(\.key), switches.value(.readReceipts, of: room, account: first))
+
+        // Act
+        signing.release()
+        await open.scene.settle { window.session?.surface.key == created.first && window.settings?.model.accounts.map(\.key) == created }
+        let after = (
+            window.session?.surface.key, window.signedInAccounts.map(\.key), window.settings?.model.accounts.map(\.key),
+            switches.value(.readReceipts, of: room, account: first)
+        )
+        change.release()
+        await open.close()
+
+        // Assert
+        #expect(created.count == 1)
+        #expect(Set(listedWhileHeld.0) == Set([first] + created))
+        #expect(Set(listedWhileHeld.1 ?? []) == Set([first] + created))
+        #expect(listedWhileHeld.2 == false)
+        #expect(after.0 == created.first)
+        #expect(after.1 == created)
+        #expect(after.2 == created)
+        #expect(after.3 == nil)
+    }
+}
+
 /// What a test's hooks saw of the composition's steps.
 @MainActor
 private final class OpenSteps {

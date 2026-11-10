@@ -10,7 +10,8 @@ package import FabricUI
 internal import os
 
 /// Re-authentication of the shown account after a soft logout (ES 1.4.5, EI 1.11): the banner's Sign In Again opens
-/// FabricUI's re-authentication sheet over EI's executor, bound to the account's own user and device (`FlowsReauthentication`
+/// FabricUI's re-authentication sheet, a sign-in page in a sheet on the main window (DESIGN 3.22.10), over EI's
+/// executor, bound to the account's own user and device (`FlowsReauthentication`
 /// with the store's device identity keys for the continuity check and the owner's token refresher, the one writer of the
 /// new pair, waited for while the coordinator re-acquires the soft-logged-out account), offering every method the
 /// homeserver's discovery lists. Nothing is deleted by any outcome; the sheet closes

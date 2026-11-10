@@ -70,7 +70,8 @@ extension MainWindowController {
         model.load()
     }
 
-    /// Closes the form shown: its sheet ends on the window it is on.
+    /// Closes the form shown: its sheet ends on the window it is on (also while it is still queued behind another of
+    /// that window's sheets).
     func closeForm() {
         guard let shown = form else {
             return

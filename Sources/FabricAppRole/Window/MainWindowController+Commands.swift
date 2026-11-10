@@ -542,7 +542,7 @@ extension MainWindowController: MenuCommandHandling {
         if ui.isLive {
             closeForm()
         }
-        let sheet = Self.formSheet(for: controller, titled: title)
+        let sheet = kind.isSignInPage ? FormHosting.dialogWindow(controller) : Self.formSheet(for: controller, titled: title)
         let holder = Self.topmostSheet(of: parent ?? window)
         let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.form?.window === sheet {
@@ -677,6 +677,9 @@ package struct PresentedForm {
     package let account: AccountKey
     /// Its registration with the account's scope, which closes it when the account leaves.
     let presentation: AccountPresentation
+
+    /// The window the sheet is on; the same as `parent`.
+    package var sheetParent: NSWindow? { parent }
 }
 
 /// The forms the window presents.
@@ -695,6 +698,17 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+
+    /// Whether the form is a sign-in page (an authentication stage, re-authentication), whose sheet takes the size the
+    /// page asks for (`FormHosting.dialogWindow`).
+    var isSignInPage: Bool {
+        switch self {
+        case .authentication, .reauthentication:
+            true
+        default:
+            false
+        }
+    }
 }
 
 /// A controller showing one line of text (a state in place of a form).
