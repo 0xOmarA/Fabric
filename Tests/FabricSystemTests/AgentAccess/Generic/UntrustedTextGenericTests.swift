@@ -48,9 +48,10 @@ struct UntrustedTextGenericTests {
             }
             try await client.disconnect()
             await client.stop()
+            let unread = Set(hostile.named.values).subtracting(reading.inDataFields)
 
             // Assert
-            #expect(Set(hostile.named.values).subtracting(reading.inDataFields) == [])
+            #expect(unread == [])
             #expect(reading.findings == [])
         }
     }
