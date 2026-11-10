@@ -8,8 +8,9 @@ internal import FabricSync
 internal import FabricWork
 
 /// `fixture_room_gated {conversation, gate}` (agent access 7, 7.9): one choice gate per `RoomGate` case as built,
-/// `membership` (`.membership([.invited])`), `send_event` (`.sendEvent(m.room.message)`), `send_state`
-/// (`.sendState(app.fabric.fixture)`) and one per `PowerAction` (`.power(.invite)` and so on), so each room gate's
+/// `membership` (`.membership([.invited])`), `pending_invite` (`.pendingInvite`), `send_event`
+/// (`.sendEvent(m.room.message)`), `send_state` (`.sendState(app.fabric.fixture)`) and one per `PowerAction`
+/// (`.power(.invite)` and so on), each new case coming with its value here (AA-T16), so each room gate's
 /// evaluation, refusal with its fact and listing run before a real tool declares it. Only `send_state` writes: it sets
 /// the fixture state event behind a Fabric-side step (a state type other than a name, topic or picture acts in
 /// `moderation`, 4.2), which the `.stateEvent` probe observes; every other case answers `alreadyDone` with the gate
@@ -66,7 +67,8 @@ enum FixtureRoomGated: CommandTool {
             ChoiceGate(
                 \.gate,
                 [
-                    .membership: .room(.membership([.invited]), at: \.conversation), .sendEvent: .room(.sendEvent(message), at: \.conversation),
+                    .membership: .room(.membership([.invited]), at: \.conversation), .pendingInvite: .room(.pendingInvite, at: \.conversation),
+                    .sendEvent: .room(.sendEvent(message), at: \.conversation),
                     .sendState: .all([.room(.membership([.joined]), at: \.conversation), .room(.sendState(state), at: \.conversation)]),
                     .powerInvite: .room(.power(.invite), at: \.conversation), .powerKick: .room(.power(.kick), at: \.conversation),
                     .powerBan: .room(.power(.ban), at: \.conversation), .powerRedact: .room(.power(.redact), at: \.conversation),
@@ -213,6 +215,8 @@ package enum FixtureRoomGatedResult: SchemaValue, Hashable {
 package enum FixtureRoomGate: String, SchemaEnum, Hashable {
     /// `.membership([.invited])`.
     case membership
+    /// `.pendingInvite`.
+    case pendingInvite = "pending_invite"
     /// `.sendEvent(m.room.message)`.
     case sendEvent = "send_event"
     /// `.sendState(app.fabric.fixture)`.

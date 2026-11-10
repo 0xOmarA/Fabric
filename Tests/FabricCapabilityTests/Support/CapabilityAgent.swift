@@ -29,7 +29,7 @@ import Synchronization
 /// | process signals | the Mac's `MacSignals`, agent end |
 /// | episodes' Keychain, wire, idle, host | the Mac's Keychain, `systemTransport` (counted per episode), recent input, the fixed host |
 /// | registration | the Mac's launchd |
-/// | agent access's listener | `HostAccessListener` on a loopback port, which the shipped relay (`FabricHost --mcp-relay`) reaches (agent access 3.10), in place of the Mach service |
+/// | agent access's listener | `HostAccessListener` on a loopback port, which the shipped relay (`FabricHost --mcp-relay`) reaches (agent access 3.10), in place of the Mach service: bound in `prepare` as launchd reserves the service's port, and accepting only once the composition calls `AgentAccessEndpoint.start`, as production starts `XPCAccessListener` only once agent access is composed (a client that connects before waits; a composition that never starts it serves no client) |
 /// | exit | returns, so a stop cancels the role's tasks and they end |
 ///
 /// launchd starts it when the app registers it (`CapabilityLaunchd`); a test stops it with `stop()`, which the
@@ -47,39 +47,78 @@ final class CapabilityAgent: Sendable {
     private let wire: CountedEpisodeWire
     /// The listener.
     private let listener: HostAccessListener
+    /// The composition's starts of the listener.
+    private let starts: ListenerStarts
+    /// The relay's launches of a fresh UI instance.
+    private let launches: RecordedLaunches
+    /// The presenter's response delegate.
+    private let responses: KeptResponseDelegate
     /// The role's run once started, and whether it ended.
     private let run = AgentRunState()
+    /// The agent's own host of the server's timeline, once the app quit (`alone(on:)`).
+    private let host = Mutex<ComposedAppHost?>(nil)
 
     /// The most deadlines a stop passes before it fails.
     static let stopDeadlines = 1_000
 
-    /// The agent of `mac`, its listener bound and nothing started: launchd starts it.
+    /// The agent of `mac`, its listener bound and nothing started: launchd starts it, and its composition starts agent
+    /// access's listener.
     @MainActor
     static func prepare(on mac: CapabilityMac) async throws -> CapabilityAgent {
         let listener = try HostAccessListener(port: .anyFree)
-        let port = try await listener.start()
+        let port = try await listener.bind()
+        let starts = ListenerStarts()
         let wire = CountedEpisodeWire()
+        let launches = RecordedLaunches()
+        let responses = KeptResponseDelegate()
         let options = AgentLaunchOptions(time: mac.time.timeSource, root: .folder(mac.root), keychain: .testRun(mac.run), dataJob: .released)
         let system = AgentSystem(
             options: options, builds: InstalledBuild(mac.build), own: mac.bundle, appVersion: "capability",
-            presenter: RecordingPresenter(center: mac.notifications, build: mac.build, label: "agent"), responses: KeptResponseDelegate(),
+            presenter: RecordingPresenter(center: mac.notifications, build: mac.build, label: "agent"), responses: responses,
             platformSignals: mac.signals.agent, systemEvents: NoSystemEvents(),
             episodes: AgentEpisodeSystem(keychain: mac.keychain, transport: wire, inputIdle: RecentInput(), host: FixedHost(), activity: NoActivityAssertions()),
-            registration: mac.launchd ?? CapabilityLaunchd(), launcher: RecordedLaunches(), access: AgentAccessEndpoint(listener: listener) {},
-            exit: ReturningExit())
-        let agent = CapabilityAgent(composition: AgentComposition(), system: system, time: mac.time, port: port, wire: wire, listener: listener)
+            registration: mac.launchd ?? CapabilityLaunchd(), launcher: launches,
+            access: AgentAccessEndpoint(listener: listener) {
+                listener.accept()
+                starts.started()
+            }, exit: ReturningExit())
+        let agent = CapabilityAgent(
+            composition: AgentComposition(), system: system, time: mac.time, port: port, wire: wire, listener: listener, starts: starts, launches: launches,
+            responses: responses)
         mac.launchd?.load(agent)
         return agent
     }
 
     /// The agent's parts.
-    private init(composition: AgentComposition, system: AgentSystem, time: ManualTimeSource, port: UInt16, wire: CountedEpisodeWire, listener: HostAccessListener) {
+    private init(
+        composition: AgentComposition, system: AgentSystem, time: ManualTimeSource, port: UInt16, wire: CountedEpisodeWire, listener: HostAccessListener,
+        starts: ListenerStarts, launches: RecordedLaunches, responses: KeptResponseDelegate
+    ) {
         self.composition = composition
         self.system = system
         self.time = time
         self.port = port
         self.wire = wire
         self.listener = listener
+        self.starts = starts
+        self.launches = launches
+        self.responses = responses
+    }
+
+    /// Whether the composition started agent access's listener: only then does a client's connection reach the server.
+    var accessStarted: Bool {
+        listener.accepting
+    }
+
+    /// The fresh UI instances the agent's activation relay launched, in order (a notification's click while the app is
+    /// closed, PN 1.10).
+    var launched: [ActivationLaunch] {
+        launches.launched
+    }
+
+    /// The response delegate the agent installed on its presenter, which a notification's click reaches.
+    var responseDelegate: NotificationResponseDelegate? {
+        responses.installed
     }
 
     /// Starts the role's run as a tracked task of the Mac's clock, as launchd starts the process; a second start does
@@ -121,10 +160,19 @@ final class CapabilityAgent: Sendable {
     /// The label of a call's deadline timer in the tracked activity.
     static let callDeadline = "access.call.deadline"
 
+    /// Keeps `host`, the agent's own host of the server's timeline, which leaves the timeline when the agent stops.
+    func joined(_ host: ComposedAppHost) {
+        self.host.withLock { $0 = host }
+    }
+
     /// Stops the role as AppKit's termination request does and waits for its run to end, moving the Mac's clock to each
     /// next deadline of the stop whenever it rests short of the end; fails when it rests with no deadline left.
     func stop() async throws {
         defer { listener.stop() }
+        host.withLock { $0 }?.end()
+        if let again = starts.repeated {
+            throw CapabilityFailure.refused("the composition started agent access's listener \(again) times; production starts it once")
+        }
         guard let task = run.state.withLock({ $0.task }) else {
             return
         }
@@ -207,7 +255,27 @@ final class InstalledBuild: AgentBundleSource {
     }
 }
 
-/// UserNotifications' response delegate: kept, since no test answers a notification through the agent yet.
+/// The composition's calls of `AgentAccessEndpoint.start`, which production makes once, after agent access is composed.
+final class ListenerStarts: Sendable {
+    /// The calls so far.
+    private let calls = Mutex(0)
+
+    /// None yet.
+    init() {}
+
+    /// The composition started the listener.
+    func started() {
+        calls.withLock { $0 += 1 }
+    }
+
+    /// The number of starts when there was more than one.
+    var repeated: Int? {
+        let count = calls.withLock { $0 }
+        return count > 1 ? count : nil
+    }
+}
+
+/// UserNotifications' response delegate, kept so a test clicks a notification the agent posted as the user would.
 final class KeptResponseDelegate: AgentResponseInstalling {
     /// The installed delegate.
     private let delegate = Mutex<NotificationResponseDelegate?>(nil)
@@ -219,6 +287,11 @@ final class KeptResponseDelegate: AgentResponseInstalling {
     func install(_ delegate: NotificationResponseDelegate) async {
         self.delegate.withLock { $0 = delegate }
     }
+
+    /// The installed delegate, once installed.
+    var installed: NotificationResponseDelegate? {
+        delegate.withLock { $0 }
+    }
 }
 
 /// `NSWorkspace.openApplication`: records each launch of a fresh UI instance and reports it launched.
@@ -228,6 +301,11 @@ final class RecordedLaunches: FreshInstanceLauncher {
 
     /// None yet.
     init() {}
+
+    /// The launches asked for so far, in order.
+    var launched: [ActivationLaunch] {
+        launches.withLock { $0 }
+    }
 
     /// Records `activation`.
     func openFreshInstance(_ activation: ActivationLaunch) async -> LaunchOutcome {

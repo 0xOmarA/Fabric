@@ -1,9 +1,11 @@
+import FabricAccount
 import FabricAgentAccess
 import FabricAgentAccessFixtures
 import FabricJSON
 import FabricRuntime
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricWork
 import Testing
 
 /// AA-G1 `listingMatchesTheCatalog` (agent access 17.5) over the catalog the fixture host serves, production's tools and
@@ -18,10 +20,11 @@ import Testing
 /// that drifts from the table for any row fails here. No served tool's effect is `waits` itself until W12.8's
 /// `wait_for_events`, whose AA-G1 runs over the production catalog.
 ///
-/// Not built here, and owed by PLAN W12.7i: the listing under consented classes narrower than the scope admits (the
-/// app's writer consents to every class a scope admits, so no grant here withholds a class) and under a failing gate
-/// (alice holds the only account gate the catalog declares, and room gates count as holding when listing, 5.6), with
-/// the gate witnesses of W12.7h.
+/// The listing also follows what the grant consents to and the account's gates (W12.7i): under a grant written as an
+/// older release left it, consenting to fewer classes than its scope admits (`approveAgentClient`'s `consented`), the
+/// tools of the other classes are not listed; under a server that manages the profile (`m.profile_fields` disabled, the
+/// `.serverRewrite` falsifier of `AccountActionWitness`), the tools gated on setting the profile are not listed. Room
+/// gates count as holding when listing (5.6), so only an account gate can withhold a tool here.
 ///
 /// One suite over era and scope, not generated per scenario file: the listing is one answer over the whole catalog. Each
 /// case builds its own `ProcessRig`, scratch scope (`.scratchDirectory`) and `ServerFarm` tenant (`MCPScenario.with`),
@@ -59,6 +62,92 @@ struct ListingGenericTests {
             #expect(try first.decode([String].self, at: "raw").count == first.decode(Int.self, at: "pages"))
             #expect(try first.decode(Int.self, at: "pages") == (admitted.count + 7) / 8)
         }
+    }
+
+    /// Under each `ListingCondition`, in each era, a Read and Send client's listing over every page names exactly the
+    /// catalog's tools the condition leaves, in catalog order, with their derived annotations, and the condition
+    /// withholds at least one tool, so the leg checks something.
+    @Test(arguments: [MCPClientEra.modern, .legacy], ListingCondition.allCases)
+    func listingFollowsTheGrantsConsentAndTheAccountsGates(era: MCPClientEra, condition: ListingCondition) async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            try GenericCaseSlots.required()
+            let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
+            let scoped = catalog.descriptors.filter { $0.baseScope <= .readAndSend }
+            let client = try await kit.client(.readAndSend, era: era, consented: condition.consented)
+            try await condition.arrange(kit)
+
+            // Act
+            let listing = try await client.listing()
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            let listed = scoped.filter { !condition.withholds($0) }
+            #expect(listed.count < scoped.count)
+            #expect(try listing.decode([String].self, at: "tools") == listed.map(\.name.rawValue))
+            #expect(try ListedHints.of(listing) == listed.map { ListedHints(derivedFrom: $0) })
+            #expect(try listing.decode(Int.self, at: "pages") == (listed.count + 7) / 8)
+        }
+    }
+}
+
+/// What narrows a Read and Send client's listing below its scope (AA-G1's legs, W12.7i).
+enum ListingCondition: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The grant consents to reading and conversing only, as an older release whose catalog offered no other class
+    /// left it: membership, profile, room settings and the step classes are withheld.
+    case narrowerConsent
+    /// The server manages the profile (`m.profile_fields` disabled), so setting one's name or picture fails its account
+    /// gate: the profile tools are withheld.
+    case failingGate
+
+    /// The classes the grant consents to, `nil` for every class its scope admits.
+    var consented: Set<ActionClass>? {
+        switch self {
+        case .narrowerConsent: [.read, .converse]
+        case .failingGate: nil
+        }
+    }
+
+    /// The account actions the condition makes fail: none for a consent, the profile's for the managed profile.
+    var failingActions: Set<AccountAction> {
+        switch self {
+        case .narrowerConsent: []
+        case .failingGate: [.setDisplayName, .removeDisplayName, .setProfilePhoto]
+        }
+    }
+
+    /// Whether the condition withholds `tool`: a listed class the grant does not consent to, or an account gate on an
+    /// action the condition makes fail.
+    func withholds(_ tool: AccessToolDescriptor) -> Bool {
+        if let consented, !tool.listedClasses.isSubset(of: consented) {
+            return true
+        }
+        return tool.accountGates.contains { gate in
+            switch gate {
+            case .action(let action): failingActions.contains(action)
+            }
+        }
+    }
+
+    /// Sets the condition up after the client was approved: for the failing gate, the agent's listener rewrites
+    /// `/capabilities` to disable `m.profile_fields`, and the app quits, so the agent owns alice's account and reads her
+    /// server's facts through that listener at once (`ServerFactsLoop`), which the settle after the quit waits for.
+    func arrange(_ kit: MCPScenario) async throws {
+        switch self {
+        case .narrowerConsent:
+            return
+        case .failingGate:
+            _ = try await kit.agent.listener.addRule(
+                ProxyMatch(path: "^/_matrix/client/v3/capabilities$"),
+                .rewrite([.set(path: "capabilities/m.profile_fields", value: ["enabled": false])]))
+            try await kit.quitApp()
+        }
+    }
+
+    /// The condition as a test case names it.
+    var testDescription: String {
+        rawValue
     }
 }
 

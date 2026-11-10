@@ -16,7 +16,7 @@ internal import Foundation
 ///
 /// | Command | Arguments | Effect |
 /// |---|---|---|
-/// | `approveAgentClient` | `client`, `scope`, `accounts`, `options` | Allow on the client's verified request: the named accounts (default every account its MAC verifies on) at `scope` with `options` |
+/// | `approveAgentClient` | `client`, `scope`, `accounts`, `options`, `consented` | Allow on the client's verified request: the named accounts (default every account its MAC verifies on) at `scope` with `options`, consenting to the `consented` classes (default every class `scope` admits) |
 /// | `denyAgentClient` | `client` | Don't Allow on the client's request |
 /// | `setAgentClientScope` | `client`, `scope`, `accounts` | the approved client's scope, on the named accounts (default the ones it holds), keeping each grant's options |
 /// | `setAgentGrantOptions` | `client`, `account`, `options` | one grant's options, keeping its scope |
@@ -31,7 +31,10 @@ internal import Foundation
 ///
 /// `client` names a client by its key's hex or by its measured display name. `options` is
 /// `{"encrypted": "included"|"excluded", "newPeople"|"joining"|"files": "ask"|"dontAsk", "sends": "notify"|"silent",
-/// "pushes": "off"|"referencesOnly"|"withNamesAndText"}`, each member optional (4.2's default when absent).
+/// "pushes": "off"|"referencesOnly"|"withNamesAndText"}`, each member optional (4.2's default when absent). `consented`
+/// is a list of action class names (`read`, `converse`, ...), each one `scope` admits, so a test writes a grant as an
+/// older release left it, whose catalog offered fewer classes when the user approved (4.2's "No silent widening",
+/// AA-G1, AA-S24; W12.7i).
 extension HostController {
     /// Carries out `command` when it is one of agent access's app-side lines; `nil` for any other command.
     func agentAccessLine(_ command: String, _ arguments: JSONView) async throws(ControlFailure) -> JSONValue? {
@@ -52,16 +55,18 @@ extension HostController {
     }
 
     /// Allow (4.4 step 5) through `AccessGrantWriter.approve`: the request's verified accounts, or the named ones, each
-    /// granted `scope` with `options`, the consented classes being the ones `scope` admits.
+    /// granted `scope` with `options`, consenting to the `consented` classes, or to every class `scope` admits when the
+    /// line names none (the sheet's sentence, 4.5).
     private func approveAgentClient(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let name = try arguments.required(String.self, "client", of: "approveAgentClient")
-        let scope = try Self.scope(arguments, of: "approveAgentClient")
+        let scope = SeededFault.written(try Self.scope(arguments, of: "approveAgentClient"), under: environment.options.seededFault)
         let options = try Self.options(arguments, of: "approveAgentClient")
+        let consented = try Self.consented(arguments, at: scope, of: "approveAgentClient")
         let request = try await verifiedRequest(named: name)
         let accounts = try arguments.optional([AccountKey].self, "accounts", of: "approveAgentClient") ?? request.verifiedAccounts.sorted { $0.rawValue < $1.rawValue }
         var grants: [AccountKey: GrantBody] = [:]
         for account in accounts {
-            grants[account] = Self.body(scope: scope, options: options, grantedAt: grantTime(on: account))
+            grants[account] = GrantBody(scope: scope, options: options, consentedClasses: consented, grantedAt: grantTime(on: account))
         }
         let writer = try await grantWriter()
         do {
@@ -432,6 +437,26 @@ extension HostController {
             throw .badRequest("\(command) scope is read or readAndSend")
         }
         return scope
+    }
+
+    /// The `consented` argument: the named action classes, each one `scope` admits (with or without a Fabric-side
+    /// step); every class `scope` admits when the member is absent. An unknown name, or a class `scope` refuses, is a bad
+    /// request, so no line writes a consent the approval sheet could never show.
+    private static func consented(_ arguments: JSONView, at scope: AccessScope, of command: String) throws(ControlFailure) -> Set<ActionClass> {
+        guard let names = try arguments.optional([String].self, "consented", of: command) else {
+            return admitted(by: scope)
+        }
+        var classes: Set<ActionClass> = []
+        for name in names {
+            guard let actionClass = ActionClass(rawValue: name) else {
+                throw .badRequest("\(command) has an unknown consented class \(name)")
+            }
+            guard ScopeAdmission.admission(of: actionClass, at: scope) != .refused else {
+                throw .badRequest("\(command) consents to \(name), which \(scope.rawValue) does not admit")
+            }
+            classes.insert(actionClass)
+        }
+        return classes
     }
 
     /// The `options` argument, each member optional with 4.2's default.

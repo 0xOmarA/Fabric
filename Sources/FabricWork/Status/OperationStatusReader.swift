@@ -115,6 +115,11 @@ package struct RegisteredKinds: Sendable {
         Set(byCommandKind.keys)
     }
 
+    /// The needs-user reasons each command kind declares its own readings return, which AA-T16 checks.
+    package var needsUserReasons: [CommandKindID: [RegisteredNeedsUser]] {
+        byCommandKind.mapValues(\.needsUserReasons)
+    }
+
     /// The preview of a prepared command of `kind` whose payload is `payload`, before anything is imported (agent
     /// access 4.7): what a step's sheet draws under the step, with the Fabric line of a value whose class needs the
     /// step. `unavailable` for a kind not registered here or a payload that does not decode as the kind's.
@@ -292,10 +297,13 @@ protocol ErasedKindRegistration: Sendable {
     var intentKinds: Set<IntentKindID> { get }
     /// The kind's own failure reasons.
     var failureReasons: [KindFailureReason] { get }
-    /// The kind's reading of an imported command, its success erased.
+    /// The needs-user reasons the kind declares its own readings return.
+    var needsUserReasons: [RegisteredNeedsUser] { get }
+    /// The kind's reading of an imported command, its success erased; a needs-user reason the kind does not declare
+    /// reads as running.
     func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RegisteredSuccessValue>
     /// The kind's reading of command `payload` with no live intent row, its success erased; a payload that does not
-    /// decode as the kind's reads `unknown`.
+    /// decode as the kind's reads `unknown`, and a needs-user reason the kind does not declare `notYetVisible`.
     func reading(afterIntentOf command: CommandID, payload: JSONView, after: AfterIntent, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FinishedReading<RegisteredSuccessValue>
     /// What a failed intent's terminal reason means for command `payload`; a payload that does not decode as the
@@ -343,16 +351,32 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
         Payload.failureReasons
     }
 
+    /// The payload's declared needs-user reasons.
+    var needsUserReasons: [RegisteredNeedsUser] {
+        Payload.needsUserReasons
+    }
+
     /// The payload's reading with its success registered.
     func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RegisteredSuccessValue> {
         switch try Payload.reading(of: intent, in: snapshot) {
         case .followIntent: .followIntent
         case .running(let progress): .running(progress)
         case .waiting(let reason): .waiting(reason)
-        case .needsUser(let reason): .needsUser(reason)
+        case .needsUser(let reason): declares(reason, reading: intent.id) ? .needsUser(reason) : .running(.unmeasured)
         case .succeeded(let success): .succeeded(RegisteredSuccessValue(RegisteredSuccess(kind: Payload.kind, success: success)))
         case .failed(let reason): .failed(reason)
         }
+    }
+
+    /// Whether the payload declares `reason` (`RegisteredCommandPayload.needsUserReasons`). A reason it does not declare
+    /// is a fault in the kind, read as running, so no reason AA-T16 never checked reaches a sheet or `answerNeedsUser`,
+    /// and the kind's own status test fails until it declares it.
+    private func declares(_ reason: NeedsUserReason, reading intent: IntentID) -> Bool {
+        guard Payload.needsUserReasons.contains(where: { $0.declares(reason, reading: intent) }) else {
+            Log.intents.fault("kind \(Payload.kind.rawValue, privacy: .public) read a needs-user reason it does not declare")
+            return false
+        }
+        return true
     }
 
     /// The kind's own reason for `reason`, else the shared one.
@@ -389,7 +413,7 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
         switch try Payload.reading(afterIntentOf: command, payload: decoded, after: after, in: snapshot) {
         case .succeeded(let success): return .succeeded(RegisteredSuccessValue(RegisteredSuccess(kind: Payload.kind, success: success)))
         case .notYetVisible: return .notYetVisible
-        case .needsUser(let reason): return .needsUser(reason)
+        case .needsUser(let reason): return declares(reason, reading: IntentID(command)) ? .needsUser(reason) : .notYetVisible
         case .failed(let reason): return .failed(reason)
         case .unknown: return .unknown
         }
