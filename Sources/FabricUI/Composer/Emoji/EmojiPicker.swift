@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPresentation
 internal import FabricStrings
 
 /// Slack's emoji picker (DESIGN.md C50, `composer/033`, `message-actions/052`, `056`, `057`), opened by the message box's
@@ -182,6 +183,8 @@ package final class EmojiPickerView: ComposerFlippedView {
     package let search = NSTextField(string: "")
     /// The grid's scroll view.
     private let scroll = NSScrollView()
+    /// The grid's scrolling, which moves the tab underline to the section at its top.
+    private var scrollObservation: NotificationObservation?
     /// The grid.
     package let grid: EmojiGridView
     /// The footer band.
@@ -256,7 +259,11 @@ package final class EmojiPickerView: ComposerFlippedView {
         scroll.scrollerStyle = .overlay
         scroll.documentView = grid
         scroll.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(gridScrolled(_:)), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.refreshActiveSection()
+        }
         addSubview(scroll)
         noMatch.font = FabricFont.font(.pickerFooterShortcode)
         noMatch.textColor = FabricColor.color(.metaText)
@@ -412,11 +419,6 @@ package final class EmojiPickerView: ComposerFlippedView {
         scroll.reflectScrolledClipView(scroll.contentView)
         activeSection = section
         needsLayout = true
-    }
-
-    /// The grid scrolled: the tab of the section at its top takes the underline.
-    @objc private func gridScrolled(_ notification: Notification) {
-        refreshActiveSection()
     }
 
     /// The underline follows the section at the grid's top.

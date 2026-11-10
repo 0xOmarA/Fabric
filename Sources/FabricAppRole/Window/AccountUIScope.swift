@@ -461,8 +461,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case mediaViewers
     /// The call window and ring mirror, which the account's call coordinator opens.
     case callSurfaces
-    /// The autocomplete popups of the account's composers (the shown room's, the thread card's and their edits in place),
-    /// which name the account's people and rooms.
+    /// The autocomplete popups and emoji pickers of the account's composers (the shown room's, the thread card's and
+    /// their edits in place); the popups name the account's people and rooms.
     case composerSuggestions
     /// A person's profile card, the popover a click on a person opens.
     case profileCard

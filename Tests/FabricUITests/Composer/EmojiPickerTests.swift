@@ -51,6 +51,27 @@ struct EmojiPickerTests {
         #expect(fixture.controller.textView.string.isEmpty && fixture.controller.emojiPicker == nil)
     }
 
+    /// The account leaving (3.19) closes every picker its composers opened: dismissing the conversation's composer's
+    /// suggestions, as the account's scope does, closes the picker open from its box and the one open from an edit made
+    /// from it.
+    @Test func dismissingSuggestionsClosesEveryPicker() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let editor = InlineEditor(message: try InlineEditorTests.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: InlineEditorTests.key)
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
+        editor.view.emojiButton.performClick(nil)
+        let pickers = [fixture.controller.emojiPicker, editor.composer.emojiPicker].compactMap(\.self)
+        let opened = pickers.map(\.isShown)
+
+        // Act
+        fixture.controller.dismissSuggestions()
+
+        // Assert
+        #expect(opened == [true, true])
+        #expect(pickers.allSatisfy { !$0.isShown })
+        #expect(fixture.controller.emojiPicker == nil && editor.composer.emojiPicker == nil)
+    }
+
     /// The picker is Slack's (SM55): 361 by 480 pt, a tab per section in Slack's order, a 36 pt search field, rows of 9
     /// cells 37 by 33 pt under each section's heading; a tab scrolls the grid to its section and takes the underline;
     /// hovering an emoji previews it in the footer with its name and `:name:`.
