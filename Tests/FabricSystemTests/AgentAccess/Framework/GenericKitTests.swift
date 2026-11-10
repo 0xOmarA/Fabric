@@ -440,7 +440,7 @@ struct GenericKitTests {
     /// gate held). The membership sets move alice through bob's kick and invite and her joining and leaving.
     @Test func gateWitnessesFlipTheirFacts() async throws {
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
-        let declared = Set(try catalog.descriptors.flatMap { try Self.witnesses(of: $0) })
+        let declared = Set(try catalog.descriptors.flatMap { try GateWitness.witnesses(of: $0) })
         let readings = Self.witnessReadings
         let unread = declared.filter { witness in
             if case .action = witness {
@@ -597,33 +597,6 @@ struct GenericKitTests {
             #expect(Set(first) == [alice])
             #expect(Set(second) == [alice2.user.accessToken])
         }
-    }
-
-    /// The witness of every gate case `descriptor` declares (agent access 17.6), read from its descriptors only.
-    private static func witnesses(of descriptor: AccessToolDescriptor) throws -> [GateWitness] {
-        let rooms = try descriptor.roomGates.map { room -> GateWitness in
-            switch room.gate {
-            case .membership(let allowed):
-                .membership(
-                    Set(
-                        try allowed.map { membership in
-                            guard let known = WitnessMembership(rawValue: membership.rawValue) else {
-                                throw GateWitnessFailure.unknownMembership(membership.rawValue)
-                            }
-                            return known
-                        }))
-            case .pendingInvite: .pendingInvite
-            case .sendEvent(let type): .sendEvent(type.rawValue)
-            case .sendState(let type): .sendState(type.rawValue)
-            case .power(let action): .power(action.rawValue)
-            }
-        }
-        let accounts = descriptor.accountGates.map { account -> GateWitness in
-            switch account {
-            case .action(let action): .action(action)
-            }
-        }
-        return rooms + accounts
     }
 
     /// The fixture state's content `fixture_room_gated`'s `send_state` sets, which bob sets first in the witness room so
