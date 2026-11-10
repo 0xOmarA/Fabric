@@ -112,7 +112,7 @@ struct SecuritySettingsSlotsTests {
     @Test func runningActionsSpinTheirOwnRow() {
         // Arrange
         let actions: [(SecurityAction, SecuritySlot)] = [
-            (.startVerification(.ownDevices), .thisMac), (.resetIdentity, .thisMac), (.resetBackup, .recovery), (.enterRecovery(.recoveryKey(RecoveryKeyText("EsTc"))), .recovery),
+            (.startVerification(.ownDevices), .thisMac), (.resetIdentity, .thisMac), (.resetBackup(nil), .recovery), (.enterRecovery(.recoveryKey(RecoveryKeyText("EsTc"))), .recovery),
             (.enableBackup, .keyBackup), (.disableBackup, .keyBackup), (.exportKeys(destination: URL(filePath: "/k.txt"), passphrase: Passphrase("p")), .messageKeys),
         ]
 
@@ -135,7 +135,7 @@ struct SecuritySettingsSlotsTests {
         let verdicts: [(CryptoConfigurationVerdict, SecurityAction)] = [
             (.crossSigningMissingFromSecretStorage, .storeHeldSecrets(current)),
             (.backupKeyMissingFromSecretStorage, .storeHeldSecrets(current)),
-            (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, older), .reencryptUnderDefault(defaultKey: current, otherKey: nil)),
+            (.secretEncryptedWithNonDefaultKey(.crossSigningMaster, older), .reencryptUnderDefault(defaultKey: current, otherKey: nil, obtaining: .crossSigningMaster)),
             (.backupUntrusted, .enterRecovery(current)),
             (.backupKeyMismatchesBackupVersion, .enterRecovery(current)),
             (.noSecretStorage, .setUpRecovery(.randomKey)),
@@ -161,14 +161,14 @@ struct SecuritySettingsSlotsTests {
         for (action, (verdict, expected)) in zip(started, verdicts) {
             #expect(action == expected, "\(verdict)")
         }
-        #expect(withOlder == .reencryptUnderDefault(defaultKey: current, otherKey: previous))
+        #expect(withOlder == .reencryptUnderDefault(defaultKey: current, otherKey: previous, obtaining: .crossSigningMaster))
         #expect(empty == nil)
         #expect(SecuritySettingsView.repair(of: .publicKeysNotPublished(try IntentID(bytes: Array(repeating: 3, count: 16)))) == nil)
     }
 
     /// `thisMacAndRecoveryControlsReachTheirActions`: Verify This Mac… asks the other devices, Enter Recovery Key… (on
     /// either row) opens the recovery entry, Accept New Identity pins the changed identity, Reset Identity… resets, Change
-    /// Recovery Key… opens its sheet and Reset Key Backup… resets the backup.
+    /// Recovery Key… opens its sheet and Reset Key Backup… asks for the recovery key the new backup key is stored under.
     @Test func thisMacAndRecoveryControlsReachTheirActions() {
         // Arrange
         let requests: [(SecuritySlotAction, SecurityPaneStep)] = [
@@ -179,16 +179,20 @@ struct SecuritySettingsSlotsTests {
             (.thisMac(.resetIdentity), .begin(.resetIdentity)),
             (.thisMac(.setUpEncryption), .begin(.bootstrapCrossSigning)),
             (.repair(.changeRecoveryKey), .sheet(.changeRecoveryKey)),
-            (.recoveryLink(.resetKeyBackup), .begin(.resetBackup)),
+            (.recoveryLink(.resetKeyBackup), .sheet(.resetBackup)),
         ]
 
         // Act
         let steps = requests.map { SecuritySettingsView.step(for: $0.0, keyStorage: .consistent) }
         let changeKey = SecurityInputSheetView.action(of: .changeRecoveryKey, secret: "", older: "", randomKey: true, file: nil)
+        let reset = SecurityInputSheetView.action(of: .resetBackup, secret: "current words", older: "", randomKey: true, file: nil)
+        let resetUntyped = SecurityInputSheetView.action(of: .resetBackup, secret: "", older: "", randomKey: true, file: nil)
 
         // Assert
         #expect(steps == requests.map(\.1))
         #expect(changeKey == .changeRecoveryKey(.randomKey))
+        #expect(reset == .resetBackup(.passphrase(Passphrase("current words"))))
+        #expect(resetUntyped == nil)
     }
 
     /// `cardWaitsWhileAnActionWaitsForConfirmation`: while Reset Identity… waits in the confirmation strip the model is

@@ -9,7 +9,9 @@ internal import FabricStore
 ///
 /// The rules that make concurrent resets safe live here: the new keys are added only under N, never under O or
 /// any other key ID; removals name exactly the key IDs frozen at the check before them; the backup key is
-/// added under the new default in the same patch that removes its frozen stale set.
+/// added under the new default in the same patch that removes its frozen stale set, and only when it opens the
+/// version the operation's check read; when that check read no version, every copy it found is removed (EI 1.26:
+/// the key in `m.megolm_backup.v1` always opens a version that holds every key, and no copy that opens none stays).
 enum PatchPlanner {
     /// The patches of `group` for `payload`; an empty list skips the phase.
     static func plan(
@@ -28,10 +30,13 @@ enum PatchPlanner {
             }
             return encrypting(CrossSigningRole.allCases.map { HeldSecret(name: $0.secretName, material: seeds.seed($0)) }, under: target, key: key)
         case .addHeldSecrets:
-            guard case .secretStorageKey(let key) = material, let target = facts.target else {
+            guard case .secretStorageKey(let key) = material, let target = facts.target,
+                case .patches(let added) = encrypting(try heldSecrets(for: payload, in: txn), under: target, key: key),
+                case .patches(let removed) = backupCopiesWithoutVersion(for: payload)
+            else {
                 return .fault
             }
-            return encrypting(try heldSecrets(in: txn), under: target, key: key)
+            return .patches(added + removed)
         case .switchDefault:
             return switchPatch(for: payload)
         case .removeStaleCrossSigning:
@@ -76,15 +81,21 @@ enum PatchPlanner {
         case .resetIdentity: return .patches([.defaultKey(.unconditional(to: target))])
         case .setupRecovery: return .patches([.defaultKey(.compareAndSet(expected: .none, to: target))])
         case .changeRecoveryKey: return .patches([.defaultKey(.compareAndSet(expected: seen, to: target))])
-        case .bootstrapCrossSigning, .adoptIdentity, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies: return .fault
+        case .bootstrapCrossSigning, .adoptIdentity, .adoptBackupKey, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies: return .fault
         }
     }
 
-    /// EI 1.28 step 12a: the held backup key under N and the frozen stale set removed, in one patch.
+    /// EI 1.28 step 12: (a) the held backup key under N and the frozen stale set removed, in one patch; (b) with no
+    /// version, every copy the step's check found removed (`backupCopiesWithoutVersion`); (c) nothing.
     private static func carryPatch(
         for payload: IdentityOperationPayload, material: OperationMaterial, in txn: borrowing WriteTransaction
     ) -> PlanResult {
-        guard case .carry = payload.facts.backup.carry else {
+        switch payload.facts.backup.carry {
+        case .some(.carry):
+            break
+        case .some(.noVersion):
+            return backupCopiesWithoutVersion(for: payload)
+        case .some(.keyNotHeld), .none:
             return .patches([])
         }
         guard case .reset(_, let key) = material, let target = payload.facts.target,
@@ -98,16 +109,20 @@ enum PatchPlanner {
     }
 
     /// The new backup key under the default, minus the frozen stale set (`enableBackup`, `resetBackup` step 4);
-    /// nothing when no default key was entered or a concurrent version won.
+    /// nothing when a concurrent version won. Without the default key nothing is added: only the frozen stale set is
+    /// removed, which both operations then freeze as every copy they found (`enableBackup`: none of them opens a version;
+    /// `resetBackup`: none opens the new one, whose key only this device holds). No copy that opens no current version
+    /// stays, so the configuration verdict asks for the recovery key (`backupKeyMissingFromSecretStorage`) instead of
+    /// reading `consistent`.
     private static func storeBackupPatch(for payload: IdentityOperationPayload, material: OperationMaterial) -> PlanResult {
-        guard case .backup(let backupKey, .key(let key)) = material, let target = payload.facts.target else {
-            return .patches([])
-        }
         if case .some(.theirs) = payload.facts.backup.winner {
             return .patches([])
         }
         if case .some(.existing) = payload.facts.backup.winner {
             return .patches([])
+        }
+        guard case .backup(let backupKey, .key(let key)) = material, let target = payload.facts.target else {
+            return removals(of: [.megolmBackupV1], stale: payload.facts.staleSets)
         }
         guard let copy = try? SecretStorageCrypto.encrypt(backupKey, as: .megolmBackupV1, under: target, key: key),
             let change = try? SecretEntryChange(addition: copy, removals: Set(payload.facts.staleSets[.megolmBackupV1] ?? []))
@@ -115,6 +130,19 @@ enum PatchPlanner {
             return .fault
         }
         return .patches([.secret(.megolmBackupV1, change)])
+    }
+
+    /// With no backup version (`carryDecision` read none), `removeEncryption` of every key ID in `m.megolm_backup.v1` that
+    /// check froze: no copy there opens a version (a client that deletes backups without clearing secret storage leaves
+    /// one). Left in place, a copy under O (`changeRecoveryKey` removes O's entries only from the secrets it added) or
+    /// under any other key ID than the default would be a backup key that opens nothing, reported as
+    /// `secretEncryptedWithNonDefaultKey` with a repair that cannot succeed, since adopting it needs a version. Nothing
+    /// otherwise.
+    private static func backupCopiesWithoutVersion(for payload: IdentityOperationPayload) -> PlanResult {
+        guard case .some(.noVersion) = payload.facts.backup.carry else {
+            return .patches([])
+        }
+        return removals(of: [.megolmBackupV1], stale: payload.facts.staleSets)
     }
 
     /// `removeEncryption(stale[name])` for each of `names` with a non-empty stale set.
@@ -140,10 +168,21 @@ enum PatchPlanner {
         return .patches(patches)
     }
 
-    /// The private keys this device holds, as the secrets they are stored as.
-    private static func heldSecrets(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [HeldSecret] {
+    /// The private keys this device holds, as the secrets they are stored as. The backup key is among them only when it
+    /// derives the public key of the version the operation's check read (`carryDecision`): a held key that stopped
+    /// opening the current version (another device reset the backup) would otherwise replace or stand beside the copy
+    /// that opens it, and `changeRecoveryKey` would then remove that copy with the old key's entries. With a version it
+    /// does not open, `m.megolm_backup.v1` is left as it is; with no version, its copies are removed instead
+    /// (`backupCopiesWithoutVersion`).
+    private static func heldSecrets(for payload: IdentityOperationPayload, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> [HeldSecret]
+    {
+        var usages: [PrivateKeyUsage] = [.master, .selfSigning, .userSigning]
+        if case .some(.carry) = payload.facts.backup.carry {
+            usages.append(.backupDecryption)
+        }
         var held: [HeldSecret] = []
-        for usage in [PrivateKeyUsage.master, .selfSigning, .userSigning, .backupDecryption] {
+        for usage in usages {
             if case .found(let key) = try PrivateKeyStore.key(usage, in: txn) {
                 held.append(HeldSecret(name: usage.secretName, material: key.material))
             }

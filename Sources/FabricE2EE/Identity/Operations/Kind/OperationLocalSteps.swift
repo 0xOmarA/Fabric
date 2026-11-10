@@ -153,7 +153,9 @@ struct OperationLocalSteps {
         return .next(.sign, payload.at(.signing(signature)))
     }
 
-    /// The version a delete removes, when there is one.
+    /// The version a delete removes, when there is one. The replaced version goes once its key step landed, also when
+    /// the user went on without the recovery key: that step then removed every copy of the backup key, the replaced
+    /// version's included, so nothing in secret storage opens it any more and every key it held is in the new version.
     private func deleteBackup(_ which: BackupDeletion, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -162,10 +164,6 @@ struct OperationLocalSteps {
         case (.ourLosingVersion, .some(.theirs), .some(let created), _):
             return .next(.backupWrite, payload.at(.backup(.deleting(created))))
         case (.previousVersion, _, let created, .some(.version(let previous))) where previous.version != created:
-            guard payload.facts.target != nil || payload.facts.seenDefault == DefaultKeyName.none else {
-                Log.backup.notice("the replaced backup version stays: secret storage still holds its key and no default key was entered")
-                return try OperationFlow(context: context).advance(payload, in: &txn)
-            }
             return .next(.backupWrite, payload.at(.backup(.deleting(previous.version))))
         default:
             return try OperationFlow(context: context).advance(payload, in: &txn)
