@@ -347,6 +347,9 @@ package final class MainWindowController: NSWindowController {
         router.windowUnderSheet = { [weak window] in
             window?.isUnderSheet ?? false
         }
+        router.sheetOwnActions = { [weak self] in
+            self?.actionsOfTheAttachedSheet ?? []
+        }
         menuBar.facts = self
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)

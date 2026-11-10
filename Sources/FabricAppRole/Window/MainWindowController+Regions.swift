@@ -27,14 +27,28 @@ extension MainWindowController {
     }
 
     /// The right card's close button, and Escape with focus in the card (3.3.6): the card closes, and when F6 gave it
-    /// focus, focus returns to the owner it came from.
+    /// focus, focus returns to the owner it came from. A thread shown there closes as the thread card's own close does
+    /// (`closeThread()`: its draft saved, its header out of the slot, the card and the transcript letting go of the
+    /// thread), whichever of the card's controls had focus.
     func closeRightCard() {
-        let focused = focus.current == .rightCard
+        if case .thread = inspector.content {
+            closeThread()
+            return
+        }
         split.showRightCard(false)
-        if focused {
-            focus.close(.rightCard)
-        } else {
-            focus.unregister(.rightCard)
+        releaseRightCardFocus(otherwise: nil)
+    }
+
+    /// The right card closed: when F6 gave it focus, focus returns to the owner before it, and the card's owner is
+    /// forgotten either way, so no stale owner stays on the window's focus stack; otherwise `fallback`, when given, takes
+    /// focus.
+    func releaseRightCardFocus(otherwise fallback: NSView?) {
+        if focus.current == .rightCard, focus.close(.rightCard) == .focused {
+            return
+        }
+        focus.unregister(.rightCard)
+        if let fallback {
+            window?.makeFirstResponder(fallback)
         }
     }
 

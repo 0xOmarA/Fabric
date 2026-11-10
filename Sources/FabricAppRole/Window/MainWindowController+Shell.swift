@@ -51,19 +51,14 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// What the shown room's power rules say of the message items' sends, from the rules the transcript the items act on
-    /// has read (3.29.4).
+    /// has read (3.29.4), by the rule the message menu and the hover bar follow (`RowRoomCapabilities.allows(_:)`), so
+    /// every surface offers the same actions under the same facts (3.8.5).
     package var messageSends: MessageSends {
-        guard let model = messageTimeline.model, let message = try? EventType("m.room.message"), let reaction = try? EventType("m.reaction") else {
+        guard let model = messageTimeline.model else {
             return MessageSends()
         }
-        let capabilities = model.roomCapabilities.current
-        func refused(_ type: EventType) -> Bool {
-            if case .denied = capabilities.send(type) {
-                return true
-            }
-            return false
-        }
-        return MessageSends(messageRefused: refused(message), reactionRefused: refused(reaction))
+        let room = RowRoomCapabilities.read(model.roomCapabilities.current)
+        return MessageSends(messageRefused: !room.allows(.reply), reactionRefused: !room.allows(.react))
     }
 
     /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
@@ -919,7 +914,9 @@ extension MainWindowController: MenuBarFacts {
     /// hidden or disabled now (⌘R over a held conversation, ⌘T where the room lets the user send no reaction, ⌘4 with
     /// three favourites, ⇧⌘T on a server below v1.6) beeps through the window's alert sounds and sends nothing. The
     /// item's menu is updated first, as AppKit updates it when it matches a key, so the answer reads the facts of now.
-    /// A shown, enabled item's key is left to the menu; a key no Fabric item has is left to the views.
+    /// Whether the item is enabled is its target's answer, the target found as AppKit finds it (`keyTarget(of:)`): the
+    /// sign-in page's container answers Back ⌘[ before the router while the page is shown. A shown, enabled item's key
+    /// is left to the menu; a key no Fabric item has is left to the views.
     package func answerHiddenKey(_ event: NSEvent) -> KeyEquivalentAnswer {
         guard let (item, menu) = Self.fabricItem(for: event, in: menuBar.menu), let selector = item.action,
             let action = FabricMenuAction(selector: selector)
@@ -929,7 +926,7 @@ extension MainWindowController: MenuBarFacts {
         if menu.delegate === menuBar {
             menuBar.menuNeedsUpdate(menu)
         }
-        if !item.isHidden, router.validateMenuItem(item) {
+        if !item.isHidden, let target = keyTarget(of: item), Self.enables(target, item) {
             return .notHandled
         }
         let rules = menuRules
@@ -942,6 +939,43 @@ extension MainWindowController: MenuBarFacts {
         }
         parts.sounds.play(.beep)
         return .handled
+    }
+
+    /// The object `item`'s action reaches from this window, as AppKit's search for the key window finds it: the item's
+    /// own target when it has one, else the first object of the responder chain from the window's first responder that
+    /// answers the action, else the window's delegate (the menu router); nil when nothing here answers it. The chain is
+    /// read through key-value coding, as AppKit holds each next responder unretained, which the strict memory checks
+    /// refuse to read directly.
+    private func keyTarget(of item: NSMenuItem) -> AnyObject? {
+        guard let selector = item.action else {
+            return nil
+        }
+        if let target = item.target {
+            return target.responds(to: selector) ? target : nil
+        }
+        var responder = window?.firstResponder
+        while let current = responder {
+            if current.responds(to: selector) {
+                return current
+            }
+            responder = current.value(forKey: "nextResponder") as? NSResponder
+        }
+        guard let delegate = window?.delegate, delegate.responds(to: selector) else {
+            return nil
+        }
+        return delegate
+    }
+
+    /// Whether `target` enables `item`, as AppKit's automatic enabling asks it: its menu item validation, or its user
+    /// interface item validation, or enabled when it has neither.
+    private static func enables(_ target: AnyObject, _ item: NSMenuItem) -> Bool {
+        if let validation = target as? any NSMenuItemValidation {
+            return validation.validateMenuItem(item)
+        }
+        if let validation = target as? any NSUserInterfaceValidations {
+            return validation.validateUserInterfaceItem(item)
+        }
+        return true
     }
 
     /// The menu bar's item whose key `event` is, with the menu holding it, when it sends a Fabric action the window's

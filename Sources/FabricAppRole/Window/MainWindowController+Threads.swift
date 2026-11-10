@@ -244,7 +244,8 @@ extension MainWindowController {
     }
 
     /// Closes the thread card, its composer's draft saved at once (as `releaseThreadForOtherContent()` saves it), so the
-    /// thread opened again shows what was typed in its last 2 s; focus returns to the conversation's timeline.
+    /// thread opened again shows what was typed in its last 2 s. When F6 gave the card focus, focus returns to the owner
+    /// it came from, as Escape in the right card does (3.32.5); otherwise it goes to the conversation's timeline.
     package func closeThread() {
         guard case .thread = inspector.content else {
             return
@@ -255,7 +256,7 @@ extension MainWindowController {
         inspector.clear()
         threadCard.clear()
         timeline.openThreadRoot = nil
-        window?.makeFirstResponder(timeline.table)
+        releaseRightCardFocus(otherwise: timeline.table)
     }
 
     /// Lets go of the thread before the right card shows something else: its header leaves the slot and its timeline and

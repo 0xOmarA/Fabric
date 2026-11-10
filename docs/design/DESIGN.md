@@ -18170,8 +18170,11 @@ Changed from revision 2, each for the reason given:
   temporary state). The sheet is the key window, but AppKit still searches the main window's responder chain and its
   delegate after the sheet's, so the window's menu router disables every item but the Fabric, Window and Help menus'
   (`FabricMenuAction.appWide`) while a sheet is attached, and the composer under the sheet answers no item. The Fabric,
-  Window and Help menus keep working. Check: `windowItemsDisableUnderASheet` (new: with the leave alert up, the
-  Conversation, View and Format items are disabled and Window > Fabric ⌘0 is enabled).
+  Window and Help menus keep working. One window item stays enabled under the sheet it stands for: while the details
+  sheet is attached, View > Hide Details ⌥⌘I closes it, since ⌥⌘I toggles the details (3.13.1). Check:
+  `windowItemsDisableUnderASheet` (new: with the leave alert up, the Conversation, View and Format items are disabled
+  and Window > Fabric ⌘0 is enabled); `hideDetailsStaysEnabledUnderTheDetailsSheet` (new: with the details sheet
+  attached, Hide Details is the one enabled window item and closes the sheet).
 - No toolbar and tab items. The View menu has no Show Toolbar and no Customize Toolbar…: the toolbar holds
   navigation and search and does not allow customization (3.3.2). Fabric sets `NSWindow.allowsAutomaticWindowTabbing
   = false` before its first window, so AppKit adds no tab items. There is no New Window and no Open in New Window
@@ -18259,10 +18262,12 @@ section's order (3.4.3, `tags.md`), each titled with the conversation's name, wi
 First Conversation After Favourites ⌥⌘1, which opens the first row the list shows after Favourites (3.4.10). With
 fewer than nine favourites the submenu holds fewer items, and a key with no item beeps. The items follow the list's
 live order, so a drag that reorders Favourites reorders them. A held favourite shows in Rooms, not Favourites (3.4),
-so it has no key. A guest keeps the favourites already on the account, so the submenu works on every account. Check:
-`goToFavouriteFollowsTheFavouritesSection` (new: eleven favourites give nine items in the section's order with ⌘1 to
-⌘9; a drag reorders them; ⌘4 with three favourites beeps; ⌥⌘1 opens the first row after Favourites); 3.4's
-`listKeysReachTheirTargets`.
+so it has no key. A guest keeps the favourites already on the account, so the submenu works on every account. While
+the account is locked its page draws no row (3.20.6), so the submenu holds no conversation, and Verify… names no one
+and is not offered. Check: `goToFavouriteFollowsTheFavouritesSection` (new: eleven favourites give nine items in the
+section's order with ⌘1 to ⌘9; a drag reorders them; ⌘4 with three favourites beeps; ⌥⌘1 opens the first row after
+Favourites); `lockedAccountMenusNameNoConversation` (new: under the lock no menu title names a favourite or the
+one-to-one person); 3.4's `listKeysReachTheirTargets`.
 
 The header's ⋯ menu ([S7], 3.7.2) shows a subset of this menu: the row items, Copy Link to Conversation, Jump to
 Date… and the leave or held item, each exactly when this menu offers it, with its title, key and gate. It adds two

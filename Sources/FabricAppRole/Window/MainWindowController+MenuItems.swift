@@ -26,7 +26,8 @@ internal import os
 /// | Verify… | a one-to-one conversation whose person the account may verify and the user has not verified | asks to verify them |
 /// | Forget Conversation… | a held conversation on an account offered Forget | asks, then forgets it |
 ///
-/// Every one is disabled while the account is locked, which hides the list and the conversation (3.20.6).
+/// Every one is disabled while the account is locked, which hides the list and the conversation (3.20.6), and none
+/// names what the page hides: Go to Favourite holds no conversation and Verify… is not offered.
 extension MainWindowController {
     /// Whether the shell's menu item `command` of this file applies now.
     func canPerformMenuItem(_ command: MenuCommand) -> Bool {
@@ -147,11 +148,12 @@ extension MainWindowController {
     }
 
     /// The one-to-one conversation's person the account may verify (3.29.3, [S14]): its sole other joined member, with
-    /// the name the header shows, while the user has not verified them; nil elsewhere, for a verified person, or where
-    /// the account is not offered verification.
+    /// the name the header shows, while the user has not verified them; nil elsewhere, for a verified person, where the
+    /// account is not offered verification, and while the account is locked, whose page shows no name of the account
+    /// (3.20.6), so Verify… names no one.
     package var verifiablePerson: StoredHeaderMember? {
-        guard let session, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered, let facts = shownFacts,
-            facts.room == session.shownRoom, facts.peerIdentity != .verified
+        guard let session, lockedSlots.state == .active, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered,
+            let facts = shownFacts, facts.room == session.shownRoom, facts.peerIdentity != .verified
         else {
             return nil
         }
@@ -166,8 +168,12 @@ extension MainWindowController {
     }
 
     /// The titles of the first nine conversations of the Favourites section, as the list draws them, which the Go to
-    /// Favourite items take.
+    /// Favourite items take; none while the account is locked: its page draws no row, so no menu names a conversation
+    /// (3.20.6), though the list keeps its rows under the page.
     var favouriteNames: [String] {
+        guard lockedSlots.state == .active else {
+            return []
+        }
         let locale = parts.locale
         let rows = session?.list.rows.compactMap { row -> String? in
             if case .room(let item, .favourites) = row { RoomListText.title(item.title, locale: locale) } else { nil }

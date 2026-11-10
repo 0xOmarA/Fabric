@@ -15,7 +15,8 @@ package import FabricUI
 /// the main window's menu router is not in the responder chain: AppKit then reaches this delegate, the chain's last
 /// object, which hands each to the main window's router. Under a sheet on the main window AppKit still reaches the
 /// router as the main window's delegate, after the sheet's own responders; the router then disables every item but
-/// these (`FabricMenuAction.appWide`), and this delegate is not what keeps them working.
+/// these (`FabricMenuAction.appWide`) and the sheet's own (Hide Details under the details sheet), and this delegate is
+/// not what keeps them working.
 ///
 /// Every callback runs inside an `autoreleasepool` (backbone 6.4).
 package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {

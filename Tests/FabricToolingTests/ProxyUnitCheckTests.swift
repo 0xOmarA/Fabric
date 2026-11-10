@@ -4,7 +4,8 @@ import Testing
 
 /// The fault proxy's Python unit checks (`Tests/Peers/proxy/test_*.py`, ES 1.13.3): its virtual clock's checkpoint
 /// table, `Date` and parked sleepers, how long its real clock sleeps, what a sync answer counts as news, token expiry, the rate-limit bucket, virtual ages, a forwarded
-/// answer's `Date`, the virtual long poll against a scripted server and the port holder of a refusing listener. Each
+/// answer's `Date`, the virtual long poll against a scripted server, the port holder of a refusing listener and the
+/// `older-server` profile's `/versions` and `/capabilities` answers. Each
 /// module runs in the shared venv's Python (which has aiohttp), isolated and without writing bytecode into the
 /// repository, and must run exactly its number of checks, so a module whose checks stopped being discovered fails too.
 @Suite(.scratchDirectory)
@@ -43,6 +44,9 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
     case virtualLongPoll = "test_virtual_long_poll"
     /// `test_refusal.py`: a refusing listener's port holder.
     case refusal = "test_refusal"
+    /// `test_older_server.py`: the `older-server` profile's `/versions` and `/capabilities` answers, every other answer
+    /// unchanged, and a profile of the wrong shape refused.
+    case olderServer = "test_older_server"
 
     /// The number of checks the module holds.
     var checks: Int {
@@ -51,6 +55,7 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
         case .timers: 17
         case .virtualLongPoll: 47
         case .refusal: 3
+        case .olderServer: 6
         }
     }
 }

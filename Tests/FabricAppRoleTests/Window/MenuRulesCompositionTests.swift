@@ -62,6 +62,76 @@ struct MenuRulesCompositionTests {
         #expect(Self.enabledFabricItems(after) == Self.enabledFabricItems(before))
     }
 
+    /// `hideDetailsStaysEnabledUnderTheDetailsSheet` (3.29.2, 3.13.1): with the shown room's details sheet attached to
+    /// the window, as AppKit attaches it on screen, View › Hide Details ⌥⌘I is the one File, View or Conversation item
+    /// still enabled, its target found as AppKit finds it from the sheet; chosen, it closes the details.
+    @Test func hideDetailsStaysEnabledUnderTheDetailsSheet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = try #require(open.window.window)
+        try await open.show(open.rooms[0])
+        await open.scene.settle { open.window.headerFacts != nil }
+        open.window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(open.window.details.sheetWindow)
+        open.scene.sheets.begin(sheet, on: window)
+
+        // Act
+        let under = MenuSweep(window: open.window, sheet: sheet).entries(from: window.firstResponder)
+        let hide = try #require(under.first { $0.action == .toggleDetails })
+        let target = try #require(hide.target)
+        NSApplication.shared.sendAction(FabricMenuAction.toggleDetails.selector, to: target, from: hide.item)
+        let form = open.window.details.form
+        await open.close()
+
+        // Assert
+        let windowItems = under.filter { entry in
+            !entry.hidden && entry.action?.routing == .registered && ["File", "View", "Conversation"].contains(Self.menu(of: entry))
+        }
+        #expect(windowItems.count > 20)
+        #expect(windowItems.filter(\.enabled).map(\.path) == ["View › \(L10n.menuHideDetails())"], "\(windowItems.filter(\.enabled))")
+        #expect(target is FabricMenuRouter)
+        #expect(form == DetailsForm.none)
+    }
+
+    /// `lockedAccountMenusNameNoConversation` (3.20.6, 3.29.3): with two favourites and the one-to-one conversation with
+    /// Alice shown, the Go to Favourite items are titled with the favourites and Verify Alice… is offered. Once the
+    /// account is locked, whose page draws no row and no name, no item of the menu bar is titled with a favourite or names
+    /// Alice, though the list keeps its rows under the page: Go to Favourite holds no conversation and Verify… is not
+    /// offered.
+    @Test func lockedAccountMenusNameNoConversation() async throws {
+        // Arrange
+        let direct = try RoomId("!room0:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(direct.rawValue)"]}"#, in: account.key)
+            try await scene.name(AppScene.alice, "Alice", in: direct, of: account.key)
+            for index in 1...2 {
+                try await scene.tag(try RoomId("!room\(index):fabric.test"), ["m.favourite"], in: account.key)
+            }
+        }
+        try await open.show(direct)
+        await open.scene.settle { open.window.favouriteRows.count == 2 && open.window.verifiablePerson != nil }
+        let window = try #require(open.window.window)
+        let before = MenuSweep(window: open.window).entries(from: window.firstResponder).filter { !$0.hidden }
+        let favourites = before.filter { $0.action == .goToPinned }.map(\.item.title)
+
+        // Act
+        open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+        AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
+        await open.scene.settle { open.window.lockedSlots.state == LockedAccountState.locked }
+        let under = MenuSweep(window: open.window).entries(from: window.firstResponder).filter { !$0.hidden }
+        let rowsUnderThePage = open.window.favouriteRows.count
+        await open.close()
+
+        // Assert
+        #expect(favourites.count == 2 && !favourites.contains { $0.isEmpty }, "\(favourites)")
+        #expect(before.contains { $0.action == .verifyPerson && $0.item.title.contains("Alice") })
+        #expect(rowsUnderThePage == 2)
+        let named = under.filter { entry in favourites.contains(entry.item.title) || entry.item.title.contains("Alice") }.map(\.path)
+        #expect(named.isEmpty, "\(named)")
+        #expect(!under.contains { $0.action == .goToPinned || $0.action == .verifyPerson })
+    }
+
     /// `hiddenItemsLeaveNoStraySeparators` (3.29.2): no menu-bar menu, no header ⋯ menu and no message row menu shows a
     /// separator first, last, or next to another, for a guest, over a held conversation, over an invite (a preview of a
     /// conversation the user may join) and over an upgraded room.
@@ -194,16 +264,64 @@ struct MenuRulesCompositionTests {
         #expect(after == before)
     }
 
+    /// `keyOfAHiddenItemBeepsOrExplains` where another responder answers the item before the router (3.29.5): on the
+    /// sign-in page the page's container answers Conversation › Back ⌘[. While its form leads back somewhere, ⌘[ is left
+    /// to the menu, whose item reaches the container, enabled, and goes back, with no beep; on a form with nowhere to go
+    /// back to it beeps and goes nowhere.
+    @Test func keyOfAnItemAnotherResponderAnswersFollowsThatResponder() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let controller = try #require(composition.window)
+        let window = try #require(controller.window)
+        let page = try #require(controller.signInPage as? SignInContainer)
+        let form = NSViewController()
+        form.view = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let field = NSTextField(frame: NSRect(x: 20, y: 20, width: 200, height: 24))
+        form.view.addSubview(field)
+        let backs = BackCount()
+        page.show(form, back: { backs.count += 1 })
+        window.makeFirstResponder(field)
+        let back = try #require(ConversationMenuTests.key("[", [.command], in: window))
+
+        // Act
+        let withAWayBack = controller.answerHiddenKey(back)
+        let item = try #require(MenuSweep(window: controller).entries(from: window.firstResponder).first { $0.action == .goBack })
+        if let target = item.target {
+            NSApplication.shared.sendAction(FabricMenuAction.goBack.selector, to: target, from: item.item)
+        }
+        let beepsWithAWayBack = scene.sounds.played
+        page.show(form, back: nil)
+        window.makeFirstResponder(field)
+        let withNoWayBack = controller.answerHiddenKey(back)
+        let beeps = scene.sounds.played
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(withAWayBack == .notHandled)
+        #expect(item.target is SignInContainer && item.enabled, "\(item)")
+        #expect(backs.count == 1)
+        #expect(beepsWithAWayBack.isEmpty)
+        #expect(withNoWayBack == .handled)
+        #expect(beeps == [.beep])
+    }
+
     /// `everySurfaceOffersOnlyWhatTheServerAndRoomSupport` (CR-W14-15, owner decision 15), in process: the menu bar, the
-    /// header's ⋯ menu and a message's menu read against three servers (one advertising only the spec's minimum, r0.6.1
-    /// and v1.1 with no `/capabilities` answer read; one advertising v1.1 alone; a full one advertising v1.12) over rooms
-    /// of versions 1, 7, 8, 10 and 12, each also with the user holding no power (from version 12 the creator holds power
-    /// above every level and may not be listed in `users`, so there the power levels list no one). An item whose server
-    /// fact is missing (Jump to Date… below v1.6) is hidden, never shown disabled; an item whose room fact fails (Reply,
-    /// Add Reaction…, Edit Last Message and the call items for a member without power) is hidden; and every item a
-    /// surface shows disabled is so for one of 3.29's temporary states (the composer's formatting items, disabled while
-    /// no text field has focus, are the focused text's and not swept here). The fault proxy's older-server rule is the
-    /// integration suite's; here the server's facts are recorded in the store as a refresh would record them.
+    /// header's ⋯ menu and the first message's menu, read against three servers (one advertising only the spec's
+    /// minimum, r0.6.1 and v1.1 with no `/capabilities` answer read; one advertising v1.1 alone; a full one advertising
+    /// v1.12) over rooms of versions 1, 7, 8, 10 and 12, each also with the user holding no power (from version 12 the
+    /// creator holds power above every level and may not be listed in `users`, so there the power levels list no one).
+    /// The server's facts: Jump to Date… (v1.6) is hidden in every room of the first two servers, never shown disabled,
+    /// and the full server shows it, Hide Alerts and the tag items in every room. The room's facts: where the user may
+    /// send, the menu bar shows Reply, Reply in Thread, Add Reaction…, Edit Last Message and the call items, and the
+    /// message's menu Reply, Reply in Thread and Add Reaction…, on every server; for the member without power each of
+    /// them is hidden from both menus. Every item a surface shows disabled is so for one of 3.29's temporary states (the
+    /// composer's formatting items, disabled while no text field has focus, are the focused text's and not swept here).
+    /// The same older answers in front of a real server are the fault proxy's `older-server` profile
+    /// (`Tests/Peers/proxy/profiles.py`); here the server's facts are recorded in the store as a refresh records them.
     @Test func everySurfaceOffersOnlyWhatTheServerAndRoomSupport() async throws {
         // Arrange
         let versions = ["1", "7", "8", "10", "12"]
@@ -212,8 +330,9 @@ struct MenuRulesCompositionTests {
             ("v1.1 only", ["v1.1"], #"{"capabilities":{}}"#),
             ("full", (1...12).map { "v1.\($0)" }, #"{"capabilities":{"m.change_password":{"enabled":true},"m.set_displayname":{"enabled":true}}}"#),
         ]
+        let messageActions = Set(MessageMenu.groups(of: [.react, .reply, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .viewSource, .delete]).joined().map(\.title))
         var findings: [String] = []
-        var jumpShown: [String: Bool] = [:]
+        var readings: [String: SurfaceReading] = [:]
 
         // Act
         for server in servers {
@@ -244,29 +363,49 @@ struct MenuRulesCompositionTests {
                 for entry in entries where !entry.enabled && entry.action?.routing == .registered && Self.temporaryReason(of: entry) == nil {
                     findings.append("\(label): \(entry.path) is shown disabled")
                 }
-                let shownTitles = Set(entries.map(\.item.title))
-                let messageItems: Set<FabricMenuAction> = [.reply, .replyInThread, .tapback, .editLastMessage]
-                if index % 2 == 1 {
-                    for entry in entries where entry.action.map(messageItems.contains) == true {
-                        findings.append("\(label): \(entry.path) is shown to a member without power")
-                    }
-                }
-                jumpShown[label] = shownTitles.contains(L10n.menuJumpToDate())
-                if let header = open.window.headerMenu() {
-                    for item in header.items where !item.isHidden && !item.isSeparatorItem && !open.window.router.validateMenuItem(item)
+                if let header = window.headerMenu() {
+                    for item in header.items where !item.isHidden && !item.isSeparatorItem && !window.router.validateMenuItem(item)
                         && Self.temporaryReason(ofTitle: item.title) == nil
                     {
                         findings.append("\(label): the header menu's \(item.title) is shown disabled")
                     }
                 }
+                let timeline = window.timeline
+                let row = timeline.displayed.first { if case .message = $0.content { true } else { false } }
+                let message = row.flatMap { timeline.messageMenu(of: $0.id) }
+                if let message {
+                    message.delegate?.menuNeedsUpdate?(message)
+                }
+                let messageItems = (message?.items ?? []).filter { !$0.isHidden && messageActions.contains($0.title) }
+                for item in messageItems where !(item.isEnabled && (item.target.map { MenuSweep.enables($0, item) } ?? true)) {
+                    findings.append("\(label): the message menu's \(item.title) is shown disabled")
+                }
+                readings[label] = SurfaceReading(menuBar: Set(entries.compactMap(\.action)), message: Set(messageItems.map(\.title)), hasMessageMenu: message != nil)
             }
             await open.close()
         }
 
         // Assert
         #expect(findings.isEmpty, "\(findings)")
-        #expect(jumpShown.filter { $0.key.hasPrefix("spec minimum") || $0.key.hasPrefix("v1.1 only") }.values.allSatisfy { !$0 }, "\(jumpShown)")
-        #expect(jumpShown.count == 30)
+        #expect(readings.count == 30)
+        let fullServerItems: Set<FabricMenuAction> = [.jumpToDate, .toggleAlerts, .togglePin, .toggleLowPriority]
+        let roomItems: Set<FabricMenuAction> = [.reply, .replyInThread, .tapback, .editLastMessage, .startVoiceCall, .startVideoCall, .shareMyScreen]
+        let messageRoomItems: Set<String> = [L10n.actionReply(), L10n.actionReplyInThread(), L10n.actionsMenuAddReaction()]
+        for (label, reading) in readings.sorted(by: { $0.key < $1.key }) {
+            #expect(reading.hasMessageMenu, "\(label): no message menu")
+            if label.hasPrefix("full") {
+                #expect(fullServerItems.isSubset(of: reading.menuBar), "\(label): \(fullServerItems.subtracting(reading.menuBar))")
+            } else {
+                #expect(!reading.menuBar.contains(.jumpToDate), "\(label): Jump to Date… is shown")
+            }
+            if label.hasSuffix("without power") {
+                #expect(reading.menuBar.isDisjoint(with: roomItems), "\(label): \(reading.menuBar.intersection(roomItems))")
+                #expect(reading.message.isDisjoint(with: messageRoomItems), "\(label): \(reading.message.intersection(messageRoomItems))")
+            } else {
+                #expect(roomItems.isSubset(of: reading.menuBar), "\(label): \(roomItems.subtracting(reading.menuBar))")
+                #expect(messageRoomItems.isSubset(of: reading.message), "\(label): \(messageRoomItems.subtracting(reading.message))")
+            }
+        }
     }
 
     /// Shows the joined `room` and waits until the window's facts, the transcript's rows and the room's power rules are
@@ -358,4 +497,22 @@ struct MenuRulesCompositionTests {
         }
         return found
     }
+}
+
+/// What `everySurfaceOffersOnlyWhatTheServerAndRoomSupport` read in one room: the Fabric actions the menu bar shows, the
+/// titles of the first message's menu items and whether that message had a menu.
+private struct SurfaceReading {
+    /// The menu bar's shown Fabric actions.
+    let menuBar: Set<FabricMenuAction>
+    /// The message menu's shown action titles.
+    let message: Set<String>
+    /// Whether the first message had a menu.
+    let hasMessageMenu: Bool
+}
+
+/// How many times a sign-in form's way back was taken.
+@MainActor
+private final class BackCount {
+    /// The count.
+    var count = 0
 }

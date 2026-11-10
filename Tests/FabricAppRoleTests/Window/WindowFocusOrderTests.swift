@@ -225,6 +225,52 @@ struct WindowFocusOrderTests {
         #expect(ownerAfterEscape == .mainComposer(open.rooms[0]))
     }
 
+    /// The thread card in the right card (3.32.5, 3.3.6): ⇧F6 from the conversation's composer lands on the thread's
+    /// transcript with Keyboard Navigation off and on a button of the thread's header with it on, the card taking focus
+    /// as the right card's owner. Escape there closes the thread as the card's own close does (the card hidden, its
+    /// header out of the slot, its transcript and composer let go of the thread, the conversation's transcript no longer
+    /// marking the thread's root) and gives focus back to the composer it came from, which is the window's focus owner
+    /// again.
+    @Test(arguments: [false, true])
+    func escapeInTheThreadCardClosesItAndReturnsFocusToItsOwner(keyboardNavigation: Bool) async throws {
+        // Arrange
+        let open = try await ThreadCardEntryCompositionTests.launch(reply: ThreadCardEntryCompositionTests.textReply)
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
+        let window = try #require(open.window.window as? ShellWindow)
+        window.keyboardNavigation = { keyboardNavigation }
+        let composer = try #require(open.window.pane.composer?.textView)
+        let threadHeader = open.window.threadCard.headerSlot.view
+        let threadTranscript = open.window.threadCard.timeline.table
+        open.window.focus.focus(.mainComposer(open.rooms[0]))
+        let escape = try #require(Self.escape(in: window))
+
+        // Act
+        let regions = try Self.press(.backward, times: 1, in: window, reading: open.window)
+        let cardStop = window.firstResponder
+        let cardOwner = open.window.focus.current
+        threadTranscript.deselectAll(nil)
+        window.sendEvent(escape)
+        let gone = ThreadCardCompositionTests.cardIsGone(open)
+        let rootMarked = open.window.timeline.openThreadRoot
+        let afterEscape = window.firstResponder
+        let ownerAfterEscape = open.window.focus.current
+        await open.close()
+
+        // Assert
+        #expect(regions == [.rightCard])
+        if keyboardNavigation {
+            #expect((cardStop as? NSView).map { $0 is KeyStopButton && $0.isDescendant(of: threadHeader) } == true, "\(String(describing: cardStop))")
+        } else {
+            #expect(cardStop === threadTranscript, "\(String(describing: cardStop))")
+        }
+        #expect(cardOwner == .rightCard)
+        #expect(gone)
+        #expect(rootMarked == nil)
+        #expect(afterEscape === composer, "\(String(describing: afterEscape))")
+        #expect(ownerAfterEscape == .mainComposer(open.rooms[0]))
+    }
+
     /// F6 passes over every region the window does not draw (3.0's list): with the list pane collapsed it goes rail,
     /// conversation, composer; over an invite, whose standing bar replaces the composer, F6 from the list goes conversation,
     /// rail, list with no composer to reach; under a locked account's page only the rail
