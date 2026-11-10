@@ -228,7 +228,7 @@ extension MainWindowController: MenuCommandHandling {
         }
         return TimelineRowAction.available(
             for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
-            forwarding: model.forwarding.current, thread: model.key.thread
+            forwarding: model.forwardReach, thread: model.key.thread
         ).contains(action)
     }
 

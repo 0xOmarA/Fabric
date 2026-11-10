@@ -37,7 +37,7 @@ struct ForwardCapabilityTests {
             let window = try app.window
             try await app.settle("Bob's edited message in Alice's timeline, Forward… read as reachable") {
                 (try? app.shownMessages().contains { $0.event == message && $0.text == "Agenda: budget, venue" }) == true
-                    && window.timeline.model?.forwarding.current == .reachable
+                    && window.timeline.model?.forwardReach == .reachable
             }
             app.prompts.conversation = review
             let cells = try await app.hoverCells(on: message)
@@ -179,7 +179,7 @@ struct ForwardCapabilityTests {
             try await app.open(announcements)
             let window = try app.window
             try await app.settle("Bob's notice in Alice's timeline, Forward… read as unreachable") {
-                (try? app.shownMessages().contains { $0.event == notice }) == true && window.timeline.model?.forwarding.current == .unreachable
+                (try? app.shownMessages().contains { $0.event == notice }) == true && window.timeline.model?.forwardReach == .unreachable
             }
             let withheld = (menu: app.offeredActions(on: notice), cells: try await app.hoverCells(on: notice).names)
 
