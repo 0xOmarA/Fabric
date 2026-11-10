@@ -12,12 +12,15 @@ import Testing
 @MainActor
 @Suite struct CallCoordinatorFactsTests {
     /// A coordinator over recording doubles with surfaces held off screen; it waits for each room's facts when `waits`.
-    private func makeCoordinator(waits: Bool = false, time: TimeSource? = nil) -> (CallSurfaceCoordinator, RecordingActions) {
+    /// Its windows open on the display `runScreen` asks for: by default none, whatever the run's own environment says.
+    private func makeCoordinator(
+        waits: Bool = false, time: TimeSource? = nil, runScreen: WindowScreenPlacement = WindowScreenPlacement(environment: [:], screens: { [] })
+    ) -> (CallSurfaceCoordinator, RecordingActions) {
         let actions = RecordingActions()
         let dependencies = CallSurfaceDependencies(
             actions: actions, surfaces: QuietSurfaces(),
             deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: RecordingMenus(),
-            labels: UserIdLabels(), activity: ManualActivity(.active), display: .held, time: time, waitsForRoomFacts: waits)
+            labels: UserIdLabels(), activity: ManualActivity(.active), display: .held, time: time, waitsForRoomFacts: waits, runScreen: runScreen)
         return (CallSurfaceCoordinator(dependencies), actions)
     }
 
@@ -269,7 +272,8 @@ import Testing
     @Test func callWindowsOpenOnTheMainWindowsScreenAndComeBackWhereTheyWereLeft() throws {
         // Arrange
         let visible = CGRect(x: 0, y: 80, width: 1440, height: 795)
-        let placement = CallWindowPlacement(frames: MemoryCallWindowFrames(), screen: { visible })
+        let placement = CallWindowPlacement(
+            frames: MemoryCallWindowFrames(), screen: { visible }, runScreen: WindowScreenPlacement(environment: [:], screens: { [] }))
         let moved = CGRect(x: 120, y: 200, width: 800, height: 500)
 
         // Act
@@ -289,6 +293,51 @@ import Testing
         #expect(firstVideo.map(visible.contains) == true && firstAudio.map(visible.contains) == true)
         #expect(reopenedVideo == moved)
         #expect(reopenedAudio == firstAudio)
+    }
+
+    /// With no main window open and the run asking for the built-in display (`FABRIC_WINDOW_SCREEN=builtin`) beside the
+    /// external one, a ring mirror sits in the built-in display's bottom trailing corner 16 pt in, and the first video
+    /// window opens centred in its visible frame: neither lands on the external display.
+    @Test func callSurfacesWithoutAMainWindowOpenOnTheBuiltInDisplay() throws {
+        // Arrange
+        let screens = [WindowScreenPlacementTests.external, WindowScreenPlacementTests.builtin]
+        let runScreen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { screens })
+        let (coordinator, _) = makeCoordinator(runScreen: runScreen)
+        let visible = WindowScreenPlacementTests.builtin.visibleFrame
+
+        // Act
+        coordinator.apply(CallFacts.test(.incoming, room: "ringing", session: nil))
+        let mirror = try #require(coordinator.ringPanel(for: CallIDs.room("ringing"))?.panel.frame)
+        coordinator.apply(CallFacts.test(.connected(.good), room: "video"))
+        let window = try #require(coordinator.window(for: CallIDs.room("video"))?.window?.frame)
+
+        // Assert
+        #expect(mirror == CGRect(x: 3812, y: 76, width: 244, height: 124))
+        #expect(window == CGRect(x: 2836, y: 205, width: 960, height: 600))
+        #expect(visible.contains(mirror) && visible.contains(window))
+    }
+
+    /// A call window whose layout's frame was last saved on the external display (by a run without
+    /// `FABRIC_WINDOW_SCREEN=builtin`, or before the request existed) opens moved onto the built-in display, with its
+    /// size, when the run asks for it: the video window and the audio window alike, before either is ever shown.
+    @Test func callWindowsRestoredToFramesOnTheExternalDisplayOpenOnTheBuiltInOne() {
+        // Arrange
+        let screens = [WindowScreenPlacementTests.external, WindowScreenPlacementTests.builtin]
+        let runScreen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { screens })
+        let frames = MemoryCallWindowFrames()
+        frames.save(WindowScreenPlacementTests.window(CGRect(x: 800, y: 400, width: 960, height: 600)), as: .video)
+        frames.save(WindowScreenPlacementTests.window(CGRect(x: 2156, y: 1129, width: 388, height: 270)), as: .audio)
+        let placement = CallWindowPlacement(frames: frames, runScreen: runScreen)
+        let visible = WindowScreenPlacementTests.builtin.visibleFrame
+
+        // Act
+        let video = Self.window(.video, placement: placement).window?.frame
+        let audio = Self.window(.voice, placement: placement).window?.frame
+
+        // Assert
+        #expect(video == CGRect(x: 2836, y: 202, width: 960, height: 600))
+        #expect(audio == CGRect(x: 3676, y: 670, width: 388, height: 270))
+        #expect(video.map(visible.contains) == true && audio.map(visible.contains) == true)
     }
 
     /// A call window of `media`, connected, placed by `placement`.

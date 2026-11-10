@@ -260,7 +260,8 @@ package struct WindowMenuFacts {
 /// selector): the list pane, which Show Sidebar collapses while it shows, and the details, which Show Details closes
 /// while they are open or opening.
 nonisolated package struct MenuPanes: Sendable, Equatable {
-    /// Whether the list pane shows, so the item reads Hide Sidebar.
+    /// Whether the list pane shows, so the item reads Hide Sidebar: never while the sign-in page covers the window's
+    /// content, which hides the list with the rest of the shell.
     package let listPaneShown: Bool
     /// Whether the details are open or opening, so the item reads Hide Details.
     package let detailsOpen: Bool

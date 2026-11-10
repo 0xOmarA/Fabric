@@ -43,8 +43,10 @@ nonisolated package enum CallControl: String, CaseIterable, Sendable {
         }
     }
 
-    /// The name of the SF Symbol that draws the control, given what it reads (3.25.4's [Call control]): the slash
-    /// carries the off state together with the missing disc, so the state never rests on colour alone.
+    /// The name of the glyph that draws the control, given what it reads (3.25.4's [Call control]): the slash carries
+    /// the off state together with the missing disc, so the state never rests on colour alone. Answering and calling
+    /// back draw Slack's outlined headphones (`.headphones`, which every call surface draws as `SlackGlyph.headphones`),
+    /// never SF's phone.
     func symbol(reading: ToggleReading) -> SymbolName {
         switch (self, reading) {
         case (.microphone, .off): .micSlashFill
@@ -54,7 +56,7 @@ nonisolated package enum CallControl: String, CaseIterable, Sendable {
         case (.screenShare, _): .display
         case (.more, _): .ellipsis
         case (.hangUp, _), (.decline, _): .phoneDownFill
-        case (.answer, _), (.callBack, _): .phoneFill
+        case (.answer, _), (.callBack, _): .headphones
         case (.close, _): .xmark
         }
     }

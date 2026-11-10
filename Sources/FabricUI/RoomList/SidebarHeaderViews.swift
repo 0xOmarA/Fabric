@@ -2,10 +2,13 @@ package import AppKit
 internal import FabricStrings
 
 /// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3), Slack's: 28 pt, with 10 pt of space
-/// above every section but the first; Slack's filled caret (pointing down, right when collapsed) centred on the rows'
-/// glyph column at x 30, then the name in 15 pt Regular `listText` at x 48, on the rows' names. A collapsed section that
-/// holds an unread row reads Bold in `listTextUnread`, as Slack's. A click anywhere on it collapses or expands the
-/// section; it has no menu.
+/// above every section but the first. In dark, as the owner's dark capture (owner-02): Slack's filled caret (pointing
+/// down, right when collapsed) centred on the rows' glyph column at x 30, then the name in 15 pt Regular `listText` at
+/// x 48, on the rows' names; a collapsed section that holds an unread row reads Bold in `listTextUnread`. In light, as the
+/// owner's light capture (owner-01): the name in 15 pt Bold `listTextUnread` from x 20, flush with the rows' glyph
+/// column, and no caret at rest; the caret shows centred at x 13, before the name, while the header is hovered or holds
+/// the keyboard cursor, as Slack's hovered header shows its triangle (sidebar/059), and always on a collapsed section, so
+/// its state still reads. A click anywhere on it collapses or expands the section; it has no menu.
 package final class SidebarSectionHeaderView: NSTableRowView {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
@@ -21,7 +24,11 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     private var hovered = false
     /// Whether the header holds the list's keyboard cursor (C33: the focus ring on the pill).
     package var keyboardFocused = false {
-        didSet { if keyboardFocused != oldValue { needsDisplay = true } }
+        didSet {
+            if keyboardFocused != oldValue {
+                restyle()
+            }
+        }
     }
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
@@ -75,6 +82,11 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         chevron.pointsRight
     }
 
+    /// Whether the caret shows (tests read it back).
+    package var caretShown: Bool {
+        !chevron.isHidden
+    }
+
     /// The name's font as drawn (tests read it back).
     package var titleFont: NSFont? {
         label.font
@@ -99,10 +111,12 @@ package final class SidebarSectionHeaderView: NSTableRowView {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let bold = header.collapsed && header.unread
+        let light = !appearance.isDark
+        let bold = light || (header.collapsed && header.unread)
         let colour = FabricColor.resolved(bold ? .listTextUnread : .listText, in: appearance).color
         chevron.pointsRight = header.collapsed
         chevron.colour = colour
+        chevron.isHidden = light && !header.collapsed && !hovered && !keyboardFocused
         label.font = FabricFont.font(bold ? .listSection : .listRow, list: listSize)
         label.textColor = colour
         setAccessibilityLabel(
@@ -124,8 +138,10 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         let pitch = bounds.height - gap
         let centreY = gap + pitch / 2
         let side = SectionCaretView.side
-        chevron.frame = NSRect(x: FabricMetric[.listChevronCentre] - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
-        let x = FabricMetric[.listSectionLabel] - Self.labelPadding
+        let light = !DesignAppearance(effectiveAppearance, contrast: .standard).isDark
+        let caretCentre = light ? Self.lightCaretCentre : FabricMetric[.listChevronCentre]
+        chevron.frame = NSRect(x: caretCentre - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
+        let x = (light ? Self.lightLabel : FabricMetric[.listSectionLabel]) - Self.labelPadding
         label.sizeToFit()
         label.frame = NSRect(
             x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(bounds.width - x - FabricMetric[.listTrailingInset], 0)),
@@ -179,13 +195,13 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     /// The pointer entered the header.
     package override func mouseEntered(with event: NSEvent) {
         hovered = true
-        needsDisplay = true
+        restyle()
     }
 
     /// The pointer left the header.
     package override func mouseExited(with event: NSEvent) {
         hovered = false
-        needsDisplay = true
+        restyle()
     }
 
     /// The header is VoiceOver's focus while it holds the list's keyboard cursor.
@@ -213,6 +229,18 @@ package final class SidebarSectionHeaderView: NSTableRowView {
 
     /// The padding a label's cell keeps before its text, so the text itself starts at `listSectionLabel`.
     private static let labelPadding: CGFloat = 2
+
+    /// In light, the name's leading edge: the rows' glyph column (owner-01: section names start where the rows' avatars
+    /// do).
+    static var lightLabel: CGFloat {
+        MetricToken.listGlyphColumn.numbers[0]
+    }
+
+    /// In light, the caret's centre while it shows: in the 12 pt between the hover pill's edge and the name, as Slack's
+    /// hovered header draws its triangle one column before the name (sidebar/059).
+    static var lightCaretCentre: CGFloat {
+        (FabricMetric[.listRowInset] + lightLabel) / 2 - 1
+    }
 }
 
 /// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing right for a
@@ -487,6 +515,62 @@ package final class ListHeaderView: NSView {
         topic.frame = NSRect(
             x: leading - 2, y: (baseline + 20 - topicFont.ascender).rounded(), width: min(topic.frame.width, max(bounds.width - leading - 12, 0)),
             height: topic.frame.height)
+    }
+}
+
+/// The rule under the Home list's header (C32), Slack's line under its workspace name (owner-02: a 1 pt line 57 pt
+/// below the pane's top, 7 pt under a 50 pt header, inset 8 pt from both sides of the pane, about white 18% in dark;
+/// sidebar/041 and 047: about white 13% in light, with 12 pt clear before the next row): a band under the header that
+/// draws one 1 pt `listRule` line 7 pt from its top, inset `listRowInset` from both sides, and leaves 12 pt under it
+/// before the list starts. The list scrolls below it, so the line stays under the header.
+package final class ListHeaderRule: NSView {
+    /// The band's height: 7 pt above the line, the line, 12 pt under it.
+    package static let band: CGFloat = lineTop + 1 + 12
+    /// The line's distance from the band's top.
+    package static let lineTop: CGFloat = 7
+
+    /// A band with its line.
+    package override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Framed from the top.
+    package override var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks reach the list below.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The line's frame in the band (tests read it back).
+    package var lineFrame: NSRect {
+        let inset = FabricMetric[.listRowInset]
+        return NSRect(x: inset, y: Self.lineTop, width: max(bounds.width - 2 * inset, 0), height: 1)
+    }
+
+    /// The line's colour in the current appearance (tests read it back).
+    package var lineColour: NSColor {
+        FabricColor.resolved(.listRule, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color
+    }
+
+    /// The line.
+    package override func draw(_ dirtyRect: NSRect) {
+        lineColour.setFill()
+        lineFrame.fill(using: .sourceOver)
+    }
+
+    /// Redraws in the new appearance.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
 

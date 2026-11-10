@@ -8,10 +8,13 @@ internal import FabricStrings
 ///
 /// | State | Call segment | Chevron |
 /// |-------|--------------|---------|
-/// | A call can be placed | `phone`, "Call": places a voice call | opens the call menu |
+/// | A call can be placed | Slack's headphones, "Call": places a voice call | opens the call menu |
 /// | Placing is refused (power, offline, a call elsewhere) | as above, disabled | disabled |
-/// | A call rings for the user | `phone.fill`, "Join": answers it | absent |
-/// | A call is under way | `phone.fill`, "Show Call": brings its window forward | absent |
+/// | A call rings for the user | Slack's headphones, "Join": answers it | absent |
+/// | A call is under way | Slack's headphones, "Show Call": brings its window forward | absent |
+///
+/// The glyph is Slack's outlined headphones (`SlackGlyph.headphones`) in every state, as on every other call surface
+/// (the header's button, the docked bar, the call window's title, the invitation's Join); SF's phone is never drawn.
 ///
 /// The call segment sends `.call` (the header's call segment); the chevron calls `onMenu` with itself, under which the
 /// window pops the header's call menu up.
@@ -35,7 +38,8 @@ package final class DetailsCallSplitButton: NSView {
     /// A split button drawing `item`.
     package init(item: CallToolbarItem) {
         self.item = item
-        call = DetailsPillButton(symbol: .phone, title: L10n.detailsCall(), outlined: false, size: .profile)
+        call = DetailsPillButton(symbol: .headphones, title: L10n.detailsCall(), outlined: false, size: .profile)
+        call.drawnGlyph = Self.headphones()
         super.init(frame: CGRect(x: 0, y: 0, width: 80, height: DetailsMetrics.profileButtonHeight))
         wantsLayer = true
         layer?.cornerRadius = DetailsMetrics.profileButtonRadius
@@ -71,21 +75,18 @@ package final class DetailsCallSplitButton: NSView {
         self.item = item
         switch item {
         case .menu(let enablement):
-            call.symbol = .phone
             call.label = L10n.detailsCall()
             call.setVoiceOverLabel(L10n.detailsCall())
             call.isEnabled = enablement == .enabled
             chevron.isHidden = false
             chevron.isEnabled = enablement == .enabled
         case .hidden:
-            call.symbol = .phone
             call.label = L10n.detailsCall()
             call.setVoiceOverLabel(L10n.detailsCall())
             call.isEnabled = false
             chevron.isHidden = false
             chevron.isEnabled = false
         case .join(let join):
-            call.symbol = .phoneFill
             let title = join.purpose == .answer ? L10n.headerJoinCall() : L10n.headerShowCall()
             call.label = title
             call.setVoiceOverLabel(title)
@@ -94,6 +95,14 @@ package final class DetailsCallSplitButton: NSView {
         }
         needsLayout = true
     }
+
+    /// Slack's outlined headphones at the pill's 16 pt glyph width.
+    static func headphones() -> NSImage {
+        SlackGlyph.headphones.image(width: glyphWidth, label: "")
+    }
+
+    /// The headphones' width in the pill, the width of the pill's other symbols.
+    package static let glyphWidth: CGFloat = 16
 
     /// The split's width: the call segment's, and the chevron's while it is drawn.
     package var fittingWidth: CGFloat {

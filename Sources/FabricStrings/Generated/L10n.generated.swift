@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "53e8107b04563a93daa206782d3456e8b87374eb3ca343e757b4bc02bb3df0e5"
+    package static let baseDigest = "ba7f0240c7d718c6eac3d3cb9cce5396db4bade9dd9c3aa75eea93feecce4075"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -164,7 +164,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that answers an incoming call.
     case callAnswer
 
-    /// The button that declines an incoming call.
+    /// The button that declines an incoming call: Slack's Not Now on its invitation card.
     case callDecline
 
     /// The device menu entry that follows the system camera.
@@ -335,12 +335,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that closes the screen recording alert without opening System Settings.
     case callScreenAccessCancel
 
-    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
-    case callInCallValueCalling
-
-    /// VoiceOver's value of the toolbar's in-call item while the call connects.
-    case callInCallValueConnecting
-
     /// Tooltip of the call window's name capsule, which opens the call's conversation.
     case callShowConversation
 
@@ -365,7 +359,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The ring mirror's kind line for a call placed by sharing a screen.
     case ringScreenSharing
 
-    /// The ring mirror's button that answers the call.
+    /// The ring mirror's button that answers the call: Slack's Join on its invitation card.
     case ringAccept
 
     /// VoiceOver's announcement and the group label of the ring mirror for a video call.
@@ -391,9 +385,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the in-call item and the call capsule's avatar.
     case inCallLabel
-
-    /// Tooltip of the in-call item while it answers the call.
-    case inCallAnswerFrom
 
     /// The title of a room's media gallery window.
     case galleryTitle
@@ -790,9 +781,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// View menu item that shows the list of mentions.
     case menuMentionsFilter
-
-    /// View menu item that switches the list to compact rows.
-    case menuUseCompactRows
 
     /// View menu item that shows each message's time in the transcript.
     case menuShowTimes
@@ -2972,7 +2960,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .callDecline:
             L10nTemplate(segments: [
-                .literal("Decline"),
+                .literal("Not Now"),
             ])
         case .callDefaultCamera:
             L10nTemplate(segments: [
@@ -3206,14 +3194,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
-        case .callInCallValueCalling:
-            L10nTemplate(segments: [
-                .literal("Calling"),
-            ])
-        case .callInCallValueConnecting:
-            L10nTemplate(segments: [
-                .literal("Connecting"),
-            ])
         case .callShowConversation:
             L10nTemplate(segments: [
                 .literal("Show Conversation"),
@@ -3249,7 +3229,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .ringAccept:
             L10nTemplate(segments: [
-                .literal("Accept"),
+                .literal("Join"),
             ])
         case .ringVideoCallFrom:
             L10nTemplate(segments: [
@@ -3285,11 +3265,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .inCallLabel:
             L10nTemplate(segments: [
                 .literal("Call with "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .inCallAnswerFrom:
-            L10nTemplate(segments: [
-                .literal("Answer the Call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .galleryTitle:
@@ -3819,10 +3794,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuMentionsFilter:
             L10nTemplate(segments: [
                 .literal("Mentions"),
-            ])
-        case .menuUseCompactRows:
-            L10nTemplate(segments: [
-                .literal("Use Compact Rows"),
             ])
         case .menuShowTimes:
             L10nTemplate(segments: [
@@ -7153,7 +7124,7 @@ package enum L10n {
         resolver.render(.callAnswer, arguments: [])
     }
 
-    /// The button that declines an incoming call.
+    /// The button that declines an incoming call: Slack's Not Now on its invitation card.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -7617,22 +7588,6 @@ package enum L10n {
         resolver.render(.callScreenAccessCancel, arguments: [])
     }
 
-    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func callInCallValueCalling(resolver: L10nResolver = .main) -> String {
-        resolver.render(.callInCallValueCalling, arguments: [])
-    }
-
-    /// VoiceOver's value of the toolbar's in-call item while the call connects.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func callInCallValueConnecting(resolver: L10nResolver = .main) -> String {
-        resolver.render(.callInCallValueConnecting, arguments: [])
-    }
-
     /// Tooltip of the call window's name capsule, which opens the call's conversation.
     ///
     /// - Parameters:
@@ -7698,7 +7653,7 @@ package enum L10n {
         resolver.render(.ringScreenSharing, arguments: [])
     }
 
-    /// The ring mirror's button that answers the call.
+    /// The ring mirror's button that answers the call: Slack's Join on its invitation card.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -7772,15 +7727,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func inCallLabel(person: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.inCallLabel, arguments: [.user(person)])
-    }
-
-    /// Tooltip of the in-call item while it answers the call.
-    ///
-    /// - Parameters:
-    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func inCallAnswerFrom(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.inCallAnswerFrom, arguments: [.user(person)])
     }
 
     /// The title of a room's media gallery window.
@@ -8837,14 +8783,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuMentionsFilter(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuMentionsFilter, arguments: [])
-    }
-
-    /// View menu item that switches the list to compact rows.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func menuUseCompactRows(resolver: L10nResolver = .main) -> String {
-        resolver.render(.menuUseCompactRows, arguments: [])
     }
 
     /// View menu item that shows each message's time in the transcript.
