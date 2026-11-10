@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "bce2a50da2e37d3603a784efe3f3324e2e388d5d5b75e4dd5b00c70bc56219db"
+    package static let baseDigest = "b05f7c35da01316eb81073d8ff0651a48f1f86b9d01d3b76373ab5bfc432ee4e"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -790,9 +790,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// View menu item that shows the list of mentions.
     case menuMentionsFilter
-
-    /// View menu item that switches the list to compact rows.
-    case menuUseCompactRows
 
     /// View menu item that shows each message's time in the transcript.
     case menuShowTimes
@@ -3807,10 +3804,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuMentionsFilter:
             L10nTemplate(segments: [
                 .literal("Mentions"),
-            ])
-        case .menuUseCompactRows:
-            L10nTemplate(segments: [
-                .literal("Use Compact Rows"),
             ])
         case .menuShowTimes:
             L10nTemplate(segments: [
@@ -8793,14 +8786,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuMentionsFilter(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuMentionsFilter, arguments: [])
-    }
-
-    /// View menu item that switches the list to compact rows.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func menuUseCompactRows(resolver: L10nResolver = .main) -> String {
-        resolver.render(.menuUseCompactRows, arguments: [])
     }
 
     /// View menu item that shows each message's time in the transcript.
