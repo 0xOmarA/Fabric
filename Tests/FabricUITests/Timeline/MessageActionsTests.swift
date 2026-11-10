@@ -112,6 +112,30 @@ struct MessageActionsTests {
         #expect(more.size.height > more.size.width)
     }
 
+    /// The bar's 1 pt `hairline` edge (Slack's #DDDDDD bar border, `message-actions/001`) is drawn by the glass's own
+    /// content, as the cells are, so it lies over the glass: the content's top row holds the edge and the row 2 pt below
+    /// it, above the cells, holds nothing.
+    @Test func hoverBarEdgeIsTheGlassContentsHairline() throws {
+        // Arrange
+        let bar = TimelineHoverBar()
+        bar.appearance = NSAppearance(named: .aqua)
+        bar.show([.addReaction, .replyInThread, .more], disabled: [])
+        bar.frame = NSRect(x: 0, y: 0, width: bar.width, height: TimelineHoverBar.height)
+        bar.layoutSubtreeIfNeeded()
+        let content = try #require(bar.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView)
+
+        // Act
+        let rep = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: rep)
+        let scale = rep.pixelsHigh / Int(TimelineHoverBar.height)
+        let edge = rep.colorAt(x: rep.pixelsWide / 2, y: 0)?.alphaComponent ?? 0
+        let inside = rep.colorAt(x: rep.pixelsWide / 2, y: 2 * scale)?.alphaComponent ?? 0
+
+        // Assert
+        #expect(edge > 0.1, "\(edge)")
+        #expect(inside == 0, "\(inside)")
+    }
+
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
     /// end, so the row's height never changes when the pointer brings the pill.
     @Test func reactionPillsWrapInsideTheTextColumnWithTheAddSlotReserved() {

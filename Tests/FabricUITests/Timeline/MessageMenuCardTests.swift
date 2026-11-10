@@ -15,14 +15,14 @@ struct MessageMenuCardTests {
     /// The hover bar's More opens the message menu as a card in the window, beside the ⋮ as Slack's opens, its trailing
     /// edge at the ⋮'s leading edge and over the rest of the bar: 300 pt wide, 28 pt rows, Slack's words. While it shows, the pointer leaving the row keeps the row's
     /// hover fill and the bar with More pressed (Slack keeps both, `message-actions/015`); once Escape closes the card,
-    /// with the pointer gone, both go.
+    /// with the pointer gone, both go. Today is the message's day, so its delivery row reads the time alone and no title
+    /// widens the card.
     @Test func moreOpensSlacksCardAndTheRowKeepsItsHoverWhileItShows() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!card:example.org")
         try await store.join(room, name: "Card", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync([ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_101_000)])
-        // Today is the message's day, so its delivery row reads the time alone and no title widens the card.
         let window = TimelineWindow(store: store, today: SteppedDay(.known(try DayStamp(year: 2023, month: 11, day: 14))))
         _ = await window.show(room)
         let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$m1"))) })

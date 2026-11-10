@@ -142,7 +142,9 @@ struct TimelineTableTests {
 
     /// Slack's sticky date pill floats over its day's rows while they scroll under it, and at rest it never covers words
     /// (owner decision, round 3): scrolled so a long message's line lies under the pill, the pill does not show at rest,
-    /// shows for as long as a live scroll runs, and goes again once the scroll ends.
+    /// shows for as long as a live scroll runs, and goes again once the scroll ends. The scroll to the message starts the
+    /// preparation of the rows it brings into view, and the controller's own tasks report when their lines are handed to
+    /// the row views, so a row that never gets its lines fails, never hangs.
     @Test func stickyDatePillNeverCoversWordsAtRest() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -159,8 +161,6 @@ struct TimelineTableTests {
         let target = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$long5"))) })
         timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY))
         timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
-        // The scroll starts the preparation of the rows it brings into view; the controller's own tasks report when their
-        // lines are handed to the row views, so a row that never gets its lines fails below, never hangs.
         window.layout()
         await timeline.tasks.untilRunning(atMost: 0)
         window.layout()

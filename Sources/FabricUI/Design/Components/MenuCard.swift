@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPresentation
 
 /// Slack's own menu card (DESIGN.md C65, `message-actions/015`, `018`, `026`), drawn in the window over its content as
 /// Slack draws its menus, for an `NSMenu` built as any other menu is (its items' titles, symbols, key equivalents,
@@ -52,8 +53,8 @@ package final class MenuCard {
     private var monitor: Any?
     /// Hears the card close, once.
     private var onClose: ((CloseReason) -> Void)?
-    /// The menu change observers.
-    private var observers: [any NSObjectProtocol] = []
+    /// The menu change observation.
+    private var observation: NotificationObservation?
 
     /// A card of `menu` in `window`.
     private init(menu: NSMenu, window: NSWindow, onClose: @escaping (CloseReason) -> Void) {
@@ -111,8 +112,8 @@ package final class MenuCard {
             NSEvent.removeMonitor(monitor)
         }
         monitor = nil
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
+        observation?.cancel()
+        observation = nil
         if let window, Self.shown[ObjectIdentifier(window)] === self {
             Self.shown[ObjectIdentifier(window)] = nil
         }
@@ -162,13 +163,8 @@ package final class MenuCard {
     /// Follows `menu`'s changes (a row filled in, a list added), keeping the card's trailing top corner where it was.
     private func observe(_ menu: NSMenu) {
         let names: [Notification.Name] = [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification, NSMenu.didRemoveItemNotification]
-        for name in names {
-            observers.append(
-                NotificationCenter.default.addObserver(forName: name, object: menu, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated {
-                        self?.menuChanged()
-                    }
-                })
+        observation = NotificationObservation(center: .default, names: names, object: menu, delivery: .duringPost) { [weak self] in
+            self?.menuChanged()
         }
     }
 
@@ -221,6 +217,16 @@ nonisolated package struct MenuCardRow: Sendable, Equatable {
 /// The geometry of Slack's menu card (`message-actions/015`, measured at its 2x scale).
 @MainActor
 package enum MenuCardLayout {
+    /// Slack's shadow under its menu card and emoji picker: black at 18 percent, 12 pt blur, 4 pt down.
+    @MainActor
+    package static func shadow() -> NSShadow {
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
+        shadow.shadowOffset = NSSize(width: 0, height: -4)
+        shadow.shadowBlurRadius = 12
+        return shadow
+    }
+
     /// The card's width, and the least a submenu's takes.
     package static let width: CGFloat = 300
     /// The least width of a submenu's card (the Seen by list).
@@ -360,13 +366,7 @@ package final class MenuCardView: NSView {
         wantsLayer = true
         layer?.cornerRadius = MenuCardLayout.cornerRadius
         layer?.masksToBounds = false
-        shadow = {
-            let shadow = NSShadow()
-            shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
-            shadow.shadowOffset = NSSize(width: 0, height: -4)
-            shadow.shadowBlurRadius = 12
-            return shadow
-        }()
+        shadow = MenuCardLayout.shadow()
         setAccessibilityElement(true)
         setAccessibilityRole(.menu)
         reload()

@@ -362,8 +362,7 @@ package final class SlackModalButton: NSButton {
 
     /// The title's width with 12 pt either side, at least 80 pt (Slack's).
     package override var intrinsicContentSize: NSSize {
-        let width = ceil((title as NSString).size(withAttributes: [.font: Self.font]).width) + 24
-        return NSSize(width: max(width, 80), height: 36)
+        NSSize(width: max(ceil((title as NSString).size(withAttributes: [.font: Self.font]).width) + 24, 80), height: 36)
     }
 
     /// Draws the button.

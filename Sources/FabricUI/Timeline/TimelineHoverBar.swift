@@ -50,8 +50,6 @@ package final class TimelineHoverBar: NSView {
     private var tracking: NSTrackingArea?
     /// The glass bar.
     private let glass = NSGlassEffectView()
-    /// The bar's 1 pt edge over the glass (Slack's #DDDDDD light, #3A3D42 dark: `hairline`).
-    private let edge = HoverBarEdge()
     /// The cells' container inside the glass.
     private let content = HoverBarContent()
     /// The cells shown, in order.
@@ -73,7 +71,6 @@ package final class TimelineHoverBar: NSView {
         }
         glass.contentView = content
         addSubview(glass)
-        addSubview(edge)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel(L10n.actionsMoreActions())
@@ -135,7 +132,6 @@ package final class TimelineHoverBar: NSView {
     override package func layout() {
         super.layout()
         glass.frame = bounds
-        edge.frame = bounds
         content.frame = glass.bounds
         let positions = Self.separatorPositions(of: cells)
         var x = Self.inset
@@ -193,35 +189,25 @@ package final class TimelineHoverBar: NSView {
     }
 }
 
-/// The bar's 1 pt edge, drawn over the glass inside its 6 pt corners; it takes no clicks.
-final class HoverBarEdge: NSView {
-    /// The edge.
-    override func draw(_ dirtyRect: NSRect) {
-        let radius = TimelineHoverBar.cornerRadius
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
-        path.lineWidth = 1
-        FabricColor.color(.hairline).setStroke()
-        path.stroke()
-    }
-
-    /// Never the target of a click.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-}
-
-/// The bar's content: the cells and the vibrant separators between groups.
+/// The bar's content, on the glass: the cells, the vibrant separators between groups and the bar's 1 pt edge inside
+/// its 6 pt corners (Slack's #DDDDDD light, #3A3D42 dark: `hairline`). The edge is the glass's content, as the cells
+/// are, so it draws over the glass on screen and in a render alike.
 final class HoverBarContent: NSView {
     /// The separators' x positions.
     var separators: [CGFloat] = []
 
-    /// The separators.
+    /// The separators and the edge.
     override func draw(_ dirtyRect: NSRect) {
         FabricColor.color(.hairline).setFill()
         let height = TimelineHoverBar.separatorHeight
         for x in separators {
             CGRect(x: x, y: (bounds.height - height) / 2, width: 1, height: height).fill()
         }
+        let radius = TimelineHoverBar.cornerRadius
+        let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
+        edge.lineWidth = 1
+        FabricColor.color(.hairline).setStroke()
+        edge.stroke()
     }
 }
 

@@ -38,7 +38,9 @@ struct SendStatesRenders {
     /// Noor's menu ends with "Delivered" and "Seen by 4", whose list names the four readers newest first, and another
     /// person's ends with "Seen by" alone; every render and composite is written in light and dark. The corpus's own
     /// failed send is deleted first, so the conversation shows only this run's three; the menus are opened from the hover
-    /// bar's row after the thread card closes.
+    /// bar's row after the thread card closes, the hover bar's ⋮ opening each as Slack's card drawn in the window (C65).
+    /// Slack's emoji picker from the hover bar's Add Reaction (C50) and Slack's "Delete message" modal for Noor's message
+    /// (C68) are rendered as the app shows them, each drawn in the window.
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "send-states")
@@ -105,7 +107,6 @@ struct SendStatesRenders {
                     ActionsRenders.row(of: event, in: window.timeline)?.setHovering(true)
                 }
                 try await scene.settle("the hover bar over the message") { !window.timeline.hoverBar.isHidden }
-                // The hover bar's ⋮ opens the message menu as Slack's card, drawn in the window (C65).
                 await scene.operate("scene.openMessageMenu") {
                     if let more = window.timeline.hoverBar.cellButtons.last {
                         window.timeline.hoverCellChosen(.more, anchor: more)
@@ -128,8 +129,6 @@ struct SendStatesRenders {
                     ActionsRenders.row(of: event, in: window.timeline)?.setHovering(false)
                 }
             }
-            // Slack's emoji picker from the hover bar's Add Reaction (C50) and Slack's "Delete message" modal for Noor's
-            // message (C68), as the app shows them, each drawn in the window.
             await scene.operate("scene.hover") {
                 ActionsRenders.row(of: sent, in: window.timeline)?.setHovering(true)
             }

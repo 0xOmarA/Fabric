@@ -1,5 +1,6 @@
 package import FabricTextLayout
 
+/// The transcript's link and mention inks from the colour roles.
 extension TextInks {
     /// The inks of the colour roles in `appearance` (DESIGN.md 2.6.7, 2.6.9): a link's text in `link`, the blue of every
     /// other link in the app (Settings, sign-in), and a pill's in `mentionOtherText`. The text layout bakes them into the
@@ -19,6 +20,7 @@ extension TextInks {
     }
 }
 
+/// The transcript's style sheet with the colour roles' inks.
 extension StyleSheet {
     /// The transcript's sheet of `textSize` in `appearance`, its link and mention inks the colour roles' (`TextInks.roles`).
     package static func transcript(textSize: TextSize, appearance: Appearance) -> StyleSheet {

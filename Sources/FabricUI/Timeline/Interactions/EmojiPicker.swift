@@ -145,13 +145,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.height))
         identifier = NSUserInterfaceItemIdentifier("fabric.emoji-picker")
         wantsLayer = true
-        shadow = {
-            let shadow = NSShadow()
-            shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
-            shadow.shadowOffset = NSSize(width: 0, height: -4)
-            shadow.shadowBlurRadius = 12
-            return shadow
-        }()
+        shadow = MenuCardLayout.shadow()
         searchField.isBordered = false
         searchField.drawsBackground = false
         searchField.focusRingType = .none
@@ -304,7 +298,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         FabricColor.color(.hairline).setFill()
         NSRect(x: 0, y: footer.minY, width: bounds.width, height: 1).fill()
         if let hovered = grid.hovered {
-            let emoji = NSAttributedString(string: hovered.key, attributes: [.font: NSFont(name: "Apple Color Emoji", size: 22) ?? NSFont.systemFont(ofSize: 22)])
+            let emoji = NSAttributedString(string: hovered.key, attributes: [.font: FabricFont.emoji(size: 22)])
             let size = emoji.size()
             emoji.draw(at: NSPoint(x: 12, y: footer.midY - size.height / 2))
             let name = NSAttributedString(
@@ -443,7 +437,7 @@ package final class EmojiGridView: NSView {
         let titleAttributes: [NSAttributedString.Key: Any] = [
             .font: FabricFont.font(size: 13, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.metaText),
         ]
-        let emojiFont = NSFont(name: "Apple Color Emoji", size: 22) ?? NSFont.systemFont(ofSize: 22)
+        let emojiFont = FabricFont.emoji(size: 22)
         for (index, section) in sections.enumerated() {
             let top = tops[index]
             let rows = (section.emoji.count + Self.columns - 1) / Self.columns

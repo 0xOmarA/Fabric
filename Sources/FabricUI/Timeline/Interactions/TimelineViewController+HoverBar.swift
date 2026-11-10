@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
 internal import FabricSync
@@ -271,6 +272,17 @@ private final class ItemMenuChoice: NSObject {
 }
 
 extension TimelineViewController {
+    /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
+    /// the rows' locale; nil when this card does not show it.
+    package func messagePreview(of event: EventId) -> MessagePreview? {
+        guard let item = displayed.first(where: { $0.id == .item(.event(event)) }), let header = TimelineRowHeader.header(of: item.content) else {
+            return nil
+        }
+        return MessagePreview(
+            sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
+            text: TimelineText.summary(of: item.content, context: rowContext))
+    }
+
     /// The row view of `id` while the table has it loaded, to anchor a picker or a menu to.
     package func shownRowView(of id: TimelineRowID) -> NSView? {
         guard let index = displayed.firstIndex(where: { $0.id == id }) else {

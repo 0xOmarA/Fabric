@@ -1,7 +1,6 @@
 package import AppKit
 package import FabricCore
 internal import FabricPresentation
-internal import FabricRichText
 internal import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
@@ -39,14 +38,8 @@ extension MainWindowController {
 
     /// What the delete modal shows of `event`: its row's sender, time and words, read from the card that shows it.
     func deletePreview(of event: EventId) -> MessagePreview {
-        let item = [messageTimeline, timeline, threadCard.timeline].lazy.compactMap { $0.displayed.first { $0.id == .item(.event(event)) } }.first
-        guard let item, let header = TimelineRowHeader.header(of: item.content) else {
-            return MessagePreview(sender: "", senderID: "", time: "", text: "")
-        }
-        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale.current)
-        return MessagePreview(
-            sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
-            text: TimelineText.summary(of: item.content, context: context))
+        [messageTimeline, timeline, threadCard.timeline].lazy.compactMap { $0.messagePreview(of: event) }.first
+            ?? MessagePreview(sender: "", senderID: "", time: "", text: "")
     }
 
     /// Try Again on an unsent message: its send runs again with the same transaction ID, and the row returns to
