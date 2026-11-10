@@ -88,7 +88,11 @@ struct ShellRightToLeftRenders {
             let headerButtons = views.filter { $0.className.hasSuffix(".ListHeaderButton") }
             #expect(headerButtons.count == 2 && headerButtons.allSatisfy { $0.frame.x + $0.frame.width <= list.x + 70 }, "\(headerButtons.map(\.frame))")
             let rowNames = views.filter { $0.className.hasSuffix(".RowLabel") && $0.frame.y > 100 && $0.frame.x >= list.x && !$0.textRuns.isEmpty }
-            #expect(!rowNames.isEmpty && rowNames.allSatisfy { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 48)) < 0.5 }, "\(rowNames.map(\.frame))")
+            // The rows' names end 48 pt from the pane's right edge; a section header's name ends there in dark and 20 pt
+            // from it in light (the owner's light capture).
+            let namesAt48 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 48)) < 0.5 }
+            let namesAt20 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 20)) < 0.5 }
+            #expect(namesAt48.count > namesAt20.count && namesAt48.count + namesAt20.count == rowNames.count, "\(rowNames.map(\.frame))")
             let title = try #require(runs("Design Review").first { $0.view.className == "NSTextField" && $0.view.frame.y < card.y + 40 }).view.frame
             let capsules = views.filter { $0.identifier == "fabric.design.header-capsules" }.map(\.frame)
             let star = try #require(capsules.max { $0.x < $1.x })

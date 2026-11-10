@@ -469,8 +469,8 @@ struct SidebarListTests {
 
     /// In a right-to-left language the list pane mirrors (DESIGN.md 3.0, 3.3.3): at 260 pt the compact row's glyph is
     /// centred 30 pt from the right edge with the name's text ending 48 pt from it and the count pill starting 16 pt from
-    /// the left edge; the standard row's avatar ends 16 pt from the right edge; the section header's caret is centred 30 pt
-    /// from the right edge with its name ending 48 pt from it, a collapsed caret pointing left, toward the name; the list
+    /// the left edge; the standard row's avatar ends 16 pt from the right edge; the section header's caret (dark) is centred 30 pt
+    /// from the right edge with its name ending 48 pt from it (in light, 13 pt and 20 pt), a collapsed caret pointing left, toward the name; the list
     /// header's name ends 20 pt from the right edge with its chevron after it to the left, and New Message starts 12 pt
     /// from the left edge with Filter 4 pt after it.
     @Test func sidebarMirrorsForRightToLeft() throws {
@@ -479,8 +479,11 @@ struct SidebarListTests {
         let room = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
         let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 68))
         let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        let lightSection = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
-        for view in [room, standard, section, header] as [NSView] {
+        section.appearance = NSAppearance(named: .darkAqua)
+        lightSection.appearance = NSAppearance(named: .aqua)
+        for view in [room, standard, section, lightSection, header] as [NSView] {
             view.userInterfaceLayoutDirection = .rightToLeft
         }
 
@@ -488,8 +491,9 @@ struct SidebarListTests {
         room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
         section.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
+        lightSection.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
         header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
-        for view in [room, standard, section, header] as [NSView] {
+        for view in [room, standard, section, lightSection, header] as [NSView] {
             view.layoutSubtreeIfNeeded()
         }
         let frames = room.partFrames
@@ -509,6 +513,8 @@ struct SidebarListTests {
         #expect(abs(section.chevronFrame.midX - (260 - 30)) <= 0.5, "\(section.chevronFrame)")
         #expect(abs(section.titleFrame.maxX - 2 - (260 - 48)) <= 0.5, "\(section.titleFrame)")
         #expect(section.caretPointsAhead && caret == .pointsLeft, "\(caret)")
+        #expect(abs(lightSection.chevronFrame.midX - (260 - 13)) <= 0.5, "\(lightSection.chevronFrame)")
+        #expect(abs(lightSection.titleFrame.maxX - 2 - (260 - 20)) <= 0.5, "\(lightSection.titleFrame)")
         #expect(abs(header.titleFrame.maxX - 2 - (260 - 20)) <= 0.5, "\(header.titleFrame)")
         #expect(header.chevronFrame.maxX < header.titleFrame.minX, "\(header.chevronFrame) \(header.titleFrame)")
         #expect(header.newMessage.frame.minX == 12, "\(header.newMessage.frame)")
