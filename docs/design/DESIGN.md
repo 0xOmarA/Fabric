@@ -18560,7 +18560,13 @@ sections own for items here: `createMenuMirrorsTheFileMenu`, `viewMenuKeysChoose
 
 New: `hiddenItemsLeaveNoStraySeparators`, `windowItemsDisableUnderASheet`, `viewMenuHasNoToolbarOrTabItems`,
 `accountSubmenuSwitchesAsTheTileMenuDoes`, `goToFavouriteFollowsTheFavouritesSection`,
-`keyOfAHiddenItemBeepsOrExplains`, `callSplitButtonAndMenuBarNeverDisagree`, `keyboardShortcutsPageListsEveryKey`.
+`keyOfAHiddenItemBeepsOrExplains`, `callSplitButtonAndMenuBarNeverDisagree`, `keyboardShortcutsPageListsEveryKey`;
+`everySurfaceOffersOnlyWhatTheServerAndRoomSupport` (CR-W14-15) in two passes. In process it sweeps the menu bar, the
+header's ⋯ menu and a message's menu over rooms of versions 1, 7, 8, 10 and 12, each with and without power, against
+an older server's facts and a full server's, recorded in the store. Through the fault proxy,
+`ServerSupportCapabilityTests` runs the app as it ships against tuwunel as it is, under `spec-minimum` and under
+`older-server` (v1.1 alone, v1.1's capabilities): the runtime parses `/versions` and `/capabilities`, records what the
+proxy answered, and the menus show the server-gated items (Jump to Date…) only where those answers allow them.
 
 Renders: each menu-bar menu open for a full account, a guest, a held conversation and a preview, light and dark (the
 system draws the menus; the render checks contents and order, not material).
@@ -19319,7 +19325,9 @@ title; for every symbol-only control, the tooltip starts with the label).
   Whether Keyboard Navigation is on is read from the window (`ShellWindow.keyboardNavigation`, the Mac's setting in the
   running app), so the loop's checks set it. The right card takes focus as a focus owner, so Escape there closes it
   and returns focus to the owner before it. Check: `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` and
-  `f6CyclesTheFiveRegions`; `tabWithKeyboardNavigationStopsAtEveryControl`, `f6WithKeyboardNavigationLandsOnEachRegionsFirstStop`.
+  `f6CyclesTheFiveRegions`; `tabWithKeyboardNavigationStopsAtEveryControl`, `f6WithKeyboardNavigationLandsOnEachRegionsFirstStop`,
+  `escapeInTheProfilePanelClosesItsDetailsAndReturnsFocusToItsOwner` (the profile panel's header buttons are stops, and
+  Escape there closes the details as the panel's close does).
 - Where focus goes (ES 1.8.7): a click on a conversation row moves focus to that conversation's composer; Return in
   the list keeps it in the list; typing while the transcript has focus goes to the composer, first character
   included; transient surfaces push and pop the focus owner, and Escape returns to the previous one. Dialogs return

@@ -327,10 +327,11 @@ package final class ProfileBodyView: NSView {
 package final class ProfilePanelHeaderView: NSView {
     /// The title.
     package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
-    /// The back button, while a page is pushed.
-    package let back = NSButton()
-    /// The close button inside its glass circle.
-    package let close = NSButton()
+    /// The back button, while a page is pushed: a stop of the window's key-view loop and of F6 while Keyboard Navigation
+    /// is on, as the thread card's header buttons are (3.32.5).
+    package let back = KeyStopButton()
+    /// The close button inside its glass circle, a key-view stop like `back`.
+    package let close = KeyStopButton()
     /// The 28 pt glass circle the close button sits in (2.9).
     private let closeGlass = NSGlassEffectView()
     /// The context row's symbol.

@@ -29,14 +29,33 @@ extension MainWindowController {
     /// The right card's close button, and Escape with focus in the card (3.3.6): the card closes, and when F6 gave it
     /// focus, focus returns to the owner it came from. A thread shown there closes as the thread card's own close does
     /// (`closeThread()`: its draft saved, its header out of the slot, the card and the transcript letting go of the
-    /// thread), whichever of the card's controls had focus.
+    /// thread), whichever of the card's controls had focus. The profile panel shown there ends as its own close ends it
+    /// (`closeDetails()`: the details closed, the account's presentation of the panel ended, its header out of the slot),
+    /// so View says Show Details again and one ⌥⌘I, the header's title or its facepile opens the details anew; focus that
+    /// was in the card and came from no owner goes to the conversation's transcript, as a thread's does.
     func closeRightCard() {
         if case .thread = inspector.content {
             closeThread()
             return
         }
+        if details.panel != nil {
+            let focusWasInCard = focusedRegion == .rightCard
+            closeDetails()
+            releaseRightCardFocus(otherwise: focusWasInCard && timeline.model != nil ? timeline.table : nil)
+            return
+        }
         split.showRightCard(false)
         releaseRightCardFocus(otherwise: nil)
+    }
+
+    /// The close of the details' own controls: the profile panel closes as the right card's close and Escape close it
+    /// (`closeRightCard()`, focus given back as there), the details sheet as it always closes.
+    func closeDetailsOrRightCard() {
+        if details.panel != nil {
+            closeRightCard()
+        } else {
+            closeDetails()
+        }
     }
 
     /// The right card closed: when F6 gave it focus, focus returns to the owner before it, and the card's owner is

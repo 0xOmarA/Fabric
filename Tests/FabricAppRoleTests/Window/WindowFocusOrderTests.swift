@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -269,6 +270,68 @@ struct WindowFocusOrderTests {
         #expect(rootMarked == nil)
         #expect(afterEscape === composer, "\(String(describing: afterEscape))")
         #expect(ownerAfterEscape == .mainComposer(open.rooms[0]))
+    }
+
+    /// The profile panel in the right card (3.13.3, 3.32.5, 3.3.6): with Keyboard Navigation on, the panel header's close
+    /// and back buttons are stops of the key-view loop (and with it off they are not), and ⇧F6 from the one-to-one
+    /// conversation's composer lands on the close, the card taking focus as the right card's owner. Escape there ends the
+    /// panel as its close does: the details close (no panel, the header slot empty, the card hidden), focus returns to the
+    /// composer it came from, View › Show Details is titled so again, and one ⌥⌘I opens the panel anew.
+    @Test func escapeInTheProfilePanelClosesItsDetailsAndReturnsFocusToItsOwner() async throws {
+        // Arrange
+        let direct = DetailsActionsCompositionTests.direct
+        let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
+        try await open.show(direct)
+        let window = try #require(open.window.window as? ShellWindow)
+        window.keyboardNavigation = { true }
+        open.window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let panel = try #require(open.window.details.panel)
+        let composer = try #require(open.window.pane.composer?.textView)
+        let view = try #require(open.window.menuBar.menu(.view))
+        let detailsItem = try #require(view.items.first { $0.action == FabricMenuAction.toggleDetails.selector })
+        panel.header.back.isHidden = false
+        let stopsWithNavigation = [panel.header.back.canBecomeKeyView, panel.header.close.canBecomeKeyView]
+        window.keyboardNavigation = { false }
+        let stopsWithoutNavigation = [panel.header.back.canBecomeKeyView, panel.header.close.canBecomeKeyView]
+        window.keyboardNavigation = { true }
+        panel.header.back.isHidden = true
+        open.window.focus.focus(.mainComposer(direct))
+        let escape = try #require(Self.escape(in: window))
+
+        // Act
+        let regions = try Self.press(.backward, times: 1, in: window, reading: open.window)
+        let cardStop = window.firstResponder
+        let cardOwner = open.window.focus.current
+        window.sendEvent(escape)
+        let closed = (
+            form: open.window.details.form, panel: open.window.details.panel, slot: open.window.sideCard.slots.controller(in: .header),
+            card: open.window.split.isRightCardShown
+        )
+        let afterEscape = window.firstResponder
+        let ownerAfterEscape = open.window.focus.current
+        view.delegate?.menuNeedsUpdate?(view)
+        let title = detailsItem.title
+        open.window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let reopened = (form: open.window.details.form, card: open.window.split.isRightCardShown)
+        await open.close()
+
+        // Assert
+        #expect(stopsWithNavigation == [true, true])
+        #expect(stopsWithoutNavigation == [false, false])
+        #expect(regions == [.rightCard])
+        #expect(cardStop === panel.header.close, "\(String(describing: cardStop))")
+        #expect(cardOwner == .rightCard)
+        #expect(closed.form == DetailsForm.none)
+        #expect(closed.panel == nil)
+        #expect(closed.slot == nil)
+        #expect(!closed.card)
+        #expect(afterEscape === composer, "\(String(describing: afterEscape))")
+        #expect(ownerAfterEscape == .mainComposer(direct))
+        #expect(title == L10n.menuShowDetails())
+        #expect(reopened.form == .panel)
+        #expect(reopened.card)
     }
 
     /// F6 passes over every region the window does not draw (3.0's list): with the list pane collapsed it goes rail,

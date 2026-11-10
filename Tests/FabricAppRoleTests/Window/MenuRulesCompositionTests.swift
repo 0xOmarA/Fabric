@@ -310,24 +310,27 @@ struct MenuRulesCompositionTests {
     }
 
     /// `everySurfaceOffersOnlyWhatTheServerAndRoomSupport` (CR-W14-15, owner decision 15), in process: the menu bar, the
-    /// header's ⋯ menu and the first message's menu, read against three servers (one advertising only the spec's
-    /// minimum, r0.6.1 and v1.1 with no `/capabilities` answer read; one advertising v1.1 alone; a full one advertising
-    /// v1.12) over rooms of versions 1, 7, 8, 10 and 12, each also with the user holding no power (from version 12 the
-    /// creator holds power above every level and may not be listed in `users`, so there the power levels list no one).
+    /// header's ⋯ menu and the first message's menu, read against three servers (an older one advertising r0.6.1 and
+    /// v1.1 whose `/capabilities` answer was never read; an older one as the fault proxy's `older-server` profile shows
+    /// it, v1.1 alone with only the capabilities v1.1 defined; a full one advertising v1.12) over rooms of versions 1, 7,
+    /// 8, 10 and 12, each also with the user holding no power (from version 12 the creator holds power above every level
+    /// and may not be listed in `users`, so there the power levels list no one).
     /// The server's facts: Jump to Date… (v1.6) is hidden in every room of the first two servers, never shown disabled,
     /// and the full server shows it, Hide Alerts and the tag items in every room. The room's facts: where the user may
     /// send, the menu bar shows Reply, Reply in Thread, Add Reaction…, Edit Last Message and the call items, and the
     /// message's menu Reply, Reply in Thread and Add Reaction…, on every server; for the member without power each of
     /// them is hidden from both menus. Every item a surface shows disabled is so for one of 3.29's temporary states (the
     /// composer's formatting items, disabled while no text field has focus, are the focused text's and not swept here).
-    /// The same older answers in front of a real server are the fault proxy's `older-server` profile
-    /// (`Tests/Peers/proxy/profiles.py`); here the server's facts are recorded in the store as a refresh records them.
+    /// Here the server's facts are recorded in the store as a refresh records them; the pass through the proxy, where the
+    /// runtime reads tuwunel's `/versions` and `/capabilities` as it is, under `spec-minimum` and under `older-server` and
+    /// the menus gate on what it recorded, is `ServerSupportCapabilityTests`; the five room versions and the member
+    /// without power are swept here.
     @Test func everySurfaceOffersOnlyWhatTheServerAndRoomSupport() async throws {
         // Arrange
         let versions = ["1", "7", "8", "10", "12"]
         let servers: [(name: String, versions: [String], capabilities: String?)] = [
-            ("spec minimum", ["r0.6.1", "v1.1"], nil),
-            ("v1.1 only", ["v1.1"], #"{"capabilities":{}}"#),
+            ("older, capabilities unread", ["r0.6.1", "v1.1"], nil),
+            ("older server", ["v1.1"], #"{"capabilities":{"m.change_password":{"enabled":true},"m.room_versions":{"default":"10","available":{"10":"stable"}}}}"#),
             ("full", (1...12).map { "v1.\($0)" }, #"{"capabilities":{"m.change_password":{"enabled":true},"m.set_displayname":{"enabled":true}}}"#),
         ]
         let messageActions = Set(MessageMenu.groups(of: [.react, .reply, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .viewSource, .delete]).joined().map(\.title))
