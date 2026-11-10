@@ -20,7 +20,8 @@ import Testing
 /// Breakage (recorded 2026-11-09): with the composer's file sends unwired (`MainWindowController.sendFiles` sends none
 /// of its files) the upload test fails before Alice's image is placed; with the account's media helper unwired from the
 /// composition root (`AccountHelpers.run()` no longer runs `media.run`) the download test fails before Quick Look
-/// opens.
+/// opens. With Photos… asking the open panel for any file (`ComposerSurfaceView`'s Add menu passing `visual` false;
+/// recorded 2026-11-10) the upload test fails at the attach, which checks the flag the chooser was asked with.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MediaCapabilityTests {
