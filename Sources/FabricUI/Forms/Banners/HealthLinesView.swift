@@ -737,10 +737,9 @@ package final class HealthLineLink: NSButton {
         FabricFont.font(size: FabricFont.font(.healthLine).pointSize, weight: .bold, design: .standard)
     }
 
-    /// The words' size.
+    /// The words' size, at least 16 pt tall.
     override package var intrinsicContentSize: NSSize {
-        let size = attributedTitle.size()
-        return NSSize(width: size.width.rounded(.up), height: max(size.height.rounded(.up), 16))
+        NSSize(width: attributedTitle.size().width.rounded(.up), height: max(attributedTitle.size().height.rounded(.up), 16))
     }
 
     /// The colour follows the appearance.

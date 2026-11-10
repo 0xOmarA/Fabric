@@ -8,7 +8,7 @@ package import AppKit
 /// `metaText`, New Message's 45.5 pt field, Forward…'s conversation menu), and the footer's buttons trailing: Cancel
 /// outlined, then the confirming button filled, Slack's green, or its red for a question that destroys something. The
 /// filled button's white title is 15 pt Semibold, as Slack's reads lighter than its Bold "Cancel". A message has one
-/// green OK (`states/058`); its close × and Escape close it as OK does.
+/// green OK and no close × (`states/058`); Escape closes it as OK does.
 ///
 /// Return presses the confirming button, except a destructive one, which only a deliberate click confirms (HIG
 /// Alerts); Escape, the close × and Cancel cancel. A press ends the sheet through `onEnd` with the response the
@@ -137,6 +137,10 @@ package final class PromptSheet: FormSheetController {
             buttons = [button]
         }
         show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: field?.field)
+        if case .message = kind {
+            // Slack's one-button alert has no close × (`states/058`); Escape still closes it as OK does.
+            sheet?.close.isHidden = true
+        }
     }
 
     /// The detail in 15 pt `bodyText`, or nothing for an empty one.

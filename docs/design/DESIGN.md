@@ -7102,8 +7102,9 @@ Additions of CR-W14-22:
   conversation menu), then Cancel outlined and the action filled, trailing:
   Slack's green, or its red for a destructive action, named by the action,
   its white title in 15 pt Semibold. Return presses a green action and
-  never a red one; Escape, the close × and Cancel cancel; a message's one
-  green OK closes it as its close × does. The title states the situation.
+  never a red one; Escape, the close × and Cancel cancel; a message has one
+  green OK and no close ×, as Slack's (`states/058`), and Escape closes it as
+  OK does. The title states the situation.
   Alerts other packages still raise with `NSAlert` (the composer's, a room
   setting's, a call's screen access) keep the cancelling button leading and
   the action trailing, destructive actions named and marked.

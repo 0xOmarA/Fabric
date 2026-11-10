@@ -48,7 +48,8 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
-    /// A message is Slack's one-button alert: the message as the title and one green OK, which ends it.
+    /// A message is Slack's one-button alert (`states/058`): the message as the title, no close ×, and one green OK, which
+    /// ends it.
     @Test func messagesHaveOneGreenOK() throws {
         // Arrange
         let window = AccountSheetEndingTests.window()
@@ -58,12 +59,14 @@ struct PromptSheetTests {
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
 
         // Act
-        let reading = (title: sheet.sheet?.titleLabel.stringValue, titles: sheet.buttons.map(\.title), styles: sheet.buttons.map(\.style))
+        let reading = (
+            title: sheet.sheet?.titleLabel.stringValue, titles: sheet.buttons.map(\.title), styles: sheet.buttons.map(\.style), close: sheet.sheet?.close.isHidden
+        )
         sheet.confirmButton?.performClick(nil)
 
         // Assert
         #expect(reading.title == "That link leads nowhere.")
-        #expect(reading.titles == ["OK"] && reading.styles == [.green])
+        #expect(reading.titles == ["OK"] && reading.styles == [.green] && reading.close == true)
         #expect(sheets.sheets.isEmpty && !message.isShown)
     }
 
