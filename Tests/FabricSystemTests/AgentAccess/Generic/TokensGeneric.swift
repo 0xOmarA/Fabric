@@ -9,7 +9,8 @@ import Testing
 /// `confirmation_required` error. Each goes back the way the answer says it does (the output member's "Pass as <input>"
 /// for a cursor, `get_operation` for an operation handle, `confirmation` for a confirmation token) from another approved
 /// client of the same account and scope, and changed in one character from its own client: both are refused with
-/// `cursor_invalid` or `operation_not_found` and no data. A tool whose case returns no token has nothing to check. A
+/// `cursor_invalid` or `operation_not_found` and no data (a confirmation token that does not open asks again with a token
+/// of its own and does nothing, 4.7). A tool whose case returns no token has nothing to check. A
 /// new scenario file adds its cases here with no edit.
 ///
 /// The token's own client does not send it back: following a cursor reads beyond what the case's world prepared
@@ -65,10 +66,10 @@ enum TokensGeneric {
                 }
                 let theirs = TokenAnswer(try await other.callTool(use.tool, arguments: use.arguments(token.text)))
                 let changed = TokenAnswer(try await owner.callTool(use.tool, arguments: use.arguments(token.changed)))
-                if !theirs.refusedAsUnknown {
+                if !theirs.refuses(token) {
                     findings.append(.otherClientUsed(token.path, theirs.description))
                 }
-                if !changed.refusedAsUnknown {
+                if !changed.refuses(token) {
                     findings.append(.changedTokenUsed(token.path, changed.description))
                 }
             }
@@ -106,9 +107,18 @@ struct TokenAnswer: Sendable, CustomStringConvertible {
             ? ((try? result.member("meta").member("app.fabric/error").decode(String.self, at: "code")) ?? "unknown") : nil
     }
 
+    /// The refusal of a confirmation token that does not open: the call asks again with a token of its own and does
+    /// nothing (4.7, "a refused token asks again").
+    static let asksAgain = "confirmation_required"
+
     /// Whether it was refused as an unknown token, with no data.
     var refusedAsUnknown: Bool {
         code.map(Self.unknown.contains) ?? false
+    }
+
+    /// Whether it refused `token` with no data: as an unknown token, or, for a confirmation token, by asking again.
+    func refuses(_ token: IssuedToken) -> Bool {
+        refusedAsUnknown || (token.passedAs == "confirmation" && code == Self.asksAgain)
     }
 
     /// The answer as a failure shows it.
