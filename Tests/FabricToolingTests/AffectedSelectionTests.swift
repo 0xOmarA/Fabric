@@ -185,7 +185,7 @@ struct AffectedSelectionTests {
     /// A diff of documents only runs lint and no suite.
     @Test func docsOnlyChangeRunsLintOnly() async throws {
         // Arrange
-        let paths = ["docs/PLAN.md", "docs/architecture/00-backbone.md"]
+        let paths = ["docs/TESTING.md", "docs/architecture/30-e2ee-and-identity.md"]
 
         // Act
         let result = try await AffectedRepository.map(paths)
