@@ -50,7 +50,7 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
         switch self {
         case .clock: 12
         case .timers: 17
-        case .virtualLongPoll: 50
+        case .virtualLongPoll: 51
         case .refusal: 3
         }
     }

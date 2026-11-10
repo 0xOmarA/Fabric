@@ -387,6 +387,36 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [(ask["since"], ask["timeout"]) for ask in self.server.asks], [("s1", "0"), ("s1", "90000"), ("s1", "0")])
 
+    async def test_presence_a_client_filtered_out_answering_its_long_ask_leaves_the_poll_parked(self):
+        # Arrange: tuwunel 1.9.3 refreshed Alice's presence at the first ask, so the long ask from the client's own
+        # since gets that presence at once (the token is older than the refresh and the answer is not empty).
+        poll = self.poll(sync_filter=AGENT_LIVE_FILTER)
+        await self.server.asked(1)
+        self.server.answer(0, own_presence(next_batch="s2"))
+        await self.asked_unless_answered(2, poll)
+        await self.parked(poll)
+
+        # Act
+        self.answer_if_asked(1, own_presence(next_batch="s2"))
+        await self.asked_unless_answered(3, poll)
+        await self.parked(poll)
+        ended_by_the_long_ask = poll.done()
+        parked = self.parks()
+        self.listener.clock.advance(30)
+        await self.asked_unless_answered(4, poll)
+        self.answer_if_asked(3, own_presence(next_batch="s2"))
+        answer = await self.answer_of(poll, 5)
+
+        # Assert
+        self.assertFalse(ended_by_the_long_ask)
+        self.assertTrue(parked)
+        self.assertIsNotNone(answer)
+        self.assertEqual(answer[0], 200)
+        self.assertEqual(json.loads(answer[2]), {"next_batch": "s1"})
+        self.assertEqual(
+            [(ask["since"], ask["timeout"]) for ask in self.server.asks],
+            [("s1", "0"), ("s1", "90000"), ("s2", "90000"), ("s1", "0")])
+
     async def test_presence_a_client_keeps_goes_to_it_from_the_first_ask(self):
         # Arrange
         poll = self.poll(sync_filter=LIVE_FILTER)
