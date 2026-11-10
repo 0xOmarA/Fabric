@@ -593,8 +593,8 @@ class Listener:
         if long_poll is not None:
             status, headers, payload = await self._long_poll(request, context, body, target, long_poll)
         else:
-            status, headers, payload = await self._forward_written(
-                request, context, body, target, strip_ranges=strip_ranges)
+            status, headers, payload = self._as_asked(context, await self._forward_written(
+                request, context, body, target, strip_ranges=strip_ranges))
             if context.method == "GET" and longpoll.SYNC_PATH.search(context.path):
                 status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
         self.presence.answered(presence, status)
@@ -610,7 +610,9 @@ class Listener:
         ``since``. The request counts as parked only while the server's last empty answer to it was built after every
         write the server had answered so far (``longpoll.Park``): an empty ``timeout=0`` answer is asked again when a
         write was answered while it was out, and a write answered while the poll is parked makes it ask again with
-        ``timeout=0``, passing on an answer with news; so news on its way to the client never counts as parked."""
+        ``timeout=0``, passing on an answer with news; so news on its way to the client never counts as parked. Every
+        answer is read as the client asked for it (``_as_asked``): presence its filter left out is removed before the
+        listener looks for news."""
         since = context.query.get("since")
         park = longpoll.Park(self.writes, self.changes.notify)
         # The deadline is taken now, not when the timer's task first runs: an advance in between must count. The timer
@@ -632,7 +634,7 @@ class Listener:
                     {task for task in (timer, check, upstream, doubt) if task is not None},
                     return_when=asyncio.FIRST_COMPLETED)
                 if check is not None and check.done():
-                    status, headers, payload = check.result()
+                    status, headers, payload = self._as_asked(context, check.result())
                     check = None
                     document = longpoll.document_of(status, payload)
                     if document is None or longpoll.has_news(document):
@@ -648,7 +650,7 @@ class Listener:
                     if upstream is None and long_asks < longpoll.EMPTY_ANSWER_LIMIT and not timer.done():
                         upstream = self._long_ask(request, context, body, target, asked)
                 elif upstream is not None and upstream.done():
-                    status, headers, payload = upstream.result()
+                    status, headers, payload = self._as_asked(context, upstream.result())
                     upstream = None
                     long_asks += 1
                     document = longpoll.document_of(status, payload)
@@ -679,8 +681,8 @@ class Listener:
         if answer is not None:
             return answer
         query = longpoll.upstream_query(context.query, since, 0, self.presence.current(context))
-        status, headers, payload = await self._forward(request, context, body, target, query=query)
-        status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
+        last = await self._forward(request, context, body, target, query=query)
+        status, headers, payload = await self._untorn(request, context, body, target, *self._as_asked(context, last))
         document = longpoll.document_of(status, payload)
         if since is not None and document is not None and not longpoll.has_news(document):
             payload = longpoll.with_next_batch(document, since)
@@ -724,8 +726,26 @@ class Listener:
             if document is None or not longpoll.torn(document, every_state_type):
                 break
             query = longpoll.upstream_query(context.query, context.query.get("since"), 0, self.presence.current(context))
-            status, headers, payload = await self._forward(request, context, body, target, query=query)
+            answer = await self._forward(request, context, body, target, query=query)
+            status, headers, payload = self._as_asked(context, answer)
         return status, headers, payload
+
+    def _as_asked(self, context, answer):
+        """``answer`` (status, headers, payload) to a ``/sync`` ask of a virtual listener as a server that honours the
+        client's presence filter gives it: without its ``presence`` when the client asked for none
+        (``longpoll.excludes_presence``), so presence alone is no news for that client and none reaches it. tuwunel
+        1.9.3 sends such a client presence anyway and writes the user's own again at a ``/sync`` once the last write is
+        30 s old in real time; passed on, that would end a parked poll at a moment set by how long the run took. Every
+        other answer, and every answer of another mode's listener, is returned as it is."""
+        status, headers, payload = answer
+        if self.long_poll != "virtual" or context.method != "GET" or longpoll.SYNC_PATH.search(context.path) is None:
+            return answer
+        if not longpoll.excludes_presence(context.query):
+            return answer
+        document = longpoll.document_of(status, payload)
+        if document is None or "presence" not in document:
+            return answer
+        return status, headers, longpoll.without_presence(document)
 
     async def _forward(self, request, context, body, target, strip_ranges=False, query=None):
         """Sends the request to ``target`` and returns the answer as it came: a redirect is the client's to follow
