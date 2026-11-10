@@ -21,10 +21,12 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
     /// Write the held keys under the default key (`SecurityAction.storeHeldSecrets` with the recovery entry).
     case storeHeldSecrets
     /// Re-encrypt under the default key; `secret` is under `key`, whose entry obtains it when this device does not hold it
-    /// (`SecurityAction.reencryptUnderDefault`).
+    /// (`SecurityAction.reencryptUnderDefault`). For `m.megolm_backup.v1` the Key backup row also offers Reset Key Backup…
+    /// for a user who no longer has that key (EI 1.28 step 12 c).
     case reencryptUnderDefault(secret: SecretName, key: SecretStorageKeyId)
     /// Enter the recovery key or the backup key (`SecurityAction.enterRecovery`), or reset the backup with consent
-    /// (`SecurityAction.resetBackup`): the repair of `backupUntrusted` and `backupKeyMismatchesBackupVersion`.
+    /// (`SecurityAction.resetBackup`, the new backup key stored under the default key the entry unlocks): the repair of
+    /// `backupUntrusted` and `backupKeyMismatchesBackupVersion`.
     case enterRecoveryOrResetBackup
     /// Remove the other copies after the user confirms (`SecurityAction.removeOtherCopies`).
     case removeOtherCopies(SecretName, [SecretStorageKeyId])
@@ -60,8 +62,8 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
         case .nothing, .waitForData, .notYetAvailable: []
         case .setUpRecovery: choice.map { [.setUpRecovery($0)] } ?? []
         case .storeHeldSecrets: recovery.map { [.storeHeldSecrets($0)] } ?? []
-        case .reencryptUnderDefault: recovery.map { [.reencryptUnderDefault(defaultKey: $0, otherKey: otherKey)] } ?? []
-        case .enterRecoveryOrResetBackup: (recovery.map { [SecurityAction.enterRecovery($0)] } ?? []) + [.resetBackup]
+        case .reencryptUnderDefault(let secret, _): recovery.map { [.reencryptUnderDefault(defaultKey: $0, otherKey: otherKey, obtaining: secret)] } ?? []
+        case .enterRecoveryOrResetBackup: (recovery.map { [SecurityAction.enterRecovery($0)] } ?? []) + [.resetBackup(recovery)]
         case .removeOtherCopies(let secret, let keys): [.removeOtherCopies(secret, keys)]
         case .verifyThisDevice: [.startVerification(.ownDevices)]
         }

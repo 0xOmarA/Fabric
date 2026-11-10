@@ -21,18 +21,22 @@ struct OperationChecks {
         case .seenDefault: [.document(.defaultKey)]
         case .publication, .masterStillOurs: [.ownKeys]
         case .switchConfirmed: [.document(.defaultKey)] + SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
-        case .carryDecision, .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
+        case .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
+        case .carryDecision: [.document(.secret(.megolmBackupV1)), .version]
         case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.version, .ownKeys]
+        case .unlockBackupKey: [.document(.secret(.megolmBackupV1)), .version]
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
         case .stillWinning: [.version]
         case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
+        case .backupCopiesWithoutKey: [.document(.secret(.megolmBackupV1))]
         case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1))]
         }
     }
 
     /// Whether the check has nothing to read for `payload` and is skipped: `enableBackup` that found a version before
     /// it created one created nothing, so its read-back after the create has nothing to compare (EI 1.27: it adopts
-    /// that version, whose key step 6 reads).
+    /// that version, whose key step 6 reads); and the read of the copies `enableBackup` removes runs only when the user
+    /// started it without the default key (with the key, step 8 writes the new key under it instead).
     static func isSkipped(_ kind: CheckKind, for payload: IdentityOperationPayload) -> Bool {
         switch kind {
         case .winnerKey:
@@ -40,8 +44,6 @@ struct OperationChecks {
                 return true
             }
             return false
-        case .backupKeyStaleSet:
-            return payload.facts.target == nil
         case .replacedKeysHeld:
             if case .some(.version) = payload.facts.backup.before {
                 return false
@@ -52,12 +54,23 @@ struct OperationChecks {
                 return true
             }
             return false
-        case .stillWinning, .backupKeyStored:
+        case .stillWinning:
             if case .some(.ours) = payload.facts.backup.winner {
                 return false
             }
             return true
-        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore:
+        case .backupKeyStored:
+            if case .some(.ours) = payload.facts.backup.winner {
+                return false
+            }
+            return true
+        case .backupCopiesWithoutKey:
+            if case .some(.ours) = payload.facts.backup.winner, payload.facts.target == nil {
+                return false
+            }
+            return true
+        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .unlockBackupKey, .backupBefore,
+            .backupKeyStaleSet:
             return false
         }
     }
@@ -82,9 +95,11 @@ struct OperationChecks {
         case .switchConfirmed(let retryFrom):
             return try switchConfirmed(results, keys: keys, retryFrom: retryFrom, payload, in: &txn)
         case .carryDecision:
-            return try carryDecision(version(results, 0), payload, in: &txn)
+            return try carryDecision(SecretEntries(content: content(document(results, 0))).keyIds, version(results, 1), payload, in: &txn)
         case .unlockSecrets:
             return try OperationUnlock(context: context).decide(results, keys: keys, payload, in: &txn)
+        case .unlockBackupKey:
+            return try OperationUnlock(context: context).backupKey(document(results, 0), version(results, 1), payload, in: &txn)
         case .backupBefore:
             let before = version(results, 0)
             let next = payload.updatingFacts { facts in
@@ -102,11 +117,24 @@ struct OperationChecks {
             return try stillWinning(version(results, 0), payload, in: &txn)
         case .backupKeyStored:
             return try OperationUnlock(context: context).backupKeyStored(version(results, 0), document(results, 1), payload, in: &txn)
+        case .backupCopiesWithoutKey:
+            let copies = SecretEntries(content: content(document(results, 0))).keyIds
+            if !copies.isEmpty {
+                Log.backup.notice("secret storage holds backup keys that open no version; they are removed (\(copies.count, privacy: .public))")
+            }
+            return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = copies }, in: &txn)
         case .backupKeyStaleSet:
-            guard let target = payload.facts.target, DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
+            let copies = SecretEntries(content: content(document(results, 1))).keyIds
+            guard let target = payload.facts.target else {
+                if !copies.isEmpty {
+                    Log.backup.notice("backup reset without the default key removes the replaced backup keys (\(copies.count, privacy: .public))")
+                }
+                return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = copies }, in: &txn)
+            }
+            guard DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
                 return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
             }
-            let stale = SecretEntries(content: content(document(results, 1))).keyIds.filter { $0 != target }
+            let stale = copies.filter { $0 != target }
             return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = stale }, in: &txn)
         case .replacedKeysHeld:
             return try replacedKeysHeld(version(results, 0), payload, in: &txn)
@@ -171,7 +199,7 @@ struct OperationChecks {
                 return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
             }
         case (.setupRecovery, .none), (.changeRecoveryKey(.newKey), _), (.resetIdentity, _), (.bootstrapCrossSigning, _), (.adoptIdentity, _),
-            (.removeOtherCopies, _), (.disableBackup, _):
+            (.adoptBackupKey, _), (.removeOtherCopies, _), (.disableBackup, _):
             break
         }
         return try flow.advance(payload.updatingFacts { $0.seenDefault = seen }, in: &txn)
@@ -245,27 +273,39 @@ struct OperationChecks {
         return try flow.advance(payload.updatingFacts { $0.staleSets = stale }, in: &txn)
     }
 
-    /// EI 1.28 step 12: (a) carry, (b) nothing, (c) leave `m.megolm_backup.v1` as it is.
-    private func carryDecision(_ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
-        -> StepResult<IdentityOperationStep, IdentityOperationPayload>
-    {
+    /// Whether the held backup key opens the current version. EI 1.28 step 12: (a) carry, (b) remove the copies, none of
+    /// which opens a version, (c) leave `m.megolm_backup.v1` as it is. `setupRecovery` and `changeRecoveryKey` decide it
+    /// before `addHeldSecrets`, which writes the backup key only in (a) and removes the copies in (b): a key that opens no
+    /// current version never goes into secret storage, and none is left there (EI 1.26). `copies` are the key IDs in
+    /// `m.megolm_backup.v1`, read before the version, so in (b) they are frozen as its stale set: each was there before a
+    /// version read that found none, so none opens a version, and an entry under a key ID first written after the read
+    /// (by a device that creates a version after it) is never removed.
+    private func carryDecision(
+        _ copies: [SecretStorageKeyId], _ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
         let decision: CarryDecision
         switch read {
         case .none:
             decision = .noVersion
+            if !copies.isEmpty {
+                Log.backup.notice("no backup version: the backup keys in secret storage open nothing and are removed (\(copies.count, privacy: .public))")
+            }
         case .version(let version):
             if case .found(let held) = try PrivateKeyStore.key(.backupDecryption, in: txn), let key = version.publicKey,
                 let published = try? Curve25519PublicKey(base64: key), published.bytes == held.publicKey
             {
                 decision = .carry(version.version)
             } else {
-                Log.backup.notice("reset leaves the backup key where it is: no held key opens the current version")
+                Log.backup.notice("the backup key in secret storage stays as it is: no held key opens the current version")
                 decision = .keyNotHeld
             }
         }
         let next = payload.updatingFacts { facts in
             facts.backup.carry = decision
-            if case .carry(let version) = decision {
+            if case .noVersion = decision {
+                facts.staleSets[.megolmBackupV1] = copies
+            }
+            if case .carry(let version) = decision, case .resetIdentity = payload.kind {
                 facts.backup.signTarget = version
             }
         }
