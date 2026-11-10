@@ -148,6 +148,32 @@ struct AffectedSelectionTests {
         #expect(result.suites["interop"]?.contains("AgentAttachmentInteropTests") == true)
     }
 
+    /// Settings › Agents' card rows and Review… are pressed only by `AgentsPanePressTests` (AA 4.4 step 7; DESIGN.md
+    /// 5.4), a design suite that neither `all` nor the daily health run holds. A change to the pane or to the Settings
+    /// composition that answers its press therefore selects that suite's area, and `affected` (the merge train's run)
+    /// runs those tests in `design` and no render, so a row that loses its action fails before it lands.
+    @Test func agentsPaneOrSettingsCompositionChangeRunsThePanePressTests() async throws {
+        // Arrange
+        let paths = [
+            "Sources/FabricUI/Forms/Settings/AgentsPane.swift", "Sources/FabricAppRole/Settings/SettingsWindowController.swift",
+            "Sources/FabricAppRole/Settings/SettingsAgents.swift",
+        ]
+        let presses = ["pressingARowChoosesItAndItsReviewOpensTheSheet()", "composedSettingsChoosesTheWaitingRowByItsPress()"].map {
+            TestID(module: "FabricDesignTests", suites: ["AgentsPanePressTests"], function: $0, file: "AgentsPanePressTests.swift")
+        }
+        let render = TestID(
+            module: "FabricDesignTests", suites: ["SettingsRenders"], function: "settingsRendersEveryPaneWithOneAccount()",
+            file: "SettingsRenders.swift")
+
+        // Act
+        let result = try await AffectedRepository.map(paths, perPath: true)
+        let design = try SwiftTestingSelection(words: ["--filter", result.suites["design"] ?? "^$"])
+
+        // Assert
+        #expect(paths.map { result.paths?[$0]?.tests.contains("FabricDesignTests/Press") } == [true, true, true])
+        #expect((presses + [render]).filter(design.selects) == presses)
+    }
+
     /// GlassScreenCheck captures the probe shell's window on the real screen, the tests' one approved screen capture
     /// (docs/TESTING.md section 2 "Devices", product owner 2026-11-09), so it runs only in `platform --opt-in`: no call
     /// of a default suite (`all`, `cost` and the suites they run, `design`) selects it, and a change to the check, its

@@ -9,12 +9,13 @@ import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricWork
 import Testing
 
 /// The host's agent-access control lines and probes of agent access 17.3 that W12.7e owns, each driven against the
 /// production composition (`CompositionWorld`): Don't Allow, a grant's options, Remove, the main switch, the anchor
 /// item changed as another process would change it (AA-S4), a step's answer, a request row edited in the file
-/// (AA-S4), and the demand probe. `approveAgentClient`, `setAgentClientScope`,
+/// (AA-S4), the demand probe, and `approveAgentClient`'s `consented` classes (W12.7i). `approveAgentClient`, `setAgentClientScope`,
 /// `clearAgentActivity` and the `agentRequests` and `agentActivity` probes are driven by `AgentAccessCompositionTests`.
 @Suite(.scratchDirectory)
 struct HostAgentAccessControlTests {
@@ -66,6 +67,42 @@ struct HostAgentAccessControlTests {
         #expect(revoked[member: "ok"] == true)
         #expect(outcomes.contains("approval:revoked"))
         #expect(String(decoding: after.encoded(), as: UTF8.self).contains("client_not_approved"))
+    }
+
+    /// `approveAgentClient`'s `consented` (agent access 17.3, W12.7i) writes exactly the classes it names, every class the
+    /// scope admits when the line names none, and refuses a class the scope does not admit with nothing written, so a
+    /// test writes a grant as an older release left it, consenting to fewer classes than its scope admits (AA-G1,
+    /// AA-S24).
+    @Test func approveAgentClientWritesTheConsentedClasses() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "control-consented")
+        let serving = try await world.serve()
+        for name in ["consents-named", "consents-all", "consents-refused"] {
+            let connection = serving.listener.open(clientNamed: name)
+            _ = await connection.initialize()
+            _ = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
+        }
+        try await world.settle()
+
+        // Act
+        let named = await world.send("approveAgentClient", ["client": "consents-named", "scope": "readAndSend", "consented": ["read", "converse"]])
+        let all = await world.send("approveAgentClient", ["client": "consents-all", "scope": "readAndSend"])
+        let refused = await world.send("approveAgentClient", ["client": "consents-refused", "scope": "read", "consented": ["read", "converse"]])
+        let reading = await world.grants()
+        await world.stop(serving)
+
+        // Assert
+        guard case .verified(let set) = reading else {
+            Issue.record("the grants did not verify: \(reading)")
+            return
+        }
+        let consented = { (answer: JSONValue) -> [Set<ActionClass>]? in
+            set.grants.first { $0.key.hex == answer[member: "result"][member: "client"].stringValue }?.value.map(\.body.consentedClasses)
+        }
+        #expect(consented(named) == [[.read, .converse]])
+        #expect(consented(all) == [Set(ActionClass.allCases)])
+        #expect(refused[member: "error"][member: "message"] == "approveAgentClient consents to converse, which read does not admit")
+        #expect(set.grants.count == 2)
     }
 
     /// `setAgentGrantOptions` changes one grant's options and keeps its scope: the verified grant then reads
