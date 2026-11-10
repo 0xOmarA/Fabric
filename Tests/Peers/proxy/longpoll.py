@@ -40,6 +40,11 @@ event) from being asked in a loop; its last answer then goes to the client as it
 ``set_presence`` of the request it serves: tuwunel applies ``set_presence`` at every ``/sync`` it answers, while a
 client's request applies it once, when it starts, so an ask that repeated a long poll's ``online`` after the user
 chose away would make the user online again. Until something else chooses, the latest choice is the request's own.
+The listeners of one tenant (or of one upstream, for listeners without a tenant) share the choices, as they share
+``Writes``: the app and the agent sync one account with one token through listeners of their own, and a poll the agent
+abandoned at a yield stays parked at its listener while the app syncs. Its asks after each of the app's writes carry
+the app's ``online``; with a choice of its listener's own they would set the agent's ``offline`` again, each such
+write is news for the app's next poll, and its answer is a write that makes the parked poll ask again, without end.
 
 **Presence the client filtered out.** A client whose filter asks for no presence (``excludes_presence``: Fabric's
 agent, skeleton and snapshot filters send ``"presence": {"types": []}``) gets every ``/sync`` answer without its
@@ -218,7 +223,8 @@ PRESENCE_PATH = re.compile(r"/_matrix/client/(r0|v3)/presence/[^/]+/status$")
 
 
 class PresenceChoices:
-    """The presence each access token last set at the server, so the listener's later asks do not set an older one.
+    """The presence each access token last set at the server, so the later asks of the listeners that share it (a
+    tenant's, ``ProxyHost.presence_for``) do not set an older one.
 
     A client's ``/sync`` sets its ``set_presence`` (``online`` when absent) once, when the request reaches the server;
     tuwunel 1.9.3 applies it to the request's device at every ``/sync`` it answers (``maybe_ping_presence``, before it
@@ -226,8 +232,8 @@ class PresenceChoices:
     token, the timeout, a torn answer), so an ask that repeated the request's own ``set_presence`` would undo a choice
     the client made meanwhile: a ``PUT /presence/{userId}/status`` (the user chose away) or a later ``/sync`` with
     another ``set_presence``. Each ask instead carries the token's latest choice, recorded when the request that makes
-    it reaches the listener (and taken back when the server refuses it), so a request nothing overtook asks exactly as
-    the client did and every ask sent after a choice arrived carries it.
+    it reaches any listener sharing the choices (and taken back when the server refuses it), so a request nothing
+    overtook asks exactly as the client did and every ask sent after a choice arrived carries it.
     """
 
     def __init__(self):

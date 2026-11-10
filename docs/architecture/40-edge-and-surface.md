@@ -5143,7 +5143,14 @@ makes carries the presence the client's token chose last instead of the
 `set_presence` of the request it serves: tuwunel applies `set_presence` at
 every `/sync` it answers, a client's request only once, when it starts, so a
 re-ask of a long poll issued before the user chose away would make the user
-online again (`longpoll.PresenceChoices`). Such an answer is asked again with the
+online again (`longpoll.PresenceChoices`). The listeners of one tenant (or of
+one upstream) share the choices, as they share the write count: the app and the
+agent sync one account with one token through listeners of their own, and the
+asks of a poll the agent abandoned at a yield, which stays parked at its
+listener, carry the app's `online`; with its listener's own `offline` each of
+them would change the user's presence, news for the app's next poll, whose
+answer is a write that makes the parked poll ask again, without end (CR-W13-173).
+Such an answer is asked again with the
 client's own query and `timeout=0`, at most eight times, and the first answer
 that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
 (`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a
