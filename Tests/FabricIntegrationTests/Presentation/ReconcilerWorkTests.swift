@@ -53,9 +53,10 @@ struct ReconcilerWorkTests {
     /// BB-A23's held commit (PN 1.15, CR-W13-99): a slow power-safe record commit delays only the record, never the next
     /// adds. The loop's pass adds a first message and is held in that add while twenty more are committed, then its record
     /// commit is held at a gate no clock opens. With the commit held, the loop's next pass (after its 50 ms of
-    /// coalescing) adds the twenty, leaves the first, whose record is still to commit, alone, and holds its own record
-    /// behind it: 21 adds, two records held, nothing recorded. Opened, the two records commit in turn and every row is
-    /// delivered, each added once.
+    /// coalescing) adds the twenty, leaves the first, whose record is still to commit, alone, and its own record waits
+    /// for its turn behind the held one, not at the commit: 21 adds, one record at the commit and held, nothing
+    /// recorded. Opened, the two records commit in turn, each pass's in a commit of its own, and every row is delivered,
+    /// each added once.
     @Test func nextPassAddsWhileTheRecordCommitOfThePassBeforeIsHeld() async throws {
         // Arrange
         let gate = ClockFreeLatch()
@@ -79,9 +80,11 @@ struct ReconcilerWorkTests {
         await fixture.time.advance(by: PresentationReconciler.coalescing)
         let addedWhileHeld = try fixture.center.state().adds.count
         let recordsHeld = gate.heldCount
+        let recordsAtTheCommitWhileHeld = gate.arrivalCount
         let deliveredWhileHeld = try await fixture.presented().filter { $0.row.state == .delivered }.count
         gate.open()
         await fixture.time.settle()
+        let recordCommits = gate.arrivalCount
         let adds = try fixture.center.state().adds
         let delivered = try await fixture.presented().filter { $0.row.state == .delivered }.count
         loop.cancel()
@@ -89,8 +92,10 @@ struct ReconcilerWorkTests {
 
         // Assert
         #expect(addedWhileHeld == 21)
-        #expect(recordsHeld == 2)
+        #expect(recordsHeld == 1)
+        #expect(recordsAtTheCommitWhileHeld == 1)
         #expect(deliveredWhileHeld == 0)
+        #expect(recordCommits == 2)
         #expect(adds.count == 21)
         #expect(Set(adds.map(\.request.identifier)).count == 21)
         #expect(delivered == 21)

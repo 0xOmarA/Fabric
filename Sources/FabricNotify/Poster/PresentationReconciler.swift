@@ -90,7 +90,8 @@ package actor PresentationReconciler {
     private var recordWaiters: [TrackedResumer<Void, Never>] = []
     /// The revisions passes added or found delivered whose record has not committed yet: later passes leave them out.
     private var unrecorded: Set<PresentedRevision> = []
-    /// A record the loop committed behind its next pass that failed: the loop ends with it at its next turn.
+    /// A record the loop committed behind its next pass that failed: the loop ends with it at its next turn. Cleared
+    /// when that loop ends, so the supervisor's next `run()` of this reconciler starts without it.
     private var recordFailure: StoreFailure?
     /// Where the loop of `run()` is: waiting for a signal, or anywhere else.
     private var parking = LoopParking.elsewhere
@@ -511,9 +512,14 @@ package actor PresentationReconciler {
 
     /// Passes and waits until cancelled or the store fails; `feed` is the subscription whose commits signal it. Each
     /// pass's record commits in a child of the loop while the loop waits for its next trigger and passes again, so a
-    /// slow record commit never holds the next adds back; the children end before the loop returns.
+    /// slow record commit never holds the next adds back; the children end before the loop returns. A record failure
+    /// ends this loop only: it is cleared once the children have ended, so the restarted loop passes again and records
+    /// the failed record's adds, found in the delivered list, without a second add.
     private func loop(feed: ChangeSubscription) async -> LoopEnd {
-        await withTrackedDiscardingTaskGroup(in: time.activity, returning: LoopEnd.self) { records in
+        defer {
+            recordFailure = nil
+        }
+        return await withTrackedDiscardingTaskGroup(in: time.activity, returning: LoopEnd.self) { records in
             var next = NextPass.immediately
             var generation = signal.generation
             while !Task.isCancelled {

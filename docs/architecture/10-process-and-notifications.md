@@ -2188,9 +2188,11 @@ rejections (the pass that added them records them; a newer revision of the
 same row is a change that add did not show, and stays). So a slow commit, as
 attack X2's parallel writers make one (BB-A23), delays only the record, never
 the next adds. A record that never commits (its task cancelled at a yield, a
-kill) leaves its adds in the delivered list, where the next pass records them
-without a second add (step 5, 1.8.4). The loop commits each record in a
-tracked child while it waits for its next trigger; a pass called directly
+kill, a failed commit) leaves its adds in the delivered list, where the next
+pass records them without a second add (step 5, 1.8.4). The loop commits each
+record in a tracked child while it waits for its next trigger; a failed record
+ends that loop at its next turn as a failed pass would, and the supervisor's
+restart of the same reconciler starts without it; a pass called directly
 returns once its record has committed; the pass's activity assertion (1.2.4)
 lasts until its record has committed.
 
