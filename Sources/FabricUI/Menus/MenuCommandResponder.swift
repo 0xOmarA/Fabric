@@ -24,7 +24,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     /// a call through `AccountCalls`' screen-share entry point (the A105 repair).
     package static let answered: Set<FabricMenuAction> = [
         .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleListPane,
-        .toggleDetails, .showSpace, .showMessagesScope, .showPeople, .toggleCompactRows,
+        .toggleDetails, .showSpace, .showMessagesScope, .showPeople,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .shareMyScreen, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
@@ -46,7 +46,6 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showPeople: return .directMessages
         case .toggleListPane: return .toggleSidebar
         case .toggleDetails: return .toggleInspector
-        case .toggleCompactRows: return .toggleCompactRows
         case .showSpace:
             guard let tag = (sender as? NSMenuItem)?.tag, let slot = SpaceSlot(rawValue: tag) else {
                 return nil
@@ -140,8 +139,6 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func toggleListPane(_ sender: Any?) { run(.toggleListPane, sender) }
     /// View › Show Details.
     @objc package func toggleDetails(_ sender: Any?) { run(.toggleDetails, sender) }
-    /// View › Use Compact Rows.
-    @objc package func toggleCompactRows(_ sender: Any?) { run(.toggleCompactRows, sender) }
     /// View › a space.
     @objc package func showSpace(_ sender: Any?) { run(.showSpace, sender) }
     /// View › Bigger.

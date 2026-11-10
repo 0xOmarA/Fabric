@@ -23,13 +23,13 @@ extension NSWindow: SheetHolding {}
 package protocol WindowSheets: AnyObject {
     /// Begins `sheet` on `window`, queued behind a sheet already there.
     func begin(_ sheet: NSWindow, on window: NSWindow)
-    /// Begins `alert` as a sheet on `window`, queued the same way; `ended` hears the response it ended with.
-    func begin(_ alert: NSAlert, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void)
+    /// Begins `sheet` on `window`, queued the same way; `ended` hears the response it ended with.
+    func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void)
     /// What holds `window`'s sheets.
     func holder(of window: NSWindow) -> any SheetHolding
 }
 
-/// AppKit's sheets: `beginSheet(_:)` and `NSAlert.beginSheetModal(for:)` on the window itself.
+/// AppKit's sheets: `beginSheet(_:completionHandler:)` on the window itself.
 package final class AppKitSheets: WindowSheets {
     /// The running app's sheets.
     package init() {}
@@ -39,9 +39,9 @@ package final class AppKitSheets: WindowSheets {
         window.beginSheet(sheet)
     }
 
-    /// Begins `alert` as a sheet on `window`.
-    package func begin(_ alert: NSAlert, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
-        alert.beginSheetModal(for: window) { response in
+    /// Begins `sheet` on `window`; `ended` hears its response.
+    package func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        window.beginSheet(sheet) { response in
             MainActor.assumeIsolated {
                 ended(response)
             }

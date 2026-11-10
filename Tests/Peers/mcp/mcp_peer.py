@@ -13,7 +13,7 @@ revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violati
 schema_report, which tests read at teardown.
 
 Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
-status, schema_report, disconnect; start_call, call_progress, cancel_call and finish_call drive one call in the background
+status, schema_report, validate, same_json, disconnect; start_call, call_progress, cancel_call and finish_call drive one call in the background
 with a progress token, so a test moves the server's clock while the call runs and reads the progress the server wrote for
 it; call_tool_rounds makes one round of a tools/call that may answer input_required, with the state and answer it is
 given. A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
@@ -470,6 +470,21 @@ class Peer:
     async def cmd_schema_report(self, args):
         return {"checked": ORACLE.checked, "violations": ORACLE.violations, "null_ids": ORACLE.null_ids, "icons": ORACLE.icons}
 
+    async def cmd_validate(self, args):
+        """`instance` checked against the 2020-12 `schema` with `jsonschema` (AA-G2): every error's JSON Pointer and
+        message, none when the instance validates."""
+        validator = Draft202012Validator(args["schema"])
+        errors = sorted(validator.iter_errors(args.get("instance")), key=lambda error: list(error.absolute_path))
+        return {"errors": [{"path": json_pointer(error.absolute_path), "message": error.message} for error in errors]}
+
+    async def cmd_same_json(self, args):
+        """Whether `text` parses as JSON equal to `value` (AA-G2's text mirror of a structured result)."""
+        try:
+            parsed = json.loads(args["text"])
+        except ValueError:
+            return {"same": False}
+        return {"same": parsed == args.get("value")}
+
     async def cmd_raw(self, args):
         """A raw connection (17.2): `start` launches `command`, `line` writes one line and reads its answers, `end`
         closes stdin and reads stdout and stderr to their end."""
@@ -630,6 +645,11 @@ def schema_faults(tools):
             except SchemaError as error:
                 faults.append({"tool": tool.name, "schema": member, "message": error.message})
     return faults
+
+
+def json_pointer(path):
+    """The JSON Pointer of a `jsonschema` error's absolute path."""
+    return "".join("/" + str(part).replace("~", "~0").replace("/", "~1") for part in path)
 
 
 def raw_bytes(step):

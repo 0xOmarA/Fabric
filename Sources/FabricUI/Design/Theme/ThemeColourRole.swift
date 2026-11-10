@@ -68,6 +68,8 @@ nonisolated package enum ThemeColourRole: String, CaseIterable, Sendable, Codabl
     case listTile
     /// 2.6.5: the count tile's 1 pt edge.
     case listTileEdge
+    /// 2.6.5: the rule under the Home list's header.
+    case listRule
     /// 2.6.5: the section that accepts a drop.
     case listDropTarget
     /// 2.6.5: skeletons on the pane.
@@ -159,6 +161,8 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
     package let listTile: AppearanceValues<ThemeColour?>
     /// 2.6.5: the count tile's 1 pt edge.
     package let listTileEdge: AppearanceValues<ThemeColour?>
+    /// 2.6.5: the rule under the Home list's header.
+    package let listRule: AppearanceValues<ThemeColour?>
     /// 2.6.5: the section that accepts a drop.
     package let listDropTarget: AppearanceValues<ThemeColour?>
     /// 2.6.5: skeletons on the pane.
@@ -217,6 +221,7 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
         case .listCountText: listCountText
         case .listTile: listTile
         case .listTileEdge: listTileEdge
+        case .listRule: listRule
         case .listDropTarget: listDropTarget
         case .listSkeleton: listSkeleton
         case .listMentionPill: listMentionPill
