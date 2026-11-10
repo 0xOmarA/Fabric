@@ -73,6 +73,11 @@ package final class QuickLookPresenter {
         open.count
     }
 
+    /// The windows that are open, in no particular order.
+    package var windows: [QuickLookWindowController] {
+        Array(open.values)
+    }
+
     /// Opens a window for `file`; a file with no local URL is released and not shown.
     @discardableResult
     package func show(_ file: OpenedFile) -> QuickLookWindowController? {
