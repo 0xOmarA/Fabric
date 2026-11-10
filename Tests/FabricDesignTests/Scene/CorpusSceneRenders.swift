@@ -104,7 +104,7 @@ struct CorpusSceneRenders {
     /// Row 19's notifications fact: a scene whose presenter reports the permission denied selects the notifications tier,
     /// and the main window draws it as Slack's permission banner along its foot (`states/038`), light and dark: "Notifications
     /// are off for Fabric." and its "Turn on notifications" link are drawn with ink in their frames. Each render is written
-    /// beside Slack's banner.
+    /// beside Slack's banner: its permission banner in light (`states/038`), its foot banner in dark (`dark-extra/004`).
     @Test
     func rowNineteenRendersTheNotificationsLine() async throws {
         // Arrange
@@ -122,7 +122,6 @@ struct CorpusSceneRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s3-row-19-notifications-line", context: .other, into: folder)
-            // Beside Slack's permission banner in light (`states/038`) and its foot banner in dark (`dark-extra/004`).
             for output in outputs {
                 let light = output.sidecar.render.appearance == .light
                 _ = try CallReplica.sideBySide(
