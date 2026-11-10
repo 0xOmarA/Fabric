@@ -70,6 +70,10 @@ nonisolated package enum SecurityResult: Sendable, Equatable {
     /// An identity operation ended in one of EI's terminal states other than success (concurrent reset, another
     /// client kept writing, missing keys, ...).
     case identityOperationEnded(IdentityOperationEnd)
+    /// Resetting the key backup would lose `keysAtRisk` keys the old backup holds and this Mac could not restore (the
+    /// server's count, EI 1.27, C73): nothing was changed, and the reset goes ahead only once the user accepts losing them
+    /// (`SecurityActionState.followUp`).
+    case consentRequired(keysAtRisk: Int64)
     /// The user cancelled an authentication prompt before anything changed.
     case cancelledByUser
     /// Refused before anything changed.

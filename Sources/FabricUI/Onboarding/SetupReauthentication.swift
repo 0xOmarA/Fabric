@@ -14,20 +14,23 @@ nonisolated package enum ReauthAttempt: Sendable, Equatable {
 /// Slack's sign-in page is: the server's tile, "Sign in again", the reassurance as the body, the server's browser
 /// buttons over the "OR" divider and the password field with the aubergine Sign In under it, a wrong password refused
 /// under its field and every other notice a grey weather line. While an attempt runs the page is busy, with Cancel at
-/// the column's foot. Every method comes from the server's options, as on the method page.
+/// the column's foot, which stops it; a page in a sheet (`closes`) has Cancel there while it waits for a method too,
+/// which closes the sheet. Every method comes from the server's options, as on the method page.
 ///
 /// ```swift
-/// let page = SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil)
+/// let page = SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil, closes: true)
 /// ```
 nonisolated package enum SetupReauthPages {
     /// The page of `state` over `options` for `server`; `attempt` names the method that runs while the state is
-    /// `working`.
-    package static func page(_ state: ReauthState, options: SignInOptions, server: SetupServer, context: SetupContext, attempt: ReauthAttempt?) -> SetupPage {
+    /// `working`, and `closes` says whether the page is a sheet's that its Cancel closes while no method runs.
+    package static func page(
+        _ state: ReauthState, options: SignInOptions, server: SetupServer, context: SetupContext, attempt: ReauthAttempt?, closes: Bool = false
+    ) -> SetupPage {
         switch state {
         case .choosing(let notice):
-            return methodsPage(options: options, server: server, notice: notice, attempt: nil, context: context)
+            return methodsPage(options: options, server: server, notice: notice, attempt: nil, context: context, closes: closes)
         case .working:
-            return methodsPage(options: options, server: server, notice: nil, attempt: attempt ?? .password, context: context)
+            return methodsPage(options: options, server: server, notice: nil, attempt: attempt ?? .password, context: context, closes: closes)
         case .resumed:
             return SetupPage(header: .success, title: AuthCopy.reauthTitle, body: .plain(AuthCopy.reauthResumed), footer: .empty)
         case .deviceReplaced:
@@ -38,9 +41,10 @@ nonisolated package enum SetupReauthPages {
         }
     }
 
-    /// The methods: the browser buttons, the divider, the password field with its refusal, the notice, and Sign In.
+    /// The methods: the browser buttons, the divider, the password field with its refusal, the notice, Sign In, and
+    /// Cancel while a method runs or while the page is a sheet's (`closes`).
     private static func methodsPage(
-        options: SignInOptions, server: SetupServer, notice: ReauthNotice?, attempt: ReauthAttempt?, context: SetupContext
+        options: SignInOptions, server: SetupServer, notice: ReauthNotice?, attempt: ReauthAttempt?, context: SetupContext, closes: Bool
     ) -> SetupPage {
         let busy = attempt != nil
         var parts: [SetupPart] = MethodPage.browserMethods(of: options, server: server).map(SetupPart.method)
@@ -69,7 +73,7 @@ nonisolated package enum SetupReauthPages {
         let primary = attempt == .password ? signIn?.running() : signIn
         return SetupPage(
             header: .serverTile(server), title: AuthCopy.reauthTitle, body: .plain(AuthCopy.reauthExplanation), parts: parts,
-            footer: SetupFooter(leading: busy ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel) : nil, trailing: primary), isBusy: busy,
+            footer: SetupFooter(leading: busy || closes ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel) : nil, trailing: primary), isBusy: busy,
             refusalShakes: refusal != nil && context.unfilled == nil)
     }
 
@@ -91,11 +95,13 @@ nonisolated package enum SetupReauthPages {
 
 /// The re-authentication sheet (DESIGN 3.22.10, ES 1.4.5) over `ReauthenticationModel`: `SetupReauthPages`' page drawn by
 /// `SetupPageView` in a 520 pt sheet as tall as its page, in light and dark. Sign In over an empty password refuses the
-/// field and sends nothing; each method button starts its attempt, and Cancel stops the one that runs. A change of the
-/// model's state marks the view for layout, and the page is worked out again before the next layout pass.
+/// field and sends nothing; each method button starts its attempt, and Cancel stops the one that runs, or, with no
+/// attempt running, closes the sheet through `close` (a controller without `close` shows Cancel only while an attempt
+/// runs). A change of the model's state marks the view for layout, and the page is worked out again before the next
+/// layout pass.
 ///
 /// ```swift
-/// window.contentViewController = SetupReauthenticationController(model: model, options: window.options)
+/// let sheet = FormHosting.dialogWindow(SetupReauthenticationController(model: model, options: window.options) { closeForm() })
 /// ```
 package final class SetupReauthenticationController: NSViewController {
     /// The re-authentication model.
@@ -108,17 +114,22 @@ package final class SetupReauthenticationController: NSViewController {
     private var context: SetupContext
     /// The method that runs, while one does.
     private var attempt: ReauthAttempt?
+    /// Closes the sheet, when the page is a sheet's.
+    private let close: (() -> Void)?
     /// Whether the model changed since the page was worked out.
     private var isStale = false
 
-    /// A sheet over `model`, drawn with the window's display settings `options`.
-    package init(model: ReauthenticationModel, options: DisplayOptionsSource) {
+    /// A sheet over `model`, drawn with the window's display settings `options`, whose Cancel, while no attempt runs,
+    /// calls `close`.
+    package init(model: ReauthenticationModel, options: DisplayOptionsSource, close: (() -> Void)? = nil) {
         self.model = model
+        self.close = close
         let url = model.options.homeserver.url
         server = SetupServer(name: url.host() ?? url.absoluteString)
         context = SetupContext(serverName: server.name)
         pageView = SetupPageView(
-            page: SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil), appIcon: nil, options: options)
+            page: SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil, closes: close != nil), appIcon: nil,
+            options: options)
         super.init(nibName: nil, bundle: nil)
         pageView.onAction = { [weak self] action in
             self?.perform(action)
@@ -167,7 +178,7 @@ package final class SetupReauthenticationController: NSViewController {
         if case .working = model.state {} else {
             attempt = nil
         }
-        pageView.show(SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: attempt))
+        pageView.show(SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: attempt, closes: close != nil))
         title = pageView.page.title
     }
 
@@ -181,7 +192,7 @@ package final class SetupReauthenticationController: NSViewController {
     }
 
     /// Sign In re-authenticates with the password (or refuses it empty), a browser button with its method, and Cancel
-    /// stops the attempt that runs.
+    /// stops the attempt that runs, or closes the sheet when none runs.
     package func perform(_ action: SetupAction) {
         switch action {
         case .signInWithPassword:
@@ -200,6 +211,10 @@ package final class SetupReauthenticationController: NSViewController {
             attempt = .browser
             model.reauthenticate(singleSignOn: choice)
         case .cancel:
+            guard case .working = model.state else {
+                close?()
+                return
+            }
             model.cancel()
         default:
             return
