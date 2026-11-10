@@ -19,11 +19,16 @@ struct LintInputFocusRuleTests {
     }()
 
     /// Global posts are found in production Swift, test Swift, Objective-C, a peer's Python and a script's AppleScript,
-    /// each named with its line; XCUI clicks, keys and launches outside a class whose `setUp` skips first (a skip after
-    /// the launch, a skip on another variable, a click outside Tests/XCUI); an open without `-g` in Swift and in shell,
-    /// production code included; `activates = true` in a test and in the probe. Not found: the same in comments, a
-    /// post to one process, a skipping class and its extension, an open with `-g`, an activation the run allows,
-    /// production's own `activates = true`, a fixture folder and scripts/research/.
+    /// each named with its line: a tap post (`CGEventTapPostEvent`, `.tapPostEvent(`), a key posted through
+    /// Accessibility, AppleScript's `keystroke` with a string, a key constant or an expression, `key down` with a key,
+    /// `cliclick`, `pyautogui` and `pynput`, scripts/research/ included; XCUI clicks, keys and launches outside a class
+    /// whose `setUp` skips first (a skip after the launch, a skip on another variable, a click outside Tests/XCUI); an
+    /// open without `-g` in Swift, in shell (after `&&` or `then` too) and in Python (an argument list, a command
+    /// string), production code included; `activates = true` in a test and in the probe, and a test's
+    /// `OpenConfiguration` whose function never sets `activates`. Not found: the same in comments, a post to one
+    /// process, a variable named `keystroke` and prose naming a key, a skipping class and its extension, an open with
+    /// `-g`, an activation the run allows, production's own `activates = true` and default configuration, and a
+    /// fixture folder.
     @Test(arguments: Self.fixtures)
     func inputAndFocusAreRefusedWhereverTheyLie(fixture: BoundaryFixture) async throws {
         // Arrange

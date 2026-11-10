@@ -2,41 +2,69 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// `scripts/gui-automation.sh` hands the run's `FABRIC_WINDOW_SCREEN` to the UI-test runner in both modes
-/// (`TEST_RUNNER_FABRIC_WINDOW_SCREEN`, which reaches the test process as `FABRIC_WINDOW_SCREEN`), so the app each test
-/// launches opens its windows on the display the run asks for. Each run is a `--dry-run` over an assembled-looking
-/// bundle with stand-in `xcode-select` and `xcodebuild` first on `PATH`: it prints the `xcodebuild` call and starts,
-/// builds and writes nothing.
+/// `scripts/gui-automation.sh` starts no UI-test runner while the run asks for the built-in display: in both modes it
+/// prints a skip line and exits 0 before it assembles a bundle or calls `xcodebuild test` (the runner's launch comes
+/// before any test's `setUp` and may ask for its Accessibility permission). Otherwise it hands the run's
+/// `FABRIC_WINDOW_SCREEN` to the runner (`TEST_RUNNER_FABRIC_WINDOW_SCREEN`, which reaches the test process as
+/// `FABRIC_WINDOW_SCREEN`). Each run is a `--dry-run` over an assembled-looking bundle with stand-in `xcode-select` and
+/// `xcodebuild` first on `PATH`: it prints the calls it would make and starts, builds and writes nothing.
 @Suite(.scratchDirectory)
 struct UITestScriptScreenTests {
-    /// gui-notify passes the request on beside the banner and the bundle identifier.
-    @Test func guiNotifyPassesTheRunsWindowScreenRequestToTheRunner() async throws {
+    /// The skip line's start.
+    static let skipLine = "gui-automation.sh: skipped "
+
+    /// Under the request, in any case, neither mode assembles a bundle or calls `xcodebuild`, and each says why.
+    @Test(arguments: ["builtin", "BuiltIn"]) func bothModesRefuseBeforeXcodebuildUnderTheRequest(screen: String) async throws {
         // Arrange
         let stage = try Self.stage()
 
         // Act
-        let result = try await Self.dryRun(["gui-notify", "--banner", "Hello", "--app", stage.app], in: stage, screen: "builtin")
+        let notify = try await Self.dryRun(["gui-notify", "--banner", "Hello"], in: stage, screen: screen)
+        let automation = try await Self.dryRun(["gui-automation"], in: stage, screen: screen)
 
         // Assert
-        #expect(result.status == 0, "\(result.standardError)")
-        #expect(result.standardOutput.contains(" TEST_RUNNER_FABRIC_WINDOW_SCREEN=builtin "))
-        #expect(result.standardOutput.contains(" TEST_RUNNER_FABRIC_XCUI_BUNDLE_ID=app.fabric.mac.screen-test "))
+        for (mode, result) in [("gui-notify", notify), ("gui-automation", automation)] {
+            #expect(result.status == 0, "\(mode): \(result.standardError)")
+            #expect(result.standardOutput.hasPrefix(Self.skipLine + mode + ": FABRIC_WINDOW_SCREEN=builtin"), "\(mode): \(result.standardOutput)")
+            #expect(!result.standardOutput.contains("would run:"), "\(mode): \(result.standardOutput)")
+            #expect(!result.standardOutput.contains("would generate"), "\(mode): \(result.standardOutput)")
+        }
     }
 
-    /// gui-automation passes it on too.
-    @Test func guiAutomationPassesTheRunsWindowScreenRequestToTheRunner() async throws {
+    /// `--build-only` launches nothing, so it still builds under the request.
+    @Test func buildOnlyStillBuildsUnderTheRequest() async throws {
         // Arrange
         let stage = try Self.stage()
 
         // Act
-        let result = try await Self.dryRun(["gui-automation", "--app", stage.app], in: stage, screen: "builtin")
+        let result = try await Self.dryRun(["gui-automation", "--build-only"], in: stage, screen: "builtin")
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
-        #expect(result.standardOutput.contains(" TEST_RUNNER_FABRIC_WINDOW_SCREEN=builtin "))
+        #expect(!result.standardOutput.contains(Self.skipLine))
+        #expect(result.standardOutput.contains(" build-for-testing"))
     }
 
-    /// Without the variable neither mode names it.
+    /// Without the request both modes call `xcodebuild test`, and pass on a value of the variable that does not ask
+    /// for the built-in display beside their own variables.
+    @Test func bothModesTestAndPassTheRunsValueOnWithoutTheRequest() async throws {
+        // Arrange
+        let stage = try Self.stage()
+
+        // Act
+        let notify = try await Self.dryRun(["gui-notify", "--banner", "Hello", "--app", stage.app], in: stage, screen: "main")
+        let automation = try await Self.dryRun(["gui-automation", "--app", stage.app], in: stage, screen: "main")
+
+        // Assert
+        #expect(notify.status == 0 && automation.status == 0, "\(notify.standardError) \(automation.standardError)")
+        #expect(notify.standardOutput.contains(" test -only-testing:FabricXCUITests/NotificationClickUITests"))
+        #expect(automation.standardOutput.contains(" test -only-testing:FabricXCUITests/FabricAppUITests"))
+        #expect(notify.standardOutput.contains(" TEST_RUNNER_FABRIC_WINDOW_SCREEN=main "))
+        #expect(notify.standardOutput.contains(" TEST_RUNNER_FABRIC_XCUI_BUNDLE_ID=app.fabric.mac.screen-test "))
+        #expect(automation.standardOutput.contains(" TEST_RUNNER_FABRIC_WINDOW_SCREEN=main "))
+    }
+
+    /// Without the variable neither mode names it, and both test.
     @Test func neitherModePassesARequestTheRunDidNotMake() async throws {
         // Arrange
         let stage = try Self.stage()
@@ -47,6 +75,7 @@ struct UITestScriptScreenTests {
 
         // Assert
         #expect(notify.status == 0 && automation.status == 0)
+        #expect(notify.standardOutput.contains(" test -only-testing:") && automation.standardOutput.contains(" test -only-testing:"))
         #expect(!notify.standardOutput.contains("FABRIC_WINDOW_SCREEN"))
         #expect(!automation.standardOutput.contains("FABRIC_WINDOW_SCREEN"))
     }

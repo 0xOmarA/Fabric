@@ -20,7 +20,15 @@
 # Needs Xcode (`xcode-select -p` inside Xcode.app) and, once, the Accessibility permission of the UI-test runner,
 # which macOS asks the owner for at the first run; the project is generated, never checked in (*.xcodeproj is
 # ignored by git). Generated files and the scratch data root stay under .tools/xcui/ in the repository.
-# Exit status: 0 passed (or built), 1 a test failed, 64 bad arguments, 69 a required tool is missing.
+#
+# While the run asks for the built-in display (FABRIC_WINDOW_SCREEN=builtin, compared without regard to case; the
+# machine queue sets it), neither mode tests: the script prints a skip line and exits 0 before it assembles a bundle
+# or starts `xcodebuild test`. Starting the tests launches the UI-test runner app before any test's setUp can skip,
+# and that launch may ask for the runner's Accessibility permission or turn on Automation Mode, prompts on the main
+# display; the tests then launch Fabric, activating it, and click and type. --build-only still builds (it launches
+# nothing). The owner runs these at the Mac, outside the queue (docs/TESTING.md section 2 "UI").
+# Exit status: 0 passed (or built, or skipped under the request), 1 a test failed, 64 bad arguments, 69 a required
+# tool is missing.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -47,6 +55,12 @@ while [[ $# -gt 0 ]]; do
         *) usage "unknown argument $1" ;;
     esac
 done
+
+# The owner's rule of 2026-11-09: no run that asks for the built-in display starts the UI-test runner (see above).
+if [[ $BUILD_ONLY -eq 0 && "$(printf '%s' "${FABRIC_WINDOW_SCREEN:-}" | tr '[:upper:]' '[:lower:]')" == builtin ]]; then
+    echo "gui-automation.sh: skipped $MODE: FABRIC_WINDOW_SCREEN=builtin asks for the built-in display, and starting the UI-test runner may show prompts on the main display and its tests take the person's focus and input; run it at the Mac outside the queue"
+    exit 0
+fi
 
 # run CMD...: runs the command, or prints it under --dry-run.
 run() {
@@ -107,9 +121,9 @@ if [[ $BUILD_ONLY -eq 1 ]]; then
 fi
 
 # 3. The tests, with the bundle and the scratch root passed to the runner (TEST_RUNNER_ prefixed variables reach
-# the test process without the prefix), and in both modes the run's FABRIC_WINDOW_SCREEN. Both classes skip every test
-# while it is builtin (the machine queue sets it): XCUI's launch activates the app and its clicks and keys are the
-# person's input. What macOS starts on its own in gui-notify (the UI role a banner click starts, the agent
+# the test process without the prefix), and in both modes the run's FABRIC_WINDOW_SCREEN when it is set. A run that
+# asks for the built-in display never gets here (above); both classes also skip every test while it is builtin, for a
+# run started from Xcode. What macOS starts on its own in gui-notify (the UI role a banner click starts, the agent
 # SMAppService registered and the UI role that agent launches) gets no environment of the run: see docs/TESTING.md
 # section 2 "UI".
 case "$MODE" in

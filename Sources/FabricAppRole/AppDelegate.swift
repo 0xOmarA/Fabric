@@ -21,8 +21,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     private let composition: AppComposition
     /// Where events for the role's task go.
     private let events: AppEvents
-    /// The About panel, built the first time Fabric › About Fabric is chosen and kept.
-    private var about: NSWindow?
+    /// The About panel, built the first time Fabric › About Fabric is chosen and kept; a test sets a window that records
+    /// how it is shown in its place, so the menu's path through the delegate is the one it checks.
+    package var about: NSWindow?
 
     /// A delegate of `composition`, reporting to `events`.
     package init(composition: AppComposition, events: AppEvents) {

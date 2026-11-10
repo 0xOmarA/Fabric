@@ -10,8 +10,8 @@ internal import FabricCore
 /// it is open. Those apps also show their windows where they choose, on the main display, and the driver cannot place
 /// them before they show. So whenever the run asks for the built-in display (`WindowScreenRequest.allowsActivation`,
 /// from the request the suite passes on when it launches the driver), with one display or more, each such session
-/// answers `failed` and opens nothing. The reason is `skipped(windowOffTheBuiltInDisplay)` while the built-in display
-/// sits beside another one (`WindowScreenRequest.forbidsUnplacedWindows`), and `skipped(takesFocus)` with the built-in
+/// answers `failed` and opens nothing. The reason is `skipped(windowOffTheBuiltInDisplay)` while a display other than the
+/// built-in one is attached (`WindowScreenRequest.forbidsUnplacedWindows`), and `skipped(takesFocus)` with the built-in
 /// display alone.
 ///
 /// The driver posts no global input at all: no key, and its pointer gestures go to the scratch bundle's process alone
@@ -56,7 +56,7 @@ struct SystemWindowGate {
         if WindowScreenRequest.forbidsUnplacedWindows(environment, displays: displays()) {
             return .failed(
                 reason: "skipped(windowOffTheBuiltInDisplay): \(what) was not opened; it would show on the main display and take the person's "
-                    + "focus, and the run asks for the built-in display beside another one")
+                    + "focus, and the run asks for the built-in display while another display is attached")
         }
         return .failed(
             reason: "skipped(takesFocus): \(what) was not opened; opening it takes the person's focus, and the run asks for the built-in display")

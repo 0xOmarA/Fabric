@@ -19,22 +19,23 @@ struct WindowScreenRequestTests {
         #expect(answers == [true, true, false, false])
     }
 
-    /// Windows the run cannot place are ruled out only when the run asks for the built-in display and it is attached
-    /// beside another display: not with the built-in display alone, not with two external displays, not without the
-    /// request.
-    @Test func unplacedWindowsAreRuledOutOnlyWithTheBuiltInDisplayBesideAnother() {
+    /// Windows the run cannot place are ruled out when the run asks for the built-in display and a display that is not
+    /// the built-in one is attached: beside the built-in display, or alone or with another external one when the lid is
+    /// closed, where another app's window would show on the person's external display. Not with the built-in display
+    /// alone, with no display, or without the request.
+    @Test func unplacedWindowsAreRuledOutWheneverAnExternalDisplayIsAttached() {
         // Arrange
         let asked = ["FABRIC_WINDOW_SCREEN": "builtin"]
         let cases: [([String: String], [Bool])] = [
-            (asked, [false, true]), (asked, [true, false, false]), (asked, [true]), (asked, [false, false]), (asked, []),
-            ([:], [false, true]), (["FABRIC_WINDOW_SCREEN": "main"], [false, true]),
+            (asked, [false, true]), (asked, [true, false, false]), (asked, [false]), (asked, [false, false]), (asked, [true]), (asked, []),
+            ([:], [false, true]), (["FABRIC_WINDOW_SCREEN": "main"], [false]),
         ]
 
         // Act
         let answers = cases.map { WindowScreenRequest.forbidsUnplacedWindows($0.0, displays: $0.1) }
 
         // Assert
-        #expect(answers == [true, true, false, false, false, false, false])
+        #expect(answers == [true, true, true, true, false, false, false, false])
     }
 
     /// A process of the run may activate only while the run does not ask for the built-in display, in any case of the

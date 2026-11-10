@@ -3,28 +3,30 @@ import Testing
 
 extension PlatformChecks.AgentAccessProbes {
     /// AA-P7's Terminal leg: a program run from a shell Terminal starts under `/usr/bin/login` measures as Terminal, a
-    /// `.terminal` host, past `login` and the shells. Like every leg it registers the job, so it is skipped while the run
-    /// asks for the built-in display beside another one (`.registersABackgroundItem`); the leg's own record
-    /// `skipped(windowOffTheBuiltInDisplay)` (`UnplacedWindows`) is the backstop for Terminal's window on that path.
-    @Test(.registersABackgroundItem) func terminalLegNamesTerminal() async throws {
+    /// `.terminal` host, past `login` and the shells. Terminal opens a new window for the leg's script, which becomes its
+    /// key window and takes the keystrokes when Terminal is the app the person is typing in (`open -g` keeps only an app
+    /// that is not active from activating), so the leg is skipped whenever the run asks for the built-in display, with one
+    /// display or more (`.takesFocus`); like every leg it registers the job (`.registersABackgroundItem`). The leg's own
+    /// record `skipped(takesFocus)` (`HostLeg.runInANewWindow`) is the backstop.
+    @Test(.registersABackgroundItem, .takesFocus) func terminalLegNamesTerminal() async throws {
         // Arrange
         let leg = HostLeg.terminal
 
         // Act
-        let outcome = try await leg.run(listening: Self.listening)
+        let outcome = try await leg.runInANewWindow(listening: Self.listening)
 
         // Assert
         leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's iTerm2 leg: as Terminal's, for iTerm2; recorded `skipped(hostAbsent)` when iTerm2 is not installed, and
-    /// `skipped(windowOffTheBuiltInDisplay)` as Terminal's.
-    @Test(.registersABackgroundItem) func iTermLegNamesITerm() async throws {
+    /// skipped as Terminal's whenever the run asks for the built-in display.
+    @Test(.registersABackgroundItem, .takesFocus) func iTermLegNamesITerm() async throws {
         // Arrange
         let leg = HostLeg.iTerm2
 
         // Act
-        let outcome = try await leg.run(listening: Self.listening)
+        let outcome = try await leg.runInANewWindow(listening: Self.listening)
 
         // Assert
         leg.expectDocumentedAnswer(outcome)
@@ -32,7 +34,7 @@ extension PlatformChecks.AgentAccessProbes {
 
     /// AA-P7's `ssh` leg: a program run over `ssh` into this Mac measures as the SSH session (`sshd-session`), a
     /// `.remoteSession` host; recorded `skipped(remoteLoginUnavailable)` when a key login to this Mac does not succeed
-    /// without a prompt (Remote Login off, or no key the Mac accepts).
+    /// without a prompt (Remote Login off, or no key the Mac accepts from a file; no agent is asked, `HostLeg.sshOptions`).
     @Test(.registersABackgroundItem) func sshLegNamesTheRemoteSession() async throws {
         // Arrange
         let leg = HostLeg.ssh
@@ -110,7 +112,8 @@ extension PlatformChecks.AgentAccessProbes {
 
 /// One host of AA-P7: how the leg starts the bundled bridge under it, when it can, and what the measurement must name.
 enum HostLeg: String, CaseIterable {
-    /// Terminal, through a `.command` file Launch Services opens in it (no Automation permission needed).
+    /// Terminal, through a `.command` file Launch Services opens in a new window of it (no Automation permission needed);
+    /// run through `runInANewWindow(listening:)`.
     case terminal
     /// iTerm2, the same way.
     case iTerm2
@@ -167,38 +170,33 @@ enum HostLeg: String, CaseIterable {
         }
     }
 
-    /// Whether this leg's host opens a window for the leg's script: Terminal and iTerm2 do.
-    private var opensWindow: Bool {
-        self == .terminal || self == .iTerm2
-    }
-
-    /// Why this leg must not run here although its host can: its host would open a window for the leg's script on the
-    /// display it chooses, the main one, while the run rules out windows it cannot place (`UnplacedWindows`; nothing
-    /// places a terminal's window before it shows without an Automation grant or a change to the user's own settings of
-    /// that host); nil when it may run. The tmux, screen, `ssh` and `sudo` legs open no window.
-    private func offTheBuiltInDisplay() async -> String? {
-        guard opensWindow else {
-            return nil
+    /// The app that opens a new window for this leg's script: Terminal or iTerm2; nil for the tmux, screen, `ssh` and
+    /// `sudo` legs, which open no window.
+    private var windowApp: String? {
+        switch self {
+        case .terminal: "Terminal"
+        case .iTerm2: "iTerm"
+        case .ssh, .tmux, .screen, .sudo: nil
         }
-        return await MainActor.run { UnplacedWindows.areRuledOut } ? UnplacedWindows.skipReason : nil
     }
 
-    /// `ssh` options that never prompt and never touch the user's own `known_hosts`.
+    /// `ssh` options that never prompt, never ask an agent and never touch the user's own `known_hosts`: `BatchMode`
+    /// stops ssh's own prompts, and `IdentityAgent=none` keeps it from the user's agent, which may ask for its approval in
+    /// a window of its own (1Password's SSH agent does), so the login uses only key files that need no passphrase.
     private static func sshOptions(scratch: URL) -> [String] {
         [
-            "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "BatchMode=yes", "-o", "IdentityAgent=none", "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new",
             "-o", "UserKnownHostsFile=\(scratch.appending(path: "known_hosts").path(percentEncoded: false))",
         ]
     }
 
-    /// Starts `script` under this host without waiting for it.
+    /// Starts `script` under this host without waiting for it; a host that opens a window runs only through
+    /// `runInANewWindow(listening:)`.
     private func start(_ script: URL, scratch: URL) throws {
         let path = script.path(percentEncoded: false)
         switch self {
-        case .terminal:
-            try Processes.tool("/usr/bin/open", ["-g", "-a", "Terminal", path])
-        case .iTerm2:
-            try Processes.tool("/usr/bin/open", ["-g", "-a", "iTerm", path])
+        case .terminal, .iTerm2:
+            throw PlatformCheckError.processFailed("the \(rawValue) leg opens a window, so it runs only in a new window of its app")
         case .ssh:
             try Self.detached("/usr/bin/ssh", Self.sshOptions(scratch: scratch) + ["localhost", "/bin/sh", path])
         case .tmux:
@@ -241,19 +239,39 @@ enum HostLeg: String, CaseIterable {
         try process.run()
     }
 
-    /// Runs the leg and records `AA-P7-<leg>`: when the host can run unattended, a scratch bundle from `listening`
-    /// serves the probe listener, the bridge, started by a script under the host, sends one `tools/list` line from a
-    /// file with its input held open until its answer is written to a file, and the listener's newest measurement is
-    /// the leg's answer; otherwise the
-    /// leg is recorded skipped with its reason and no bundle is started.
+    /// Runs a leg whose host opens no window (tmux, screen, `ssh`, `sudo`) and records `AA-P7-<leg>`, as
+    /// `measure(listening:refusal:start:)` describes.
     func run(listening: () async throws -> PlatformChecks.AgentAccessProbes.Listening) async throws -> LegOutcome {
+        try await measure(listening: listening, refusal: nil) { script, scratch in try start(script, scratch: scratch) }
+    }
+
+    /// Runs the Terminal or iTerm2 leg and records `AA-P7-<leg>`: Launch Services opens the leg's script in a new
+    /// window of the app (`open -g -a`). That window becomes the app's key window, and when the app is the one the person
+    /// is typing in it takes the keystrokes (`-g` keeps only an app that is not active from activating); it shows where
+    /// the app chooses, and it stays after the script ends. So the leg is recorded `skipped(takesFocus)` whenever the run
+    /// asks for the built-in display, with one display or more (`UnplacedWindows.focusIsRuledOut`), before anything
+    /// starts. Its checks carry `.takesFocus`, which skips them first; this record is the backstop.
+    func runInANewWindow(listening: () async throws -> PlatformChecks.AgentAccessProbes.Listening) async throws -> LegOutcome {
+        guard let app = windowApp else {
+            throw PlatformCheckError.processFailed("the \(rawValue) leg opens no window, so it never runs in a new window")
+        }
+        let refusal = UnplacedWindows.focusIsRuledOut ? UnplacedWindows.focusSkipReason : nil
+        return try await measure(listening: listening, refusal: refusal) { script, _ in
+            try Processes.tool("/usr/bin/open", ["-g", "-a", app, script.path(percentEncoded: false)])
+        }
+    }
+
+    /// Runs the leg and records `AA-P7-<leg>`: when the host can run unattended and `refusal` is nil, a scratch bundle
+    /// from `listening` serves the probe listener, the bridge, started by a script under the host (`start`), sends one
+    /// `tools/list` line from a file with its input held open until its answer is written to a file, and the listener's
+    /// newest measurement is the leg's answer; otherwise the leg is recorded skipped with its reason (the host's
+    /// absence first, then `refusal`) and no bundle is started.
+    private func measure(
+        listening: () async throws -> PlatformChecks.AgentAccessProbes.Listening, refusal: String?, start: (URL, URL) throws -> Void
+    ) async throws -> LegOutcome {
         let facts = try FactRecord("AA-P7-\(rawValue)")
         let scratch = try Repository.scratchFolder(named: "aa-p7-\(rawValue)")
-        var skip = unavailable(scratch: scratch)
-        if skip == nil {
-            skip = await offTheBuiltInDisplay()
-        }
-        if let reason = skip {
+        if let reason = unavailable(scratch: scratch) ?? refusal {
             try facts.note("outcome", reason)
             try facts.finish()
             return .skipped(reason)
@@ -266,7 +284,7 @@ enum HostLeg: String, CaseIterable {
         try files.script(helper: bundle.helper).write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path(percentEncoded: false))
         let before = try bundle.records().filter { $0.token == "access-connection" }.count
-        try start(script, scratch: scratch)
+        try start(script, scratch)
         defer { stop() }
         let status = try await files.awaitStatus(timeout: .seconds(45))
         let measured = try bundle.records().filter { $0.token == "access-connection" }.dropFirst(before).map(\.values)

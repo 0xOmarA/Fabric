@@ -389,6 +389,25 @@ import Testing
         #expect(frames.frames.isEmpty)
     }
 
+    /// A call window with no frame saved for its layout whose main window still lies on the external display (shown
+    /// before anything moved it) takes its first place through the placement: it opens on the built-in display, the
+    /// video window and the audio window alike, never on the external one.
+    @Test func callWindowFirstPlaceOnTheMainWindowsExternalDisplayGoesToTheBuiltInOne() throws {
+        // Arrange
+        let screens = [WindowScreenPlacementTests.external, WindowScreenPlacementTests.builtin]
+        let runScreen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { screens })
+        let placement = CallWindowPlacement(
+            frames: MemoryCallWindowFrames(), screen: { WindowScreenPlacementTests.external.visibleFrame }, runScreen: runScreen)
+
+        // Act
+        let video = try #require(Self.window(.video, placement: placement).window?.frame)
+        let audio = try #require(Self.window(.voice, placement: placement).window?.frame)
+
+        // Assert
+        #expect(WindowScreenPlacementTests.builtin.visibleFrame.contains(video), "\(video)")
+        #expect(WindowScreenPlacementTests.builtin.visibleFrame.contains(audio), "\(audio)")
+    }
+
     /// A call window on screen whose layout changes (the call gains video, then the user switches it to the small
     /// window) goes straight to its frame on the built-in display when the frame saved for the new layout lies on the
     /// external display: while it shows it is given no other frame, neither the saved one nor the small window's

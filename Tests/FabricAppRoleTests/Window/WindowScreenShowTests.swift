@@ -246,26 +246,31 @@ struct WindowScreenShowTests {
         #expect(window.orderedAt.allSatisfy { $0 == Self.farOnBuiltin })
     }
 
-    /// Fabric › About Fabric sends `showAboutFabric:` to the app delegate, which enables it, and Fabric's About panel is
-    /// centred on the built-in display before it is made key and ordered front; it shows the bundle's name, version
-    /// with build (each number isolated for bidirectional text, as every text argument of the strings is), and
-    /// copyright.
+    /// Fabric › About Fabric sends `showAboutFabric:` to the app delegate, which enables it and shows its panel through
+    /// `AboutPanel.show`, centred, then made key and ordered front (never AppKit's standard panel, which would record
+    /// nothing here); Fabric's About panel is centred on the built-in display before it is made key and ordered front;
+    /// it shows the bundle's name, version with build (each number isolated for bidirectional text, as every text
+    /// argument of the strings is), and copyright.
     @Test func aboutFabricIsFabricsOwnPanelCentredOnTheBuiltInDisplayBeforeItShows() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let delegate = AppDelegate(composition: open.composition, events: AppEvents())
         let about = open.window.menuBar.menu.items.first?.submenu?.items.first
         let window = Self.recorder(at: CGRect(x: -59900, y: -59900, width: 800, height: 615))
+        let delegated = Self.recorder(at: CGRect(x: -59900, y: -59900, width: 800, height: 615))
+        delegate.about = delegated
         let lines = AboutPanel.Lines(info: ["CFBundleName": "Fabric", "CFBundleShortVersionString": "1.2", "CFBundleVersion": "34", "NSHumanReadableCopyright": "© Fabric"])
 
         // Act
         let enabled = about.map { delegate.validateMenuItem($0) } ?? false
+        delegate.showAboutFabric(about)
         AboutPanel.show(window, on: Self.farPlacement())
         await open.close()
 
         // Assert
         #expect(about?.action == #selector(AppDelegate.showAboutFabric(_:)))
         #expect(enabled)
+        #expect(delegated.centred == 1 && delegated.orderedBy == ["makeKeyAndOrderFront"])
         #expect(window.centred == 1 && window.orderedAt == [Self.farOnBuiltin] && window.orderedBy == ["makeKeyAndOrderFront"])
         #expect([lines.name, lines.version, lines.copyright] == ["Fabric", "Version \u{2068}1.2\u{2069} (\u{2068}34\u{2069})", "© Fabric"])
     }
@@ -424,6 +429,22 @@ struct WindowScreenShowTests {
         #expect(window.orderedBy == ["makeKeyAndOrderFront"])
         #expect(window.sheetsBegun == [1])
         #expect(plain.orderedBy == ["orderFront"])
+    }
+
+    /// A prompt on a closed window that has a controller shows the window through the controller's `showWindow(_:)`,
+    /// with the window already placed on the built-in display, never by ordering the window front itself.
+    @Test func aPromptOnAClosedWindowWithAControllerGoesThroughTheControllersShow() {
+        // Arrange
+        let window = Self.recorder()
+        let controller = ShownFrameRecorder(window: window)
+
+        // Act
+        Self.prompts().inform("The account is not signed in.", on: window)
+
+        // Assert
+        #expect(controller.shownAt == [Self.farOnBuiltin])
+        #expect(window.orderedBy.isEmpty)
+        #expect(window.sheetsBegun.count == 1)
     }
 
     /// The account's details sheet, begun after a read, brings its window forward placed on the built-in display when

@@ -79,6 +79,7 @@ Tests/FabricTestDriverTests/ -> FabricToolingTests  # PermissionRequestOptionTes
 Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant
 Sources/FabricPlatformProbe/ -> FabricToolingTests  # FocusSourceTests: the probe activates only through ProbeFocus, and hands its activation on only after that check
 Tests/FabricSystemTests/ -> FabricToolingTests  # FocusSourceTests: every gui suite skips under the window-screen request, and no system test activates an app
+Tests/FabricAccountTests/ -> FabricToolingTests  # FocusSourceTests: the opt-in keychain suite skips under the window-screen request
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)

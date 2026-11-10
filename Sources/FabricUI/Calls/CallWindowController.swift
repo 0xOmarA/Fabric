@@ -14,8 +14,9 @@ package import FabricCore
 /// window of one size has no resize edge: AppKit gives none of its edges a resize direction, so none shows a resize
 /// cursor. The call's media chooses the size until the user switches it with the title's size button. Each size's frame
 /// is saved as the user moves or resizes the window and when it closes, and the next window of that size opens there
-/// (`CallWindowPlacement`); a panel the run's placement moved saves none, so a run that asks for the built-in display
-/// never replaces the frame the user left (`WindowScreenPlacement`). Closing the panel only hides it: the session
+/// (`CallWindowPlacement`); a panel the run's placement moved saves none, and while the run has a target (it asks for
+/// the built-in display beside another one) neither does a panel in its first place, so such a run never replaces the
+/// frame the user left (`WindowScreenPlacement`). Closing the panel only hides it: the session
 /// belongs to the registry, and ending the call is End's request (V4). The controller reports the close to its owner,
 /// which forgets the window of an ended call.
 package final class CallWindowController: NSWindowController, NSWindowDelegate {
@@ -88,9 +89,13 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// display the run asks for when it was saved on another one (a run without the request saved it there), else its
     /// first place on the main window's screen. The ended window keeps the frame the call ended in. The panel takes its
     /// frame once (`WindowScreenPlacement.place(_:at:)`): one on screen, as the call gains video or the user switches its
-    /// size, goes straight to the frame it ends at, never by way of a saved frame on another display. While the run asks
-    /// for the built-in display, a first place counts as placed (`PlacedFrameKeeping`): it lies on a display the run
-    /// chose (the main window's, which the placement moved, or the built-in one), so the panel saves no frame.
+    /// size, goes straight to the frame it ends at, never by way of a saved frame on another display. While the run has
+    /// a target (`WindowScreenPlacement.target`: it asks for the built-in display beside another one), a first place
+    /// counts as placed (`PlacedFrameKeeping`): it lies on a display the run chose (the main window's, which the placement
+    /// moved, or the built-in one), so the panel saves no frame. With no target (no request, or the built-in display
+    /// alone) the first place is the user's own display, and its frame is saved as the user leaves it. The first place
+    /// goes through the placement too, so a main window that still lies on another display (shown before the watch moved
+    /// it) never takes the call window there.
     private func fit() {
         let wanted = callViewController.windowSize
         guard let window, sizedFor != wanted else {
@@ -126,7 +131,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
             if placement.runScreen.target != nil, let panel = window as? any PlacedFrameKeeping {
                 panel.wasPlaced = true
             }
-            window.setFrame(CallWindowPlacement.frame(size, for: framed, in: placement.visibleFrame), display: false)
+            placement.runScreen.place(window, at: CallWindowPlacement.frame(size, for: framed, in: placement.visibleFrame))
         }
     }
 

@@ -177,7 +177,7 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 /// `PromptWindows`): while the run asks for the built-in display beside another one, a closed or never-shown window is
 /// placed there and shown, since AppKit would otherwise run the sheet as a window of its own on the main display. On a
 /// miniaturised window or one that went away with the hidden app the prompt waits and shows when the window comes back.
-/// With no request the prompt begins on its window as it is, as it always did: on a closed window AppKit runs it at once
+/// With no target (no request, or one display) the prompt begins on its window as it is, as it always did: on a closed window AppKit runs it at once
 /// as a window of its own, on a miniaturised or hidden one it waits for the window.
 ///
 /// A dismissed question, message or person prompt ends its sheet as Cancel does, whether the sheet shows or still waits

@@ -4,12 +4,15 @@
 # allowlist:
 #
 # - a global input post, in every source of Sources/, Tests/ and scripts/: a CGEvent posted to an event tap
-#   (`.post(tap:`), `CGEventPost(` or `CGEventPostToPSN(`, `.postToPSN(`, a keyboard event built to be posted
-#   (`CGEvent(keyboardEventSource:`, `CGEventCreateKeyboardEvent`), `IOHIDPostEvent`, a pointer warp
-#   (`CGWarpMouseCursorPosition`, `CGDisplayMoveCursorToPoint`) and an AppleScript keystroke or click (`keystroke "`,
-#   `key code <n>`, `click at {`), with string contents kept (an AppleScript handed to osascript is a string). Input
-#   lands in whatever app has the person's focus; the test driver presses through Accessibility actions and posts its
-#   pointer gestures to the scratch bundle's process alone (`CGEvent.postToPid`);
+#   (`.post(tap:`, `CGEventTapPostEvent`, `.tapPostEvent(`), `CGEventPost(` or `CGEventPostToPSN(`, `.postToPSN(`, a
+#   keyboard event built to be posted (`CGEvent(keyboardEventSource:`, `CGEventCreateKeyboardEvent`), a key posted
+#   through Accessibility (`AXUIElementPostKeyboardEvent`, which types into whatever app has the focus), `IOHIDPostEvent`,
+#   a pointer warp (`CGWarpMouseCursorPosition`, `CGDisplayMoveCursorToPoint`), an AppleScript keystroke, key press or
+#   click (`keystroke "`, `keystroke (`, `keystroke return` and the other key constants, `key code <n>`, `key down` or
+#   `key up` with a key, `click at {`), and the input tools `cliclick`, Python's `pyautogui` and `pynput`, with string
+#   contents kept (an AppleScript handed to osascript is a string). Input lands in whatever app has the person's focus;
+#   the test driver presses through Accessibility actions and posts its pointer gestures to the scratch bundle's
+#   process alone (`CGEvent.postToPid`);
 # - XCUI's clicks and keys (`.click()`, `.doubleClick()`, `.rightClick()`, `.hover()`, `.press(forDuration:`,
 #   `.scroll(byDeltaX:`, `XCUICoordinate`, `.typeKey(`, `.typeText(`) in Swift code anywhere, and an XCUI launch or
 #   activation (`.launch()`, `.activate()`) in Tests/XCUI/, outside the functions of a class of Tests/XCUI/ whose
@@ -17,15 +20,20 @@
 #   pointer and key events, and a launch activates the app, so the machine queue, which sets the request, never runs
 #   them;
 # - a LaunchServices open that brings the app forward: `"/usr/bin/open"` in Swift whose argument list (up to its first
-#   `]`) lacks `"-g"`, and a shell line that runs `open` without `-g`;
-# - an open configuration set to activate whatever the run asks (`.activates = true`) in test code (Tests/ and the
-#   test-support targets of Lint::SwiftText) and the platform probe, which ask `WindowScreenRequest.allowsActivation`
-#   or `ProbeFocus.mayActivate`.
+#   `]`) lacks `"-g"`; a shell command that runs `open` without `-g`, at the start of a line or after `&&`, `||`, `;`,
+#   `|`, `(`, `$(`, `then`, `do` or `else`; in Python, an argument list that starts with `"open"` or
+#   `"/usr/bin/open"` and lacks a `-g` flag before its `]` or `)`, and a shell command string handed to `os.system` or
+#   `subprocess` that starts with `open` without `-g`;
+# - an open configuration that activates whatever the run asks, in test code (Tests/ and the test-support targets of
+#   Lint::SwiftText) and the platform probe: `.activates = true`, and a `NSWorkspace.OpenConfiguration()` whose
+#   function never sets `activates` after making it, since its default is true. They ask
+#   `WindowScreenRequest.allowsActivation` or `ProbeFocus.mayActivate`.
 #
 # Comments never count: Swift, C and Objective-C are read without them, shell and Python without their comment lines.
 # The engine walks the Swift files of Sources/ and Tests/ and the Python files of Tests/; this rule reads the other
-# kinds (shell, C, Objective-C, AppleScript, Python of Sources/, everything of scripts/) itself. Fixtures/ folders,
-# whose lint fixtures hold these patterns on purpose, and scripts/research/ are not read.
+# kinds (shell, C, Objective-C, AppleScript, Python of Sources/, everything of scripts/, scripts/research/ included)
+# itself. Only Fixtures/ folders, whose lint fixtures hold these patterns on purpose, are not read; there is no
+# allowlist.
 package Lint::Rule::L45;
 
 use strict;
@@ -38,14 +46,20 @@ use Lint::Views;
 my $WHY = 'nothing a run starts posts input into the person\'s apps or takes their focus (docs/TESTING.md 2 "UI")';
 
 # Global input posts: pattern, name.
+# The key names AppleScript's `keystroke`, `key down` and `key up` take without quotes.
+my $APPLESCRIPT_KEY = qr/(?:return|tab|space|enter|linefeed|quote|command|shift|option|control)(?![A-Za-z0-9_])/a;
+
 my @POSTS = (
-    [qr/\.post\(\s*tap:/a, 'an event posted to a tap'],
+    [qr/\.post\(\s*tap:|(?<![A-Za-z0-9_])CGEventTapPostEvent(?![A-Za-z0-9_])|\.tapPostEvent\(/a, 'an event posted to a tap'],
     [qr/(?<![A-Za-z0-9_])CGEventPost(?:ToPSN)?\s*\(/a, 'CGEventPost'],
     [qr/\.postToPSN\(/a, 'postToPSN'],
     [qr/CGEvent\(\s*keyboardEventSource:|(?<![A-Za-z0-9_])CGEventCreateKeyboardEvent(?![A-Za-z0-9_])/a, 'a keyboard event'],
+    [qr/(?<![A-Za-z0-9_])AXUIElementPostKeyboardEvent(?![A-Za-z0-9_])/a, 'a keyboard event posted through Accessibility'],
     [qr/(?<![A-Za-z0-9_])IOHIDPostEvent(?![A-Za-z0-9_])/a, 'a HID event'],
     [qr/(?<![A-Za-z0-9_])(?:CGWarpMouseCursorPosition|CGDisplayMoveCursorToPoint)(?![A-Za-z0-9_])/a, 'a pointer warp'],
-    [qr/(?<![A-Za-z0-9_])keystroke\s+"|(?<![A-Za-z0-9_])key code\s+[0-9]|(?<![A-Za-z0-9_])click at\s*\{/a, 'an AppleScript keystroke or click'],
+    [qr/(?<![A-Za-z0-9_])keystroke\s+(?:"|\(|$APPLESCRIPT_KEY)|(?<![A-Za-z0-9_])key code\s+[0-9]|(?<![A-Za-z0-9_])key (?:down|up)\s+(?:"|\{|$APPLESCRIPT_KEY)|(?<![A-Za-z0-9_])click at\s*\{/a,
+        'an AppleScript keystroke or click'],
+    [qr/(?<![A-Za-z0-9_])(?:cliclick|pyautogui|pynput)(?![A-Za-z0-9_])/a, 'an input tool'],
 );
 
 # XCUI's input: pattern, name.
@@ -68,9 +82,16 @@ my $TYPE = qr/(?<![A-Za-z0-9_.@])(?:enum|struct|class|actor|extension)\s+([A-Za-
 # Names after `class` that declare no type (`class func`, `class var`).
 my %NOT_A_TYPE = map { $_ => 1 } qw(func var let subscript override final static);
 
-# A shell command that runs `open`: at the start of a line (after `run` or `exec`), or anywhere with a flag.
-my $SHELL_OPEN = qr{^\s*(?:run\s+|exec\s+)?(?:/usr/bin/)?open\s|(?:^|[\s;&|(])(?:/usr/bin/)?open\s+-[A-Za-z]}a;
+# A shell command that runs `open`: at the start of a line or of a command after `&&`, `||`, `;`, `|`, `(`, `$(`,
+# `then`, `do` or `else` (after `run`, `exec` or `command`), or anywhere with a flag.
+my $SHELL_OPEN = qr{(?:^|&&|\|\||[;|(]|(?<![A-Za-z0-9_])(?:then|do|else)(?![A-Za-z0-9_]))\s*(?:run\s+|exec\s+|command\s+)?(?:/usr/bin/)?open\s|(?:^|[\s;&|(])(?:/usr/bin/)?open\s+-[A-Za-z]}a;
 my $SHELL_BACKGROUND = qr/\s-[A-Za-z]*g/a;
+
+# A Python argument list that runs `open` (its arguments up to `]` or `)` in group 1), and a shell command string handed
+# to `os.system` or `subprocess` that does (its text up to the closing quote in group 1).
+my $PYTHON_OPEN_LIST = qr{[\[(]\s*["'](?:/usr/bin/)?open["']\s*,([^\])]*)}a;
+my $PYTHON_OPEN_COMMAND = qr{(?:system|run|call|Popen|check_call|check_output|getoutput|getstatusoutput)\(\s*f?["']((?:/usr/bin/)?open\s[^"']*)}a;
+my $PYTHON_BACKGROUND = qr{["']-[A-Za-z]*g}a;
 
 # The kinds this rule reads itself, by folder: everything but the engine's Swift of Sources/ and Tests/ and Python of
 # Tests/.
@@ -196,8 +217,32 @@ sub swift {
                 "activates = true in $function brings the app it opens forward whatever the run asks; set it from "
                     . 'WindowScreenRequest.allowsActivation or ProbeFocus.mayActivate'];
         }
+        while ($string =~ /(?<![A-Za-z0-9_])OpenConfiguration\(\s*\)/ag) {
+            my ($at, $after) = ($-[0], $+[0]);
+            my $close = enclosing_close($string, $at);
+            next if substr($string, $after, $close - $after) =~ /\.activates\s*=/a;
+            my $function = Lint::SwiftText::function_before($string, $at);
+            push @found, [Lint::SwiftText::line_of($code, $at), $at,
+                "an OpenConfiguration in $function never sets activates, whose default brings the app it opens forward; set it "
+                    . 'from WindowScreenRequest.allowsActivation or ProbeFocus.mayActivate'];
+        }
     }
     return @found;
+}
+
+# enclosing_close($string, $offset): the offset of the `}` that closes the innermost function, initialiser or computed
+# property body holding an offset (as Lint::SwiftText::function_before finds it), or the string's length at file level.
+sub enclosing_close {
+    my ($string, $offset) = @_;
+    my $close = length $string;
+    my $head = substr($string, 0, $offset);
+    while ($head =~ /(?<![A-Za-z0-9_.])(?:func\s+[A-Za-z_][A-Za-z0-9_]*|(?:init|deinit|subscript)\b|var\s+[A-Za-z_][A-Za-z0-9_]*\s*:[^={\n]*(?=\{))/gas) {
+        my $open = Lint::SwiftText::body_open($string, pos($head));
+        next unless defined $open && $open < $offset;
+        my $end = Lint::SwiftText::matching($string, $open);
+        $close = $end if $end > $offset;
+    }
+    return $close;
 }
 
 # other($rel, $kind, \@lines): the findings of a shell, Python, C, Objective-C or AppleScript file.
@@ -212,6 +257,18 @@ sub other {
             my $line = $view->[$index];
             next unless $line =~ $SHELL_OPEN && $line !~ $SHELL_BACKGROUND;
             push @found, [$index + 1, 0, 'open without -g brings the app it opens forward, which takes the person\'s focus; pass -g'];
+        }
+    }
+    if ($kind eq 'py') {
+        my $text = joined($view);
+        for my $pattern ([$PYTHON_OPEN_LIST, $PYTHON_BACKGROUND], [$PYTHON_OPEN_COMMAND, $SHELL_BACKGROUND]) {
+            my ($opens, $background) = @$pattern;
+            while ($text->{text} =~ /$opens/g) {
+                my ($at, $arguments) = ($-[0], $1);
+                next if $arguments =~ $background;
+                push @found, [Lint::SwiftText::line_of($text, $at), $at,
+                    'open without -g brings the app it opens forward, which takes the person\'s focus; pass -g'];
+            }
         }
     }
     return @found;
@@ -231,7 +288,6 @@ sub own_files {
                 my $path = $File::Find::name;
                 return unless -f $path && $path =~ /\.([A-Za-z]+)\z/a && $kinds->{$1};
                 my ($kind, $rel) = ($1, substr($path, length($root) + 1));
-                return if $rel =~ m{^scripts/research/};
                 return if $changed && !$changed->{$rel};
                 push @files, [$rel, $kind];
             },

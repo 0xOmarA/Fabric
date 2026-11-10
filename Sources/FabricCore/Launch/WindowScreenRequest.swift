@@ -24,14 +24,16 @@ nonisolated package enum WindowScreenRequest {
     }
 
     /// Whether a window the run cannot place before it shows must not be opened: `environment` asks for the built-in
-    /// display and `displays` (one entry per attached display, true for the Mac's built-in one) has the built-in display
-    /// beside another one. Another app opens its windows where it chooses (System Settings' panes, Control Center, a
-    /// terminal's window), and nothing of the run can move them before they show, so a run skips whatever would open one
-    /// then: the platform suite's checks that drive System Settings or Control Center and its Terminal and iTerm2 legs,
-    /// and the test driver's sessions that open them. With one display, no built-in display or no request, nothing is
-    /// ruled out.
+    /// display and `displays` (one entry per attached display, true for the Mac's built-in one) has a display that is not
+    /// the built-in one, beside it or alone (the lid closed). Another app opens its windows where it chooses (System
+    /// Settings' panes, Control Center, notification banners), the main display, and nothing of the run can move them
+    /// before they show, so a run skips whatever would open one then: the platform suite's checks that drive System
+    /// Settings or Control Center, post notifications or may raise a Keychain dialog. With the built-in display alone, no
+    /// display or no request, nothing is ruled out here; what would take the person's focus (the driver's System
+    /// Settings and Control Center sessions, AA-P7's terminal windows) is ruled out whenever the run asks
+    /// (`allowsActivation`).
     package static func forbidsUnplacedWindows(_ environment: [String: String], displays: [Bool]) -> Bool {
-        asksForBuiltin(environment) && displays.count > 1 && displays.contains(true)
+        asksForBuiltin(environment) && displays.contains(false)
     }
 
     /// Whether a process of the run may activate itself or an app it opens: never while `environment` asks for the

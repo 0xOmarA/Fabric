@@ -121,14 +121,15 @@ struct DriverBackstopTests {
 /// notice) carries `.showsSystemNotificationUI`; one that reads or writes the scratch bundle's login-keychain items from a
 /// role or a probe, where macOS may show a Keychain dialog, carries `.mayShowAKeychainDialog`; one that registers the
 /// job through `SMAppService` (every check that starts both roles), whose "Background Items Added" notification macOS
-/// may show, carries `.registersABackgroundItem`. Those four skip a check only beside another display. A check that
+/// may show, carries `.registersABackgroundItem`. Those four skip a check only while another display is attached. A check that
 /// takes the person's focus carries `.takesFocus`, which skips it whenever the run asks for the built-in display, with
 /// one display or more: its subject is activation or key state (a role activating itself or handing its activation on,
 /// a Finder-style open, the glass shell, which the glass checks measure as the frontmost app and make key, put in full
 /// screen or put back in front), or it drives System Settings or Control Center (which come forward), clicks, replies
 /// to or acts on a notification (macOS activates the role that receives a click, and the reply field and the Options
-/// menu take the keyboard), shows a notice or may raise a Keychain dialog (modal windows that come forward). A posted
-/// banner takes no focus. A check reaches one directly or through
+/// menu take the keyboard), shows a notice or may raise a Keychain dialog (modal windows that come forward), or opens a
+/// file in a new window of a named app (`open -a`, AA-P7's Terminal and iTerm2 legs), which becomes that app's key
+/// window and takes the keystrokes when the person is typing in it. A posted banner takes no focus. A check reaches one directly or through
 /// any helper of the suite: a helper that reaches one makes every caller reach it. A call is a helper's when it names
 /// it on the helper's own type (`ResponseTrial.run(`), bare or on `self` or `Self` inside that type (an extension of
 /// `PlatformChecks.AgentAccessProbes` is inside `AgentAccessProbes`), or, for a helper that is not static, on a value
@@ -171,9 +172,16 @@ struct PlatformSkipTraitTests {
         [#/perform\(\s*"keychain"/#, #/runFromShell\(\s*"keychain-/#, #/runThroughLaunchServices\(\s*"keychain-(?:read|write)"/#]
     }
 
-    /// The rules. `.takesFocus` is reached by an activation or key state of the scratch bundle, and by everything that
-    /// opens System Settings or Control Center, answers a notification, raises a notice or may raise a Keychain dialog,
-    /// since each takes the person's focus with one display or more.
+    /// What opens a file in a new window of a named app (`open -a`, a Terminal or iTerm2 leg of AA-P7): the window
+    /// becomes the app's key window and takes the keystrokes when the app is the one the person is typing in, which
+    /// `-g` does not stop.
+    static var namedAppOpens: Regex<Substring> {
+        #/"\/usr\/bin\/open",\s*\[[^\]]*"-a"/#
+    }
+
+    /// The rules. `.takesFocus` is reached by an activation or key state of the scratch bundle, by an open into a named
+    /// app, and by everything that opens System Settings or Control Center, answers a notification, raises a notice or
+    /// may raise a Keychain dialog, since each takes the person's focus with one display or more.
     static var rules: [Rule] {
         [
             Rule(trait: ".opensSystemSettingsOrControlCenter", reaches: settingsReaches),
@@ -186,7 +194,7 @@ struct PlatformSkipTraitTests {
                 trait: ".takesFocus",
                 reaches: [
                     #/perform\(\s*"(?:openFreshInstance|fullScreen|key|restoreFrame)"/#, #/mode:\s*\.likeFinder\b/#, #/"--platform-probe=glass-shell"/#,
-                    #/\bSystemNotice\(/#,
+                    #/\bSystemNotice\(/#, namedAppOpens,
                 ] + settingsReaches + answerReaches + keychainReaches),
         ]
     }
@@ -198,9 +206,38 @@ struct PlatformSkipTraitTests {
 
     /// Helpers that reach a window only on a path the backstops refuse, never a check's own: authorising the scratch
     /// bundle asks for the permission only while it is undecided and opens System Settings only while it is denied, and
-    /// refuses both while the run rules the windows out (`ScratchBundle.ensureNotificationsAuthorized`,
-    /// `SystemWindowGate`).
+    /// refuses both whenever the run asks for the built-in display, with one display or more
+    /// (`ScratchBundle.ensureNotificationsAuthorized`, `everyBackstopOnlyHelperRefusesBeforeItAsks`; `SystemWindowGate`).
     static let backstopOnly: Set<String> = ["ensureNotificationsAuthorized"]
+
+    /// Where each helper of `backstopOnly` refuses: in its file, the focus check that must come before the request.
+    static var backstopRefusals: [(file: String, function: String, asks: Regex<Substring>)] {
+        [(file: "Tests/Platform/Support/ScratchBundle.swift", function: "ensureNotificationsAuthorized", asks: #/"requestAuthorization"/#)]
+    }
+
+    /// Each helper the trait analysis leaves out refuses under the request, with one display or more, before it asks
+    /// for the permission: the check of `UnplacedWindows.focusIsRuledOut` and its throw come before the request.
+    @Test func everyBackstopOnlyHelperRefusesBeforeItAsks() throws {
+        // Arrange
+        let root = Tooling.repositoryRoot
+
+        // Act
+        var unguarded: [String] = []
+        for refusal in Self.backstopRefusals {
+            let text = try String(contentsOf: root.appending(path: refusal.file), encoding: .utf8)
+            let function = SwiftDeclarations(text).functions.first { $0.name == refusal.function }
+            guard let body = function?.body, let asks = body.firstRange(of: refusal.asks), let check = body.range(of: "if UnplacedWindows.focusIsRuledOut {"),
+                let thrown = body.range(of: "throw ", range: check.upperBound..<body.endIndex), thrown.upperBound < asks.lowerBound
+            else {
+                unguarded.append("\(refusal.file):\(refusal.function)")
+                continue
+            }
+        }
+
+        // Assert
+        #expect(Set(Self.backstopRefusals.map(\.function)) == Self.backstopOnly)
+        #expect(unguarded.isEmpty, "\(unguarded)")
+    }
 
     /// The checks of `files` that reach `rule`'s windows and lack its trait, as `path:function`.
     static func untraited(_ rule: Rule, in files: [(path: String, text: String)]) -> [String] {
@@ -377,9 +414,9 @@ struct PlatformSkipTraitTests {
     /// The focus and registration rules find what they name: a role's activation, the glass shell's launch and its
     /// `fullScreen`, `key` and `restoreFrame`, a Finder-style open, each setting the driver changes or reads in System
     /// Settings or Control Center, a pane or menu-bar extra opened for a tree dump, a notification clicked, replied to or
-    /// acted on, a notice and each login-keychain access; and a registration. Not a new-instance open, a posted banner
-    /// or the delivered notifications listed, which take no focus, nor the permission asked, which `.showsSystemNotificationUI`
-    /// covers.
+    /// acted on, a notice, each login-keychain access and an open into a named app; and a registration. Not a
+    /// new-instance open of a bundle, a posted banner or the delivered notifications listed, which take no focus, nor the
+    /// permission asked, which `.showsSystemNotificationUI` covers.
     @Test func focusAndRegistrationRulesFindTheirCalls() {
         // Arrange
         let focus = Self.rule(".takesFocus")
@@ -395,11 +432,13 @@ struct PlatformSkipTraitTests {
             ".clickNotification(match: match, scope: scope, watch: watch)", ".replyToNotification(match: match, scope: scope, text: text, watch: watch)",
             #".pressNotificationAction(match: match, scope: scope, action: "Mark as Read", watch: watch)"#, "let notice = try SystemNotice(text)",
             #"bundle.perform("keychain", on: .agent, argument: "read")"#, #"bundle.runFromShell("keychain-write")"#,
-            #"bundle.runThroughLaunchServices("keychain-read")"#,
+            #"bundle.runThroughLaunchServices("keychain-read")"#, #"try Processes.tool("/usr/bin/open", ["-g", "-a", app, script.path()])"#,
+            #"try Processes.tool("/usr/bin/open", ["-g", "-a", "Terminal", path])"#,
         ]
         let other = [
             "driver.open(path, mode: .newInstance)", #"shell.perform("keyed", argument: nil)"#, #"bundle.perform("post", on: .app, argument: "n")"#,
             #"send("requestAuthorization", to: .app)"#, #"bundle.perform("listDelivered", on: .agent)"#,
+            #"try Processes.tool("/usr/bin/open", ["-g", "-n"] + WindowScreenRequest.openArguments() + [app.path()])"#,
         ]
 
         // Act
@@ -414,8 +453,8 @@ struct PlatformSkipTraitTests {
     }
 
     /// A check that changes a setting in System Settings, clicks a notification or may raise a Keychain dialog needs
-    /// `.takesFocus` besides the trait of the window it shows: the window trait alone skips it only beside another
-    /// display, and the click, the pane and the dialog take the person's focus with the built-in display alone too.
+    /// `.takesFocus` besides the trait of the window it shows: the window trait alone skips it only while another
+    /// display is attached, and the click, the pane and the dialog take the person's focus with the built-in display alone too.
     @Test func checksThatTakeFocusThroughAnotherAppNeedTakesFocus() {
         // Arrange
         let source = """
@@ -434,6 +473,132 @@ struct PlatformSkipTraitTests {
 
         // Assert
         #expect(untraited == ["Checks.swift:loginItem", "Checks.swift:click", "Checks.swift:custody"])
+    }
+
+    /// A platform function that opens a file in a new window of a named app records the focus skip first: it decides
+    /// `UnplacedWindows.focusIsRuledOut` before the open, so a leg run without its check's trait (another caller, a trait
+    /// dropped) still opens no window under the request.
+    @Test func everyOpenIntoANamedAppChecksTheFocusRuleFirst() throws {
+        // Arrange
+        let files = try Self.platformFiles()
+
+        // Act
+        let openers = files.flatMap { file in
+            SwiftDeclarations(file.text).functions.filter { $0.body.contains(Self.namedAppOpens) }.map { (path: file.path, function: $0) }
+        }
+        let unguarded = openers.filter { entry in
+            guard let open = entry.function.body.firstRange(of: Self.namedAppOpens),
+                let check = entry.function.body.firstRange(of: "UnplacedWindows.focusIsRuledOut ? UnplacedWindows.focusSkipReason")
+            else {
+                return true
+            }
+            return check.lowerBound > open.lowerBound
+        }
+
+        // Assert
+        #expect(openers.map(\.path) == ["Tests/Platform/AgentAccess/Probes/HostKindLegs.swift"])
+        #expect(unguarded.isEmpty, "\(unguarded.map { "\($0.path):\($0.function.name)" })")
+    }
+
+    /// Each trait of the rules skips on its condition with its recorded reason, as `Tests/Platform/Support/UnplacedWindows.swift`
+    /// must write them: the focus trait runs only while the focus is not ruled out, the four window traits only while
+    /// the windows are not; and the two rule-outs read the run's environment through `WindowScreenRequest`. The platform
+    /// target runs only opt-in, so a dropped `!` would otherwise fail nothing.
+    @Test func everySkipTraitSkipsOnItsCondition() throws {
+        // Arrange
+        let text = try String(
+            contentsOf: Tooling.repositoryRoot.appending(path: "Tests/Platform/Support/UnplacedWindows.swift"), encoding: .utf8)
+        let focus = #/\{\s*!UnplacedWindows\.focusIsRuledOut\s*\}/#
+        let windows = #/\{\s*await MainActor\.run \{ !UnplacedWindows\.areRuledOut \}\s*\}/#
+        let expected: [String: (reason: String, condition: Regex<Substring>)] = [
+            ".takesFocus": ("skipped(takesFocus): ", focus), ".registersABackgroundItem": ("skipped(windowOffTheBuiltInDisplay): ", windows),
+            ".mayShowAKeychainDialog": ("skipped(windowOffTheBuiltInDisplay): ", windows),
+            ".showsSystemNotificationUI": ("skipped(windowOffTheBuiltInDisplay): ", windows),
+            ".opensSystemSettingsOrControlCenter": ("skipped(windowOffTheBuiltInDisplay): ", windows),
+        ]
+
+        // Act
+        let wrong = expected.keys.sorted().filter { trait in
+            guard let body = Self.body(of: "static var \(trait.dropFirst()): Self", in: text), let want = expected[trait] else {
+                return true
+            }
+            return !body.contains(".enabled(\n            \"" + want.reason) || !body.contains(want.condition)
+        }
+        let focusRule = Self.body(of: "static var focusIsRuledOut: Bool", in: text) ?? ""
+        let windowRule = Self.body(of: "@MainActor static var areRuledOut: Bool", in: text) ?? ""
+
+        // Assert
+        #expect(Set(expected.keys) == Set(Self.rules.map(\.trait)))
+        #expect(wrong.isEmpty, "\(wrong)")
+        #expect(focusRule.contains(#/\{\s*!WindowScreenRequest\.allowsActivation\(ProcessInfo\.processInfo\.environment\)\s*\}/#))
+        #expect(windowRule.contains(#/return WindowScreenRequest\.forbidsUnplacedWindows\(ProcessInfo\.processInfo\.environment, displays: displays\)/#))
+    }
+
+    /// The text from `head` to the brace that closes the body it opens, braces in comments and strings not counted;
+    /// nil when `text` has no `head` followed by a body.
+    static func body(of head: String, in text: String) -> String? {
+        let characters = Array(text)
+        let masked = SwiftDeclarations.masked(characters)
+        guard let start = SwiftDeclarations.find(Array(head), in: characters, from: 0),
+            let open = SwiftDeclarations.find(["{"], in: masked, from: start + head.count), let close = SwiftDeclarations.matching(masked, open)
+        else {
+            return nil
+        }
+        return String(characters[start...close])
+    }
+
+    /// AA-P7's `ssh` leg never asks an SSH agent, whose approval prompt (1Password's agent shows one) would come forward
+    /// in a window of its own: every `ssh` the platform suite runs takes `HostLeg.sshOptions`, which pass
+    /// `IdentityAgent=none` beside `BatchMode=yes`.
+    @Test func everySshOfThePlatformSuiteAsksNoAgent() throws {
+        // Arrange
+        let files = try Self.platformFiles()
+
+        // Act
+        let functions = files.flatMap { file in SwiftDeclarations(file.text).functions.map { (path: file.path, function: $0) } }
+        let runners = functions.filter { $0.function.body.contains(#""/usr/bin/ssh""#) }
+        let without = runners.filter { !$0.function.body.contains("Self.sshOptions(scratch: scratch)") }.map { "\($0.path):\($0.function.name)" }
+        let options = functions.first { $0.function.type == "HostLeg" && $0.function.name == "sshOptions" }?.function.body ?? ""
+
+        // Assert
+        #expect(!runners.isEmpty)
+        #expect(without.isEmpty, "\(without)")
+        #expect(options.contains(#""-o", "BatchMode=yes""#) && options.contains(#""-o", "IdentityAgent=none""#), "\(options)")
+    }
+
+    /// AA-P7's legs as the suite writes them: a check that runs its leg in a new window of a terminal app
+    /// (`runInANewWindow`, which opens the script with `open -a`) needs `.takesFocus`, and the trait satisfies it; a
+    /// check whose leg runs through `run`, which starts the windowless hosts, does not.
+    @Test func aLegOpenedInATerminalAppsWindowNeedsTakesFocus() {
+        // Arrange
+        let source = """
+            enum HostLeg {
+                case terminal, tmux
+                func run(listening: () async throws -> Listening) async throws -> LegOutcome {
+                    try await measure(listening: listening, refusal: nil) { script, scratch in try start(script, scratch: scratch) }
+                }
+                func runInANewWindow(listening: () async throws -> Listening) async throws -> LegOutcome {
+                    try await measure(listening: listening, refusal: nil) { script, _ in
+                        try Processes.tool("/usr/bin/open", ["-g", "-a", app, script.path(percentEncoded: false)])
+                    }
+                }
+                private func start(_ script: URL, scratch: URL) throws {
+                    try Processes.tool("/opt/homebrew/bin/tmux", ["new-session", "-d", "/bin/sh " + script.path()])
+                }
+            }
+            extension Outer.Probes {
+                @Test(.registersABackgroundItem) func terminal() async throws { _ = try await HostLeg.terminal.runInANewWindow(listening: Self.listening) }
+                @Test(.registersABackgroundItem) func tmux() async throws { _ = try await HostLeg.tmux.run(listening: Self.listening) }
+                @Test(.registersABackgroundItem, .takesFocus) func traced() async throws { let leg = HostLeg.terminal; _ = try await leg.runInANewWindow(listening: Self.listening) }
+            }
+            """
+        let files = [(path: "Checks.swift", text: source)]
+
+        // Act
+        let untraited = Self.untraited(Self.rule(".takesFocus"), in: files)
+
+        // Assert
+        #expect(untraited == ["Checks.swift:terminal"])
     }
 }
 
@@ -489,6 +654,23 @@ struct FocusSourceTests {
 
         // Assert
         #expect(!suites.isEmpty)
+        #expect(unskipped.isEmpty, "\(unskipped)")
+    }
+
+    /// The opt-in keychain suite, whose self-tests read and write the login keychain, skips whenever the run asks for
+    /// the built-in display, as the platform suite's custody checks do: a Keychain dialog comes forward.
+    @Test func theKeychainSuiteIsSkippedUnderTheRequest() throws {
+        // Arrange
+        let files = try ScreenRuleSource.swiftFiles(under: "Tests/FabricAccountTests")
+
+        // Act
+        let suites = files.flatMap { file in
+            Self.suiteAttributes(of: file.text).filter { $0.contains(#"["FABRIC_OPT_IN_SUITE"] == "keychain""#) }.map { (file.path, $0) }
+        }
+        let unskipped = suites.filter { !$0.1.contains(#/\{\s*WindowScreenRequest\.allowsActivation\(ProcessInfo\.processInfo\.environment\)\s*\}/#) }.map(\.0)
+
+        // Assert
+        #expect(suites.map(\.0) == ["Tests/FabricAccountTests/KeychainSuiteTests.swift"])
         #expect(unskipped.isEmpty, "\(unskipped)")
     }
 
