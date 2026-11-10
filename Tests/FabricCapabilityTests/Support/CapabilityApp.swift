@@ -394,6 +394,8 @@ enum CapabilityFailure: Error, CustomStringConvertible {
     case noSettings
     /// The app did not quit: why, the composition's phase and the clock's report.
     case notQuit(String, phase: String, report: String)
+    /// The Add menu's item asked the file chooser with other `visual` flags than its own (true for Photos…).
+    case chooser(String, asked: [Bool])
 
     /// What went wrong.
     var description: String {
@@ -407,6 +409,7 @@ enum CapabilityFailure: Error, CustomStringConvertible {
         case .missingHost(let path): "no FabricHost executable at \(path)"
         case .noSettings: "the Settings window shows no Agents pane"
         case .notQuit(let why, let phase, let report): "the app did not quit (\(phase)): \(why): \(report)"
+        case .chooser(let item, let asked): "\(item) asked the file chooser with the visual flags \(asked)"
         }
     }
 }

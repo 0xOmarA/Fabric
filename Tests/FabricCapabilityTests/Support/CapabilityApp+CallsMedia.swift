@@ -70,6 +70,23 @@ extension CapabilityApp {
         await act { button.performClick(nil) }
     }
 
+    /// The stage the call window of `room` draws, `nil` without a window: an ended call's window stays open with its
+    /// end reason until the user closes it.
+    func callWindowStage(of room: RoomId) throws -> CallStage? {
+        try calls.coordinator.window(for: room)?.callViewController.content.facts.stage
+    }
+
+    /// Settles until tuwunel serves the identity keys of `account`'s signed-in device to `counterpart`, then syncs the
+    /// counterpart once, so nio queries them: what nio encrypts in a room with the app's user from then on, it encrypts
+    /// for the app's device too.
+    func settleKeys(of account: TestAccount, knownTo counterpart: CapabilityCounterpart) async throws {
+        let server = server
+        try await settle("\(account.userID.rawValue)'s new device's keys at tuwunel", untilAsync: {
+            (try? await server.devicesWithKeys(of: account.userID, as: counterpart.account))?.isEmpty == false
+        })
+        try await counterpart.nio.syncOnce()
+    }
+
     /// The call rows of the shown room's timeline, in order.
     func shownCallEvents() throws -> [ShownCallEvent] {
         try window.timeline.displayed.compactMap { item in
@@ -84,16 +101,28 @@ extension CapabilityApp {
 
     /// Chooses `files` from the composer's Add menu (Photos… when `photos`, else Files…), the system's open panel
     /// answering with them, and settles until the composer shows their chips.
+    ///
+    /// The open panel is asked with the composer's `visual` flag, which decides what it lets the user pick: photos and
+    /// videos only for Photos…, any file for Files…. Every flag the chooser was asked with is recorded, and the attach
+    /// fails unless the composer asked once with `photos`' own flag, so a Photos… that offers every file type or a
+    /// Files… that offers only pictures cannot pass.
     func attach(_ files: [URL], photos: Bool) async throws {
         let window = try window
         guard let composer = window.pane.composer else {
             throw CapabilityFailure.noComposer
         }
         let surface = window.pane.composerSurface
-        surface.choose = { _, _, chosen in chosen(files) }
+        let asked = ChooserRequests()
+        surface.choose = { visual, _, chosen in
+            asked.visual.append(visual)
+            chosen(files)
+        }
         let menu = surface.addMenu()
         let item = photos ? 0 : 1
         await act { menu.performActionForItem(at: item) }
+        guard asked.visual == [photos] else {
+            throw CapabilityFailure.chooser(photos ? "Photos…" : "Files…", asked: asked.visual)
+        }
         try await settle("the attachment chips") { composer.attachments.count == files.count }
     }
 
@@ -198,6 +227,14 @@ extension CapabilityApp {
                 state: try snapshot.query(StoredEventsQuery.state, room.rawValue).first ?? 0)
         }.value
     }
+}
+
+/// The `visual` flags the composer asked its file chooser with, in order: true where only photos and videos may be
+/// picked (Photos…), false where any file may (Files…).
+@MainActor
+final class ChooserRequests {
+    /// The flags, oldest first.
+    var visual: [Bool] = []
 }
 
 /// One call row of the shown timeline: the event, its sender, the call it belongs to and what it says.
