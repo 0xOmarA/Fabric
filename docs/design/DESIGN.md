@@ -19936,7 +19936,11 @@ Known render artefacts. The critic is given this list and never fails a render f
   symbol or title. On the toolbar band, whose glass takes its dark look in both modes on screen (2.9.2), the light
   fallback is near-white. The critic pass emulates glass in two steps: the content view is rendered with every glass
   view hidden, then each platter, in the cards and in the toolbar, is painted from that backdrop (blurred inside its
-  own rect only, then tinted, rimmed and shadowed) and its content drawn again on top. Toolbar platters are painted
+  own rect only, then tinted, rimmed and shadowed) and its content drawn again on top. A view of the content view's
+  own that lies over glass on screen (the menu card, emoji picker and delete modal with its scrim of C65, C50 and C68,
+  each the content view's last subview over the hover bar and message box) is left out of the backdrop and of the base
+  the platters are painted on, then drawn again with its shadow after the content's platters and before the toolbar's,
+  so no platter is painted over it. Toolbar platters are painted
   with the dark look in both modes and their glyphs recoloured to the dark look's label role. A tinted control (Send,
   a bar's forward action, End) is painted with its bezel colour's role at the primary prominence
   from the sidecar. A push button tinted through `bezelColor` (the full page's `primaryGreen` button, [D44]) draws
