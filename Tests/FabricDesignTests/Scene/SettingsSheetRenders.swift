@@ -11,8 +11,8 @@ import SwiftUI
 import Testing
 
 /// Settings' sheets in Slack's dialog idiom (3.24.2): Change Password with its fields, with the strength line under New
-/// Password, and its "Your password was changed." ending, light and dark; and the Photo sheet Account Information
-/// presents, whose buttons VoiceOver presses.
+/// Password, and its "Your password was changed." ending, light and dark; and the Photo sheet's buttons as VoiceOver
+/// presses them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsSheetRenders {
@@ -97,91 +97,38 @@ struct SettingsSheetRenders {
 }
 
 extension SettingsSheetRenders {
-    /// Account Information presents the Photo sheet (3.24.2) once Choose Photo… picked a picture: SwiftUI begins it on
-    /// the window the form is in, titled Photo with Cancel and Save. VoiceOver's press of Cancel asks the form to close
-    /// it, which uploads nothing (`closePhotoSheet`), and Save asks it to send the square behind the circle as the sheet
-    /// opened it (`savePhoto`); the form closing it ends the sheet. The window reads as visible, since SwiftUI begins a
-    /// sheet only on a shown window, and holds what is begun on it instead of asking the window server
-    /// (`SheetHoldingWindow`); the buttons are pressed through SwiftUI's own accessibility elements (`DrawnTextReader`).
-    @Test func accountInformationPresentsThePhotoSheetWhoseButtonsVoiceOverPresses() async throws {
+    /// The Photo sheet's buttons as VoiceOver presses them (3.24.2), through SwiftUI's own accessibility elements of the
+    /// hosted sheet (`DrawnTextReader`): titled Photo, its Cancel asks the form to close it, which uploads nothing
+    /// (`closePhotoSheet`), and its Save asks the form to send the square behind the circle as the sheet opened it
+    /// (`savePhoto`). That Account Information presents the sheet is ProfilePhotoTests' (FabricUITests).
+    @Test func photoSheetsCancelAndSaveAsVoiceOverPressesThem() async throws {
         // Arrange
         DrawnTextReader.enable()
-        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
-        let facts = AccountFormFacts(
-            account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
-            password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, photoEditable: true)
         var performed: [AccountFormAction] = []
-        let form = AccountFormModel(facts: facts) { performed.append($0) }
         let image = try #require(ViewTreeIsland.bitmapContext(width: 40, height: 20)?.makeImage())
         let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: image)
-        let window = SheetHoldingWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
+        let host = NSHostingView(rootView: ProfilePhotoSheet(draft: draft) { performed.append($0) })
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 480), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: SettingsPaneViews.accountInformation(form))
         window.contentView = host
-        host.setFrameSize(CGSize(width: 640, height: 900))
+        host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        await SwiftUIElements.mainQueueTurn()
-        let before = window.held.count
 
         // Act
-        form.showPhotoSheet(draft)
-        host.layoutSubtreeIfNeeded()
-        await SwiftUIElements.mainQueueTurn()
-        let sheet = try #require(window.held.first)
-        let content = try #require(sheet.contentView)
-        content.layoutSubtreeIfNeeded()
-        let drawn = SwiftUIElements.labels(in: content)
-        let cancelled = SwiftUIElements.press(AccountFormCopy.cancel, in: content)
+        let drawn = SwiftUIElements.labels(in: host)
+        let cancelled = SwiftUIElements.press(AccountFormCopy.cancel, in: host)
         await SwiftUIElements.mainQueueTurn()
         let afterCancel = performed
-        let saved = SwiftUIElements.press(AccountFormCopy.save, in: content)
+        let saved = SwiftUIElements.press(AccountFormCopy.save, in: host)
         await SwiftUIElements.mainQueueTurn()
-        form.showPhotoSheet(nil)
-        host.layoutSubtreeIfNeeded()
-        await SwiftUIElements.mainQueueTurn()
-        await SwiftUIElements.mainQueueTurn()
-        let ended = window.ended.map { $0 === sheet }
         window.close()
 
         // Assert
-        #expect(before == 0)
-        #expect(window.held.count == 1)
         #expect(drawn.contains(AccountFormCopy.photoSheetTitle), "\(drawn)")
         #expect(cancelled && saved)
         #expect(afterCancel == [.closePhotoSheet])
         #expect(performed == [.closePhotoSheet, .savePhoto(draft.openingCrop)])
         #expect(draft.openingCrop != .whole)
-        #expect(ended == [true])
-    }
-}
-
-/// A window that stands in for one on screen for SwiftUI's sheets: it reads as visible, so a hosted `.sheet` begins on
-/// it, and it holds each sheet begun and records each one ended instead of asking the window server, so nothing shows
-/// and no modal session starts.
-private final class SheetHoldingWindow: NSWindow {
-    /// The sheets begun, in order.
-    private(set) var held: [NSWindow] = []
-    /// The sheets ended, in order.
-    private(set) var ended: [NSWindow] = []
-
-    /// Visible, as the Settings window is while its form shows.
-    override var isVisible: Bool {
-        true
-    }
-
-    /// Holds `sheetWindow`.
-    override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
-        held.append(sheetWindow)
-    }
-
-    /// Records `sheetWindow` ended.
-    override func endSheet(_ sheetWindow: NSWindow) {
-        ended.append(sheetWindow)
-    }
-
-    /// Records `sheetWindow` ended.
-    override func endSheet(_ sheetWindow: NSWindow, returnCode: NSApplication.ModalResponse) {
-        ended.append(sheetWindow)
     }
 }
 
@@ -226,8 +173,7 @@ private enum SwiftUIElements {
         node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) : nil
     }
 
-    /// Runs the blocks the main queue holds now: SwiftUI begins and ends a sheet one main-queue turn after the update
-    /// that asks for it.
+    /// Runs the blocks the main queue holds now, so what a press queued has run.
     static func mainQueueTurn() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             DispatchQueue.main.async {

@@ -3,13 +3,14 @@ import FabricCore
 import FabricMedia
 import FabricPresentation
 import FabricUI
+import ImageIO
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 
 /// Account Information's profile photo (DESIGN 3.24.2) at the view level: the control the form draws, its menu and
 /// VoiceOver actions wired to the form's actions, its "Edit" band on hover and focus, its uploading state, the photo it
-/// draws, the open panel Choose Photo… runs, and the Photo sheet's square.
+/// draws, the open panel Choose Photo… runs, the Photo sheet the form presents and its square.
 @MainActor
 @Suite
 struct ProfilePhotoTests {
@@ -155,6 +156,82 @@ struct ProfilePhotoTests {
         #expect(none.picture == nil)
     }
 
+    /// Account Information presents the Photo sheet (DESIGN 3.24.2) once Choose Photo… picked a picture: SwiftUI begins
+    /// it on the form's window, and its Escape and Return press its Cancel, which asks the form to close it and so
+    /// uploads nothing (`closePhotoSheet`), and its Save, which asks the form to send the square behind the circle as the
+    /// sheet opened it (`savePhoto`); the form closing it ends the sheet. SwiftUI begins a sheet only on a shown window,
+    /// so the window reads as visible only while SwiftUI begins it, and holds what is begun on it instead of asking the
+    /// window server (`SheetHoldingWindow`): nothing shows and no modal session starts. SwiftUI may ask for the sheet it
+    /// shows more than once; it is one sheet.
+    @Test func accountInformationPresentsThePhotoSheet() async throws {
+        // Arrange
+        var performed: [AccountFormAction] = []
+        let model = AccountFormModel(facts: try Self.facts()) { performed.append($0) }
+        let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: try Self.widePicture())
+        let window = SheetHoldingWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer {
+            window.showing = false
+            window.close()
+        }
+        let host = NSHostingView(rootView: SettingsPaneViews.accountInformation(model))
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 640, height: 900))
+        host.layoutSubtreeIfNeeded()
+
+        // Act
+        window.showing = true
+        model.showPhotoSheet(draft)
+        host.layoutSubtreeIfNeeded()
+        await Self.mainQueueTurn()
+        window.showing = false
+        let sheets = Set(window.held.map(ObjectIdentifier.init))
+        let sheet = try #require(window.held.first)
+        let content = try #require(sheet.contentView)
+        content.layoutSubtreeIfNeeded()
+        let escaped = content.performKeyEquivalent(with: try Self.key("\u{1b}", code: 53))
+        await Self.mainQueueTurn()
+        let afterEscape = performed
+        let returned = content.performKeyEquivalent(with: try Self.key("\r", code: 36))
+        await Self.mainQueueTurn()
+        model.showPhotoSheet(nil)
+        host.layoutSubtreeIfNeeded()
+        await Self.mainQueueTurn()
+        await Self.mainQueueTurn()
+
+        // Assert
+        #expect(sheets.count == 1, "\(window.held)")
+        #expect(escaped && returned)
+        #expect(afterEscape == [.closePhotoSheet])
+        #expect(performed == [.closePhotoSheet, .savePhoto(draft.openingCrop)])
+        #expect(draft.openingCrop != .whole)
+        #expect(window.ended.map { $0 === sheet } == [true])
+    }
+
+    /// A key-down event of `characters` with the virtual key `code`, as the sheet's window would hand it on.
+    static func key(_ characters: String, code: UInt16) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    }
+
+    /// Runs the blocks the main queue holds now: SwiftUI begins and ends a sheet, and runs a pressed button's action, a
+    /// main-queue turn after the update or key that asks for it.
+    static func mainQueueTurn() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// A 4 by 2 picture, decoded from a PNG: wider than tall, so the square the Photo sheet opens with is its middle.
+    static func widePicture() throws -> CGImage {
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGNwaDjwHxkzoAsAAEm1E/lCt48FAAAAAElFTkSuQmCC"))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    }
+
     /// Choose Photo…'s open panel (DESIGN 3.24.2) offers one file of the image types alone and no folder: read from the
     /// panel the production chooser runs (`PanelFileChooser.picturePanel()`), configured and never shown.
     @Test func picturePanelOffersImagesOnly() {
@@ -188,5 +265,42 @@ struct ProfilePhotoTests {
         #expect(centred == ProfilePhotoCrop(x: 0.25, y: 0, width: 0.5, height: 1))
         #expect(moved == ProfilePhotoCrop(x: 0, y: 0.25, width: 0.25, height: 0.5))
         #expect(zoom == 4)
+    }
+}
+
+/// A window that stands in for one on screen for SwiftUI's sheets: it reads as visible while `showing`, so a hosted
+/// `.sheet` begins on it, and it holds each sheet begun (as its attached sheet until it ends) and records each one ended
+/// instead of asking the window server.
+private final class SheetHoldingWindow: NSWindow {
+    /// Whether the window reads as visible: only while the test lets SwiftUI begin a sheet.
+    var showing = false
+    /// The sheets begun, in order.
+    private(set) var held: [NSWindow] = []
+    /// The sheets ended, in order.
+    private(set) var ended: [NSWindow] = []
+
+    /// `showing`, never the window server's answer.
+    override var isVisible: Bool {
+        showing
+    }
+
+    /// The sheet begun and not ended, as AppKit attaches it.
+    override var attachedSheet: NSWindow? {
+        held.last { sheet in !ended.contains { $0 === sheet } }
+    }
+
+    /// Holds `sheetWindow`.
+    override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        held.append(sheetWindow)
+    }
+
+    /// Records `sheetWindow` ended.
+    override func endSheet(_ sheetWindow: NSWindow) {
+        ended.append(sheetWindow)
+    }
+
+    /// Records `sheetWindow` ended.
+    override func endSheet(_ sheetWindow: NSWindow, returnCode: NSApplication.ModalResponse) {
+        ended.append(sheetWindow)
     }
 }
