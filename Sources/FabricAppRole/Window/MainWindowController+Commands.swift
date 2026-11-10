@@ -31,6 +31,7 @@ internal import os
 /// no command acts on them: nothing is queued while locked, and no conversation the user cannot see is left, marked or
 /// called.
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
+/// | Show Sidebar | the sign-in page does not cover the window (it hides the list with the shell) | the list pane shown or collapsed |
 /// | Help | always | the Help window |
 extension MainWindowController: MenuCommandHandling {
     /// The reactions Room › React offers, most used first, each as an annotation key carries it: a single code point with
@@ -40,16 +41,16 @@ extension MainWindowController: MenuCommandHandling {
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
         switch command {
-        case .settings, .exportLogs, .reportProblem, .showMainWindow, .toggleSidebar, .help:
+        case .settings, .exportLogs, .reportProblem, .showMainWindow, .help:
             true
+        case .toggleSidebar:
+            signInPage == nil
         case .jumpToLatest:
             messageTimeline.model != nil && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages:
             session != nil && lockedSlots.state == .active
-        case .toggleCompactRows:
-            session != nil
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
         case .toggleInspector:
@@ -108,9 +109,6 @@ extension MainWindowController: MenuCommandHandling {
         case .exportLogs, .reportProblem: presentExportLogs()
         case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
-        case .toggleCompactRows:
-            parts.preferences.compactRows.toggle()
-            applyRowDensity()
         case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
         case .newMessage: askForNewMessage()
         case .newRoom: presentCreateRoom(isSpace: false)
@@ -155,19 +153,13 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Whether `command`'s item is checked: Use Compact Rows while the rows are compact, Unread while the list's switch
-    /// is on, Show Joins and Leaves while the shown conversation's switch is on.
+    /// Whether `command`'s item is checked: Unread while the list's switch is on, Show Joins and Leaves while the shown
+    /// conversation's switch is on.
     package func isChecked(_ command: MenuCommand) -> Bool {
         switch command {
-        case .toggleCompactRows: parts.preferences.compactRows
         case .unread, .joinsAndLeaves: isMenuItemChecked(command)
         default: false
         }
-    }
-
-    /// Shows the shown account's rows at the density the preferences hold (View › Use Compact Rows).
-    func applyRowDensity() {
-        session?.list.setDensity(parts.preferences.compactRows ? .compact : .standard)
     }
 
     // MARK: Navigation
@@ -629,14 +621,12 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Help
 
-    /// Help › Fabric Help.
+    /// Help › Fabric Help, placed first on the display the run asks for (`SurfacePresentation.orderFront`).
     private func openHelp() {
         let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
         help = controller
         statistics.helpOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
+        parts.presentation.orderFront(controller, as: .help)
     }
 }
 

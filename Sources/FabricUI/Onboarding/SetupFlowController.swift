@@ -178,7 +178,7 @@ package final class SetupFlowController: NSViewController {
                 NSWorkspace.shared.open(url)
             }
         case .register, .skipStep, .verifyWithAnotherDevice, .verifyWithRecoveryKey, .copyRecoveryKey, .saveRecoveryKey, .keyWasSaved,
-            .turnOnNotifications, .allowBackgroundItem, .finish:
+            .turnOnNotifications, .allowBackgroundItem, .finish, .submitStage, .toggleAgreement:
             break
         }
     }

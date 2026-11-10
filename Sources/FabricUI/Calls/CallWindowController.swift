@@ -79,8 +79,9 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         window?.title = callViewController.windowTitle
     }
 
-    /// Sizes and places the panel for the controller's size: the saved frame of that size's windows, else its first
-    /// place on the main window's screen. The ended window keeps the frame the call ended in.
+    /// Sizes and places the panel for the controller's size: the saved frame of that size's windows, moved onto the
+    /// display the run asks for when it was saved on another one (a run without the request saved it there), else its
+    /// first place on the main window's screen. The ended window keeps the frame the call ended in.
     private func fit() {
         let wanted = callViewController.windowSize
         guard let window, sizedFor != wanted else {
@@ -114,6 +115,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
                 let restored = window.frame
                 window.setFrame(CGRect(x: restored.minX, y: restored.maxY - size.height, width: size.width, height: size.height), display: false)
             }
+            placement.runScreen.place(window)
         } else {
             window.setFrame(CallWindowPlacement.frame(size, for: framed, in: placement.visibleFrame), display: false)
         }

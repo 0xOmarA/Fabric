@@ -96,7 +96,8 @@ package final class SignInSurface: FrameClient {
                 backend: backend, accounts: accounts, hosts: options.validationHosts, stages: UIAStageModel(), deviceName: Self.deviceName)
             registration = form
             let server = model.serverName ?? options.homeserver.url.host() ?? options.homeserver.url.absoluteString
-            let page = SetupRegistrationController(model: form, server: server, appIcon: NSApplication.shared.applicationIconImage) { [weak self] in
+            let page = SetupRegistrationController(model: form, server: server, appIcon: NSApplication.shared.applicationIconImage, region: model.phoneRegion) {
+                [weak self] in
                 self?.leaveRegistration()
             }
             controller.show(page, back: nil)
