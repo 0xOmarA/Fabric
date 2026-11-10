@@ -729,13 +729,13 @@ struct TraceGeneratorTests {
                 | Timeline: unbounded memory | Windows of at most 400 rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRows` |
 
                 """,
-            "Tests/FabricStoreTests/FenceCheckWorkTests.swift": TraceGeneration.suite(
+            "Tests/FabricStoreTests/Sample/FenceCheckWorkTests.swift": TraceGeneration.suite(
                 "FenceCheckWorkTests",
                 [
                     TraceGeneration.test("fenceCheckSeeksTheOwnershipRowByItsIntegerKey", doc: "The check seeks one row."),
                     TraceGeneration.test("writesRunOnlyTheirTransactionControlScripts", doc: "Writes run only their scripts."),
                 ]),
-            "Tests/FabricSyncTests/StatementPlanTests.swift": TraceGeneration.suite(
+            "Tests/FabricSyncTests/Sample/StatementPlanTests.swift": TraceGeneration.suite(
                 "StatementPlanTests",
                 [
                     TraceGeneration.test("hotStatementsNeverScanLargeTables", doc: "No hot statement scans a large table."),
