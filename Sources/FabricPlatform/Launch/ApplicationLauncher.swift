@@ -72,9 +72,15 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
         return .handedOver(pid: interface.processIdentifier)
     }
 
+    /// The configuration a cold launch naming `activation` opens the bundle with: the window-screen request of this
+    /// launcher's environment passed on.
+    package func configuration(for activation: ActivationLaunch) -> LaunchConfiguration {
+        LaunchConfiguration(activation, environment: environment)
+    }
+
     /// Opens the bundle as a new instance and starts the hand-over to it.
     private func launch(_ activation: ActivationLaunch) async -> LaunchOutcome {
-        let configuration = LaunchConfiguration(activation, environment: environment).openConfiguration()
+        let configuration = configuration(for: activation).openConfiguration()
         let bundle = bundle
         let opened = await ExternalWait.wait(on: "platform.openApplication") { (resumer: TrackedResumer<OpenedApplication, Never>) in
             NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { application, error in

@@ -36,15 +36,20 @@ package struct CallSurfaceDependencies {
     package let alerts: any CallAlertPresenting
     /// Where the call window's failure texts are announced.
     package let poster: any AccessibilityPosting
+    /// The display the run asks windows to open on (`WindowScreenPlacement`): where a call window opens and the ring
+    /// mirror sits at `.screen` while no main window gives its screen.
+    package let runScreen: WindowScreenPlacement
 
     /// Dependencies from their parts.
     package init(
         actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu, menus: any MenuPresenting,
         labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay, ringAnchor: @escaping () -> RingMirrorAnchor = { .screen },
         showConversation: @escaping (RoomId) -> Void = { _ in }, time: TimeSource? = nil, windowFrames: any CallWindowFrames = MemoryCallWindowFrames(),
-        waitsForRoomFacts: Bool = false, alerts: (any CallAlertPresenting)? = nil, poster: any AccessibilityPosting = SystemAccessibilityPoster()
+        waitsForRoomFacts: Bool = false, alerts: (any CallAlertPresenting)? = nil, poster: any AccessibilityPosting = SystemAccessibilityPoster(),
+        runScreen: WindowScreenPlacement = .process
     ) {
         self.poster = poster
+        self.runScreen = runScreen
         self.actions = actions
         self.surfaces = surfaces
         self.deviceMenu = deviceMenu
@@ -445,7 +450,7 @@ package final class CallSurfaceCoordinator {
             content: content, actions: dependencies.actions, surfaces: dependencies.surfaces, deviceMenu: dependencies.deviceMenu,
             menus: dependencies.menus, labels: labels, alerts: dependencies.alerts, poster: dependencies.poster, time: dependencies.time,
             showConversation: { [weak self] room in self?.showConversation(room) })
-        let placement = CallWindowPlacement(frames: dependencies.windowFrames, screen: { [weak self] in self?.screen() })
+        let placement = CallWindowPlacement(frames: dependencies.windowFrames, screen: { [weak self] in self?.screen() }, runScreen: dependencies.runScreen)
         let window = CallWindowController(room: room, callViewController: controller, placement: placement) { [weak self] closedRoom in
             self?.windowClosed(closedRoom)
         }
@@ -467,7 +472,7 @@ package final class CallSurfaceCoordinator {
         }
         let actions = dependencies.actions
         let tasks = tasks
-        let panel = RingMirrorPanel(content: content, name: name, face: face) { control in
+        let panel = RingMirrorPanel(content: content, name: name, face: face, runScreen: dependencies.runScreen) { control in
             switch control {
             case .answer: tasks.spawn { await actions.answer(in: room) }
             case .decline: tasks.spawn { await actions.decline(in: room) }

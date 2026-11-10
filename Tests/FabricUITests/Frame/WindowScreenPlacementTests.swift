@@ -187,6 +187,38 @@ struct WindowScreenPlacementTests {
         #expect(window.frame == frame)
     }
 
+    /// An alert or a modal panel (AppKit runs them at the modal panel level, centred on the main screen) is a window of
+    /// its own and moves to the built-in display; only the levels above it follow a parent.
+    @Test func modalPanelLevelWindowMovesToTheBuiltInDisplay() {
+        // Arrange
+        let window = Self.window(CGRect(x: 1040, y: 557, width: 480, height: 300))
+        window.level = .modalPanel
+        let placement = Self.placement()
+
+        // Act
+        let moved = placement.place(window)
+
+        // Assert
+        #expect(moved)
+        #expect(Self.builtin.visibleFrame.contains(window.frame))
+    }
+
+    /// The watch moves a window that became main on the external display, as it moves one that became key.
+    @Test func watchPlacesAWindowThatBecameMain() {
+        // Arrange
+        let center = NotificationCenter()
+        let watch = WindowScreenWatch(placement: Self.placement(), center: center)
+        let window = Self.window(CGRect(x: 880, y: 400, width: 800, height: 615))
+        watch.start()
+
+        // Act
+        center.post(name: NSWindow.didBecomeMainNotification, object: window)
+
+        // Assert
+        #expect(window.frame == CGRect(x: 2916, y: 197, width: 800, height: 615))
+        #expect(watch.moves == 1)
+    }
+
     /// The watch moves a window that became key on the external display, and leaves one whose occlusion changed
     /// without it becoming visible.
     @Test func watchPlacesAWindowThatBecameKeyButNotOneThatIsNotVisible() {

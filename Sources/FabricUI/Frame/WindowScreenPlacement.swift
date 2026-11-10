@@ -25,10 +25,14 @@ extension PlacementScreen {
     /// for its display id.
     package static func attached() -> [PlacementScreen] {
         NSScreen.screens.map { screen in
-            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            let builtin = number.map { CGDisplayIsBuiltin(CGDirectDisplayID($0.uint32Value)) != 0 } ?? false
-            return PlacementScreen(frame: screen.frame, visibleFrame: screen.visibleFrame, isBuiltin: builtin)
+            PlacementScreen(frame: screen.frame, visibleFrame: screen.visibleFrame, isBuiltin: isBuiltin(screen))
         }
+    }
+
+    /// Whether `screen` is the Mac's built-in display: `CGDisplayIsBuiltin` holds for its display id.
+    package static func isBuiltin(_ screen: NSScreen) -> Bool {
+        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        return number.map { CGDisplayIsBuiltin(CGDirectDisplayID($0.uint32Value)) != 0 } ?? false
     }
 }
 

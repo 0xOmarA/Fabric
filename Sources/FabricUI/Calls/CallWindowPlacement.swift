@@ -19,17 +19,24 @@ package struct CallWindowPlacement {
     package let frames: any CallWindowFrames
     /// The visible frame of the main window's screen, when a main window is open.
     private let screen: () -> CGRect?
+    /// The display the run asks windows to open on (`WindowScreenPlacement`), used while no main window is open.
+    private let runScreen: WindowScreenPlacement
 
-    /// A placement keeping frames in `frames` and opening windows on the screen whose visible frame `screen` gives.
-    package init(frames: any CallWindowFrames = MemoryCallWindowFrames(), screen: @escaping () -> CGRect? = { nil }) {
+    /// A placement keeping frames in `frames` and opening windows on the screen whose visible frame `screen` gives, or
+    /// while it gives none, on the display `runScreen` asks for.
+    package init(
+        frames: any CallWindowFrames = MemoryCallWindowFrames(), screen: @escaping () -> CGRect? = { nil },
+        runScreen: WindowScreenPlacement = .process
+    ) {
         self.frames = frames
         self.screen = screen
+        self.runScreen = runScreen
     }
 
     /// The visible frame windows open in: the main window's screen's, else the built-in screen's when the run asks for
     /// it (`WindowScreenPlacement`), else the main screen's.
     package var visibleFrame: CGRect {
-        screen() ?? WindowScreenPlacement.process.targetVisibleFrame ?? NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        screen() ?? runScreen.targetVisibleFrame ?? NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
     /// The frame a window of `layout` whose frame is `size` first opens at in the visible frame `visible`: the video
