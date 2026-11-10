@@ -24,6 +24,7 @@ enum OperationProgram {
         case .changeRecoveryKey(.newKey): changeToNewKey
         case .changeRecoveryKey(.currentDefault): changeToCurrentDefault
         case .adoptIdentity: adoptIdentity
+        case .adoptBackupKey: adoptBackupKey
         case .enableBackup: enableBackup
         case .disableBackup: disableBackup
         case .resetBackup: resetBackup
@@ -62,22 +63,31 @@ enum OperationProgram {
     ]
 
     /// EI 1.28 `setupRecovery`: describe N, store the held secrets under N, then the compare-and-set switch
-    /// from no default, which detects a recovery set up concurrently elsewhere.
+    /// from no default, which detects a recovery set up concurrently elsewhere. The backup key is among the held
+    /// secrets only when it opens the version read just before; when that read found no version, the same patches
+    /// remove every copy in `m.megolm_backup.v1` read with it, such as one under a key that is no longer the default
+    /// (EI 1.26: the key in `m.megolm_backup.v1` always opens a version that holds every key).
     private static let setupRecovery: [ProgramStep] = [
         ProgramStep(1, .prepareSecretStorage),
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .check(.carryDecision)),
         ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.recoveryCreatedElsewhere))),
         ProgramStep(5, .finish),
     ]
 
     /// EI 1.28 `changeRecoveryKey` to a new key: add every held secret under N, switch from O to N by
-    /// compare-and-set, then remove the O entries it re-encrypted.
+    /// compare-and-set, then remove the O entries it re-encrypted. A held backup key that does not open the version read
+    /// before the adds is not one of them, so `m.megolm_backup.v1` keeps its copy under O, which may be the only copy of
+    /// the current version's key (another device reset the backup); the verdict then asks for that older key. When that
+    /// read found no version, the adds remove every copy in `m.megolm_backup.v1` read with it, O's included: none opens a
+    /// version, and one left under O would be a backup key that opens nothing, whose repair needs a version.
     private static let changeToNewKey: [ProgramStep] = [
         ProgramStep(1, .prepareSecretStorage),
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .check(.carryDecision)),
         ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.concurrentRecoveryKeyChange))),
         ProgramStep(5, .patches(.removeOldCopies, resume: .refetch, onPrecondition: .fault)),
@@ -85,10 +95,15 @@ enum OperationProgram {
     ]
 
     /// `changeRecoveryKey` to the current default: every held secret written under the default the user
-    /// entered (EI 1.26 repairs); the pointer stays.
+    /// entered (EI 1.26 repairs); the pointer stays. The backup key is written only when it opens the version read just
+    /// before, so a stale held key never overwrites the default key's copy of the current version's key. When that read
+    /// found no version, every copy in `m.megolm_backup.v1` read with it is removed, so this repair also clears a copy
+    /// left under an older key, which opens nothing (`secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, _)` with no
+    /// version, whose adoption by the older key cannot succeed).
     private static let changeToCurrentDefault: [ProgramStep] = [
         ProgramStep(1, .prepareSecretStorage),
         ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .check(.carryDecision)),
         ProgramStep(2, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(3, .finish),
     ]
@@ -103,10 +118,21 @@ enum OperationProgram {
         ProgramStep(4, .finish),
     ]
 
+    /// `adoptBackupKey`: open only `m.megolm_backup.v1` with the entered key and read the backup version with it; keep the
+    /// key when it derives the version's public key (adopting the version and restoring it), and sign the version with
+    /// the master key when this device holds the published identity (EI 1.27 trust by key match, 1.28 step 12 c).
+    private static let adoptBackupKey: [ProgramStep] = [
+        ProgramStep(1, .check(.unlockBackupKey)),
+        ProgramStep(2, .signBackup),
+        ProgramStep(3, .finish),
+    ]
+
     /// `enableBackup` (EI 1.27 "Creating a version"): read, create, read again, yield to a concurrent winner,
     /// read again before adopting our own version and once more after storing its key (a device that read no
     /// version before ours existed may create a later one that wins; ours then yields from step 7 or 9 back to
-    /// step 5), store the key until the read-back after it shows it, enable the preference.
+    /// step 5), store the key until the read-back after it shows it, enable the preference. Started without the
+    /// default key, the operation stores no key: it removes every copy `m.megolm_backup.v1` holds instead (each is
+    /// of a key that opens no version) until the read-back finds none.
     private static let enableBackup: [ProgramStep] = [
         ProgramStep(1, .prepareBackup),
         ProgramStep(1, .check(.seenDefault)),
@@ -117,6 +143,7 @@ enum OperationProgram {
         ProgramStep(6, .check(.winnerKey)),
         ProgramStep(7, .check(.stillWinning)),
         ProgramStep(7, .adoptBackup),
+        ProgramStep(8, .check(.backupCopiesWithoutKey)),
         ProgramStep(8, .patches(.storeBackupKey, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(9, .check(.backupKeyStored)),
         ProgramStep(10, .patches(.enableBackupPreference, resume: .refetch, onPrecondition: .fault)),
@@ -132,7 +159,9 @@ enum OperationProgram {
 
     /// `resetBackup` (EI 1.27): restore V afresh (or take the consent), check that this device now holds every key V
     /// holds (or no more than the consent named), create V' and adopt it, wait until every key is in V', then
-    /// replace the key in secret storage from its check step, then delete V.
+    /// replace the key in secret storage from its check step, then delete V. Started without the default key (the
+    /// user went on without the recovery key), the key step stores nothing and removes every copy instead, so the
+    /// configuration verdict reads `backupKeyMissingFromSecretStorage` and asks for the recovery key until it is entered.
     private static let resetBackup: [ProgramStep] = [
         ProgramStep(1, .prepareBackup),
         ProgramStep(1, .check(.seenDefault)),
@@ -218,10 +247,15 @@ enum CheckKind: Sendable, Equatable {
     case masterStillOurs
     /// Master still ours and the default is N; freeze the stale sets (EI 1.28 step 10).
     case switchConfirmed(retryFrom: Int64)
-    /// Whether the backup is carried forward (EI 1.28 step 12 a, b, c).
+    /// `m.megolm_backup.v1`, then the version: whether the held backup key opens the current version, so the backup is
+    /// carried forward (EI 1.28 step 12 a, b, c) and `addHeldSecrets` stores the key only then; with no version, the key
+    /// IDs read are frozen as the stale set that `addHeldSecrets` and step 12 (b) remove.
     case carryDecision
     /// Open the secrets with the entered key and keep the valid ones (adoption).
     case unlockSecrets
+    /// Open `m.megolm_backup.v1` with the entered key and keep the backup key when it opens the version read with it
+    /// (`adoptBackupKey`).
+    case unlockBackupKey
     /// The backup version before creating one.
     case backupBefore
     /// The backup version after creating one: ours, or a concurrent winner.
@@ -234,9 +268,19 @@ enum CheckKind: Sendable, Equatable {
     /// `enableBackup` whose version won: after its key write, the version and `m.megolm_backup.v1` are read again.
     /// Still current and the key under the default opens it: on. Still current but the key was overwritten (a
     /// device that lost late wrote its own): the key is stored again, at most five rounds. Another version current:
-    /// ours lost late and yields from step 5.
+    /// ours lost late and yields from step 5. Without the default key the write was a removal: still current and no
+    /// copy left: on; a copy written since is removed again, in the same rounds.
     case backupKeyStored
-    /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4).
+    /// `enableBackup` whose version won and which the user started without the default key: no version existed
+    /// before ours and our key is stored nowhere, so every copy in `m.megolm_backup.v1` is of a key that opens no
+    /// version. Their key IDs are frozen as the stale set step 8 removes, so the configuration verdict reports
+    /// `backupKeyMissingFromSecretStorage` (whose repair stores the key once the user enters it) and not a copy that
+    /// looks like ours (EI 1.26).
+    case backupCopiesWithoutKey
+    /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4). A
+    /// `resetBackup` the user went on with without the recovery key freezes every key ID instead: the new version's key
+    /// is held only on this device, so no copy there opens it, and one left in place would make the configuration verdict
+    /// read `consistent` while a new device that enters the recovery key gets a key that opens no current version.
     case backupKeyStaleSet
     /// The version to replace is still current and this device holds every key it holds, or the server holds no
     /// more keys than the user consented to lose; otherwise `consentRequired` naming the server's count (EI 1.27
@@ -251,7 +295,8 @@ enum PatchGroup: Sendable, Equatable {
     case describeNewKey
     /// `addEncryption(N)` of each new cross-signing private key (reset).
     case addCrossSigning
-    /// `addEncryption(target)` of each held private key (setup, change).
+    /// `addEncryption(target)` of each held private key (setup, change), and with no backup version
+    /// `removeEncryption(stale set)` on `m.megolm_backup.v1`.
     case addHeldSecrets
     /// The default switch to N: unconditional for a reset, compare-and-set otherwise.
     case switchDefault

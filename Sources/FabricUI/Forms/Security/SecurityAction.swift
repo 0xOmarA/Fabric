@@ -38,8 +38,14 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     /// Turns off the server-side key backup: `m.key_backup` becomes `{enabled: false}` and nothing new is uploaded; the
     /// backup and its key stay where they are, so turning it on again picks the same backup up (EI 1.27).
     case disableBackup
-    /// Replaces the server-side key backup by a new one: the old backup can no longer be used.
-    case resetBackup
+    /// Replaces the server-side key backup by a new one: the old backup can no longer be used. The recovery key or
+    /// passphrase the user entered unlocks the default key the new backup key is stored under (EI 1.27). Without it the
+    /// new key stays on this Mac and the backup key copies in secret storage, which open no current version, are removed,
+    /// so the recovery row asks for the recovery key until it is entered (EI 1.26 `backupKeyMissingFromSecretStorage`).
+    case resetBackup(RecoveryEntry?)
+    /// Resets the key backup after a reset that ended because the old backup holds keys this Mac could not restore: the
+    /// user accepts losing `keysAtRisk` keys, the count the server named (EI 1.27, C73), and the entry is the reset's own.
+    case resetBackupLosingKeys(RecoveryEntry?, keysAtRisk: Int64)
     /// Writes the room keys to a file protected by a passphrase.
     case exportKeys(destination: URL, passphrase: Passphrase)
     /// Reads room keys from a file.
@@ -53,10 +59,10 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     /// Writes the private keys this device holds into secret storage under the default key the entry unlocks: the repair
     /// of `crossSigningMissingFromSecretStorage` and `backupKeyMissingFromSecretStorage` (EI 1.26).
     case storeHeldSecrets(RecoveryEntry)
-    /// Re-encrypts the held secrets under the default key `defaultKey` unlocks; a secret this device does not hold is first
-    /// obtained with `otherKey`, the key it is stored under (`adoptIdentity`): the repair of
-    /// `secretEncryptedWithNonDefaultKey` (EI 1.26).
-    case reencryptUnderDefault(defaultKey: RecoveryEntry, otherKey: RecoveryEntry?)
+    /// Re-encrypts the held secrets under the default key `defaultKey` unlocks; `obtaining`, when this device does not hold
+    /// it, is first obtained with `otherKey`, the key it is stored under (`adoptIdentity` for a cross-signing secret,
+    /// `adoptBackupKey` for `m.megolm_backup.v1`): the repair of `secretEncryptedWithNonDefaultKey` (EI 1.26).
+    case reencryptUnderDefault(defaultKey: RecoveryEntry, otherKey: RecoveryEntry?, obtaining: SecretName)
     /// Removes a secret's copies under keys other than the default: anyone holding one of those keys can no longer read it
     /// (EI 1.26 `secretAlsoEncryptedUnderOtherKeys`, after the user confirms).
     case removeOtherCopies(SecretName, [SecretStorageKeyId])
@@ -65,7 +71,10 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     package var consequences: [SecurityConsequence] {
         switch self {
         case .resetIdentity: [.otherDevicesMustVerifyAgain, .recoveryKeyReplaced, .contactsSeeNewIdentity]
-        case .resetBackup: [.oldBackupUnusable]
+        case .resetBackup(.some): [.oldBackupUnusable]
+        case .resetBackup(.none): [.oldBackupUnusable, .newBackupOnlyOnThisMac]
+        case .resetBackupLosingKeys(.some, let count): [.oldBackupUnusable, .keysOnlyInOldBackupLost(count)]
+        case .resetBackupLosingKeys(.none, let count): [.oldBackupUnusable, .keysOnlyInOldBackupLost(count), .newBackupOnlyOnThisMac]
         case .withdrawVerification(let user): [.userBecomesUnverified(user)]
         case .removeOtherCopies: [.otherKeysLoseAccess]
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .disableBackup, .exportKeys, .importKeys,
@@ -84,7 +93,7 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     package var deadline: Duration {
         switch self {
         case .setUpRecovery, .changeRecoveryKey, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .disableBackup, .resetBackup,
-            .storeHeldSecrets, .reencryptUnderDefault, .removeOtherCopies:
+            .resetBackupLosingKeys, .storeHeldSecrets, .reencryptUnderDefault, .removeOtherCopies:
             .seconds(120)
         case .enterRecovery: .seconds(60)
         case .exportKeys, .importKeys: .seconds(600)
@@ -103,6 +112,10 @@ nonisolated package enum SecurityConsequence: Sendable, Equatable {
     case contactsSeeNewIdentity
     /// Keys backed up so far can no longer be restored from the old backup.
     case oldBackupUnusable
+    /// Reset without the recovery key: only this Mac holds the new backup's key until the user enters the recovery key.
+    case newBackupOnlyOnThisMac
+    /// This many keys are only in the old backup, which this Mac could not restore: they are lost with it.
+    case keysOnlyInOldBackupLost(Int64)
     /// This user is no longer marked verified.
     case userBecomesUnverified(UserId)
     /// Whoever holds one of the other keys can no longer read the secret.
@@ -114,7 +127,7 @@ extension SecurityAction {
     /// cross-signing, recovery or key backup, and keeps key export, import and verifying other people's devices).
     package var accountAction: AccountAction {
         switch self {
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .enableBackup, .disableBackup, .resetBackup, .storeHeldSecrets,
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .enableBackup, .disableBackup, .resetBackup, .resetBackupLosingKeys, .storeHeldSecrets,
             .reencryptUnderDefault, .removeOtherCopies:
             .recoveryAndBackup
         case .bootstrapCrossSigning, .resetIdentity: .crossSigning

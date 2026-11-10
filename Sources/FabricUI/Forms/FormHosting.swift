@@ -19,15 +19,33 @@ package enum FormHosting {
         SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage)
     }
 
-    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10).
-    package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        SetupReauthenticationController(model: model)
+    /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10), in a
+    /// sheet on the main window (`dialogWindow`); its Cancel, while no attempt runs, calls `close`.
+    package static func reauthentication(_ model: ReauthenticationModel, close: @escaping () -> Void) -> NSViewController {
+        SetupReauthenticationController(model: model, close: close)
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each
-    /// stage a page of the sign-in window (DESIGN 3.22.12).
+    /// stage a page of the sign-in window (DESIGN 3.22.12), in a sheet on the window that asked (`dialogWindow`).
     package static func authenticationStage(_ model: UIAStageModel, server: String? = nil) -> NSViewController {
         SetupStageController(model: model, server: server)
+    }
+
+    /// The sheet window of `authenticationStage` and `reauthentication` (DESIGN 3.22.10), which the window that asked
+    /// begins as a sheet: titled only so it can be a sheet (by the controller's title, which follows the page), its
+    /// title bar transparent and without buttons, the page drawn to the window's edges, not resizable, and as large as
+    /// the page asks (`preferredContentSize`: 520 pt wide and as tall as the page's column).
+    package static func dialogWindow(_ controller: NSViewController) -> NSWindow {
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
+        window.isReleasedWhenClosed = false
+        window.setContentSize(controller.preferredContentSize)
+        return window
     }
 
     /// Settings → Notifications.
@@ -78,7 +96,7 @@ package enum FormHosting {
         RoomSettingsTabController(model: model)
     }
 
-    /// Browse Public Rooms in a window of its own, listing the server's rooms as it opens; the address band's Open hands
+    /// Browse Public Rooms in a sheet of its own, listing the server's rooms as it opens; the address band's Open hands
     /// the room it names to `open`, and its close button and Escape call `close`.
     package static func directory(
         _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, createAccount: (() -> Void)? = nil, close: @escaping () -> Void
@@ -90,7 +108,7 @@ package enum FormHosting {
         return page
     }
 
-    /// The space browser of the space named `spaceName` with `topic`, in a window of its own; its close button and
+    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; its close button and
     /// Escape call `close`.
     package static func spaceExplorer(_ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, close: @escaping () -> Void) -> NSViewController {
         let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
@@ -100,7 +118,15 @@ package enum FormHosting {
 
     /// The report form.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: ReportView(model: model, close: close))
+        sheet(ReportView(model: model, close: close))
+    }
+
+    /// Hosts `view` as a form the window shows in a sheet: the sheet's hidden title bar takes no room from it (no safe
+    /// area), so the form starts at the sheet's top edge on screen and off, as the form's own padding places it.
+    private static func sheet<Content: View>(_ view: Content) -> NSViewController {
+        let controller = NSHostingController(rootView: view)
+        controller.safeAreaRegions = []
+        return controller
     }
 }
 

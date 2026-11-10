@@ -4,10 +4,10 @@ package import FabricPresentation
 package import FabricUI
 
 /// Everything the window shows or acts on for one account, outside its main content (DESIGN.md 3.19): its windows
-/// (View Source, the forms, the verification window, the galleries), the sheets on the main window (its details), the
-/// right card's profile panel, its alerts and questions, the containers that open windows of their own (the media
-/// viewers, the call window and ring mirror), and the work in flight that ends in any of them (a store read, a server
-/// request).
+/// (View Source, the verification window, the galleries), its sheets (the details and the forms on the main window, the
+/// authentication dialogs on the window that asked), the right card's profile panel, its alerts and questions, the
+/// containers that open windows of their own (the media viewers, the call window and ring mirror), and the work in
+/// flight that ends in any of them (a store read, a server request).
 ///
 /// Each account has one live scope in the window (`AccountScopes`), which its session takes as `AccountSession.ui` and
 /// which Settings reaches for an account whose session is not open; nothing of the account reaches the screen except
@@ -149,8 +149,8 @@ package final class AccountUIScope {
     }
 
     /// Puts `window` in the middle of the screen (moved onto the display the run asks for) and in front for the account
-    /// (a form, the verification window) and registers it: at the departure it closes, with any sheet on it, and
-    /// `closed` runs. Nil once the account left.
+    /// (the verification window) and registers it: at the departure it closes, with any sheet on it, and `closed` runs.
+    /// Nil once the account left.
     @discardableResult
     package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
         guard isLive else {
@@ -170,7 +170,7 @@ package final class AccountUIScope {
         return entry
     }
 
-    /// Begins `sheet` on `parent` for the account (its details sheet), laid out off screen, and registers it: at the
+    /// Begins `sheet` on `parent` for the account (its details sheet, a form, an authentication dialog), laid out off screen, and registers it: at the
     /// departure the sheets on it end, then it ends, and `ended` runs, also while it is still queued behind another sheet
     /// of `parent` (an alert that was up when it began), so it never shows after the account left. On screen, `parent`
     /// is brought forward first where it must be (`PromptWindows.bringForward(toAskOn:)`): the sheet begins after a
@@ -462,8 +462,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case profilePanel
     /// A View Source window.
     case sourceWindow
-    /// A form window: New Room, Join Room, Invite People, Report, Explore Space, an authentication stage,
-    /// re-authentication.
+    /// A form's sheet on the window: New Room, Join Room, Invite People, Report, Explore Space, an authentication
+    /// stage and re-authentication (the last two as a sign-in page in a sheet on the window that asked).
     case form
     /// The verification window.
     case verification

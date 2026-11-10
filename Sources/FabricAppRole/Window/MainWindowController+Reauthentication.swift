@@ -10,11 +10,13 @@ package import FabricUI
 internal import os
 
 /// Re-authentication of the shown account after a soft logout (ES 1.4.5, EI 1.11): the banner's Sign In Again opens
-/// FabricUI's re-authentication sheet over EI's executor, bound to the account's own user and device (`FlowsReauthentication`
+/// FabricUI's re-authentication sheet, a sign-in page in a sheet on the main window (DESIGN 3.22.10), over EI's
+/// executor, bound to the account's own user and device (`FlowsReauthentication`
 /// with the store's device identity keys for the continuity check and the owner's token refresher, the one writer of the
 /// new pair, waited for while the coordinator re-acquires the soft-logged-out account), offering every method the
 /// homeserver's discovery lists. Nothing is deleted by any outcome; the sheet closes
-/// once the session resumed, the device was replaced, or another process already resumed it.
+/// once the session resumed, the device was replaced, or another process already resumed it, and whenever the user
+/// closes it (its ×, Escape or Cancel), which leaves the account soft logged out with its banner.
 extension MainWindowController {
     /// Opens the re-authentication sheet of the shown account, once it is prepared; the account's scope holds the
     /// preparation, so an account that leaves meanwhile gets no sheet and no message.
@@ -31,7 +33,13 @@ extension MainWindowController {
             }
             switch prepared {
             case .ready(let model):
-                self.present(.reauthentication(model), in: ui, controller: FormHosting.reauthentication(model))
+                let controller = FormHosting.reauthentication(model) { [weak self, weak model] in
+                    guard let self, case .reauthentication(let shown) = self.form?.kind, shown === model else {
+                        return
+                    }
+                    self.closeForm()
+                }
+                self.present(.reauthentication(model), in: ui, controller: controller)
                 guard case .reauthentication(let shown) = self.form?.kind, shown === model else {
                     return
                 }
