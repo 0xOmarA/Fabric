@@ -29,6 +29,10 @@ package struct AgentProcess: Sendable {
     let logouts: PendingServerLogouts
     /// `agent.sqlite`.
     package let agentStore: AgentStatusStore
+    /// The parts each episode's runtime is built over: this process's adapters, stores and running build, with the
+    /// process's one Keychain custodian and one homeserver clock book. Built once at composition, so every reader (the
+    /// runtimes' factory, agent access's composition) holds the same custodian and clocks.
+    let episodeParts: AgentEpisodeParts
 
     /// The launch settings: the role's clocks and the test-suite settings (production for every production bundle).
     package var options: AgentLaunchOptions {
@@ -60,17 +64,13 @@ package struct AgentProcess: Sendable {
         }
         let signals = LoopbackSignals(platform: system.platformSignals)
         let stores = try await openStores(paths, signals: signals)
-        return AgentProcess(
-            system: system, paths: paths, signals: signals, registry: stores.registry, preferences: stores.preferences, logouts: stores.logouts,
-            agentStore: stores.agentStore)
-    }
-
-    /// The parts each episode's runtime is built over: this process's adapters, stores and running build.
-    var episodeParts: AgentEpisodeParts {
-        AgentEpisodeParts(
-            options: system.options, paths: paths, signals: signals, registry: registry, logouts: logouts, agentStore: agentStore,
+        let episodeParts = AgentEpisodeParts(
+            options: system.options, paths: paths, signals: signals, registry: stores.registry, logouts: stores.logouts, agentStore: stores.agentStore,
             presenter: system.presenter, systemEvents: system.systemEvents, build: system.builds.running, appVersion: system.appVersion,
             system: system.episodes)
+        return AgentProcess(
+            system: system, paths: paths, signals: signals, registry: stores.registry, preferences: stores.preferences, logouts: stores.logouts,
+            agentStore: stores.agentStore, episodeParts: episodeParts)
     }
 
     /// The lifecycle's parts over this process, its episodes built by `runtimes`.
