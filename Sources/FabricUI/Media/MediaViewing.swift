@@ -40,6 +40,11 @@ package final class MediaViewing {
         quickLook.count
     }
 
+    /// The Quick Look windows that are open, each with the file it shows: what the user closes to release it.
+    package var quickLookShown: [QuickLookWindowController] {
+        quickLook.windows
+    }
+
     /// How many player windows are open.
     package var playerWindows: Int {
         players.count

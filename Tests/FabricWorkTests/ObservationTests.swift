@@ -118,7 +118,8 @@ import Testing
     /// succeeds with no clock moved. An engine that drops the commit's check because one was running leaves the join
     /// awaiting observation until its 30 s read-back, which on a clock nobody moves never comes (an invite whose
     /// history share failed hung there, `InviteHistoryShareRuntimeTests`). The gate commits the effect and ends the
-    /// hold itself (`ObservationGate`), so the test only runs the engine.
+    /// hold itself (`ObservationGate`), so the test only runs the engine; an engine that never reads the store after
+    /// the commit ends the hold as `engineIdle` and fails the test at once.
     @Test func effectCommittedDuringACheckIsCheckedAgain() async throws {
         // Arrange
         let fixture = try await WorkFixture.fresh()
@@ -126,7 +127,8 @@ import Testing
         let time = ManualTimeSource()
         let room = try TestRooms.r()
         let owner = try await fixture.owner(readers: ObservationGate.readers)
-        let gate = ObservationGate(committing: TestEffects.joined(room), room: room, owner: owner)
+        let gate = ObservationGate(
+            committing: TestEffects.joined(room), room: room, owner: owner, activity: time.activity)
         defer { gate.release() }
         var kinds = try TestRegistry.kinds(server: server)
         try kinds.register(HookedCheckJoinKind(join: JoinKind(server: server), hook: gate))
@@ -166,7 +168,8 @@ import Testing
         try await owner.write { txn throws(StoreFailure) in
             try TestEffects.record(TestEffects.joined(room), room: room, in: &txn)
         }
-        let gate = ObservationGate(committing: "membershipChanged:\(room.rawValue)", room: room, owner: owner)
+        let gate = ObservationGate(
+            committing: "membershipChanged:\(room.rawValue)", room: room, owner: owner, activity: time.activity)
         defer { gate.release() }
         var kinds = try TestRegistry.kinds(server: server)
         try kinds.register(HookedCheckJoinKind(join: JoinKind(server: server), hook: gate))
@@ -229,7 +232,7 @@ import Testing
         // Assert
         #expect(stateAfterTrouble == .awaitingObservation)
         #expect(faultsLeft.isEmpty)
-        #expect(sleepers == ["work.intent.checkRetryTimer", "work.intent.observationDeadline"])
+        #expect(sleepers == ["work.intent.checkRetryTimer.deadline", "work.intent.observationDeadline"])
         #expect(nextDeadline == .seconds(2))
         #expect(row == .noRow)
         #expect(owed == 1)

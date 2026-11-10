@@ -25,6 +25,11 @@ methods, over-long and non-UTF-8 lines) and reads exactly n answers, and `{"acti
 stdout and stderr to their end. It reads in lockstep, so nothing waits on the clock. Every line read is validated as
 the SDK's are; schema_report also counts `"id": null` lines and, per answered method, the answers whose server info
 carried an icon.
+
+`begin_call` (`handle`, `name`, `arguments`) starts a tool call and answers once the SDK has written its request,
+leaving the call running, so a command sent after it (another call) reaches the server after it; `await_call`
+(`handle`) answers that call's result, as `call_tool` answers, once the server answered it. Both are event-driven: the
+write is seen by the transport tap, never waited for on a clock.
 """
 
 import argparse
@@ -400,6 +405,52 @@ class Peer:
         self.client = None
         ORACLE.revision = None
         return {}
+
+    async def cmd_begin_call(self, args):
+        """Starts calling `name` and answers once the SDK wrote the request (or the call ended before writing it)."""
+        handle = args["handle"]
+        if handle in BEGUN_CALLS:
+            raise PeerError("begun", f"a call is already begun as {handle!r}")
+        name = args["name"]
+        written = asyncio.Event()
+
+        def note_written(message):
+            if message.get("method") == "tools/call" and (message.get("params") or {}).get("name") == name:
+                written.set()
+                if note_written in WRITE_HOOKS:
+                    WRITE_HOOKS.remove(note_written)
+
+        async def answered():
+            result = await self.client.call_tool(name, args.get("arguments", {}))
+            return {
+                "is_error": bool(result.is_error),
+                "structured": result.structured_content,
+                "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
+                "meta": result.meta,
+            }
+
+        WRITE_HOOKS.append(note_written)
+        call = asyncio.ensure_future(answered())
+        BEGUN_CALLS[handle] = call
+        seen = asyncio.ensure_future(written.wait())
+        try:
+            await asyncio.wait({call, seen}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            seen.cancel()
+            if note_written in WRITE_HOOKS:
+                WRITE_HOOKS.remove(note_written)
+        return {"written": written.is_set()}
+
+    async def cmd_await_call(self, args):
+        """Answers the result of the call begun as `handle`, once the server answered it."""
+        call = BEGUN_CALLS.pop(args["handle"], None)
+        if call is None:
+            raise PeerError("not_begun", f"no call is begun as {args['handle']!r}")
+        return await call
+
+
+# The tool calls `begin_call` started and `await_call` has not read, by their handle; one peer process is one client.
+BEGUN_CALLS = {}
 
 
 class RawConnection:
