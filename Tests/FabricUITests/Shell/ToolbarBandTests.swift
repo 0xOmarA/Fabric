@@ -132,7 +132,8 @@ struct ToolbarBandTests {
     /// The field's clear button draws Slack's plain cross in the field's secondary ink with that ink's alpha, light and
     /// dark, so it stays light on the aubergine field and the field shows through it as through Slack's (`railLabel`, 88
     /// percent in light): the system's cross followed the window's light appearance and drew dark on the band, and a cross
-    /// tinted without the alpha drew an opaque grey that nothing showed through.
+    /// tinted without the alpha drew an opaque grey that nothing showed through. The ink's fullest pixel is the lightest
+    /// over black; the same pixel over white shows how much of what is under the cross shows through it.
     @Test func clearCrossIsLightOnTheBandField() throws {
         for appearance in [DesignAppearance.light, .dark] {
             // Arrange
@@ -149,8 +150,6 @@ struct ToolbarBandTests {
             withExtendedLifetime(window) {}
 
             // Assert
-            // The ink's fullest pixel is the lightest over black; the same pixel over white shows how much of what is under
-            // the cross shows through it.
             let fullest = try #require(Self.lightestPoint(in: onBlack))
             let black = try #require(Self.colour(in: onBlack, at: fullest))
             let white = try #require(Self.colour(in: onWhite, at: fullest))
