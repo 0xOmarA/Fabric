@@ -527,8 +527,12 @@ struct TraceGeneratorTests {
     /// a possessive before a named test (BB-A6's "PN-S3's `handover...`", C78's "ES-B14's count (`name`)"), an id
     /// beside a named test in one bracket ("(BB-A6, `name`)") or right before one ("cycles: PN-S28c `name`"), and an id
     /// after a named scenario or test in its clause ("`app.mediaScroll` is its report (ES-S4)", "`AppGuiReportTests`
-    /// runs the `app.*` scenarios of ES-B14 and ES-B16"). An id with a narrower noun ("I C52 wake test") hands the row
-    /// part of its tests, so a row without tests of its own lists them with that gap too (the next test has the rest).
+    /// runs the `app.*` scenarios of ES-B14 and ES-B16"). So is any id in a bracket that opens after a named test,
+    /// wherever it sits in that bracket or in a bracket inside it (ES law 14's "`name` (with PN, PN-S18)", C80's
+    /// "`name` (class and thread censuses; also ES-S6 of 4.3)" and "`name` (over handovers; the census of the agent
+    /// (PN-S28))"), so law 14 and C80 list only their own two tests each. An id with a narrower noun ("I C52 wake
+    /// test") hands the row part of its tests, so a row without tests of its own lists them with that gap too (the
+    /// next test has the rest).
     @Test func traceGeneratorTakesARowIdInATestColumnAsItsTestsOnlyWhenItStandsOnItsOwn() async throws {
         // Arrange
         let files = [
@@ -541,6 +545,7 @@ struct TraceGeneratorTests {
                 |------|---------|
                 | C52 | W5.1 |
                 | C78 | W12.1 |
+                | C80 | W12.1 |
                 | C83 | W12.1 |
 
                 """,
@@ -558,6 +563,7 @@ struct TraceGeneratorTests {
                 |------|-----------|------------------|
                 | C52 Sleep and wake | Network epochs | `wakeCancelsBlackHoledLongPollAndReissues` |
                 | C78 Work proportional to history | Rows are O(visible) | ES-B14's count (`inlineImageInterestFollowsTheRows`); `app.mediaScroll` is its report (ES-S4); `mediaSourceLifetimeEndsWithItsWindow` |
+                | C80 Agent leaks | Three layers | `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` (class and thread censuses; also ES-S6 of 4.3), `handoversLeaveNoResidueInTheAgent` (over handovers; the census of the agent (PN-S28)) |
                 | C83 Cold launch O(account) | One indexed query | `firstFrameMakesZeroRequests` and ES-B16's other counts |
 
                 """,
@@ -588,6 +594,8 @@ struct TraceGeneratorTests {
                 | # | Test | Asserts |
                 |---|------|---------|
                 | PN-S3 | `handoverAtEveryPipelinePointLosesAndDuplicatesNothing` | Nothing is lost or duplicated. |
+                | PN-S18 | `ringEndsExactlyOnAnswerCancelOrLifetime`, `ringEndsAtOnceOnAnAnswerElsewhereOrAHangup` | The ring ends. |
+                | PN-S28 | `handoversLeaveNoResidue`, `handoverResidueCensusIsAtItsBaseline` | Handovers leave no residue. |
                 | PN-S28c | `idleHoursLeaveNoResidue` | Idle hours leave no residue. |
 
                 """,
@@ -602,6 +610,12 @@ struct TraceGeneratorTests {
                 | ES-B16 | One application per frame | `catchUpAppliesAtMostOnceToTheUIPerFrame` |
                 | ES-B18 (reporting) | First sign-in | The main-thread clause is ES-B16's count |
 
+                ### 2.2 Laws in scope
+
+                | Law | ES mechanism | Test |
+                |-----|--------------|------|
+                | 14 Monotonic time, server freshness | Breakers on ContinuousClock | S `CallSystemTests/skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge` (with PN, PN-S18); U `ClassifierTests/retryAfterHttpDateUsesServerDate` |
+
                 ### 2.3 Major modes of the ES domains
 
                 | Mode | Mechanism | Test |
@@ -613,6 +627,7 @@ struct TraceGeneratorTests {
                 | ID | Check |
                 |----|-------|
                 | ES-S4 | `AppGuiReportTests` runs the `app.*` scenarios of ES-B14 and ES-B16 on the bench bundle; the gating counts are 1.10's tests |
+                | ES-S6 | `headlessRoleOwnsNoWindowAndRunsProhibited` on the bench bundle |
 
                 """,
             "Tests/FabricSystemTests/HandoverTests.swift": TraceGeneration.suite(
@@ -626,6 +641,25 @@ struct TraceGeneratorTests {
                     TraceGeneration.test("idleHoursLeaveNoResidue", doc: "No residue."),
                     TraceGeneration.test("heldLinesLeaveTheCensusAtItsBaseline", doc: "PN-S28c: held lines leave no residue."),
                     TraceGeneration.test("compositionIsBackAtItsBaselineAfterAQuit", doc: "The composition is back at its baseline."),
+                    TraceGeneration.test("handoversLeaveNoResidueInTheAgent", doc: "No residue in the agent."),
+                    TraceGeneration.test("handoversLeaveNoResidue", doc: "No residue."),
+                    TraceGeneration.test("handoverResidueCensusIsAtItsBaseline", doc: "The census is at its baseline."),
+                ]),
+            "Tests/FabricSystemTests/CallSystemTests.swift": TraceGeneration.suite(
+                "CallSystemTests",
+                [
+                    TraceGeneration.test("skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge", doc: "A skewed ring ends on time."),
+                    TraceGeneration.test("ringEndsAtOnceOnAnAnswerElsewhereOrAHangup", doc: "The ring ends at once."),
+                ]),
+            "Tests/FabricNetTests/ClassifierTests.swift": TraceGeneration.suite(
+                "ClassifierTests", [TraceGeneration.test("retryAfterHttpDateUsesServerDate", doc: "Retry-After uses the server's date.")]),
+            "Tests/FabricIntegrationTests/RingTests.swift": TraceGeneration.suite(
+                "RingTests", [TraceGeneration.test("ringEndsExactlyOnAnswerCancelOrLifetime", doc: "The ring ends exactly.")]),
+            "Tests/FabricSystemTests/AgentBundleGuiTests.swift": TraceGeneration.suite(
+                "AgentBundleGuiTests",
+                [
+                    TraceGeneration.test("headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp", doc: "No app-only state."),
+                    TraceGeneration.test("headlessRoleOwnsNoWindowAndRunsProhibited", doc: "No window."),
                 ]),
             "Tests/FabricIntegrationTests/WakeTests.swift": TraceGeneration.suite(
                 "WakeTests",
@@ -683,6 +717,13 @@ struct TraceGeneratorTests {
         #expect(
             rows["C83"]
                 == GeneratedTraceRow(tests: ["FabricUITests/firstFrameMakesZeroRequests", "FabricUITests/catchUpAppliesAtMostOnceToTheUIPerFrame"], gap: ""))
+        #expect(
+            rows["ES-LAW-14"]
+                == GeneratedTraceRow(tests: ["FabricSystemTests/skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge", "FabricNetTests/retryAfterHttpDateUsesServerDate"], gap: ""))
+        #expect(
+            rows["C80"]
+                == GeneratedTraceRow(
+                    tests: ["FabricSystemTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp", "FabricSystemTests/handoversLeaveNoResidueInTheAgent"], gap: ""))
     }
 
     /// A row id whose own words in a test column name part of that row's tests and no test of it hands the row those
@@ -692,6 +733,8 @@ struct TraceGeneratorTests {
     /// `sync.afterParse` ...", PN-S46's "PN-T14's quarantine, repair and coalescing interleavings") and a narrower noun
     /// ("I C52 wake test"). The same words with the test they mean named after them only locate it, so the row lists
     /// that test alone: "the key-query tests of C51 (`name`)", "PN-S28b's report (`name`)", "C52 wake test (`name`)".
+    /// In a bracket that opens after a named test they only say what that test covers, so C41's "`name` (C8's, above:
+    /// ...)" hands it none of C8's tests.
     @Test func traceGeneratorGivesARowTheTestsOfARowItsTestColumnHandsItPartOfWithTheMentionsGap() async throws {
         // Arrange
         let files = [
@@ -702,6 +745,8 @@ struct TraceGeneratorTests {
 
                 | Mode | Package |
                 |------|---------|
+                | C8 | W5.1 |
+                | C41 | W5.1 |
                 | C51 | W5.1 |
                 | C52 | W5.1 |
                 | C53 | W5.1 |
@@ -724,6 +769,8 @@ struct TraceGeneratorTests {
 
                 | Mode | Mechanism | Regression tests |
                 |------|-----------|------------------|
+                | C8 Handover loses or duplicates | One owner | `everyCutSendIsSentOnce`, `everyCutSendIsSentByItsFinisher` |
+                | C41 Megolm index reuse | Only the owner encrypts | `handoverAtEverySendPointNeverReusesAnIndexOrChain` (C8's, above: each cut send is sent once, by whichever owner finished it), `replayedEventShownOnceNeverFlagged` |
                 | C51 Missing retries | Breakers | `deadRemoteServerYieldsAtMostTwoKeyQueries`, `thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour` |
                 | C52 Sleep and wake | Network epochs | `wakeCancelsBlackHoledLongPollAndReissues`, `interfaceChangeReissuesTheLongPollAtOnce` |
                 | C53 Lost wake | Epochs | `epochChangeNeverRestartsAFlowingBody`, `wakeCancelsTheRequestIssuedBeforeSleep`; I C52 wake test |
@@ -789,6 +836,10 @@ struct TraceGeneratorTests {
                     TraceGeneration.test("handoversLeaveNoResidueInTheAgent", doc: "No residue."),
                     TraceGeneration.test("agentFootprintStaysFlatOverHours", doc: "Flat over hours."),
                     TraceGeneration.test("agentFootprintStaysFlatAfterACatchUp", doc: "Flat after a catch-up."),
+                    TraceGeneration.test("everyCutSendIsSentOnce", doc: "Each cut send is sent once."),
+                    TraceGeneration.test("everyCutSendIsSentByItsFinisher", doc: "The owner that finished it sends it."),
+                    TraceGeneration.test("handoverAtEverySendPointNeverReusesAnIndexOrChain", doc: "No index is reused."),
+                    TraceGeneration.test("replayedEventShownOnceNeverFlagged", doc: "A replay is shown once."),
                 ]),
             "Tests/FabricNotifyTests/Sample/WriterOrderTests.swift": TraceGeneration.suite(
                 "WriterOrderTests",
@@ -856,6 +907,11 @@ struct TraceGeneratorTests {
                         "FabricIntegrationTests/epochCountsEachInterfaceChange", "FabricIntegrationTests/epochLogsEachWakeOfTheMac",
                         "FabricIntegrationTests/wakeCancelsBlackHoledLongPollAndReissues",
                     ], gap: ""))
+        #expect(
+            rows["C41"]
+                == GeneratedTraceRow(
+                    tests: ["FabricSystemTests/handoverAtEverySendPointNeverReusesAnIndexOrChain", "FabricSystemTests/replayedEventShownOnceNeverFlagged"],
+                    gap: ""))
     }
 
     /// BB 9.1's budget table, the single source of every budget, gives `BB-BUD<n>` rows (its laws above are not

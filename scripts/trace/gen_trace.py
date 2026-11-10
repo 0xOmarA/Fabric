@@ -89,6 +89,14 @@ Eighth pass (after the seventh review):
   C75, BB-A7, PN-S46, PN-S55, PN-BUD6 and AA-B2 dropped them silently. The same words followed by the test they mean
   ("the key-query tests of C51 (`name`)", "PN-S28b's report (`AgentSoakGuiReportTests`)") only locate it, and a
   scenario or pipeline point (`sync.afterParse`) names no test. Law cells are read the same way.
+
+Ninth pass (after the eighth review):
+- An id in a bracket that opens after a named test or scenario in its clause, or in a bracket inside one, is a mention
+  wherever it sits in that bracket and in any form, the delegating ones too (in_bracket_after_named). Before, the id
+  was judged by the bracket only when it opened its clause there, so a comma or semicolon before it ("`name` (with PN,
+  PN-S18)", ES law 14; "`name` (class and thread censuses; also ES-S6 of 4.3)", C80) made it stand, and those rows
+  listed PN-S18's and ES-S6's tests under an empty or unrelated Gap; and a delegating form ("`name` (C8's, above:
+  ...)", C41) handed the row that row's tests.
 """
 import json, os, re, sys, collections
 
@@ -711,9 +719,8 @@ def bracket_depths(text):
 
 
 def clause_before(text, depths, at):
-    """The text of the clause `at` ends, at `at`'s bracket depth, nested brackets' contents left out, and where the
-    clause's bracket opens (or -1 at the top level): a clause starts after a `;`, a `:`, a `,` that is not a digit
-    group (2,000) or a sentence's end at that depth."""
+    """The text of the clause `at` ends, at `at`'s bracket depth, nested brackets' contents left out: a clause starts
+    after a `;`, a `:`, a `,` that is not a digit group (2,000), a sentence's end or the open of its bracket."""
     level, out, k = depths[at] if at < len(depths) else 0, [], at - 1
     ticks = False
     while k >= 0:
@@ -725,14 +732,22 @@ def clause_before(text, depths, at):
             k -= 1
             continue
         if depths[k] < level:
-            return ''.join(reversed(out)), k
+            break
         if depths[k] == level:
             if ch in ';:' or (ch == ',' and not (text[k - 1:k].isdigit() and text[k + 1:k + 2].isdigit())) \
                     or (ch == '.' and text[k + 1:k + 2].isspace()):
-                return ''.join(reversed(out)), -1
+                break
             out.append(ch)
         k -= 1
-    return ''.join(reversed(out)), -1
+    return ''.join(reversed(out))
+
+
+def bracket_open(text, depths, at):
+    """Where the innermost bracket around position `at` (inside a bracket) opens."""
+    level, start = depths[at], at
+    while start > 0 and not (depths[start - 1] == level - 1 and text[start - 1] in '(['):
+        start -= 1
+    return start - 1
 
 
 def enclosing_bracket(text, depths, at):
@@ -740,13 +755,27 @@ def enclosing_bracket(text, depths, at):
     if not depths or depths[at] == 0:
         return None
     level = depths[at]
-    start = at
-    while start > 0 and not (depths[start - 1] == level - 1 and text[start - 1] in '(['):
-        start -= 1
+    start = bracket_open(text, depths, at) + 1
     end = at
     while end < len(text) and depths[end] >= level:
         end += 1
     return text[start:end]
+
+
+def in_bracket_after_named(text, depths, at):
+    """Whether position `at` sits in a bracket that opens after a named test or scenario in its clause, or in a bracket
+    inside one, wherever it sits in that bracket: "`name` (PN-S18)", "`name` (with PN, PN-S18)", "`name` (class and
+    thread censuses; also ES-S6 of 4.3)", "`name` (C8's, above: ...)". What such a bracket holds is about that test, so
+    an id there says where it lives or what it covers. The clause before each bracket judges it, never the clauses
+    inside it before the id."""
+    while 0 <= at < len(depths) and depths[at] > 0:
+        at = bracket_open(text, depths, at)
+        if at < 0:
+            return False
+        clause = clause_before(text, depths, at)
+        if names_a_thing(clause) and not coordinated(clause):
+            return True
+    return False
 
 
 def coordinated(clause):
@@ -804,9 +833,12 @@ def test_cell_ids(text):
     context: a possessive before a named test, or one whose noun a test or suite names (PN-S3's `handover...`, ES-B14's
     count (`InlineImageTests/...`), PN-S28b's report (`AgentSoakGuiReportTests`)); an id beside a named test in the same
     bracket ((BB-A6, `handoversKeepAtMostOneSyncInFlight`)) or right before one (PN-S28c `idleHoursLeaveNoResidue`,
-    PN-P7 (`AgentBundleGuiTests/...`)); and an id after a named scenario or test in its clause, or in a bracket right
-    after one (`app.mediaScroll` ... is its report (ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of ES-B1,
-    ...; `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28)).
+    PN-P7 (`AgentBundleGuiTests/...`)); an id after a named scenario or test in its clause (`app.mediaScroll` ... is its
+    report (ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of ES-B1, ...); and any id in a bracket that opens
+    after a named scenario or test in its clause, wherever it sits in the bracket and in any form above, delegating
+    ones too (in_bracket_after_named: `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28), ES law 14's
+    `CallSystemTests/...` (with PN, PN-S18), ES 2.1's C80 `AgentBundleGuiTests/...` (class and thread censuses; also
+    ES-S6 of 4.3), EI 2.1's C41 `handoverAtEverySendPointNeverReusesAnIndexOrChain` (C8's, above: ...)).
 
     A list of ids joined by commas or "and" is read as one: what comes before its first id or after its last id judges
     them all, but a named test right after the list is only its last id's."""
@@ -821,6 +853,9 @@ def test_cell_ids(text):
     standing, delegated = set(), set()
     for run in runs:
         first, last = run[0], run[-1]
+        if in_bracket_after_named(text, depths, first.start()):
+            # A mention in any form, also "<id>'s", a narrower noun or "<noun> tests of <id>".
+            continue
         after = text[last.end():]
         span = bracket_after(after, 0)
         located = span is not None and names_a_test(after[span[0]:span[1] + 1])
@@ -857,16 +892,8 @@ def test_cell_ids(text):
         inside = enclosing_bracket(text, depths, first.start())
         if inside is not None and names_a_thing(inside):
             continue
-        at, follows = first.start(), False
-        while True:
-            clause, opened = clause_before(text, depths, at)
-            if names_a_thing(clause) and not coordinated(clause):
-                follows = True
-                break
-            if opened < 0:
-                break
-            at = opened
-        if not follows:
+        clause = clause_before(text, depths, first.start())
+        if not (names_a_thing(clause) and not coordinated(clause)):
             standing |= set(m.group(1) for m in ids)
     return standing, delegated
 

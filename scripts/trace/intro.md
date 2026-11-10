@@ -54,8 +54,12 @@ lives, or gives context, is only a mention, like the prose's: a possessive befor
 test or suite of its clause names (PN-S3's `handoverAtEveryPipelinePointLosesAndDuplicatesNothing`, PN-S28b's report
 (`AgentSoakGuiReportTests`)), any of the forms above followed by the test it means ("C52 wake test (`name`)"), an id
 beside a named test in one bracket ((BB-A6, `handoversKeepAtMostOneSyncInFlight`)) or right before one (PN-S28c
-`idleHoursLeaveNoResidue`), and an id after a named scenario or test in its clause (`app.mediaScroll` ... is its report
-(ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of ES-B1, ...).
+`idleHoursLeaveNoResidue`), an id after a named scenario or test in its clause (`app.mediaScroll` ... is its report
+(ES-S4); `AppGuiReportTests` runs the `app.*` scenarios of ES-B1, ...), and any id in a bracket that opens after a
+named test or scenario, or in a bracket inside one, wherever it sits in that bracket and in any of the forms above
+(ES law 14's `CallSystemTests/skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge` (with PN, PN-S18), C80's
+`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` (class and thread censuses; also ES-S6 of
+4.3), C41's `handoverAtEverySendPointNeverReusesAnIndexOrChain` (C8's, above: ...)).
 For the rest, a search: lint rules by their fixtures and every test of the rule test files that names the
 rule, operations by the tests that build their endpoint type, modules and some decisions by test name or by the types
 the decision names, PN-BUD17 by the setting it states. The requirements of REQUIREMENTS.md and BB 0.1's design rules
