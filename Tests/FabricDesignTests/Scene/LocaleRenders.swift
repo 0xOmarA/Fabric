@@ -19,16 +19,20 @@ import Testing
 /// child's `Bundle.main` as the shipped app loads `Contents/Resources/<language>.lproj`; Settings and the sign-in
 /// pages take their words from `Localization/en.strings` like the main window (ES 1.8.13).
 ///
-/// Every render is checked for what a long string or the other direction breaks (`TextFitAudit`): no text wider than its
-/// view (cut or truncated), none taller than its view, none drawn outside where its view shows or squeezed to nothing,
-/// none overlapping another, and no system row's sentence whose words ran together; and each state is checked to draw
-/// its own words in the locale's language (`LocaleState.keys`), so a state still in English cannot pass as judged. The
-/// renders and their sidecars go to the critic with the rubric of 5.6.
+/// Every render is checked for what a long string or the other direction breaks (`TextFitAudit`): none of the locale's
+/// words wider than its view (cut or truncated) or taller than it, no text drawn outside where its view shows or squeezed
+/// to nothing, no text over another (a label inside a field and the field's value among them), and no system row's
+/// sentence whose words ran together; and each state is checked to draw its own words in the locale's language
+/// (`LocaleState.keys`), so a state still in English cannot pass as judged. Hosted SwiftUI's texts (Settings' title, its
+/// close button and the Messages & Media pane) are checked for overlaps, the window and the 1 pt minimum by their
+/// elements' frames, not for truncation or a cut inside the window: their elements give no font to measure them at
+/// (`TextFitAudit`; owned by the follow-up named in PLAN W13.2's note). The renders and their sidecars go to the critic
+/// with the rubric of 5.6.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LocaleRenders {
-    /// Each locale's child renders the four states and finds no text that does not fit and no system row's sentence
-    /// whose words ran together (in Arabic, a space measured alone counted nothing, so "Ben Ortiz" drew as "BenOrtiz");
+    /// Each locale's child renders the four states and finds none of the locale's words that does not fit, no text
+    /// unseen or over another, and no system row's sentence whose words ran together (in Arabic, a space measured alone counted nothing, so "Ben Ortiz" drew as "BenOrtiz");
     /// every state draws its words from the locale's table, the process ran in the locale's layout direction, and each
     /// render's sidecar names its set and state.
     @Test(arguments: RenderLocale.allCases)
@@ -79,7 +83,7 @@ struct LocaleRendersChild {
         _ = try DesignAudits.write(renders.map(\.output), surface: "g-locale-\(locale.rawValue)", context: .other, into: folder)
         let words = try LocaleWords(locale)
         let found = renders.flatMap { render in render.findings.map { (render.state.name, $0) } }
-        let gates = { (finding: TextFitFinding) in finding.hidesText || words.concerns(finding) }
+        let gates = { (finding: TextFitFinding) in finding.blocksWhateverTheWords || words.concerns(finding) }
         let report = LocaleRenderReport(
             direction: direction == .rightToLeft ? "rightToLeft" : "leftToRight", untranslated: renders.flatMap(Self.untranslated),
             words: L10n.railHome(), renders: renders.map(\.state.name),
@@ -245,11 +249,12 @@ struct LocaleRenderReport: Sendable, Equatable {
     let words: String
     /// The states rendered.
     let renders: [String]
-    /// What `TextFitAudit` found in the locale's own words (its table's strings and what its formatter wrote), and any
-    /// text it found unseen (drawn outside where its view shows, or squeezed to nothing), each prefixed with its state.
+    /// What `TextFitAudit` found in the locale's own words (its table's strings and what its formatter wrote), any text
+    /// it found unseen (drawn outside where its view shows, or squeezed to nothing) and any two texts drawn over each
+    /// other, whatever their words, each prefixed with its state.
     let findings: [String]
-    /// What it found cut, truncated or overlapping in other text (names, addresses and messages, and words no table
-    /// holds), which a long translation cannot have caused; for the critic, never gating here.
+    /// What it found cut or truncated in other text (names, addresses and messages, and words no table holds), which a
+    /// long translation cannot have caused; for the critic, never gating here.
     let others: [String]
 
     /// Writes the report for `locale` into `folder`.

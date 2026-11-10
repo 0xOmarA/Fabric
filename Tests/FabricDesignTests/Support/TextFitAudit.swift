@@ -14,15 +14,24 @@ import Foundation
 /// - A text is drawn where it shows: inside its own view (a view's drawing is cut at its bounds), inside every ancestor
 ///   that clips (`clipsToBounds`, a layer that masks to its bounds) and inside the window. A text drawn anywhere else
 ///   is not seen at all, so it is the worst cut there is: a header title laid out at x = -9,911, or a tab whose cell
-///   draws its title outside the tab (W13.2's Arabic S1). Hosted SwiftUI's texts (`DrawnTextReader`) are held to the
-///   window the same way.
+///   draws its title outside the tab (W13.2's Arabic S1).
+/// - The texts inside a field or a button count as any other: a label the field holds (the search field's scope label)
+///   and the field editor that draws a focused field's value, measured where it laid its line out. A field being
+///   edited draws no value of its own, and AppKit's own title field inside a button (`NSButtonTextField`, showing the
+///   button's title) is the button's title, which the button is measured for.
+/// - Hosted SwiftUI's texts (`DrawnTextReader`) are held to the window, to the 1 pt minimum and to the overlap rule, by
+///   the frames their accessibility elements give. Their width is not measured against what their font needs: an
+///   element gives a truncated text's full string and its cut frame, but no font (W13.2 probe, 2026-11-10), so a
+///   SwiftUI text truncated or cut by its container inside the window is not found here.
 /// - A shown view that has text and was squeezed under a point wide or tall shows none of it (a long neighbour that
 ///   collapsed it under Auto Layout).
 /// - A view is checked while it is shown: not hidden and not transparent. Inside a scroll view, a row scrolled out of
 ///   its clip view is skipped, and a row scrolled half out of it is scrolling, not clipping, so a clip view's content
 ///   is not held to the clip view or the window.
 /// - Two texts overlap when the frames their text takes (the text's own width inside its view, placed by its
-///   alignment) intersect by more than half a point both ways, unless one view contains the other.
+///   alignment; a hosted text's element frame) intersect by more than half a point both ways, a field's value and a
+///   label inside the field included (W13.2's Arabic S4 drew "glass" over "example.org"). Texts of one view, and a
+///   SwiftUI element and the elements it holds, are one drawing, not two.
 ///
 /// ```swift
 /// let findings = TextFitAudit.findings(in: window)
@@ -49,25 +58,45 @@ enum TextFitAudit {
                         formatted: first.formatted || second.formatted))
             }
         }
-        return findings + hostedFindings(in: window, root: root)
+        return findings + hostedFindings(in: window, root: root, texts: texts)
     }
 
     /// The hosted SwiftUI texts of `window` (`DrawnTextReader`, a container's label and a field's placeholder left out:
-    /// the view walk measures placeholders) that are drawn outside the window or squeezed under a point.
-    private static func hostedFindings(in window: NSWindow, root: NSView) -> [TextFitFinding] {
+    /// the view walk measures placeholders) that are drawn outside the window, squeezed under a point, or over another
+    /// hosted text (one not nested in it) or over one of the view walk's `texts`.
+    private static func hostedFindings(in window: NSWindow, root: NSView, texts: [ShownText]) -> [TextFitFinding] {
         let bounds = NSRect(origin: .zero, size: root.bounds.size)
-        let hosted = DrawnTextReader.texts(of: window).filter { $0.role != NSAccessibility.Role.group.rawValue && $0.role != DrawnTextReader.placeholderRole }
-        return hosted.compactMap { drawn in
-            let frame = NSRect(x: drawn.frame.x, y: drawn.frame.y, width: drawn.frame.width, height: drawn.frame.height)
+        let hosted = DrawnTextReader.placedTexts(of: window).filter {
+            $0.drawn.role != NSAccessibility.Role.group.rawValue && $0.drawn.role != DrawnTextReader.placeholderRole
+        }
+        let frames = hosted.map { NSRect(x: $0.drawn.frame.x, y: $0.drawn.frame.y, width: $0.drawn.frame.width, height: $0.drawn.frame.height) }
+        var findings: [TextFitFinding] = []
+        for (index, placed) in hosted.enumerated() {
+            let drawn = placed.drawn
+            let frame = frames[index]
             let name = "SwiftUI \(drawn.role)"
             if frame.width < collapsed || frame.height < collapsed {
-                return TextFitFinding(kind: .collapsed, text: drawn.text, view: name, frame: frame, wanted: 0, formatted: false)
+                findings.append(TextFitFinding(kind: .collapsed, text: drawn.text, view: name, frame: frame, wanted: 0, formatted: false))
+                continue
             }
-            guard bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) else {
-                return TextFitFinding(kind: .drawnOutside(bounds), text: drawn.text, view: name, frame: frame, wanted: frame.width, formatted: false)
+            if !bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) {
+                findings.append(TextFitFinding(kind: .drawnOutside(bounds), text: drawn.text, view: name, frame: frame, wanted: frame.width, formatted: false))
             }
-            return nil
+            for other in (index + 1)..<hosted.count where !placed.nests(with: hosted[other]) && crosses(frame, frames[other]) {
+                findings.append(
+                    TextFitFinding(kind: .overlaps(hosted[other].drawn.text), text: drawn.text, view: name, frame: frame, wanted: frames[other].width, formatted: false))
+            }
+            for text in texts where crosses(frame, text.inked) {
+                findings.append(TextFitFinding(kind: .overlaps(text.text), text: drawn.text, view: name, frame: frame, wanted: text.inked.width, formatted: text.formatted))
+            }
         }
+        return findings
+    }
+
+    /// Whether `first` and `second` intersect by more than the tolerance both ways.
+    private static func crosses(_ first: NSRect, _ second: NSRect) -> Bool {
+        let shared = first.intersection(second)
+        return !shared.isNull && shared.width > tolerance && shared.height > tolerance
     }
 
     /// The sentences the window's rows draw (each shown `RowTextView` line of a system row, `summary`), in view order.
@@ -92,12 +121,9 @@ enum TextFitAudit {
         }
         let own = view.convert(view.bounds, to: nil).intersection(room)
         texts += shownTexts(of: view, room: own, inScroll: inScroll)
-        if view is NSTextField || view is NSButton {
-            return
-        }
         let isClip = view is NSClipView
         let clips = view.clipsToBounds || view.layer?.masksToBounds == true
-        for subview in view.subviews {
+        for subview in view.subviews where !isTitleField(subview, of: view) {
             collect(subview, room: isClip ? .infinite : clips ? own : room, inScroll: inScroll || isClip, into: &texts)
         }
     }
@@ -109,7 +135,25 @@ enum TextFitAudit {
             return []
         }
         let name = String(describing: type(of: view)) + (view.identifier.map { " \($0.rawValue)" } ?? "")
+        if let editor = view as? NSTextView, editor.isFieldEditor {
+            return fieldEditorText(editor, name: name, window: window, room: room)
+        }
         if let field = view as? NSTextField, let cell = field.cell, !field.stringValue.isEmpty {
+            // While the field is edited its field editor, inside it, draws the value; the field draws none.
+            guard field.currentEditor() == nil else {
+                return []
+            }
+            if let search = cell as? NSSearchFieldCell {
+                let text = search.searchTextRect(forBounds: field.bounds)
+                let value = field.attributedStringValue
+                let need = NSSize(width: value.size().width + 2 * TextFieldPadding.horizontal, height: text.height)
+                let ink = self.ink(of: value, in: text.insetBy(dx: TextFieldPadding.horizontal, dy: 0), alignment: field.alignment, view: field)
+                return [
+                    ShownText(
+                        view: field, viewName: name, text: field.stringValue, available: text.size, needed: need, ink: ink, window: window, room: room,
+                        alignment: field.alignment, origin: text.origin)
+                ]
+            }
             let bounds = field.bounds
             let wraps = cell.wraps && field.maximumNumberOfLines != 1
             let wrapped = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat.greatestFiniteMagnitude))
@@ -159,6 +203,38 @@ enum TextFitAudit {
         return []
     }
 
+    /// Whether `subview` of `parent` is AppKit's own title field inside a button (`NSButtonTextField`), which draws the
+    /// button's title: a text field a button holds that shows the button's title. The button is measured for its title;
+    /// the title field is that drawing, not a second text over it.
+    private static func isTitleField(_ subview: NSView, of parent: NSView) -> Bool {
+        guard let button = parent as? NSButton, let field = subview as? NSTextField else {
+            return false
+        }
+        return !button.title.isEmpty && field.stringValue == button.title
+    }
+
+    /// The line a field editor draws: its text where the editor laid it out (the rect it gives an input method for its
+    /// characters), its ink the glyphs' own bounds inside that line. It scrolls inside its field, so it is never too
+    /// wide; it can still overlap a label the field holds. None while it holds no text or laid none out.
+    private static func fieldEditorText(_ editor: NSTextView, name: String, window: NSWindow, room: NSRect) -> [ShownText] {
+        let string = editor.string
+        guard !string.isEmpty, let storage = ViewTreeIsland.textStorage(of: editor) else {
+            return []
+        }
+        let screen = ViewTreeIsland.firstLineRect(of: editor, range: NSRange(location: 0, length: (string as NSString).length))
+        guard screen.width > 0, screen.height > 0 else {
+            return []
+        }
+        let line = editor.convert(window.convertFromScreen(screen), from: nil)
+        let glyphs = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(storage), .useGlyphPathBounds)
+        let ink = NSRect(x: line.minX + glyphs.minX, y: line.minY, width: glyphs.width, height: line.height)
+        return [
+            ShownText(
+                view: editor, viewName: name, text: string, available: line.size, needed: line.size, ink: ink, window: window, room: room,
+                alignment: .left, origin: line.origin)
+        ]
+    }
+
     /// Where `string`'s glyphs are inked when it is laid out on one line in `rect` of `view` with `alignment`: the
     /// glyphs' own bounds, placed where the alignment starts the line, so a letter's side bearing is no ink. A line
     /// wider than `rect` is cut or truncated inside it, which the width check finds, so its ink is `rect`.
@@ -206,17 +282,15 @@ enum TextFitAudit {
         return view.bounds.width >= collapsed && view.bounds.height >= collapsed && (visible.width <= tolerance || visible.height <= tolerance)
     }
 
-    /// Whether `first` and `second` overlap: their inked frames intersect by more than the tolerance both ways, neither
-    /// view contains the other, and both scroll with the same scroll view (or with none): a transcript row passing under
-    /// the conversation's header is scrolling, not overlapping.
+    /// Whether `first` and `second` overlap: they are texts of two views, their inked frames intersect by more than the
+    /// tolerance both ways, and both scroll with the same scroll view (or with none): a transcript row passing under the
+    /// conversation's header is scrolling, not overlapping. A view inside another counts as any other: a label inside a
+    /// search field drawn over the field's value is an overlap.
     private static func overlap(_ first: ShownText, _ second: ShownText) -> Bool {
-        guard first.view !== second.view, !first.view.isDescendant(of: second.view), !second.view.isDescendant(of: first.view),
-            first.view.enclosingScrollView === second.view.enclosingScrollView
-        else {
+        guard first.view !== second.view, first.view.enclosingScrollView === second.view.enclosingScrollView else {
             return false
         }
-        let shared = first.inked.intersection(second.inked)
-        return !shared.isNull && shared.width > tolerance && shared.height > tolerance
+        return crosses(first.inked, second.inked)
     }
 }
 
@@ -338,6 +412,16 @@ struct TextFitFinding: Sendable, Equatable, CustomStringConvertible {
         switch kind {
         case .drawnOutside, .collapsed: true
         case .tooWide, .tooTall, .overlaps: false
+        }
+    }
+
+    /// Whether the finding is a blocker whatever words the texts hold (DESIGN.md 5.6: text clipped, overlapping or
+    /// illegible): a text that cannot be seen, or two texts drawn over each other. A truncated name can be a design's
+    /// choice; a name drawn over a query never is.
+    var blocksWhateverTheWords: Bool {
+        switch kind {
+        case .drawnOutside, .collapsed, .overlaps: true
+        case .tooWide, .tooTall: false
         }
     }
 }

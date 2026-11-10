@@ -661,7 +661,23 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let typed = (text as NSString).size(withAttributes: [.font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard)]).width
         // The label gives way to the text: it shows only while both fit between the magnifier and the clear button.
         scopeLabel.isHidden = 26 + typed + 12 + width + 26 > field.bounds.width
+        let atLeftEnd = clearButtonIsAtLeftEnd
+        scopeLabel.alignment = atLeftEnd ? .left : .right
         scopeLabel.frame = CGRect(
-            x: field.bounds.width - 26 - width, y: (field.bounds.height - scopeLabel.frame.height) / 2, width: width, height: scopeLabel.frame.height)
+            x: atLeftEnd ? 26 : field.bounds.width - 26 - width, y: (field.bounds.height - scopeLabel.frame.height) / 2, width: width,
+            height: scopeLabel.frame.height)
+    }
+
+    /// Whether the field's clear button, which ends the field's trailing side, sits at its left end: a right-to-left
+    /// field mirrors its cell, its text starting from the right and its clear button at the left, and the label then
+    /// sits right of the clear button, clear of the text (W13.2's Arabic S4 drew "glass" over "example.org" while the
+    /// label kept the right end). The cell's own place for the button is read, so the label follows whichever side the
+    /// cell draws it on.
+    private var clearButtonIsAtLeftEnd: Bool {
+        guard let cell = field.cell as? NSSearchFieldCell else {
+            return false
+        }
+        let clear = cell.cancelButtonRect(forBounds: field.bounds)
+        return !clear.isEmpty && clear.midX < field.bounds.midX
     }
 }
