@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import FabricTestHarness
 import FabricUI
 import Foundation
@@ -113,8 +114,12 @@ enum TextFitAudit {
             let wraps = cell.wraps && field.maximumNumberOfLines != 1
             let wrapped = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat.greatestFiniteMagnitude))
             let need = wraps ? NSSize(width: bounds.width, height: wrapped.height) : NSSize(width: oneLineWidth(of: field), height: bounds.height)
+            let lines = bounds.insetBy(dx: TextFieldPadding.horizontal, dy: 0)
+            let ink = wraps ? lines : self.ink(of: field.attributedStringValue, in: lines, alignment: field.alignment, view: field)
             return [
-                ShownText(view: field, viewName: name, text: field.stringValue, available: bounds.size, needed: need, window: window, room: room, alignment: field.alignment)
+                ShownText(
+                    view: field, viewName: name, text: field.stringValue, available: bounds.size, needed: need, ink: ink, window: window, room: room,
+                    alignment: field.alignment)
             ]
         }
         if let field = view as? NSTextField, let cell = field.cell, let placeholder = field.placeholderAttributedString ?? field.placeholderString.map({
@@ -122,9 +127,10 @@ enum TextFitAudit {
         }), !placeholder.string.isEmpty {
             let text = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: field.bounds) ?? cell.titleRect(forBounds: field.bounds)
             let need = NSSize(width: placeholder.size().width + 2 * TextFieldPadding.horizontal, height: text.height)
+            let ink = self.ink(of: placeholder, in: text.insetBy(dx: TextFieldPadding.horizontal, dy: 0), alignment: field.alignment, view: field)
             return [
                 ShownText(
-                    view: field, viewName: name, text: placeholder.string, available: text.size, needed: need, window: window, room: room,
+                    view: field, viewName: name, text: placeholder.string, available: text.size, needed: need, ink: ink, window: window, room: room,
                     alignment: field.alignment, origin: text.origin)
             ]
         }
@@ -136,35 +142,61 @@ enum TextFitAudit {
             return [
                 ShownText(
                     view: button, viewName: name, text: button.title, available: title.size, needed: NSSize(width: width, height: title.height),
-                    window: window, room: room, alignment: .center, origin: title.origin)
+                    ink: ink(of: button.attributedTitle, in: title, alignment: .center, view: button), window: window, room: room, alignment: .center,
+                    origin: title.origin)
             ]
         }
         if let row = view as? RowTextView {
             return row.shownLines.filter { !$0.text.isEmpty }.map { line in
-                let width = NSAttributedString(string: line.text, attributes: [.font: line.style.font]).size().width
+                let string = NSAttributedString(string: line.text, attributes: [.font: line.style.font])
                 return ShownText(
-                    view: row, viewName: name, text: line.text, available: line.frame.size, needed: NSSize(width: width, height: line.frame.height),
-                    window: window, room: room, alignment: .natural, origin: line.frame.origin, formatted: [.separator, .gutterTime].contains(line.style),
+                    view: row, viewName: name, text: line.text, available: line.frame.size, needed: NSSize(width: string.size().width, height: line.frame.height),
+                    ink: ink(of: string, in: line.frame, alignment: .natural, view: row), window: window, room: room, alignment: .natural,
+                    origin: line.frame.origin, formatted: [.separator, .gutterTime].contains(line.style),
                     sentence: line.style == .summary)
             }
         }
         return []
     }
 
+    /// Where `string`'s glyphs are inked when it is laid out on one line in `rect` of `view` with `alignment`: the
+    /// glyphs' own bounds, placed where the alignment starts the line, so a letter's side bearing is no ink. A line
+    /// wider than `rect` is cut or truncated inside it, which the width check finds, so its ink is `rect`.
+    private static func ink(of string: NSAttributedString, in rect: NSRect, alignment: NSTextAlignment, view: NSView) -> NSRect {
+        let line = CTLineCreateWithAttributedString(string)
+        let advance = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        guard advance <= rect.width + tolerance else {
+            return rect
+        }
+        let glyphs = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        let free = rect.width - advance
+        let start: CGFloat =
+            switch alignment {
+            case .center: rect.minX + free / 2
+            case .right: rect.minX + free
+            case .left: rect.minX
+            default: view.userInterfaceLayoutDirection == .rightToLeft ? rect.minX + free : rect.minX
+            }
+        return NSRect(x: start + glyphs.minX, y: rect.minY, width: glyphs.width, height: rect.height)
+    }
+
     /// The width a one-line field needs for its text to show whole: the text's advance, plus the padding a truncating
     /// field keeps (it cuts the text to "…" once it reaches its padding, `TextFieldPadding`), or, for a clipping field (a
     /// label's default), the padding on the side its alignment starts from, since it draws into its padding and cuts
-    /// only at its frame: a centred label shows whole while its text is no wider than its frame. Its fitting width is no
-    /// measure of this: AppKit pads it past what the label draws (W13.2: German's "Erwähnungen" fits 75 pt there and draws
-    /// whole, 67 pt of ink, in the rail's 72).
+    /// only at its frame: a centred label shows whole while its text is no wider than its frame. A field whose value
+    /// carries its own paragraph style draws as a clipping one whatever its mode: W13.2 drew "Datenschutz & Sicherheit"
+    /// whole in fields 0 to 3.5 pt wider than its advance with a truncating style on the value, where the same field
+    /// truncated it until 4 pt wider with the mode on the field alone. Its fitting width is no measure of this: AppKit
+    /// pads it past what the label draws (W13.2: German's "Erwähnungen" fits 75 pt there and draws whole, 67 pt of ink,
+    /// in the rail's 72).
     private static func oneLineWidth(of field: NSTextField) -> CGFloat {
-        let advance = field.attributedStringValue.size().width
-        switch field.lineBreakMode {
-        case .byClipping, .byWordWrapping, .byCharWrapping:
+        let value = field.attributedStringValue
+        let advance = value.size().width
+        let ownStyle = ViewTreeIsland.paragraphStyle(of: value) != nil
+        if ownStyle || [.byClipping, .byWordWrapping, .byCharWrapping].contains(field.lineBreakMode) {
             return field.alignment == .center ? advance : advance + TextFieldPadding.horizontal
-        default:
-            return advance + 2 * TextFieldPadding.horizontal
         }
+        return advance + 2 * TextFieldPadding.horizontal
     }
 
     /// Whether `view`, inside a scroll view, is scrolled out of its clip view: it has a size and none of it shows. A view
@@ -204,8 +236,8 @@ private struct ShownText {
     /// Where the text is drawn in window points (top-left origin): its own width inside the view's frame, placed by its
     /// alignment.
     let inked: NSRect
-    /// The same place in window coordinates (bottom-left origin).
-    let drawn: NSRect
+    /// Where its glyphs are inked, in window coordinates (bottom-left origin).
+    let ink: NSRect
     /// The part of the window the view may draw in, in window coordinates: its bounds, cut by the ancestors that clip
     /// and by the window.
     let room: NSRect
@@ -218,10 +250,11 @@ private struct ShownText {
     /// Whether it is a system row's sentence.
     let sentence: Bool
 
-    /// A text of `view` at `origin` in the view (its bounds' origin when nil), which may draw inside `room`.
+    /// A text of `view` at `origin` in the view (its bounds' origin when nil), its glyphs inked at `ink` in the view,
+    /// which may draw inside `room`.
     init(
-        view: NSView, viewName: String, text: String, available: NSSize, needed: NSSize, window: NSWindow, room: NSRect, alignment: NSTextAlignment,
-        origin: NSPoint? = nil, formatted: Bool = false, sentence: Bool = false
+        view: NSView, viewName: String, text: String, available: NSSize, needed: NSSize, ink: NSRect, window: NSWindow, room: NSRect,
+        alignment: NSTextAlignment, origin: NSPoint? = nil, formatted: Bool = false, sentence: Bool = false
     ) {
         self.formatted = formatted
         self.sentence = sentence
@@ -244,7 +277,7 @@ private struct ShownText {
         let inWindow = view.convert(inView, to: nil)
         let height = FrameView.of(window)?.bounds.height ?? window.frame.height
         inked = NSRect(x: inWindow.minX, y: height - inWindow.maxY, width: inWindow.width, height: inWindow.height)
-        drawn = inWindow
+        self.ink = view.convert(ink, to: nil)
         self.room = room
         size = view.bounds.size
         windowHeight = height
@@ -256,9 +289,10 @@ private struct ShownText {
         if size.width < TextFitAudit.collapsed || size.height < TextFitAudit.collapsed {
             return TextFitFinding(kind: .collapsed, text: text, view: viewName, frame: inked, wanted: needed.width, formatted: formatted)
         }
-        if room.isNull || !room.insetBy(dx: -TextFitAudit.tolerance, dy: -TextFitAudit.tolerance).contains(drawn) {
+        if room.isNull || !room.insetBy(dx: -TextFitAudit.tolerance, dy: -TextFitAudit.tolerance).contains(ink) {
             let shown = room.isNull ? NSRect.zero : NSRect(x: room.minX, y: windowHeight - room.maxY, width: room.width, height: room.height)
-            return TextFitFinding(kind: .drawnOutside(shown), text: text, view: viewName, frame: inked, wanted: needed.width, formatted: formatted)
+            let glyphs = NSRect(x: ink.minX, y: windowHeight - ink.maxY, width: ink.width, height: ink.height)
+            return TextFitFinding(kind: .drawnOutside(shown), text: text, view: viewName, frame: glyphs, wanted: needed.width, formatted: formatted)
         }
         if needed.width > available.width + TextFitAudit.tolerance {
             return TextFitFinding(kind: .tooWide(available: available.width), text: text, view: viewName, frame: inked, wanted: needed.width, formatted: formatted)

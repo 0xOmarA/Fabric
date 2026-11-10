@@ -19,7 +19,8 @@ struct TextFitAuditTests {
     }
 
     /// A centred clipping label whose text is wider than its frame is found too wide; one whose text fits, even into
-    /// its padding, is not; a truncating label is found once its text and padding pass its frame.
+    /// its padding, is not; a truncating label is found once its text and padding pass its frame, but not one whose
+    /// value carries its own truncating paragraph style, which draws into its padding as a clipping label does.
     @Test func findsTheTextAFrameCuts() {
         // Arrange
         let text = "Erwähnungen"
@@ -28,7 +29,11 @@ struct TextFitAuditTests {
         let cut = Self.label(text, x: 10, y: 10, width: width - 3, alignment: .center, mode: .byClipping)
         let whole = Self.label(text, x: 10, y: 60, width: width + 1, alignment: .center, mode: .byClipping)
         let truncated = Self.label(text, x: 10, y: 110, width: width + 1, alignment: .left, mode: .byTruncatingTail)
-        [cut, whole, truncated].forEach { window.contentView?.addSubview($0) }
+        let styled = Self.label(text, x: 10, y: 160, width: width + 3, alignment: .left, mode: .byTruncatingTail)
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        styled.attributedStringValue = NSAttributedString(string: text, attributes: [.font: Self.font, .paragraphStyle: style])
+        [cut, whole, truncated, styled].forEach { window.contentView?.addSubview($0) }
 
         // Act
         let findings = TextFitAudit.findings(in: window)
